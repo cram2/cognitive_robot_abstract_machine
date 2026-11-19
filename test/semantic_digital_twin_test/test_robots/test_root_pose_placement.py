@@ -95,9 +95,9 @@ def test_pose_in_the_root_connection_parent_frame_is_applied_unchanged():
 def test_a_drive_origin_given_in_the_world_frame_is_reached_through_a_displaced_odom():
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("map"))
-        odometry = Body(name=PrefixedName("odom"))
-        base = Body(name=PrefixedName("base"))
+        root = Body(name=PrefixedName(name="map"))
+        odometry = Body(name=PrefixedName(name="odom"))
+        base = Body(name=PrefixedName(name="base"))
         world.add_connection(
             FixedConnection(
                 parent=root,

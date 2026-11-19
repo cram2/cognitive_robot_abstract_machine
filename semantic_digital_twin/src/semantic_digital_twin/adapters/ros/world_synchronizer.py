@@ -287,7 +287,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             publish.
         """
         if publish_changes is None:
-            raise MissingPublishChangesKWARG(kwargs)
+            raise MissingPublishChangesKWARG(kwargs=kwargs)
         if not publish_changes:
             return
 
@@ -325,7 +325,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             publish.
         """
         if publish_changes is None:
-            raise MissingPublishChangesKWARG(kwargs)
+            raise MissingPublishChangesKWARG(kwargs=kwargs)
         if not publish_changes:
             return
 

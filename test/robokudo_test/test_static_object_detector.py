@@ -133,7 +133,7 @@ def observed_offset_body(
         ),
         scale=Scale(x=0.4, y=0.8, z=1.2),
     )
-    body.collision = ShapeCollection([shape], reference_frame=body)
+    body.collision = ShapeCollection(shapes=[shape], reference_frame=body)
     with world.modify_world():
         world.add_connection(
             FixedConnection(
@@ -146,8 +146,8 @@ def observed_offset_body(
         )
     camera_model = detector.camera_model.scaled(scale_x=2.0, scale_y=2.0)
     camera = Camera(
-        name=PrefixedName("camera"),
-        root=Body(name=PrefixedName("optical_frame")),
+        name=PrefixedName(name="camera"),
+        root=Body(name=PrefixedName(name="optical_frame")),
         camera_model=camera_model,
     )
     world_T_camera = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(

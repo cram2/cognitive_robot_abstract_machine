@@ -140,7 +140,7 @@ class SpatialOperands:
         """
         world = World()
         map_body, base, arm = (
-            Body(name=PrefixedName(name)) for name in ("map", "base", "arm")
+            Body(name=PrefixedName(name=name)) for name in ("map", "base", "arm")
         )
         with world.modify_world():
             world.add_kinematic_structure_entity(map_body)

@@ -135,14 +135,14 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Furniture(SemanticAnnotation, ABC):
     """
     A semantic annotation that represents a piece of furniture.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Handle(IsGraspable):
     """
     A handle is a physical entity that can be grasped by a hand or a robotic gripper to
@@ -200,7 +200,7 @@ class Handle(IsGraspable):
         :return: A body specification with the handle geometry.
         :raises HandleWiderThanLong: If the width of ``scale`` exceeds its length.
         """
-        scale = scale or Scale(0.05, 0.02, 0.1)
+        scale = scale or Scale(x=0.05, y=0.02, z=0.1)
         if scale.y > scale.z:
             raise HandleWiderThanLong(scale=scale)
         handle_event = cls._create_handle_geometry(scale=scale).as_composite_set()
@@ -224,15 +224,15 @@ class Handle(IsGraspable):
             which way the bar runs.
         """
         if not self.root.has_collision():
-            raise NoGraspGeometry(self)
+            raise NoGraspGeometry(graspable=self)
         mesh = self.root.combined_mesh
         bar_axis = np.argmax(mesh.extents)
         bar_direction = Vector3Dimensional.from_iterable(data=np.eye(3)[bar_axis])
         across_bar = np.delete(np.eye(3), bar_axis, axis=0)
         return [
             GraspCandidate(
-                self,
-                Pose3Dimensional(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
                     position=Point3Dimensional.from_iterable(
                         data=mesh.bounds.mean(axis=0)
                     ),
@@ -248,7 +248,7 @@ class Handle(IsGraspable):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Dishwasher(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A dishwasher is a kitchen appliance used for cleaning dishes, utensils, and
@@ -263,7 +263,7 @@ class Dishwasher(HasCaseAsRootBody, HasDoors, HasDrawers):
         return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WashingMachine(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A washing machine is a household appliance that washes laundry in a drum.
@@ -276,7 +276,7 @@ class WashingMachine(HasCaseAsRootBody, HasDoors, HasDrawers):
         return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Aperture(HasRootRegion):
     """
     An opening in a physical entity.
@@ -376,7 +376,7 @@ class Aperture(HasRootRegion):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EntryWay(Aperture):
     """
     The passage a door covers.
@@ -413,7 +413,7 @@ class EntryWay(Aperture):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Door(HasHandle, HasMovableJoint):
     """
     A door is a physical entity that has covers an opening, has a movable body and a
@@ -462,7 +462,7 @@ class Door(HasHandle, HasMovableJoint):
         The scale the door's geometry and its entry way are built from when the caller
         supplies none.
         """
-        return Scale(0.03, 1, 2)
+        return Scale(x=0.03, y=1, z=2)
 
     @classmethod
     def get_annotation_specification(
@@ -531,7 +531,7 @@ class Door(HasHandle, HasMovableJoint):
         """
         scale = scale or cls.default_scale
         if not (scale.x < scale.y and scale.x < scale.z):
-            raise InvalidPlaneDimensions(scale, clazz=Door)
+            raise InvalidPlaneDimensions(scale=scale, clazz=Door)
         return super().get_default_root_kinematic_structure_entity_specification(
             name, scale, connection_specification
         )
@@ -547,7 +547,10 @@ class Door(HasHandle, HasMovableJoint):
         :return: The pose of the hinge in the door frame.
         """
         if self.handle is None:
-            raise MissingSemanticAnnotationError(self.__class__, Handle)
+            raise MissingSemanticAnnotationError(
+                semantic_annotation_class=self.__class__,
+                missing_semantic_annotation_class=Handle,
+            )
 
         connection = self.handle.root.parent_connection
         door_P_handle = connection.origin_expression.position
@@ -594,7 +597,7 @@ class Door(HasHandle, HasMovableJoint):
         return door_T_hinge
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DoubleDoor(SemanticAnnotation):
     """
     A semantic annotation that represents a double door with left and right doors.
@@ -624,7 +627,7 @@ class DoubleDoor(SemanticAnnotation):
             return self.door_1, self.door_0
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
     """
     A drawer of a piece of furniture, sliding out of its case.
@@ -647,7 +650,7 @@ class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
         return HomogeneousTransformationMatrix3Dimensional()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
     """
     An elevator in the world, consists of three walls a floor, double doors for entering and a prismatic drive that moves
@@ -676,7 +679,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         for door in self.doors:
             if door.movable_joint is None:
-                raise MissingMovableJointError(door)
+                raise MissingMovableJointError(semantic_annotation=door)
             door.movable_joint.position = door.movable_joint.dof.limits.upper.position
 
     def close(self):
@@ -685,7 +688,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         for door in self.doors:
             if door.movable_joint is None:
-                raise MissingMovableJointError(door)
+                raise MissingMovableJointError(semantic_annotation=door)
             door.movable_joint.position = door.movable_joint.dof.limits.lower.position
 
     def drive_position_for_floor(self, floor: Level) -> float:
@@ -705,14 +708,14 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         Drives the elevator to the floor given
         """
         if self.movable_joint is None:
-            raise MissingMovableJointError(self)
+            raise MissingMovableJointError(semantic_annotation=self)
         self.movable_joint.position = self.drive_position_for_floor(floor)
 
 
 ############################### subclasses to Furniture
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ShelfLayer(HasSupportingSurface):
     """
     A horizontal surface used for storing objects, typically found inside cabinets or on
@@ -722,14 +725,14 @@ class ShelfLayer(HasSupportingSurface):
     _synonyms = {"level", "board"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Table(Furniture, HasSupportingSurface):
     """
     A semantic annotation that represents a table.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CounterTop(Furniture, HasSupportingSurface, HasSink):
     """
     A semantic annotation that represents a counter top.
@@ -738,7 +741,7 @@ class CounterTop(Furniture, HasSupportingSurface, HasSink):
     _synonyms = {"countertop"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class KitchenIsland(Furniture, HasRootBody, HasCabinets, HasCounterTop, HasDoors):
     """
     A run of kitchen cabinets standing free of the walls, under one counter top.
@@ -747,7 +750,7 @@ class KitchenIsland(Furniture, HasRootBody, HasCabinets, HasCounterTop, HasDoors
     _synonyms = {"kitchen_island", "island"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cabinet(Furniture, HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A cabinet holding doors and drawers.
@@ -758,11 +761,11 @@ class Cabinet(Furniture, HasCaseAsRootBody, HasDoors, HasDrawers):
         return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Fridge(Cabinet): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TumbleDryer(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A tumble dryer is a household appliance that dries laundry in a rotating drum.
@@ -775,23 +778,23 @@ class TumbleDryer(HasCaseAsRootBody, HasDoors, HasDrawers):
         return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Oven(HasRootBody, HasDoors): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Dresser(Cabinet): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cupboard(Cabinet): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Wardrobe(Cabinet): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Floor(HasSupportingSurface):
     """
     A floor that robots and furniture stand on.
@@ -865,7 +868,7 @@ class Floor(HasSupportingSurface):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Room(SemanticAnnotation):
     """
     A closed area with a specific purpose.
@@ -877,23 +880,23 @@ class Room(SemanticAnnotation):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Kitchen(Room): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bedroom(Room): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bathroom(Room): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class LivingRoom(Room): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Level(HasRootRegion):
     """
     A level of a building
@@ -923,19 +926,19 @@ class Level(HasRootRegion):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class GroundFloor(Level): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class FirstFloor(Level): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SecondFloor(Level): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Wall(HasApertures):
     """
     A wall is a physical entity that separates two spaces and can contain apertures.
@@ -997,7 +1000,7 @@ class Wall(HasApertures):
         """
         scale = scale or Scale()
         if not (scale.x < scale.y and scale.x < scale.z):
-            raise InvalidPlaneDimensions(scale, clazz=Wall)
+            raise InvalidPlaneDimensions(scale=scale, clazz=Wall)
         return BodySpecification.from_event(
             name,
             cls._create_wall_event(scale).as_composite_set(),
@@ -1021,7 +1024,7 @@ class Wall(HasApertures):
         :return: The bloated bounding boxes.
         """
         return BoundingBoxCollection(
-            [
+            shapes=[
                 (
                     bounding_box.bloat(bloat_amount, 0, obstacle_height_clearance)
                     if bounding_box.width > bounding_box.depth
@@ -1031,53 +1034,53 @@ class Wall(HasApertures):
                     origin=origin
                 )
             ],
-            origin.reference_frame,
+            reference_frame=origin.reference_frame,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Container(IsGraspable):
     """
     An object that holds contents and has an opening they go in and out through.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cookware(IsGraspable):
     """
     An object used to cook with.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Tableware(IsGraspable):
     """
     An object a table is set with for a meal.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bottle(Container):
     """
     Abstract class for bottles.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Statue(IsGraspable):
     """
     A sculpture small enough to be picked up.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SoapBottle(Bottle):
     """
     A soap bottle.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WineBottle(Bottle):
     """
     A wine bottle.
@@ -1104,75 +1107,75 @@ class WineBottle(Bottle):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MustardBottle(Bottle):
     """
     A mustard bottle.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DrinkingContainer(Container, Tableware): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cup(HasHandle, HasRim, DrinkingContainer, IsPerceivable):
     """
     A cup.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Mug(HasHandle, HasRim, DrinkingContainer):
     """
     A mug, held by its handle.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CookingContainer(Container, Cookware): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Lid(Cookware): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pan(CookingContainer):
     """
     A pan.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PanLid(Lid):
     """
     A pan lid.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pot(CookingContainer, HasHandles):
     """
     A pot.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PotLid(Lid):
     """
     A pot lid.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Plate(HasSupportingSurface, Tableware):
     """
     A plate.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Rim(HasDrawnGraspsByDefault):
     """
     The upper edge of an open container's wall, which a gripper pinches from above.
@@ -1183,7 +1186,7 @@ class Rim(HasDrawnGraspsByDefault):
         return PinchARim()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bowl(HasRim, HasSupportingSurface, Container, Tableware, IsPerceivable):
     """
     A bowl, grasped by pinching the wall of its rim: it offers nothing to grip at its
@@ -1192,21 +1195,21 @@ class Bowl(HasRim, HasSupportingSurface, Container, Tableware, IsPerceivable):
 
 
 # Food Items
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Food(IsGraspable):
     """
     A Group class for Food.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TunaCan(Food):
     """
     A tuna can.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bread(Food):
     """
     Bread.
@@ -1231,35 +1234,35 @@ class Bread(Food):
     }
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CheezeIt(Food, IsPerceivable):
     """
     Some type of cracker.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pringles(Food):
     """
     Pringles chips.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class GelatinBox(Food):
     """
     Gelatin box.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TomatoSoup(Food):
     """
     Tomato soup.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Candy(Food, IsPerceivable):
     """
     A candy.
@@ -1268,7 +1271,7 @@ class Candy(Food, IsPerceivable):
     ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Noodles(Food, IsPerceivable):
     """
     A container of noodles.
@@ -1277,7 +1280,7 @@ class Noodles(Food, IsPerceivable):
     ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cereal(Food, IsPerceivable):
     """
     A container of cereal.
@@ -1286,7 +1289,7 @@ class Cereal(Food, IsPerceivable):
     ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Milk(Food, IsPerceivable):
     """
     A container of milk.
@@ -1304,7 +1307,7 @@ class Milk(Food, IsPerceivable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SaltContainer(Container, IsPerceivable):
     """
     A container of salt.
@@ -1318,7 +1321,7 @@ class UnknownObject(HasRootBody, IsPerceivable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Produce(Food):
     """
     In American English, produce generally refers to fresh fruits and vegetables
@@ -1413,7 +1416,7 @@ class Pith(FruitPart):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Vegetable(Produce):
     """
     Vegetable.
@@ -1485,7 +1488,7 @@ class Tomato(Fruit, HasPeel, HasFlesh, HasSeedChamber):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Lettuce(Vegetable):
     """
     Lettuce.
@@ -1504,7 +1507,7 @@ class Lettuce(Vegetable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Carrot(Vegetable):
     """
     A carrot.
@@ -2082,28 +2085,28 @@ class Egg(Food, HasShell, HasAlbumen, HasYolk):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Salt(Food):
     """
     A pack or container of salt (e.g., salt shaker or salt can).
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CoffeeTable(Table):
     """
     A coffee table.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DiningTable(Table, HasLegs):
     """
     A dining table.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SideTable(Table):
     """
     A side table.
@@ -2112,35 +2115,35 @@ class SideTable(Table):
     _synonyms = {"bedside"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Desk(Table, HasLegs):
     """
     A desk.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Chair(Furniture, HasRootBody):
     """
     Abstract class for chairs.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class OfficeChair(Chair):
     """
     An office chair.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Armchair(Chair):
     """
     An armchair.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TrashCan(HasCaseAsRootBody, Furniture):
     """
     Abstract class for Trash Can.
@@ -2151,7 +2154,7 @@ class TrashCan(HasCaseAsRootBody, Furniture):
         return Vector3Dimensional.Z()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Shelf(Cabinet, HasShelfLayers):
     """
     A shelving unit whose storage surfaces are modelled as explicit shelf layers.
@@ -2161,64 +2164,64 @@ class Shelf(Cabinet, HasShelfLayers):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bed(Furniture):
     """
     A bed.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sofa(Furniture, HasSupportingSurface):
     """
     A sofa.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sink(HasRootBody):
     """
     A sink.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Kettle(CookingContainer): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Decor(HasRootBody): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WallDecor(Decor):
     """
     Wall decorations.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cloth(IsGraspable):
     """
     A piece of fabric, such as a towel or a rag.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Poster(WallDecor):
     """
     A poster.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WallPanel(HasRootBody):
     """
     A wall panel.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Potato(Vegetable):
     """
     A potato.
@@ -2253,43 +2256,43 @@ class Potato(Vegetable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class GarbageBin(HasRootBody):
     """
     A garbage bin.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Drone(HasRootBody): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ProcthorBox(HasRootBody): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Houseplant(HasRootBody):
     """
     A houseplant.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SprayBottle(Bottle):
     """
     A spray bottle.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Vase(Container):
     """
     A vase.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Book(IsGraspable):
     """
     A book.
@@ -2311,18 +2314,18 @@ class Book(IsGraspable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class BookFront(HasRootBody): ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SaltPepperShaker(SaltContainer):
     """
     A salt and pepper shaker.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cutlery(HasHandle, Tableware):
     """
     A piece of cutlery, lying flat, grasped from above and across its length.
@@ -2355,7 +2358,7 @@ class Cutlery(HasHandle, Tableware):
             which way the piece lies.
         """
         if not self.root.has_collision():
-            raise NoGraspGeometry(self)
+            raise NoGraspGeometry(graspable=self)
         bounding_box = self.root.collision.bounding_box_collection_in_frame(
             reference_frame=self.root
         ).bounding_box()
@@ -2368,8 +2371,8 @@ class Cutlery(HasHandle, Tableware):
         )
         return [
             GraspCandidate(
-                self,
-                Pose3Dimensional(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
                     orientation=RotationMatrix.from_vectors(
                         x=Vector3Dimensional.NEGATIVE_Z(), y=finger_axis
                     ).quaternion,
@@ -2383,42 +2386,42 @@ class Cutlery(HasHandle, Tableware):
         return GraspAcrossTheLength()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Fork(Cutlery):
     """
     A fork.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Knife(Cutlery):
     """
     A butter knife.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Spoon(Cutlery, IsPerceivable):
     """
     A spoon.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pencil(IsGraspable):
     """
     A pencil.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pen(IsGraspable):
     """
     A pen.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ShapeSortingPiece(IsGraspable):
     """
     A loose piece of a shape-sorting toy, which drops through the hole of its
@@ -2442,7 +2445,7 @@ class ShapeSortingPiece(IsGraspable):
             bottom face in.
         """
         if not self.root.has_collision():
-            raise NoGraspGeometry(self)
+            raise NoGraspGeometry(graspable=self)
         bottom_face = (
             self.root.collision.bounding_box_collection_in_frame(
                 reference_frame=self.root
@@ -2452,8 +2455,8 @@ class ShapeSortingPiece(IsGraspable):
         )
         return [
             GraspCandidate(
-                self,
-                Pose3Dimensional(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
                     position=Point3Dimensional(
                         0.0,
                         0.0,
@@ -2469,14 +2472,14 @@ class ShapeSortingPiece(IsGraspable):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Baseball(IsGraspable):
     """
     A baseball.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class BottleCap(HasMovableJoint):
     """
     A cap that closes a bottle, typically mounted on a screw joint.
@@ -2593,7 +2596,7 @@ class Bolt(IsGraspable, HasParts):
         return _axial_top_down_grasp_candidates(self)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Agent(HasRootBody):
     """
     Represents an entity in the world that can act, move, or be controlled.
@@ -2604,7 +2607,7 @@ class Agent(HasRootBody):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Human(Agent, IsPerceivable):
     """
     Represents a human agent in the environment.
@@ -2617,7 +2620,7 @@ class Human(Agent, IsPerceivable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Parcel(IsGraspable):
     """
     A parcel, as handled in a warehouse.
@@ -2634,7 +2637,7 @@ class Parcel(IsGraspable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SemanticEnvironmentAnnotation(HasRootBody):
     """
     Represents a semantic annotation of the environment.
@@ -2707,13 +2710,13 @@ class SemanticEnvironmentAnnotation(HasRootBody):
         )
 
         bloated_obstacles = BoundingBoxCollection(
-            [
+            shapes=[
                 bounding_box.bloat(
                     bloat_obstacles, bloat_obstacles, obstacle_height_clearance
                 )
                 for bounding_box in obstacle_bounding_boxes
             ],
-            world_root,
+            reference_frame=world_root,
         )
 
         if semantic_wall_annotation is not None:
@@ -2726,7 +2729,7 @@ class SemanticEnvironmentAnnotation(HasRootBody):
         return bloated_obstacles
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RoomWithWallsAndDoors(Room):
     """
     A room with a type description (e.g., Ktichen) and walls and doors.
@@ -2748,7 +2751,7 @@ class RoomWithWallsAndDoors(Room):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DoorWithType(Door):
     """
     A Door that has a type description, e.g. "main entrance".
@@ -2757,21 +2760,21 @@ class DoorWithType(Door):
     type_description: str | None = field(kw_only=True, default=None)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Leg(HasRootBody):
     """
     A leg that supports a piece of furniture.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cooktop(HasRootBody):
     """
     A cooktop surface for cooking.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Tool(IsGraspable, ABC):
     """
     A tool that is held by a robot's end effector to act on other bodies.
@@ -2783,7 +2786,9 @@ class Tool(IsGraspable, ABC):
             tool's root name.
         """
         root_name = self.root.name
-        return PrefixedName(f"{root_name.name}_end_effector", root_name.prefix)
+        return PrefixedName(
+            name=f"{root_name.name}_end_effector", prefix=root_name.prefix
+        )
 
     def _find_end_effector_body(self) -> Body | None:
         if self.root._world is None:
@@ -2817,7 +2822,7 @@ class Tool(IsGraspable, ABC):
         """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ToolWithHandle(Tool, HasHandle, ABC):
     """
     A tool held by its handle, acting through a tip body located ahead of its root.
@@ -2856,7 +2861,7 @@ class ToolWithHandle(Tool, HasHandle, ABC):
             )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Whisk(ToolWithHandle):
     """
     A whisk for mixing the contents of containers.
@@ -2871,7 +2876,7 @@ class Whisk(ToolWithHandle):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CuttingKnife(ToolWithHandle):
     """
     A knife for cutting food objects.
@@ -2910,7 +2915,7 @@ class CuttingKnife(ToolWithHandle):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PouringCup(Tool, Container):
     """
     A cup for pouring liquids into containers.
@@ -2925,7 +2930,7 @@ class PouringCup(Tool, Container):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sponge(Tool):
     """
     A sponge for wiping surfaces.
@@ -3026,7 +3031,7 @@ class Screwdriver(Tool):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Microwave(IsStorageSpace, HasDoors):
     """
     A microwave oven, a kitchen appliance with a door that heats food placed inside it
@@ -3034,21 +3039,21 @@ class Microwave(IsStorageSpace, HasDoors):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Hood(HasRootBody):
     """
     A range hood mounted above a cooktop that vents cooking fumes.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Toaster(HasRootBody):
     """
     A countertop appliance for toasting slices of bread.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CoffeeMachine(HasRootBody):
     """
     A countertop appliance that brews coffee.
