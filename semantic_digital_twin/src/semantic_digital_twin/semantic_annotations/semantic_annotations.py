@@ -155,7 +155,7 @@ class Handle(IsGraspable):
 
     @classmethod
     def _create_handle_geometry(
-        cls, scale: Scale, thickness: float = 0.0
+        cls, *, scale: Scale, thickness: float = 0.0
     ) -> SimpleEvent:
         """
         Create a box event representing the handle.
@@ -181,10 +181,10 @@ class Handle(IsGraspable):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
-        *,
         thickness: float = 0.005,
     ) -> BodySpecification:
         """
@@ -210,7 +210,9 @@ class Handle(IsGraspable):
         handle_event -= inner_box
 
         return BodySpecification.from_event(
-            name, handle_event, connection_specification=connection_specification
+            name=name,
+            event=handle_event,
+            connection_specification=connection_specification,
         )
 
     def default_grasp_candidates(self) -> list[GraspCandidate]:
@@ -287,6 +289,7 @@ class Aperture(HasRootRegion):
     @classmethod
     def create_with_new_region_in_world_from_body(
         cls,
+        *,
         name: str,
         world: World,
         body: Body,
@@ -304,7 +307,7 @@ class Aperture(HasRootRegion):
             .scale
         )
         return cls.create_with_new_region_in_world(
-            name, world, parent_T_self, scale=body_scale
+            name=name, world=world, world_root_T_self=parent_T_self, scale=body_scale
         )
 
     def _mount_strategy(
@@ -321,13 +324,15 @@ class Aperture(HasRootRegion):
         rather than a hole, so the whole keeps its material.
         """
         if relationship.removes_part_geometry_from_whole:
-            self._remove_aperture_geometry_from_parent(main_has_root_body_annotation)
+            self._remove_aperture_geometry_from_parent(
+                parent=main_has_root_body_annotation
+            )
         super()._mount_strategy(
             main_has_root_body_annotation=main_has_root_body_annotation,
             relationship=relationship,
         )
 
-    def _remove_aperture_geometry_from_parent(self, parent: HasRootBody):
+    def _remove_aperture_geometry_from_parent(self, *, parent: HasRootBody):
         """
         Remove the geometry of the aperture from the parent body's collision and visual
         geometry.
@@ -344,7 +349,9 @@ class Aperture(HasRootRegion):
         ).event
         new_wall_event = wall_event - hole_event
         new_bounding_box_collection = BoundingBoxCollection.from_event(
-            VolumetricBoundingBox, parent.root, new_wall_event
+            box_type=VolumetricBoundingBox,
+            reference_frame=parent.root,
+            event=new_wall_event,
         ).to_shape_collection()
 
         parent.root.collision = new_bounding_box_collection
@@ -353,6 +360,7 @@ class Aperture(HasRootRegion):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -370,8 +378,8 @@ class Aperture(HasRootRegion):
         """
         scale = scale or Scale()
         return RegionSpecification.from_event(
-            name,
-            scale.to_simple_event().as_composite_set(),
+            name=name,
+            event=scale.to_simple_event().as_composite_set(),
             connection_specification=connection_specification,
         )
 
@@ -388,10 +396,10 @@ class EntryWay(Aperture):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
-        *,
         color: Color | None = None,
     ) -> RegionSpecification:
         """
@@ -406,8 +414,8 @@ class EntryWay(Aperture):
         :return: A region specification with the passage geometry.
         """
         return RegionSpecification.box(
-            name,
-            scale or Scale(),
+            name=name,
+            scale=scale or Scale(),
             color=color or Color.from_rgba(red=1.0, green=1.0, blue=1.0, opacity=0.2),
             connection_specification=connection_specification,
         )
@@ -453,7 +461,9 @@ class Door(HasHandle, HasMovableJoint):
         if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
             return
         self._world.move_branch(
-            self.entry_way.root, self.root.parent_kinematic_structure_entity, True
+            branch_root=self.entry_way.root,
+            new_parent=self.root.parent_kinematic_structure_entity,
+            enable_unsafe_inside_world_block=True,
         )
 
     @classproperty
@@ -467,9 +477,9 @@ class Door(HasHandle, HasMovableJoint):
     @classmethod
     def get_annotation_specification(
         cls,
+        *,
         name: str,
         root_specification: KinematicStructureEntitySpecification,
-        *,
         parent_connection_specification: ConnectionSpecification | None = None,
         annotation_kwargs: dict | None = None,
         part_specifications: dict | None = None,
@@ -493,14 +503,14 @@ class Door(HasHandle, HasMovableJoint):
         :return: The annotation specification.
         """
         entry_way_specification = EntryWay.get_annotation_specification(
-            f"{name}_entry_way",
-            EntryWay.get_default_root_kinematic_structure_entity_specification(
+            name=f"{name}_entry_way",
+            root_specification=EntryWay.get_default_root_kinematic_structure_entity_specification(
                 scale=root_specification.scale
             ),
         )
         return super().get_annotation_specification(
-            name,
-            root_specification,
+            name=name,
+            root_specification=root_specification,
             parent_connection_specification=parent_connection_specification,
             annotation_kwargs=annotation_kwargs,
             part_specifications={
@@ -512,6 +522,7 @@ class Door(HasHandle, HasMovableJoint):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -533,11 +544,11 @@ class Door(HasHandle, HasMovableJoint):
         if not (scale.x < scale.y and scale.x < scale.z):
             raise InvalidPlaneDimensions(scale=scale, clazz=Door)
         return super().get_default_root_kinematic_structure_entity_specification(
-            name, scale, connection_specification
+            name=name, scale=scale, connection_specification=connection_specification
         )
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3Dimensional
+        self, *, axis: Vector3Dimensional
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Calculate where the door's hinge sits: on the edge opposite its handle.
@@ -607,7 +618,7 @@ class DoubleDoor(SemanticAnnotation):
     door_1: Door = field(kw_only=True)
 
     def calculate_left_right_door_from_view_point(
-        self, world_T_view_point: HomogeneousTransformationMatrix3Dimensional
+        self, *, world_T_view_point: HomogeneousTransformationMatrix3Dimensional
     ) -> tuple[Door, Door]:
         """
         Calculate which door is the left and which is the right door based on a given
@@ -638,7 +649,7 @@ class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
         return Vector3Dimensional.Z()
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3Dimensional
+        self, *, axis: Vector3Dimensional
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         A drawer slides, which moves it the same wherever its rails sit, so they sit at
@@ -662,7 +673,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         return Vector3Dimensional.NEGATIVE_X()
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3Dimensional
+        self, *, axis: Vector3Dimensional
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         An elevator's drive slides it, which moves it the same wherever the drive sits,
@@ -691,7 +702,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
                 raise MissingMovableJointError(semantic_annotation=door)
             door.movable_joint.position = door.movable_joint.dof.limits.lower.position
 
-    def drive_position_for_floor(self, floor: Level) -> float:
+    def drive_position_for_floor(self, *, floor: Level) -> float:
         """
         The drive position at which the elevator serves the given floor.
 
@@ -703,13 +714,13 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         return float(floor.floor_plane[0].z)
 
-    def drive_to_floor(self, floor: Level):
+    def drive_to_floor(self, *, floor: Level):
         """
         Drives the elevator to the floor given
         """
         if self.movable_joint is None:
             raise MissingMovableJointError(semantic_annotation=self)
-        self.movable_joint.position = self.drive_position_for_floor(floor)
+        self.movable_joint.position = self.drive_position_for_floor(floor=floor)
 
 
 ############################### subclasses to Furniture
@@ -825,6 +836,7 @@ class Floor(HasSupportingSurface):
     @classmethod
     def create_with_new_body_from_polytope_in_world(
         cls,
+        *,
         name: str,
         world: World,
         floor_polytope: list[Point3Dimensional],
@@ -838,13 +850,16 @@ class Floor(HasSupportingSurface):
         :param floor_polytope: A list of 3D points defining the floor poly
         """
         return cls.get_annotation_specification(
-            name,
-            BodySpecification.from_3d_points(name, floor_polytope),
-        ).spawn(world, parent_T_self=world_root_T_self)
+            name=name,
+            root_specification=BodySpecification.from_3d_points(
+                name=name, points_3d=floor_polytope
+            ),
+        ).spawn(world=world, parent_T_self=world_root_T_self)
 
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -862,8 +877,8 @@ class Floor(HasSupportingSurface):
         """
         scale = scale or Scale()
         return BodySpecification.from_3d_points(
-            name,
-            scale.to_bounding_box().get_points(),
+            name=name,
+            points_3d=scale.to_bounding_box().get_points(),
             connection_specification=connection_specification,
         )
 
@@ -912,10 +927,10 @@ class Level(HasRootRegion):
         :return: The floor plane of the level
         """
         min_point_global = self._world.transform(
-            self.root.area.min_point, self._world.root
+            spatial_object=self.root.area.min_point, target_frame=self._world.root
         )
         max_point_global = self._world.transform(
-            self.root.area.max_point, self._world.root
+            spatial_object=self.root.area.max_point, target_frame=self._world.root
         )
         min_z = min_point_global.z
         return min_point_global, Point3Dimensional(
@@ -952,7 +967,9 @@ class Wall(HasApertures):
     def doors(self) -> Iterable[Door]:
         return [
             door
-            for door in self._world.get_semantic_annotations_by_type(Door)
+            for door in self._world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Door
+            )
             if door.entry_way
             and InsideOf(
                 body=door.entry_way.root, other=self.root, minimum_containment_ratio=0.1
@@ -960,7 +977,7 @@ class Wall(HasApertures):
         ]
 
     @classmethod
-    def _create_wall_event(cls, scale: Scale) -> SimpleEvent:
+    def _create_wall_event(cls, *, scale: Scale) -> SimpleEvent:
         """
         Return the collision shapes for the wall.
 
@@ -983,6 +1000,7 @@ class Wall(HasApertures):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -1002,13 +1020,14 @@ class Wall(HasApertures):
         if not (scale.x < scale.y and scale.x < scale.z):
             raise InvalidPlaneDimensions(scale=scale, clazz=Wall)
         return BodySpecification.from_event(
-            name,
-            cls._create_wall_event(scale).as_composite_set(),
+            name=name,
+            event=cls._create_wall_event(scale=scale).as_composite_set(),
             connection_specification=connection_specification,
         )
 
     def bloated_bounding_box_collection(
         self,
+        *,
         origin: HomogeneousTransformationMatrix3Dimensional,
         bloat_amount: float,
         obstacle_height_clearance: float = 0.01,
@@ -1026,9 +1045,20 @@ class Wall(HasApertures):
         return BoundingBoxCollection(
             shapes=[
                 (
-                    bounding_box.bloat(bloat_amount, 0, obstacle_height_clearance)
+                    bounding_box.bloat(
+                        x_amount=bloat_amount,
+                        y_amount=0,
+                        z_amount=obstacle_height_clearance,
+                    )
                     if bounding_box.width > bounding_box.depth
-                    else bounding_box.bloat(0, bloat_amount, obstacle_height_clearance)
+                    else bounding_box.bloat(
+                        x_amount=0,
+                        y_amount=bloat_amount,
+                        z_amount=obstacle_height_clearance,
+                    )
+                )
+                for bounding_box in self.bounding_box_collection_at_origin(
+                    origin=origin
                 )
                 for bounding_box in self.bounding_box_collection_at_origin(
                     origin=origin
@@ -2486,7 +2516,7 @@ class BottleCap(HasMovableJoint):
     """
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3Dimensional
+        self, *, axis: Vector3Dimensional
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         A cap screws about its own centre line, so its thread sits at its origin.
@@ -2706,13 +2736,15 @@ class SemanticEnvironmentAnnotation(HasRootBody):
             for entity in entities_to_consider
         )
         obstacle_bounding_boxes = BoundingBoxCollection.merge_all(
-            collections, world_root
+            collections=collections, reference_frame=world_root
         )
 
         bloated_obstacles = BoundingBoxCollection(
             shapes=[
                 bounding_box.bloat(
-                    bloat_obstacles, bloat_obstacles, obstacle_height_clearance
+                    x_amount=bloat_obstacles,
+                    y_amount=bloat_obstacles,
+                    z_amount=obstacle_height_clearance,
                 )
                 for bounding_box in obstacle_bounding_boxes
             ],
@@ -2721,8 +2753,10 @@ class SemanticEnvironmentAnnotation(HasRootBody):
 
         if semantic_wall_annotation is not None:
             bloated_obstacles = bloated_obstacles.merge(
-                semantic_wall_annotation.bloated_bounding_box_collection(
-                    origin, bloat_walls, obstacle_height_clearance
+                other=semantic_wall_annotation.bloated_bounding_box_collection(
+                    origin=origin,
+                    bloat_amount=bloat_walls,
+                    obstacle_height_clearance=obstacle_height_clearance,
                 )
             )
 
@@ -2846,9 +2880,9 @@ class ToolWithHandle(Tool, HasHandle, ABC):
         world = self.root._world
         tip_body = Body(name=self._end_effector_name())
         with world.modify_world():
-            world.add_kinematic_structure_entity(tip_body)
+            world.add_kinematic_structure_entity(kinematic_structure_entity=tip_body)
             world.add_connection(
-                FixedConnection(
+                connection=FixedConnection(
                     parent=self.root,
                     child=tip_body,
                     parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(

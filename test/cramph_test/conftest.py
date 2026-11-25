@@ -100,7 +100,7 @@ def sliding_world() -> SlidingWorld:
     slider = Body(name=PrefixedName(name="slider"))
     box = Body(name=PrefixedName(name="box"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         slider_connection = ScrewAxisConnection.create_with_dofs(
             screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
                 axis=Vector3Dimensional.X()
@@ -109,8 +109,8 @@ def sliding_world() -> SlidingWorld:
             parent=root,
             child=slider,
         )
-        world.add_connection(slider_connection)
-        world.add_connection(FixedConnection(parent=root, child=box))
+        world.add_connection(connection=slider_connection)
+        world.add_connection(connection=FixedConnection(parent=root, child=box))
     return SlidingWorld(
         world=world, slider=slider, box=box, slider_connection=slider_connection
     )

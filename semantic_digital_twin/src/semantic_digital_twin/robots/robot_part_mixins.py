@@ -205,7 +205,7 @@ class Fingertips:
         :meth:`~semantic_digital_twin.world.World.reset_state_context` to read it for a
         state the gripper is not standing in.
         """
-        thumb, finger = (self._bounding_box(tip).center for tip in self.both)
+        thumb, finger = (self._bounding_box(tip=tip).center for tip in self.both)
         return thumb.midpoint(other=finger)
 
     # %% how wide they stand
@@ -235,7 +235,9 @@ class Fingertips:
         :attr:`tool_frame`.
         """
         thumb, finger = (
-            self._closing_axis_coordinate(tool_P_point=self._bounding_box(tip).center)
+            self._closing_axis_coordinate(
+                tool_P_point=self._bounding_box(tip=tip).center
+            )
             for tip in self.both
         )
         if thumb < finger:
@@ -284,7 +286,9 @@ class Fingertips:
         box = tip.collision.bounding_box_collection_in_frame(
             reference_frame=tip
         ).bounding_box()
-        tool_T_tip = self._world.compute_forward_kinematics(self.tool_frame, tip)
+        tool_T_tip = self._world.compute_forward_kinematics(
+            root=self.tool_frame, tip=tip
+        )
         corners = (
             Point3Dimensional(*corner, reference_frame=tip)
             for corner in product(
@@ -298,7 +302,7 @@ class Fingertips:
             ),
         )
 
-    def _bounding_box(self, tip: Body) -> BoundingBox:
+    def _bounding_box(self, *, tip: Body) -> BoundingBox:
         """
         :param tip: One of the two tips.
         :return: Its collision bounding box, in :attr:`tool_frame`.
@@ -396,14 +400,16 @@ class HasTwoFingers(
         fingertips = self.fingertips
         with self._world.reset_state_context():
             open_P_grasp, closed_P_grasp = (
-                self._meeting_point_in_state(fingertips, state_type)
+                self._meeting_point_in_state(
+                    fingertips=fingertips, state_type=state_type
+                )
                 for state_type in (GripperState.OPEN, GripperState.CLOSE)
             )
         travelled = closed_P_grasp - open_P_grasp
         return float(travelled.dot(other=self.approach_axis))
 
     def _meeting_point_in_state(
-        self, fingertips: Fingertips, state_type: JointStateType
+        self, *, fingertips: Fingertips, state_type: JointStateType
     ) -> Point3Dimensional:
         """
         :param fingertips: The tips to read.
@@ -413,7 +419,7 @@ class HasTwoFingers(
         ..warning:: This leaves the gripper standing in that state. Call it inside a
             :meth:`~semantic_digital_twin.world.World.reset_state_context`.
         """
-        self.get_joint_state_by_type(state_type).apply_to(self._world)
+        self.get_joint_state_by_type(state_type=state_type).apply_to(world=self._world)
         return fingertips.tool_P_grasp
 
     @cached_property
@@ -432,7 +438,9 @@ class HasTwoFingers(
         :attr:`Fingertips.tool_P_grasp` for fingers that only slide.
         """
         with self._world.reset_state_context():
-            return self._meeting_point_in_state(self.fingertips, GripperState.CLOSE)
+            return self._meeting_point_in_state(
+                fingertips=self.fingertips, state_type=GripperState.CLOSE
+            )
 
     @cached_property
     def separation_when_open(self) -> float:
@@ -442,17 +450,19 @@ class HasTwoFingers(
 
         A constant of the gripper's description, read once and kept.
         """
-        return self.separation_in(GripperState.OPEN)
+        return self.separation_in(state_type=GripperState.OPEN)
 
-    def separation_in(self, state_type: JointStateType) -> float:
+    def separation_in(self, *, state_type: JointStateType) -> float:
         """
         :param state_type: The state to stand the gripper in.
         :return: How far apart the fingertips' facing surfaces stand with the gripper in
             the joint state of that type, see :meth:`separation_at`.
         """
-        return self.separation_at(self.get_joint_state_by_type(state_type))
+        return self.separation_at(
+            joint_state=self.get_joint_state_by_type(state_type=state_type)
+        )
 
-    def separation_at(self, joint_state: JointState) -> float:
+    def separation_at(self, *, joint_state: JointState) -> float:
         """
         :param joint_state: The joint state to stand the gripper in.
         :return: How far apart the fingertips' facing surfaces stand with the gripper in
@@ -460,7 +470,7 @@ class HasTwoFingers(
             stands as it did afterwards.
         """
         with self._world.reset_state_context():
-            joint_state.apply_to(self._world)
+            joint_state.apply_to(world=self._world)
             return self.fingertips.separation
 
     @property
@@ -632,16 +642,16 @@ class HasLeftRightArm(
     def left_arm(self) -> TGenericLeftArm:
         from semantic_digital_twin.reasoning.predicates import LeftOf
 
-        return self._assign_left_right_arms(LeftOf)
+        return self._assign_left_right_arms(relation=LeftOf)
 
     @cached_property
     def right_arm(self) -> TGenericRightArm:
         from semantic_digital_twin.reasoning.predicates import RightOf
 
-        return self._assign_left_right_arms(RightOf)
+        return self._assign_left_right_arms(relation=RightOf)
 
     def _assign_left_right_arms(
-        self, relation: type[LeftOf | RightOf]
+        self, *, relation: type[LeftOf | RightOf]
     ) -> TGenericLeftArm | TGenericRightArm:
         """
         Assigns the left and right arms based on their position relative to the robot's
@@ -839,7 +849,7 @@ class HasInputSource(
         """
 
     @abstractmethod
-    def real_source(self, node: Node) -> TGenericInputSource:
+    def real_source(self, *, node: Node) -> TGenericInputSource:
         """
         :param node: The ros node the messages are received on.
         :return: The source reading this part from the robot itself, on the topic this
@@ -850,9 +860,9 @@ class HasInputSource(
         """
         Read this part from the world it stands in.
         """
-        self.use_source(self.simulated_source())
+        self.use_source(source=self.simulated_source())
 
-    def use_real_source(self, node: Node) -> None:
+    def use_real_source(self, *, node: Node) -> None:
         """
         Read this part from the robot itself, on the topic it declares.
 
@@ -861,9 +871,9 @@ class HasInputSource(
         """
         if self.topic_name is None:
             raise UndeclaredTopicError(robot_part=self)
-        self.use_source(self.real_source(node))
+        self.use_source(source=self.real_source(node=node))
 
-    def use_source(self, source: TGenericInputSource) -> None:
+    def use_source(self, *, source: TGenericInputSource) -> None:
         """
         Read this part from the given source from now on, releasing the one it was read
         from before.

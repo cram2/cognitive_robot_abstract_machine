@@ -136,7 +136,7 @@ def observed_offset_body(
     body.collision = ShapeCollection(shapes=[shape], reference_frame=body)
     with world.modify_world():
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=root,
                 child=body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(

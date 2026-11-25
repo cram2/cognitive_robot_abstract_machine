@@ -143,11 +143,13 @@ class SpatialOperands:
             Body(name=PrefixedName(name=name)) for name in ("map", "base", "arm")
         )
         with world.modify_world():
-            world.add_kinematic_structure_entity(map_body)
+            world.add_kinematic_structure_entity(kinematic_structure_entity=map_body)
             world.add_connection(
-                OmniDrive.create_with_dofs(world=world, parent=map_body, child=base)
+                connection=OmniDrive.create_with_dofs(
+                    world=world, parent=map_body, child=base
+                )
             )
-            world.add_connection(FixedConnection(parent=base, child=arm))
+            world.add_connection(connection=FixedConnection(parent=base, child=arm))
         return cls(
             world=world,
             map_body=map_body,
@@ -210,7 +212,9 @@ class SpatialOperands:
                     reference_frame=self.map_body, child_frame=self.base
                 )
             case SpatialOperation.EXPRESS_PLANAR_POSE:
-                return self.world.transform(self.planar_pose, self.map_body)
+                return self.world.transform(
+                    spatial_object=self.planar_pose, target_frame=self.map_body
+                )
 
 
 # %% one measured operation

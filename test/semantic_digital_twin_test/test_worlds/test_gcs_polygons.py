@@ -43,12 +43,14 @@ def unit_box_world() -> World:
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="map"))
-        world.add_kinematic_structure_entity(root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         obstacle = Body(name=PrefixedName(name="unit_cube"))
         world.add_connection(
-            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+            connection=FixedConnection.create_with_dofs(
+                world=world, parent=root, child=obstacle
+            )
         )
-        obstacle.collision.append(Box(scale=Scale(x=1.0, y=1.0, z=1.0)))
+        obstacle.collision.append(shape=Box(scale=Scale(x=1.0, y=1.0, z=1.0)))
     return world
 
 
@@ -76,7 +78,9 @@ def unit_box_search_space(unit_box_world: World) -> BoundingBoxCollection:
 def unit_box_graph_of_convex_polygons(
     unit_box_world: World, unit_box_search_space: BoundingBoxCollection
 ) -> GraphOfConvexPolygons:
-    return GraphOfConvexPolygons.from_world(unit_box_world, unit_box_search_space)
+    return GraphOfConvexPolygons.from_world(
+        world=unit_box_world, search_space=unit_box_search_space
+    )
 
 
 @pytest.fixture
@@ -90,15 +94,17 @@ def non_convex_ring_world(tmp_path) -> World:
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="map"))
-        world.add_kinematic_structure_entity(root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         obstacle = Body(name=PrefixedName(name="ring"))
         world.add_connection(
-            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+            connection=FixedConnection.create_with_dofs(
+                world=world, parent=root, child=obstacle
+            )
         )
         ring_mesh = trimesh.creation.annulus(r_min=0.3, r_max=0.5, height=0.2)
         assert not ring_mesh.is_convex
         obstacle.collision.append(
-            Mesh.from_trimesh(mesh=ring_mesh, directory=tmp_path, file_type="stl")
+            shape=Mesh.from_trimesh(mesh=ring_mesh, directory=tmp_path, file_type="stl")
         )
     return world
 
@@ -125,12 +131,12 @@ def non_convex_ring_search_space(non_convex_ring_world: World) -> BoundingBoxCol
 
 class TestGraphOfConvexPolygons:
     def test_is_a_graph_of_convex_sets(
-        self, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
+        self, *, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
     ):
         assert isinstance(unit_box_graph_of_convex_polygons, GraphOfConvexSets)
 
     def test_from_world_grows_at_least_one_region(
-        self, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
+        self, *, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
     ):
         assert unit_box_graph_of_convex_polygons.region_count > 0
         assert (
@@ -139,13 +145,14 @@ class TestGraphOfConvexPolygons:
         )
 
     def test_no_region_contains_the_obstacle(
-        self, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
+        self, *, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
     ):
         for region in unit_box_graph_of_convex_polygons.regions:
             assert not region.PointInSet(np.array([0.0, 0.0, 0.0]))
 
     def test_path_from_to_finds_a_path_around_the_cube(
         self,
+        *,
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
@@ -161,6 +168,7 @@ class TestGraphOfConvexPolygons:
 
     def test_path_from_to_raises_for_an_occupied_start(
         self,
+        *,
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
@@ -171,6 +179,7 @@ class TestGraphOfConvexPolygons:
 
     def test_path_from_to_raises_for_an_occupied_goal(
         self,
+        *,
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
@@ -181,6 +190,7 @@ class TestGraphOfConvexPolygons:
 
     def test_repeated_queries_reuse_the_persistent_region_subgraph(
         self,
+        *,
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
@@ -202,10 +212,10 @@ class TestGraphOfConvexPolygons:
             )
 
     def test_from_world_rejects_a_default_unbounded_search_space(
-        self, unit_box_world: World
+        self, *, unit_box_world: World
     ):
         with pytest.raises(UnboundedSearchSpaceError):
-            GraphOfConvexPolygons.from_world(unit_box_world, None)
+            GraphOfConvexPolygons.from_world(world=unit_box_world, search_space=None)
 
     def test_from_world_rejects_a_multi_box_search_space(self, unit_box_world: World):
         origin = HomogeneousTransformationMatrix3Dimensional(
@@ -235,17 +245,19 @@ class TestGraphOfConvexPolygons:
             reference_frame=unit_box_world.root,
         )
         with pytest.raises(UnboundedSearchSpaceError):
-            GraphOfConvexPolygons.from_world(unit_box_world, two_boxes)
+            GraphOfConvexPolygons.from_world(
+                world=unit_box_world, search_space=two_boxes
+            )
 
     def test_extra_seed_points_are_seeded_before_the_coverage_grid(
-        self, unit_box_world: World, unit_box_search_space: BoundingBoxCollection
+        self, *, unit_box_world: World, unit_box_search_space: BoundingBoxCollection
     ):
         far_corner = Point3Dimensional(
             -1.9, -1.9, 0.0, reference_frame=unit_box_world.root
         )
         graph_of_convex_polygons = GraphOfConvexPolygons.from_world(
-            unit_box_world,
-            unit_box_search_space,
+            world=unit_box_world,
+            search_space=unit_box_search_space,
             seeding_settings=IrisSeedingSettings(grid_resolution=1, max_regions=1),
             extra_seed_points=[far_corner],
         )
@@ -255,18 +267,19 @@ class TestGraphOfConvexPolygons:
         )
 
     def test_convex_obstacle_uses_an_exact_vpolytope(
-        self, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
+        self, *, unit_box_graph_of_convex_polygons: GraphOfConvexPolygons
     ):
         assert len(unit_box_graph_of_convex_polygons.obstacles) == 1
         assert isinstance(unit_box_graph_of_convex_polygons.obstacles[0], VPolytope)
 
     def test_non_convex_obstacle_falls_back_to_a_bounding_box(
         self,
+        *,
         non_convex_ring_world: World,
         non_convex_ring_search_space: BoundingBoxCollection,
     ):
         graph_of_convex_polygons = GraphOfConvexPolygons.from_world(
-            non_convex_ring_world, non_convex_ring_search_space
+            world=non_convex_ring_world, search_space=non_convex_ring_search_space
         )
         assert len(graph_of_convex_polygons.obstacles) == 1
         assert isinstance(graph_of_convex_polygons.obstacles[0], HPolyhedron)

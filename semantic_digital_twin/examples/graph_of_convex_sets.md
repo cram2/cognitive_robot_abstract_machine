@@ -49,7 +49,7 @@ with box_world.modify_world():
                                                         color=Color.from_rgba(red=1., green=1., blue=1., opacity=1.),
                                                         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0,0,0,0,0,0),)],
                                                         ))
-    box_world.add_kinematic_structure_entity(box)
+    box_world.add_kinematic_structure_entity(kinematic_structure_entity=box)
     
 ```
 
@@ -106,7 +106,7 @@ from semantic_digital_twin.adapters.urdf import URDFParser
 
 apartment = "package://iai_kitchen/urdf_obj/kitchen_with_walls.urdf"
 
-apartment_parser = URDFParser.from_file(apartment)
+apartment_parser = URDFParser.from_file(file_path=apartment)
 world = apartment_parser.create_world()
 
 search_space = BoundingBoxCollection(shapes=[VolumetricBoundingBox(min_x=-2, max_x=2,

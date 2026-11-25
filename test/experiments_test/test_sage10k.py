@@ -39,7 +39,7 @@ def wall_door_handle_world():
     """
     A world with a wall whose entry way holds a door with a handle.
     """
-    world = World.create_with_root_body("map")
+    world = World.create_with_root_body(root_body_name="map")
 
     with world.modify_world():
         wall = Wall.create_with_new_body_in_world(
@@ -47,7 +47,7 @@ def wall_door_handle_world():
             world=world,
             scale=Scale(x=0.1, y=4, z=2),
         )
-        wall.root.visual.dye_shapes(Color.from_rgba(red=0.6, green=0.6, blue=0.6))
+        wall.root.visual.dye_shapes(color=Color.from_rgba(red=0.6, green=0.6, blue=0.6))
 
         door = Door.create_with_new_body_in_world(
             name="door",
@@ -57,7 +57,9 @@ def wall_door_handle_world():
                 z=1.0
             ),
         )
-        door.root.visual.dye_shapes(Color.from_rgba(red=0.55, green=0.27, blue=0.07))
+        door.root.visual.dye_shapes(
+            color=Color.from_rgba(red=0.55, green=0.27, blue=0.07)
+        )
 
     with world.modify_world():
         wall.add(part=door.entry_way)
@@ -74,11 +76,13 @@ def wall_door_handle_world():
             ),
             scale=Scale(x=0.05, y=0.02, z=0.2),
         )
-        handle.root.visual.dye_shapes(Color.from_rgba(red=0.8, green=0.8, blue=0.1))
+        handle.root.visual.dye_shapes(
+            color=Color.from_rgba(red=0.8, green=0.8, blue=0.1)
+        )
         door.add(part=handle)
 
     door.mount_on_movable_joint(
-        ScrewAxisConnectionSpecification(
+        connection_specification=ScrewAxisConnectionSpecification(
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
                 axis=Vector3Dimensional.Z()
             ),
@@ -95,15 +99,17 @@ def wall_door_handle_world():
 def test_door_opening(wall_door_handle_world, _hsr_world_setup, rclpy_node):
     world, wall, door, handle = wall_door_handle_world
     hsr_copy = deepcopy(_hsr_world_setup)
-    world.merge_world(hsr_copy)
-    odom_combined = world.get_body_by_name("odom_combined")
+    world.merge_world(other=hsr_copy)
+    odom_combined = world.get_body_by_name(name="odom_combined")
     odom_combined.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1, reference_frame=odom_combined.parent_kinematic_structure_entity
         )
     )
 
-    robot = world.get_semantic_annotations_by_type(AbstractRobot)[0]
+    robot = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=AbstractRobot
+    )[0]
 
     run_plan(
         Sage10kOpenDoor(door=door),

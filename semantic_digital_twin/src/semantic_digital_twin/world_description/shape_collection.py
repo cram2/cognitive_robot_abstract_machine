@@ -72,7 +72,7 @@ class ShapeCollection(SubclassJSONSerializer):
             return self.reference_frame._world
         return None
 
-    def dye_shapes(self, color: Color):
+    def dye_shapes(self, *, color: Color):
         """
         Dye all shapes in this collection with the given color.
 
@@ -88,9 +88,9 @@ class ShapeCollection(SubclassJSONSerializer):
         if self.reference_frame is None:
             return
         for shape in self.shapes:
-            self._transform_shape_to_reference_frame(shape)
+            self._transform_shape_to_reference_frame(shape=shape)
 
-    def _transform_shape_to_reference_frame(self, shape: Shape) -> None:
+    def _transform_shape_to_reference_frame(self, *, shape: Shape) -> None:
         """
         Transform ``shape``'s origin into this collection's reference frame in-place.
 
@@ -120,8 +120,8 @@ class ShapeCollection(SubclassJSONSerializer):
             f"reference frame than the collection."
         )
         shape.origin = self.reference_frame._world.transform(
-            shape.origin,
-            self.reference_frame,
+            spatial_object=shape.origin,
+            target_frame=self.reference_frame,
         )
 
     def __getitem__(self, index: int) -> Shape:
@@ -136,9 +136,9 @@ class ShapeCollection(SubclassJSONSerializer):
     def __contains__(self, shape: Shape) -> bool:
         return shape in self.shapes
 
-    def append(self, shape: Shape):
+    def append(self, *, shape: Shape):
         if self.world is not None:
-            self._transform_shape_to_reference_frame(shape)
+            self._transform_shape_to_reference_frame(shape=shape)
         self.shapes.append(shape)
 
     def copy_without_reference_frame(self) -> ShapeCollection:
@@ -180,7 +180,7 @@ class ShapeCollection(SubclassJSONSerializer):
             if shape.origin.reference_frame is None:
                 continue
             local_bb: VolumetricBoundingBox = shape.local_frame_bounding_box
-            world_bb = local_bb.transform_to_origin(origin)
+            world_bb = local_bb.transform_to_origin(reference_T_new_origin=origin)
             world_bboxes.append(world_bb)
 
         return BoundingBoxCollection(
@@ -237,7 +237,7 @@ class ShapeCollection(SubclassJSONSerializer):
             z=com_local[2],
             reference_frame=self.reference_frame,
         )
-        return self.world.transform(com, self.world.root)
+        return self.world.transform(spatial_object=com, target_frame=self.world.root)
 
     @property
     def scale(self):
@@ -315,7 +315,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
             *[box.simple_event for box in self.bounding_boxes]
         )
 
-    def contains(self, point: PointT) -> bool:
+    def contains(self, *, point: PointT) -> bool:
         """
         Check whether a point lies in any of the bounding boxes.
 
@@ -324,7 +324,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         """
         return any(box.contains(point=point) for box in self.bounding_boxes)
 
-    def merge(self, other: Self) -> Self:
+    def merge(self, *, other: Self) -> Self:
         """
         Merge another bounding box collection into this one.
 
@@ -342,6 +342,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
     @classmethod
     def merge_all(
         cls,
+        *,
         collections: Iterable[BoundingBoxCollection[BoxT, PointT]],
         reference_frame: KinematicStructureEntity,
     ) -> BoundingBoxCollection[BoxT, PointT]:
@@ -355,12 +356,13 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         """
         result = cls(shapes=[], reference_frame=reference_frame)
         for collection in collections:
-            result = result.merge(collection)
+            result = result.merge(other=collection)
         return result
 
     @classmethod
     def from_simple_event(
         cls,
+        *,
         box_type: type[BoxT],
         reference_frame: KinematicStructureEntity,
         simple_event: SimpleEvent,
@@ -400,7 +402,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
                     reference_frame=reference_frame,
                 )
             )
-            box = box_type.from_array_bounds(lower, upper, origin)
+            box = box_type.from_array_bounds(lower=lower, upper=upper, origin=origin)
             if not keep_surface and any(
                 np.isclose(dimension, 0) for dimension in box.dimensions
             ):
@@ -411,6 +413,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
     @classmethod
     def from_event(
         cls,
+        *,
         box_type: type[BoxT],
         reference_frame: KinematicStructureEntity,
         event: Event,
@@ -428,14 +431,16 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
                 box
                 for simple_event in event.simple_sets
                 for box in cls.from_simple_event(
-                    box_type, reference_frame, simple_event
+                    box_type=box_type,
+                    reference_frame=reference_frame,
+                    simple_event=simple_event,
                 ).bounding_boxes
             ],
             reference_frame=reference_frame,
         )
 
     @classmethod
-    def from_shapes(cls, shapes: ShapeCollection) -> Self:
+    def from_shapes(cls, *, shapes: ShapeCollection) -> Self:
         """
         Create a bounding box collection from a list of shapes.
 
@@ -451,7 +456,10 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
 
         local_bbs = [shape.local_frame_bounding_box for shape in shapes]
         return cls(
-            shapes=[bb.transform_to_origin(bb.origin) for bb in local_bbs],
+            shapes=[
+                bb.transform_to_origin(reference_T_new_origin=bb.origin)
+                for bb in local_bbs
+            ],
             reference_frame=shapes.reference_frame,
         )
 
@@ -473,9 +481,9 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         upper = np.max([bound.upper for bound in bounds], axis=0)
         box_type = type(self.bounding_boxes[0])
         return box_type.from_array_bounds(
-            lower,
-            upper,
-            HomogeneousTransformationMatrix3Dimensional(
+            lower=lower,
+            upper=upper,
+            origin=HomogeneousTransformationMatrix3Dimensional(
                 reference_frame=self.reference_frame
             ),
         )

@@ -100,7 +100,7 @@ scene_xml_str = """
 </worldbody>
 </mujoco>
 """
-world = MJCFParser.from_xml_string(scene_xml_str).create_world()
+world = MJCFParser.from_xml_string(xml_string=scene_xml_str).create_world()
 
 
 rt = RayTracer(world=world)
@@ -236,7 +236,7 @@ def spawn_free_box(
             child=spawn_body,
             world=spawn_world,
         )
-        spawn_world.add_connection(connection)
+        spawn_world.add_connection(connection=connection)
 
         # Set the initial world pose of the box via the 6-DoF DoF state.
         connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -269,7 +269,7 @@ def spawn_robot_body(spawn_world: World) -> Body:
 
     with spawn_world.modify_world():
         spawn_world.add_connection(
-            FixedConnection(parent=spawn_world.root, child=spawn_body)
+            connection=FixedConnection(parent=spawn_world.root, child=spawn_body)
         )
 
     return spawn_body
@@ -309,7 +309,7 @@ def spawn_arm(spawn_world: World, root_body: Body) -> ScrewAxisConnection:
     )
 
     with spawn_world.modify_world():
-        spawn_world.add_degree_of_freedom(dof)
+        spawn_world.add_degree_of_freedom(dof=dof)
         arm_connection = ScrewAxisConnection(
             screw_axis=ScrewAxis(rotation_per_unit_position=Vector3Dimensional.Z()),
             name=dof.name,
@@ -318,7 +318,7 @@ def spawn_arm(spawn_world: World, root_body: Body) -> ScrewAxisConnection:
             dof_id=dof.id,
             parent_T_connection_expression=connection_origin,
         )
-        spawn_world.add_connection(arm_connection)
+        spawn_world.add_connection(connection=arm_connection)
 
     return arm_connection
 

@@ -105,7 +105,7 @@ class GraspCandidate:
         :return: The grasp frame in the world frame, where the object is now.
         """
         world = self.graspable.root._world
-        return world.transform(self.grasp_pose, world.root)
+        return world.transform(spatial_object=self.grasp_pose, target_frame=world.root)
 
     def moved_to(self, *, reference_T_object: Pose3Dimensional) -> Pose3Dimensional:
         """
