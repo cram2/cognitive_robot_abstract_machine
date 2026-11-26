@@ -1,10 +1,10 @@
-# ----------------------------------------------------------------------------------------------------------------------
-# This script generates the ORM classes for the semantic_digital_twin package.
-# Dataclasses can be mapped automatically to the ORM model
-# using the ORMatic library, they just have to be registered in the classes list.
-# Classes that are self_mapped and explicitly_mapped are already mapped in the model.py file. Look there for more
-# information on how to map them.
-# ----------------------------------------------------------------------------------------------------------------------
+"""
+Generates the ORM classes of the semantic_digital_twin package.
+
+Dataclasses are mapped automatically by ORMatic unless they are listed in
+``ignore_classes``. Self-mapped and explicitly mapped classes live in ``model.py``.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -35,6 +35,15 @@ from semantic_digital_twin.spatial_computations.forward_kinematics import (
 )
 from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
+from semantic_digital_twin.spatial_computations.sphere_approximation import (
+    MeshSamples,
+    NearestSphereResiduals,
+    SphereApproximation,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
+)
 from semantic_digital_twin.world import (
     ResetStateContextManager,
     WorldEntityRebinding,
@@ -53,6 +62,15 @@ ignore_classes = {
     ForwardKinematicsManager,
     RayTracer,
     MeshFileStorage,
+    # The steps and results of fitting spheres to a mesh; a world stores the Sphere
+    # shapes the fit produces, not the fit.
+    MeshSamples,
+    NearestSphereResiduals,
+    SphereApproximation,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,
     SubclassJSONSerializer,

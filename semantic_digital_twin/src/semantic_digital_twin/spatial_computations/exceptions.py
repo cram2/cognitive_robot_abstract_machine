@@ -55,3 +55,46 @@ class UnsupportedCameraProjection(DataclassException):
 
     def suggest_correction(self) -> str:
         return "Use a calibration supported by the selected rendering mode."
+
+
+# %% Sphere approximation inputs
+@dataclass(kw_only=True)
+class ShapeEnclosesNoVolume(DataclassException):
+    """
+    A shape's mesh does not bound a volume, so no point can be said to lie inside it.
+    """
+
+    face_count: int
+    """
+    Number of faces of the mesh that encloses no volume.
+    """
+
+    def error_message(self) -> str:
+        return f"The mesh with {self.face_count} faces is not a closed, consistently oriented surface."
+
+    def suggest_correction(self) -> str:
+        return "Repair the mesh so it is watertight, or approximate its convex hull instead."
+
+
+@dataclass(kw_only=True)
+class InvalidSphereCount(DataclassException):
+    """
+    The number of spheres asked for cannot be placed on the interior samples drawn.
+    """
+
+    sphere_count: int
+    """
+    The number of spheres asked for.
+    """
+
+    interior_point_count: int
+    """
+    The number of points drawn inside the mesh, each of which can seed at most one
+    sphere.
+    """
+
+    def error_message(self) -> str:
+        return f"Cannot fit {self.sphere_count} spheres on {self.interior_point_count} interior points."
+
+    def suggest_correction(self) -> str:
+        return "Ask for at least one sphere and at most as many spheres as interior points."

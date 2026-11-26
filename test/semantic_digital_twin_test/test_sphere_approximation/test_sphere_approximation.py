@@ -1,0 +1,307 @@
+"""
+Tests of approximating the volume a shape encloses by spheres.
+"""
+
+from __future__ import annotations
+
+# %% Imports
+import dataclasses
+
+import numpy as np
+import pytest
+import scipy.optimize
+import trimesh
+
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from semantic_digital_twin.spatial_computations.exceptions import (
+    InvalidSphereCount,
+    ShapeEnclosesNoVolume,
+)
+from semantic_digital_twin.spatial_computations.sphere_approximation import (
+    MeshSamples,
+    SphereApproximation,
+    SphereApproximationFocus,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
+)
+from semantic_digital_twin.world_description.geometry import Box, Mesh, Scale
+
+
+# %% Fixtures
+def zero_weights() -> SphereApproximationLossWeights:
+    """
+    :return: Loss weights that switch every term off.
+    """
+    return SphereApproximationLossWeights(
+        interior_coverage=0.0,
+        sphere_overlap=0.0,
+        protrusion=0.0,
+        surface_distance=0.0,
+        sphere_containment=0.0,
+        spherical_quadric_error=0.0,
+    )
+
+
+@pytest.fixture(scope="module")
+def flat_box() -> Box:
+    """
+    A flat, elongated box, which a few spheres cannot cover without a trade-off between
+    covering its volume and staying inside it.
+    """
+    return Box(scale=Scale(x=0.3, y=0.1, z=0.05))
+
+
+@pytest.fixture(scope="module")
+def qualities(
+    flat_box: Box,
+) -> dict[SphereApproximationFocus, SphereApproximationQuality]:
+    """
+    The quality of eight spheres fitted to :func:`flat_box` with the weights of every
+    focus.
+    """
+    return {
+        focus: SphereApproximationQuality.from_sphere_set(
+            mesh=flat_box.mesh,
+            sphere_set=SphereApproximation(
+                shape=flat_box, sphere_count=8, loss_weights=focus.value
+            ).compute_sphere_set(),
+        )
+        for focus in SphereApproximationFocus
+    }
+
+
+@pytest.fixture(scope="module")
+def dumbbell() -> Mesh:
+    """
+    Two balls joined by a thin bar, on which spheres pushed out of the mesh by the
+    protrusion term once escaped it entirely.
+    """
+    return Mesh.from_trimesh(
+        mesh=trimesh.boolean.union(
+            [
+                trimesh.creation.cylinder(radius=0.03, height=0.5),
+                trimesh.creation.icosphere(radius=0.07).apply_translation([0, 0, 0.25]),
+                trimesh.creation.icosphere(radius=0.07).apply_translation(
+                    [0, 0, -0.25]
+                ),
+            ]
+        )
+    )
+
+
+@pytest.fixture
+def two_spheres() -> SphereSet:
+    """
+    A unit sphere at the origin, and a sphere of radius 0.5 whose center is 0.2 along x.
+    """
+    return SphereSet(
+        centers=np.array([[0.0, 0.0, 0.0], [0.2, 0.0, 0.0]]), radii=np.array([1.0, 0.5])
+    )
+
+
+@pytest.fixture
+def single_point_samples() -> MeshSamples:
+    """
+    One interior point at 3 along x, and one surface point at 0.5 along x whose normal
+    points along x.
+    """
+    return MeshSamples(
+        interior_points=np.array([[3.0, 0.0, 0.0]]),
+        surface_points=np.array([[0.5, 0.0, 0.0]]),
+        surface_normals=np.array([[1.0, 0.0, 0.0]]),
+    )
+
+
+# %% Loss terms
+@pytest.mark.parametrize(
+    "weights, expected_loss",
+    [
+        (dataclasses.replace(zero_weights(), interior_coverage=1.0), 2.0),
+        (dataclasses.replace(zero_weights(), protrusion=1.0), 0.5),
+        (dataclasses.replace(zero_weights(), surface_distance=1.0), 0.5),
+        (dataclasses.replace(zero_weights(), spherical_quadric_error=1.0), 0.25),
+        (dataclasses.replace(zero_weights(), sphere_overlap=1.0), 1.3),
+        (dataclasses.replace(zero_weights(), sphere_containment=1.0), 0.045),
+    ],
+)
+def test_loss_term_measures_its_residual(
+    weights: SphereApproximationLossWeights,
+    expected_loss: float,
+    two_spheres: SphereSet,
+    single_point_samples: MeshSamples,
+) -> None:
+    """
+    Each loss term alone evaluates to the residual worked out by hand for
+    :func:`two_spheres` and :func:`single_point_samples`.
+    """
+    loss = SphereApproximationLoss(
+        samples=single_point_samples, weights=weights, sphere_count=2
+    )
+    value, _ = loss.evaluate(values=two_spheres.to_flat_array())
+    assert value == pytest.approx(expected_loss)
+
+
+def test_loss_gradient_matches_finite_differences(flat_box: Box) -> None:
+    """
+    The gradient of the loss is the derivative of its value.
+    """
+    approximation = SphereApproximation(
+        shape=flat_box,
+        sphere_count=3,
+        interior_point_count=200,
+        surface_point_count=200,
+    )
+    values = approximation.compute_sphere_set().to_flat_array() + 1e-3
+    _, gradient = approximation.loss.evaluate(values=values)
+    finite_differences = scipy.optimize.approx_fprime(
+        values, lambda point: approximation.loss.evaluate(values=point)[0], 1e-7
+    )
+    np.testing.assert_allclose(gradient, finite_differences, rtol=1e-3, atol=1e-3)
+
+
+# %% Focus presets
+def test_volume_focus_covers_nearly_the_whole_volume(
+    qualities: dict[SphereApproximationFocus, SphereApproximationQuality],
+) -> None:
+    """
+    Spheres fitted for volume cover nearly the whole box.
+    """
+    assert qualities[SphereApproximationFocus.VOLUME].inside_volume_ratio > 0.95
+
+
+def test_surface_focus_stays_inside_the_mesh(
+    qualities: dict[SphereApproximationFocus, SphereApproximationQuality],
+) -> None:
+    """
+    Spheres fitted for the surface hardly reach out of the box.
+    """
+    assert qualities[SphereApproximationFocus.SURFACE].outside_volume_ratio < 0.02
+
+
+def test_focus_orders_coverage_and_protrusion(
+    qualities: dict[SphereApproximationFocus, SphereApproximationQuality],
+) -> None:
+    """
+    Balanced spheres lie between volume and surface spheres both in how much of the box
+    they cover and in how far they reach out of it.
+    """
+    volume = qualities[SphereApproximationFocus.VOLUME]
+    balanced = qualities[SphereApproximationFocus.BALANCED]
+    surface = qualities[SphereApproximationFocus.SURFACE]
+    assert (
+        volume.inside_volume_ratio
+        > balanced.inside_volume_ratio
+        > surface.inside_volume_ratio
+    )
+    assert (
+        volume.outside_volume_ratio
+        > balanced.outside_volume_ratio
+        > surface.outside_volume_ratio
+    )
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
+    dumbbell: Mesh, seed: int
+) -> None:
+    """
+    Spheres fitted for the surface of a mesh with a thin part stay inside it, rather
+    than leaving it once they reach out of it.
+    """
+    approximation = SphereApproximation(
+        shape=dumbbell,
+        sphere_count=8,
+        loss_weights=SphereApproximationFocus.SURFACE.value,
+        seed=seed,
+    )
+    quality = SphereApproximationQuality.from_sphere_set(
+        mesh=approximation.mesh, sphere_set=approximation.compute_sphere_set()
+    )
+    assert quality.outside_volume_ratio < 0.02
+
+
+# %% Placement in the shape's frame
+def test_spheres_are_placed_relative_to_the_shape_origin() -> None:
+    """
+    The spheres of a shape with an offset origin are the spheres in its own frame, moved
+    by that offset.
+    """
+    offset = np.array([1.0, -2.0, 0.5])
+    shape = Box(
+        scale=Scale(x=0.2, y=0.1, z=0.1),
+        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+            x=offset[0], y=offset[1], z=offset[2]
+        ),
+    )
+    approximation = SphereApproximation(shape=shape, sphere_count=4)
+    sphere_set = approximation.compute_sphere_set()
+    spheres = sphere_set.to_spheres(origin=shape.origin)
+    np.testing.assert_allclose(
+        [sphere.origin.to_np()[:3, 3] for sphere in spheres],
+        sphere_set.centers + offset,
+    )
+    assert [sphere.radius for sphere in spheres] == sphere_set.radii.tolist()
+
+
+# %% Moving misplaced spheres
+def test_collapsed_and_outside_spheres_are_misplaced(flat_box: Box) -> None:
+    """
+    A sphere is misplaced when its radius collapsed or its center left the mesh.
+    """
+    approximation = SphereApproximation(shape=flat_box, sphere_count=3)
+    sphere_set = SphereSet(
+        centers=np.array([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [1.0, 0.0, 0.0]]),
+        radii=np.full(3, approximation.mean_radius),
+    )
+    sphere_set.radii[1] = 0.0
+    np.testing.assert_array_equal(
+        approximation.misplaced_sphere_mask(sphere_set=sphere_set),
+        [False, True, True],
+    )
+
+
+def test_misplaced_sphere_moves_to_the_least_covered_point(flat_box: Box) -> None:
+    """
+    A collapsed sphere moves to the interior sample farthest outside the other spheres.
+    """
+    approximation = SphereApproximation(shape=flat_box, sphere_count=2)
+    left_half = SphereSet(
+        centers=np.array([[-0.075, 0.0, 0.0]]), radii=np.array([0.08])
+    )
+    sphere_set = SphereSet(
+        centers=np.vstack([left_half.centers, [[0.0, 0.0, 0.0]]]),
+        radii=np.append(left_half.radii, 0.0),
+    )
+    points = approximation.samples.interior_points
+    least_covered = points[np.argmax(left_half.signed_distances(points=points))]
+    moved = approximation.move_misplaced_spheres(sphere_set=sphere_set)
+    np.testing.assert_array_equal(moved.centers[1], least_covered)
+    np.testing.assert_array_equal(moved.centers[0], left_half.centers[0])
+
+
+# %% Invalid inputs
+def test_mesh_without_volume_is_rejected() -> None:
+    """
+    A mesh with a hole encloses no volume, so it cannot be approximated.
+    """
+    box = trimesh.creation.box()
+    open_box = Mesh.from_trimesh(
+        mesh=trimesh.Trimesh(vertices=box.vertices, faces=box.faces[:-1])
+    )
+    with pytest.raises(ShapeEnclosesNoVolume):
+        SphereApproximation(shape=open_box, sphere_count=4)
+
+
+@pytest.mark.parametrize("sphere_count", [0, 11])
+def test_sphere_count_outside_the_interior_samples_is_rejected(
+    flat_box: Box, sphere_count: int
+) -> None:
+    """
+    At least one sphere, and at most one per interior sample, can be fitted.
+    """
+    with pytest.raises(InvalidSphereCount):
+        SphereApproximation(
+            shape=flat_box, sphere_count=sphere_count, interior_point_count=10
+        )
