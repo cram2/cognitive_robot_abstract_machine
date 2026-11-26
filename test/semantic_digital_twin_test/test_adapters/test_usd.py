@@ -1,6 +1,13 @@
+"""
+Tests of the USD parsers: joints, component scenes, shapes, materials and triangulation
+of USD stages built in memory.
+"""
+
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -27,7 +34,12 @@ from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
     FixedConnection,
 )
-from semantic_digital_twin.world_description.geometry import Box, Cylinder, Sphere
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Cylinder,
+    Mesh,
+    Sphere,
+)
 from semantic_digital_twin.world_description.world_entity import Body
 
 from .usd_stages import (
@@ -41,6 +53,7 @@ from .usd_stages import (
     build_component_scene_stage_with_an_instanceable_component,
     build_component_scene_stage_without_a_default_prim,
     build_jointless_stage_with_a_default_prim,
+    build_jointless_stage_with_a_mesh_without_surface_area,
     build_jointless_stage_with_multiple_top_level_prims,
     build_jointless_stage_with_posed_top_level_prims,
     build_jointless_stage_with_unsupported_geometry,
@@ -52,7 +65,9 @@ from .usd_stages import (
     build_stage_with_mesh_targeted_body0,
     build_stage_with_primitive_shapes,
     build_stage_with_scaled_mesh,
+    build_stage_with_a_face_varying_uv_seam,
     build_stage_with_textured_mesh,
+    build_stage_with_two_material_subsets,
 )
 
 if PXR_AVAILABLE:
@@ -235,6 +250,19 @@ def test_parse_raises_on_unsupported_geometry_instead_of_silently_dropping_it():
         parse(stage)
 
     assert excinfo.value.geometry_type == "Cone"
+
+
+def test_parse_leaves_out_a_mesh_without_surface_area():
+    """
+    A mesh whose triangles enclose no area has nothing to show or collide with, so it
+    gets no shape.
+    """
+    world = parse(build_jointless_stage_with_a_mesh_without_surface_area())
+
+    [shape] = world.root.collision.shapes
+    np.testing.assert_allclose(
+        shape.mesh.vertices.max(axis=0), [1.0, 1.0, 0.0], atol=1e-6
+    )
 
 
 # %% component scenes
@@ -488,10 +516,13 @@ def test_component_parser_attaches_a_components_semantic_labels_to_its_body():
 
 
 def test_create_mesh_shape_applies_a_non_uniform_scale():
+    """
+    A mesh under a non-uniformly scaled ``Xform`` keeps that scale in its vertices.
+    """
     stage = build_stage_with_scaled_mesh(scale=(2.0, 3.0, 4.0))
     mesh_prim = stage.GetPrimAtPath("/object/scaled/mesh")
 
-    shape = USDMeshShapeBuilder(mesh_prim, Gf.Matrix4d(1)).build()
+    [shape] = USDMeshShapeBuilder(prim=mesh_prim, link_to_world=Gf.Matrix4d(1)).build()
 
     vertices = shape.unscaled_mesh.vertices
     np.testing.assert_allclose(vertices.max(axis=0), [2.0, 3.0, 0.0], atol=1e-5)
@@ -695,10 +726,13 @@ def test_uv_coordinates_is_none_without_an_st_primvar(texture_file):
 
 
 def test_create_mesh_shape_applies_the_bound_texture(texture_file):
+    """
+    A mesh bound to a textured material becomes a textured shape with UVs.
+    """
     stage = build_stage_with_textured_mesh(texture_file)
     mesh_prim = stage.GetPrimAtPath("/object/mesh")
 
-    shape = USDMeshShapeBuilder(mesh_prim, Gf.Matrix4d(1)).build()
+    [shape] = USDMeshShapeBuilder(prim=mesh_prim, link_to_world=Gf.Matrix4d(1)).build()
 
     mesh = shape.unscaled_mesh
     assert mesh.visual.kind == "texture"
@@ -706,15 +740,191 @@ def test_create_mesh_shape_applies_the_bound_texture(texture_file):
 
 
 def test_create_mesh_shape_has_no_texture_without_a_bound_material(texture_file):
+    """
+    A mesh bound to no material becomes an untextured shape.
+    """
     stage = build_stage_with_textured_mesh(texture_file)
     unbound_mesh = UsdGeom.Mesh.Define(stage, "/object/unbound_mesh")
     unbound_mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (1, 1, 0)])
     unbound_mesh.CreateFaceVertexCountsAttr([3])
     unbound_mesh.CreateFaceVertexIndicesAttr([0, 1, 2])
 
-    shape = USDMeshShapeBuilder(unbound_mesh.GetPrim(), Gf.Matrix4d(1)).build()
+    [shape] = USDMeshShapeBuilder(
+        prim=unbound_mesh.GetPrim(), link_to_world=Gf.Matrix4d(1)
+    ).build()
 
     assert shape.unscaled_mesh.visual.kind != "texture"
+
+
+@dataclass(kw_only=True)
+class SolidColorTexture:
+    """
+    A texture image of a single colour, so a shape's texture can be told by its colour.
+    """
+
+    file_path: str
+    """
+    The image file.
+    """
+
+    color: tuple[int, int, int]
+    """
+    The colour of every pixel.
+    """
+
+
+def solid_color_texture(
+    directory: Path, color: tuple[int, int, int]
+) -> SolidColorTexture:
+    """
+    Writes a 2 x 2 image of a single colour into ``directory``.
+    """
+    path = directory / f"{'_'.join(map(str, color))}.png"
+    Image.new("RGB", (2, 2), color=color).save(path)
+    return SolidColorTexture(file_path=str(path), color=color)
+
+
+@pytest.fixture
+def red_texture(tmp_path) -> SolidColorTexture:
+    """
+    A red texture image.
+    """
+    return solid_color_texture(tmp_path, (200, 20, 20))
+
+
+@pytest.fixture
+def blue_texture(tmp_path) -> SolidColorTexture:
+    """
+    A blue texture image.
+    """
+    return solid_color_texture(tmp_path, (20, 20, 200))
+
+
+def texture_color(shape: Mesh) -> tuple[int, int, int]:
+    """
+    The colour of the first pixel of a textured shape's texture.
+    """
+    image = shape.unscaled_mesh.visual.material.baseColorTexture
+    return tuple(int(channel) for channel in np.asarray(image)[0, 0, :3])
+
+
+def build_subset_mesh_shapes(stage) -> list[Mesh]:
+    """
+    The shapes the mesh ``/object/mesh`` of ``stage`` becomes.
+    """
+    return USDMeshShapeBuilder(
+        prim=stage.GetPrimAtPath("/object/mesh"), link_to_world=Gf.Matrix4d(1)
+    ).build()
+
+
+def texture_colors_by_side(shapes: list[Mesh]) -> dict[str, tuple[int, int, int]]:
+    """
+    The texture colour of each shape, keyed by whether it is the left or right quad of
+    :func:`build_stage_with_two_material_subsets`.
+    """
+    return {
+        "left" if shape.unscaled_mesh.vertices[:, 0].max() <= 1.0 else "right": (
+            texture_color(shape)
+        )
+        for shape in shapes
+    }
+
+
+def test_uv_coordinates_reads_a_face_varying_st_primvar_per_corner(texture_file):
+    """
+    A ``faceVarying`` ``st`` primvar already holds one UV per face corner.
+    """
+    stage = build_stage_with_a_face_varying_uv_seam(texture_file)
+    mesh_prim = stage.GetPrimAtPath("/object/mesh")
+
+    uv = USDMeshShapeBuilder._uv_coordinates(mesh_prim)
+
+    authored = UsdGeom.PrimvarsAPI(mesh_prim).GetPrimvar("st").Get()
+    np.testing.assert_array_equal(uv, np.array(authored))
+
+
+def test_create_mesh_shape_keeps_the_uvs_of_a_face_varying_seam(texture_file):
+    """
+    Two triangles share two corners whose UVs differ per triangle; each triangle keeps
+    its own.
+    """
+    stage = build_stage_with_a_face_varying_uv_seam(texture_file)
+    mesh_prim = stage.GetPrimAtPath("/object/mesh")
+
+    [shape] = USDMeshShapeBuilder(prim=mesh_prim, link_to_world=Gf.Matrix4d(1)).build()
+
+    authored = UsdGeom.PrimvarsAPI(mesh_prim).GetPrimvar("st").Get()
+    np.testing.assert_allclose(shape.unscaled_mesh.visual.uv, np.array(authored))
+
+
+def test_create_mesh_shapes_splits_a_mesh_by_the_textures_of_its_subsets(
+    red_texture, blue_texture
+):
+    """
+    A mesh whose two face subsets show different textures becomes one shape per texture,
+    each covering its subset's faces.
+    """
+    stage = build_stage_with_two_material_subsets(
+        left_texture_file_path=red_texture.file_path,
+        right_texture_file_path=blue_texture.file_path,
+    )
+
+    shapes = build_subset_mesh_shapes(stage)
+
+    assert texture_colors_by_side(shapes) == {
+        "left": red_texture.color,
+        "right": blue_texture.color,
+    }
+
+
+def test_create_mesh_shapes_gives_faces_in_no_subset_the_mesh_material(
+    red_texture, blue_texture
+):
+    """
+    Faces in no subset show the material bound on the mesh itself.
+    """
+    stage = build_stage_with_two_material_subsets(
+        left_texture_file_path=red_texture.file_path,
+        right_texture_file_path=blue_texture.file_path,
+        bind_left_on_the_mesh=True,
+    )
+
+    shapes = build_subset_mesh_shapes(stage)
+
+    assert texture_colors_by_side(shapes) == {
+        "left": red_texture.color,
+        "right": blue_texture.color,
+    }
+
+
+def test_create_mesh_shapes_keeps_one_shape_for_subsets_of_one_texture(red_texture):
+    """
+    Subsets that show the same texture leave the mesh one shape.
+    """
+    stage = build_stage_with_two_material_subsets(
+        left_texture_file_path=red_texture.file_path,
+        right_texture_file_path=red_texture.file_path,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert len(shape.unscaled_mesh.faces) == 4
+
+
+def test_parse_gives_a_body_one_shape_per_texture_of_its_mesh(
+    red_texture, blue_texture
+):
+    """
+    The parsed body holds every shape its mesh splits into.
+    """
+    stage = build_stage_with_two_material_subsets(
+        left_texture_file_path=red_texture.file_path,
+        right_texture_file_path=blue_texture.file_path,
+    )
+
+    world = parse(stage)
+
+    assert len(world.root.visual.shapes) == 2
 
 
 # %% triangulation
