@@ -11,11 +11,7 @@ import numpy as np
 
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
-from cramph.executor import (
-    StatechartExecutor,
-    SteppedSimulationPacer,
-    TickingExecutorExtension,
-)
+from cramph.executor import StatechartExecutor, TickingExecutorExtension
 from giskardpy.motion_statechart.context import MotionControlContext
 from giskardpy.motion_statechart.exceptions import WorldStateArrayReplacedError
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
@@ -67,9 +63,9 @@ class MotionControl(TickingExecutorExtension):
         default_factory=list, init=False
     )
     """
-    The degrees of freedom whose position the commands leave where it is: while a
-    physics steps the world, every one outside the robots, such as a door hinge, which
-    moves only as far as a robot pushes it, not to where the controller predicts it.
+    The degrees of freedom whose position the commands leave where it is, as the pacer
+    names them at compile time, see
+    :attr:`~cramph.executor.Pacer.measured_degrees_of_freedom`.
     """
 
     _compiled_world_state_data: np.ndarray | None = field(default=None, init=False)
@@ -109,21 +105,13 @@ class MotionControl(TickingExecutorExtension):
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
         """
-        Compile :attr:`qp_controller` and decide which degrees of freedom the commands
-        leave to the physics.
+        Compile :attr:`qp_controller` and ask the pacer which degrees of freedom the
+        commands leave where they are.
         """
         self._holding_still = False
         world = executor.context.world
         self._compiled_world_state_data = world.state._data
-        self._measured_degrees_of_freedom = []
-        if isinstance(executor.pacer, SteppedSimulationPacer):
-            robot_bodies = world.robot_body_to_robot_mapping
-            self._measured_degrees_of_freedom = [
-                degree_of_freedom
-                for connection in world.connections
-                if connection.child not in robot_bodies
-                for degree_of_freedom in connection.active_dofs
-            ]
+        self._measured_degrees_of_freedom = executor.pacer.measured_degrees_of_freedom
         self._compile_qp_controller(executor=executor)
         world.collision_manager.update_collision_matrix()
 

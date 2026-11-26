@@ -21,6 +21,9 @@ from krrood.symbolic_math.symbolic_math import FloatVariable
 
 if TYPE_CHECKING:
     from semantic_digital_twin.adapters.multi_sim import MujocoSim
+    from semantic_digital_twin.world_description.degree_of_freedom import (
+        DegreeOfFreedom,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +62,16 @@ class Pacer(ABC):
         Nothing to wait for unless the loop drives a physics in lockstep.
         """
         return None
+
+    @property
+    def measured_degrees_of_freedom(self) -> list[DegreeOfFreedom]:
+        """
+        The degrees of freedom whose position is measured rather than commanded, so a
+        controller in the loop leaves it where it is.
+
+        Empty unless the loop drives a physics in lockstep.
+        """
+        return []
 
 
 @dataclass(kw_only=True)
@@ -174,6 +187,22 @@ class SteppedSimulationPacer(Pacer):
 
     def sleep(self) -> None:
         self.simulation.step_simulation(timedelta(seconds=1 / self.target_frequency))
+
+    @property
+    def measured_degrees_of_freedom(self) -> list[DegreeOfFreedom]:
+        """
+        Differs from :meth:`Pacer.measured_degrees_of_freedom` in holding every degree
+        of freedom outside the robots, such as a door hinge, which the physics moves
+        only as far as a robot pushes it, not to where a controller predicts it.
+        """
+        world = self.simulation.world
+        robot_bodies = world.robot_body_to_robot_mapping
+        return [
+            degree_of_freedom
+            for connection in world.connections
+            if connection.child not in robot_bodies
+            for degree_of_freedom in connection.active_dofs
+        ]
 
     def wait_for_standstill(self) -> None:
         """
