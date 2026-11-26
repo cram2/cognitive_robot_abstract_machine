@@ -1,5 +1,6 @@
 """
-Tests of shapes, their meshes and their serialization.
+Tests of the shapes of bodies: their geometry, the mesh files they read and write, their
+textures and colours, and their serialization.
 """
 
 from __future__ import annotations
@@ -898,3 +899,27 @@ def test_an_unevenly_scaled_mesh_turned_within_its_file_has_no_file_origin():
 
     with pytest.raises(MeshFileNotPlaceableByAPose):
         mesh.file_origin
+
+
+# %% the colours a textured mesh shows
+
+
+def test_a_textured_mesh_shows_its_texture_undimmed(tmp_path):
+    """
+    A texture-mapped mesh's material leaves the texture's colours as they are: its base
+    colour factor, which a renderer multiplies into the texture, is white.
+    """
+    texture_file_path = tmp_path / "paint.png"
+    Image.new("RGB", (2, 2), color=(240, 235, 230)).save(texture_file_path)
+    triangle = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+    )
+
+    mesh = Mesh.from_trimesh(
+        mesh=triangle,
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        texture_file_path=str(texture_file_path),
+    )
+
+    base_color_factor = mesh.unscaled_mesh.visual.material.baseColorFactor
+    np.testing.assert_array_equal(base_color_factor, [255, 255, 255, 255])

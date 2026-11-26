@@ -894,11 +894,21 @@ class Mesh(Shape):
 
     @classmethod
     def add_texture(
-        cls, mesh: trimesh.Trimesh, texture_file_path: str
+        cls, *, mesh: trimesh.Trimesh, texture_file_path: str
     ) -> trimesh.Trimesh:
+        """
+        Paints a UV-mapped mesh with a texture, showing the texture's colours as they
+        are.
+
+        :param mesh: The mesh to paint; it carries UV coordinates.
+        :param texture_file_path: The texture image.
+        :return: ``mesh``, painted.
+        """
         image = Image.open(texture_file_path)
         material_name = os.path.splitext(os.path.basename(texture_file_path))[0]
-        mesh.visual.material = SimpleMaterial(name=material_name, image=image)
+        mesh.visual.material = SimpleMaterial(
+            name=material_name, image=image, diffuse=Color().to_rgba()
+        )
         return mesh
 
     def scale_mesh(self, scale: Scale) -> trimesh.Trimesh:
