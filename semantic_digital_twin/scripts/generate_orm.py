@@ -37,7 +37,7 @@ from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
     MeshSamples,
-    NearestSphereResiduals,
+    NearestSphere,
     SphereApproximation,
     SphereApproximationLoss,
     SphereApproximationLossWeights,
@@ -65,7 +65,7 @@ ignore_classes = {
     # The steps and results of fitting spheres to a mesh; a world stores the Sphere
     # shapes the fit produces, not the fit.
     MeshSamples,
-    NearestSphereResiduals,
+    NearestSphere,
     SphereApproximation,
     SphereApproximationLoss,
     SphereApproximationLossWeights,

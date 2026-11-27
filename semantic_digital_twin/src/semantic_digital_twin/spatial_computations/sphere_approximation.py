@@ -91,14 +91,15 @@ class SphereApproximationFocus(Enum):
     SURFACE = SphereApproximationLossWeights(
         interior_coverage=1e-2,
         sphere_overlap=1e-2,
-        protrusion=5e3,
+        protrusion=1e3,
         surface_distance=1e2,
         sphere_containment=1.0,
         spherical_quadric_error=1e3,
     )
     """
     Spheres stay inside the mesh and follow its surface closely, as contact-rich
-    manipulation needs.
+    manipulation needs. Its protrusion weight is a fifth of the paper's, so the spheres
+    cover more of the volume and reach out of the mesh by about 1% of it at most.
     """
 
     BALANCED = SphereApproximationLossWeights(
@@ -248,9 +249,10 @@ class MeshSamples:
 
 # %% Loss
 @dataclass(kw_only=True)
-class NearestSphereResiduals:
+class NearestSphere:
     """
-    How far each of a set of surface points is from the sphere nearest to it.
+    The sphere nearest to each of a set of points, blended with the spheres nearly as
+    near when the loss is smoothed.
     """
 
     signed_distances: ca.MX
@@ -258,10 +260,10 @@ class NearestSphereResiduals:
     The distance from each point to the surface of its nearest sphere, negative inside.
     """
 
-    quadric_residuals: ca.MX
+    sphere_shares: list[ca.MX]
     """
-    The distance from the tangent plane at each point to the surface of its nearest
-    sphere, measured along the surface normal.
+    For every sphere, the share it has in being the nearest sphere of each point; the
+    shares of a point add up to one.
     """
 
 
@@ -285,6 +287,13 @@ class SphereApproximationLoss:
     sphere_count: int
     """
     The number of spheres the loss is defined for.
+    """
+
+    smoothing: float = 0.0
+    """
+    The length over which the loss rounds its kinks, where the nearest sphere of a point
+    changes and where a term starts to count, so that a quasi-Newton optimiser does not
+    stall on them. Zero keeps the kinks.
     """
 
     squared_distance_offset: float = 1e-12
@@ -325,20 +334,35 @@ class SphereApproximationLoss:
         :param radii: The radius of every sphere.
         :return: The sum of all loss terms, each multiplied by its weight.
         """
-        interior_distances = self._nearest_signed_distances(
-            points=ca.DM(self.samples.interior_points.T), centers=centers, radii=radii
+        surface_points = ca.DM(self.samples.surface_points.T)
+        interior = self._nearest_sphere(
+            signed_distances=self._signed_distances(
+                points=ca.DM(self.samples.interior_points.T),
+                centers=centers,
+                radii=radii,
+            )
         )
-        surface = self._nearest_sphere_residuals(centers=centers, radii=radii)
+        surface = self._nearest_sphere(
+            signed_distances=self._signed_distances(
+                points=surface_points, centers=centers, radii=radii
+            )
+        )
+        squared_quadric_residuals = ca.MX(1, surface_points.shape[1])
+        for share, residuals in zip(
+            surface.sphere_shares,
+            self._quadric_residuals(centers=centers, radii=radii),
+        ):
+            squared_quadric_residuals += share * residuals**2
         center_distances = self._center_distances(centers=centers)
         return (
             self.weights.interior_coverage
-            * self._mean(values=ca.fmax(0, interior_distances))
+            * self._mean(values=self._positive_part(values=interior.signed_distances))
             + self.weights.protrusion
-            * self._mean(values=ca.fmax(0, -surface.signed_distances))
+            * self._mean(values=self._positive_part(values=-surface.signed_distances))
             + self.weights.surface_distance
-            * self._mean(values=ca.fabs(surface.signed_distances))
+            * self._mean(values=self._absolute_value(values=surface.signed_distances))
             + self.weights.spherical_quadric_error
-            * self._mean(values=surface.quadric_residuals**2)
+            * self._mean(values=squared_quadric_residuals)
             + self.weights.sphere_overlap
             * self._sphere_overlap(center_distances=center_distances, radii=radii)
             + self.weights.sphere_containment
@@ -353,63 +377,79 @@ class SphereApproximationLoss:
         """
         return ca.sqrt(ca.sum1((points - center) ** 2) + self.squared_distance_offset)
 
-    def _nearest_signed_distances(
+    def _signed_distances(
         self, *, points: ca.DM, centers: ca.MX, radii: ca.MX
-    ) -> ca.MX:
+    ) -> list[ca.MX]:
         """
         :param points: Points, one per column.
         :param centers: The center of every sphere, one per column.
         :param radii: The radius of every sphere.
-        :return: The distance from every point to the surface of its nearest sphere.
+        :return: For every sphere, the distance from every point to its surface.
         """
-        nearest = self._distances(points=points, center=centers[:, 0]) - radii[0]
-        for index in range(1, self.sphere_count):
-            nearest = ca.fmin(
-                nearest,
-                self._distances(points=points, center=centers[:, index]) - radii[index],
-            )
-        return nearest
+        return [
+            self._distances(points=points, center=centers[:, index]) - radii[index]
+            for index in range(self.sphere_count)
+        ]
 
-    def _nearest_sphere_residuals(
-        self, *, centers: ca.MX, radii: ca.MX
-    ) -> NearestSphereResiduals:
+    def _quadric_residuals(self, *, centers: ca.MX, radii: ca.MX) -> list[ca.MX]:
         """
         :param centers: The center of every sphere, one per column.
         :param radii: The radius of every sphere.
-        :return: The residuals of every surface sample with respect to its nearest
-            sphere.
-        """
-        nearest = self._sphere_residuals(center=centers[:, 0], radius=radii[0])
-        for index in range(1, self.sphere_count):
-            candidate = self._sphere_residuals(
-                center=centers[:, index], radius=radii[index]
-            )
-            is_nearer = candidate.signed_distances < nearest.signed_distances
-            nearest = NearestSphereResiduals(
-                signed_distances=ca.fmin(
-                    nearest.signed_distances, candidate.signed_distances
-                ),
-                quadric_residuals=is_nearer * candidate.quadric_residuals
-                + (1 - is_nearer) * nearest.quadric_residuals,
-            )
-        return nearest
-
-    def _sphere_residuals(
-        self, *, center: ca.MX, radius: ca.MX
-    ) -> NearestSphereResiduals:
-        """
-        :param center: The center of one sphere.
-        :param radius: Its radius.
-        :return: The residuals of every surface sample with respect to this sphere.
+        :return: For every sphere, the distance from the tangent plane at every surface
+            sample to its surface, measured along the surface normal.
         """
         points = ca.DM(self.samples.surface_points.T)
-        return NearestSphereResiduals(
-            signed_distances=self._distances(points=points, center=center) - radius,
-            quadric_residuals=ca.sum1(
-                (points - center) * ca.DM(self.samples.surface_normals.T)
-            )
-            - radius,
+        normals = ca.DM(self.samples.surface_normals.T)
+        return [
+            ca.sum1((points - centers[:, index]) * normals) - radii[index]
+            for index in range(self.sphere_count)
+        ]
+
+    def _nearest_sphere(self, *, signed_distances: list[ca.MX]) -> NearestSphere:
+        """
+        :param signed_distances: The list :meth:`_signed_distances` returns.
+        :return: The nearest sphere of every point; when smoothed, the distance is a
+            soft minimum and the shares are the matching softmax over the spheres.
+        """
+        nearest = signed_distances[0]
+        for distances in signed_distances[1:]:
+            nearest = ca.fmin(nearest, distances)
+        if self.smoothing == 0:
+            weights = [distances <= nearest for distances in signed_distances]
+        else:
+            weights = [
+                ca.exp((nearest - distances) / self.smoothing)
+                for distances in signed_distances
+            ]
+        total = weights[0]
+        for weight in weights[1:]:
+            total += weight
+        if self.smoothing != 0:
+            nearest = nearest - self.smoothing * ca.log(total)
+        return NearestSphere(
+            signed_distances=nearest,
+            sphere_shares=[weight / total for weight in weights],
         )
+
+    def _positive_part(self, *, values: ca.MX) -> ca.MX:
+        """
+        :param values: Any values.
+        :return: The positive part of *values*, as a softplus when smoothed.
+        """
+        if self.smoothing == 0:
+            return ca.fmax(0, values)
+        return ca.fmax(0, values) + self.smoothing * ca.log1p(
+            ca.exp(-ca.fabs(values) / self.smoothing)
+        )
+
+    def _absolute_value(self, *, values: ca.MX) -> ca.MX:
+        """
+        :param values: Any values.
+        :return: The absolute value of *values*, rounded near zero when smoothed.
+        """
+        if self.smoothing == 0:
+            return ca.fabs(values)
+        return ca.sqrt(values**2 + self.smoothing**2) - self.smoothing
 
     def _center_distances(self, *, centers: ca.MX) -> ca.MX:
         """
@@ -434,7 +474,9 @@ class SphereApproximationLoss:
             + ca.repmat(radii.T, self.sphere_count, 1)
             - center_distances
         )
-        return self._mean_between_different_spheres(values=ca.fmax(0, depths))
+        return self._mean_between_different_spheres(
+            values=self._positive_part(values=depths)
+        )
 
     def _sphere_containment(self, *, center_distances: ca.MX, radii: ca.MX) -> ca.MX:
         """
@@ -448,7 +490,9 @@ class SphereApproximationLoss:
             - center_distances
             - ca.repmat(radii, 1, self.sphere_count)
         )
-        return self._mean_between_different_spheres(values=ca.fmax(0, depths) ** 2)
+        return self._mean_between_different_spheres(
+            values=self._positive_part(values=depths) ** 2
+        )
 
     def _mean_between_different_spheres(self, *, values: ca.MX) -> ca.MX:
         """
@@ -519,6 +563,12 @@ class SphereApproximation:
     """
     A sphere whose radius falls below this fraction of :attr:`mean_radius` has
     collapsed and is moved.
+    """
+
+    smoothing_ratio: float = 0.02
+    """
+    The length over which the loss rounds its kinks, as a fraction of
+    :attr:`mean_radius`; see :attr:`SphereApproximationLoss.smoothing`.
     """
 
     maximum_refinement_rounds: int = 3
@@ -594,6 +644,7 @@ class SphereApproximation:
             samples=self.samples,
             weights=self.loss_weights,
             sphere_count=self.sphere_count,
+            smoothing=self.smoothing_ratio * self.mean_radius,
         )
 
     def compute_spheres(self) -> list[Sphere]:

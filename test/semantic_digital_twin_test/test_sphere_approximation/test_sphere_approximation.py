@@ -143,6 +143,22 @@ def test_loss_term_measures_its_residual(
     assert value == pytest.approx(expected_loss)
 
 
+def test_smoothed_loss_approaches_the_exact_loss(
+    two_spheres: SphereSet, single_point_samples: MeshSamples
+) -> None:
+    """
+    As the smoothing shrinks, the smoothed loss tends to the loss with its kinks kept.
+    """
+    weights = SphereApproximationFocus.BALANCED.value
+    exact, _ = SphereApproximationLoss(
+        samples=single_point_samples, weights=weights, sphere_count=2
+    ).evaluate(values=two_spheres.to_flat_array())
+    smoothed, _ = SphereApproximationLoss(
+        samples=single_point_samples, weights=weights, sphere_count=2, smoothing=1e-6
+    ).evaluate(values=two_spheres.to_flat_array())
+    assert smoothed == pytest.approx(exact, rel=1e-4)
+
+
 def test_loss_gradient_matches_finite_differences(flat_box: Box) -> None:
     """
     The gradient of the loss is the derivative of its value.
