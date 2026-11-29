@@ -2922,6 +2922,12 @@ class MujocoBuilder(MultiSimBuilder):
     of its principal axes.
     """
 
+    mesh_face_limit: int = 200_000
+    """
+    The most faces MuJoCo's STL decoder reads from one mesh file; a visual-only mesh
+    with more is drawn from a decimated copy, see :meth:`_within_face_limit`.
+    """
+
     planar_thickness_epsilon: float = 1e-4
     """
     Below this thickness (in meters, measured along a mesh's own best-fit-plane
@@ -3256,6 +3262,32 @@ class MujocoBuilder(MultiSimBuilder):
         self._thickened_mesh_paths[mesh_file_path] = thickened_file_path
         return thickened_file_path
 
+    def _within_face_limit(self, *, mesh_file_path: str) -> str:
+        """
+        :param mesh_file_path: A mesh only drawn, never collided with.
+        :return: The mesh, or, for an STL file with more faces than
+            :attr:`mesh_face_limit`, a copy decimated to nine tenths of that limit,
+            written to the asset folder.
+        """
+        if Path(mesh_file_path).suffix.lower() != f".{MeshFileFormat.STL}":
+            return mesh_file_path
+        trimesh_mesh = trimesh.load(mesh_file_path, force="mesh")
+        if len(trimesh_mesh.faces) <= self.mesh_face_limit:
+            return mesh_file_path
+        decimated_file_path = self._asset_file_path_for(
+            source_file_path=mesh_file_path, suffix=f"_decimated.{MeshFileFormat.STL}"
+        )
+        decimated = trimesh_mesh.simplify_quadric_decimation(
+            face_count=self.mesh_face_limit * 9 // 10
+        )
+        decimated.export(decimated_file_path)
+        logger.warning(
+            f"Decimated the visual mesh {mesh_file_path} from "
+            f"{len(trimesh_mesh.faces)} to {len(decimated.faces)} faces for MuJoCo, "
+            f"which reads at most {self.mesh_face_limit} from an STL file."
+        )
+        return decimated_file_path
+
     def _parse_geom(self, *, geom_props: dict[str, Any]) -> bool:
         """
         Parses the geometry properties for a mesh geom. Adds the mesh to the spec if it doesn't exist.
@@ -3288,6 +3320,8 @@ class MujocoBuilder(MultiSimBuilder):
             texture_file_path = wavefront_copy.texture_file_path
 
         mesh_file_path = self._thicken_if_near_planar(mesh_file_path=mesh_file_path)
+        if geom_props.get("contype") == 0:
+            mesh_file_path = self._within_face_limit(mesh_file_path=mesh_file_path)
 
         mesh_scale = [mesh_entity.scale.x, mesh_entity.scale.y, mesh_entity.scale.z]
         geom_props["meshname"] = self._mesh_name_for(

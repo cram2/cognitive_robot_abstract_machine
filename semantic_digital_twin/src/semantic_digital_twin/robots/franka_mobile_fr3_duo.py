@@ -6,6 +6,7 @@ Franka's mobile base, as Franka's own description ``mobile_fr3_duo_v0_2`` descri
 from __future__ import annotations
 
 # %% Imports
+import math
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -13,8 +14,14 @@ from enum import StrEnum
 from importlib.resources import files
 from pathlib import Path
 
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix,
+    Point3,
+    RotationMatrix,
+    Vector3,
+)
 from typing_extensions import Generic, Self
 
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -28,12 +35,18 @@ from semantic_digital_twin.datastructures.definitions import (
     StaticJointState,
     TorsoState,
 )
+from semantic_digital_twin.datastructures.camera_model import (
+    CameraRange,
+    FieldOfViewCameraModel,
+)
+from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_part_mixins import (
     TGenericEndEffector,
     HasLeftRightArm,
     HasMobileBase,
+    HasSensors,
     HasTorso,
     HasTwoFingers,
 )
@@ -43,10 +56,14 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
     Finger,
     MobileBase,
+    RobotCamera,
+    ServoedRobotPart,
     Torso,
 )
 from semantic_digital_twin.world_description.connection_properties import (
     DriveVelocityLimits,
+    JointDrive,
+    ServoGains,
 )
 from semantic_digital_twin.world_description.connections import OmniDrive
 from semantic_digital_twin.world_description.world_entity import (
@@ -138,6 +155,11 @@ class FrankaMobileFR3DuoBody(StrEnum):
     The carriage the spine lifts, which carries the mount of both arms.
     """
 
+    HEAD_CAMERA_MOUNT = "head_camera_mounting_point"
+    """
+    The frame on the fixed head a camera is mounted at, pitched down towards the front.
+    """
+
 
 class FrankaMobileFR3DuoJoint(JointName):
     """
@@ -203,6 +225,122 @@ class FrankaMobileFR3DuoPassiveJoint(StrEnum):
     ROCKER_ARM = "rocker_arm_joint"
 
 
+# %% Cameras
+
+
+@dataclass(eq=False, kw_only=True)
+class FrankaMobileFR3DuoHeadCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The left eye of the ZED Mini stereo camera on the robot's fixed head, the camera the
+    robot perceives with. It turns only with the whole robot and rises with the spine.
+
+    The description has only the camera's mounting frame. Where the eye sits on it and
+    its optics are reference values from Franka's published Isaac Sim assets
+    (``frankarobotics/franka_simulation`` v0.1.0: the vision and manipulation kit's
+    ``sensors/franka_vision_and_manipulation_kit.json`` and ``payloads/base.usda``).
+    """
+
+    @classproperty
+    def mount_P_eye(cls) -> tuple[float, float, float]:
+        """
+        Where the left eye sits in the mounting frame, in metres: the camera's centre
+        1.325 cm above the mount and the left eye half the 6.3 cm baseline to the left.
+        """
+        return 0.0, 0.0315, 0.01325
+
+    @classproperty
+    def focal_length(cls) -> float:
+        """
+        The focal length of the simulated eye, in pixels.
+        """
+        return 700.0
+
+    @classproperty
+    def image_width(cls) -> int:
+        """
+        The width of the simulated image, in pixels.
+        """
+        return 1280
+
+    @classproperty
+    def image_height(cls) -> int:
+        """
+        The height of the simulated image, in pixels.
+        """
+        return 720
+
+    @classproperty
+    def depth_range(cls) -> CameraRange:
+        """
+        The distances the simulated depth image measures, in metres.
+        """
+        return CameraRange(minimum_distance=0.1, maximum_distance=10.0)
+
+    @classproperty
+    def image_field_of_view(cls) -> FieldOfView:
+        """
+        The angles the image spans, from its size and the focal length.
+        """
+        return FieldOfView(
+            horizontal_angle=2 * math.atan(cls.image_width / 2 / cls.focal_length),
+            vertical_angle=2 * math.atan(cls.image_height / 2 / cls.focal_length),
+        )
+
+    def _setup_servos(self) -> None:
+        """
+        Let a physical simulation carry the weight of the camera's optical frame, as it
+        carries every other body standing on the base, see
+        :meth:`FrankaMobileFR3DuoMobileBase._setup_servos`.
+        """
+        self._compensate_gravity()
+
+    def setup_hardware_interfaces(self) -> None:
+        """
+        No hardware interface: the camera is fixed to the head.
+        """
+
+    def setup_joint_states(self) -> list[JointState]:
+        """
+        No joint states: the camera is fixed to the head.
+        """
+        return []
+
+    @called_positionally
+    @classmethod
+    def setup_default_configuration_in_world_below_robot_root(
+        cls, robot_root: KinematicStructureEntity
+    ) -> Self:
+        world = robot_root._world
+        mount = world.get_body_in_branch_by_name(
+            robot_root, FrankaMobileFR3DuoBody.HEAD_CAMERA_MOUNT
+        )
+        spine = world.get_connection_by_name(FrankaMobileFR3DuoJoint.SPINE)
+        root_T_mount = world.compute_forward_kinematics_np(robot_root, mount)
+        height_at_lowest_spine = (
+            (root_T_mount @ [*cls.mount_P_eye, 1.0])[2]
+            - spine.position
+            + spine.dof.limits.lower.position
+        )
+        travel = spine.dof.limits.upper.position - spine.dof.limits.lower.position
+        optical_frame = cls.create_optical_body(
+            mount,
+            HomogeneousTransformationMatrix.from_point_rotation_matrix(
+                point=Point3(*cls.mount_P_eye),
+                rotation_matrix=RotationMatrix.from_vectors(
+                    x=-Vector3.Y(), y=-Vector3.Z(), z=Vector3.X()
+                ),
+            ),
+        )
+        return cls(
+            root=optical_frame,
+            camera_model=FieldOfViewCameraModel(angular_extent=cls.image_field_of_view),
+            camera_range=cls.depth_range,
+            minimal_height=height_at_lowest_spine,
+            maximal_height=height_at_lowest_spine + travel,
+            default_camera=True,
+        )
+
+
 # %% Robot parts
 
 
@@ -237,9 +375,10 @@ class FrankaMobileFR3DuoFinger(Finger, ABC):
         """
         return []
 
+    @called_positionally
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, *, robot_root: KinematicStructureEntity
+        cls, robot_root: KinematicStructureEntity
     ) -> Self:
         world = robot_root._world
         return cls(
@@ -313,7 +452,7 @@ class FrankaMobileFR3DuoRightHandRightFinger(FrankaMobileFR3DuoFinger):
 
 
 @dataclass(eq=False, kw_only=True)
-class FrankaMobileFR3DuoGripper(EndEffector, ABC):
+class FrankaMobileFR3DuoGripper(EndEffector, ServoedRobotPart, ABC):
     """
     A Franka Hand, the parallel gripper on the flange of each arm, whose fingers each
     travel 4 cm.
@@ -333,6 +472,25 @@ class FrankaMobileFR3DuoGripper(EndEffector, ABC):
         finger joint limits state.
         """
         return 0.04
+
+    @property
+    def drive_of_each_joint(self) -> dict[str, JointDrive]:
+        """
+        The first finger joint, and with it the second, which mimics it.
+
+        The gains, force limit, armature and damping are those of the Franka Hand in
+        MuJoCo Menagerie (``franka_emika_panda/panda.xml``, Apache-2.0, commit
+        ``bf75643``); the force limit is the finger joints' effort limit in Franka's
+        description.
+        """
+        first_finger, _ = FrankaMobileFR3DuoJoint.finger_joints(side=self.side)
+        return {
+            first_finger: JointDrive(
+                gains=ServoGains(stiffness=100.0, damping=10.0, torque_limit=100.0),
+                armature=0.1,
+                joint_damping=1.0,
+            )
+        }
 
     def setup_hardware_interfaces(self) -> None:
         """
@@ -371,9 +529,10 @@ class FrankaMobileFR3DuoGripper(EndEffector, ABC):
     def closing_axis(self) -> Vector3:
         return Vector3.Y(reference_frame=self.tool_frame)
 
+    @called_positionally
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, *, robot_root: KinematicStructureEntity
+        cls, robot_root: KinematicStructureEntity
     ) -> Self:
         world = robot_root._world
         return cls(
@@ -420,7 +579,7 @@ class FrankaMobileFR3DuoRightGripper(
 
 @dataclass(eq=False, kw_only=True)
 class FrankaMobileFR3DuoArm(
-    Arm[TGenericEndEffector], Generic[TGenericEndEffector], ABC
+    Arm[TGenericEndEffector], ServoedRobotPart, Generic[TGenericEndEffector], ABC
 ):
     """
     A Franka FR3 arm of the robot, from its base on the mount to its flange.
@@ -441,6 +600,42 @@ class FrankaMobileFR3DuoArm(
         and clear of the spine, the head and the other arm.
         """
 
+    @classproperty
+    def drives_from_base_to_tip(cls) -> list[JointDrive]:
+        """
+        The position servos of the seven joints as MuJoCo Menagerie drives the FR3 v2
+        (``franka_fr3_v2/fr3v2.xml``, Apache-2.0, commit ``bf75643``): its gains, the
+        damping of every joint and the armature of its default class; the force limits
+        are Franka's effort limits, 87 Nm on joints 1 to 4 and 12 Nm on joints 5 to 7.
+        """
+        return [
+            JointDrive(
+                gains=ServoGains(
+                    stiffness=stiffness, damping=stiffness / 10, torque_limit=effort
+                ),
+                armature=0.195,
+                joint_damping=0.003,
+            )
+            for stiffness, effort in (
+                (4500.0, 87.0),
+                (4500.0, 87.0),
+                (3500.0, 87.0),
+                (3500.0, 87.0),
+                (2000.0, 12.0),
+                (2000.0, 12.0),
+                (2000.0, 12.0),
+            )
+        ]
+
+    @property
+    def drive_of_each_joint(self) -> dict[str, JointDrive]:
+        return dict(
+            zip(
+                FrankaMobileFR3DuoJoint.arm_joints(side=self.side),
+                self.drives_from_base_to_tip,
+            )
+        )
+
     def setup_hardware_interfaces(self) -> None:
         """
         Sets up hardware interfaces for the arm joints.
@@ -452,22 +647,30 @@ class FrankaMobileFR3DuoArm(
 
     def setup_joint_states(self) -> list[JointState]:
         """
-        Sets up the park posture of the arm.
+        Sets up the park posture of the arm, which is also where a parking hand is first
+        drawn back to, straight up and back over a table it reached over, since the
+        parked hand already stands above the base.
         """
+        mapping = {
+            self._world.get_connection_by_name(joint_name): position
+            for joint_name, position in self.park_posture.items()
+        }
         return [
             JointState.from_mapping(
-                name=PrefixedName("park", prefix=self.name.name),
-                mapping={
-                    self._world.get_connection_by_name(joint_name): position
-                    for joint_name, position in self.park_posture.items()
-                },
-                state_type=StaticJointState.PARK,
+                name=PrefixedName(name, prefix=self.name.name),
+                mapping=mapping,
+                state_type=state_type,
+            )
+            for name, state_type in (
+                ("park", StaticJointState.PARK),
+                ("raised", StaticJointState.RAISED),
             )
         ]
 
+    @called_positionally
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, *, robot_root: KinematicStructureEntity
+        cls, robot_root: KinematicStructureEntity
     ) -> Self:
         world = robot_root._world
         return cls(
@@ -528,11 +731,32 @@ class FrankaMobileFR3DuoRightArm(FrankaMobileFR3DuoArm[FrankaMobileFR3DuoRightGr
 
 @dataclass(eq=False, kw_only=True)
 class FrankaMobileFR3DuoTorso(
-    Torso, HasLeftRightArm[FrankaMobileFR3DuoLeftArm, FrankaMobileFR3DuoRightArm]
+    Torso,
+    HasLeftRightArm[FrankaMobileFR3DuoLeftArm, FrankaMobileFR3DuoRightArm],
+    ServoedRobotPart,
 ):
     """
     Franka's spine: a column lifting the mount of both arms by up to 0.85 m.
     """
+
+    @property
+    def drive_of_each_joint(self) -> dict[str, JointDrive]:
+        """
+        The spine's lifting joint.
+
+        Franka publishes no gains for it; its stiffness, damping and armature are those of CRAM's PR2 torso lift, another column lifting
+        both arms, its force limited to the spine's effort limit of 100 N in Franka's
+        description. The base carries the weight above it, see
+        :meth:`FrankaMobileFR3DuoMobileBase._setup_servos`.
+        """
+        return {
+            FrankaMobileFR3DuoJoint.SPINE: JointDrive(
+                gains=ServoGains(
+                    stiffness=100000.0, damping=8000.0, torque_limit=100.0
+                ),
+                armature=1.0,
+            )
+        }
 
     def setup_hardware_interfaces(self) -> None:
         """
@@ -545,10 +769,19 @@ class FrankaMobileFR3DuoTorso(
             True,
         )
 
+    @classproperty
+    def working_height(cls) -> float:
+        """
+        How far, in metres, the parked spine stands raised: enough for the head camera,
+        pitched 41 degrees down, to see a table top 0.65 to 0.85 m high from its front
+        edge to beyond its middle, which it cannot from the lowest position.
+        """
+        return 0.3
+
     def setup_joint_states(self) -> list[JointState]:
         """
         Sets up the spine fully lowered, halfway up and fully raised, from the travel
-        the description states.
+        the description states, and parked at its :attr:`working_height`.
         """
         spine = self._world.get_connection_by_name(FrankaMobileFR3DuoJoint.SPINE)
         lowest = spine.dof.limits.lower.position
@@ -557,6 +790,7 @@ class FrankaMobileFR3DuoTorso(
             ("torso_low", lowest, TorsoState.LOW),
             ("torso_mid", (lowest + highest) / 2, TorsoState.MID),
             ("torso_high", highest, TorsoState.HIGH),
+            ("torso_park", self.working_height, StaticJointState.PARK),
         )
         return [
             JointState.from_mapping(
@@ -567,9 +801,10 @@ class FrankaMobileFR3DuoTorso(
             for name, height, state_type in torso_states
         ]
 
+    @called_positionally
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, *, robot_root: KinematicStructureEntity
+        cls, robot_root: KinematicStructureEntity
     ) -> Self:
         world = robot_root._world
         return cls(
@@ -604,6 +839,15 @@ class FrankaMobileFR3DuoMobileBase(
         """
         return DriveVelocityLimits(translation=0.1, rotation=0.1)
 
+    def _setup_servos(self) -> None:
+        """
+        Declare the drive's servos, see :meth:`MobileBase._setup_servos`, and let a
+        physical simulation carry the weight of every body standing on the base, as the
+        real robot's controllers compensate gravity.
+        """
+        super()._setup_servos()
+        self._compensate_gravity()
+
     def setup_hardware_interfaces(self) -> None:
         """
         No hardware interface for the wheels: the drive moves the base as a whole.
@@ -615,25 +859,29 @@ class FrankaMobileFR3DuoMobileBase(
         """
         return []
 
+    @called_positionally
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, *, robot_root: KinematicStructureEntity
+        cls, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
                 robot_root, FrankaMobileFR3DuoBody.BASE
             ),
-            full_body_controlled=True,
         )
 
 
 @dataclass(eq=False, kw_only=True)
-class FrankaMobileFR3Duo(AbstractRobot, HasMobileBase[FrankaMobileFR3DuoMobileBase]):
+class FrankaMobileFR3Duo(
+    AbstractRobot,
+    HasSensors[FrankaMobileFR3DuoHeadCamera],
+    HasMobileBase[FrankaMobileFR3DuoMobileBase],
+):
     """
     Franka's Mobile FR3 Duo: an omnidirectional base, a lifting spine and two FR3 arms
     with Franka Hands.
 
-    Its head is fixed and its description carries no camera.
+    The ZED Mini on its fixed head is its camera.
     """
 
     @classproperty

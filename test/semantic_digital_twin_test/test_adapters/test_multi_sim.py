@@ -2037,3 +2037,65 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
 
     fallen = 0.5 * 9.81 * duration.total_seconds() ** 2
     assert height == pytest.approx(1.0 - fallen, abs=0.01)
+
+
+# %% meshes over MuJoCo's face limit
+
+
+def _build_body_with_meshes(tmp_path, visual_mesh: str, collision_mesh: str):
+    """
+    :return: The model compiled from a world holding one body with these meshes.
+    """
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName("root"))
+        world.add_body(root)
+        body = Body(
+            name=PrefixedName("meshed"),
+            visual=ShapeCollection([Mesh(filename=visual_mesh, scale=Scale(1, 1, 1))]),
+            collision=ShapeCollection(
+                [Mesh(filename=collision_mesh, scale=Scale(1, 1, 1))]
+            ),
+        )
+        world.add_kinematic_structure_entity(body)
+        world.add_connection(FixedConnection(parent=root, child=body))
+    builder = MujocoBuilder()
+    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+    return builder.spec.compile()
+
+
+def _write_sphere_mesh(directory, file_name: str, subdivisions: int) -> str:
+    """
+    :return: The path of a sphere mesh with ``20 * 4 ** subdivisions`` faces.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    mesh_file = str(directory / file_name)
+    trimesh.creation.icosphere(subdivisions=subdivisions).export(mesh_file)
+    return mesh_file
+
+
+def test_a_visual_mesh_over_mujocos_face_limit_is_decimated_below_it(tmp_path):
+    """
+    MuJoCo refuses an STL file with more faces than its limit; a visual mesh that has
+    more is drawn from a decimated copy, its collision mesh stays as it is.
+    """
+    visual = _write_sphere_mesh(tmp_path / "visual", "dense.stl", subdivisions=7)
+    collision = _write_sphere_mesh(tmp_path / "collision", "coarse.stl", 2)
+
+    model = _build_body_with_meshes(tmp_path, visual, collision)
+
+    face_counts = sorted(int(count) for count in model.mesh_facenum)
+    assert face_counts[0] == len(trimesh.load(collision).faces)
+    assert face_counts[1] <= MujocoBuilder.mesh_face_limit
+    assert face_counts[1] > MujocoBuilder.mesh_face_limit // 2
+
+
+def test_a_visual_mesh_within_mujocos_face_limit_is_left_as_it_is(tmp_path):
+    visual = _write_sphere_mesh(tmp_path / "visual", "fine.stl", subdivisions=5)
+    collision = _write_sphere_mesh(tmp_path / "collision", "coarse.stl", 2)
+
+    model = _build_body_with_meshes(tmp_path, visual, collision)
+
+    assert sorted(int(count) for count in model.mesh_facenum) == sorted(
+        [len(trimesh.load(collision).faces), len(trimesh.load(visual).faces)]
+    )
