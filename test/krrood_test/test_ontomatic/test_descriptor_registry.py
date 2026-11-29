@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from krrood.ontomatic.failures import DescriptorNotDeclaredForDomain
+from krrood.ontomatic.exceptions import DescriptorNotDeclaredForDomain
 from ..dataset.role_and_ontology.university_ontology_like_classes import (
     CEOAsFirstRole,
     Company,

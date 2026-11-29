@@ -21,6 +21,10 @@ from krrood.entity_query_language.factories import (
     RuntimeType,
 )
 from krrood.entity_query_language.predicate import HasType, HasTypes, Is, Length
+from krrood.entity_query_language.role_predicates import (
+    IsSameSemanticEntity,
+    IsSubClassOrRole,
+)
 from krrood.entity_query_language.testing.result_verification import VerbalizationResult
 from krrood.entity_query_language.verbalization._example_domain import (
     IsReachable,
@@ -29,7 +33,6 @@ from krrood.entity_query_language.verbalization._example_domain import (
 from krrood.inheritance_path_length import InheritancePathLength
 from krrood.ontomatic.anonymous_class import NumberOfValuesOfClass
 from krrood.ontomatic.property_descriptor.property_descriptor import HasProperty
-from krrood.patterns.role_predicates import IsSameSemanticEntity, IsSubClassOrRole
 
 results: tuple[VerbalizationResult, ...] = (
     VerbalizationResult(
@@ -49,6 +52,13 @@ results: tuple[VerbalizationResult, ...] = (
     VerbalizationResult(HasTypes, "a variable is of type Integer or Text"),
     VerbalizationResult(Is, "a first entity is the same object as a second entity"),
     VerbalizationResult(Length, "the length of an iterable"),
+    VerbalizationResult(
+        IsSameSemanticEntity,
+        "a first entity is the same semantic entity as a second entity",
+    ),
+    VerbalizationResult(
+        IsSubClassOrRole, "a type is a subclass of or a role for object"
+    ),
     VerbalizationResult(IsReachable, "a location is reachable for a body"),
     VerbalizationResult(WorksIn, "an employee works in a department"),
     VerbalizationResult(
@@ -59,9 +69,4 @@ results: tuple[VerbalizationResult, ...] = (
         NumberOfValuesOfClass, "the number of values of class of a values and object"
     ),
     VerbalizationResult(HasProperty, "an instance has PropertyDescriptor"),
-    VerbalizationResult(
-        IsSameSemanticEntity,
-        "a first entity is the same semantic entity as a second entity",
-    ),
-    VerbalizationResult(IsSubClassOrRole, "a type is a subclass or role of object"),
 )

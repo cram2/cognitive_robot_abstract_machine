@@ -1,3 +1,7 @@
+"""
+The executors that run a plan's statechart, and the outcome a run ends with.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -6,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from rclpy.node import Node
-from typing_extensions import TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Self
 
 from coraplex.exceptions import (
     DebuggingWithoutRosNode,
@@ -20,6 +24,8 @@ from coraplex.plans.failures import (
     MotionExceededSimulationTimeLimit,
     MotionMadeNoProgress,
     MotionViolatedCollisionAvoidance,
+    MotionWasInfeasible,
+    PlanFailure,
 )
 from coraplex.plans.plan_transformation import PlanRewriting, PlanTransformation
 from coraplex.plans.underspecified import UnderspecifiedChildChooser
@@ -37,9 +43,10 @@ from coraplex.robot_plans.robot_specific_plan_transformations import (
     KeepTheTorsoUprightWhileUsingATool,
     MoveStretchToolCenterPointInAStraightLine,
 )
+from coraplex.robotiq_grippers import DriveRobotiqGrippersThroughTheirActionServers
 from cramph.composites import ChildChooserAccess, StatementNode
 from cramph.context import ContextExtension
-from cramph.data_types import LifeCycleValues
+from cramph.data_types import LifeCycleValue
 from cramph.exceptions import EmptyStatechartError
 from cramph.executor import (
     Executor,
@@ -48,6 +55,7 @@ from cramph.executor import (
     SteppedSimulationPacer,
 )
 from cramph.node import StatechartNode, TerminalNode
+from cramph.run_start_positions import RunStartPositionRecording
 from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import (
@@ -62,6 +70,7 @@ from giskardpy.motion_statechart.graph_node import ConvergingTask, EndMotion
 from giskardpy.motion_statechart.monitors.progress_monitors import StillProgressing
 from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecutor
 from giskardpy.motion_statechart.ros_context import RosNodeAccess
+from giskardpy.qp.exceptions import InfeasibleException
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from krrood.symbolic_math.symbolic_math import logic_or
 from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
@@ -75,7 +84,43 @@ logger = logging.getLogger(__name__)
 # %% executing a plan
 
 
-@dataclass
+@dataclass(kw_only=True)
+class PlanOutcome:
+    """
+    How the run of a plan ended.
+    """
+
+    failure: PlanFailure | None = None
+    """
+    Why the plan failed; ``None`` if it succeeded.
+    """
+
+    @property
+    def succeeded(self) -> bool:
+        """
+        Whether the plan succeeded.
+        """
+        return self.failure is None
+
+    def raise_if_failed(self) -> None:
+        """
+        :raises PlanFailure: :attr:`failure`, if the plan failed.
+        """
+        if self.failure is not None:
+            raise self.failure
+
+    @classmethod
+    def failed_by(cls, *, failure: PlanFailure, cause: BaseException) -> Self:
+        """
+        :param failure: Why the plan failed.
+        :param cause: The error the failure was made from, kept as its cause.
+        :return: The outcome of a plan that failed.
+        """
+        failure.__cause__ = cause
+        return cls(failure=failure)
+
+
+@dataclass(kw_only=True)
 class PlanExecutor(Executor, ABC):
     """
     Executes a plan: the top-level nodes of a statechart built in :attr:`context`.
@@ -151,6 +196,15 @@ class PlanExecutor(Executor, ABC):
     """
 
     def __post_init__(self) -> None:
+        """
+        Extends :meth:`~cramph.executor.Executor.__post_init__` by giving the context
+        :attr:`child_chooser`, and by putting :attr:`adaptations` before the
+        transformations of the context's own
+        :class:`~coraplex.plans.plan_transformation.PlanRewriting`.
+
+        :raises DebuggingWithoutRosNode: If :attr:`debug` is set without a
+            :attr:`ros_node`.
+        """
         if self.debug and self.ros_node is None:
             raise DebuggingWithoutRosNode()
         self.supplied_context_extensions = list(self.context.extensions.values())
@@ -158,11 +212,15 @@ class PlanExecutor(Executor, ABC):
             executor=self, trial_executor_type=KinematicallySimulatedPlanExecutor
         )
         # Raises for a context another executor runs on before anything of it changed.
-        self.context.add_extension(ChildChooserAccess(choosers=[self.child_chooser]))
-        rewriting = self.context.get_extension(PlanRewriting)
+        self.context.add_extension(
+            extension=ChildChooserAccess(choosers=[self.child_chooser])
+        )
+        rewriting = self.context.get_extension(extension_type=PlanRewriting)
         if rewriting is not None:
             self.context.extensions[type(rewriting)] = (
-                rewriting.copy_with_preceding_transformations(self.adaptations)
+                rewriting.copy_with_preceding_transformations(
+                    transformations=self.adaptations
+                )
             )
         super().__post_init__()
 
@@ -183,7 +241,7 @@ class PlanExecutor(Executor, ABC):
     def default_executor_extensions(self) -> list[ExecutorExtension]:
         return []
 
-    def prepare(self, statechart: Statechart) -> None:
+    def prepare(self, *, statechart: Statechart) -> None:
         """
         Add what the plan in `statechart` runs with, and rewrite it with the plan
         transformations, without compiling it.
@@ -193,37 +251,37 @@ class PlanExecutor(Executor, ABC):
             :attr:`context`.
         :raises EmptyStatechartError: If `statechart` holds no node.
         """
-        Executor.compile(self, statechart)
+        Executor.compile(self, statechart=statechart)
         plan_nodes = list(statechart.top_level_nodes)
         if not plan_nodes:
             raise EmptyStatechartError()
-        rewriting = self.context.require_extension(PlanRewriting)
+        rewriting = self.context.require_extension(extension_type=PlanRewriting)
         for plan_node in plan_nodes:
-            rewriting.rewrite(plan_node)
+            rewriting.rewrite(root=plan_node)
         # a transformation may have put a plan node below a node holding it
         self.plan_nodes = list(statechart.top_level_nodes)
         if self.collision_avoidance:
-            robot = self.context.require_extension(RobotAccess).robot
-            statechart.add_node(ExternalCollisionAvoidance(robot=robot))
-            statechart.add_node(SelfCollisionAvoidance(robot=robot))
-        self._add_end_of_plan(statechart)
-        self._add_stall_detection(statechart)
+            robot = self.context.require_extension(extension_type=RobotAccess).robot
+            statechart.add_node(node=ExternalCollisionAvoidance(robot=robot))
+            statechart.add_node(node=SelfCollisionAvoidance(robot=robot))
+        self._add_end_of_plan(statechart=statechart)
+        self._add_stall_detection(statechart=statechart)
 
-    def _add_end_of_plan(self, statechart: Statechart) -> None:
+    def _add_end_of_plan(self, *, statechart: Statechart) -> None:
         """
         End the statechart once every plan node succeeded, or one of them ended without
         succeeding, so the plan no longer can.
 
         :param statechart: The statechart the plan was added to.
         """
-        end_of_plan = EndMotion.when_all_true(self.plan_nodes)
+        end_of_plan = EndMotion.when_all_true(nodes=self.plan_nodes)
         end_of_plan.start_condition = logic_or(
             end_of_plan.start_condition,
             *[plan_node.is_failed_or_interrupted for plan_node in self.plan_nodes],
         )
-        statechart.add_node(end_of_plan)
+        statechart.add_node(node=end_of_plan)
 
-    def _add_stall_detection(self, statechart: Statechart) -> None:
+    def _add_stall_detection(self, *, statechart: Statechart) -> None:
         """
         Cancel the statechart once a plan node stops approaching its goal.
 
@@ -241,44 +299,68 @@ class PlanExecutor(Executor, ABC):
             ):
                 continue
             still_progressing = StillProgressing(monitored_node=plan_node)
-            statechart.add_node(still_progressing)
-            statechart.add_node(still_progressing.cancel_motion())
+            statechart.add_node(node=still_progressing)
+            statechart.add_node(node=still_progressing.cancel_motion())
 
-    def compile(self, statechart: Statechart) -> None:
+    def compile(self, *, statechart: Statechart) -> None:
         """
         Prepare the plan in `statechart`, see :meth:`prepare`, and compile it, so that
         :meth:`execute` can run it.
 
         :param statechart: The statechart holding the plan, built in :attr:`context`.
         """
-        self.prepare(statechart)
-        super().compile(statechart)
+        self.prepare(statechart=statechart)
+        super().compile(statechart=statechart)
 
     def execute(self) -> None:
         """
         Run the compiled plan until every plan node succeeded.
 
         :raises PlanNotCompiled: If no plan was compiled.
-        :raises MotionDidNotFinish: If the plan did not succeed.
-        :raises EmptyUnderspecified: If an underspecified action ran out of actions to
-            try.
-        :raises CandidateLimitReached: If an underspecified action tried as many actions
-            as it may.
-        :raises MotionMadeNoProgress: When the plan stops approaching its goal.
-        :raises MotionExceededSimulationTimeLimit: When a simulated plan runs for longer
-            than :attr:`SimulatedPlanExecutor.simulation_time_limit`.
-        :raises MotionViolatedCollisionAvoidance: When the plan brings bodies closer to
-            each other than collision avoidance allows.
+        :raises PlanFailure: The failure :meth:`attempt` reports, if the plan did not
+            succeed.
+        """
+        self.attempt().raise_if_failed()
+
+    def attempt(self) -> PlanOutcome:
+        """
+        Run the compiled plan until it ended, and report how.
+
+        :return: The outcome, holding why the plan failed if it did:
+            :class:`MotionMadeNoProgress` when the plan stopped approaching its goal,
+            :class:`MotionViolatedCollisionAvoidance` when it brought bodies closer to
+            each other than collision avoidance allows, :class:`MotionWasInfeasible`
+            when the controller found no motion satisfying every constraint at once,
+            :class:`MotionExceededSimulationTimeLimit` when a simulated plan ran longer
+            than :attr:`SimulatedPlanExecutor.simulation_time_limit`,
+            :class:`CandidateLimitReached` or :class:`EmptyUnderspecified` when an
+            underspecified action ran out of actions to try, and
+            :class:`MotionDidNotFinish` otherwise.
+        :raises PlanNotCompiled: If no plan was compiled.
         """
         if self.statechart is None:
             raise PlanNotCompiled()
         try:
             self._run()
         except NoProgressError as stalled:
-            raise MotionMadeNoProgress(stalled) from stalled
+            return PlanOutcome.failed_by(
+                failure=MotionMadeNoProgress(no_progress=stalled), cause=stalled
+            )
         except CollisionViolatedError as violation:
-            raise MotionViolatedCollisionAvoidance(violation) from violation
-        self._raise_if_plan_failed()
+            return PlanOutcome.failed_by(
+                failure=MotionViolatedCollisionAvoidance.from_violation_in_world(
+                    violation=violation, world=self.context.world
+                ),
+                cause=violation,
+            )
+        except InfeasibleException as infeasibility:
+            return PlanOutcome.failed_by(
+                failure=MotionWasInfeasible(infeasibility=infeasibility),
+                cause=infeasibility,
+            )
+        except PlanFailure as failure:
+            return PlanOutcome(failure=failure)
+        return PlanOutcome(failure=self._failure_of_plan())
 
     @abstractmethod
     def _run(self) -> None:
@@ -300,51 +382,51 @@ class PlanExecutor(Executor, ABC):
         """
         return any(
             plan_node.life_cycle_state.is_terminal
-            and plan_node.life_cycle_state != LifeCycleValues.SUCCEEDED
+            and plan_node.life_cycle_state != LifeCycleValue.SUCCEEDED
             for plan_node in self.plan_nodes
         )
 
-    def _raise_if_plan_failed(self) -> None:
+    def _failure_of_plan(self) -> PlanFailure | None:
         """
-        :raises CandidateLimitReached: If a statement node tried as many actions
-            as it may, which is why the plan failed.
-        :raises EmptyUnderspecified: If a statement node ran out of actions to
-            try, which is why the plan failed.
-        :raises MotionDidNotFinish: If the plan failed for any other reason.
+        :return: Why the plan failed: the :meth:`_candidate_shortage` that made it fail
+            if there is one, a :class:`MotionDidNotFinish` naming the nodes that did not
+            succeed otherwise; ``None`` if the plan did not fail.
         """
         if not self._plan_failed():
-            return
-        self._raise_if_out_of_candidates()
+            return None
+        candidate_shortage = self._candidate_shortage()
+        if candidate_shortage is not None:
+            return candidate_shortage
         motion_did_not_finish = MotionDidNotFinish(
-            [
+            unfinished_motions=[
                 node
                 for node in self.statechart.nodes
                 if not isinstance(node, TerminalNode)
                 and node.life_cycle_state
-                not in [LifeCycleValues.SUCCEEDED, LifeCycleValues.NOT_STARTED]
+                not in [LifeCycleValue.SUCCEEDED, LifeCycleValue.NOT_STARTED]
             ]
         )
         logger.error(motion_did_not_finish.error_message())
-        raise motion_did_not_finish
+        return motion_did_not_finish
 
-    def _raise_if_out_of_candidates(self) -> None:
+    def _candidate_shortage(self) -> EmptyUnderspecified | None:
         """
-        :raises CandidateLimitReached: If a statement node tried as many actions
-            as it may.
-        :raises EmptyUnderspecified: If a statement node ran out of actions to
-            try.
+        :return: A :class:`CandidateLimitReached` if a statement node tried as many
+            actions as it may, an :class:`EmptyUnderspecified` if one ran out of actions
+            to try, ``None`` if none did.
         """
-        for node in self.statechart.get_nodes_by_type(StatementNode):
+        for node in self.statechart.get_nodes_by_type(node_type=StatementNode):
             if not node.ran_out_of_children:
                 continue
             if node.reached_candidate_limit:
-                raise CandidateLimitReached(
+                return CandidateLimitReached(
                     node=node, candidate_limit=node.candidate_limit
                 )
-            raise EmptyUnderspecified(node=node)
+            return EmptyUnderspecified(node=node)
+        return None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
     """
     Ticks the plan's statechart in a simulated world, driving the robot's motions with
@@ -373,9 +455,14 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
         self.simulation_time_limit = self.simulation_time_per_action
 
     def default_executor_extensions(self) -> list[ExecutorExtension]:
+        """
+        :return: The ROS node access, the motion control driving the simulated robot,
+            and the recording of where each run found what it moves.
+        """
         return [
-            RosNodeAccess(self.ros_node),
+            RosNodeAccess(ros_node=self.ros_node),
             MotionControl(qp_controller_config=self.create_qp_controller_config()),
+            RunStartPositionRecording(),
         ]
 
     @abstractmethod
@@ -385,12 +472,12 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
             suited to how the world is simulated.
         """
 
-    def compile(self, statechart: Statechart) -> None:
+    def compile(self, *, statechart: Statechart) -> None:
         """
         Differs from :meth:`PlanExecutor.compile` in also counting
         :attr:`simulation_time_limit`.
         """
-        super().compile(statechart)
+        super().compile(statechart=statechart)
         self._count_simulation_time_limit()
 
     def after_recompile(self) -> None:
@@ -405,7 +492,7 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
         """
         Set :attr:`simulation_time_limit` from the actions the statechart holds now.
         """
-        actions = len(self.statechart.get_nodes_by_type(Action))
+        actions = len(self.statechart.get_nodes_by_type(node_type=Action))
         self.simulation_time_limit = self.simulation_time_per_action * max(1, actions)
 
     def _run(self) -> None:
@@ -424,15 +511,21 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
         try:
             while not self._is_over():
                 if timedelta(seconds=self.time) >= self.simulation_time_limit:
-                    raise MotionExceededSimulationTimeLimit(self.simulation_time_limit)
+                    raise MotionExceededSimulationTimeLimit(
+                        time_limit=self.simulation_time_limit
+                    )
                 self.tick()
                 self.pacer.sleep()
             # The controller stops commanding, so a velocity-servoed base stops too.
-            MotionControl.set_velocity_acceleration_jerk_to_zero(self.context.world)
+            MotionControl.set_velocity_acceleration_jerk_to_zero(
+                world=self.context.world
+            )
             self.context.world.notify_state_change()
             self.pacer.wait_for_standstill()
         finally:
-            MotionControl.set_velocity_acceleration_jerk_to_zero(self.context.world)
+            MotionControl.set_velocity_acceleration_jerk_to_zero(
+                world=self.context.world
+            )
             self.finish_run()
 
     def _is_over(self) -> bool:
@@ -444,13 +537,13 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
             self.statechart.is_ended()
             or self._plan_failed()
             or all(
-                plan_node.life_cycle_state == LifeCycleValues.SUCCEEDED
+                plan_node.life_cycle_state == LifeCycleValue.SUCCEEDED
                 for plan_node in self.plan_nodes
             )
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KinematicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     """
     Ticks the plan's statechart in a world whose state follows every command exactly,
@@ -469,7 +562,7 @@ class KinematicallySimulatedPlanExecutor(SimulatedPlanExecutor):
         return QPControllerConfig.create_with_fast_simulation_defaults()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     """
     Ticks the plan's statechart against a physically simulated world, whose servos take
@@ -505,7 +598,7 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     """
 
     def __post_init__(self) -> None:
-        self.pacer = SteppedSimulationPacer(self.simulation)
+        self.pacer = SteppedSimulationPacer(simulation=self.simulation)
         if not any(
             isinstance(adaptation, CloseFingersToObjectWidth)
             for adaptation in self.plan_adaptations
@@ -521,7 +614,7 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
         :return: The squeeze the two-finger grippers of the robot in :attr:`context`
             name, or the default one where it has none.
         """
-        robot = self.context.require_extension(RobotAccess).robot
+        robot = self.context.require_extension(extension_type=RobotAccess).robot
         [squeeze] = {
             arm.end_effector.squeeze
             for arm in robot.all_arms
@@ -533,7 +626,7 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
         return QPControllerConfig.create_with_physical_simulation_defaults()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RealRobotPlanExecutor(PlanExecutor):
     """
     Sends the plan's statechart to Giskard, grounding every underspecified action
@@ -549,16 +642,20 @@ class RealRobotPlanExecutor(PlanExecutor):
     """
 
     plan_adaptations: list[PlanTransformation] = field(
-        default_factory=lambda: [CloseFingersToObjectWidth(), DetectWithRoboKudo()],
+        default_factory=lambda: [
+            DriveRobotiqGrippersThroughTheirActionServers(),
+            CloseFingersToObjectWidth(),
+            DetectWithRoboKudo(),
+        ],
         kw_only=True,
     )
 
-    def compile(self, statechart: Statechart) -> None:
+    def compile(self, *, statechart: Statechart) -> None:
         """
         Does what :meth:`PlanExecutor.compile` does, then tells every extension that the
         statechart is compiled.
         """
-        super().compile(statechart)
+        super().compile(statechart=statechart)
         self._notify_compiled()
 
     def _run(self) -> None:
@@ -567,9 +664,11 @@ class RealRobotPlanExecutor(PlanExecutor):
         extension that the run stopped.
         """
         if self._giskard is None:
-            self._giskard = GiskardClientExecutor(self.ros_node, context=self.context)
+            self._giskard = GiskardClientExecutor(
+                node_handle=self.ros_node, context=self.context
+            )
         try:
-            self._giskard.compile(self.statechart)
+            self._giskard.compile(statechart=self.statechart)
             self._giskard.execute()
         finally:
             self.finish_run()

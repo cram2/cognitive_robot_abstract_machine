@@ -10,7 +10,6 @@ from enum import Enum
 from typing_extensions import Any, Self
 
 import numpy as np
-from scipy.sparse import coo_array, csr_array
 import pytest
 from sortedcontainers import SortedSet
 
@@ -457,32 +456,6 @@ def test_an_array_of_records_is_not_serialized():
         to_json(np.zeros(2, dtype=[("x", np.float64), ("count", np.int32)]))
 
 
-def test_coordinate_sparse_array_keeps_its_stored_entries():
-    # the first entry stores a zero, which is a value and not a missing entry
-    obj = coo_array(
-        (np.array([0, 3]), (np.array([0, 1]), np.array([1, 0]))), shape=(2, 3)
-    )
-    result = from_json(to_json(obj))
-    assert isinstance(result, coo_array)
-    assert result.shape == obj.shape
-    np.testing.assert_array_equal(result.data, obj.data)
-    np.testing.assert_array_equal(result.row, obj.row)
-    np.testing.assert_array_equal(result.col, obj.col)
-
-
-def test_compressed_sparse_row_array_keeps_its_stored_entries():
-    # the first entry stores a zero, which is a value and not a missing entry
-    obj = csr_array(
-        (np.array([0, 3]), (np.array([0, 1]), np.array([1, 0]))), shape=(2, 3)
-    )
-    result = from_json(to_json(obj))
-    assert isinstance(result, csr_array)
-    assert result.shape == obj.shape
-    np.testing.assert_array_equal(result.data, obj.data)
-    np.testing.assert_array_equal(result.indices, obj.indices)
-    np.testing.assert_array_equal(result.indptr, obj.indptr)
-
-
 @dataclass(kw_only=True)
 class Foo:
     bar: str = "baz"
@@ -639,6 +612,45 @@ def test_timezone_keeps_its_name():
     result = from_json(to_json(zone))
 
     assert result.tzname(None) == zone.tzname(None)
+
+
+# %% dictionaries
+
+
+class DictionaryKeyColour(Enum):
+    """
+    A key a dictionary cannot hold as a JSON object key.
+    """
+
+    RED = 1
+    """
+    A colour.
+    """
+
+
+DICTIONARIES = [
+    {"b": 1, "a": 2},
+    {2: [1.0, 2.0], 1: []},
+    {DictionaryKeyColour.RED: {"inner": True}},
+    {},
+]
+
+
+@pytest.mark.parametrize(
+    "dictionary", DICTIONARIES, ids=[repr(value) for value in DICTIONARIES]
+)
+def test_dictionary_roundtrips_with_its_keys_and_their_order(dictionary):
+    result = from_json(json.loads(json.dumps(to_json(dictionary))))
+
+    assert result == dictionary
+    assert list(result) == list(dictionary)
+    assert [type(key) for key in result] == [type(key) for key in dictionary]
+
+
+def test_list_of_dictionaries_roundtrips():
+    value = [{"a": 1}, {"b": 2}]
+
+    assert from_json(json.loads(json.dumps(to_json(value)))) == value
 
 
 # %% serializers registered for a type

@@ -31,7 +31,7 @@ from krrood.ontomatic.property_descriptor.property_descriptor import (
     HasProperty,
     PropertyDescriptor,
 )
-from krrood.patterns.role_predicates import IsSubClassOrRole
+from krrood.entity_query_language.role_predicates import IsSubClassOrRole
 
 # %% the classes and properties the conditions name
 
