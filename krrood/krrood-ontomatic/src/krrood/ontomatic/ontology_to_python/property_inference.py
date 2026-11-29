@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     )
 
 
+# %% inferring domains and ranges
+
+
 @dataclass(kw_only=True)
 class PropertyDomainAndRangeInference:
     """
@@ -69,48 +72,74 @@ class PropertyDomainAndRangeInference:
         """
         return self.ontology.original_properties[self.property_information.name]
 
+    def declared_names(self, *, names: list[str]) -> list[str]:
+        """
+        :return: The names among *names* of the properties the ontology declares.
+        """
+        return [name for name in names if name in self.ontology.original_properties]
+
+    @property
+    def declared_superproperties(self) -> list[str]:
+        """
+        The superproperties of the property the ontology declares.
+        """
+        return self.declared_names(names=self.property_information.superproperties)
+
+    @property
+    def declared_inverses(self) -> list[str]:
+        """
+        The inverses of the property the ontology declares.
+        """
+        return self.declared_names(names=self.property_information.inverses)
+
+    @property
+    def declared_equivalent_properties(self) -> list[str]:
+        """
+        The properties equivalent to the property the ontology declares.
+        """
+        return self.declared_names(
+            names=self.property_information.equivalent_properties
+        )
+
     @property
     def has_related_properties(self) -> bool:
         """
-        Whether the property has superproperties, inverses or equivalent properties.
+        Whether the property has superproperties, inverses or equivalent properties the
+        ontology declares.
         """
         return bool(
-            self.property_information.superproperties
-            or self.property_information.inverses
-            or self.property_information.equivalent_properties
+            self.declared_superproperties
+            or self.declared_inverses
+            or self.declared_equivalent_properties
         )
 
     def inferred_domains(self) -> Iterator[list[str]]:
         """
         :return: The domains each applicable rule concludes.
         """
-        property_information = self.property_information
-        if len(property_information.equivalent_properties) == 1:
+        if len(self.declared_equivalent_properties) == 1:
             yield self.ontology.properties[
-                property_information.equivalent_properties[0]
+                self.declared_equivalent_properties[0]
             ].domains
-        if len(property_information.inverses) == 1:
-            yield self.ontology.properties[property_information.inverses[0]].ranges
+        if len(self.declared_inverses) == 1:
+            yield self.ontology.properties[self.declared_inverses[0]].ranges
         if self.declared.domains:
             return
         inverses_declare_no_ranges = all(
             not self.ontology.original_properties[inverse].ranges
-            for inverse in property_information.inverses
+            for inverse in self.declared_inverses
         )
-        if inverses_declare_no_ranges and property_information.superproperties:
+        if inverses_declare_no_ranges and self.declared_superproperties:
             yield list(
                 dict.fromkeys(
                     domain
-                    for superproperty in property_information.superproperties
+                    for superproperty in self.declared_superproperties
                     for domain in self.ontology.properties[superproperty].domains
                 )
             )
         if not self.has_related_properties:
             yield [self.ontology.base_class_name]
-        if (
-            inverses_declare_no_ranges
-            and not property_information.equivalent_properties
-        ):
+        if inverses_declare_no_ranges and not self.declared_equivalent_properties:
             yield self.declared_values_of_superproperties(
                 values_of=lambda superproperty: superproperty.domains
             )
@@ -119,23 +148,19 @@ class PropertyDomainAndRangeInference:
         """
         :return: The ranges each applicable rule concludes.
         """
-        property_information = self.property_information
-        if property_information.equivalent_properties:
+        if self.declared_equivalent_properties:
             yield self.ontology.properties[
-                property_information.equivalent_properties[0]
+                self.declared_equivalent_properties[0]
             ].ranges
-        if property_information.inverses:
-            yield self.ontology.properties[property_information.inverses[0]].domains
+        if self.declared_inverses:
+            yield self.ontology.properties[self.declared_inverses[0]].domains
         if self.declared.ranges:
             return
         inverses_declare_no_domains = all(
             not self.ontology.original_properties[inverse].domains
-            for inverse in property_information.inverses
+            for inverse in self.declared_inverses
         )
-        if (
-            inverses_declare_no_domains
-            and not property_information.equivalent_properties
-        ):
+        if inverses_declare_no_domains and not self.declared_equivalent_properties:
             yield self.declared_values_of_superproperties(
                 values_of=lambda superproperty: superproperty.ranges
             )

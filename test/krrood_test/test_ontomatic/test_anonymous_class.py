@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import uuid
 
+from rdflib import URIRef
+
 from krrood.ontomatic.anonymous_class import AnonymousClass, NumberOfValuesOfClass
 
 # %% the classes the counted values belong to
@@ -59,3 +61,22 @@ def test_the_values_of_a_class_and_its_subclasses_are_counted():
     """
     values = [value_of(CheeseTopping), value_of(Topping), value_of(Base)]
     assert NumberOfValuesOfClass.count(values=values, value_class=Topping) == 2
+
+
+# %% identity
+
+
+def test_individuals_with_the_same_iri_are_equal():
+    """
+    Two individuals with the same IRI are the same individual.
+    """
+    uri = URIRef("http://example.org/pizza#margherita")
+    assert AnonymousClass(uri=uri) == AnonymousClass(uri=uri)
+
+
+def test_an_individual_is_not_equal_to_its_iri():
+    """
+    An individual is not equal to the IRI that names it.
+    """
+    uri = URIRef("http://example.org/pizza#margherita")
+    assert AnonymousClass(uri=uri) != uri

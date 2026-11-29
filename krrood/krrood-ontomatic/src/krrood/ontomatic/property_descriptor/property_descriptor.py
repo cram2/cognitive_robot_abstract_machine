@@ -31,6 +31,7 @@ from krrood.ontomatic.property_descriptor.property_descriptor_relation import (
 )
 from krrood.ontomatic.exceptions import (
     DescriptorNotDeclaredForDomain,
+    RangeIsNotASymbol,
     UnMonitoredContainerTypeForDescriptor,
 )
 from krrood.class_diagrams.class_diagram import (
@@ -41,7 +42,7 @@ from krrood.class_diagrams.class_diagram import (
 from krrood.class_diagrams.utils import classes_of_module
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.entity_query_language.core.variable import InstantiatedVariable
-from krrood.entity_query_language.factories import and_, variable
+from krrood.entity_query_language.factories import variable
 from krrood.entity_query_language.predicate import Predicate, RenderedFields, Symbol
 from krrood.entity_query_language.verbalization.fragments.base import (
     VerbalizationFragment,
@@ -51,7 +52,7 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
     Noun,
     Verb,
 )
-from krrood.ontomatic.anonymous_class import AnonymousClass
+from krrood.ontomatic.anonymous_class import AnonymousClass, ClassifiedByAxiom
 from krrood.code_generation.naming import to_snake_case
 from krrood.patterns.role import Role
 from krrood.symbol_graph.symbol_graph import (
@@ -237,6 +238,9 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
     def attribute_name(cls) -> str:
         """
         :return: The name of the attribute a field managed by a descriptor of this class has by convention.
+
+        .. note:: The convention can differ from the field name an ontology declares for a name whose words are
+            not told apart by case, such as ``HAS_PART``.
         """
         return to_snake_case(cls.__name__)
 
@@ -317,7 +321,10 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
         Register the domain as a domain of this descriptor type and its super descriptor types.
         """
         range_type = self.wrapped_field.type_endpoint
-        assert issubclass(range_type, Symbol)
+        if not issubclass(range_type, Symbol):
+            raise RangeIsNotASymbol(
+                descriptor_type=self.__class__, range_type=range_type
+            )
         self.domain_range_map[self.__class__][domain] = range_type
         for super_class in self.__class__.__mro__:
             if (super_class is PropertyDescriptor) or not issubclass(
@@ -365,7 +372,7 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
         property's descriptor type.
         """
         for domain_type in classes_of_module(module):
-            if "axiom" not in vars(domain_type):
+            if not issubclass(domain_type, ClassifiedByAxiom):
                 continue
             for descriptor_type in HasProperty.descriptor_types_in_axiom_of(
                 cls=domain_type
@@ -565,11 +572,12 @@ class HasProperty(Predicate):
         :param cls: A class with a classification axiom.
         :return: The descriptor types of the properties the axiom requires an individual to have.
         """
-        axiom = and_(*cls.axiom(variable(AnonymousClass, None)))
+        conditions = cls.axiom(candidate=variable(AnonymousClass, None))
         return tuple(
             dict.fromkeys(
                 expression._kwargs_["property_descriptor_type"]
-                for expression in axiom._descendants_
+                for condition in conditions
+                for expression in (condition, *condition._descendants_)
                 if isinstance(expression, InstantiatedVariable)
                 and issubclass(expression._type_, HasProperty)
             )

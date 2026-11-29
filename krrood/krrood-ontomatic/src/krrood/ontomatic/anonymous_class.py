@@ -4,13 +4,14 @@ Individuals of an OWL ontology whose classes are still being inferred.
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from rdflib import URIRef
 from typing_extensions import Any, Iterable
 
 from krrood.entity_query_language.core.variable import Variable
-from krrood.entity_query_language.factories import variable
+from krrood.entity_query_language.factories import ConditionType, variable
 from krrood.entity_query_language.predicate import RenderedFields, SymbolicFunction
 from krrood.entity_query_language.verbalization.fragments.base import (
     VerbalizationFragment,
@@ -19,6 +20,8 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
     FunctionVerbalizationTemplates,
 )
 from krrood.entity_query_language.role_predicates import IsSubClassOrRole
+
+# %% individuals
 
 
 @dataclass(kw_only=True)
@@ -69,7 +72,30 @@ class AnonymousClass:
         """
         Individuals are equal when they have the same IRI.
         """
-        return hash(self) == hash(other)
+        return isinstance(other, AnonymousClass) and self.uri == other.uri
+
+
+# %% classes with classification axioms
+
+
+class ClassifiedByAxiom(ABC):
+    """
+    A class whose individuals are recognised by a classification axiom.
+    """
+
+    @classmethod
+    @abstractmethod
+    def axiom(
+        cls, *, candidate: AnonymousClass | Variable
+    ) -> tuple[ConditionType, ...]:
+        """
+        :param candidate: An individual, or a variable standing for one.
+        :return: The conditions an individual of the class meets, all of which must
+            hold.
+        """
+
+
+# %% counting the values of a class
 
 
 @dataclass(eq=False, kw_only=True)

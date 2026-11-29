@@ -293,9 +293,9 @@ class PropertyInfo(HasOntologyInfo, HashedByIdentity):
     @property
     def superproperties_from_most_general(self) -> list[str]:
         """
-        The superproperties of the property, directly or not, each after the
-        superproperties it has itself; superproperties in a cycle come last, in
-        alphabetical order.
+        The superproperties of the property the ontology declares, directly or not,
+        each after the superproperties it has itself; superproperties in a cycle come
+        last, in alphabetical order.
         """
         if self.ontology is None:
             return []
@@ -304,7 +304,7 @@ class PropertyInfo(HasOntologyInfo, HashedByIdentity):
         unvisited = list(self.superproperties)
         while unvisited:
             superproperty = unvisited.pop()
-            if superproperty in ancestors:
+            if superproperty in ancestors or superproperty not in properties:
                 continue
             ancestors.add(superproperty)
             unvisited.extend(properties[superproperty].superproperties)
