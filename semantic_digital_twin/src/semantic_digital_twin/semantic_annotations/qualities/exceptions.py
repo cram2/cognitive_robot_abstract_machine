@@ -13,7 +13,7 @@ from typing_extensions import TYPE_CHECKING
 from krrood.exceptions import DataclassException
 
 if TYPE_CHECKING:
-    from random_events.interval import SimpleInterval
+    from krrood.random_events.interval import SimpleInterval
     from semantic_digital_twin.semantic_annotations.qualities.quality import (
         Quality,
         Ripeness,

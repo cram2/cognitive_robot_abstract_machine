@@ -11,8 +11,8 @@ import random
 
 import numpy as np
 import pytest
-from random_events.interval import open
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import open
+from krrood.random_events.product_algebra import SimpleEvent
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import (
@@ -27,7 +27,7 @@ from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import ConditionParameters
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood_spatial_math.spatial_types import (
     AxisAngle,
     HomogeneousTransformationMatrix,

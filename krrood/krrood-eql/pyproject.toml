@@ -39,8 +39,8 @@ dependencies = [
 # Queries for probabilities and distributions.
 probabilistic = [
     "krrood-probabilistic==26.11.0",
-    "random_events>=26.11.0",
-    "probabilistic_model>=26.11.0",
+    "krrood-random-events==26.11.0",
+    "krrood-probabilistic-models==26.11.0",
 ]
 # Symbolic scalars in class diagrams.
 symbolic-math = [

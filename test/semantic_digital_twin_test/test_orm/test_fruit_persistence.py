@@ -8,7 +8,7 @@ from __future__ import annotations
 # %% Imports
 
 import pytest
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 

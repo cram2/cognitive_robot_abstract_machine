@@ -38,11 +38,16 @@ jobs:
           - krrood-rdr
           - krrood-ontomatic
           - krrood-development-tools
-        # krrood.parametrization imports probabilistic_model's relational circuits, which
-        # import jpt, and probabilistic_model installs pyjpt only on Linux.
+          - krrood-random-events
+          - krrood-probabilistic-models
+        # krrood.probabilistic_models' relational circuits import jpt, which
+        # krrood-probabilistic-models installs only on Linux; krrood.parametrization
+        # imports them.
         exclude:
           - os: windows-latest
             distribution: krrood-probabilistic
+          - os: windows-latest
+            distribution: krrood-probabilistic-models
     defaults:
       run:
         shell: bash
@@ -65,7 +70,7 @@ jobs:
       - name: Build the workspace's wheels
         run: |
           pip install build
-          for directory in krrood/krrood-*/ random_events probabilistic_model domain_models/*/; do
+          for directory in krrood/krrood-*/ domain_models/*/; do
             python -m build --wheel "$directory" --outdir wheels/
           done
           python - > constraints.txt <<'EOF'

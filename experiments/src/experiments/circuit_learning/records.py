@@ -13,7 +13,7 @@ from enum import StrEnum
 from experiments.circuit_learning.datasets import DatasetName
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.settings import ComputationSetting
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 

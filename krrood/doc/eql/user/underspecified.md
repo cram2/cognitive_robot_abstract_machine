@@ -79,7 +79,7 @@ restriction is applied.  Use `...` whenever you genuinely have no prior knowledg
 
 ```{important}
 `...` can only be used on fields whose Python type appears in
-{py:data}`random_events.variable.compatible_types` — currently `int`, `float`, `bool`, and
+{py:data}`krrood.random_events.variable.compatible_types` — currently `int`, `float`, `bool`, and
 `enum.Enum` subclasses.  For structured/nested fields, nest another `an(...)` call
 instead of using `...`.
 ```
@@ -260,7 +260,7 @@ usually want a **learned** model that captures correlations between fields — f
 *Joint Probability Tree* (JPT) trained on recorded execution data.
 
 You can inject a pre-trained
-{py:class}`~probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit.ProbabilisticCircuit`
+{py:class}`~krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit.ProbabilisticCircuit`
 via a {py:class}`~krrood.parametrization.model_registries.DictRegistry`, which maps each target
 class to its own model:
 
@@ -270,7 +270,7 @@ from krrood.adapters.json_serializer import from_json
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import an
 from krrood.parametrization.model_registries import DictRegistry
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import ProbabilisticCircuit
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import ProbabilisticCircuit
 
 # Load a pre-trained circuit (e.g. a JPT saved to disk)
 with open("nested_action_model.json", "r") as f:
@@ -295,7 +295,7 @@ samples = list(query.evaluate(backend=backend))
 
 The backend calls `registry.get_model(parameters)` to retrieve the model before conditioning and
 sampling, so swapping in a JPT or any other
-{py:class}`~probabilistic_model.probabilistic_model.ProbabilisticModel` requires no changes to the
+{py:class}`~krrood.probabilistic_models.probabilistic_model.ProbabilisticModel` requires no changes to the
 query itself.
 
 ---
@@ -309,4 +309,4 @@ query itself.
 - {py:class}`~krrood.parametrization.parameterizer.UnderspecifiedParameters`
 - {py:class}`~krrood.parametrization.model_registries.ModelRegistry`
 - {py:class}`~krrood.parametrization.model_registries.DictRegistry`
-- {py:data}`~random_events.variable.compatible_types`
+- {py:data}`~krrood.random_events.variable.compatible_types`

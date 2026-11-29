@@ -30,7 +30,7 @@ from krrood.parametrization.feature_extraction.exceptions import (
     UnsupportedFeatureTypeError,
 )
 from krrood.symbolic_math.symbolic_math import SymbolicMathType
-from random_events.variable import compatible_types
+from krrood.random_events.variable import compatible_types
 
 
 @dataclass(kw_only=True)

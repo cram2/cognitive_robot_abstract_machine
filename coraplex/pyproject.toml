@@ -29,8 +29,8 @@ dependencies = [
     "tqdm==4.66.3",
     "psutil~=5.9.0",
     "typing_extensions>=4.10.0",
-    "probabilistic_model>=26.11.0",
-    "random_events>=26.11.0",
+    "krrood-probabilistic-models>=26.11.0",
+    "krrood-random-events>=26.11.0",
     "numpy",
     "pint>=0.21.1",
     "python-box",
@@ -69,8 +69,8 @@ workspace = [
     "giskardpy",
     "krrood",
     "krrood_spatial_math",
-    "probabilistic_model",
-    "random_events",
+    "krrood-probabilistic-models",
+    "krrood-random-events",
     "semantic_digital_twin",
 ]
 

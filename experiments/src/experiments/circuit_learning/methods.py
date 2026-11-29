@@ -27,57 +27,61 @@ from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
 )
-from probabilistic_model.adapters.circuit_representations import CircuitRepresentations
-from probabilistic_model.learning.parameters.expectation_maximization.expectation_maximization import (
+from krrood.probabilistic_models.adapters.circuit_representations import (
+    CircuitRepresentations,
+)
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.expectation_maximization import (
     ExpectationMaximization,
     ExpectationMaximizationTraining,
     LearnableUnits,
     MaximizationRegularization,
 )
-from probabilistic_model.learning.parameters.circuit_parameter_learning import (
+from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning import (
     CircuitParameterLearning,
     TrainingRun,
 )
-from probabilistic_model.learning.parameters.gradient_descent.gradient_descent import (
+from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent import (
     AverageNegativeLogLikelihood,
 )
-from probabilistic_model.learning.parameters.expectation_maximization.jax_expectation_maximization import (
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
     JaxExpectationMaximization,
 )
-from probabilistic_model.learning.parameters.gradient_descent.jax_gradient_descent import (
+from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
     JaxGradientDescent,
 )
-from probabilistic_model.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     HiddenChowLiuTree,
 )
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.structure.mutual_information import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
-from probabilistic_model.learning.structure.jpt.variables import (
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from probabilistic_model.learning.structure.region_graph.region_graph import RegionGraph
-from probabilistic_model.learning.parameters.expectation_maximization.torch_expectation_maximization import (
+from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
+    RegionGraph,
+)
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.torch_expectation_maximization import (
     TorchExpectationMaximization,
 )
-from probabilistic_model.learning.parameters.gradient_descent.torch_gradient_descent import (
+from krrood.probabilistic_models.learning.parameters.gradient_descent.torch_gradient_descent import (
     TorchGradientDescent,
 )
-from probabilistic_model.learning.parameters.training_schedule import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
     ConvergenceHistory,
     LearningRatePlateau,
     MiniBatches,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.base import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 

@@ -24,8 +24,10 @@ from experiments.circuit_learning.settings import (
     EdgeRepresentation,
     FloatingPointType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 

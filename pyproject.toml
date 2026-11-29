@@ -19,8 +19,6 @@ dependencies = [
   "cramph>=26.11.0",
   "semantic_digital_twin>=26.11.0",
   "krrood>=26.11.0",
-  "random-events>=26.11.0",
-  "probabilistic_model>=26.11.0",
   "robokudo>=26.11.0",
   "physics_simulators>=26.11.0",
   "experiments>=26.11.0",
@@ -102,8 +100,8 @@ members = [
   "krrood/krrood-rdr",
   "krrood/krrood-ontomatic",
   "krrood/krrood-development-tools",
-  "random_events",
-  "probabilistic_model",
+  "krrood/krrood-random-events",
+  "krrood/krrood-probabilistic-models",
   "physics_simulators",
   "robokudo",
   "experiments",
@@ -131,8 +129,8 @@ krrood-probabilistic = { workspace = true }
 krrood-rdr = { workspace = true }
 krrood-ontomatic = { workspace = true }
 krrood-development-tools = { workspace = true }
-probabilistic_model   = { workspace = true }
-random_events         = { workspace = true }
+krrood-random-events = { workspace = true }
+krrood-probabilistic-models = { workspace = true }
 robokudo              = { workspace = true }
 physics_simulators    = { workspace = true }
 segmind               = { workspace = true }
@@ -162,8 +160,8 @@ krrood-probabilistic = { path = "krrood/krrood-probabilistic", develop = true }
 krrood-rdr = { path = "krrood/krrood-rdr", develop = true }
 krrood-ontomatic = { path = "krrood/krrood-ontomatic", develop = true }
 krrood-development-tools = { path = "krrood/krrood-development-tools", develop = true }
-random_events = { path = "random_events", develop = true }
-probabilistic_model = { path = "probabilistic_model", develop = true }
+krrood-random-events = { path = "krrood/krrood-random-events", develop = true }
+krrood-probabilistic-models = { path = "krrood/krrood-probabilistic-models", develop = true }
 robokudo = { path = "robokudo", develop = true }
 physics_simulators = { path = "physics_simulators", develop = true }
 experiments = { path = "experiments", develop = true }

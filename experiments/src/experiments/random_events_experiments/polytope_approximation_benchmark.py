@@ -1,12 +1,7 @@
 """
-Benchmark for :meth:`~random_events.polytope.Polytope.inner_box_approximation` and
-:meth:`~random_events.polytope.Polytope.outer_box_approximation` on 2D and 3D polytopes.
-
-Polytopes are convex hulls of random point clouds sampled on/within a sphere shell,
-which gives well-conditioned full-dimensional polytopes with a controllable number of
-facets (more points -> more facets, up to the O(n^floor(d/2)) facet blow-up of random
-points on a sphere for higher dimensions -- not relevant here since we only use d in {2,
-3}).
+Benchmark of :meth:`~krrood.random_events.polytope.Polytope.inner_box_approximation` and
+:meth:`~krrood.random_events.polytope.Polytope.outer_box_approximation` on 2D and 3D
+polytopes, the convex hulls of random point clouds in a sphere shell.
 """
 
 from __future__ import annotations
@@ -24,7 +19,7 @@ from experiments.experiment_definitions import (
     ExperimentsTable,
     TypstRenderer,
 )
-from random_events.polytope import Polytope
+from krrood.random_events.polytope import Polytope
 
 
 def random_hull_points(
@@ -65,8 +60,9 @@ def exact_volume(points: npt.NDArray[np.float64]) -> float:
 @dataclass
 class PolytopeApproximationBenchmarkResult(ExperimentResult):
     """
-    One measurement of :meth:`~random_events.polytope.Polytope.inner_box_approximation`
-    and :meth:`~random_events.polytope.Polytope.outer_box_approximation` on a single
+    One measurement of
+    :meth:`~krrood.random_events.polytope.Polytope.inner_box_approximation` and
+    :meth:`~krrood.random_events.polytope.Polytope.outer_box_approximation` on a single
     randomly generated polytope.
     """
 

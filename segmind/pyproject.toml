@@ -12,7 +12,7 @@ dependencies = [
     "krrood-core>=26.11.0",
     "krrood-eql>=26.11.0",
     "krrood-ormatic>=26.11.0",
-    "random_events>=26.11.0",
+    "krrood-random-events>=26.11.0",
     "semantic_digital_twin>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
 ]
@@ -40,7 +40,7 @@ workspace = [
     "cramph",
     "krrood",
     "krrood_spatial_math",
-    "random_events",
+    "krrood-random-events",
     "semantic_digital_twin",
 ]
 

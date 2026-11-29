@@ -17,7 +17,7 @@ request.
 
 #### krrood is split into `krrood-*` distributions
 
-`krrood` is now a namespace package spread over twelve distributions ([#1036](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1036)). The
+`krrood` is now a namespace package spread over fourteen distributions ([#1036](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1036)). The
 `krrood` distribution ships no module: it installs every `krrood-*` distribution at
 exactly its own version, so `pip install krrood` gives what it gave before, and imports
 do not change. A library depends only on the distributions it imports:
@@ -36,6 +36,8 @@ do not change. A library depends only on the distributions it imports:
 | `krrood-rdr` | ripple down rules |
 | `krrood-ontomatic` | dataclasses generated from OWL ontologies |
 | `krrood-development-tools` | the `krrood` command |
+| `krrood-random-events` | random variables, events and their sigma algebras |
+| `krrood-probabilistic-models` | probabilistic circuits, Bayesian networks and other probabilistic models |
 
 > **Warning:** upgrading an environment that holds krrood 26.10.0 or older with pip
 > deletes krrood's modules. pip installs the new distributions first and then uninstalls
@@ -48,6 +50,23 @@ do not change. A library depends only on the distributions it imports:
 >
 > An environment that is already broken is repaired with
 > `pip install --force-reinstall krrood`. uv is not affected.
+
+#### random_events and probabilistic_model move into krrood
+
+`random_events` and `probabilistic_model` are now the distributions
+`krrood-random-events` and `krrood-probabilistic-models`, and their modules live in the
+`krrood` namespace. Install the new distributions and change every import:
+
+| Before | After |
+|---|---|
+| `pip install random-events` | `pip install krrood-random-events` |
+| `pip install probabilistic_model` | `pip install krrood-probabilistic-models` |
+| `import random_events` | `import krrood.random_events` |
+| `import probabilistic_model` | `import krrood.probabilistic_models` |
+
+ORM table names do not change, but enum members stored by ORMatic and JSON written by
+krrood's serializer name the module of their class: data written with the old module
+paths no longer loads. Regenerate the ORM interfaces with `scripts/regenerate_all_orm.py`.
 
 - The `development-tools` extra is gone: install `krrood-development-tools` instead of
   `krrood[development-tools]`.

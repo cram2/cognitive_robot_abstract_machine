@@ -22,6 +22,8 @@ dependencies = [
     "krrood-rdr==26.11.0",
     "krrood-ontomatic==26.11.0",
     "krrood-development-tools==26.11.0",
+    "krrood-random-events==26.11.0",
+    "krrood-probabilistic-models==26.11.0",
     # Installed by krrood before it was split; no krrood module imports them.
     "black",
     "owlrl",
@@ -101,10 +103,4 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "class .*\\bProtocol\\):",
     "@(abc\\.)?abstractmethod",
-]
-
-[dependency-groups]
-workspace = [
-    "probabilistic_model",
-    "random_events",
 ]
