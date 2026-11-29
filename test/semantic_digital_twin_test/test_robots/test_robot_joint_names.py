@@ -6,6 +6,10 @@ from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.definitions import JointName
 from semantic_digital_twin.robots.armar7 import Armar7, Armar7Joint
 from semantic_digital_twin.robots.daisy import DAiSy, DAiSyJoint
+from semantic_digital_twin.robots.franka_mobile_fr3_duo import (
+    FrankaMobileFR3Duo,
+    FrankaMobileFR3DuoJoint,
+)
 from semantic_digital_twin.robots.garmi import GarmiJoint
 from semantic_digital_twin.robots.hsrb import HSRB, HSRBJoint
 from semantic_digital_twin.robots.icub3 import ICub3, ICub3Joint
@@ -34,6 +38,7 @@ ROBOTS_WITH_JOINT_ENUM: list[tuple[type[AbstractRobot], type[JointName]]] = [
     (Justin, JustinJoint),
     (UnitreeG1, UnitreeG1Joint),
     (MMPDresden, MMPDresdenJoint),
+    (FrankaMobileFR3Duo, FrankaMobileFR3DuoJoint),
 ]
 """
 Every robot whose description can be resolved, together with the enum naming its joints.
