@@ -493,7 +493,7 @@ class ExternalCollisionAvoidance(CollisionAvoidance):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class UpdateTemporaryCollisionRules(EndedByOwner, MotionStatechartNode):
+class UpdateTemporaryCollisionRules(MotionStatechartNode, EndedByOwner):
     """
     Keeps temporary collision rules in force while it runs, next to the temporary rules
     of every other node running at the same time.
@@ -539,7 +539,7 @@ class UpdateTemporaryCollisionRules(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetInitialTemporaryCollisionRules(SucceedsOnObservingTrue, MotionStatechartNode):
+class SetInitialTemporaryCollisionRules(MotionStatechartNode, SucceedsOnObservingTrue):
     """
     Updates the temporary collision rules for the robot.
     """

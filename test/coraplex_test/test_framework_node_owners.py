@@ -6,6 +6,7 @@ its nodes, so that other frameworks read them as stand-ins without importing the
 from __future__ import annotations
 
 import types
+from dataclasses import fields
 
 import pytest
 
@@ -26,6 +27,9 @@ def test_every_node_class_of_a_framework_names_it(
     package: types.ModuleType, framework: Framework
 ) -> None:
     """
+    Checks the default a new node takes, which a dataclass base listed before the
+    framework's base resets.
+
     Terminal nodes are left out, since every framework builds and ticks them.
     """
     classes_naming_another_framework = [
@@ -33,7 +37,10 @@ def test_every_node_class_of_a_framework_names_it(
         for node_type in classes_of_package(package)
         if issubclass(node_type, StatechartNode)
         and not issubclass(node_type, TerminalNode)
-        and node_type.ticking_framework != framework
+        and {field.name: field for field in fields(node_type)}[
+            "ticking_framework"
+        ].default
+        != framework
     ]
 
     assert classes_naming_another_framework == []

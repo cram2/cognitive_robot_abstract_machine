@@ -47,7 +47,7 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NoMonitoredTaskApproachingItsGoal(EndedByOwner, MotionStatechartNode):
+class NoMonitoredTaskApproachingItsGoal(MotionStatechartNode, EndedByOwner):
     """
     Turns ``True`` while none of :attr:`monitored_tasks` is closing on its goal fast
     enough.
@@ -372,7 +372,7 @@ class NoMonitoredTaskApproachingItsGoal(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class AnyMonitoredTaskShortOfItsGoal(EndedByOwner, MotionStatechartNode):
+class AnyMonitoredTaskShortOfItsGoal(MotionStatechartNode, EndedByOwner):
     """
     Turns ``True`` while at least one of :attr:`monitored_tasks` is running and has not
     reached its goal.

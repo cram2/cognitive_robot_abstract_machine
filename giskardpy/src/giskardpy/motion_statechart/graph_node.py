@@ -303,7 +303,7 @@ def velocity_convergence_expression(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class StructureCopyMotionStatechartNode(EndedByOwner, MotionStatechartNode):
+class StructureCopyMotionStatechartNode(MotionStatechartNode, EndedByOwner):
     """
     Stands in for a motion statechart node in a structure copy, see
     :meth:`~cramph.statechart.Statechart.create_structure_copy`.
@@ -311,7 +311,7 @@ class StructureCopyMotionStatechartNode(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class Task(EndedByOwner, MotionStatechartNode, HasWeightParameter):
+class Task(MotionStatechartNode, EndedByOwner, HasWeightParameter):
     """
     Tasks are MotionStatechartNodes that add motion constraints.
 

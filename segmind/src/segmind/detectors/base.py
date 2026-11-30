@@ -111,6 +111,11 @@ class SegmindContext(ContextExtension):
 class AbstractDetector(EndedByOwner, StatechartNode, ABC):
     """
     Abstract base class for all detectors.
+
+    .. warning::
+        A subclass lists this class before every other base that derives from
+        :class:`~cramph.node.StatechartNode`, since a dataclass takes a field's default
+        from the first such base.
     """
 
     ticking_framework: Framework | None = Framework.SEGMIND

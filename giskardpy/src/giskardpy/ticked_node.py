@@ -15,6 +15,11 @@ class GiskardTickedNode(StatechartNode):
     """
     A node that Giskard ticks, which every node class of giskardpy inherits apart from
     the terminal nodes, see :class:`~cramph.node.TerminalNode`.
+
+    .. warning::
+        A subclass lists this class before every other base that derives from
+        :class:`~cramph.node.StatechartNode`, since a dataclass takes a field's default
+        from the first such base.
     """
 
     ticking_framework: Framework | None = Framework.GISKARDPY
