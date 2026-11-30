@@ -10,14 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import pytest
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 
 from semantic_digital_twin.exceptions import (
     NoFieldAcceptsEntity,
     SeveralFieldsAcceptEntity,
 )
 from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
-    RipenessOutsideScale,
+    QualityOutsideScale,
     RipenessInNoSingleStage,
 )
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
@@ -103,7 +103,7 @@ def test_ripeness_beyond_the_scale_is_rejected() -> None:
     """
     A ripeness value beyond the ripeness scale is refused when it is made.
     """
-    with pytest.raises(RipenessOutsideScale):
+    with pytest.raises(QualityOutsideScale):
         Ripeness(
             value=SimpleInterval.from_data(
                 lower=Ripeness.scale.upper,

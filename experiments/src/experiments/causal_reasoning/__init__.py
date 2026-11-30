@@ -1,5 +1,5 @@
 """
 Experiments validating the relational causal-reasoning pipeline
-(``probabilistic_model.probabilistic_circuit.relational``) against real, external
-relational-learning benchmarks.
+(``krrood.probabilistic_models.probabilistic_circuit.relational``) against real,
+external relational-learning benchmarks.
 """

@@ -3,8 +3,8 @@ Distributions a match describes.
 """
 
 import pytest
-from random_events.interval import closed
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import (

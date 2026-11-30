@@ -1,3 +1,7 @@
+"""
+The fixed sets of values the entity query language chooses between.
+"""
+
 from __future__ import annotations
 
 import importlib.util
@@ -59,11 +63,18 @@ class DomainSource(Enum):
 
 class ProbabilisticLibrary(StrEnum):
     """
-    The top-level packages of the libraries only probabilistic queries need.
+    The packages of the libraries only probabilistic queries need.
     """
 
-    RANDOM_EVENTS = "random_events"
-    PROBABILISTIC_MODEL = "probabilistic_model"
+    RANDOM_EVENTS = "krrood.random_events"
+    PROBABILISTIC_MODELS = "krrood.probabilistic_models"
+
+    @property
+    def distribution_name(self) -> str:
+        """
+        The name the library is installed under with ``pip``.
+        """
+        return self.value.replace(".", "-").replace("_", "-")
 
     @classmethod
     def missing(cls) -> tuple[ProbabilisticLibrary, ...]:

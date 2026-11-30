@@ -15,8 +15,8 @@ import numpy as np
 from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
 from krrood.symbolic_math import symbolic_math
-from random_events.interval import closed
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables

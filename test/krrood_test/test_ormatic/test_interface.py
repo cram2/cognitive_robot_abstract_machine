@@ -12,7 +12,7 @@ from sqlalchemy.orm.exc import DetachedInstanceError
 from krrood.ormatic.data_access_objects.alternative_mappings import (
     FunctionMapping,
 )
-from krrood.ormatic.data_access_objects.dao import selectin_loading
+from krrood.ormatic.data_access_objects.relationship_loading import selectin_loading
 from krrood.ormatic.data_access_objects.from_dao import FromDataAccessObjectState
 from krrood.ormatic.data_access_objects.helper import (
     to_dao,
@@ -855,8 +855,8 @@ def test_json_integration(session, database):
 def test_custom_type_from_foreign_package(session, database):
     """
     Regression test for a bug where a JSON-mapped field whose type lives in a package
-    nothing else in the generated interface imports (here, ``random_events``) tripped a
-    ``MappedAnnotationError`` at class-definition time, because
+    nothing else in the generated interface imports (here, ``krrood.random_events``)
+    tripped a ``MappedAnnotationError`` at class-definition time, because
     ``WrappedTable.create_custom_type`` never registered that module as an import.
     """
     from ..dataset.ormatic_interface import HolderOfSimpleIntervalDAO

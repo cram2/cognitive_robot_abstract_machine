@@ -1,12 +1,13 @@
 """
 This module demonstrates, with a concrete constructed input, that
-:meth:`~random_events.product_algebra.Event.complement` can require time and output size
-exponential in the number of input simple sets -- and pins down precisely which property
-of the input causes that, as opposed to merely "many simple sets" or "many variables".
+:meth:`~krrood.random_events.product_algebra.Event.complement` can require time and
+output size exponential in the number of input simple sets -- and pins down precisely
+which property of the input causes that, as opposed to merely "many simple sets" or
+"many variables".
 
 Background
 ----------
-An :class:`~random_events.product_algebra.Event` with ``n`` simple sets is a DNF
+An :class:`~krrood.random_events.product_algebra.Event` with ``n`` simple sets is a DNF
 formula ``OR_i (AND_j x_j in I_ij)``. Complementing it via De Morgan gives a CNF
 ``AND_i (OR_j x_j not in I_ij)``, which then has to be re-expressed as a DNF (a union
 of boxes) because that is the only representation composite sets have. Re-expanding a
@@ -46,9 +47,9 @@ from experiments.experiment_definitions import (
 from experiments.random_events_experiments.scalability_experiment import (
     time_composite_set_operation,
 )
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 
 
 class ComplementWorstCaseConstruction(enum.StrEnum):
@@ -77,7 +78,7 @@ class ComplementWorstCaseConstruction(enum.StrEnum):
 def disjoint_clause_event(number_of_clauses: int) -> Event:
     """
     Build the adversarial event that forces
-    :meth:`~random_events.product_algebra.Event.complement` into its exponential worst
+    :meth:`~krrood.random_events.product_algebra.Event.complement` into its exponential worst
     case.
 
     Creates ``number_of_clauses`` simple events over ``2 * number_of_clauses`` fresh
@@ -130,8 +131,8 @@ def shared_dimension_event(number_of_clauses: int) -> Event:
 @dataclass
 class ComplementWorstCaseExperimentResult(ExperimentResult):
     """
-    One measurement of :meth:`~random_events.product_algebra.Event.complement` on a
-    specific construction.
+    One measurement of :meth:`~krrood.random_events.product_algebra.Event.complement` on
+    a specific construction.
     """
 
     construction: ComplementWorstCaseConstruction
@@ -164,7 +165,8 @@ def measure_complement(
     construction: ComplementWorstCaseConstruction, event: Event
 ) -> ComplementWorstCaseExperimentResult:
     """
-    Measure :meth:`~random_events.product_algebra.Event.complement` on a single event.
+    Measure :meth:`~krrood.random_events.product_algebra.Event.complement` on a single
+    event.
 
     :param construction: Which construction ``event`` was built with.
     :param event: The event to complement.
