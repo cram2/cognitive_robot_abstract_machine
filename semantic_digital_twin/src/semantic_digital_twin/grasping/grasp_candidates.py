@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 import numpy as np
 from typing_extensions import TYPE_CHECKING
 
-from semantic_digital_twin.exceptions import ObjectHasNoWidthWithoutCollision
 from krrood_spatial_math.exceptions import (
     MissingReferenceFrameError,
     ReferenceFrameMismatchError,
@@ -73,13 +72,8 @@ class GraspCandidate:
 
         Read as the width of the object's bounding box seen along that axis, which is
         the object's own width wherever the grasp lies square to the box.
-
-        :raises ObjectHasNoWidthWithoutCollision: If the object carries no collision
-            geometry.
         """
         body = self.graspable.root
-        if not body.has_collision():
-            raise ObjectHasNoWidthWithoutCollision(body.name)
         bounding_box = body.collision.as_bounding_box_collection_in_frame(
             body
         ).bounding_box()

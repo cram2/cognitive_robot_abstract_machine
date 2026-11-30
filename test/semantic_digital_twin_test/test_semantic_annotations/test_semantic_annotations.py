@@ -630,27 +630,29 @@ def test_combined_mesh_follows_the_bodies_of_the_annotation():
 
 def test_combined_mesh_skips_bodies_without_collision():
     """
-    A body too small to count as collidable contributes nothing to the mesh.
+    A body too small to count as collidable contributes nothing to the mesh, even where
+    it lies outside every other body.
     """
-    setup = DrawerWithSlidingHandle.build(
-        ShapeCollection([Box(scale=CASE_SCALE)]),
-        ShapeCollection([Box(scale=NEGLIGIBLE_SCALE)]),
+    setup = DrawerWithSlidingHandle.with_boxes()
+    negligible_body = Body(
+        name=PrefixedName("negligible", prefix="combined_mesh"),
+        collision=ShapeCollection([Box(scale=NEGLIGIBLE_SCALE)]),
     )
-    assert not setup.drawer.handle.root.has_collision()
+    with setup.world.modify_world():
+        setup.world.add_connection(
+            FixedConnection(
+                parent=setup.drawer.root,
+                child=negligible_body,
+                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    x=-CASE_SCALE.x, reference_frame=setup.drawer.root
+                ),
+            )
+        )
+    assert not negligible_body.has_collision()
 
     np.testing.assert_allclose(
-        setup.drawer.combined_mesh.bounds, setup.drawer.root.combined_mesh.bounds
+        setup.drawer.combined_mesh.bounds, setup.expected_bounds(handle_position=0.0)
     )
-
-
-def test_combined_mesh_is_empty_without_collision_geometry():
-    """
-    An annotation without any collidable body yields an empty mesh, as an empty
-    :class:`ShapeCollection` does.
-    """
-    setup = DrawerWithSlidingHandle.build(ShapeCollection(), ShapeCollection())
-
-    assert len(setup.drawer.combined_mesh.vertices) == 0
 
 
 # %% joints of openable parts

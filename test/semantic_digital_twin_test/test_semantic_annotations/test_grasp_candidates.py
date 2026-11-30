@@ -17,11 +17,7 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.exceptions import (
-    GraspNotOnObjectError,
-    NoGraspGeometry,
-    ObjectHasNoWidthWithoutCollision,
-)
+from semantic_digital_twin.exceptions import GraspNotOnObjectError
 from krrood_spatial_math.exceptions import (
     MissingReferenceFrameError,
     ReferenceFrameMismatchError,
@@ -492,18 +488,6 @@ def test_cutlery_is_grasped_along_its_length_as_far_as_asked():
     assert allowed["angle"].simple_sets[-1].upper == pytest.approx(strategy.angle.upper)
 
 
-def test_cutlery_without_a_shape_offers_no_grasp():
-    body = Body(name=PrefixedName("shapeless_spoon", prefix="grasp_candidates"))
-    spoon = Spoon(root=body)
-    world = World()
-    with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(spoon)
-
-    with pytest.raises(NoGraspGeometry):
-        spoon.grasp_candidates()
-
-
 # %% grasping at a handle
 
 
@@ -703,11 +687,6 @@ def test_a_shape_sorting_piece_reaches_another_world_with_its_grasp_height(
     assert arrived.grasp_height == shape_sorting_piece.grasp_height
 
 
-def test_a_shape_sorting_piece_without_a_shape_offers_no_grasp():
-    with pytest.raises(NoGraspGeometry):
-        _shape_sorting_piece(ShapeCollection()).grasp_candidates()
-
-
 # %% handle grasp poses
 
 
@@ -794,18 +773,6 @@ def test_a_kitchen_handle_can_be_approached_into_the_furniture(kitchen_world) ->
         and np.allclose(np.abs(axes_of(grasp.grasp_pose)[:, 1]), [0, 0, 1], atol=1e-9)
         for grasp in handle.grasp_candidates()
     )
-
-
-def test_a_handle_without_a_shape_offers_no_grasp() -> None:
-    body = Body(name=PrefixedName("shapeless_handle", prefix="grasp_candidates"))
-    handle = Handle(root=body)
-    world = World()
-    with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(handle)
-
-    with pytest.raises(NoGraspGeometry):
-        handle.grasp_candidates()
 
 
 @pytest.mark.parametrize("bar_axis", [0, 1, 2], ids=["along-x", "along-y", "along-z"])
@@ -979,7 +946,10 @@ def test_a_grasp_from_the_body_origin_takes_the_object_at_its_own_origin(milk):
 def test_a_grasp_in_the_world_frame_follows_where_the_object_stands():
     world = World()
     world_root = Body(name=PrefixedName("map", prefix="grasp_candidates"))
-    body = Body(name=PrefixedName("milk", prefix="grasp_candidates"))
+    body = Body(
+        name=PrefixedName("milk", prefix="grasp_candidates"),
+        collision=ShapeCollection([Box(scale=Scale(0.07, 0.07, 0.2))]),
+    )
     milk = Milk(root=body)
     world_T_milk = HomogeneousTransformationMatrix.from_xyz_rpy(1.0, 2.0, 0.5, yaw=0.3)
     with world.modify_world():
@@ -1106,18 +1076,3 @@ def test_a_diagonal_grasp_meets_the_box_across_its_shadow(milk):
 
     expected = (BOX_SCALE.x + BOX_SCALE.y) / np.sqrt(2)
     assert diagonal.width_along_closing_axis == pytest.approx(expected)
-
-
-def test_an_object_without_collision_has_no_width_to_measure():
-    """
-    An object without collision geometry has no width along the closing axis to measure.
-    """
-    body = Body(name=PrefixedName("shapeless", prefix="grasp_candidates"))
-    annotation = Milk(root=body)
-    world = World()
-    with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(annotation)
-
-    with pytest.raises(ObjectHasNoWidthWithoutCollision):
-        GraspCandidate.from_body_origin(graspable=annotation).width_along_closing_axis

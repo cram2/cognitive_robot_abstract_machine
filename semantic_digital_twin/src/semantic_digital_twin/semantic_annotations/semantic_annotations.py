@@ -24,7 +24,6 @@ from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from semantic_digital_twin.exceptions import (
-    NoGraspGeometry,
     HandleWiderThanLong,
     InvalidPlaneDimensions,
     InvalidHingeActiveAxis,
@@ -202,12 +201,7 @@ class Handle(IsGraspable):
         approaching from each of the four sides around it.
 
         The bar runs along the longest extent of the root's collision geometry.
-
-        :raises NoGraspGeometry: If the root body has no collision geometry to tell
-            which way the bar runs.
         """
-        if not self.root.has_collision():
-            raise NoGraspGeometry(self)
         mesh = self.root.combined_mesh
         bar_axis = np.argmax(mesh.extents)
         bar_direction = Vector3.from_iterable(np.eye(3)[bar_axis])
@@ -1602,11 +1596,7 @@ class Cutlery(HasHandle, Tableware):
     def default_grasp_candidates(self) -> list[GraspCandidate]:
         """
         :return: The grasp from above that closes across the piece, which lies flat.
-        :raises NoGraspGeometry: If the root body has no collision geometry to tell
-            which way the piece lies.
         """
-        if not self.root.has_collision():
-            raise NoGraspGeometry(self)
         bounding_box = self.root.collision.as_bounding_box_collection_in_frame(
             self.root
         ).bounding_box()
@@ -1682,11 +1672,7 @@ class ShapeSortingPiece(IsGraspable):
         """
         :return: The grasp from above, on the piece's vertical axis at
             :attr:`grasp_height`, closing along the piece's own x.
-        :raises NoGraspGeometry: If the root body has no collision geometry to find the
-            bottom face in.
         """
-        if not self.root.has_collision():
-            raise NoGraspGeometry(self)
         bottom_face = (
             self.root.collision.as_bounding_box_collection_in_frame(self.root)
             .bounding_box()
