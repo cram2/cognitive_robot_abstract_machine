@@ -1,0 +1,553 @@
+"""
+LearnSPN structure learning of :cite:`gens2013learning`: split the variables into the
+groups the data shows independent below a product, else cluster the rows below a sum,
+and recurse until single variables remain.
+"""
+
+from __future__ import annotations
+
+# %% imports
+from dataclasses import dataclass, field
+
+import numpy as np
+import numpy.typing as npt
+from krrood.random_events.variable import Continuous, Symbolic, Variable
+from scipy.sparse import csr_array
+from scipy.sparse.csgraph import connected_components
+from scipy.stats import chi2
+from sortedcontainers import SortedSet
+
+from krrood.probabilistic_models.adapters.circuit_representations import (
+    CircuitRepresentations,
+)
+from krrood.probabilistic_models.distributions.distributions import (
+    SymbolicDistribution,
+)
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
+from krrood.probabilistic_models.learning.structure.mutual_information import (
+    BinnedMutualInformation,
+)
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    InnerUnit,
+    ProbabilisticCircuit,
+    ProductUnit,
+    SumUnit,
+    Unit,
+    leaf,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
+    GaussianLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
+    SymbolicEncoding,
+)
+from krrood.probabilistic_models.utils import MissingDict
+
+
+# %% clustering of rows
+
+
+@dataclass(kw_only=True)
+class HardIncrementalExpectationMaximization:
+    """
+    Clusters rows of discrete levels by hard incremental expectation maximization
+    :cite:`neal1998view` over a naive Bayes mixture, with the prior
+    :math:`P(S) \\propto e^{-\\lambda C |V|}` on the number of clusters :math:`C`.
+
+    Every visited row moves to its most probable cluster, possibly a new one.
+    """
+
+    cluster_penalty: float = 0.2
+    """
+    The penalty :math:`\\lambda` per cluster and variable on the log posterior.
+    """
+
+    pseudocount: float = 0.1
+    """
+    The count added to every level of every variable in every cluster.
+    """
+
+    restarts: int = 10
+    """
+    The number of clusterings started from no cluster, of which the one with the
+    highest posterior is kept.
+    """
+
+    passes: int = 4
+    """
+    The number of times every restart visits the rows, each time in a new random order.
+    """
+
+    def cluster(
+        self,
+        *,
+        levels: npt.NDArray[np.int64],
+        random_number_generator: np.random.Generator,
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param levels: The level of every value, counted from zero per column.
+        :param random_number_generator: The source of the orders the rows are visited
+            in.
+        :return: The cluster of every row, numbered from zero without gaps.
+        """
+        mixture = NaiveBayesMixture.from_levels(
+            levels=levels, pseudocount=self.pseudocount
+        )
+        best_labels, best_posterior = None, -np.inf
+        for _ in range(self.restarts):
+            labels = self.restart(
+                mixture=mixture, random_number_generator=random_number_generator
+            )
+            posterior = mixture.log_likelihood(labels=labels) - (
+                self.cluster_penalty * (labels.max() + 1) * levels.shape[1]
+            )
+            if posterior > best_posterior:
+                best_labels, best_posterior = labels, posterior
+        return best_labels
+
+    def restart(
+        self,
+        *,
+        mixture: NaiveBayesMixture,
+        random_number_generator: np.random.Generator,
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param mixture: The mixture over the rows, without clusters.
+        :param random_number_generator: The source of the orders the rows are visited
+            in.
+        :return: The cluster of every row after :attr:`passes` passes, numbered from
+            zero without gaps.
+        """
+        mixture.clear()
+        penalty_of_new_cluster = self.cluster_penalty * mixture.number_of_variables
+        for _ in range(self.passes):
+            for row in random_number_generator.permutation(mixture.number_of_rows):
+                mixture.remove(row=int(row))
+                scores = mixture.log_joint_of_each_cluster(row=int(row))
+                new_cluster_score = (
+                    mixture.log_likelihood_in_new_cluster - penalty_of_new_cluster
+                )
+                if len(scores) and scores.max() >= new_cluster_score:
+                    mixture.add(row=int(row), cluster=int(scores.argmax()))
+                else:
+                    mixture.add(row=int(row), cluster=len(scores))
+        return mixture.labels.copy()
+
+
+@dataclass(kw_only=True)
+class NaiveBayesMixture:
+    """
+    The counts of a naive Bayes mixture whose clusters hold rows of discrete levels
+    wholly.
+    """
+
+    flat_levels: npt.NDArray[np.int64]
+    """
+    The level of every value offset by the levels of the columns before it, so that
+    every level of every column has one index.
+    """
+
+    number_of_levels: npt.NDArray[np.int64]
+    """
+    The number of levels of every column.
+    """
+
+    pseudocount: float
+    """
+    The count added to every level of every column in every cluster.
+    """
+
+    counts: npt.NDArray[np.float64] = field(init=False)
+    """
+    The number of rows of every cluster with every level, one row per cluster.
+    """
+
+    sizes: npt.NDArray[np.float64] = field(init=False)
+    """
+    The number of rows of every cluster.
+    """
+
+    labels: npt.NDArray[np.int64] = field(init=False)
+    """
+    The cluster of every row, ``-1`` for a row in none; the clusters stay numbered
+    from zero without gaps.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Starts without clusters.
+        """
+        self.clear()
+
+    @classmethod
+    def from_levels(
+        cls, *, levels: npt.NDArray[np.int64], pseudocount: float
+    ) -> NaiveBayesMixture:
+        """
+        :param levels: The level of every value, counted from zero per column.
+        :param pseudocount: The count added to every level.
+        :return: The mixture over the rows, without clusters.
+        """
+        number_of_levels = levels.max(axis=0) + 1
+        offsets = np.concatenate([[0], np.cumsum(number_of_levels)[:-1]])
+        return cls(
+            flat_levels=levels + offsets,
+            number_of_levels=number_of_levels,
+            pseudocount=pseudocount,
+        )
+
+    @property
+    def number_of_rows(self) -> int:
+        """
+        The number of rows.
+        """
+        return len(self.flat_levels)
+
+    @property
+    def number_of_variables(self) -> int:
+        """
+        The number of columns.
+        """
+        return self.flat_levels.shape[1]
+
+    @property
+    def log_likelihood_in_new_cluster(self) -> float:
+        """
+        The log-likelihood of any row in a cluster without rows, where every level of a
+        column is equally likely.
+        """
+        return -float(np.log(self.number_of_levels).sum())
+
+    def clear(self) -> None:
+        """
+        Removes every cluster.
+        """
+        self.counts = np.zeros((0, int(self.number_of_levels.sum())))
+        self.sizes = np.zeros(0)
+        self.labels = np.full(self.number_of_rows, -1)
+
+    def add(self, *, row: int, cluster: int) -> None:
+        """
+        :param row: The index of a row in no cluster.
+        :param cluster: The cluster the row joins, a new one if it is the number of
+            clusters.
+        """
+        if cluster == len(self.sizes):
+            self.counts = np.vstack([self.counts, np.zeros(self.counts.shape[1])])
+            self.sizes = np.append(self.sizes, 0.0)
+        self.counts[cluster, self.flat_levels[row]] += 1.0
+        self.sizes[cluster] += 1.0
+        self.labels[row] = cluster
+
+    def remove(self, *, row: int) -> None:
+        """
+        Takes a row out of its cluster, and the cluster away if it is left empty.
+
+        :param row: The index of a row.
+        """
+        cluster = int(self.labels[row])
+        if cluster < 0:
+            return
+        self.counts[cluster, self.flat_levels[row]] -= 1.0
+        self.sizes[cluster] -= 1.0
+        self.labels[row] = -1
+        if self.sizes[cluster] > 0:
+            return
+        self.counts = np.delete(self.counts, cluster, axis=0)
+        self.sizes = np.delete(self.sizes, cluster)
+        self.labels[self.labels > cluster] -= 1
+
+    def log_joint_of_each_cluster(self, *, row: int) -> npt.NDArray[np.float64]:
+        """
+        :param row: The index of a row in no cluster.
+        :return: The log-probability of every cluster and the row in it, up to a
+            constant shared by every cluster.
+        """
+        smoothed = self.counts[:, self.flat_levels[row]] + self.pseudocount
+        normalizers = self.sizes[:, None] + self.pseudocount * self.number_of_levels
+        return np.log(self.sizes) + (np.log(smoothed) - np.log(normalizers)).sum(axis=1)
+
+    def log_likelihood(self, *, labels: npt.NDArray[np.int64]) -> float:
+        """
+        :param labels: The cluster of every row, numbered from zero without gaps.
+        :return: The log-likelihood of the rows in the maximum a posteriori mixture of
+            the clusters.
+        """
+        number_of_clusters = int(labels.max()) + 1
+        counts = np.zeros((number_of_clusters, int(self.number_of_levels.sum())))
+        np.add.at(counts, (labels[:, None], self.flat_levels), 1.0)
+        sizes = np.bincount(labels, minlength=number_of_clusters).astype(float)
+        normalizers = sizes[:, None] + self.pseudocount * self.number_of_levels
+        log_probabilities = np.log(
+            counts[labels[:, None], self.flat_levels] + self.pseudocount
+        ) - np.log(normalizers[labels])
+        return float(
+            np.log(sizes[labels] / self.number_of_rows).sum() + log_probabilities.sum()
+        )
+
+
+# %% LearnSPN
+
+
+@dataclass(kw_only=True)
+class Subproblem:
+    """
+    Rows and variables still to be learned a subcircuit for, and where it attaches.
+    """
+
+    rows: npt.NDArray[np.int64]
+    """
+    The indices of the rows.
+    """
+
+    columns: npt.NDArray[np.int64]
+    """
+    The indices of the variables.
+    """
+
+    parent: InnerUnit | None = None
+    """
+    The unit the subcircuit is a child of, ``None`` for the root.
+    """
+
+    log_weight: float | None = None
+    """
+    The log-weight of the edge from a sum parent, ``None`` below a product.
+    """
+
+
+@dataclass(kw_only=True)
+class LearnSPN:
+    """
+    Learns the structure and parameters of a tree-shaped circuit top down.
+
+    A single variable becomes a leaf, groups of variables the G-test finds independent
+    become the factors of a product, and otherwise the clusters of the rows become the
+    children of a sum weighted by their share of the rows.
+    """
+
+    variables: SortedSet
+    """
+    The variables, one per column of the data.
+    """
+
+    significance_level: float = 0.0015
+    """
+    The p-value of the G-test below which two variables count as dependent.
+    """
+
+    clustering: HardIncrementalExpectationMaximization = field(
+        default_factory=HardIncrementalExpectationMaximization
+    )
+    """
+    The clustering of the rows below a sum.
+    """
+
+    pseudocount: float = 0.1
+    """
+    The count added to every state of a symbolic leaf.
+    """
+
+    mutual_information: BinnedMutualInformation = field(
+        default_factory=BinnedMutualInformation
+    )
+    """
+    The discretization of the rows that the G-test and the clustering count in, and
+    the mutual information the G-test is computed from.
+    """
+
+    seed: int = 0
+    """
+    The seed of the orders the clustering visits the rows in.
+    """
+
+    def build_circuit(
+        self, *, data: npt.NDArray[np.float64]
+    ) -> LayeredProbabilisticCircuit:
+        """
+        :param data: The rows, encoded as the circuits read them.
+        :return: The learned circuit with numpy parameters.
+        """
+        levels = self.mutual_information.discretize_rows(
+            variables=self.variables, data=data
+        )
+        random_number_generator = np.random.default_rng(self.seed)
+        circuit = ProbabilisticCircuit()
+        pending = [
+            Subproblem(
+                rows=np.arange(len(data)), columns=np.arange(len(self.variables))
+            )
+        ]
+        while pending:
+            pending.extend(
+                self.expand(
+                    subproblem=pending.pop(),
+                    circuit=circuit,
+                    data=data,
+                    levels=levels,
+                    random_number_generator=random_number_generator,
+                )
+            )
+        return CircuitRepresentations().convert(circuit, LayeredProbabilisticCircuit)
+
+    def expand(
+        self,
+        *,
+        subproblem: Subproblem,
+        circuit: ProbabilisticCircuit,
+        data: npt.NDArray[np.float64],
+        levels: npt.NDArray[np.int64],
+        random_number_generator: np.random.Generator,
+    ) -> list[Subproblem]:
+        """
+        Adds the unit of a subproblem to the circuit, below its parent.
+
+        :param subproblem: The rows and variables of the unit.
+        :param circuit: The circuit the unit is added to.
+        :param data: All rows.
+        :param levels: All rows, discretized.
+        :param random_number_generator: The source of the clustering's orders.
+        :return: The subproblems of the unit's children.
+        """
+        rows, columns = subproblem.rows, subproblem.columns
+        if len(columns) == 1:
+            self.attach(
+                unit=self.leaf_unit(
+                    circuit=circuit,
+                    values=data[rows, columns[0]],
+                    column=int(columns[0]),
+                ),
+                subproblem=subproblem,
+            )
+            return []
+        groups = self.independent_groups(levels=levels, rows=rows, columns=columns)
+        if len(groups) > 1:
+            unit = self.attach(
+                unit=ProductUnit(probabilistic_circuit=circuit), subproblem=subproblem
+            )
+            return [
+                Subproblem(rows=rows, columns=group, parent=unit) for group in groups
+            ]
+        labels = self.clustering.cluster(
+            levels=levels[np.ix_(rows, columns)],
+            random_number_generator=random_number_generator,
+        )
+        if labels.max() == 0:
+            unit = self.attach(
+                unit=ProductUnit(probabilistic_circuit=circuit), subproblem=subproblem
+            )
+            return [
+                Subproblem(rows=rows, columns=columns[[index]], parent=unit)
+                for index in range(len(columns))
+            ]
+        unit = self.attach(
+            unit=SumUnit(probabilistic_circuit=circuit), subproblem=subproblem
+        )
+        return [
+            Subproblem(
+                rows=rows[labels == label],
+                columns=columns,
+                parent=unit,
+                log_weight=float(np.log(np.mean(labels == label))),
+            )
+            for label in range(int(labels.max()) + 1)
+        ]
+
+    @staticmethod
+    def attach(*, unit: Unit, subproblem: Subproblem) -> Unit:
+        """
+        :param unit: The unit learned for the subproblem.
+        :param subproblem: The subproblem.
+        :return: The unit, added as a child of the subproblem's parent.
+        """
+        if subproblem.parent is not None:
+            subproblem.parent.add_subcircuit(unit, subproblem.log_weight)
+        return unit
+
+    def independent_groups(
+        self,
+        *,
+        levels: npt.NDArray[np.int64],
+        rows: npt.NDArray[np.int64],
+        columns: npt.NDArray[np.int64],
+    ) -> list[npt.NDArray[np.int64]]:
+        """
+        :param levels: All rows, discretized.
+        :param rows: The indices of the rows.
+        :param columns: The indices of the variables.
+        :return: The connected components of the graph that joins every pair of
+            variables the G-test of pairwise independence finds dependent.
+        """
+        subset = levels[np.ix_(rows, columns)]
+        # the G statistic is twice the number of rows times the mutual information in nats
+        statistic = (
+            2 * len(rows) * self.mutual_information.estimate_from_levels(levels=subset)
+        )
+        observed_levels = np.array([len(np.unique(column)) for column in subset.T])
+        freedom = np.outer(observed_levels - 1, observed_levels - 1)
+        dependent = (freedom > 0) & (
+            chi2.sf(statistic, np.maximum(freedom, 1)) < self.significance_level
+        )
+        np.fill_diagonal(dependent, False)
+        number_of_components, labels = connected_components(
+            csr_array(dependent), directed=False
+        )
+        return [columns[labels == label] for label in range(number_of_components)]
+
+    def leaf_unit(
+        self,
+        *,
+        circuit: ProbabilisticCircuit,
+        values: npt.NDArray[np.float64],
+        column: int,
+    ) -> Unit:
+        """
+        :param circuit: The circuit the unit is added to.
+        :param values: The values of the variable.
+        :param column: The index of the variable.
+        :return: The categorical leaf of the counts smoothed by :attr:`pseudocount`, or
+            the maximum likelihood Gaussian leaf, of the values.
+        :raises UnsupportedStructureVariableError: If the variable is neither symbolic
+            nor continuous.
+        """
+        variable: Variable = self.variables[column]
+        if isinstance(variable, Symbolic):
+            encoding = SymbolicEncoding(variable=variable)
+            counts = (
+                np.bincount(
+                    encoding.indices_of_hashes(values).astype(int),
+                    minlength=len(encoding.hashes),
+                )
+                + self.pseudocount
+            )
+            return leaf(
+                SymbolicDistribution(
+                    variable=variable,
+                    probabilities=MissingDict(
+                        float,
+                        {
+                            int(hash_value): float(probability)
+                            for hash_value, probability in zip(
+                                encoding.hashes, counts / counts.sum()
+                            )
+                        },
+                    ),
+                ),
+                circuit,
+            )
+        if isinstance(variable, Continuous):
+            return leaf(
+                GaussianDistribution(
+                    variable=variable,
+                    location=float(values.mean()),
+                    scale=max(float(values.std()), GaussianLayer.minimum_scale),
+                ),
+                circuit,
+            )
+        raise UnsupportedStructureVariableError(variable=variable)

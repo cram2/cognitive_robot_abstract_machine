@@ -53,6 +53,10 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
     HiddenChowLiuTree,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
+    HardIncrementalExpectationMaximization,
+    LearnSPN,
+)
 from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     LatentVariableDistillation,
     MaskedAutoencoderTraining,
@@ -107,6 +111,7 @@ class LearningMethod(StrEnum):
     JOINT_PROBABILITY_TREE = "joint probability tree"
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
+    LEARN_SPN = "LearnSPN"
 
 
 # %% learners
@@ -797,6 +802,58 @@ class LatentVariableDistillationByExpectationMaximization(
         )
 
 
+@dataclass(kw_only=True)
+class LearnSPNByValidation(BenchmarkMethod):
+    """
+    LearnSPN :cite:`gens2013learning` with the cluster penalty and the significance
+    level of the G-test chosen by the validation log-likelihood from the paper's grid.
+    """
+
+    cluster_penalties: tuple[float, ...] = (0.2, 0.4, 0.6, 0.8)
+    """
+    The penalties per cluster and variable the grid search tries.
+    """
+
+    significance_levels: tuple[float, ...] = (0.0015, 0.0001)
+    """
+    The p-values of the G-test the grid search tries.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_SPN
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        rows = dataset.encoded(frame=dataset.train)
+        validation_rows = dataset.encoded(frame=dataset.validation)
+        candidates = (
+            LearnSPN(
+                variables=dataset.variables,
+                significance_level=significance_level,
+                clustering=HardIncrementalExpectationMaximization(
+                    cluster_penalty=cluster_penalty
+                ),
+                seed=self.seed,
+            ).build_circuit(data=rows)
+            for cluster_penalty in self.cluster_penalties
+            for significance_level in self.significance_levels
+        )
+        best = max(
+            candidates,
+            key=lambda circuit: circuit.log_likelihood(events=validation_rows).mean(),
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
+
+
 # %% all methods
 
 
@@ -814,6 +871,7 @@ class BenchmarkMethods:
             JointProbabilityTreeBaseline(),
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
+            LearnSPNByValidation(),
         ]
     )
     """

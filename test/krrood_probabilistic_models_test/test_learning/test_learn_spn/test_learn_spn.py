@@ -1,0 +1,212 @@
+"""
+Tests of LearnSPN structure learning and the clustering of rows it splits sums by.
+"""
+
+from __future__ import annotations
+
+# %% imports
+import numpy as np
+import pytest
+from krrood.random_events.variable import Continuous, Integer
+from scipy.special import logsumexp
+from sortedcontainers import SortedSet
+
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
+from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
+    HardIncrementalExpectationMaximization,
+    LearnSPN,
+)
+from krrood.probabilistic_models.learning.structure.mutual_information import (
+    BinnedMutualInformation,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
+)
+from ..test_hidden_chow_liu_tree.dependent_bits import DependentBits
+
+
+@pytest.fixture
+def bits() -> DependentBits:
+    """
+    Six binary variables in three pairs that copy each other, drawn from a mixture.
+    """
+    return DependentBits()
+
+
+@pytest.fixture
+def independent_pairs() -> DependentBits:
+    """
+    Six binary variables in three pairs that copy each other, every pair independent of
+    the others.
+    """
+    return DependentBits(component_probabilities=(0.5,))
+
+
+# %% clustering of rows
+
+
+def test_clustering_separates_two_distant_groups_of_rows():
+    """
+    Rows of two groups that disagree on most variables fall into one cluster per group.
+    """
+    generator = np.random.default_rng(0)
+    group = np.repeat([0, 1], 200)
+    levels = (
+        generator.random((400, 10)) < np.array([0.05, 0.95])[group][:, None]
+    ).astype(np.int64)
+
+    labels = HardIncrementalExpectationMaximization(cluster_penalty=0.2).cluster(
+        levels=levels, random_number_generator=np.random.default_rng(0)
+    )
+
+    assert len(np.unique(labels)) == 2
+    assert len(np.unique(labels[group == 0])) == 1
+    assert len(np.unique(labels[group == 1])) == 1
+
+
+def test_large_cluster_penalty_keeps_every_row_in_one_cluster():
+    """
+    A penalty on every cluster larger than any gain in likelihood leaves one cluster.
+    """
+    levels = np.random.default_rng(0).integers(0, 2, size=(100, 4))
+
+    labels = HardIncrementalExpectationMaximization(cluster_penalty=1e6).cluster(
+        levels=levels, random_number_generator=np.random.default_rng(0)
+    )
+
+    np.testing.assert_array_equal(labels, 0)
+
+
+# %% independence test
+
+
+def test_independent_groups_are_the_pairs_that_copy_each_other(independent_pairs):
+    """
+    The G-test finds every pair dependent within and independent of the others.
+    """
+    learner = LearnSPN(variables=independent_pairs.variables)
+    levels = BinnedMutualInformation().discretize_rows(
+        variables=independent_pairs.variables, data=independent_pairs.rows()
+    )
+
+    groups = learner.independent_groups(
+        levels=levels,
+        rows=np.arange(len(levels)),
+        columns=np.arange(independent_pairs.number_of_variables),
+    )
+
+    assert {frozenset(group.tolist()) for group in groups} == (
+        independent_pairs.copied_pairs
+    )
+
+
+# %% LearnSPN
+
+
+def test_learn_spn_is_a_normalized_decomposable_circuit(bits):
+    """
+    A LearnSPN circuit is decomposable and sums to one over every assignment.
+    """
+    circuit = LearnSPN(variables=bits.variables).build_circuit(data=bits.rows())
+
+    total = np.exp(logsumexp(circuit.log_likelihood(events=bits.every_assignment())))
+    assert circuit.is_decomposable()
+    assert total == pytest.approx(1.0)
+
+
+def test_learn_spn_mixes_rows_of_a_mixture(bits):
+    """
+    Variables that depend on each other through a mixture are split by a sum.
+    """
+    circuit = LearnSPN(variables=bits.variables).build_circuit(data=bits.rows())
+
+    assert any(isinstance(layer, SumLayer) for layer in circuit.layers)
+
+
+def test_learn_spn_factorizes_independent_variables_without_sums():
+    """
+    Independent variables give a product of leaves.
+    """
+    rows = np.random.default_rng(0).normal(size=(500, 3))
+    variables = SortedSet(
+        [Continuous(name="a"), Continuous(name="b"), Continuous(name="c")]
+    )
+
+    circuit = LearnSPN(variables=variables).build_circuit(data=rows)
+
+    assert not any(isinstance(layer, SumLayer) for layer in circuit.layers)
+    assert np.isfinite(circuit.log_likelihood(events=rows)).all()
+
+
+def test_leaf_gives_unseen_states_the_smoothed_probability():
+    """
+    A symbolic leaf adds the pseudocount to the count of every state.
+    """
+    bits = DependentBits(number_of_variables=2, number_of_rows=40)
+    variable = bits.variables[0]
+    rows = bits.hashes_of_bits(bits=np.zeros((40, 1), dtype=int))
+    learner = LearnSPN(variables=SortedSet([variable]), pseudocount=0.1)
+
+    circuit = learner.build_circuit(data=rows)
+
+    unseen = bits.hashes_of_bits(bits=np.ones((1, 1), dtype=int))
+    expected = learner.pseudocount / (len(rows) + 2 * learner.pseudocount)
+    assert np.exp(circuit.log_likelihood(events=unseen)[0]) == pytest.approx(expected)
+
+
+def test_one_cluster_without_independence_factorizes_fully(bits):
+    """
+    When the clustering keeps every row in one cluster, the variables are factorized
+    fully, so the circuit is the product of the marginals of the rows.
+    """
+    rows = bits.rows()
+    learner = LearnSPN(
+        variables=bits.variables,
+        clustering=HardIncrementalExpectationMaximization(cluster_penalty=1e6),
+    )
+
+    circuit = learner.build_circuit(data=rows)
+
+    frequency_of_ones = (rows == bits.hashes_of_bits(bits=np.ones(1, dtype=int))).mean(
+        axis=0
+    )
+    probability_of_ones = (frequency_of_ones * len(rows) + learner.pseudocount) / (
+        len(rows) + 2 * learner.pseudocount
+    )
+    assignments = bits.every_assignment()
+    ones = assignments == bits.hashes_of_bits(bits=np.ones(1, dtype=int))
+    expected = np.where(
+        ones, np.log(probability_of_ones), np.log1p(-probability_of_ones)
+    ).sum(axis=1)
+    np.testing.assert_allclose(
+        circuit.log_likelihood(events=assignments), expected, rtol=1e-6
+    )
+
+
+def test_same_seed_gives_the_same_circuit(bits):
+    """
+    The order the clustering visits the rows in is drawn from the seed.
+    """
+    rows = bits.rows()
+
+    def log_likelihoods() -> np.ndarray:
+        return (
+            LearnSPN(variables=bits.variables, seed=3)
+            .build_circuit(data=rows)
+            .log_likelihood(events=rows)
+        )
+
+    np.testing.assert_array_equal(log_likelihoods(), log_likelihoods())
+
+
+def test_variable_without_leaf_distribution_is_refused():
+    """
+    A variable that is neither symbolic nor continuous has no leaf distribution.
+    """
+    variables = SortedSet([Continuous(name="a"), Integer(name="b")])
+    rows = np.random.default_rng(0).integers(0, 3, size=(50, 2)).astype(float)
+
+    with pytest.raises(UnsupportedStructureVariableError):
+        LearnSPN(variables=variables).build_circuit(data=rows)
