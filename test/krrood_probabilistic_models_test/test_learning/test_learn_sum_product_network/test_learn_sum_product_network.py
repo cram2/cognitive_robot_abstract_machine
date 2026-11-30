@@ -14,6 +14,9 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
     DiscreteLeafFitting,
 )
+from krrood.probabilistic_models.learning.structure.learn_sum_product_network.exceptions import (
+    NoRestartsError,
+)
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
     LearnSumProductNetwork,
@@ -162,6 +165,31 @@ def test_large_cluster_penalty_keeps_every_row_in_one_cluster():
     )
 
     np.testing.assert_array_equal(labels, 0)
+
+
+def test_mixture_restricted_to_rows_counts_levels_as_the_whole_mixture():
+    """
+    The mixture the restarts cluster a sample in counts the levels of all rows, so its
+    penalty and new clusters match the mixture over all rows.
+    """
+    levels = np.array([[0, 0], [1, 2], [0, 1], [1, 0]])
+    mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=0.1)
+
+    sample = mixture.restricted_to_rows(rows=np.array([0, 2]))
+
+    np.testing.assert_array_equal(sample.number_of_levels, mixture.number_of_levels)
+    np.testing.assert_array_equal(sample.flat_levels, mixture.flat_levels[[0, 2]])
+    assert sample.logarithmic_likelihood_in_new_cluster == pytest.approx(
+        mixture.logarithmic_likelihood_in_new_cluster
+    )
+
+
+def test_clustering_without_restarts_is_refused():
+    """
+    A clustering that starts no clustering could choose none.
+    """
+    with pytest.raises(NoRestartsError):
+        HardIncrementalExpectationMaximization(restarts=0)
 
 
 # %% independence test
@@ -336,3 +364,16 @@ def test_integer_value_seen_only_in_another_cluster_keeps_a_probability():
     assert any(isinstance(layer, SumLayer) for layer in circuit.layers)
     assert (probabilities > 0).all()
     assert probabilities.sum() == pytest.approx(1.0)
+
+
+def test_unfitted_learners_are_shown_and_compared_by_their_configuration(bits):
+    """
+    The state of a fit is not part of a learner's representation or equality.
+    """
+    first = LearnSumProductNetwork(variables=bits.variables, seed=1)
+    second = LearnSumProductNetwork(variables=bits.variables, seed=1)
+
+    assert repr(first).startswith(LearnSumProductNetwork.__name__)
+    assert first == second
+    first.build_circuit(data=bits.rows())
+    assert first == second

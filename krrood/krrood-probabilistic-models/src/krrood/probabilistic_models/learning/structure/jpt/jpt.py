@@ -336,10 +336,6 @@ class JointProbabilityTree(
         return self.probabilistic_circuit
 
     def expand(self, *, subcircuit_to_learn: RowRangeToLearn) -> list[RowRangeToLearn]:
-        """
-        Splits the range where the impurity improves most, or, if no split improves it
-        enough, adds the fully factorized leaf of the range below :attr:`root`.
-        """
         data, start, end = (
             subcircuit_to_learn.data,
             subcircuit_to_learn.start,
@@ -359,7 +355,7 @@ class JointProbabilityTree(
             other_rows = np.concatenate([self.indices[:start], self.indices[end:]])
             leaf_node = subcircuit_to_learn.attach(
                 unit=self.create_leaf_node(
-                    data[self.indices[start:end]], data[other_rows]
+                    data=data[self.indices[start:end]], other_data=data[other_rows]
                 )
             )
             if self.keep_sample_indices:
@@ -421,6 +417,7 @@ class JointProbabilityTree(
 
     def create_leaf_node(
         self,
+        *,
         data: npt.NDArray[np.float64],
         other_data: npt.NDArray[np.float64] | None = None,
     ) -> ProductUnit:

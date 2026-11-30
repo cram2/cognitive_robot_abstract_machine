@@ -23,6 +23,7 @@ from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
+from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
@@ -804,11 +805,46 @@ class LatentVariableDistillationByExpectationMaximization(
         )
 
 
+@dataclass(kw_only=True, order=True, frozen=True)
+class ValidationScore:
+    """
+    How well a candidate circuit fits the validation rows; a larger score fits better.
+
+    A circuit that gives more rows a positive likelihood scores higher, whatever their
+    log-likelihoods; among circuits with as many such rows, the higher mean scores
+    higher.
+    """
+
+    possible_rows: int
+    """
+    The number of rows with a positive likelihood.
+    """
+
+    mean_log_likelihood_of_possible_rows: float
+    """
+    The mean log-likelihood of the rows with a positive likelihood, ``-inf`` if none.
+    """
+
+    @classmethod
+    def from_log_likelihoods(cls, *, log_likelihoods: npt.NDArray[np.float64]) -> Self:
+        """
+        :param log_likelihoods: The log-likelihood of every validation row.
+        :return: The score of those log-likelihoods.
+        """
+        possible = log_likelihoods[np.isfinite(log_likelihoods)]
+        return cls(
+            possible_rows=len(possible),
+            mean_log_likelihood_of_possible_rows=(
+                float(possible.mean()) if len(possible) else -np.inf
+            ),
+        )
+
+
 @dataclass(kw_only=True)
 class LearnSumProductNetworkByValidation(BenchmarkMethod):
     """
     LearnSPN :cite:`gens2013learning` with the cluster penalty and the significance
-    level of the G-test chosen by the validation log-likelihood from a grid.
+    level of the G-test chosen from a grid by their :class:`ValidationScore`.
     """
 
     cluster_penalties: tuple[float, ...] = (0.2, 0.4)
@@ -865,7 +901,11 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
         )
         best = max(
             circuits,
-            key=lambda circuit: circuit.log_likelihood(events=validation_rows).mean(),
+            key=lambda circuit: ValidationScore.from_log_likelihoods(
+                log_likelihoods=ChunkedLogLikelihoodEvaluation(
+                    circuit=circuit
+                ).compute_log_likelihoods(rows=validation_rows)
+            ),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
 

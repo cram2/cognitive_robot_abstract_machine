@@ -136,7 +136,7 @@ def tree(mixed_data) -> JointProbabilityTree:
 
 
 def test_leaf_node_has_a_distribution_per_variable(tree, mixed_data):
-    leaf_node = tree.create_leaf_node(tree.preprocess_data(mixed_data))
+    leaf_node = tree.create_leaf_node(data=tree.preprocess_data(mixed_data))
     assert len(leaf_node.subcircuits) == 3
     assert isinstance(leaf_node.subcircuits[2].distribution, IntegerDistribution)
     assert isinstance(leaf_node.subcircuits[1], SumUnit)
@@ -152,7 +152,7 @@ def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_da
     )
     tree = JointProbabilityTree(annotated_variables=[annotated_variable])
     data = tree.preprocess_data(real)
-    leaf_node = tree.create_leaf_node(data)
+    leaf_node = tree.create_leaf_node(data=data)
     expected = NygaInduction(
         annotated_variable.variable,
         split_penalty_factor=annotated_variable.split_penalty_factor,
@@ -252,8 +252,12 @@ def test_leaves_stay_deterministic_when_data_is_denser_than_tolerance():
     left_rows, right_rows = preprocessed[:50], preprocessed[50:]
 
     model.root = SumUnit(probabilistic_circuit=model.probabilistic_circuit)
-    model.root.add_subcircuit(model.create_leaf_node(left_rows, right_rows), 0.0)
-    model.root.add_subcircuit(model.create_leaf_node(right_rows, left_rows), 0.0)
+    model.root.add_subcircuit(
+        model.create_leaf_node(data=left_rows, other_data=right_rows), 0.0
+    )
+    model.root.add_subcircuit(
+        model.create_leaf_node(data=right_rows, other_data=left_rows), 0.0
+    )
     assert model.probabilistic_circuit.is_deterministic()
 
 

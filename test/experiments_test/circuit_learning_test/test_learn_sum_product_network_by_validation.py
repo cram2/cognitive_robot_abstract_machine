@@ -1,6 +1,6 @@
 """
 Tests of the learning method of the circuit learning benchmark that runs LearnSPN with
-the hyperparameters of the best validation log-likelihood.
+the hyperparameters of the best validation score.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from experiments.circuit_learning.methods import (
     LearnSumProductNetworkByValidation,
     LearningMethod,
     TrainingContext,
+    ValidationScore,
 )
 from experiments.circuit_learning.settings import ComputationSetting
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
@@ -91,3 +92,37 @@ def test_learning_keeps_the_circuit_of_the_best_validation_likelihood(
     assert np.asarray(
         learned.circuit.log_likelihood(events=setting.asarray(rows=validation_rows))
     ).mean() == pytest.approx(max(validation_logarithmic_likelihoods))
+
+
+# %% validation score
+
+
+def test_more_possible_validation_rows_beat_a_higher_mean():
+    """
+    A circuit that rules out fewer validation rows scores higher, whatever its mean.
+    """
+    ruling_out_one = ValidationScore.from_log_likelihoods(
+        log_likelihoods=np.array([-1.0, -np.inf, -1.0])
+    )
+    ruling_out_none = ValidationScore.from_log_likelihoods(
+        log_likelihoods=np.array([-5.0, -5.0, -5.0])
+    )
+
+    assert ruling_out_none > ruling_out_one
+
+
+def test_circuits_ruling_out_as_many_rows_are_compared_by_their_mean():
+    """
+    Among circuits that rule out as many rows, the higher mean of the others wins.
+    """
+    worse = ValidationScore.from_log_likelihoods(
+        log_likelihoods=np.array([-3.0, -np.inf])
+    )
+    better = ValidationScore.from_log_likelihoods(
+        log_likelihoods=np.array([-np.inf, -2.0])
+    )
+
+    assert better > worse
+    assert worse == ValidationScore(
+        possible_rows=1, mean_log_likelihood_of_possible_rows=-3.0
+    )
