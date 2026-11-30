@@ -15,8 +15,10 @@ from krrood.exceptions import DataclassException
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.enums import ProbabilisticLibrary
-    import random_events.variable
-    from probabilistic_model.causal_structure.identification import Identification
+    import krrood.random_events.variable
+    from krrood.probabilistic_models.causal_structure.identification import (
+        Identification,
+    )
 
     from krrood.entity_query_language.backends import QueryBackend
     from krrood.entity_query_language.query.query import (
@@ -1487,12 +1489,12 @@ class EffectNotIdentified(DataclassException):
     names.
     """
 
-    cause: random_events.variable.Variable
+    cause: krrood.random_events.variable.Variable
     """
     The cause variable.
     """
 
-    effect: random_events.variable.Variable
+    effect: krrood.random_events.variable.Variable
     """
     The effect variable.
     """
@@ -1500,9 +1502,9 @@ class EffectNotIdentified(DataclassException):
     identification: Identification
     """
     What the learned structure says about the effect: a
-    :class:`~probabilistic_model.causal_structure.identification.PartiallyIdentifiedEffect`
+    :class:`~krrood.probabilistic_models.causal_structure.identification.PartiallyIdentifiedEffect`
     or an
-    :class:`~probabilistic_model.causal_structure.identification.UnidentifiedEffect`.
+    :class:`~krrood.probabilistic_models.causal_structure.identification.UnidentifiedEffect`.
     """
 
     def error_message(self) -> str:
@@ -1527,7 +1529,7 @@ class VariableNotInCausalGraph(DataclassException):
     learned for its class.
     """
 
-    variable: random_events.variable.Variable
+    variable: krrood.random_events.variable.Variable
     """
     The variable.
     """
@@ -1591,4 +1593,7 @@ class ProbabilisticLibrariesNotInstalled(DataclassException):
         )
 
     def suggest_correction(self) -> str:
-        return f"Install {' and '.join(self.missing_libraries)} to build probabilistic queries."
+        distribution_names = " and ".join(
+            library.distribution_name for library in self.missing_libraries
+        )
+        return f"Install {distribution_names} to build probabilistic queries."

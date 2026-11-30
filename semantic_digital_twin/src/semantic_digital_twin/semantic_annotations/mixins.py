@@ -18,20 +18,20 @@ from krrood.patterns.classproperty import classproperty
 from krrood.parametrization.model_registries import ModelRegistry
 from krrood.patterns.mixin import Mixin
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from probabilistic_model.distributions.gaussian import GaussianDistribution
-from probabilistic_model.distributions.helper import make_dirac
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.distributions.helper import make_dirac
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     uniform_measure_of_event,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from random_events.product_algebra import Event
-from random_events.set import Set as EventSet
-from random_events.variable import Symbolic
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.set import Set as EventSet
+from krrood.random_events.variable import Symbolic
 
 from semantic_digital_twin.specifications.connections import (
     ScrewAxisConnectionSpecification,

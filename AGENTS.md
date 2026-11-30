@@ -194,7 +194,7 @@
 
 # Cramph isolation
 <!-- from CramphIsolationRules in agent_rules.py -->
-- `cramph`, including its tests under `test/cramph_test`, imports only `krrood` and `semantic_digital_twin` among the workspace packages - in particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, `robokudo` or `experiments`
+- `cramph`, including its tests under `test/cramph_test`, imports only `krrood`, `krrood_synchronization` and `semantic_digital_twin` among the workspace packages - in particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, `robokudo` or `experiments`
 - ROS is a soft dependency of `cramph`: only a tool that needs it, such as the statechart inspector, imports ROS packages, and nothing else in `cramph` imports that tool
 - Generic statechart behaviour (life cycles, transition conditions, ticking, composite nodes, generic monitors, plotting) belongs in `cramph`; motion-specific behaviour (QP constraints, tasks, world and robot monitors) belongs in `giskardpy`, built on top of `cramph`
 
@@ -213,9 +213,9 @@
 
 # Krrood isolation
 <!-- from KrroodIsolationRules in agent_rules.py -->
-- `krrood`, including its tests under `test/krrood_test`, never imports another workspace package - in particular not `coraplex`, `semantic_digital_twin`, `giskardpy`, `physics_simulators`, `robokudo` or `experiments`. The only exceptions are `random_events`, `probabilistic_model` and `krrood_compute_resources`, which `krrood`'s source already depends on
+- `krrood`, including its tests under `test/krrood_test`, never imports another workspace package - in particular not `coraplex`, `semantic_digital_twin`, `giskardpy`, `physics_simulators`, `robokudo` or `experiments`. The only exception is `krrood_compute_resources`, which `krrood`'s source already depends on
 - When a `krrood` test needs behaviour another package triggers, mimic the relevant classes and patterns in `test/krrood_test/dataset` and test against the mimics. Keep the test in `krrood` and do not depend on another package to reproduce the scenario
-- Those mimic classes import only `krrood`, `random_events`, `probabilistic_model` and `krrood_compute_resources`
+- Those mimic classes import only `krrood` and `krrood_compute_resources`
 
 # Pull request labels
 <!-- from PullRequestLabelsRules in agent_rules.py -->

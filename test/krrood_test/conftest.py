@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
 import traceback
+from pathlib import Path
 from dataclasses import is_dataclass
 
 import pytest
@@ -21,6 +21,7 @@ from krrood.entity_query_language.predicate import (
     HasType,
 )
 from krrood.entity_query_language.testing.result_generation import (
+    AtomicFileReplacement,
     regenerate_verbalization_results,
 )
 from krrood.ormatic.data_access_objects.alternative_mappings import *  # type: ignore
@@ -44,6 +45,7 @@ from .dataset import (
     identity_hashed_values_created_on_access,
     interface_typed_fields,
     multiple_inheritance,
+    ordered_collections,
     single_value_classes,
 )
 from .dataset.throwing_trials import (
@@ -108,6 +110,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(identity_hashed_values_created_on_access))
     all_classes |= set(classes_of_module(interface_typed_fields))
     all_classes |= set(classes_of_module(multiple_inheritance))
+    all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= {Symbol, Role}
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
 
@@ -151,18 +154,10 @@ def generate_sqlalchemy_interface():
         os.path.dirname(__file__), "dataset", "ormatic_interface.py"
     )
 
-    # Write atomically: under pytest-xdist every worker regenerates this shared file at import
-    # time, so a plain truncating write lets one worker read a half-written (or empty) file while
-    # another is still writing it, which surfaces as "cannot import name ..." at collection and
-    # "different tests collected between gw0 and gw1". Writing to a temporary file in the same
-    # directory and os.replace-ing it into place means every reader always sees a complete file.
-    directory = os.path.dirname(file_path)
-    with tempfile.NamedTemporaryFile(
-        "w", dir=directory, prefix="ormatic_interface.", suffix=".py.tmp", delete=False
-    ) as temporary_file:
+    # Every pytest-xdist worker regenerates this shared file while the others collect.
+    replacement = AtomicFileReplacement(destination=Path(file_path))
+    with replacement.temporary_path() as path, path.open("w") as temporary_file:
         instance.to_sqlalchemy_file(file=temporary_file)
-        temporary_path = temporary_file.name
-    os.replace(temporary_path, file_path)
 
     return instance
 

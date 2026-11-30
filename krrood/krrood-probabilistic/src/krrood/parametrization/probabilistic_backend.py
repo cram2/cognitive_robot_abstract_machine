@@ -8,8 +8,8 @@ import copy
 from dataclasses import dataclass, field
 from typing_extensions import Iterable, Iterator, TypeVar
 
-import random_events.variable
-from random_events.product_algebra import Event
+import krrood.random_events.variable
+from krrood.random_events.product_algebra import Event
 
 
 from krrood.entity_query_language.core.base_expressions import (
@@ -41,7 +41,7 @@ from krrood.entity_query_language.exceptions import (
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import Entity
 
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
 from krrood.parametrization.exceptions import (
@@ -56,20 +56,20 @@ from krrood.parametrization.parameterizer import (
     UnderspecifiedParameters,
     SelectedAttributesParameters,
 )
-from probabilistic_model.probabilistic_model import ProbabilisticModel
-from probabilistic_model.causal_structure.graph import (
+from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
+from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMarkedGraph,
     GraphNode,
     NodeLevel,
     NodeReference,
 )
-from probabilistic_model.causal_structure.identification import (
+from krrood.probabilistic_models.causal_structure.identification import (
     AdjustmentSelector,
     AdjustmentSet,
     DeclaredAdjustmentPolicy,
     InvalidDeclaredAdjustmentRefusal,
 )
-from probabilistic_model.causal_structure.learning import LearnedCausalStructure
+from krrood.probabilistic_models.causal_structure.learning import LearnedCausalStructure
 
 from krrood.entity_query_language.backends import GenerativeBackend
 
@@ -387,7 +387,7 @@ class ProbabilisticBackend(GenerativeBackend):
 
     def possible_causes(
         self, *, parameters: UnderspecifiedParameters, expression: Match[T]
-    ) -> list[random_events.variable.Variable]:
+    ) -> list[krrood.random_events.variable.Variable]:
         """
         :param parameters: The parameters of a query about a class with a learned
             structure, with a ``causes_effect(...)`` condition and no ``cause``.
@@ -419,8 +419,8 @@ class ProbabilisticBackend(GenerativeBackend):
         *,
         structure: LearnedCausalStructure,
         parameters: UnderspecifiedParameters,
-        cause_variable: random_events.variable.Variable,
-        effect_variable: random_events.variable.Variable,
+        cause_variable: krrood.random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
     ) -> AdjustmentSelector:
         """
         :param structure: The structure learned for the queried class.
@@ -446,8 +446,8 @@ class ProbabilisticBackend(GenerativeBackend):
         parameters: UnderspecifiedParameters,
         structure: LearnedCausalStructure,
         selector: AdjustmentSelector,
-        cause_variable: random_events.variable.Variable,
-        effect_variable: random_events.variable.Variable,
+        cause_variable: krrood.random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
     ) -> AdjustmentCandidates:
         """
         Ask the learned structure what intervening on one cause adjusts for, among the
@@ -581,7 +581,7 @@ class ProbabilisticBackend(GenerativeBackend):
         *,
         model: CausalCircuit,
         candidates: AdjustmentCandidates,
-        effect_variable: random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
         effect_event: Event,
     ) -> InterventionalRange:
         """
@@ -677,7 +677,7 @@ class ProbabilisticBackend(GenerativeBackend):
 
     @staticmethod
     def _reference_in(
-        *, graph: EdgeMarkedGraph, variable: random_events.variable.Variable
+        *, graph: EdgeMarkedGraph, variable: krrood.random_events.variable.Variable
     ) -> NodeReference:
         """
         :param graph: A learned causal graph.
@@ -695,12 +695,15 @@ class ProbabilisticBackend(GenerativeBackend):
         cls,
         *,
         model: CausalCircuit,
-        cause_variables: list[random_events.variable.Variable],
-        effect_variable: random_events.variable.Variable,
+        cause_variables: list[krrood.random_events.variable.Variable],
+        effect_variable: krrood.random_events.variable.Variable,
         effect_truncation_event: Event | None,
         expression: Match[T],
         adjustment_variables_by_cause: (
-            dict[random_events.variable.Variable, list[random_events.variable.Variable]]
+            dict[
+                krrood.random_events.variable.Variable,
+                list[krrood.random_events.variable.Variable],
+            ]
             | None
         ) = None,
     ) -> ScoredIntervention:
@@ -737,11 +740,14 @@ class ProbabilisticBackend(GenerativeBackend):
         cls,
         *,
         model: CausalCircuit,
-        cause_variables: list[random_events.variable.Variable],
-        effect_variable: random_events.variable.Variable,
+        cause_variables: list[krrood.random_events.variable.Variable],
+        effect_variable: krrood.random_events.variable.Variable,
         effect_truncation_event: Event | None,
         adjustment_variables_by_cause: (
-            dict[random_events.variable.Variable, list[random_events.variable.Variable]]
+            dict[
+                krrood.random_events.variable.Variable,
+                list[krrood.random_events.variable.Variable],
+            ]
             | None
         ) = None,
     ) -> list[ScoredIntervention]:
@@ -797,7 +803,7 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises MultipleEffectVariablesNotSupported: If more than one effect variable
             was found.
         :raises DoRequiresCausalCircuitModel: If the resolved model is not a
-            :class:`~probabilistic_model.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
+            :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
         parameters = UnderspecifiedParameters(statement=expression)
@@ -829,10 +835,10 @@ class ProbabilisticBackend(GenerativeBackend):
     def _score_intervention(
         *,
         model: CausalCircuit,
-        cause_variable: random_events.variable.Variable,
-        effect_variable: random_events.variable.Variable,
+        cause_variable: krrood.random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
         effect_truncation_event: Event | None,
-        adjustment_variables: Iterable[random_events.variable.Variable] = (),
+        adjustment_variables: Iterable[krrood.random_events.variable.Variable] = (),
     ) -> ScoredIntervention | None:
         """
         Find ``cause_variable``'s best region, searched on the effect-truncated circuit,
