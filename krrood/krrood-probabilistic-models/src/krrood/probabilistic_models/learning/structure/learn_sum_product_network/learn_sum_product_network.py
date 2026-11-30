@@ -125,7 +125,7 @@ class HardIncrementalExpectationMaximization:
                 rows=visited,
                 random_number_generator=random_number_generator,
             )[visited]
-            posterior = mixture.log_likelihood(rows=visited, labels=labels) - (
+            posterior = mixture.logarithmic_likelihood(rows=visited, labels=labels) - (
                 self.cluster_penalty
                 * (labels.max() + 1)
                 * mixture.number_of_free_parameters
@@ -153,13 +153,13 @@ class HardIncrementalExpectationMaximization:
         """
         mixture.clear()
         new_cluster_score = (
-            mixture.log_likelihood_in_new_cluster
+            mixture.logarithmic_likelihood_in_new_cluster
             - self.cluster_penalty * mixture.number_of_free_parameters
         )
         for _ in range(self.passes):
             for row in random_number_generator.permutation(rows):
                 mixture.remove(row=int(row))
-                scores = mixture.log_joint_of_each_cluster(row=int(row))
+                scores = mixture.logarithmic_joint_probabilities(row=int(row))
                 if len(scores) and scores.max() >= new_cluster_score:
                     mixture.add(row=int(row), cluster=int(scores.argmax()))
                 else:
@@ -200,7 +200,7 @@ class NaiveBayesMixture:
     The number of rows of every cluster with every level, one row per cluster.
     """
 
-    log_smoothed_counts: npt.NDArray[np.float64] = field(init=False)
+    logarithmic_smoothed_counts: npt.NDArray[np.float64] = field(init=False)
     """
     The logarithm of :attr:`counts` plus :attr:`pseudocount`.
     """
@@ -210,7 +210,7 @@ class NaiveBayesMixture:
     The number of rows of every cluster.
     """
 
-    log_normalizers: npt.NDArray[np.float64] = field(init=False)
+    logarithmic_normalizers: npt.NDArray[np.float64] = field(init=False)
     """
     The logarithm of the smoothed number of rows of every cluster, summed over the
     columns.
@@ -265,7 +265,7 @@ class NaiveBayesMixture:
         return int((self.number_of_levels - 1).sum())
 
     @property
-    def log_likelihood_in_new_cluster(self) -> float:
+    def logarithmic_likelihood_in_new_cluster(self) -> float:
         """
         The log-likelihood of any row in a new cluster of that row alone, whose every
         level is smoothed by :attr:`pseudocount`.
@@ -283,9 +283,9 @@ class NaiveBayesMixture:
         """
         self.number_of_clusters = 0
         self.counts = np.zeros((1, int(self.number_of_levels.sum())))
-        self.log_smoothed_counts = np.zeros_like(self.counts)
+        self.logarithmic_smoothed_counts = np.zeros_like(self.counts)
         self.sizes = np.zeros(1)
-        self.log_normalizers = np.zeros(1)
+        self.logarithmic_normalizers = np.zeros(1)
         self.labels = np.full(self.number_of_rows, -1)
 
     def add(self, *, row: int, cluster: int) -> None:
@@ -305,18 +305,18 @@ class NaiveBayesMixture:
         """
         if self.number_of_clusters == len(self.sizes):
             self.counts = np.vstack([self.counts, np.zeros_like(self.counts)])
-            self.log_smoothed_counts = np.vstack(
-                [self.log_smoothed_counts, np.zeros_like(self.log_smoothed_counts)]
+            self.logarithmic_smoothed_counts = np.vstack(
+                [self.logarithmic_smoothed_counts, np.zeros_like(self.logarithmic_smoothed_counts)]
             )
             self.sizes = np.concatenate([self.sizes, np.zeros_like(self.sizes)])
-            self.log_normalizers = np.concatenate(
-                [self.log_normalizers, np.zeros_like(self.log_normalizers)]
+            self.logarithmic_normalizers = np.concatenate(
+                [self.logarithmic_normalizers, np.zeros_like(self.logarithmic_normalizers)]
             )
         cluster = self.number_of_clusters
         self.counts[cluster] = 0.0
-        self.log_smoothed_counts[cluster] = np.log(self.pseudocount)
+        self.logarithmic_smoothed_counts[cluster] = np.log(self.pseudocount)
         self.sizes[cluster] = 0.0
-        self.log_normalizers[cluster] = np.log(
+        self.logarithmic_normalizers[cluster] = np.log(
             self.pseudocount * self.number_of_levels
         ).sum()
         self.number_of_clusters += 1
@@ -337,9 +337,9 @@ class NaiveBayesMixture:
         last = self.number_of_clusters - 1
         for table in (
             self.counts,
-            self.log_smoothed_counts,
+            self.logarithmic_smoothed_counts,
             self.sizes,
-            self.log_normalizers,
+            self.logarithmic_normalizers,
         ):
             table[cluster] = table[last]
         self.labels[self.labels == last] = cluster
@@ -353,15 +353,15 @@ class NaiveBayesMixture:
         """
         levels = self.flat_levels[row]
         self.counts[cluster, levels] += change
-        self.log_smoothed_counts[cluster, levels] = np.log(
+        self.logarithmic_smoothed_counts[cluster, levels] = np.log(
             self.counts[cluster, levels] + self.pseudocount
         )
         self.sizes[cluster] += change
-        self.log_normalizers[cluster] = np.log(
+        self.logarithmic_normalizers[cluster] = np.log(
             self.sizes[cluster] + self.pseudocount * self.number_of_levels
         ).sum()
 
-    def log_joint_of_each_cluster(self, *, row: int) -> npt.NDArray[np.float64]:
+    def logarithmic_joint_probabilities(self, *, row: int) -> npt.NDArray[np.float64]:
         """
         :param row: The index of a row in no cluster.
         :return: The log-probability of every cluster and the row in it, up to a
@@ -370,11 +370,11 @@ class NaiveBayesMixture:
         clusters = self.number_of_clusters
         return (
             np.log(self.sizes[:clusters])
-            + self.log_smoothed_counts[:clusters, self.flat_levels[row]].sum(axis=1)
-            - self.log_normalizers[:clusters]
+            + self.logarithmic_smoothed_counts[:clusters, self.flat_levels[row]].sum(axis=1)
+            - self.logarithmic_normalizers[:clusters]
         )
 
-    def log_probability_tables(
+    def logarithmic_probability_tables(
         self, *, rows: npt.NDArray[np.int64], labels: npt.NDArray[np.int64]
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """
@@ -395,7 +395,7 @@ class NaiveBayesMixture:
             sizes / len(rows)
         )
 
-    def log_likelihood(
+    def logarithmic_likelihood(
         self, *, rows: npt.NDArray[np.int64], labels: npt.NDArray[np.int64]
     ) -> float:
         """
@@ -404,7 +404,7 @@ class NaiveBayesMixture:
             gaps.
         :return: The log-likelihood of the rows in the mixture fitted to them.
         """
-        level_tables, cluster_table = self.log_probability_tables(
+        level_tables, cluster_table = self.logarithmic_probability_tables(
             rows=rows, labels=labels
         )
         return float(
@@ -428,7 +428,7 @@ class NaiveBayesMixture:
         :return: The most probable cluster of every row in the mixture fitted to those
             rows, numbered from zero without gaps.
         """
-        level_tables, cluster_table = self.log_probability_tables(
+        level_tables, cluster_table = self.logarithmic_probability_tables(
             rows=rows, labels=labels
         )
         rows_per_chunk = max(
@@ -452,7 +452,7 @@ class NaiveBayesMixture:
 
 
 @dataclass(kw_only=True)
-class Subproblem:
+class SubcircuitToLearn:
     """
     Rows and variables still to be learned a subcircuit for, and where it attaches.
     """
@@ -472,14 +472,14 @@ class Subproblem:
     The unit the subcircuit is a child of, ``None`` for the root.
     """
 
-    log_weight: float | None = None
+    logarithmic_weight: float | None = None
     """
     The log-weight of the edge from a sum parent, ``None`` below a product.
     """
 
 
 @dataclass(kw_only=True)
-class LearnSPN:
+class LearnSumProductNetwork:
     """
     Learns the structure and parameters of a tree-shaped circuit top down.
 
@@ -536,14 +536,14 @@ class LearnSPN:
         random_number_generator = np.random.default_rng(self.seed)
         circuit = ProbabilisticCircuit()
         pending = [
-            Subproblem(
+            SubcircuitToLearn(
                 rows=np.arange(len(data)), columns=np.arange(len(self.variables))
             )
         ]
         while pending:
             pending.extend(
                 self.expand(
-                    subproblem=pending.pop(),
+                    subcircuit_to_learn=pending.pop(),
                     circuit=circuit,
                     data=data,
                     levels=levels,
@@ -555,23 +555,23 @@ class LearnSPN:
     def expand(
         self,
         *,
-        subproblem: Subproblem,
+        subcircuit_to_learn: SubcircuitToLearn,
         circuit: ProbabilisticCircuit,
         data: npt.NDArray[np.float64],
         levels: npt.NDArray[np.int64],
         random_number_generator: np.random.Generator,
-    ) -> list[Subproblem]:
+    ) -> list[SubcircuitToLearn]:
         """
-        Adds the unit of a subproblem to the circuit, below its parent.
+        Adds the unit of a subcircuit to learn to the circuit, below its parent.
 
-        :param subproblem: The rows and variables of the unit.
+        :param subcircuit_to_learn: The rows and variables of the unit.
         :param circuit: The circuit the unit is added to.
         :param data: All rows.
         :param levels: All rows, discretized.
         :param random_number_generator: The source of the clustering's orders.
-        :return: The subproblems of the unit's children.
+        :return: The subcircuits to learn of the unit's children.
         """
-        rows, columns = subproblem.rows, subproblem.columns
+        rows, columns = subcircuit_to_learn.rows, subcircuit_to_learn.columns
         if len(columns) == 1:
             self.attach(
                 unit=self.leaf_unit(
@@ -579,16 +579,16 @@ class LearnSPN:
                     values=data[rows, columns[0]],
                     column=int(columns[0]),
                 ),
-                subproblem=subproblem,
+                subcircuit_to_learn=subcircuit_to_learn,
             )
             return []
         groups = self.independent_groups(levels=levels, rows=rows, columns=columns)
         if len(groups) > 1:
             unit = self.attach(
-                unit=ProductUnit(probabilistic_circuit=circuit), subproblem=subproblem
+                unit=ProductUnit(probabilistic_circuit=circuit), subcircuit_to_learn=subcircuit_to_learn
             )
             return [
-                Subproblem(rows=rows, columns=group, parent=unit) for group in groups
+                SubcircuitToLearn(rows=rows, columns=group, parent=unit) for group in groups
             ]
         labels = self.clustering.cluster(
             levels=levels[np.ix_(rows, columns)],
@@ -596,34 +596,34 @@ class LearnSPN:
         )
         if labels.max() == 0:
             unit = self.attach(
-                unit=ProductUnit(probabilistic_circuit=circuit), subproblem=subproblem
+                unit=ProductUnit(probabilistic_circuit=circuit), subcircuit_to_learn=subcircuit_to_learn
             )
             return [
-                Subproblem(rows=rows, columns=columns[[index]], parent=unit)
+                SubcircuitToLearn(rows=rows, columns=columns[[index]], parent=unit)
                 for index in range(len(columns))
             ]
         unit = self.attach(
-            unit=SumUnit(probabilistic_circuit=circuit), subproblem=subproblem
+            unit=SumUnit(probabilistic_circuit=circuit), subcircuit_to_learn=subcircuit_to_learn
         )
         return [
-            Subproblem(
+            SubcircuitToLearn(
                 rows=rows[labels == label],
                 columns=columns,
                 parent=unit,
-                log_weight=float(np.log(np.mean(labels == label))),
+                logarithmic_weight=float(np.log(np.mean(labels == label))),
             )
             for label in range(int(labels.max()) + 1)
         ]
 
     @staticmethod
-    def attach(*, unit: Unit, subproblem: Subproblem) -> Unit:
+    def attach(*, unit: Unit, subcircuit_to_learn: SubcircuitToLearn) -> Unit:
         """
-        :param unit: The unit learned for the subproblem.
-        :param subproblem: The subproblem.
-        :return: The unit, added as a child of the subproblem's parent.
+        :param unit: The unit learned.
+        :param subcircuit_to_learn: Where the unit attaches.
+        :return: The unit, added as a child of the parent of the subcircuit to learn.
         """
-        if subproblem.parent is not None:
-            subproblem.parent.add_subcircuit(unit, subproblem.log_weight)
+        if subcircuit_to_learn.parent is not None:
+            subcircuit_to_learn.parent.add_subcircuit(unit, subcircuit_to_learn.logarithmic_weight)
         return unit
 
     def independent_groups(

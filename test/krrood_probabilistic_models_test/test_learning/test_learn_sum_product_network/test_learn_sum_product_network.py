@@ -14,9 +14,9 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
 )
-from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
+from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
-    LearnSPN,
+    LearnSumProductNetwork,
     NaiveBayesMixture,
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
@@ -83,7 +83,7 @@ def test_a_new_cluster_gives_a_row_the_likelihood_of_the_row_alone():
     expected = np.log((1 + pseudocount) / (1 + 2 * pseudocount)) + np.log(
         (1 + pseudocount) / (1 + 3 * pseudocount)
     )
-    assert mixture.log_likelihood_in_new_cluster == pytest.approx(expected)
+    assert mixture.logarithmic_likelihood_in_new_cluster == pytest.approx(expected)
 
 
 def test_levels_missing_from_the_rows_do_not_count():
@@ -98,8 +98,8 @@ def test_levels_missing_from_the_rows_do_not_count():
         levels=np.array([3, 5]) * levels + 4, pseudocount=pseudocount
     )
 
-    assert gapped.log_likelihood_in_new_cluster == pytest.approx(
-        mixture.log_likelihood_in_new_cluster
+    assert gapped.logarithmic_likelihood_in_new_cluster == pytest.approx(
+        mixture.logarithmic_likelihood_in_new_cluster
     )
 
 
@@ -174,7 +174,7 @@ def test_independent_groups_are_the_pairs_that_copy_each_other(independent_pairs
     """
     The G-test finds every pair dependent within and independent of the others.
     """
-    learner = LearnSPN(variables=independent_pairs.variables)
+    learner = LearnSumProductNetwork(variables=independent_pairs.variables)
     levels = BinnedMutualInformation().discretize_rows(
         variables=independent_pairs.variables, data=independent_pairs.rows()
     )
@@ -197,7 +197,7 @@ def test_learn_spn_is_a_normalized_decomposable_circuit(bits):
     """
     A LearnSPN circuit is decomposable and sums to one over every assignment.
     """
-    circuit = LearnSPN(variables=bits.variables).build_circuit(data=bits.rows())
+    circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(data=bits.rows())
 
     total = np.exp(logsumexp(circuit.log_likelihood(events=bits.every_assignment())))
     assert circuit.is_decomposable()
@@ -208,7 +208,7 @@ def test_learn_spn_mixes_rows_of_a_mixture(bits):
     """
     Variables that depend on each other through a mixture are split by a sum.
     """
-    circuit = LearnSPN(variables=bits.variables).build_circuit(data=bits.rows())
+    circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(data=bits.rows())
 
     assert any(isinstance(layer, SumLayer) for layer in circuit.layers)
 
@@ -222,7 +222,7 @@ def test_learn_spn_factorizes_independent_variables_without_sums():
         [Continuous(name="a"), Continuous(name="b"), Continuous(name="c")]
     )
 
-    circuit = LearnSPN(variables=variables).build_circuit(data=rows)
+    circuit = LearnSumProductNetwork(variables=variables).build_circuit(data=rows)
 
     assert not any(isinstance(layer, SumLayer) for layer in circuit.layers)
     assert np.isfinite(circuit.log_likelihood(events=rows)).all()
@@ -235,7 +235,7 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
     bits = DependentBits(number_of_variables=2, number_of_rows=40)
     variable = bits.variables[0]
     rows = bits.hashes_of_bits(bits=np.zeros((40, 1), dtype=int))
-    learner = LearnSPN(variables=SortedSet([variable]), pseudocount=0.1)
+    learner = LearnSumProductNetwork(variables=SortedSet([variable]), pseudocount=0.1)
 
     circuit = learner.build_circuit(data=rows)
 
@@ -249,7 +249,7 @@ def test_symbolic_leaf_is_keyed_by_the_hashes_of_the_domain_elements(bits):
     A symbolic leaf holds the probability of every domain element under its hash.
     """
     variable = bits.variables[0]
-    learner = LearnSPN(variables=bits.variables)
+    learner = LearnSumProductNetwork(variables=bits.variables)
 
     unit = learner.leaf_unit(
         circuit=ProbabilisticCircuit(), values=bits.rows()[:, 0], column=0
@@ -266,7 +266,7 @@ def test_one_cluster_without_independence_factorizes_fully(bits):
     fully, so the circuit is the product of the marginals of the rows.
     """
     rows = bits.rows()
-    learner = LearnSPN(
+    learner = LearnSumProductNetwork(
         variables=bits.variables,
         clustering=HardIncrementalExpectationMaximization(cluster_penalty=1e6),
     )
@@ -295,14 +295,14 @@ def test_same_seed_gives_the_same_circuit(bits):
     """
     rows = bits.rows()
 
-    def log_likelihoods() -> np.ndarray:
+    def logarithmic_likelihoods() -> np.ndarray:
         return (
-            LearnSPN(variables=bits.variables, seed=3)
+            LearnSumProductNetwork(variables=bits.variables, seed=3)
             .build_circuit(data=rows)
             .log_likelihood(events=rows)
         )
 
-    np.testing.assert_array_equal(log_likelihoods(), log_likelihoods())
+    np.testing.assert_array_equal(logarithmic_likelihoods(), logarithmic_likelihoods())
 
 
 def test_variable_without_leaf_distribution_is_refused():
@@ -313,4 +313,4 @@ def test_variable_without_leaf_distribution_is_refused():
     rows = np.random.default_rng(0).integers(0, 3, size=(50, 2)).astype(float)
 
     with pytest.raises(UnsupportedStructureVariableError):
-        LearnSPN(variables=variables).build_circuit(data=rows)
+        LearnSumProductNetwork(variables=variables).build_circuit(data=rows)

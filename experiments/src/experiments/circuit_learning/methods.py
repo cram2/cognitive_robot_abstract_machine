@@ -23,6 +23,8 @@ from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
+from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
+from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
@@ -53,9 +55,9 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
     HiddenChowLiuTree,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
-from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
+from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
-    LearnSPN,
+    LearnSumProductNetwork,
 )
 from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     LatentVariableDistillation,
@@ -111,7 +113,7 @@ class LearningMethod(StrEnum):
     JOINT_PROBABILITY_TREE = "joint probability tree"
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
-    LEARN_SPN = "LearnSPN"
+    LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
 
 
 # %% learners
@@ -803,7 +805,7 @@ class LatentVariableDistillationByExpectationMaximization(
 
 
 @dataclass(kw_only=True)
-class LearnSPNByValidation(BenchmarkMethod):
+class LearnSumProductNetworkByValidation(BenchmarkMethod):
     """
     LearnSPN :cite:`gens2013learning` with the cluster penalty and the significance
     level of the G-test chosen by the validation log-likelihood from a grid.
@@ -827,29 +829,26 @@ class LearnSPNByValidation(BenchmarkMethod):
 
     @property
     def name(self) -> LearningMethod:
-        return LearningMethod.LEARN_SPN
+        return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
 
-    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSPN]:
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
         """
         :param dataset: The dataset.
         :return: One learner per point of the grid.
         """
-        return [
-            LearnSPN(
-                variables=dataset.variables,
-                significance_level=significance_level,
-                clustering=HardIncrementalExpectationMaximization(
-                    cluster_penalty=cluster_penalty,
-                    most_rows_clustered=self.most_rows_clustered,
-                ),
-                seed=self.seed,
-            )
-            for cluster_penalty in self.cluster_penalties
-            for significance_level in self.significance_levels
-        ]
+        learners = a(LearnSumProductNetwork)(
+            variables=dataset.variables,
+            significance_level=variable_from(self.significance_levels),
+            clustering=a(HardIncrementalExpectationMaximization)(
+                cluster_penalty=variable_from(self.cluster_penalties),
+                most_rows_clustered=self.most_rows_clustered,
+            ),
+            seed=self.seed,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
     def learn(
         self,
@@ -888,7 +887,7 @@ class BenchmarkMethods:
             JointProbabilityTreeBaseline(),
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
-            LearnSPNByValidation(),
+            LearnSumProductNetworkByValidation(),
         ]
     )
     """

@@ -11,7 +11,7 @@ import pytest
 
 from experiments.circuit_learning.methods import (
     BenchmarkMethods,
-    LearnSPNByValidation,
+    LearnSumProductNetworkByValidation,
     LearningMethod,
     TrainingContext,
 )
@@ -22,11 +22,11 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 
 
 @pytest.fixture
-def small_grid() -> LearnSPNByValidation:
+def small_grid() -> LearnSumProductNetworkByValidation:
     """
     Two cluster penalties far apart and one significance level.
     """
-    return LearnSPNByValidation(
+    return LearnSumProductNetworkByValidation(
         cluster_penalties=(0.2, 50.0), significance_levels=(0.0015,)
     )
 
@@ -52,19 +52,19 @@ def test_the_grid_has_one_learner_per_penalty_and_significance_level(
     ]
 
 
-def test_the_benchmark_lists_learn_spn():
+def test_the_benchmark_lists_learn_sum_product_network():
     """
     The benchmark finds the method by its name.
     """
-    method = BenchmarkMethods().find(name=LearningMethod.LEARN_SPN)
+    method = BenchmarkMethods().find(name=LearningMethod.LEARN_SUM_PRODUCT_NETWORK)
 
-    assert isinstance(method, LearnSPNByValidation)
+    assert isinstance(method, LearnSumProductNetworkByValidation)
 
 
 # %% learning
 
 
-def test_learning_keeps_the_circuit_of_the_best_validation_log_likelihood(
+def test_learning_keeps_the_circuit_of_the_best_validation_likelihood(
     dataset, small_grid
 ):
     """
@@ -74,7 +74,7 @@ def test_learning_keeps_the_circuit_of_the_best_validation_log_likelihood(
     setting = ComputationSetting.host()
     rows = dataset.encoded(frame=dataset.train)
     validation_rows = dataset.encoded(frame=dataset.validation)
-    validation_log_likelihoods = [
+    validation_logarithmic_likelihoods = [
         learner.build_circuit(data=rows).log_likelihood(events=validation_rows).mean()
         for learner in small_grid.candidates(dataset=dataset)
     ]
@@ -90,4 +90,4 @@ def test_learning_keeps_the_circuit_of_the_best_validation_log_likelihood(
 
     assert np.asarray(
         learned.circuit.log_likelihood(events=setting.asarray(rows=validation_rows))
-    ).mean() == pytest.approx(max(validation_log_likelihoods))
+    ).mean() == pytest.approx(max(validation_logarithmic_likelihoods))
