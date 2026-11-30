@@ -18,8 +18,6 @@ grasping it.
     other change.
 """
 
-from __future__ import annotations
-
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.cluster_pose_bounding_box import (
     ClusterPoseBoundingBoxAnnotator,
@@ -32,12 +30,13 @@ from robokudo.annotators.image_cluster_extractor import (
 )
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
-from robokudo.annotators.query import GenerateQueryResult, QueryAnnotator
+from robokudo.annotators.query import QueryAnnotator, GenerateQueryResult
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 CAMERA_CONFIG_NAME = "realsense"
 """
@@ -107,7 +106,7 @@ class AnalysisEngine(AnalysisEngineInterface):
         :return: The configured pipeline for Stretch perception
         """
         camera_descriptor = CollectionReaderDescriptorFactory.create_descriptor(
-            CAMERA_CONFIG_NAME
+            camera=CAMERA_CONFIG_NAME
         )
 
         # Isolate the target shelf layer before clustering: without this the crop keeps
@@ -142,15 +141,12 @@ class AnalysisEngine(AnalysisEngineInterface):
                 ColorRangeBound.UPPER
             ]
         )
-        # Keep sparse depth detections eligible for pose estimation.
+        # Keep sparse depth masks eligible for pose estimation, which requires more
+        # than ten points.
         cluster_descriptor.parameters.minimum_points_threshold = 11
         cluster_descriptor.parameters.outlier_removal = True
 
-        # ..note:: PointcloudCropAnnotator crops CASViews.CLOUD, but
-        #     ImageClusterExtractor reads CASViews.COLOR_IMAGE/DEPTH_IMAGE directly, so
-        #     the crop no longer bounds what ImageClusterExtractor searches. Left in
-        #     place for now to see how color-based extraction behaves before deciding
-        #     whether/how to re-bound its search area.
+        # The crop bounds the point cloud; image clustering reads the uncropped images.
         pipeline = Pipeline("StretchPipeline")
         pipeline.add_children(
             [
@@ -161,9 +157,9 @@ class AnalysisEngine(AnalysisEngineInterface):
                 PointcloudCropAnnotator(descriptor=crop_descriptor),
                 ImageClusterExtractor(descriptor=cluster_descriptor),
                 ClusterPoseBoundingBoxAnnotator(),
-                # Left unconfigured so that filtering by query stays off: it compares the
-                # requested type against Classification annotations, which this pipeline
-                # does not produce, so filtering a typed query would discard every object.
+                WorldUpdatingAnnotator(),
+                # Keep query filtering disabled because this pipeline produces no
+                # Classification annotations for matching requested types.
                 GenerateQueryResult(),
             ]
         )

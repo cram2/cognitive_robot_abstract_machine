@@ -17,9 +17,9 @@ The pipeline implements the following functionality:
     for more complex object detection and segmentation tasks.
 """
 
-from __future__ import annotations
-
 from robokudo.analysis_engine import AnalysisEngineInterface
+from robokudo.pipeline import Pipeline
+from robokudo.idioms import pipeline_init
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.plane import PlaneAnnotator
@@ -28,8 +28,7 @@ from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.idioms import pipeline_init
-from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -85,7 +84,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             and slow processing simulation, which can be useful for debugging.
         """
         kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "kinect_wo_tf"
+            camera="kinect_wo_tf"
         )
 
         seq = Pipeline("RWPipeline")
@@ -97,10 +96,8 @@ class AnalysisEngine(AnalysisEngineInterface):
                 PointcloudCropAnnotator(),
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
-                # ClusterColorAnnotator(),
-                # ClusterColorHistogramAnnotator(),
-                # ClusterPositionAnnotator(),
                 # Additional annotators (e.g., QueryAnnotator, ActionServerCheck) can be added if needed.
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

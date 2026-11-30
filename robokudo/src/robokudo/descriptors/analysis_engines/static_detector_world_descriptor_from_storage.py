@@ -1,10 +1,10 @@
 """
-Detect predefined objects in stored camera observations using a world descriptor.
+Analysis engine detecting the objects a world descriptor places in camera data replayed
+from MongoDB.
 """
 
 from __future__ import annotations
 
-# %% Imports
 import robokudo.analysis_engine
 import robokudo.behaviours.clear_errors
 import robokudo.descriptors.camera_configs.config_mongodb_playback
@@ -12,6 +12,7 @@ import robokudo.idioms
 import robokudo.io.storage_reader_interface
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
+from robokudo.annotators.location import LocationAnnotator
 from robokudo.annotators.object_hypothesis_visualizer import ObjectHypothesisVisualizer
 from robokudo.annotators.static_object_detector import (
     StaticObjectDetectorAnnotator,
@@ -23,12 +24,13 @@ from robokudo.annotators.world_descriptor_bootstrap import (
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
-# %% Analysis engine
 class AnalysisEngine(robokudo.analysis_engine.AnalysisEngineInterface):
     """
-    Match stored camera observations against objects defined by a world descriptor.
+    Detects the cereal and milk the ``world_iai_kitchen20`` world descriptor places in
+    camera data replayed from MongoDB, and puts them into the world.
     """
 
     def name(self):
@@ -36,10 +38,12 @@ class AnalysisEngine(robokudo.analysis_engine.AnalysisEngineInterface):
 
     def implementation(self):
         """
-        Build :meth:`robokudo.analysis_engine.AnalysisEngineInterface.implementation`
-        for stored scenes with predefined objects.
+        :return: A pipeline that replays camera data from MongoDB, loads the
+            ``world_iai_kitchen20`` world descriptor and detects its cereal and milk.
         """
-        cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor("mongo")
+        cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="mongo"
+        )
 
         bootstrap = WorldDescriptorBootstrapAnnotator.descriptor_type()
         bootstrap.parameters.world_descriptor_name = "world_iai_kitchen20"
@@ -62,6 +66,7 @@ class AnalysisEngine(robokudo.analysis_engine.AnalysisEngineInterface):
                 ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 StaticObjectDetectorAnnotator(descriptor=sod),
                 ObjectHypothesisVisualizer(descriptor=oh_vis),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

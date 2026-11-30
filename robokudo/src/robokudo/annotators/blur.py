@@ -102,10 +102,10 @@ class BlurAnnotator(BaseAnnotator[BlurDescriptor]):
         """
         start_timer = default_timer()
 
-        cloud = self.get_cas().get(CASViews.CLOUD)
-        color = self.get_cas().get(CASViews.COLOR_IMAGE)
+        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
 
-        bluriness = self.compute_bluriness(color)
+        bluriness = self.compute_bluriness(img=color)
 
         visualization_img = copy.deepcopy(color)
         font = cv2.FONT_HERSHEY_COMPLEX
@@ -125,8 +125,8 @@ class BlurAnnotator(BaseAnnotator[BlurDescriptor]):
             {"name": "Cloud", "geometry": cloud},
         ]
 
-        self.get_annotator_output_struct().set_geometries(vis_geometries)
-        self.get_annotator_output_struct().set_image(visualization_img)
+        self.get_annotator_output_struct().set_geometries(geometries=vis_geometries)
+        self.get_annotator_output_struct().set_image(img=visualization_img)
 
         end_timer = default_timer()
         self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"

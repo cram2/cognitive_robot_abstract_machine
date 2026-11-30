@@ -6,6 +6,7 @@ This module provides annotators for writing and publishing annotations.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 from dataclasses import dataclass, field
@@ -23,6 +24,8 @@ from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.io.cas_annotation_codecs import serialize_annotations
 
 # %% AnnotationStorageWriter parameters
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True)
@@ -139,12 +142,12 @@ class AnnotationPublisherWriter(BaseAnnotator[AnnotationPublisherWriterDescripto
     publisher: Publisher | None = field(default=None, init=False, repr=False)
     """ROS publisher for annotations"""
 
-    def setup(self, timeout: float) -> None:
+    def setup(self, *, timeout: float) -> None:
         """Set up the ROS2 publisher for annotation messages.
 
         :param timeout: Maximum time to wait for setup completion
         """
-        self.rk_logger.debug("%s.setup()" % self.__class__.__name__)
+        logger.debug("%s.setup()" % self.__class__.__name__)
 
         node = ROSNodeRegistry().get()
         self.publisher = node.create_publisher(

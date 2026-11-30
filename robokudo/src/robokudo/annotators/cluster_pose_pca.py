@@ -22,6 +22,7 @@ The module uses:
 from __future__ import annotations
 
 import copy
+import logging
 
 # %% Imports
 from dataclasses import dataclass
@@ -40,6 +41,8 @@ from robokudo.utils.transform import (
     get_quaternion_from_rotation_matrix,
     get_transform_matrix,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -77,7 +80,7 @@ class ClusterPosePCAAnnotator(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        cloud = self.get_cas().get(CASViews.CLOUD)
+        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
         annotations = self.get_cas().annotations
         geometries_to_visualize = []
 
@@ -145,7 +148,7 @@ class ClusterPosePCAAnnotator(BaseAnnotator):
         ]
         vis_geometries.extend(geometries_to_visualize)
 
-        self.get_annotator_output_struct().set_geometries(vis_geometries)
+        self.get_annotator_output_struct().set_geometries(geometries=vis_geometries)
 
         end_timer = default_timer()
         self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"

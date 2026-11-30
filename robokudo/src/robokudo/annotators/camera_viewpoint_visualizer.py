@@ -7,6 +7,8 @@ in 3D space using Open3D.
 
 from __future__ import annotations
 
+import logging
+
 # %% Imports
 from dataclasses import dataclass
 
@@ -16,6 +18,8 @@ from py_trees.common import Status
 import robokudo.utils.annotator_helper
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.cas import CASViews
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -50,10 +54,12 @@ class CameraViewpointVisualizer(BaseAnnotator):
                 )
             )
         except KeyError as err:
-            self.rk_logger.warning(f"Couldn't find viewpoint in the CAS: {err}")
+            logger.warning(
+                f"Couldn't find viewpoint in the common analysis structure: {err}"
+            )
             return Status.FAILURE
 
-        cloud = self.get_cas().get(CASViews.CLOUD)
+        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
         world_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.2)
         world_frame.transform(world_to_camera_transform)
 
@@ -61,6 +67,6 @@ class CameraViewpointVisualizer(BaseAnnotator):
             {"name": "World frame", "geometry": world_frame},
             {"name": "Cloud", "geometry": cloud},
         ]
-        self.get_annotator_output_struct().set_geometries(geometries)
+        self.get_annotator_output_struct().set_geometries(geometries=geometries)
 
         return Status.SUCCESS

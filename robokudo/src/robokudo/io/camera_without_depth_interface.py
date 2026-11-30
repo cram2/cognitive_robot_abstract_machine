@@ -21,6 +21,7 @@ The module is used for:
 from __future__ import annotations
 
 # %% Imports
+import logging
 import time
 
 import cv2
@@ -34,8 +35,11 @@ from robokudo.io.camera_model_adapters import RosCameraModelAdapter
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+    from semantic_digital_twin.world import World
 
     from robokudo.cas import CAS
+
+logger = logging.getLogger(__name__)
 
 
 TYPE_VIDEO: int = 0
@@ -76,7 +80,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
         device = camera_configuration.device
 
         self.video_capture: cv2.VideoCapture = cv2.VideoCapture(
-            device, camera_configuration.capture_backend
+            device, camera_configuration.api_preference
         )
         """
         OpenCV video capture object.
@@ -110,7 +114,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
         """
         Backup of image for single-image file mode.
         """
-        self.rk_logger.info("OpenCVCameraWithoutDepthInterface initialized")
+        logger.info("OpenCVCameraWithoutDepthInterface initialized")
 
     def has_new_data(self) -> bool:
         """
@@ -129,17 +133,15 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
 
         return self._has_new_data
 
-    def set_data(self, cas: CAS) -> None:
+    def set_data(self, *, cas: CAS, world: World) -> None:
         """
-        Update the Common Analysis Structure with latest frame data.
-
-        This method:
-        * Retrieves the next frame from video/camera or backup
-        * Handles looping behavior for videos and images
-        * Applies optional contrast/brightness normalization
-        * Updates the CAS with frame and camera data
+        Put the next frame of the video, camera or images and its camera data into the
+        CAS, looping over videos and images and normalizing contrast and brightness if
+        configured.
 
         :param cas: Common Analysis Structure to update
+        :param world: The world perception perceives into; the camera is registered
+            there without a pose, since its pose is unknown
         """
         if not self.has_new_data():
             # no new frame available
@@ -155,7 +157,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
             retval = True
         timestamp_nanoseconds = time.time_ns()
 
-        self.rk_logger.debug(
+        logger.debug(
             "loaded frame {} of {}".format(
                 self.video_capture.get(cv2.CAP_PROP_POS_FRAMES),
                 self.video_capture.get(cv2.CAP_PROP_FRAME_COUNT),
@@ -194,7 +196,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
                 self._loop_counter = self._loop_counter - 1
 
         # stabilise contrast/brightness
-        if self.camera_configuration.normalize_color_image:
+        if self.camera_configuration.normalize_rgb:
             cv2.normalize(color, color, 0, 255, cv2.NORM_MINMAX)
 
         # update additional (fake) data
@@ -216,9 +218,9 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
                 )
             )
 
-        cas.set(CASViews.COLOR_IMAGE, color)
-        cas.set(CASViews.DEPTH_IMAGE, depth)
-        cas.set(CASViews.COLOR_TO_DEPTH_RATIO, color_to_depth_ratio)
+        cas.set(view_name=CASViews.COLOR_IMAGE, value=color)
+        cas.set(view_name=CASViews.DEPTH_IMAGE, value=depth)
+        cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=color_to_depth_ratio)
         camera_frame = (
             camera_info.header.frame_id or self.camera_configuration.camera_frame
         )
@@ -229,7 +231,10 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
         )
         self.store_camera_observation(
             cas=cas,
-            camera_model=RosCameraModelAdapter.from_camera_info(camera_info),
+            world=world,
+            camera_model=RosCameraModelAdapter.from_camera_info(
+                camera_info=camera_info
+            ),
             camera_frame=camera_frame,
             timestamp_nanoseconds=timestamp_nanoseconds,
             modalities=modalities,

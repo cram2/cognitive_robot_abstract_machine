@@ -22,6 +22,7 @@ The module uses:
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from timeit import default_timer
@@ -38,6 +39,8 @@ from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
 from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 
 # %% FileWriter parameters
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True)
@@ -105,7 +108,9 @@ class FileWriter(BaseAnnotator[FileWriterDescriptor]):
                 f"{self.descriptor.parameters.target_directory} is not existing or not a directory"
             )
 
-    def generate_full_file_path_(self, data_type: CASViews, file_extension: str) -> str:
+    def generate_full_file_path_(
+        self, *, data_type: CASViews, file_extension: str
+    ) -> str:
         """
         Generate the full filename and path where data should be stored.
 
@@ -145,13 +150,13 @@ class FileWriter(BaseAnnotator[FileWriterDescriptor]):
         start_timer = default_timer()
 
         if not self.initialized:
-            self.rk_logger(
+            logger.error(
                 "FileWriter has not been properly instantiated. Check error log for __init__ errors."
             )
             return Status.FAILURE
 
-        color = self.get_cas().get(CASViews.COLOR_IMAGE)
-        depth = self.get_cas().get(CASViews.DEPTH_IMAGE)
+        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+        depth = self.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
         observation = self.get_cas().require_camera_observation()
 
         cv2.imwrite(

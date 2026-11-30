@@ -11,28 +11,27 @@ anything even when the camera-to-world transform was available.
 
 # %% Imports
 
+from dataclasses import replace
+
 import numpy as np
 import open3d
 import pytest
-from dataclasses import replace
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point2
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
-
-# robokudo.pipeline must be imported before robokudo.annotators.outputs: importing
-# outputs first trips a circular import between it and robokudo.annotators.core.
-from robokudo.types.cv import ColorToDepthRatio
-import robokudo.pipeline
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.cas import CAS, CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.camera import CameraObservation
-from krrood_spatial_math.spatial_types import Point2
+
+# robokudo.pipeline must be imported before robokudo.annotators.outputs: importing
+# outputs first trips a circular import between it and robokudo.annotators.core.
+from robokudo.types.cv import ColorToDepthRatio
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% Camera behavior
@@ -95,10 +94,12 @@ def cas_with_cloud_at_world_origin(
         np.vstack([points_inside_the_crop, points_outside_the_crop])
     )
 
-    cas.set_ref(CASViews.CLOUD, cloud)
-    cas.set(CASViews.COLOR_IMAGE, np.zeros((200, 200, 3), dtype=np.uint8))
+    cas.set_ref(view_name=CASViews.CLOUD, value=cloud)
+    cas.set(
+        view_name=CASViews.COLOR_IMAGE, value=np.zeros((200, 200, 3), dtype=np.uint8)
+    )
     cas.pointcloud_camera_model = camera_model
-    cas.set(CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio())
+    cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
     return cas
 
 
@@ -140,9 +141,13 @@ def test_world_relative_crop_succeeds_when_the_transform_is_available(
 def test_world_relative_crop_actually_crops_the_cloud(
     crop_annotator_in_pipeline: PointcloudCropAnnotator,
 ):
+    """
+    Cropping relative to the world removes the points outside the box around the world
+    origin.
+    """
     crop_annotator_in_pipeline.update()
 
-    cropped_cloud = crop_annotator_in_pipeline.get_cas().get(CASViews.CLOUD)
+    cropped_cloud = crop_annotator_in_pipeline.get_cas().get(view_name=CASViews.CLOUD)
 
     assert len(cropped_cloud.points) == 2
 

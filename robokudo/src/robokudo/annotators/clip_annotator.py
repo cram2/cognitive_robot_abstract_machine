@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import faiss
@@ -26,6 +27,8 @@ from robokudo.types.annotation import Classification
 if TYPE_CHECKING:
     import numpy.typing as npt
     from transformers import PreTrainedTokenizerBase
+
+logger = logging.getLogger(__name__)
 
 
 # %% CLIP parameters
@@ -89,7 +92,7 @@ class CLIPAnnotator(ZeroShotClassificationAnnotator[CLIPDescriptor]):
         """Initialize annotator resources after :meth:`robokudo.annotators.core.ThreadedAnnotator.__post_init__`."""
         super().__post_init__()
 
-        self.rk_logger.debug(f"Starting to init {self.__class__.__name__}")
+        logger.debug(f"Starting to initialize {self.__class__.__name__}")
 
         self.clip_model = CLIPModel.from_pretrained(
             self.descriptor.parameters.model_name
@@ -116,9 +119,11 @@ class CLIPAnnotator(ZeroShotClassificationAnnotator[CLIPDescriptor]):
             text_features = text_features.cpu().numpy()
         self.vocabulary_index.add(text_features)
 
-        self.rk_logger.debug(f"Initialized {self.__class__.__name__}")
+        logger.debug(f"Initialized {self.__class__.__name__}")
 
-    def _get_image_features(self, images: list[Image.Image]) -> npt.NDArray[np.float32]:
+    def _get_image_features(
+        self, *, images: list[Image.Image]
+    ) -> npt.NDArray[np.float32]:
         """
         Get normalized image features for the given images.
 
@@ -150,6 +155,7 @@ class CLIPAnnotator(ZeroShotClassificationAnnotator[CLIPDescriptor]):
 
     def _search_index(
         self,
+        *,
         features: npt.NDArray[np.float32],
         k: int,
         use_softmax: bool,
@@ -181,9 +187,9 @@ class CLIPAnnotator(ZeroShotClassificationAnnotator[CLIPDescriptor]):
 
         return class_similarities, class_indices
 
-    def classify(self, images: list[Image.Image]) -> list[list[Classification]]:
+    def classify(self, *, images: list[Image.Image]) -> list[list[Classification]]:
         class_similarities, class_indices = self._search_index(
-            features=self._get_image_features(images),
+            features=self._get_image_features(images=images),
             k=self._candidate_count(),
             use_softmax=self.descriptor.parameters.use_softmax,
             maximum_saved_classifications=self.descriptor.parameters.maximum_saved_classifications,

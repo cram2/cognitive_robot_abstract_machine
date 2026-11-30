@@ -4,21 +4,21 @@ World placement of directly configured semantic cameras.
 
 from __future__ import annotations
 
+from ..semantic_digital_twin_test.conftest import table_world as table_world
+
 # %% Imports
 import numpy as np
 import pytest
-
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from robokudo.world_descriptor import BaseWorldDescriptor, CameraPlacement
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
-from ..semantic_digital_twin_test.conftest import table_world
 
 # %% Camera placement fixture
 
@@ -55,7 +55,7 @@ def test_camera_placement_registers_supplied_annotation_and_root(
     """
     root = camera_placement.camera.root
     camera = BaseWorldDescriptor(world=table_world).build_camera(
-        table_world.root, camera_placement
+        parent=table_world.root, placement=camera_placement
     )
     assert camera is camera_placement.camera
     assert camera.root is root
@@ -73,7 +73,7 @@ def test_camera_placement_uses_parent_relative_optical_pose(
     The supplied placement directly defines the camera's optical pose.
     """
     camera = BaseWorldDescriptor(world=table_world).build_camera(
-        table_world.root, camera_placement
+        parent=table_world.root, placement=camera_placement
     )
     np.testing.assert_allclose(
         camera.root.global_transform.to_np(),
@@ -98,7 +98,7 @@ def test_camera_placement_follows_parent_motion(
         )
         table_world.add_connection(connection)
     camera = BaseWorldDescriptor(world=table_world).build_camera(
-        parent, camera_placement
+        parent=parent, placement=camera_placement
     )
     with table_world.modify_world():
         connection.origin = HomogeneousTransformationMatrix(

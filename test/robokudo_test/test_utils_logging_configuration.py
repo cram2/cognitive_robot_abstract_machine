@@ -1,9 +1,14 @@
+"""
+Tests of RoboKudo's log formatting.
+"""
+
+from __future__ import annotations
+
 import logging
 import tempfile
 
 import pytest
 import yaml
-
 from robokudo.utils.logging_configuration import (
     DynamicCompactFormatter,
     configure_logging,
@@ -11,6 +16,10 @@ from robokudo.utils.logging_configuration import (
 
 
 class TestUtilsLoggingConfiguration:
+    """
+    Tests of how :class:`DynamicCompactFormatter` sizes and truncates the file and line
+    column.
+    """
 
     def test_dynamic_compact_formatter_line_width_calculation(self):
         formatter = DynamicCompactFormatter("%(name)s %(filename_line)-50s %(message)s")
@@ -90,7 +99,7 @@ class TestUtilsLoggingConfiguration:
             (50, logging.CRITICAL),
         ],
     )
-    def test_configure_logging(self, level: int, name: int):
+    def test_configure_logging(self, *, level: int, name: int):
         config = {
             "root": level,
             "module0": 10,

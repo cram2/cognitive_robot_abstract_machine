@@ -1,15 +1,16 @@
 """
-Serve tabletop perception queries with preemption checks and progress feedback.
+Analysis engine answering a query with the tabletop objects it segments in Kinect data.
 """
 
 from __future__ import annotations
 
-# %% Imports
 from py_trees.common import Status
 from py_trees.composites import Selector, Sequence
 from py_trees.decorators import Inverter
 
 from robokudo.analysis_engine import AnalysisEngineInterface
+from robokudo.idioms import pipeline_init
+from robokudo.pipeline import Pipeline
 from robokudo.annotators.cluster_color import ClusterColorAnnotator
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
@@ -17,22 +18,21 @@ from robokudo.annotators.plane import PlaneAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import PointCloudClusterExtractor
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.annotators.query import (
-    GenerateQueryResult,
-    QueryAnnotator,
     QueryFeedbackAndCount,
+    QueryAnnotator,
+    GenerateQueryResult,
 )
 from robokudo.behaviours.action_server_checks import ActionServerNoPreemptRequest
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.idioms import pipeline_init
-from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
-# %% Analysis engine
 class AnalysisEngine(AnalysisEngineInterface):
     """
-    Handle query preemption while annotating tabletop objects and reporting progress.
+    Answers a query with the tabletop objects it segments in Kinect data and annotates
+    with their color, and puts them into the world, unless the query is preempted.
     """
 
     def name(self) -> str:
@@ -42,7 +42,9 @@ class AnalysisEngine(AnalysisEngineInterface):
         """
         Create a pipeline which responds to a query.
         """
-        kinect_config = CollectionReaderDescriptorFactory.create_descriptor("kinect")
+        kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="kinect"
+        )
 
         seq = Pipeline("RWPipeline")
 
@@ -76,6 +78,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 pipeline_init(),
                 QueryAnnotator(),
                 conditional_selector,
+                WorldUpdatingAnnotator(),
                 GenerateQueryResult(),
             ]
         )

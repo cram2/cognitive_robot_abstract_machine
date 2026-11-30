@@ -8,17 +8,15 @@ from __future__ import annotations
 import numpy as np
 import open3d
 import pytest
-from typing_extensions import TYPE_CHECKING
-
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point2
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
 from robokudo.cas import CASViews
 from robokudo.pipeline import Pipeline
-from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.annotation import BoundingBox3DAnnotation, PoseAnnotation
 from robokudo.types.camera import CameraObservation
+from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.scene import ObjectHypothesis
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point2
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -27,6 +25,7 @@ from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
+from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
@@ -47,7 +46,8 @@ def detector_on_half_resolution_depth(
 
     depth_height, depth_width = 20, 40
     detector.get_cas().set(
-        CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio(horizontal=0.5, vertical=0.5)
+        view_name=CASViews.COLOR_TO_DEPTH_RATIO,
+        value=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
     )
     detector.depth = np.full((depth_height, depth_width), 1000, dtype=np.uint16)
     detector.camera_model = PinholeCameraModel(
@@ -65,6 +65,10 @@ def detector_on_half_resolution_depth(
 def test_bounding_box_cloud_covers_box_on_depth_resolution(
     detector_on_half_resolution_depth: StaticObjectDetectorAnnotator,
 ):
+    """
+    With a depth image at half the color resolution, the bounding box cloud has one
+    point per depth pixel the scaled box covers.
+    """
     detector = detector_on_half_resolution_depth
     parameters = detector.descriptor.parameters
     parameters.bounding_box_x = 4
@@ -73,7 +77,7 @@ def test_bounding_box_cloud_covers_box_on_depth_resolution(
     parameters.bounding_box_height = 8
     color_rgb = np.zeros((*detector.depth.shape, 3), dtype=np.uint8)
 
-    cloud = detector.get_cloud_from_2d_bb_roi(color_rgb)
+    cloud = detector.get_cloud_from_2d_bb_roi(color_rgb=color_rgb)
 
     depth_box_area = (7 - 2) * (7 - 3)
     assert len(cloud.points) == depth_box_area
@@ -127,7 +131,9 @@ def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
         world_T_camera=world_T_camera,
         timestamp_nanoseconds=0,
     )
-    detector.get_cas().set(CASViews.COLOR_IMAGE, np.zeros((40, 80, 3), dtype=np.uint8))
+    detector.get_cas().set(
+        view_name=CASViews.COLOR_IMAGE, value=np.zeros((40, 80, 3), dtype=np.uint8)
+    )
     detector.get_cas().pointcloud_camera_model = detector.camera_model
     detector.cloud = open3d.geometry.PointCloud(
         open3d.utility.Vector3dVector([[1.0, -1.0, 6.0], [1.0, -1.0, 8.0]])
@@ -136,9 +142,9 @@ def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
     detector.descriptor.parameters.create_bounding_box_annotation = True
 
     hypothesis = (
-        detector.detect_from_body(body, camera_T_world=world_T_camera.inverse())
+        detector.detect_from_body(body=body, camera_T_world=world_T_camera.inverse())
         if explicit_camera_transform
-        else detector.detect_from_body(body)
+        else detector.detect_from_body(body=body)
     )
 
     assert isinstance(hypothesis, ObjectHypothesis)

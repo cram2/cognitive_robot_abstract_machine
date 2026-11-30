@@ -26,6 +26,7 @@ import robokudo.types.scene
 import robokudo.utils.tree_execution
 from action_msgs.msg import GoalStatus
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
+from robokudo.annotators.exceptions import QueryServerNotStarted
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.plane import PlaneAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import PointCloudClusterExtractor
@@ -56,7 +57,7 @@ def query_simple_pipeline(node, recording_directory: Path):
     its final status.
     """
     cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
-        "file_reader",
+        camera="file_reader",
         loop=True,
         target_directory=recording_directory,
         color_to_depth_ratio=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
@@ -97,13 +98,17 @@ def tree_run(node, cup_on_counter_directory: Path):
 
 # %% Query interface tests
 class TestQueryInterface:
-    def test_query_annotator_returns_running(self, tree_run):
+    """
+    The query action interface of a running pipeline.
+    """
+
+    def test_query_annotator_returns_running(self, *, tree_run):
         seq, tree_result = tree_run
 
         # We are not sending a query just yet. So the QueryAnnotator should block indefinitely with RUNNING
         assert tree_result is py_trees.common.Status.RUNNING
 
-    def test_query(self, node, cup_on_counter_directory: Path):
+    def test_query(self, *, node, cup_on_counter_directory: Path):
         # seq, tree_result = query_simple_pipeline(node)
         multiprocessing.set_start_method("spawn", force=True)
 
@@ -140,3 +145,13 @@ class TestQueryInterface:
         assert client_result["timed_out"] is False
         assert client_result["goal_status"] is GoalStatus.STATUS_SUCCEEDED
         assert len(client_result["goal_result"].res) == 1
+
+
+# %% query annotator before initialise
+def test_query_annotator_update_before_initialise_raises_query_server_not_started():
+    """
+    A query annotator ticked before it is initialised has no query action server to read
+    queries from.
+    """
+    with pytest.raises(QueryServerNotStarted):
+        QueryAnnotator().update()

@@ -56,11 +56,7 @@ from robokudo.annotators.pointcloud_crop import PointcloudCropDescriptor
 from robokudo.annotators.query import GenerateQueryResultDescriptor
 from robokudo.annotators.region_filter import RegionFilterDescriptor
 from robokudo.annotators.roi_adjuster import ROIAdjusterDescriptor
-from robokudo.annotators.semantic_world_connector import (
-    SemanticDigitalTwinConnectorDescriptor,
-)
 from robokudo.annotators.shape_estimator import ShapeEstimatorDescriptor
-from robokudo.annotators.static_camera_transform import StaticCameraTransformDescriptor
 from robokudo.annotators.static_object_detector import StaticObjectDetectorDescriptor
 from robokudo.annotators.storage import StorageWriterDescriptor
 from robokudo.annotators.testing import ScopedDescriptor
@@ -352,9 +348,7 @@ def test_clip_device_selection_round_trips_without_device_access(
         GenerateQueryResultDescriptor,
         RegionFilterDescriptor,
         ROIAdjusterDescriptor,
-        SemanticDigitalTwinConnectorDescriptor,
         ShapeEstimatorDescriptor,
-        StaticCameraTransformDescriptor,
         StaticObjectDetectorDescriptor,
         StorageWriterDescriptor,
         ScopedDescriptor,

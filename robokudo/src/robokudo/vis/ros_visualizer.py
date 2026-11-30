@@ -15,9 +15,9 @@ import cv2
 import numpy as np
 from cv_bridge import CvBridge
 from rclpy.node import Node
+from rclpy.publisher import Publisher
 from sensor_msgs.msg import Image
 from typing_extensions import Any
-from rclpy.publisher import Publisher
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.vis.visualizer import Visualizer
@@ -40,7 +40,7 @@ class SharedROSVisualizer(Visualizer, Visualizer.Observer, Node):
         Visualizer.__init__(self, *args, **kwargs)
         Node.__init__(self, "shared_ros_visualizer")
 
-        self.shared_visualizer_state.register_observer(self)
+        self.shared_visualizer_state.register_observer(observer=self)
 
         self.ros_image_publisher: Publisher = self.create_publisher(
             Image, f"{self.pipeline.name}/output_image", 10
@@ -96,13 +96,13 @@ class SharedROSVisualizer(Visualizer, Visualizer.Observer, Node):
                 2,
             )
             self.ros_image_publisher.publish(
-                self.ros_image_cv_bridge.cv2_to_imgmsg(img_with_annotator_text)
+                self.ros_image_cv_bridge.cv2_to_imgmsg(cv_image=img_with_annotator_text)
             )
 
     def notify(
         self,
+        *,
         observable: Visualizer.Observable,
-        *args: Any,
         **kwargs: Any,
     ) -> None:
         """
@@ -188,13 +188,13 @@ class AllAnnotatorROSVisualizer(Visualizer, Node):
             for annotator_name, annotator_output in annotator_outputs.outputs.items():
                 img = annotator_output.image
                 self.ros_image_publishers[annotator_name].publish(
-                    self.ros_image_cv_bridge.cv2_to_imgmsg(img)
+                    self.ros_image_cv_bridge.cv2_to_imgmsg(cv_image=img)
                 )
 
     def notify(
         self,
+        *,
         observable: Visualizer.Observable,
-        *args: Any,
         **kwargs: Any,
     ) -> None:
         """

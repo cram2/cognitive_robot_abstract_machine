@@ -17,23 +17,22 @@ The pipeline implements the following functionality:
     processing flows using nested pipelines and conditional execution.
 """
 
-from __future__ import annotations
-
-from py_trees.behaviours import SuccessEveryN, TickCounter
-from py_trees.common import Status
-from py_trees.composites import Sequence
-from py_trees.decorators import Condition
-
-from robokudo.analysis_engine import AnalysisEngineInterface
-from robokudo.annotators.collection_reader import CollectionReaderAnnotator
-from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
-from robokudo.annotators.testing import SlowAnnotator
-from robokudo.behaviours.clear_annotator_outputs import ClearAnnotatorOutputs
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.gui import SetPipelineRedraw
+from robokudo.analysis_engine import AnalysisEngineInterface
+from robokudo.behaviours.clear_annotator_outputs import ClearAnnotatorOutputs
 from robokudo.pipeline import Pipeline
+from py_trees.behaviours import SuccessEveryN, TickCounter
+from py_trees.common import Status
+from py_trees.decorators import Condition
+from py_trees.composites import Sequence
+
+from robokudo.annotators.collection_reader import CollectionReaderAnnotator
+from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
+from robokudo.annotators.testing import SlowAnnotator
+from robokudo.gui import SetPipelineRedraw
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -82,7 +81,9 @@ class AnalysisEngine(AnalysisEngineInterface):
 
         :return: The configured pipeline with nested belief state processing
         """
-        kinect_config = CollectionReaderDescriptorFactory.create_descriptor("kinect")
+        kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="kinect"
+        )
 
         second_seq = Sequence(name="Belief State Pipeline", memory=True)
         second_seq.add_children(
@@ -118,5 +119,6 @@ class AnalysisEngine(AnalysisEngineInterface):
 
         seq.add_child(SetPipelineRedraw())
         seq.add_child(condition)
+        seq.add_child(WorldUpdatingAnnotator())
 
         return seq

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import logging
+
 # %% Imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -44,6 +46,8 @@ if TYPE_CHECKING:
     from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 
     from robokudo.annotators.object_pose_estimator import MeshBasedPoseEstimator
+
+logger = logging.getLogger(__name__)
 
 
 # %% Object class meshes
@@ -178,7 +182,9 @@ class PreviousFramePoses:
             return None
         region_comparator = RoiComparator(weight=1.0)
         overlaps = [
-            region_comparator.compute_similarity(candidate.mask_region, mask_region)
+            region_comparator.compute_similarity(
+                query_value=candidate.mask_region, obj_value=mask_region
+            )
             for candidate in candidates
         ]
         best_overlap = max(overlaps)
@@ -839,7 +845,9 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         self.class_meshes = ObjectClassMeshes.from_class_meshes(
             class_meshes=self.descriptor.parameters.class_meshes
         )
-        self.pose_estimator.load_meshes(self.class_meshes.estimator_mesh_files)
+        self.pose_estimator.load_meshes(
+            mesh_files=self.class_meshes.estimator_mesh_files
+        )
 
     @catch_and_raise_to_blackboard
     @record_time
@@ -857,7 +865,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         requests = [
             request
             for object_hypothesis in self.get_cas().filter_annotations_by_type(
-                ObjectHypothesis
+                type_to_include=ObjectHypothesis
             )
             if (
                 request := self.pose_request(
@@ -897,11 +905,11 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         """
         cas = self.get_cas()
         depth_image = (
-            cas.get(CASViews.DEPTH_IMAGE).astype(numpy.float32)
+            cas.get(view_name=CASViews.DEPTH_IMAGE).astype(numpy.float32)
             / self.descriptor.parameters.depth_units_per_meter
         )
         color_image = get_scaled_color_image_for_depth_image(
-            cas, cas.get(CASViews.COLOR_IMAGE)
+            cas, cas.get(view_name=CASViews.COLOR_IMAGE)
         )
         color_to_depth_ratio = cas.color_to_depth_ratio
         camera_model = cas.require_camera_observation().effective_camera_model.scaled(
@@ -932,7 +940,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         """
         cas = self.get_cas()
         classifications = cas.filter_by_type(
-            Classification, object_hypothesis.annotations
+            type_to_include=Classification, input_list=object_hypothesis.annotations
         )
         if object_hypothesis.roi.mask is None or not classifications:
             return None
@@ -945,7 +953,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         if class_mesh is None:
             return None
         pose_annotations = cas.filter_by_type(
-            PoseAnnotation, object_hypothesis.annotations
+            type_to_include=PoseAnnotation, input_list=object_hypothesis.annotations
         )
         return self.descriptor.parameters.pose_update_mode.pose_request(
             candidate=PoseCandidate(
@@ -972,7 +980,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         :return: The mask of the object hypothesis over the whole depth image.
         """
         region = self.get_cas().color_to_depth_ratio.depth_region(
-            object_hypothesis.roi.roi
+            region=object_hypothesis.roi.roi
         )
         region_mask = cv2.resize(
             object_hypothesis.roi.mask.astype(numpy.uint8),
@@ -997,18 +1005,23 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         :param request: The object hypothesis to pose.
         :return: Pose of the mesh in the camera frame, or ``None`` if none was found.
         """
-        self.pose_estimator.select_mesh(request.class_mesh.estimator_mesh_file)
+        self.pose_estimator.select_mesh(
+            mesh_file=request.class_mesh.estimator_mesh_file
+        )
         if request.previous_pose is not None:
             tracked_pose = self.pose_estimator.track_pose(
-                request.object_observation, request.previous_pose
+                object_observation=request.object_observation,
+                previous_pose=request.previous_pose,
             )
             if self.is_plausible_track(request=request, tracked_pose=tracked_pose):
                 return tracked_pose
-            self.rk_logger.debug(
+            logger.debug(
                 f"Tracked pose of {request.class_mesh.class_name} left its mask, "
                 f"estimating it anew."
             )
-        return self.pose_estimator.estimate_pose(request.object_observation)
+        return self.pose_estimator.estimate_pose(
+            object_observation=request.object_observation
+        )
 
     def is_plausible_track(self, *, request: PoseRequest, tracked_pose: Pose) -> bool:
         """
@@ -1062,7 +1075,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
         cas = self.get_cas()
         parameters = self.descriptor.parameters
         visualization = PoseVisualization(
-            color_image=cas.get_copy(CASViews.COLOR_IMAGE),
+            color_image=cas.get_copy(view_name=CASViews.COLOR_IMAGE),
             color_to_depth_ratio=cas.color_to_depth_ratio,
             camera_model=frame.camera_model,
             frame=parameters.visualization_frame,
@@ -1080,7 +1093,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator[FoundationPoseDescriptor]):
                 NamedGeometry(geometry_name=CASViews.CLOUD, geometry=cas.cloud)
             )
         output = self.get_annotator_output_struct()
-        output.set_image(visualization.color_image)
+        output.set_image(img=visualization.color_image)
         output.set_geometries(
-            [geometry.to_drawable() for geometry in visualization.geometries]
+            geometries=[geometry.to_drawable() for geometry in visualization.geometries]
         )

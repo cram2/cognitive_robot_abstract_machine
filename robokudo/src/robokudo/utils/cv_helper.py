@@ -19,16 +19,16 @@ import cv2
 import numpy as np
 from typing_extensions import TYPE_CHECKING
 
-from robokudo.cas import CASViews
 from robokudo.exceptions import ColorToDepthRatioMissing
 from robokudo.types.cv import ImageROI
 
 if TYPE_CHECKING:
     import cv2.typing as cv2t
     import numpy.typing as npt
+    from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+
     from robokudo.cas import CAS
     from robokudo.types.cv import ColorToDepthRatio
-    from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 
 
 def crop_image(image: npt.NDArray, xy: tuple, wh: tuple) -> npt.NDArray:
@@ -351,4 +351,6 @@ def project_to_color_pixels(
     :return: The (x, y) color image pixel of each point, one pixel per row.
     """
     projected = points @ camera_model.intrinsic_matrix.T
-    return color_to_depth_ratio.color_pixels(projected[:, :2] / projected[:, 2:])
+    return color_to_depth_ratio.color_pixels(
+        depth_pixels=projected[:, :2] / projected[:, 2:]
+    )

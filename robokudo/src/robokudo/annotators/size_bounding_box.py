@@ -5,6 +5,7 @@ Estimate object dimensions from oriented bounding boxes of their point clouds.
 from __future__ import annotations
 
 import copy
+import logging
 
 # %% Imports
 from dataclasses import dataclass
@@ -44,6 +45,8 @@ Processing steps:
 * The size of the bounding box is stored in the object's annotations.
 """
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(kw_only=True, eq=False)
 class SizeBoundingBoxAnnotator(BaseAnnotator):
@@ -63,9 +66,11 @@ class SizeBoundingBoxAnnotator(BaseAnnotator):
             unavailable.
         """
         start_timer = default_timer()
-        vis_geometries = [self.get_cas().get_copy(CASViews.CLOUD)]
-        object_hypotheses = self.get_cas().filter_annotations_by_type(ObjectHypothesis)
-        visualization_img = self.get_cas().get_copy(CASViews.COLOR_IMAGE)
+        vis_geometries = [self.get_cas().get_copy(view_name=CASViews.CLOUD)]
+        object_hypotheses = self.get_cas().filter_annotations_by_type(
+            type_to_include=ObjectHypothesis
+        )
+        visualization_img = self.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE)
         for oh in object_hypotheses:
             if not isinstance(oh, ObjectHypothesis):
                 continue
@@ -182,6 +187,6 @@ class SizeBoundingBoxAnnotator(BaseAnnotator):
 
         end_timer = default_timer()
         self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
-        self.get_annotator_output_struct().set_image(visualization_img)
-        self.get_annotator_output_struct().set_geometries(vis_geometries)
+        self.get_annotator_output_struct().set_image(img=visualization_img)
+        self.get_annotator_output_struct().set_geometries(geometries=vis_geometries)
         return Status.SUCCESS

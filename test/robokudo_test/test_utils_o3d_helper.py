@@ -2,32 +2,30 @@
 Verify point cloud geometry operations preserve their spatial contracts.
 """
 
-from __future__ import annotations
-
 # %% Imports
+from __future__ import annotations
 
 import numpy as np
 import open3d
 import pytest
-
-from robokudo.types.cv import ColorToDepthRatio
 import robokudo.cas
+from krrood_spatial_math.spatial_types import Point2
 from robokudo.cas import CAS, CASViews
 from robokudo.exceptions import PointCloudCameraModelMissing
+from robokudo.types.cv import ColorToDepthRatio
 from robokudo.utils.o3d_helper import (
+    concatenate_clouds,
+    create_line_for_visualization,
+    create_oriented_bounding_box,
+    create_sphere_from_translation,
+    draw_bounding_box_wireframe,
+    get_2d_bounding_rect_from_3d_bb,
+    get_2d_corner_points_from_3d_bb,
+    get_cloud_from_rgb_depth_and_mask,
+    get_mask_from_pointcloud,
     place_bounding_box_on_target,
     position_bounding_box_relative_to_target,
-    create_oriented_bounding_box,
-    get_2d_corner_points_from_3d_bb,
-    get_2d_bounding_rect_from_3d_bb,
-    draw_bounding_box_wireframe,
-    get_mask_from_pointcloud,
-    concatenate_clouds,
-    get_cloud_from_rgb_depth_and_mask,
-    create_line_for_visualization,
-    create_sphere_from_translation,
 )
-from krrood_spatial_math.spatial_types import Point2
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
@@ -51,7 +49,7 @@ class TestUtilsO3DHelper(object):
             focal_length_y=intrinsic_matrix[1, 1],
             principal_point=Point2(x=intrinsic_matrix[0, 2], y=intrinsic_matrix[1, 2]),
         )
-        cas.set(CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio())
+        cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
         return cas
 
     @pytest.fixture
@@ -283,8 +281,8 @@ class TestUtilsO3DHelper(object):
 
     def test_get_2d_corner_points_from_3d_bb_with_scaling(self, cas: CAS):
         cas.set(
-            robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
-            ColorToDepthRatio(horizontal=2.0, vertical=2.0),
+            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(horizontal=2.0, vertical=2.0),
         )
 
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(

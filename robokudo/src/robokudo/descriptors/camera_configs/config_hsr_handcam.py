@@ -4,24 +4,23 @@ The camera configuration of the HSR's hand camera.
 
 from __future__ import annotations
 
-# %% Imports
-from krrood.patterns.classproperty import classproperty
 from dataclasses import dataclass
 
-
-from robokudo.types.image import ImageRotation
+# %% Imports
+from krrood.patterns.classproperty import classproperty
 
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import (
     ColorComponent,
-    TfComponent,
     StableViewpointComponent,
+    TfComponent,
     WorldDescriptorComponent,
 )
+from robokudo.types.image import ImageRotation
 
 
 # %% Hand camera configuration
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class HsrHandCameraConfig(
     BaseCameraConfig,
     ColorComponent,

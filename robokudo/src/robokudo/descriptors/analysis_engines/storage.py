@@ -2,21 +2,19 @@
 Analysis engine that records Kinect camera data to storage.
 """
 
-from __future__ import annotations
-
-# %% Imports
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.storage import StorageWriter
+
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
-# %% Analysis engine
 class AnalysisEngine(AnalysisEngineInterface):
     """
     Records preprocessed Kinect camera data with StorageWriter.
@@ -27,10 +25,13 @@ class AnalysisEngine(AnalysisEngineInterface):
 
     def implementation(self) -> Pipeline:
         """
-        Build :meth:`AnalysisEngineInterface.implementation` for recording preprocessed
-        Kinect frames.
+        :return: A pipeline that reads and preprocesses Kinect camera data and stores it
+            with
+            :class:`StorageWriter`.
         """
-        kinect_config = CollectionReaderDescriptorFactory.create_descriptor("kinect")
+        kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="kinect"
+        )
 
         seq = Pipeline()
         seq.add_children(
@@ -39,6 +40,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 CollectionReaderAnnotator(descriptor=kinect_config),
                 ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 StorageWriter(),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

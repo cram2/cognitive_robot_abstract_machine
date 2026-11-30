@@ -1,20 +1,32 @@
+"""
+Tests of the query test client's action client.
+"""
+
+from __future__ import annotations
+
+# %% Imports
 from dataclasses import dataclass, field, is_dataclass
-from typing_extensions import Any
+from threading import Event
 
 from pytest import MonkeyPatch
 from rclpy.node import Node
-
 from robokudo.scripts import query_test_client
+from typing_extensions import Any
 
 
-@dataclass
+# %% Action client resources
+
+
+@dataclass(kw_only=True)
 class NodeForActionClient:
     """
     Record the node associated with an action client.
     """
 
     node: Node
-    """Node supplied while constructing the action client."""
+    """
+    Node supplied while constructing the action client.
+    """
 
     action_type: Any
     """
@@ -22,7 +34,9 @@ class NodeForActionClient:
     """
 
     action_name: str
-    """Name through which the action is reached."""
+    """
+    Name through which the action is reached.
+    """
 
     destroyed: bool = field(init=False, default=False)
     """
@@ -35,7 +49,7 @@ class NodeForActionClient:
         """
         self.destroyed = True
 
-    def wait_for_server(self, timeout_sec: float) -> bool:
+    def wait_for_server(self, *, timeout_sec: float) -> bool:
         """
         Report that no action server is available.
 
@@ -43,24 +57,6 @@ class NodeForActionClient:
         :return: Whether an action server is available.
         """
         return False
-
-
-@dataclass
-class RecordedReadiness:
-    """
-    Record whether client readiness was reported.
-    """
-
-    is_ready: bool = field(init=False, default=False)
-    """
-    Whether the client reported readiness.
-    """
-
-    def set(self) -> None:
-        """
-        Record that the client is ready.
-        """
-        self.is_ready = True
 
 
 def test_action_client_is_associated_with_supplied_node(
@@ -129,8 +125,8 @@ def test_main_reports_client_readiness(monkeypatch: MonkeyPatch) -> None:
         "ActionClient",
         NodeForActionClient,
     )
-    readiness = RecordedReadiness()
+    readiness = Event()
 
     query_test_client.main(timeout_seconds=0.0, readiness=readiness)
 
-    assert readiness.is_ready is True
+    assert readiness.is_set() is True

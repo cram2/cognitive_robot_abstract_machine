@@ -19,28 +19,28 @@ The module integrates with:
 
 from __future__ import annotations
 
-from robokudo.exceptions import BoundingBoxDepthMissing
-
 # %% Imports
 import cv2
 import numpy as np
 import open3d
 import trimesh
 from typing_extensions import TYPE_CHECKING
-from robokudo.cas import CASViews
+
+from robokudo.exceptions import BoundingBoxDepthMissing
 from robokudo.io.camera_model_adapters import Open3DCameraModelAdapter
 from robokudo.utils.transform import (
+    get_rotation_from_transform_matrix,
     get_transform_matrix,
     get_translation_from_transform_matrix,
-    get_rotation_from_transform_matrix,
 )
 
 if TYPE_CHECKING:
     import cv2.typing as cv2t
     import numpy.typing as npt
-    from robokudo.cas import CAS
     from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
     from semantic_digital_twin.world_description.geometry import Mesh
+
+    from robokudo.cas import CAS
 
 
 def place_bounding_box_on_target(
@@ -134,7 +134,7 @@ def get_2d_corner_points_from_3d_bb(
     corner_points_in_2d_x = (uvd[:, 0] / uvd[:, 2]).astype(int)
     corner_points_in_2d_y = (uvd[:, 1] / uvd[:, 2]).astype(int)
     return cas.color_to_depth_ratio.color_pixels(
-        np.stack((corner_points_in_2d_x, corner_points_in_2d_y), axis=1)
+        depth_pixels=np.stack((corner_points_in_2d_x, corner_points_in_2d_y), axis=1)
     )
 
 
@@ -159,7 +159,9 @@ def project_points_to_image(
     v = (uvd[valid, 1] / z[valid]).astype(int)
 
     color_to_depth_ratio = cas.color_to_depth_ratio
-    return color_to_depth_ratio.color_pixels(np.stack([u, v], axis=1)), valid
+    return color_to_depth_ratio.color_pixels(
+        depth_pixels=np.stack([u, v], axis=1)
+    ), valid
 
 
 def draw_mesh_wireframe_on_image(
@@ -352,7 +354,7 @@ def get_cloud_from_rgb_depth_and_mask(
     )
 
     return open3d.geometry.PointCloud.create_from_rgbd_image(
-        rgbd_image, Open3DCameraModelAdapter.to_intrinsic(camera_model)
+        rgbd_image, Open3DCameraModelAdapter.to_intrinsic(camera_model=camera_model)
     )
 
 

@@ -1,15 +1,16 @@
 """
-Validate complete perception pipelines and their semantic world updates.
+Tests that a complete analysis engine runs on recorded RGB-D frames.
 """
 
 from __future__ import annotations
+
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
 
 # %% Imports
 from pathlib import Path
 
 import numpy as np
 import py_trees
-import pytest
 import robokudo.behaviours.clear_annotator_outputs
 import robokudo.cas
 import robokudo.defs
@@ -22,6 +23,7 @@ import robokudo.pipeline
 import robokudo.types.annotation
 import robokudo.types.scene
 import robokudo.utils.tree_execution
+from rclpy.node import Node
 from robokudo.annotators.cluster_color import ClusterColorAnnotator
 from robokudo.annotators.cluster_pose_bounding_box import (
     ClusterPoseBoundingBoxAnnotator,
@@ -31,8 +33,8 @@ from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.plane import PlaneAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import PointCloudClusterExtractor
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
-from robokudo.annotators.semantic_world_connector import SemanticDigitalTwinConnector
 from robokudo.annotators.shape_estimator import ShapeEstimatorAnnotator
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
     WorldDescriptorSource,
@@ -42,22 +44,14 @@ from robokudo.descriptors.factories.cr_descriptor_factory import (
 )
 from robokudo.types.cv import ColorToDepthRatio
 from semantic_digital_twin.robots.robot_parts import Camera
+from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
 
-from robokudo import world as rk_world
-
-
-@pytest.fixture
-def clean_semantic_world():
-    rk_world.get_object_belief_states().clear()
-    rk_world.init_world_with_entity_tracker()
-    yield
-    rk_world.get_object_belief_states().clear()
-    rk_world.init_world_with_entity_tracker()
+from ._perception_process import EngineRunningABehaviour, robokudo_of_its_own
 
 
 class TestFullAEExecution(object):
     """
-    Verify pipeline results across recorded and rendered camera observations.
+    A complete analysis engine run on recorded RGB-D frames.
     """
 
     def test_run_simple_ae_successfully(
@@ -67,7 +61,7 @@ class TestFullAEExecution(object):
         # node = Node(robokudo.defs.TEST_ROS_NODE_NAME)
 
         cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "file_reader",
+            camera="file_reader",
             loop=False,
             target_directory=cup_on_counter_directory,
             color_to_depth_ratio=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
@@ -102,11 +96,11 @@ class TestFullAEExecution(object):
         assert types_of_annotations.count(robokudo.types.annotation.Plane) == 1
         assert types_of_annotations.count(robokudo.types.scene.ObjectHypothesis) == 1
 
-    def test_run_file_reader_ae_synchronizes_semantic_digital_twin_belief_state(
-        self, node, clean_semantic_world, cup_on_counter_directory: Path
+    def test_run_file_reader_ae_keeps_the_perceived_object_in_the_semantic_digital_twin(
+        self, node, cup_on_counter_directory: Path
     ) -> None:
         cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "file_reader",
+            camera="file_reader",
             loop=False,
             target_directory=cup_on_counter_directory,
             color_to_depth_ratio=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
@@ -128,33 +122,33 @@ class TestFullAEExecution(object):
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
                 ClusterPoseBoundingBoxAnnotator(),
-                SemanticDigitalTwinConnector(),
+                WorldUpdatingAnnotator(),
             ]
         )
 
-        belief_uuids_after_each_successful_cas = []
+        perceiving_node = Node("perceiving_into_the_semantic_digital_twin")
+        perceiving_robokudo = robokudo_of_its_own(
+            perceiving_node, EngineRunningABehaviour()
+        )
+        seq.world = perceiving_robokudo.world
+        body_ids_after_each_successful_cas = []
 
-        def assert_current_cas_updates_single_belief(cas):
+        def assert_current_cas_keeps_a_single_object(cas):
             """
-            Check that each successful frame updates the same single object belief.
+            Assert that ``cas`` holds a single object hypothesis, which the pass put
+            into the world.
             """
             object_hypotheses = cas.filter_annotations_by_type(
-                robokudo.types.scene.ObjectHypothesis
+                type_to_include=robokudo.types.scene.ObjectHypothesis
             )
             assert len(object_hypotheses) == 1, (
                 "Each successful CAS should already contain the object hypothesis to be synchronized."
             )
 
-            object_beliefs = list(rk_world.get_object_belief_states().values())
-            assert len(object_beliefs) == 1, (
-                "After each successful connector run, the current object should map to exactly one belief."
+            [perceivable_object] = seq.world.get_semantic_annotations_by_type(
+                IsPerceivable
             )
-
-            object_belief = object_beliefs[0]
-            assert object_belief.latest_hypothesis is object_hypotheses[0], (
-                "The belief observed at CAS success should point to that CAS's object hypothesis."
-            )
-            belief_uuids_after_each_successful_cas.append(object_belief.uuid)
+            body_ids_after_each_successful_cas.append(perceivable_object.root.id)
 
         successful_cas_instances = (
             robokudo.utils.tree_execution.run_tree_until_successful_cas_count(
@@ -163,21 +157,21 @@ class TestFullAEExecution(object):
                 expected_cas_count=2,
                 max_iterations=120,
                 tick_rate=20,
-                on_successful_cas=assert_current_cas_updates_single_belief,
+                on_successful_cas=assert_current_cas_keeps_a_single_object,
             )
         )
 
         assert len(successful_cas_instances) == 2, (
             "The file-reader integration fixture should yield the two available successful CAS instances."
         )
-        assert len(belief_uuids_after_each_successful_cas) == 2, (
-            "The integration test should inspect the belief state immediately after both successful CAS instances."
+        assert len(body_ids_after_each_successful_cas) == 2, (
+            "The integration test should inspect the world immediately after both successful CAS instances."
         )
         assert (
-            belief_uuids_after_each_successful_cas[0]
-            == belief_uuids_after_each_successful_cas[1]
+            body_ids_after_each_successful_cas[0]
+            == body_ids_after_each_successful_cas[1]
         ), (
-            "The second percept should update the same ObjectBeliefState created from the first percept."
+            "The second percept should move the same body created from the first percept."
         )
 
         cas_ids = [cas.cas_id for cas in successful_cas_instances]
@@ -187,12 +181,12 @@ class TestFullAEExecution(object):
 
         first_cas, second_cas = successful_cas_instances
         same_color_image = np.array_equal(
-            first_cas.get(robokudo.cas.CASViews.COLOR_IMAGE),
-            second_cas.get(robokudo.cas.CASViews.COLOR_IMAGE),
+            first_cas.get(view_name=robokudo.cas.CASViews.COLOR_IMAGE),
+            second_cas.get(view_name=robokudo.cas.CASViews.COLOR_IMAGE),
         )
         same_depth_image = np.array_equal(
-            first_cas.get(robokudo.cas.CASViews.DEPTH_IMAGE),
-            second_cas.get(robokudo.cas.CASViews.DEPTH_IMAGE),
+            first_cas.get(view_name=robokudo.cas.CASViews.DEPTH_IMAGE),
+            second_cas.get(view_name=robokudo.cas.CASViews.DEPTH_IMAGE),
         )
         assert not (same_color_image and same_depth_image), (
             "The two successful CAS instances should come from distinct RGB-D percepts."
@@ -211,58 +205,35 @@ class TestFullAEExecution(object):
             )
 
             object_hypotheses = cas.filter_annotations_by_type(
-                robokudo.types.scene.ObjectHypothesis
+                type_to_include=robokudo.types.scene.ObjectHypothesis
             )
             object_hypothesis = object_hypotheses[0]
             all_hypotheses.append(object_hypothesis)
 
             pose_annotations = cas.filter_by_type(
-                robokudo.types.annotation.PoseAnnotation,
-                object_hypothesis.annotations,
+                type_to_include=robokudo.types.annotation.PoseAnnotation,
+                input_list=object_hypothesis.annotations,
             )
             bbox_annotations = cas.filter_by_type(
-                robokudo.types.annotation.BoundingBox3DAnnotation,
-                object_hypothesis.annotations,
+                type_to_include=robokudo.types.annotation.BoundingBox3DAnnotation,
+                input_list=object_hypothesis.annotations,
             )
-            stamped_pose_annotations = cas.filter_by_type(
-                robokudo.types.annotation.StampedPoseAnnotation,
-                object_hypothesis.annotations,
-            )
-
             assert len(pose_annotations) == 1
             assert len(bbox_annotations) == 1
-            assert len(stamped_pose_annotations) == 1
-            assert (
-                stamped_pose_annotations[0].source
-                == SemanticDigitalTwinConnector.__name__
-            )
-            assert stamped_pose_annotations[0].frame == "map"
 
-        object_beliefs = list(rk_world.get_object_belief_states().values())
-        assert len(object_beliefs) == 1, (
-            "Both observations of the static object should update one stable object belief."
+        [perceived_object] = seq.world.get_semantic_annotations_by_type(IsPerceivable)
+        assert perceived_object.root.parent_connection is not None, (
+            "The body of the perceived object should be attached to the SemDT world frame."
         )
-
-        object_belief = object_beliefs[0]
-        assert object_belief.latest_hypothesis is all_hypotheses[-1], (
-            "The object belief should point to the latest associated object hypothesis."
+        assert len(perceived_object.root.visual.shapes) == 1, (
+            "The body of the perceived object should contain one visual shape derived from its bounding box."
         )
-        assert object_belief.latest_pose is not None, (
-            "The object belief should expose the latest pose from its associated hypothesis."
-        )
-        assert object_belief.latest_bbox_3d is not None, (
-            "The object belief should expose the latest 3D bounding box from its associated hypothesis."
-        )
-        assert object_belief.body.parent_connection is not None, (
-            "The object belief body should be attached to the SemDT world frame."
-        )
-        assert len(object_belief.body.visual.shapes) == 1, (
-            "The object belief body should contain one visual shape derived from the latest bounding box."
-        )
+        perceiving_robokudo.close()
+        perceiving_node.destroy_node()
 
     def test_run_semdt_raytracer_ae_successfully(self, node) -> None:
         raytracer_config = CollectionReaderDescriptorFactory.create_descriptor(
-            RayTracingCameraConfiguration.registry_name,
+            camera=RayTracingCameraConfiguration.registry_name,
             source=WorldDescriptorSource(
                 descriptor_name="world_semdt_raytracer_cylinders"
             ),
@@ -273,10 +244,10 @@ class TestFullAEExecution(object):
         plane_desc.parameters.random_seed = 0
 
         cluster_desc = PointCloudClusterExtractor.descriptor_type()
-        cluster_desc.parameters.clustering_minimum_point_count = 8
-        cluster_desc.parameters.minimum_cluster_point_count = 20
-        cluster_desc.parameters.minimum_on_plane_point_count = 10
-        cluster_desc.parameters.clustering_epsilon = 0.05
+        cluster_desc.parameters.dbscan_min_cluster_count = 8
+        cluster_desc.parameters.min_cluster_count = 20
+        cluster_desc.parameters.min_on_plane_point_count = 10
+        cluster_desc.parameters.eps = 0.05
 
         shape_desc = ShapeEstimatorAnnotator.descriptor_type()
         shape_desc.parameters.minimum_point_count = 20
@@ -311,24 +282,24 @@ class TestFullAEExecution(object):
             camera_observation.effective_camera_model
             is camera_observation.camera.camera_model
         )
-        assert camera_observation.camera in (
-            seq.cas.ground_truth_world_ref.get_semantic_annotations_by_type(Camera)
-        )
+        assert seq.world.get_semantic_annotations_by_type(Camera) == [
+            camera_observation.camera
+        ]
 
         types_of_annotations = list(map(type, seq.cas.annotations))
         assert types_of_annotations.count(robokudo.types.annotation.Plane) == 1
         assert types_of_annotations.count(robokudo.types.scene.ObjectHypothesis) == 2
 
         object_hypotheses = seq.cas.filter_annotations_by_type(
-            robokudo.types.scene.ObjectHypothesis
+            type_to_include=robokudo.types.scene.ObjectHypothesis
         )
         dominant_colors = {
             colors[0].color
             for object_hypothesis in object_hypotheses
             if (
                 colors := seq.cas.filter_by_type(
-                    robokudo.types.annotation.SemanticColor,
-                    object_hypothesis.annotations,
+                    type_to_include=robokudo.types.annotation.SemanticColor,
+                    input_list=object_hypothesis.annotations,
                 )
             )
         }
@@ -336,8 +307,8 @@ class TestFullAEExecution(object):
 
         object_shapes = [
             seq.cas.filter_by_type(
-                robokudo.types.annotation.Shape,
-                object_hypothesis.annotations,
+                type_to_include=robokudo.types.annotation.Shape,
+                input_list=object_hypothesis.annotations,
             )
             for object_hypothesis in object_hypotheses
         ]
@@ -352,7 +323,7 @@ class TestFullAEExecution(object):
         self, node
     ) -> None:
         raytracer_config = CollectionReaderDescriptorFactory.create_descriptor(
-            RayTracingCameraConfiguration.registry_name,
+            camera=RayTracingCameraConfiguration.registry_name,
             source=WorldDescriptorSource(
                 descriptor_name="world_semdt_raytracer_tabletop"
             ),
@@ -363,10 +334,10 @@ class TestFullAEExecution(object):
         plane_desc.parameters.random_seed = 0
 
         cluster_desc = PointCloudClusterExtractor.descriptor_type()
-        cluster_desc.parameters.clustering_minimum_point_count = 8
-        cluster_desc.parameters.minimum_cluster_point_count = 20
-        cluster_desc.parameters.minimum_on_plane_point_count = 10
-        cluster_desc.parameters.clustering_epsilon = 0.05
+        cluster_desc.parameters.dbscan_min_cluster_count = 8
+        cluster_desc.parameters.min_cluster_count = 20
+        cluster_desc.parameters.min_on_plane_point_count = 10
+        cluster_desc.parameters.eps = 0.05
 
         seq = robokudo.pipeline.Pipeline("SemDTRayTracerTabletopTestPipeline")
         seq.add_children(

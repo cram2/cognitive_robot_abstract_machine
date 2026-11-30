@@ -4,11 +4,11 @@ The camera configuration that plays back recorded data from MongoDB.
 
 from __future__ import annotations
 
-# %% Imports
-from krrood.patterns.classproperty import classproperty
 from dataclasses import dataclass
 from enum import StrEnum
 
+# %% Imports
+from krrood.patterns.classproperty import classproperty
 
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import WorldDescriptorComponent
@@ -30,7 +30,7 @@ class MongoReplayMode(StrEnum):
     """
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class MongoCameraConfig(BaseCameraConfig, WorldDescriptorComponent):
     """
     Configuration class for MongoDB-based camera data playback.

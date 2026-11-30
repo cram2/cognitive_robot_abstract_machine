@@ -30,7 +30,6 @@ from py_trees.common import Status
 from semantic_digital_twin.adapters.ros.messages import WorldModelSnapshot
 from typing_extensions import Any
 
-import robokudo.world
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
 from robokudo.datastructures.annotator_parameters import AnnotatorParameters
@@ -120,16 +119,15 @@ class StorageWriter(BaseAnnotator[StorageWriterDescriptor]):
 
         persist_cas = copy.deepcopy(self.get_cas())
 
-        flat_cas = self.storage.generate_dict_from_real_cas(persist_cas)
+        flat_cas = self.storage.generate_dict_from_real_cas(cas=persist_cas)
         flat_cas["view_ids"] = {}
 
-        world = robokudo.world.world_instance()
         snapshot = WorldModelSnapshot(
             modifications=list(
-                world.get_world_model_manager().model_modification_blocks
+                self.world.get_world_model_manager().model_modification_blocks
             ),
-            ids=list(world.state.keys()),
-            states=list(world.state.positions),
+            ids=list(self.world.state.keys()),
+            states=list(self.world.state.positions),
         )
 
         payload = snapshot.to_json()
@@ -137,13 +135,15 @@ class StorageWriter(BaseAnnotator[StorageWriterDescriptor]):
         flat_cas[StorageDocumentField.WORLD] = json_str
 
         # step 1: persist each view
-        self.storage.store_views_in_mongo(flat_cas)
+        self.storage.store_views_in_mongo(cas_dict=flat_cas)
 
         # step 2: persist cas and pointers to each view
         del flat_cas["views"]
-        result = self.storage.store_cas_dict(flat_cas)
+        result = self.storage.store_cas_dict(cas_dict=flat_cas)
         if not result.acknowledged:
-            self.rk_logger.error(f"mongo db error when trying to store cas")
+            self.rk_logger.error(
+                "MongoDB error when trying to store the common analysis structure"
+            )
             return Status.FAILURE
 
         end_timer = default_timer()

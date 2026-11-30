@@ -14,12 +14,13 @@ It supports:
 from __future__ import annotations
 
 # %% Imports
+import logging
 from copy import deepcopy
 
 import cv2
 import numpy as np
 import open3d
-from typing_extensions import Callable, TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Callable
 
 from robokudo.cas import CASViews
 from robokudo.exceptions import ColorToDepthRatioMissing
@@ -28,15 +29,18 @@ from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.cv_helper import get_scaled_color_image_for_depth_image
 from robokudo.utils.transform import (
+    get_quaternion_from_transform_matrix,
     get_transform_matrix_from_q,
     get_translation_from_transform_matrix,
-    get_quaternion_from_transform_matrix,
 )
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+
     from robokudo.annotators.core import BaseAnnotator
     from robokudo.cas import CAS
+
+logger = logging.getLogger(__name__)
 
 
 def transform_pose_from_camera_to_world(
@@ -216,7 +220,9 @@ def scale_camera_intrinsics(annotator: BaseAnnotator) -> None:
         scale_x=color_to_depth_ratio.horizontal,
         scale_y=color_to_depth_ratio.vertical,
     )
-    annotator.camera_intrinsics = Open3DCameraModelAdapter.to_intrinsic(camera_model)
+    annotator.camera_intrinsics = Open3DCameraModelAdapter.to_intrinsic(
+        camera_model=camera_model
+    )
 
 
 def get_color_image(annotator: BaseAnnotator) -> npt.NDArray:
@@ -234,7 +240,7 @@ def get_color_image(annotator: BaseAnnotator) -> npt.NDArray:
     :param annotator: Annotator to get image from
     :return: The resized color image.
     """
-    img = annotator.get_cas().get_copy(CASViews.COLOR_IMAGE)
+    img = annotator.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE)
     resized_color = None
 
     if annotator.descriptor.parameters.global_with_depth:
@@ -243,7 +249,7 @@ def get_color_image(annotator: BaseAnnotator) -> npt.NDArray:
                 annotator.get_cas(), img
             )
         except ColorToDepthRatioMissing as e:  # pylint: disable=invalid-name
-            annotator.rk_logger.error(
+            logger.error(
                 f"No color to depth ratio set by your camera driver! Can't preprocess: {e}"
             )
     else:

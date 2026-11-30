@@ -5,19 +5,17 @@ Verify recorded RGB-D frames are loaded with their camera metadata.
 from __future__ import annotations
 
 # %% Imports
-
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
-
 from robokudo.cas import CASViews
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
-from robokudo.io.file_reader_interface import FileReaderInterface
 from robokudo.io.exceptions import InvalidFileSource
+from robokudo.io.file_reader_interface import FileReaderInterface
 
 # %% Playback
 
@@ -35,7 +33,7 @@ def file_reader(tmp_path: Path) -> FileReaderInterface:
         assert cv2.imwrite(
             str(image_path), np.full((2, 2, 3), timestamp, dtype=np.uint8)
         )
-    return FileReaderInterface(configuration)
+    return FileReaderInterface(camera_configuration=configuration)
 
 
 def test_reads_frames_in_file_order(file_reader: FileReaderInterface) -> None:
@@ -85,7 +83,7 @@ def test_rejects_unknown_view_suffix(tmp_path: Path) -> None:
     (tmp_path / f"{configuration.filename_prefix}0_unknown_view.png").touch()
 
     with pytest.raises(InvalidFileSource):
-        FileReaderInterface(configuration)
+        FileReaderInterface(camera_configuration=configuration)
 
 
 def test_recording_keys_are_views(file_reader: FileReaderInterface) -> None:

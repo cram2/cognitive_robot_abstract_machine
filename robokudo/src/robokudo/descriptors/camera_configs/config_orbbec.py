@@ -1,17 +1,23 @@
+"""
+Camera configuration of the Orbbec Astra, registered as ``orbbec``.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from typing_extensions import ClassVar
 
+from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import (
     RGBDComponent,
-    TfComponent,
     StableViewpointComponent,
+    TfComponent,
     WorldDescriptorComponent,
 )
-from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class OrbbecCameraConfig(
     BaseCameraConfig,
     RGBDComponent,

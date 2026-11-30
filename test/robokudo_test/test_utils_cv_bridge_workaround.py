@@ -1,18 +1,23 @@
+"""
+Tests of converting between ROS image messages and OpenCV images.
+"""
+
+from __future__ import annotations
+
 import numpy as np
 import pytest
-from sensor_msgs.msg import Image
-
 from robokudo.exceptions import (
     CVBridgeImageConversionError,
     CVBridgeImageShapeError,
     CVBridgeROSImagePayloadError,
     CVBridgeROSImageShapeError,
     CVBridgeROSImageStepError,
-    CVBridgeUnsupportedImageData,
     CVBridgeUnsupportedEncoding,
+    CVBridgeUnsupportedImageData,
     CVBridgeUnsupportedTargetEncoding,
 )
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
+from sensor_msgs.msg import Image
 
 
 def _make_image_msg(
@@ -35,6 +40,10 @@ def _make_image_msg(
 
 
 class TestCVBridgeWorkaround(object):
+    """
+    Tests of :class:`CVBridgeWorkaround`.
+    """
+
     def test_imgmsg_to_cv2_rgb8_to_bgr8(self) -> None:
         bridge = CVBridgeWorkaround()
         rgb = np.array(
@@ -49,7 +58,7 @@ class TestCVBridgeWorkaround(object):
             step=2 * 3,
             data=rgb.tobytes(),
         )
-        bgr = bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
+        bgr = bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="bgr8")
 
         assert bgr.dtype == np.uint8
         assert bgr.shape == (2, 2, 3)
@@ -67,7 +76,7 @@ class TestCVBridgeWorkaround(object):
             data=raw,
         )
 
-        decoded = bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+        decoded = bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")
 
         assert decoded.dtype == np.uint8
         assert decoded.shape == (2, 3)
@@ -85,7 +94,7 @@ class TestCVBridgeWorkaround(object):
             is_bigendian=1,
         )
 
-        decoded = bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+        decoded = bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")
 
         assert decoded.dtype == np.uint16
         assert decoded.shape == (1, 2)
@@ -102,7 +111,7 @@ class TestCVBridgeWorkaround(object):
         )
 
         with pytest.raises(CVBridgeROSImageShapeError):
-            bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+            bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")
 
     def test_imgmsg_to_cv2_rejects_small_ros_image_step(self) -> None:
         bridge = CVBridgeWorkaround()
@@ -115,7 +124,7 @@ class TestCVBridgeWorkaround(object):
         )
 
         with pytest.raises(CVBridgeROSImageStepError):
-            bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+            bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")
 
     def test_imgmsg_to_cv2_rejects_small_ros_image_payload(self) -> None:
         bridge = CVBridgeWorkaround()
@@ -128,7 +137,7 @@ class TestCVBridgeWorkaround(object):
         )
 
         with pytest.raises(CVBridgeROSImagePayloadError):
-            bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+            bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")
 
     def test_imgmsg_to_cv2_casts_to_32fc1(self) -> None:
         bridge = CVBridgeWorkaround()
@@ -141,7 +150,7 @@ class TestCVBridgeWorkaround(object):
             data=depth_u16.tobytes(),
         )
 
-        decoded = bridge.imgmsg_to_cv2(msg, desired_encoding="32FC1")
+        decoded = bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="32FC1")
 
         assert decoded.dtype == np.float32
         assert decoded.shape == (2, 2)
@@ -159,14 +168,14 @@ class TestCVBridgeWorkaround(object):
         )
 
         with pytest.raises(CVBridgeImageConversionError):
-            bridge.imgmsg_to_cv2(msg, desired_encoding="32FC1")
+            bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="32FC1")
 
     def test_cv2_to_imgmsg_passthrough_roundtrip(self) -> None:
         bridge = CVBridgeWorkaround()
         image = np.array([[1, 2], [3, 4]], dtype=np.uint16)
 
-        msg = bridge.cv2_to_imgmsg(image, encoding="passthrough")
-        restored = bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+        msg = bridge.cv2_to_imgmsg(cv_image=image, encoding="passthrough")
+        restored = bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")
 
         assert msg.encoding == "mono16"
         assert msg.step == image.strides[0]
@@ -177,21 +186,21 @@ class TestCVBridgeWorkaround(object):
         image = np.zeros((1, 1, 1, 1), dtype=np.uint8)
 
         with pytest.raises(CVBridgeImageShapeError):
-            bridge.cv2_to_imgmsg(image, encoding="passthrough")
+            bridge.cv2_to_imgmsg(cv_image=image, encoding="passthrough")
 
     def test_cv2_to_imgmsg_rejects_encoding_mismatch(self) -> None:
         bridge = CVBridgeWorkaround()
         image = np.array([[1, 2], [3, 4]], dtype=np.uint16)
 
         with pytest.raises(ValueError, match="do not match requested encoding"):
-            bridge.cv2_to_imgmsg(image, encoding="bgr8")
+            bridge.cv2_to_imgmsg(cv_image=image, encoding="bgr8")
 
     def test_cv2_to_imgmsg_rejects_unsupported_image_data(self) -> None:
         bridge = CVBridgeWorkaround()
         image = np.array([[True, False]], dtype=np.bool_)
 
         with pytest.raises(CVBridgeUnsupportedImageData):
-            bridge.cv2_to_imgmsg(image, encoding="passthrough")
+            bridge.cv2_to_imgmsg(cv_image=image, encoding="passthrough")
 
     def test_imgmsg_to_cv2_rejects_unsupported_target_encoding(self) -> None:
         bridge = CVBridgeWorkaround()
@@ -205,7 +214,7 @@ class TestCVBridgeWorkaround(object):
         )
 
         with pytest.raises(CVBridgeUnsupportedTargetEncoding):
-            bridge.imgmsg_to_cv2(msg, desired_encoding="rgb8")
+            bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="rgb8")
 
     def test_imgmsg_to_cv2_rejects_unsupported_source_encoding(self) -> None:
         bridge = CVBridgeWorkaround()
@@ -218,4 +227,4 @@ class TestCVBridgeWorkaround(object):
         )
 
         with pytest.raises(CVBridgeUnsupportedEncoding):
-            bridge.imgmsg_to_cv2(msg, desired_encoding="passthrough")
+            bridge.imgmsg_to_cv2(img_msg=msg, desired_encoding="passthrough")

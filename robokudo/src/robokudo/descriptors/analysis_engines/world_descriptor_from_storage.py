@@ -21,23 +21,23 @@ The pipeline implements the following functionality:
     or scenarios.
 """
 
-from __future__ import annotations
-
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.cluster_color import ClusterColorAnnotator
+
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.object_hypothesis_visualizer import ObjectHypothesisVisualizer
-from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
 from robokudo.annotators.world_descriptor_bootstrap import (
     WorldDescriptorBootstrapAnnotator,
 )
 from robokudo.annotators.world_visualizer import WorldVisualizer
+from robokudo.idioms import pipeline_init
+from robokudo.pipeline import Pipeline
+from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.idioms import pipeline_init
-from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -85,7 +85,9 @@ class AnalysisEngine(AnalysisEngineInterface):
 
         :return: The configured pipeline for object detection and visualization
         """
-        cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor("mongo")
+        cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="mongo"
+        )
         bootstrap = WorldDescriptorBootstrapAnnotator.descriptor_type()
         bootstrap.parameters.world_descriptor_name = "world_iai_kitchen20"
 
@@ -116,6 +118,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 ObjectHypothesisVisualizer(),
                 WorldVisualizer(),
                 ClusterColorAnnotator(),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

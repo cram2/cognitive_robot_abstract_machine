@@ -4,9 +4,9 @@ Build declarative camera-reader configurations without acquiring resources.
 
 from __future__ import annotations
 
-# %% Imports
 from dataclasses import dataclass
 
+# %% Imports
 from krrood.patterns.classproperty import classproperty
 from typing_extensions import Any
 
@@ -19,6 +19,9 @@ from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
 )
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
+)
+from robokudo.descriptors.camera_configs.config_foundation_stereo import (
+    FoundationStereoCameraConfig,
 )
 from robokudo.descriptors.camera_configs.config_hsr_ros2 import HsrRos2CameraConfig
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
@@ -36,7 +39,9 @@ from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
 )
 from robokudo.descriptors.camera_configs.config_realsense import RealsenseCameraConfig
+from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 from robokudo.descriptors.camera_configs.config_tiago import TiagoCameraConfig
+from robokudo.descriptors.camera_configs.config_zed import ZedCameraConfig
 from robokudo.descriptors.camera_configs.registry import CameraConfigRegistry
 from robokudo.io.camera_interface import CameraInterface, KinectCameraInterface
 from robokudo.io.camera_without_depth_interface import OpenCVCameraWithoutDepthInterface
@@ -44,6 +49,7 @@ from robokudo.io.file_reader_interface import RGBDFileReaderInterface
 from robokudo.io.ray_tracing_camera_interface import (
     RayTracingCameraInterface,
 )
+from robokudo.io.rectified_depth_camera_interface import RectifiedDepthCameraInterface
 from robokudo.io.storage_reader_interface import StorageReaderInterface
 
 
@@ -71,11 +77,14 @@ class CollectionReaderDescriptorFactory:
             FileReaderCameraConfig.registry_name: RGBDFileReaderInterface,
             RayTracingCameraConfiguration.registry_name: RayTracingCameraInterface,
             HsrRos2CameraConfig.registry_name: KinectCameraInterface,
+            StereoCameraConfig.registry_name: RectifiedDepthCameraInterface,
+            FoundationStereoCameraConfig.registry_name: RectifiedDepthCameraInterface,
+            ZedCameraConfig.registry_name: RectifiedDepthCameraInterface,
         }
 
     @classmethod
     def create_descriptor(
-        cls, camera: str, **kwargs: Any
+        cls, *, camera: str, **kwargs: Any
     ) -> CollectionReaderDescriptor:
         """
         Create a CollectionReader descriptor for the specified camera.
@@ -88,7 +97,9 @@ class CollectionReaderDescriptorFactory:
         :raises TypeError: If the keyword arguments are invalid for the camera config
             class.
         """
-        camera_configuration = CameraConfigRegistry.create_config(camera, **kwargs)
+        camera_configuration = CameraConfigRegistry.create_config(
+            config_type=camera, **kwargs
+        )
         return CollectionReaderDescriptor(
             parameters=CollectionReaderParameters.from_defaults(
                 camera_configuration=camera_configuration,

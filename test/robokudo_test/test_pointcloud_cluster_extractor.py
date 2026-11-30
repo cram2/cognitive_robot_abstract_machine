@@ -4,15 +4,14 @@ Tests for point cloud cluster extractor preconditions.
 
 import open3d
 import pytest
-
 from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import (
     NaivePointCloudClusterExtractor,
     PointCloudClusterExtractor,
 )
-from robokudo.types.cv import ColorToDepthRatio
 from robokudo.cas import CAS, CASViews
 from robokudo.exceptions import PointCloudCameraModelMissing
+from robokudo.types.cv import ColorToDepthRatio
 
 # %% Required point cloud camera model
 
@@ -28,8 +27,8 @@ def test_cluster_extractor_requires_pointcloud_camera_model(
     Both clustering paths report a missing point cloud projection model.
     """
     cas = CAS()
-    cas.set_ref(CASViews.CLOUD, open3d.geometry.PointCloud())
-    cas.set_ref(CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio())
+    cas.set_ref(view_name=CASViews.CLOUD, value=open3d.geometry.PointCloud())
+    cas.set_ref(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
     extractor = extractor_type()
     monkeypatch.setattr(extractor, "get_cas", lambda: cas)
 

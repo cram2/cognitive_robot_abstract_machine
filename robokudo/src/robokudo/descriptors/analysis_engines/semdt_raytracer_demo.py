@@ -28,11 +28,13 @@ from robokudo.descriptors.factories.cr_descriptor_factory import (
 )
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
     """
-    Segment and annotate tabletop objects rendered from a world descriptor.
+    Segments the tabletop objects in images rendered from the
+    ``world_semdt_raytracer_tabletop`` world descriptor and puts them into the world.
     """
 
     def name(self) -> str:
@@ -40,11 +42,12 @@ class AnalysisEngine(AnalysisEngineInterface):
 
     def implementation(self) -> Pipeline:
         """
-        Build :meth:`AnalysisEngineInterface.implementation` for rendered tabletop
-        observations.
+        :return: A pipeline that renders the tabletop world, segments the objects on the
+            table
+            plane, estimates their color and pose and puts them into the world.
         """
         raytracer_config = CollectionReaderDescriptorFactory.create_descriptor(
-            RayTracingCameraConfiguration.registry_name,
+            camera=RayTracingCameraConfiguration.registry_name,
             source=WorldDescriptorSource(
                 descriptor_name="world_semdt_raytracer_tabletop"
             ),
@@ -63,6 +66,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 PointCloudClusterExtractor(),
                 ClusterColorAnnotator(),
                 ClusterPoseBoundingBoxAnnotator(),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

@@ -4,21 +4,20 @@ KRROOD-backed codecs for CAS annotation serialization.
 
 from __future__ import annotations
 
-from typing_extensions import Any
-
 import numpy as np
-
+from krrood.adapters.json_field import JSONField
 from krrood.adapters.json_serializer import (
     ExternalClassJSONSerializer,
     from_json,
     to_json,
 )
-from krrood.adapters.json_field import JSONField
 from krrood.utils import get_full_class_name
+from typing_extensions import Any
+
 from robokudo.io.open3d_codec_utils import (
-    o3d,
-    encode_open3d_point_cloud_to_base64_pcd,
     decode_open3d_point_cloud_from_base64_pcd,
+    encode_open3d_point_cloud_to_base64_pcd,
+    o3d,
 )
 
 try:
@@ -38,7 +37,9 @@ class Open3DPointCloudJSONSerializer(
     """
 
     @classmethod
-    def to_json(cls, instance: o3d.geometry.PointCloud, **kwargs) -> dict[str, Any]:
+    def to_json(
+        cls, *, instance: o3d.geometry.PointCloud, **kwargs: Any
+    ) -> dict[str, Any]:
         """
         Convert an Open3D point cloud into a JSON-compatible payload.
         """
@@ -50,6 +51,7 @@ class Open3DPointCloudJSONSerializer(
     @classmethod
     def from_json(
         cls,
+        *,
         data: dict[str, Any],
         clazz: type[o3d.geometry.PointCloud],
         **kwargs: Any,
@@ -66,7 +68,7 @@ class NumpyScalarJSONSerializer(ExternalClassJSONSerializer[np.generic]):
     """
 
     @classmethod
-    def to_json(cls, instance: np.generic, **kwargs) -> dict[str, Any]:
+    def to_json(cls, *, instance: np.generic, **kwargs: Any) -> dict[str, Any]:
         """
         Convert a NumPy scalar value to JSON-compatible data.
         """
@@ -79,6 +81,7 @@ class NumpyScalarJSONSerializer(ExternalClassJSONSerializer[np.generic]):
     @classmethod
     def from_json(
         cls,
+        *,
         data: dict[str, Any],
         clazz: type[np.generic],
         **kwargs: Any,

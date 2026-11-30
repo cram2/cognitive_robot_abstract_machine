@@ -4,10 +4,10 @@ The camera configuration that plays back recorded images read from files.
 
 from __future__ import annotations
 
-# %% Imports
-from krrood.patterns.classproperty import classproperty
 from dataclasses import dataclass, field
 
+# %% Imports
+from krrood.patterns.classproperty import classproperty
 
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import (
@@ -16,7 +16,7 @@ from robokudo.descriptors.camera_configs.components import (
 from robokudo.types.cv import ColorToDepthRatio
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class FileReaderCameraConfig(BaseCameraConfig, StaticCameraTransformComponent):
     """
     Configure playback of recorded camera images and calibration.

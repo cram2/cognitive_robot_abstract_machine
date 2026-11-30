@@ -1,14 +1,23 @@
+"""
+Tests of the query handling utilities.
+"""
+
+from __future__ import annotations
+
 import queue
 
 import pytest
 from py_trees.blackboard import Blackboard
-
 from robokudo.identifier import BBIdentifier
 from robokudo.utils.query import QueryHandler
 from robokudo_msgs.action import Query
 
 
 class TestUtilsQuery:
+    """
+    Tests of :class:`QueryHandler`.
+    """
+
     def test_init_feedback_queue(self):
         blackboard = Blackboard()
 
@@ -33,7 +42,7 @@ class TestUtilsQuery:
     def test_send_feedback(self):
         fb = Query.Feedback()
         fb.feedback = "Test Feedback"
-        QueryHandler.send_feedback(fb)
+        QueryHandler.send_feedback(feedback=fb)
 
         fb_queue = Blackboard().get(BBIdentifier.QUERY_FEEDBACK)
         fb_item = fb_queue.get()
@@ -51,7 +60,7 @@ class TestUtilsQuery:
     def test_send_answer(self):
         answer = Query.Result()
         answer.text_result = "Test Answer"
-        QueryHandler.send_answer(answer)
+        QueryHandler.send_answer(result=answer)
 
         answer_item = Blackboard().get(BBIdentifier.QUERY_ANSWER)
         assert answer_item == answer
@@ -59,11 +68,11 @@ class TestUtilsQuery:
 
     def test_send_answer_invalid_type(self):
         answer = "Test Answer"
-        assert pytest.raises(TypeError, QueryHandler.send_answer, answer)
+        assert pytest.raises(TypeError, QueryHandler.send_answer, result=answer)
 
     @pytest.mark.parametrize("answer", ["Test Answer", 42, 42.0])
-    def test_send_arbitrary_answer(self, answer):
-        QueryHandler.send_arbitrary_answer(answer)
+    def test_send_arbitrary_answer(self, *, answer):
+        QueryHandler.send_arbitrary_answer(result=answer)
 
         answer_item = Blackboard().get(BBIdentifier.QUERY_ANSWER)
         assert answer_item == answer

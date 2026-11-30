@@ -39,6 +39,7 @@ from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraCon
 
 if TYPE_CHECKING:
     from types import ModuleType
+
     from robokudo.analysis_engine import AnalysisEngineInterface
     from robokudo.world_descriptor import BaseWorldDescriptor
 
@@ -298,7 +299,11 @@ class ModuleLoader:
         return []
 
     @staticmethod
-    def get_module_path(module_name: str) -> Path:
+    def get_module_path(*, module_name: str) -> Path:
+        """
+        :param module_name: Name of an importable package.
+        :return: The directory on disk that holds the package's files.
+        """
         files = importlib.resources.files(module_name)
         with as_file(files) as path:
             return Path(path)

@@ -88,18 +88,18 @@ class ScriptedPoseEstimator(MeshBasedPoseEstimator):
     Previous pose of every :meth:`track_pose` call, in order.
     """
 
-    def load_meshes(self, mesh_files: list[Path]) -> None:
+    def load_meshes(self, *, mesh_files: list[Path]) -> None:
         self.loaded_mesh_files.extend(mesh_files)
 
-    def select_mesh(self, mesh_file: Path) -> None:
+    def select_mesh(self, *, mesh_file: Path) -> None:
         self.selected_mesh_files.append(mesh_file)
 
-    def estimate_pose(self, object_observation: ObjectObservation) -> Pose | None:
+    def estimate_pose(self, *, object_observation: ObjectObservation) -> Pose | None:
         self.estimated_object_observations.append(object_observation)
         return self.estimated_pose
 
     def track_pose(
-        self, object_observation: ObjectObservation, previous_pose: Pose
+        self, *, object_observation: ObjectObservation, previous_pose: Pose
     ) -> Pose:
         self.previous_poses.append(previous_pose)
         return self.tracked_pose
@@ -121,11 +121,11 @@ class PoseEstimatorWithoutMeshes(ObjectPoseEstimator):
     Poses objects without knowing any mesh.
     """
 
-    def estimate_pose(self, object_observation: ObjectObservation) -> Pose | None:
+    def estimate_pose(self, *, object_observation: ObjectObservation) -> Pose | None:
         return object_pose_at_depth(0.5)
 
     def track_pose(
-        self, object_observation: ObjectObservation, previous_pose: Pose
+        self, *, object_observation: ObjectObservation, previous_pose: Pose
     ) -> Pose:
         return previous_pose
 
@@ -202,10 +202,13 @@ class FlatSurfaceScene:
             timestamp_nanoseconds=0,
         )
         shape = (self.image_resolution.height, self.image_resolution.width)
-        cas.set(CASViews.COLOR_IMAGE, numpy.zeros((*shape, 3), dtype=numpy.uint8))
         cas.set(
-            CASViews.DEPTH_IMAGE,
-            numpy.full(
+            view_name=CASViews.COLOR_IMAGE,
+            value=numpy.zeros((*shape, 3), dtype=numpy.uint8),
+        )
+        cas.set(
+            view_name=CASViews.DEPTH_IMAGE,
+            value=numpy.full(
                 shape,
                 annotator.descriptor.parameters.depth_units_per_meter,
                 dtype=numpy.uint16,
@@ -829,15 +832,17 @@ def test_object_mask_is_placed_at_depth_image_resolution(
     cas = annotator.get_cas()
     color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
     cas.color_to_depth_ratio = color_to_depth_ratio
-    depth_image = cas.get(CASViews.DEPTH_IMAGE)
-    cas.set(CASViews.DEPTH_IMAGE, depth_image[::2, ::2].copy())
+    depth_image = cas.get(view_name=CASViews.DEPTH_IMAGE)
+    cas.set(view_name=CASViews.DEPTH_IMAGE, value=depth_image[::2, ::2].copy())
     scene.add_object_hypothesis(annotator=annotator)
 
     annotator.compute()
 
     (object_observation,) = pose_estimator.estimated_object_observations
-    expected_region = color_to_depth_ratio.depth_region(scene.object_region)
-    assert object_observation.mask.shape == cas.get(CASViews.DEPTH_IMAGE).shape
+    expected_region = color_to_depth_ratio.depth_region(region=scene.object_region)
+    assert (
+        object_observation.mask.shape == cas.get(view_name=CASViews.DEPTH_IMAGE).shape
+    )
     assert object_observation.mask_region == expected_region
     assert (
         object_observation.mask.sum() == expected_region.width * expected_region.height
@@ -855,7 +860,7 @@ def visualization_of(
     """
     cas = annotator.get_cas()
     return PoseVisualization(
-        color_image=cas.get_copy(CASViews.COLOR_IMAGE),
+        color_image=cas.get_copy(view_name=CASViews.COLOR_IMAGE),
         color_to_depth_ratio=cas.color_to_depth_ratio,
         camera_model=annotator.color_and_depth_frame().camera_model,
         frame=frame,
@@ -916,7 +921,7 @@ def test_axes_are_drawn_in_color_image_pixels_from_the_depth_image_calibration(
     color_camera_model = annotator.color_and_depth_frame().camera_model
     color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
     visualization = PoseVisualization(
-        color_image=annotator.get_cas().get_copy(CASViews.COLOR_IMAGE),
+        color_image=annotator.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE),
         color_to_depth_ratio=color_to_depth_ratio,
         camera_model=color_camera_model.scaled(
             scale_x=color_to_depth_ratio.horizontal,

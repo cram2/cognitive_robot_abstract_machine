@@ -24,7 +24,7 @@ class TestCrDescriptorFactory(object):
         """
         Test the creation of a valid cr descriptor config.
         """
-        descriptor = CollectionReaderDescriptorFactory.create_descriptor("mongo")
+        descriptor = CollectionReaderDescriptorFactory.create_descriptor(camera="mongo")
 
         assert type(descriptor.parameters.camera_configuration) == MongoCameraConfig
         assert descriptor.parameters.camera_interface_type is StorageReaderInterface
@@ -35,7 +35,7 @@ class TestCrDescriptorFactory(object):
         """
         with pytest.raises(ValueError):
             CollectionReaderDescriptorFactory.create_descriptor(
-                "invalid_interface_name"
+                camera="invalid_interface_name"
             )
 
     def test_cr_descriptor_factory_valid_additional_config(self) -> None:
@@ -47,7 +47,7 @@ class TestCrDescriptorFactory(object):
         database_name = "other_db_name"
 
         descriptor = CollectionReaderDescriptorFactory.create_descriptor(
-            "mongo",
+            camera="mongo",
             loop=loop,
             database_name=database_name,
         )
@@ -65,5 +65,5 @@ class TestCrDescriptorFactory(object):
         """
         with pytest.raises(TypeError):
             CollectionReaderDescriptorFactory.create_descriptor(
-                "mongo", invalid_config_key="any_value"
+                camera="mongo", invalid_config_key="any_value"
             )

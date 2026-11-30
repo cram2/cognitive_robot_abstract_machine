@@ -1,29 +1,29 @@
 """
-Demonstrate iterative scheduling of perception subtrees with shared annotators.
+Analysis engine scheduling two perception task trees that share annotators.
 """
 
 from __future__ import annotations
 
-# %% Imports
 from py_trees.composites import Sequence
 
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
-from robokudo.annotators.testing import EmptyAnnotator, SlowAnnotator
-from robokudo.behaviours.clear_annotator_outputs import ClearAnnotatorOutputs
+from robokudo.annotators.testing import SlowAnnotator, EmptyAnnotator
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
+from robokudo.behaviours.clear_annotator_outputs import ClearAnnotatorOutputs
 from robokudo.pipeline import Pipeline
 from robokudo.tree_components.task_scheduler import IterativeTaskScheduler
 from robokudo.utils.tree import add_children_to_parent
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
-# %% Analysis engine
 class AnalysisEngine(AnalysisEngineInterface):
     """
-    Cycle through perception tasks that share their camera and preprocessing nodes.
+    Runs two perception task trees that share annotators, scheduled by
+    :class:`IterativeTaskScheduler`, and puts the objects they perceive into the world.
     """
 
     def name(self) -> str:
@@ -33,7 +33,9 @@ class AnalysisEngine(AnalysisEngineInterface):
         """
         Create a pipeline which can schedule different perception tasks in a basic way.
         """
-        kinect_config = CollectionReaderDescriptorFactory.create_descriptor("kinect")
+        kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="kinect"
+        )
 
         # Annotator definition
         collection_reader = CollectionReaderAnnotator(descriptor=kinect_config)
@@ -68,6 +70,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 ClearAnnotatorOutputs(),
                 EmptyAnnotator(),
                 task_scheduling,
+                WorldUpdatingAnnotator(),
             ]
         )
 

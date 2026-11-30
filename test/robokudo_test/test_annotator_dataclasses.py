@@ -21,7 +21,7 @@ from robokudo.annotators.pointcloud_check import PointcloudCheckAnnotator
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.annotators.roi_adjuster import ROIAdjusterAnnotator
 from robokudo.annotators.shape_estimator import ShapeEstimatorAnnotator
-from robokudo.annotators.static_camera_transform import StaticCameraTransformAnnotator
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.annotators.world_visualizer import WorldVisualizer
 from robokudo.annotators.yolo_annotator import YoloAnnotator
 from robokudo.cas import CAS
@@ -43,7 +43,7 @@ from .dataset.generic_annotators import DeclarativeAnnotationChecker
         PointcloudCropAnnotator,
         ROIAdjusterAnnotator,
         ShapeEstimatorAnnotator,
-        StaticCameraTransformAnnotator,
+        WorldUpdatingAnnotator,
         WorldVisualizer,
         YoloAnnotator,
     ],

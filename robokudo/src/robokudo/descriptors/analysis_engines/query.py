@@ -17,19 +17,20 @@ The pipeline implements the following functionality:
     processing steps between query reception and response generation.
 """
 
-from __future__ import annotations
-
 from robokudo.analysis_engine import AnalysisEngineInterface
+
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.query import QueryAnnotator, QueryReply
+from robokudo.pipeline import Pipeline
+
+from robokudo.idioms import pipeline_init
 from robokudo.behaviours.action_server_checks import ActionServerCheck
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.idioms import pipeline_init
-from robokudo.pipeline import Pipeline
 from robokudo.utils.tree import add_children_to_parent
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -80,7 +81,7 @@ class AnalysisEngine(AnalysisEngineInterface):
         :return: The configured pipeline for query processing
         """
         kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "kinect_wo_tf"
+            camera="kinect_wo_tf"
         )
 
         seq = Pipeline("RWPipeline")
@@ -92,6 +93,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 QueryAnnotator(),
                 CollectionReaderAnnotator(descriptor=kinect_config),
                 ImagePreprocessorAnnotator(name="ImagePreprocessor"),
+                WorldUpdatingAnnotator(),
                 QueryReply(),
                 ActionServerCheck(),
             ],

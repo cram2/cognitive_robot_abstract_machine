@@ -24,14 +24,15 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.utils.o3d_helper import create_oriented_bounding_box
-from robokudo.utils.transform import get_transform_matrix, get_rotation_matrix_from_q
+from robokudo.utils.transform import get_rotation_matrix_from_q, get_transform_matrix
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+
     from robokudo.types.annotation import (
-        PositionAnnotation,
         BoundingBox3DAnnotation,
         PoseAnnotation,
+        PositionAnnotation,
     )
 
 
@@ -188,7 +189,7 @@ def convert_ros_to_cv_image(ros_image: Image) -> npt.NDArray:
     :return: OpenCV image array
     :raises ValueError: If conversion fails
     """
-    cv_rgb_image = _CV_BRIDGE_WORKAROUND.imgmsg_to_cv2(ros_image)
+    cv_rgb_image = _CV_BRIDGE_WORKAROUND.imgmsg_to_cv2(img_msg=ros_image)
     return cv_rgb_image
 
 
@@ -201,6 +202,6 @@ def convert_cv_to_ros_image(cv_image: npt.NDArray) -> Image:
     :raises ValueError: If conversion fails
     """
     ros_rgb_image = _CV_BRIDGE_WORKAROUND.cv2_to_imgmsg(
-        cv_image, encoding="passthrough"
+        cv_image=cv_image, encoding="passthrough"
     )
     return ros_rgb_image

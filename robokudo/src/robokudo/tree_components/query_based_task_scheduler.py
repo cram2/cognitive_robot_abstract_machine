@@ -10,6 +10,8 @@ Original implementation by Malte Huerkamp.
 
 from __future__ import annotations
 
+import logging
+
 # %% Imports
 from dataclasses import dataclass
 
@@ -21,6 +23,8 @@ from robokudo.annotators.core import BaseAnnotator
 from robokudo.cas import CASViews
 from robokudo.tree_components.task_scheduler import TaskSchedulerBase
 from robokudo.utils.tree import add_child_to_parent, setup_with_descendants_on_behavior
+
+logger = logging.getLogger(__name__)
 
 
 # %% Query scheduling
@@ -80,13 +84,13 @@ class QueryBasedScheduler(
 
         new_job = Sequence("Task", memory=True)
 
-        query = self.get_cas().get(CASViews.QUERY)
+        query = self.get_cas().get(view_name=CASViews.QUERY)
 
         task_key = self.filter_function(query)
         self.rk_logger.info(f"Running perception task: {task_key}")
 
         if task_key not in self.tasks.keys():
-            self.rk_logger.debug(f"Can't find task pipeline for '{task_key}'")
+            logger.debug(f"Can't find task pipeline for '{task_key}'")
             return None
 
         job_elements = self.tasks[task_key]

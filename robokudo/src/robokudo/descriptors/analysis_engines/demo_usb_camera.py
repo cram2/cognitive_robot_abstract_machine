@@ -16,15 +16,17 @@ serving as a starting point for more complex video processing applications.
     modified to use other video sources by changing the device parameter.
 """
 
-# %% Imports
 from robokudo.analysis_engine import AnalysisEngineInterface
+
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.object_hypothesis_visualizer import ObjectHypothesisVisualizer
+
+from robokudo.idioms import pipeline_init
+from robokudo.pipeline import Pipeline
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.idioms import pipeline_init
-from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -76,9 +78,10 @@ class AnalysisEngine(AnalysisEngineInterface):
         # device = "https://raw.githubusercontent.com/cram2/coraplex/refs/heads/dev/doc/images/boxy.gif"
 
         cv_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "opencv",
+            camera="opencv",
             device=device,
             loop_mode=1,
+            update_global_with_depth_parameter=True,
         )
 
         seq = Pipeline("RWPipeline")
@@ -87,6 +90,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=cv_config),
                 ObjectHypothesisVisualizer(),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

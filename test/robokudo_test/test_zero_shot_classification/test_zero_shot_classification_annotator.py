@@ -42,7 +42,7 @@ class ChannelMeanClassificationAnnotator(
     names.
     """
 
-    def classify(self, images: list[Image.Image]) -> list[list[Classification]]:
+    def classify(self, *, images: list[Image.Image]) -> list[list[Classification]]:
         return [self._rank_colors(np.asarray(image)) for image in images]
 
     def _rank_colors(self, image: np.ndarray) -> list[Classification]:
@@ -97,14 +97,19 @@ def _annotator_in_pipeline(
     pipeline = Pipeline("Sequence")
     pipeline.add_child(annotator)
     pipeline.setup()
-    annotator.get_cas().set(CASViews.COLOR_IMAGE, color_image)
+    annotator.get_cas().set(view_name=CASViews.COLOR_IMAGE, value=color_image)
     return annotator
 
 
 def _scene_classifications(
     annotator: ZeroShotClassificationAnnotator,
 ) -> list[Classification]:
-    return annotator.get_cas().filter_annotations_by_type(Classification)
+    """
+    :return: The classifications the annotator put into its CAS for the whole scene.
+    """
+    return annotator.get_cas().filter_annotations_by_type(
+        type_to_include=Classification
+    )
 
 
 def _classnames(classifications: list[Classification]) -> list[str]:
@@ -115,6 +120,9 @@ def _classnames(classifications: list[Classification]) -> list[str]:
 
 
 def test_scene_scope_adds_the_image_classifications_to_the_cas():
+    """
+    In scene scope, the CAS gets the classifications of the whole color image.
+    """
     color = COLOR_BY_WORD["green"]
     annotator = _annotator_in_pipeline(_color_descriptor(), solid_image(color))
 
@@ -122,7 +130,7 @@ def test_scene_scope_adds_the_image_classifications_to_the_cas():
 
     assert status == Status.SUCCESS
     assert _classnames(_scene_classifications(annotator)) == _classnames(
-        annotator.classify([Image.fromarray(solid_image(rgb(color)))])[0]
+        annotator.classify(images=[Image.fromarray(solid_image(rgb(color)))])[0]
     )
 
 

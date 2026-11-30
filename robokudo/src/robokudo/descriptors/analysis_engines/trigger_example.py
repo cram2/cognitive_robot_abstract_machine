@@ -16,8 +16,6 @@ The pipeline implements the following functionality:
     of pipeline behavior, as it allows manual control over frame processing.
 """
 
-from __future__ import annotations
-
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
@@ -28,6 +26,7 @@ from robokudo.descriptors.factories.cr_descriptor_factory import (
 )
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -77,7 +76,9 @@ class AnalysisEngine(AnalysisEngineInterface):
 
         :return: The configured pipeline with trigger mechanism
         """
-        kinect_config = CollectionReaderDescriptorFactory.create_descriptor("kinect")
+        kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="kinect"
+        )
 
         seq = Pipeline("RWPipeline")
 
@@ -87,6 +88,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             CollectionReaderAnnotator(descriptor=kinect_config),
             ImagePreprocessorAnnotator(name="ImagePreprocessor"),
             SlowAnnotator(name="SlowAnnotator"),
+            WorldUpdatingAnnotator(),
         ]:
             seq.add_child(annotator)
 

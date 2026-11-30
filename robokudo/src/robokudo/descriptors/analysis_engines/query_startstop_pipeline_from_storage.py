@@ -39,6 +39,7 @@ from robokudo.annotators.pointcloud_cluster_extractor import PointCloudClusterEx
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.annotators.query import QueryAnnotator
 from robokudo.annotators.vis import Redraw
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.behaviours.action_server_checks import (
     AbortGoal,
     ActionServerNoPreemptRequest,
@@ -110,7 +111,9 @@ class AnalysisEngine(AnalysisEngineInterface):
             The pipeline will automatically fail after 30 iterations to
             demonstrate error handling mechanisms.
         """
-        cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor("mongo")
+        cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor(
+            camera="mongo"
+        )
 
         processing_sequence = Sequence(name="Stored Data Processing", memory=True)
         processing_sequence.add_children(
@@ -126,6 +129,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                     name="Fail after 30 iterations",
                     child=SuccessEveryN("Fail Sim after 30 iter", n=30),
                 ),
+                WorldUpdatingAnnotator(),
             ]
         )
 

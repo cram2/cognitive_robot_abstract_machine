@@ -13,6 +13,8 @@ This module provides an annotator for:
 
 from __future__ import annotations
 
+import logging
+
 # %% Imports
 from dataclasses import dataclass
 
@@ -20,6 +22,8 @@ from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -48,7 +52,7 @@ class PipelineTrigger(BaseAnnotator):
 
         :return: SUCCESS if triggered, RUNNING otherwise
         """
-        self.rk_logger.debug("%s.update()" % (self.__class__.__name__))
+        logger.debug("%s.update()" % (self.__class__.__name__))
         blackboard = Blackboard()
         pipeline_trigger = blackboard.get("pipeline_trigger")
 

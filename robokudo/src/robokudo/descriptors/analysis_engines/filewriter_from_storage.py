@@ -17,17 +17,16 @@ The pipeline implements the following functionality:
     the FileReader interface.
 """
 
-from __future__ import annotations
-
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.file_writer import FileWriter
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.behaviours.clear_annotator_outputs import ClearAnnotatorOutputs
+from robokudo.pipeline import Pipeline
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
-from robokudo.pipeline import Pipeline
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -68,7 +67,7 @@ class AnalysisEngine(AnalysisEngineInterface):
         :return: The configured pipeline for data transfer
         """
         cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "mongo", loop=False
+            camera="mongo", loop=False
         )
 
         seq = Pipeline("StoragePipeline")
@@ -78,6 +77,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 CollectionReaderAnnotator(descriptor=cr_storage_config),
                 ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 FileWriter(),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq
