@@ -20,10 +20,6 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
-from krrood.probabilistic_models.distributions.distributions import (
-    IntegerDistribution,
-    SymbolicDistribution,
-)
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
@@ -31,8 +27,14 @@ from krrood.probabilistic_models.learning.structure.exceptions import (
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
+from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
+    DiscreteLeafFitting,
+)
+from krrood.probabilistic_models.learning.structure.top_down import (
+    SubcircuitToLearn,
+    TopDownStructureLearning,
+)
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    InnerUnit,
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
@@ -48,7 +50,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
     SymbolicEncoding,
 )
-from krrood.probabilistic_models.utils import MissingDict
 
 
 # %% clustering of rows
@@ -75,7 +76,9 @@ class HardIncrementalExpectationMaximization:
     most_rows_clustered: int | None = None
     """
     The most rows the restarts visit, drawn without replacement from more; the other
-    rows join their most probable cluster. Every row is visited if ``None``.
+    rows join their most probable cluster.
+
+    Every row is visited if ``None``.
     """
 
     pseudocount: float = 0.1
@@ -85,8 +88,8 @@ class HardIncrementalExpectationMaximization:
 
     restarts: int = 10
     """
-    The number of clusterings started from no cluster, of which the one with the
-    highest posterior is kept.
+    The number of clusterings started from no cluster, of which the one with the highest
+    posterior is kept.
     """
 
     passes: int = 4
@@ -219,8 +222,8 @@ class NaiveBayesMixture:
 
     labels: npt.NDArray[np.int64] = field(init=False)
     """
-    The cluster of every row, ``-1`` for a row in none; the clusters stay numbered
-    from zero without gaps.
+    The cluster of every row, ``-1`` for a row in none; the clusters stay numbered from
+    zero without gaps.
     """
 
     def __post_init__(self) -> None:
@@ -461,9 +464,9 @@ class NaiveBayesMixture:
 
 
 @dataclass(kw_only=True)
-class SubcircuitToLearn:
+class RowsAndVariablesToLearn(SubcircuitToLearn):
     """
-    Rows and variables still to be learned a subcircuit for, and where it attaches.
+    Rows and variables that a subcircuit still has to be learned for.
     """
 
     rows: npt.NDArray[np.int64]
@@ -476,19 +479,9 @@ class SubcircuitToLearn:
     The indices of the variables.
     """
 
-    parent: InnerUnit | None = None
-    """
-    The unit the subcircuit is a child of, ``None`` for the root.
-    """
-
-    logarithmic_weight: float | None = None
-    """
-    The log-weight of the edge from a sum parent, ``None`` below a product.
-    """
-
 
 @dataclass(kw_only=True)
-class LearnSumProductNetwork:
+class LearnSumProductNetwork(TopDownStructureLearning[RowsAndVariablesToLearn]):
     """
     Learns the structure and parameters of a tree-shaped circuit top down.
 
@@ -514,23 +507,50 @@ class LearnSumProductNetwork:
     The clustering of the rows below a sum.
     """
 
-    pseudocount: float = 0.1
+    discrete_leaf_fitting: DiscreteLeafFitting = field(
+        default_factory=lambda: DiscreteLeafFitting(pseudocount=0.1)
+    )
     """
-    The count added to every state of a symbolic leaf, and to every value of an
-    integer leaf that the training rows hold.
+    The fitting of symbolic and integer leaves; the candidate values of an integer leaf
+    are the values the training rows hold.
     """
 
     mutual_information: BinnedMutualInformation = field(
         default_factory=BinnedMutualInformation
     )
     """
-    The discretization of the rows that the G-test and the clustering count in, and
-    the mutual information the G-test is computed from.
+    The discretization of the rows that the G-test and the clustering count in, and the
+    mutual information the G-test is computed from.
     """
 
     seed: int = 0
     """
     The seed of the orders the clustering visits the rows in.
+    """
+
+    circuit: ProbabilisticCircuit = field(init=False)
+    """
+    The circuit being learned.
+    """
+
+    data: npt.NDArray[np.float64] = field(init=False)
+    """
+    The training rows, encoded as the circuits read them.
+    """
+
+    levels: npt.NDArray[np.int64] = field(init=False)
+    """
+    The training rows, discretized.
+    """
+
+    integer_candidates: dict[int, npt.NDArray[np.float64]] = field(init=False)
+    """
+    The sorted values the training rows hold, per integer column.
+    """
+
+    random_number_generator: np.random.Generator = field(init=False)
+    """
+    The source of the orders the clustering visits the rows in.
     """
 
     def build_circuit(
@@ -540,96 +560,65 @@ class LearnSumProductNetwork:
         :param data: The rows, encoded as the circuits read them.
         :return: The learned circuit with numpy parameters.
         """
-        levels = self.mutual_information.discretize_rows(
+        self.circuit = ProbabilisticCircuit()
+        self.data = data
+        self.levels = self.mutual_information.discretize_rows(
             variables=self.variables, data=data
         )
-        observed_integers = {
+        self.integer_candidates = {
             column: np.unique(data[:, column])
             for column, variable in enumerate(self.variables)
             if isinstance(variable, Integer)
         }
-        random_number_generator = np.random.default_rng(self.seed)
-        circuit = ProbabilisticCircuit()
-        pending = [
-            SubcircuitToLearn(
+        self.random_number_generator = np.random.default_rng(self.seed)
+        self.learn_structure(
+            root=RowsAndVariablesToLearn(
                 rows=np.arange(len(data)), columns=np.arange(len(self.variables))
             )
-        ]
-        while pending:
-            pending.extend(
-                self.expand(
-                    subcircuit_to_learn=pending.pop(),
-                    circuit=circuit,
-                    data=data,
-                    levels=levels,
-                    observed_integers=observed_integers,
-                    random_number_generator=random_number_generator,
-                )
-            )
-        return CircuitRepresentations().convert(circuit, LayeredProbabilisticCircuit)
+        )
+        return CircuitRepresentations().convert(
+            self.circuit, LayeredProbabilisticCircuit
+        )
 
     def expand(
-        self,
-        *,
-        subcircuit_to_learn: SubcircuitToLearn,
-        circuit: ProbabilisticCircuit,
-        data: npt.NDArray[np.float64],
-        levels: npt.NDArray[np.int64],
-        observed_integers: dict[int, npt.NDArray[np.float64]],
-        random_number_generator: np.random.Generator,
-    ) -> list[SubcircuitToLearn]:
-        """
-        Adds the unit of a subcircuit to learn to the circuit, below its parent.
-
-        :param subcircuit_to_learn: The rows and variables of the unit.
-        :param circuit: The circuit the unit is added to.
-        :param data: All rows.
-        :param levels: All rows, discretized.
-        :param observed_integers: The values all rows hold, per integer column.
-        :param random_number_generator: The source of the clustering's orders.
-        :return: The subcircuits to learn of the unit's children.
-        """
+        self, *, subcircuit_to_learn: RowsAndVariablesToLearn
+    ) -> list[RowsAndVariablesToLearn]:
         rows, columns = subcircuit_to_learn.rows, subcircuit_to_learn.columns
         if len(columns) == 1:
-            self.attach(
+            subcircuit_to_learn.attach(
                 unit=self.leaf_unit(
-                    circuit=circuit,
-                    values=data[rows, columns[0]],
-                    column=int(columns[0]),
-                    observed_integers=observed_integers,
-                ),
-                subcircuit_to_learn=subcircuit_to_learn,
+                    values=self.data[rows, columns[0]], column=int(columns[0])
+                )
             )
             return []
-        groups = self.independent_groups(levels=levels, rows=rows, columns=columns)
+        groups = self.independent_groups(levels=self.levels, rows=rows, columns=columns)
         if len(groups) > 1:
-            unit = self.attach(
-                unit=ProductUnit(probabilistic_circuit=circuit),
-                subcircuit_to_learn=subcircuit_to_learn,
+            unit = subcircuit_to_learn.attach(
+                unit=ProductUnit(probabilistic_circuit=self.circuit)
             )
             return [
-                SubcircuitToLearn(rows=rows, columns=group, parent=unit)
+                RowsAndVariablesToLearn(rows=rows, columns=group, parent=unit)
                 for group in groups
             ]
         labels = self.clustering.cluster(
-            levels=levels[np.ix_(rows, columns)],
-            random_number_generator=random_number_generator,
+            levels=self.levels[np.ix_(rows, columns)],
+            random_number_generator=self.random_number_generator,
         )
         if labels.max() == 0:
-            unit = self.attach(
-                unit=ProductUnit(probabilistic_circuit=circuit),
-                subcircuit_to_learn=subcircuit_to_learn,
+            unit = subcircuit_to_learn.attach(
+                unit=ProductUnit(probabilistic_circuit=self.circuit)
             )
             return [
-                SubcircuitToLearn(rows=rows, columns=columns[[index]], parent=unit)
+                RowsAndVariablesToLearn(
+                    rows=rows, columns=columns[[index]], parent=unit
+                )
                 for index in range(len(columns))
             ]
-        unit = self.attach(
-            unit=SumUnit(probabilistic_circuit=circuit),
-            subcircuit_to_learn=subcircuit_to_learn,
+        unit = subcircuit_to_learn.attach(
+            unit=SumUnit(probabilistic_circuit=self.circuit)
         )
         return [
-            SubcircuitToLearn(
+            RowsAndVariablesToLearn(
                 rows=rows[labels == label],
                 columns=columns,
                 parent=unit,
@@ -637,19 +626,6 @@ class LearnSumProductNetwork:
             )
             for label in range(int(labels.max()) + 1)
         ]
-
-    @staticmethod
-    def attach(*, unit: Unit, subcircuit_to_learn: SubcircuitToLearn) -> Unit:
-        """
-        :param unit: The unit learned.
-        :param subcircuit_to_learn: Where the unit attaches.
-        :return: The unit, added as a child of the parent of the subcircuit to learn.
-        """
-        if subcircuit_to_learn.parent is not None:
-            subcircuit_to_learn.parent.add_subcircuit(
-                unit, subcircuit_to_learn.logarithmic_weight
-            )
-        return unit
 
     def independent_groups(
         self,
@@ -681,69 +657,31 @@ class LearnSumProductNetwork:
         )
         return [columns[labels == label] for label in range(number_of_components)]
 
-    def leaf_unit(
-        self,
-        *,
-        circuit: ProbabilisticCircuit,
-        values: npt.NDArray[np.float64],
-        column: int,
-        observed_integers: dict[int, npt.NDArray[np.float64]],
-    ) -> Unit:
+    def leaf_unit(self, *, values: npt.NDArray[np.float64], column: int) -> Unit:
         """
-        :param circuit: The circuit the unit is added to.
         :param values: The values of the variable.
         :param column: The index of the variable.
-        :param observed_integers: The values all rows hold, per integer column.
-        :return: The categorical leaf of the counts smoothed by :attr:`pseudocount`, or
-            the maximum likelihood Gaussian leaf, of the values.
+        :return: The leaf of the smoothed frequencies of a symbolic or integer
+            variable's values, or the maximum likelihood Gaussian leaf of a continuous
+            variable's values.
         :raises UnsupportedStructureVariableError: If the variable is neither symbolic,
             integer nor continuous.
         """
         variable: Variable = self.variables[column]
         if isinstance(variable, Symbolic):
-            encoding = SymbolicEncoding(variable=variable)
-            counts = (
-                np.bincount(
-                    encoding.indices_of_hashes(values).astype(int),
-                    minlength=len(encoding.hashes),
-                )
-                + self.pseudocount
-            )
-            return leaf(
-                SymbolicDistribution(
-                    variable=variable,
-                    probabilities=MissingDict(
-                        float,
-                        {
-                            hash(element): float(probability)
-                            for element, probability in zip(
-                                encoding.elements, counts / counts.sum()
-                            )
-                        },
-                    ),
-                ),
-                circuit,
+            return self.discrete_leaf_fitting.symbolic_leaf(
+                circuit=self.circuit,
+                variable=variable,
+                indices=SymbolicEncoding(variable=variable)
+                .indices_of_hashes(values)
+                .astype(np.int64),
             )
         if isinstance(variable, Integer):
-            observed = observed_integers[column]
-            counts = (
-                np.bincount(np.searchsorted(observed, values), minlength=len(observed))
-                + self.pseudocount
-            )
-            return leaf(
-                IntegerDistribution(
-                    variable=variable,
-                    probabilities=MissingDict(
-                        float,
-                        {
-                            int(value): float(probability)
-                            for value, probability in zip(
-                                observed, counts / counts.sum()
-                            )
-                        },
-                    ),
-                ),
-                circuit,
+            return self.discrete_leaf_fitting.integer_leaf(
+                circuit=self.circuit,
+                variable=variable,
+                values=values,
+                candidates=self.integer_candidates[column],
             )
         if isinstance(variable, Continuous):
             return leaf(
@@ -752,6 +690,6 @@ class LearnSumProductNetwork:
                     location=float(values.mean()),
                     scale=max(float(values.std()), GaussianLayer.minimum_scale),
                 ),
-                circuit,
+                self.circuit,
             )
         raise UnsupportedStructureVariableError(variable=variable)

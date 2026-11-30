@@ -11,6 +11,9 @@ from krrood.random_events.variable import Continuous, Integer
 from scipy.special import logsumexp
 from sortedcontainers import SortedSet
 
+from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
+    DiscreteLeafFitting,
+)
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
     LearnSumProductNetwork,
@@ -18,9 +21,6 @@ from krrood.probabilistic_models.learning.structure.learn_sum_product_network.le
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
-)
-from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
@@ -236,32 +236,18 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
     bits = DependentBits(number_of_variables=2, number_of_rows=40)
     variable = bits.variables[0]
     rows = bits.hashes_of_bits(bits=np.zeros((40, 1), dtype=int))
-    learner = LearnSumProductNetwork(variables=SortedSet([variable]), pseudocount=0.1)
+    learner = LearnSumProductNetwork(
+        variables=SortedSet([variable]),
+        discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=0.1),
+    )
 
     circuit = learner.build_circuit(data=rows)
 
     unseen = bits.hashes_of_bits(bits=np.ones((1, 1), dtype=int))
-    expected = learner.pseudocount / (len(rows) + 2 * learner.pseudocount)
-    assert np.exp(circuit.log_likelihood(events=unseen)[0]) == pytest.approx(expected)
-
-
-def test_symbolic_leaf_is_keyed_by_the_hashes_of_the_domain_elements(bits):
-    """
-    A symbolic leaf holds the probability of every domain element under its hash.
-    """
-    variable = bits.variables[0]
-    learner = LearnSumProductNetwork(variables=bits.variables)
-
-    unit = learner.leaf_unit(
-        circuit=ProbabilisticCircuit(),
-        values=bits.rows()[:, 0],
-        column=0,
-        observed_integers={},
+    expected = learner.discrete_leaf_fitting.pseudocount / (
+        len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount
     )
-
-    assert set(unit.distribution.probabilities) == {
-        hash(simple_set.element) for simple_set in variable.domain.simple_sets
-    }
+    assert np.exp(circuit.log_likelihood(events=unseen)[0]) == pytest.approx(expected)
 
 
 def test_one_cluster_without_independence_factorizes_fully(bits):
@@ -280,9 +266,9 @@ def test_one_cluster_without_independence_factorizes_fully(bits):
     frequency_of_ones = (rows == bits.hashes_of_bits(bits=np.ones(1, dtype=int))).mean(
         axis=0
     )
-    probability_of_ones = (frequency_of_ones * len(rows) + learner.pseudocount) / (
-        len(rows) + 2 * learner.pseudocount
-    )
+    probability_of_ones = (
+        frequency_of_ones * len(rows) + learner.discrete_leaf_fitting.pseudocount
+    ) / (len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount)
     assignments = bits.every_assignment()
     ones = assignments == bits.hashes_of_bits(bits=np.ones(1, dtype=int))
     expected = np.where(
@@ -315,17 +301,18 @@ def test_integer_leaf_gives_every_value_its_smoothed_frequency():
     """
     rows = np.array([[0.0], [0.0], [0.0], [2.0]])
     learner = LearnSumProductNetwork(
-        variables=SortedSet([Integer(name="count")]), pseudocount=0.1
+        variables=SortedSet([Integer(name="count")]),
+        discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=0.1),
     )
 
     circuit = learner.build_circuit(data=rows)
 
-    normalizer = len(rows) + 2 * learner.pseudocount
+    normalizer = len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount
     np.testing.assert_allclose(
         np.exp(circuit.log_likelihood(events=np.array([[0.0], [2.0]]))),
         [
-            (3 + learner.pseudocount) / normalizer,
-            (1 + learner.pseudocount) / normalizer,
+            (3 + learner.discrete_leaf_fitting.pseudocount) / normalizer,
+            (1 + learner.discrete_leaf_fitting.pseudocount) / normalizer,
         ],
     )
 

@@ -211,7 +211,9 @@ def test_fit_has_as_many_leaves_as_the_original_implementation(tree, mixed_data)
 @pytest.mark.parametrize("column", ["real", "integer", "symbol"])
 def test_a_tree_over_one_variable_is_one_leaf(mixed_data, column):
     data = mixed_data[[column]]
-    circuit = JointProbabilityTree(infer_variables_from_dataframe(data)).fit(data)
+    circuit = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data)
+    ).fit(data)
     assert len(circuit.root.subcircuits) == 1
 
 
@@ -414,7 +416,9 @@ def tree_of_gaussian_samples(product_of_gaussians) -> ProbabilisticCircuit:
         columns=[variable.name for variable in product_of_gaussians.variables],
     )
     variables = infer_variables_from_dataframe(data, minimum_samples_per_quantile=20)
-    return JointProbabilityTree(variables, minimum_samples_per_leaf=0.9).fit(data)
+    return JointProbabilityTree(
+        annotated_variables=variables, minimum_samples_per_leaf=0.9
+    ).fit(data)
 
 
 @pytest.mark.parametrize(
