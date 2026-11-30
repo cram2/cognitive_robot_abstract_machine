@@ -294,16 +294,22 @@ class HasRootKinematicStructureEntity(
         ``main_has_root_body_annotation`` (the whole) in the kinematic structure. The
         default is to become a kinematic child of the whole, keeping the connection
         the part hangs from; parts with a different strategy (e.g. apertures that cut
-        the whole) override this.
+        the whole) override this. A part of a field whose relationship
+        :attr:`~IsPartWholeRelationship.mounts_part_on_parent_of_whole` becomes a
+        kinematic child of the whole's parent instead, keeping its pose.
 
         :param main_has_root_body_annotation: The annotation (the whole) this one is
             being added to as a part.
         :param relationship: The metadata of the part-whole relationship field being
             mounted into, describing how the mount affects the whole.
         """
-        main_has_root_body_annotation._world.move_branch(
-            self.root, main_has_root_body_annotation.root, True
+        whole_root = main_has_root_body_annotation.root
+        new_parent = (
+            whole_root.parent_kinematic_structure_entity
+            if relationship.mounts_part_on_parent_of_whole
+            else whole_root
         )
+        main_has_root_body_annotation._world.move_branch(self.root, new_parent, True)
 
     @property
     def global_transform(self) -> HomogeneousTransformationMatrix:
