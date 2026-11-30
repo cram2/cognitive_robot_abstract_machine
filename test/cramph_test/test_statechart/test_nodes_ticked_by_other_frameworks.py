@@ -1,18 +1,16 @@
 """
-Tests that a framework reading a statechart builds only the nodes it ticks itself, and
-a stand-in for every node another framework ticks, without importing that node's class.
+Tests that a framework reading a statechart builds only the nodes it ticks itself, and a
+stand-in for every node another framework ticks, without importing that node's class.
 """
 
 from __future__ import annotations
 
 import json
-from enum import StrEnum
-
 from typing_extensions import Any
 
 from cramph.composites import CompositeNodeChoosingItsChild, StatementNode
 from cramph.context import StatechartContext
-from cramph.data_types import ObservationStateValue, TransitionKind
+from cramph.data_types import Framework, ObservationStateValue, TransitionKind
 from cramph.node import (
     NodeJSONKey,
     ReadingFramework,
@@ -33,25 +31,6 @@ from krrood.entity_query_language.factories import a, variable
 from krrood.entity_query_language.query.match import Match
 from semantic_digital_twin.world import World
 
-# %% mimics
-
-
-class Framework(StrEnum):
-    """
-    The frameworks sharing the statecharts of these tests.
-    """
-
-    PERCEPTION = "perception"
-    """
-    Ticks the nodes that look at the scene.
-    """
-
-    MOTION = "motion"
-    """
-    Ticks the nodes that move the robot.
-    """
-
-
 # %% helpers
 
 
@@ -66,7 +45,7 @@ def reading_kwargs(*, framework: Framework) -> dict[str, Any]:
     """
     :return: The keyword arguments with which `framework` reads a document.
     """
-    return ReadingFramework(framework_name=framework).create_kwargs()
+    return ReadingFramework(reader=framework).create_kwargs()
 
 
 def read_node(*, node: StatechartNode, framework: Framework) -> StatechartNode:
@@ -86,7 +65,7 @@ def node_looking_at_the_scene() -> NodeSucceedingOnObservingTrue:
     return NodeSucceedingOnObservingTrue(
         name="look at the scene",
         observation=ObservationStateValue.TRUE,
-        ticking_framework=Framework.PERCEPTION,
+        ticking_framework=Framework.ROBOKUDO,
     )
 
 
@@ -97,7 +76,7 @@ def node_reaching() -> NodeSucceedingOnObservingTrue:
     return NodeSucceedingOnObservingTrue(
         name="reach",
         observation=ObservationStateValue.TRUE,
-        ticking_framework=Framework.MOTION,
+        ticking_framework=Framework.GISKARDPY,
     )
 
 
@@ -126,7 +105,7 @@ def statechart_with_a_perception_node_that_chose_its_child() -> Statechart:
     """
     statechart = empty_statechart()
     choosing = CompositeNodeChoosingItsChild(
-        name="choose a view", ticking_framework=Framework.PERCEPTION
+        name="choose a view", ticking_framework=Framework.ROBOKUDO
     )
     statechart.add_node(node=choosing)
     with statechart.modify():
@@ -151,7 +130,7 @@ def test_a_node_another_framework_ticks_is_read_as_a_stand_in() -> None:
     The motion framework does not build a node the perception framework ticks.
     """
     node = node_looking_at_the_scene()
-    read = read_node(node=node, framework=Framework.MOTION)
+    read = read_node(node=node, framework=Framework.GISKARDPY)
     assert type(read) is StructureCopyNode
 
 
@@ -161,7 +140,7 @@ def test_a_stand_in_keeps_the_id_name_and_framework_of_its_node() -> None:
     which framework ticks the node.
     """
     node = node_looking_at_the_scene()
-    read = read_node(node=node, framework=Framework.MOTION)
+    read = read_node(node=node, framework=Framework.GISKARDPY)
     assert (read._node_id, read.name, read.ticking_framework) == (
         node._node_id,
         node.name,
@@ -174,7 +153,7 @@ def test_a_stand_in_keeps_the_plot_specifications_of_its_node() -> None:
     A plot of the reading framework's statechart draws the stand-in like its node.
     """
     node = node_looking_at_the_scene()
-    read = read_node(node=node, framework=Framework.MOTION)
+    read = read_node(node=node, framework=Framework.GISKARDPY)
     assert read.plot_specifications == node.plot_specifications
 
 
@@ -185,10 +164,10 @@ def test_a_composite_node_another_framework_ticks_is_read_as_a_composite_stand_i
     A stand-in of a composite node can hold the children the document gives it.
     """
     node = CompositeNodeWithChainedChildren(
-        name="search the shelf", ticking_framework=Framework.PERCEPTION
+        name="search the shelf", ticking_framework=Framework.ROBOKUDO
     )
     empty_statechart().add_node(node=node)
-    read = read_node(node=node, framework=Framework.MOTION)
+    read = read_node(node=node, framework=Framework.GISKARDPY)
     assert type(read) is StructureCopyCompositeNode
 
 
@@ -201,7 +180,7 @@ def test_the_class_of_a_node_another_framework_ticks_is_never_imported() -> None
     document[NodeJSONKey.TICKED_NODE][JSONField.TYPE] = (
         "a_framework_this_process_never_imports.nodes.LookAtTheScene"
     )
-    read = from_json(document, **reading_kwargs(framework=Framework.MOTION))
+    read = from_json(document, **reading_kwargs(framework=Framework.GISKARDPY))
     assert type(read) is StructureCopyNode
 
 
@@ -210,7 +189,7 @@ def test_a_node_the_reading_framework_ticks_is_read_as_itself() -> None:
     The framework that ticks a node builds it with its own class and fields.
     """
     node = node_reaching()
-    read = read_node(node=node, framework=Framework.MOTION)
+    read = read_node(node=node, framework=Framework.GISKARDPY)
     assert (type(read), read.observation, read._node_id, read.ticking_framework) == (
         type(node),
         node.observation,
@@ -226,7 +205,7 @@ def test_a_node_no_framework_ticks_is_read_as_itself_by_every_framework() -> Non
     node = NodeSucceedingOnObservingTrue(
         name="shared", observation=ObservationStateValue.TRUE
     )
-    read = read_node(node=node, framework=Framework.PERCEPTION)
+    read = read_node(node=node, framework=Framework.ROBOKUDO)
     assert type(read) is type(node)
 
 
@@ -247,9 +226,9 @@ def test_a_stand_in_child_keeps_its_parent() -> None:
     statechart = empty_statechart()
     parent = CompositeNodeWithChainedChildren(name="search the shelf")
     statechart.add_node(node=parent)
-    parent.children[0].ticking_framework = Framework.PERCEPTION
+    parent.children[0].ticking_framework = Framework.ROBOKUDO
     read_parent, read_stand_in, _ = read_statechart(
-        statechart=statechart, framework=Framework.MOTION
+        statechart=statechart, framework=Framework.GISKARDPY
     ).nodes
     assert read_stand_in.parent_node is read_parent
 
@@ -271,7 +250,7 @@ def test_a_condition_reading_a_node_another_framework_ticks_reads_its_stand_in()
     read = Statechart.from_json(
         data=through_json_string(document=statechart.to_json()),
         context=StatechartContext(world=World()),
-        **reading_kwargs(framework=Framework.MOTION),
+        **reading_kwargs(framework=Framework.GISKARDPY),
     )
     read_looking, read_reaching = read.nodes
     start_condition = next(
@@ -295,7 +274,7 @@ def test_a_node_another_framework_ticks_joins_through_a_change_block_as_a_stand_
     for block in sender.structure_change_recorder.change_blocks:
         receiver.apply_change_block_from_json(
             data=through_json_string(document=block.to_json()),
-            **reading_kwargs(framework=Framework.MOTION),
+            **reading_kwargs(framework=Framework.GISKARDPY),
         )
     assert [type(node) for node in receiver.nodes] == [
         NodeSucceedingOnObservingTrue,
@@ -314,13 +293,13 @@ def test_a_node_referring_to_a_node_another_framework_ticks_refers_to_its_stand_
     watching = NodeObservingTheOppositeOfAnObservationPredicate(
         name="watch the scene",
         watched_node=looking,
-        ticking_framework=Framework.MOTION,
+        ticking_framework=Framework.GISKARDPY,
     )
     statechart.add_nodes(nodes=[watching, looking])
     read = Statechart.from_json(
         data=through_json_string(document=statechart.to_json()),
         context=StatechartContext(world=World()),
-        **reading_kwargs(framework=Framework.MOTION),
+        **reading_kwargs(framework=Framework.GISKARDPY),
     )
     read_watching, read_looking = read.nodes
     assert read_watching.watched_node is read_looking
@@ -333,12 +312,12 @@ def test_a_node_choosing_its_child_another_framework_ticks_is_read_as_a_stand_in
     None
 ):
     """
-    The chosen children of a node another framework ticks are not restored on its
-    stand-in, which chooses nothing.
+    The chosen children of a node another framework ticks are not restored on its stand-
+    in, which chooses nothing.
     """
     read = read_statechart(
         statechart=statechart_with_a_perception_node_that_chose_its_child(),
-        framework=Framework.MOTION,
+        framework=Framework.GISKARDPY,
     )
     assert [type(node) for node in read.nodes] == [
         StructureCopyCompositeNode,
@@ -355,7 +334,7 @@ def test_a_node_choosing_its_child_joins_through_a_change_block_as_a_stand_in() 
     for block in sender.structure_change_recorder.change_blocks:
         receiver.apply_change_block_from_json(
             data=through_json_string(document=block.to_json()),
-            **reading_kwargs(framework=Framework.MOTION),
+            **reading_kwargs(framework=Framework.GISKARDPY),
         )
     assert [type(node) for node in receiver.nodes] == [
         StructureCopyCompositeNode,
@@ -371,7 +350,7 @@ def test_a_node_choosing_its_child_the_reading_framework_ticks_keeps_its_choice(
     """
     read_choosing, read_child = read_statechart(
         statechart=statechart_with_a_perception_node_that_chose_its_child(),
-        framework=Framework.PERCEPTION,
+        framework=Framework.ROBOKUDO,
     ).nodes
     assert read_choosing.chosen_children == [read_child]
 
@@ -381,9 +360,9 @@ def test_a_statement_another_framework_ticks_is_read_as_a_stand_in() -> None:
     A framework not ticking a statement neither grounds it nor chooses its children.
     """
     node = StatementNode(
-        statement=statement_of_one_node(), ticking_framework=Framework.PERCEPTION
+        statement=statement_of_one_node(), ticking_framework=Framework.ROBOKUDO
     )
-    read = read_node(node=node, framework=Framework.MOTION)
+    read = read_node(node=node, framework=Framework.GISKARDPY)
     assert type(read) is StructureCopyCompositeNode
 
 
@@ -395,7 +374,7 @@ def test_a_statement_the_reading_framework_ticks_is_read_as_a_node_choosing_its_
     statement, as it does for a statement no framework ticks.
     """
     node = StatementNode(
-        statement=statement_of_one_node(), ticking_framework=Framework.PERCEPTION
+        statement=statement_of_one_node(), ticking_framework=Framework.ROBOKUDO
     )
-    read = read_node(node=node, framework=Framework.PERCEPTION)
+    read = read_node(node=node, framework=Framework.ROBOKUDO)
     assert type(read) is CompositeNodeChoosingItsChild

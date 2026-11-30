@@ -25,6 +25,7 @@ from typing_extensions import (
 import krrood.symbolic_math.symbolic_math as sm
 from cramph.context import ContextExtension, StatechartContext
 from cramph.data_types import (
+    Framework,
     LifeCycleValue,
     LifeCyclePredicate,
     ObservationPredicate,
@@ -98,8 +99,8 @@ class NodeJSONKey(StrEnum):
 
     TICKING_FRAMEWORK = "ticking_framework"
     """
-    The name of the framework that ticks the node, see
-    :attr:`StatechartNode.ticking_framework`.
+    The key of :attr:`StatechartNode.ticking_framework`, which a reader looks at before
+    deciding which node to build.
     """
 
     TICKED_NODE = "ticked_node"
@@ -885,14 +886,10 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
     The name is not unique, use :attr:`unique_name`, if you need a unique identifier.
     """
 
-    # to_json writes it as a plain name, since a serialized enum member would make the
-    # reader import the enum the ticking framework names itself with
-    ticking_framework: str | None = field(
-        default=None, metadata=JSONMetadata(serialize=False).as_dict()
-    )
+    ticking_framework: Framework | None = None
     """
-    The name of the framework that ticks this node, None if every framework that reads
-    it builds it. Any other framework reads it as a stand-in, see :class:`ReadingFramework`.
+    The framework that ticks this node, None if every framework that reads it builds
+    it. Any other framework reads it as a stand-in, see :class:`ReadingFramework`.
     """
 
     _statechart: Statechart = field(init=False, default=None)
@@ -1220,10 +1217,7 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         .. warning:: A stand-in written again carries only itself, so even the framework
             that ticks its node reads a stand-in from that document.
         """
-        identification = {
-            NodeJSONKey.NODE_ID: self._node_id,
-            NodeJSONKey.TICKING_FRAMEWORK: self.ticking_framework,
-        }
+        identification = {NodeJSONKey.NODE_ID: self._node_id}
         document = {
             **DataclassJSONSerializer.to_json(instance=self, **kwargs),
             JSONField.TYPE: get_full_class_name(self.deserialized_type),
@@ -1234,6 +1228,7 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         stand_in = self.stand_in_type(name=self.name)
         stand_in.plot_specifications = deepcopy(self.plot_specifications)
         stand_in.parent_node_index = self.parent_node_index
+        stand_in.ticking_framework = self.ticking_framework
         return {
             **DataclassJSONSerializer.to_json(instance=stand_in, **kwargs),
             **identification,
@@ -1251,14 +1246,13 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         node_id = data[NodeJSONKey.NODE_ID]
         if tracker.has(key=node_id):
             return tracker.get(key=node_id)
-        ticking_framework = data.get(NodeJSONKey.TICKING_FRAMEWORK)
         ticked_node_document = data.get(NodeJSONKey.TICKED_NODE)
         if ticked_node_document is not None and ReadingFramework.is_ticked_by_reader(
-            ticking_framework=ticking_framework, from_json_kwargs=kwargs
+            ticking_framework=from_json(data[NodeJSONKey.TICKING_FRAMEWORK]),
+            from_json_kwargs=kwargs,
         ):
             return from_json(ticked_node_document, **kwargs)
         node = DataclassJSONSerializer.from_json(data=data, clazz=cls, **kwargs)
-        node.ticking_framework = ticking_framework
         node._take_over_node_id(node_id=node_id)
         tracker.add(key=node_id, tracked_object=node)
         return node
@@ -2446,22 +2440,25 @@ class ReadingFramework(SerializationKeywordArgument):
     framework ticks.
     """
 
-    framework_name: str
+    reader: Framework
     """
-    The name of the framework, as :attr:`StatechartNode.ticking_framework` names it.
+    The framework that reads the document.
     """
 
     @classmethod
     def is_ticked_by_reader(
-        cls, *, ticking_framework: str | None, from_json_kwargs: dict[str, Any]
+        cls, *, ticking_framework: Framework | None, from_json_kwargs: dict[str, Any]
     ) -> bool:
         """
-        :param ticking_framework: The name of the framework that ticks a node.
+        :param ticking_framework: The framework that ticks a node.
         :param from_json_kwargs: The keyword arguments of a ``from_json`` call.
         :return: Whether the framework reading the document ticks that node.
         """
-        reader = from_json_kwargs.get(cls._keyword())
-        return reader is not None and reader.framework_name == ticking_framework
+        reading_framework = from_json_kwargs.get(cls._keyword())
+        return (
+            reading_framework is not None
+            and reading_framework.reader == ticking_framework
+        )
 
 
 def expanded_child_field(default: Any = MISSING) -> Any:
