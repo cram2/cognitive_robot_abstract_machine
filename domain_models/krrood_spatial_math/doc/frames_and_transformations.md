@@ -700,7 +700,7 @@ def line_3d(direction, color, name, width=6):
 def circle(angles, name):
     points = [
         np.asarray(
-            oriented(dict(angles, **{name: angles[name] + change}))
+            oriented(dict(angles, **{name: angles[name] + change})).to_coordinate_change()
             @ Vector3Dimensional(*corner)
         )[:3]
         for change in circle_changes
