@@ -15,7 +15,7 @@ import numpy as np
 from typing_extensions import Self
 
 import krrood.symbolic_math.symbolic_math as sm
-from giskardpy.framework_name import GiskardTickedNode
+from giskardpy.ticked_node import GiskardTickedNode
 from giskardpy.motion_statechart.binding_policy import GoalBindingPolicy
 from giskardpy.motion_statechart.forward_kinematics_binding import (
     ForwardKinematicsBinding,

@@ -12,11 +12,10 @@ from typing_extensions import TypeVar, Any, Sequence
 from krrood.patterns.classproperty import classproperty
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
-from cramph.data_types import ObservationStateValue
+from cramph.data_types import Framework, ObservationStateValue
 from cramph.node import StatechartNode
 from krrood.entity_query_language.predicate import Triple
 from segmind.datastructures.events import MotionEvent, DetectionEvent, RotationEvent
-from segmind.framework_name import SegmentationFramework
 from segmind.datastructures.object_tracker import ObjectTrackerFactory
 from segmind.event_logger import EventLogger
 from semantic_digital_twin.robots.robot_parts import EndEffector
@@ -114,12 +113,11 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
     Abstract base class for all detectors.
     """
 
-    @classproperty
-    def ticking_framework(cls) -> str:
-        """
-        :return: segmind, which ticks every detector, see :attr:`~cramph.node.StatechartNode.ticking_framework`.
-        """
-        return SegmentationFramework.SEGMIND
+    ticking_framework: Framework | None = Framework.SEGMIND
+    """
+    segmind, which ticks every detector, see
+    :attr:`~cramph.node.StatechartNode.ticking_framework`.
+    """
 
     tracked_object: Body | None = None
     """

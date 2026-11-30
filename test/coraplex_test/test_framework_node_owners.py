@@ -11,9 +11,8 @@ import pytest
 
 import coraplex
 import giskardpy
-from coraplex.framework_name import PlanFramework
+from cramph.data_types import Framework
 from cramph.node import StatechartNode, TerminalNode
-from giskardpy.framework_name import MotionFramework
 from krrood.class_diagrams.utils import classes_of_package
 
 # %% node classes of each framework
@@ -21,10 +20,10 @@ from krrood.class_diagrams.utils import classes_of_package
 
 @pytest.mark.parametrize(
     "package, framework",
-    [(giskardpy, MotionFramework.GISKARD), (coraplex, PlanFramework.CORAPLEX)],
+    [(giskardpy, Framework.GISKARDPY), (coraplex, Framework.CORAPLEX)],
 )
 def test_every_node_class_of_a_framework_names_it(
-    package: types.ModuleType, framework: str
+    package: types.ModuleType, framework: Framework
 ) -> None:
     """
     Terminal nodes are left out, since every framework builds and ticks them.

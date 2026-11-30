@@ -12,7 +12,7 @@ from datetime import timedelta
 import numpy as np
 
 from krrood.patterns.classproperty import classproperty
-from coraplex.framework_name import CoraplexTickedNode
+from coraplex.ticked_node import CoraplexTickedNode
 from cramph.node import EndedByOwner, FailsOnObservingFalse
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue

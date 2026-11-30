@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from giskardpy.framework_name import GiskardTickedNode
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import (
     CompositeNode,
     EndedByOwner,

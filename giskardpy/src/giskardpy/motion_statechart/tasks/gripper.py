@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from cramph.composites import Parallel
-from giskardpy.framework_name import GiskardTickedNode
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
 from giskardpy.motion_statechart.mixins import (

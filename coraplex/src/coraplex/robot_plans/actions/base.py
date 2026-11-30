@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, fields
 
 from typing_extensions import TYPE_CHECKING, Any, Self
 
-from coraplex.framework_name import CoraplexTickedNode
+from coraplex.ticked_node import CoraplexTickedNode
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.plan_transformation import PlanRewriting
 from krrood.patterns.classproperty import classproperty

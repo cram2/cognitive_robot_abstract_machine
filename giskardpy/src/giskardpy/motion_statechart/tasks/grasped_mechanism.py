@@ -16,7 +16,7 @@ from semantic_digital_twin.world_description.connections import ActiveConnection
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
-from giskardpy.framework_name import GiskardTickedNode
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import EndedByOwner
 from giskardpy.motion_statechart.weights import DefaultWeights
 from giskardpy.motion_statechart.mixins import HasTipLinkParameter

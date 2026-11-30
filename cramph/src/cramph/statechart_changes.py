@@ -383,13 +383,9 @@ class ChildrenChange(ChangeNamingChildren):
 @dataclass(kw_only=True)
 class ChosenChildrenChange(ChangeNamingChildren):
     """
-    A node choosing its child has chosen :attr:`children`, in that order.
-    """
-
-    node: CompositeNode
-    """
-    The node whose chosen children changed, or its stand-in in a framework that does not
-    tick it, which never chooses and so keeps no chosen children.
+    A node choosing its child has chosen :attr:`children`, in that order. A framework
+    reading a stand-in for that node, see :class:`~cramph.node.ReadingFramework`,
+    leaves the stand-in as it is, since a stand-in chooses nothing.
     """
 
     @classproperty
