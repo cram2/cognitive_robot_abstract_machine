@@ -14,8 +14,10 @@ from enum import StrEnum
 
 import jax
 import numpy as np
+import numpy.typing as npt
 import optax
 import pandas as pd
+from typing_extensions import Self
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
@@ -24,16 +26,17 @@ from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
-    EdgeRepresentation,
 )
 from probabilistic_model.adapters.circuit_representations import CircuitRepresentations
 from probabilistic_model.learning.parameters.expectation_maximization.expectation_maximization import (
     ExpectationMaximization,
     ExpectationMaximizationTraining,
     LearnableUnits,
+    MaximizationRegularization,
 )
 from probabilistic_model.learning.parameters.circuit_parameter_learning import (
     CircuitParameterLearning,
+    TrainingRun,
 )
 from probabilistic_model.learning.parameters.gradient_descent.gradient_descent import (
     AverageNegativeLogLikelihood,
@@ -44,7 +47,18 @@ from probabilistic_model.learning.parameters.expectation_maximization.jax_expect
 from probabilistic_model.learning.parameters.gradient_descent.jax_gradient_descent import (
     JaxGradientDescent,
 )
+from probabilistic_model.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+    HiddenChowLiuTree,
+)
 from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
+from probabilistic_model.learning.structure.latent_variable_distillation.latent_variable_distillation import (
+    LatentVariableDistillation,
+    MaskedAutoencoderTraining,
+)
+from probabilistic_model.learning.structure.mutual_information import (
+    BinnedMutualInformation,
+    MutualInformationEstimator,
+)
 from probabilistic_model.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -87,6 +101,29 @@ class LearningMethod(StrEnum):
         "RAT-SPN, online expectation maximization"
     )
     JOINT_PROBABILITY_TREE = "joint probability tree"
+    HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
+    LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
+
+
+# %% learners
+
+
+@dataclass(kw_only=True)
+class ParameterLearnerBuilder(ABC):
+    """
+    A builder of the learner that trains the parameters of a circuit in a setting.
+    """
+
+    @abstractmethod
+    def learner(
+        self, *, root: Layer, setting: ComputationSetting
+    ) -> CircuitParameterLearning:
+        """
+        :param root: The root of the circuit placed as the setting says.
+        :param setting: The setting that trains.
+        :return: The learner that trains the circuit in the setting.
+        """
+        raise NotImplementedError
 
 
 # %% training context
@@ -142,29 +179,116 @@ class TrainingContext:
         *,
         circuit: LayeredProbabilisticCircuit,
         setting: ComputationSetting,
-        rows: np.ndarray,
+        rows: npt.NDArray[np.float64],
+        learner_builder: ParameterLearnerBuilder,
     ) -> int:
         """
         :param circuit: The circuit, with host parameters.
         :param setting: The setting that trains.
         :param rows: The encoded training rows.
-        :return: The most rows whose log-likelihood gradient fits in the memory budget,
-            as XLA measures it for the circuit in jax with dense edges on the same
-            device, at most all rows.
+        :param learner_builder: The builder of the learner that trains.
+        :return: The most rows a training step of the builder's learner fits in the
+            memory budget, as XLA measures the step in jax on the setting's device with
+            the setting's edges, at most all rows.
         """
-        jax_setting = dataclasses.replace(
-            setting,
-            array_library=ArrayLibrary.JAX,
-            edge_representation=EdgeRepresentation.DENSE,
-        )
+        jax_setting = dataclasses.replace(setting, array_library=ArrayLibrary.JAX)
         placed = jax_setting.placed(circuit=circuit)
-        step_memory = JaxGradientDescent(
-            layer=placed.root, loss=AverageNegativeLogLikelihood()
+        step_memory = learner_builder.learner(
+            root=placed.root, setting=jax_setting
         ).step_memory(jax_setting.asarray(rows=placed.encoded(rows)))
         batch_size = MiniBatches.fitting_in_memory(
             memory=self.device_memory(setting=setting), step_memory=step_memory
         ).batch_size
         return min(batch_size, len(rows))
+
+    def train_until_converged(
+        self,
+        *,
+        learner: CircuitParameterLearning,
+        circuit: LayeredProbabilisticCircuit,
+        setting: ComputationSetting,
+        rows: npt.NDArray[np.float64],
+        most_rows_per_step: int,
+        seed: int,
+    ) -> TrainingRun:
+        """
+        :param learner: The learner of the circuit's root.
+        :param circuit: The circuit placed as the setting says.
+        :param setting: The setting that trains.
+        :param rows: The training rows, as the datasets encode them.
+        :param most_rows_per_step: The most rows a step may train on.
+        :param seed: The seed of the order of the rows.
+        :return: The run of shuffled mini-batches until :attr:`convergence` stops it.
+        """
+        mini_batches = MiniBatches(
+            batch_size=learner.largest_even_batch_size(rows=most_rows_per_step),
+            seed=seed,
+        )
+        return learner.minimize_until_converged(
+            setting.asarray(rows=circuit.encoded(rows)),
+            convergence=self.convergence,
+            mini_batches=mini_batches,
+        )
+
+
+# %% expectation maximization phases
+
+
+@dataclass(kw_only=True)
+class ExpectationMaximizationPhase(ParameterLearnerBuilder):
+    """
+    Tensorized expectation maximization with one schedule of updates, trained until the
+    training context's convergence stops it.
+    """
+
+    batch_size: int | None = None
+    """
+    The most rows per step, fewer if they do not fit in memory; as many as fit if
+    ``None``.
+    """
+
+    batches_per_update: int | None = None
+    """
+    The batches after which the parameters are updated, once per epoch if ``None``.
+    """
+
+    step_size: float = 1.0
+    """
+    The share of the way to the maximizing parameters that an update moves.
+    """
+
+    regularization: MaximizationRegularization = field(
+        default_factory=MaximizationRegularization
+    )
+    """
+    The regularization of the maximizing parameters.
+    """
+
+    @classmethod
+    def mini_batch(cls) -> Self:
+        """
+        :return: Mini-batch expectation maximization that moves a tenth of the way to
+            the maximizing parameters after every batch of 512 rows.
+        """
+        return cls(batch_size=512, batches_per_update=1, step_size=0.1)
+
+    def learner(
+        self, *, root: Layer, setting: ComputationSetting
+    ) -> CircuitParameterLearning:
+        if setting.array_library is ArrayLibrary.TORCH:
+            return TorchExpectationMaximization(
+                layer=root,
+                batches_per_update=self.batches_per_update,
+                step_size=self.step_size,
+                regularization=self.regularization,
+                records_cuda_graphs=True,
+            )
+        return JaxExpectationMaximization(
+            layer=root,
+            batches_per_update=self.batches_per_update,
+            step_size=self.step_size,
+            regularization=self.regularization,
+        )
 
 
 # %% methods
@@ -265,7 +389,7 @@ class RandomTensorizedSumProductNetworkLearning(BenchmarkMethod, ABC):
 
 @dataclass(kw_only=True)
 class RandomTensorizedSumProductNetworkByMiniBatches(
-    RandomTensorizedSumProductNetworkLearning, ABC
+    RandomTensorizedSumProductNetworkLearning, ParameterLearnerBuilder, ABC
 ):
     """
     A RAT-SPN whose parameters a learner of the setting's array library trains on
@@ -277,17 +401,6 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
     The most rows per step, fewer if they do not fit in memory.
     """
 
-    @abstractmethod
-    def learner(
-        self, *, root: Layer, setting: ComputationSetting
-    ) -> CircuitParameterLearning:
-        """
-        :param root: The root of the circuit placed as the setting says.
-        :param setting: The setting that trains.
-        :return: The learner that trains the circuit in the setting.
-        """
-        raise NotImplementedError
-
     def learn(
         self,
         *,
@@ -298,20 +411,18 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
         host = self.random_circuit(dataset=dataset)
         rows = dataset.encoded(frame=dataset.train)
         circuit = setting.placed(circuit=host)
-        learner = self.learner(root=circuit.root, setting=setting)
-        mini_batches = MiniBatches(
-            batch_size=learner.largest_even_batch_size(
-                rows=min(
-                    self.batch_size,
-                    context.rows_per_step(circuit=host, setting=setting, rows=rows),
-                )
+        run = context.train_until_converged(
+            learner=self.learner(root=circuit.root, setting=setting),
+            circuit=circuit,
+            setting=setting,
+            rows=rows,
+            most_rows_per_step=min(
+                self.batch_size,
+                context.rows_per_step(
+                    circuit=host, setting=setting, rows=rows, learner_builder=self
+                ),
             ),
             seed=self.seed,
-        )
-        run = learner.minimize_until_converged(
-            setting.asarray(rows=circuit.encoded(rows)),
-            convergence=context.convergence,
-            mini_batches=mini_batches,
         )
         circuit.root = run.trained_root
         return LearnedCircuit(circuit=circuit, history=run.history)
@@ -409,20 +520,11 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
     def learner(
         self, *, root: Layer, setting: ComputationSetting
     ) -> CircuitParameterLearning:
-        if setting.array_library is ArrayLibrary.TORCH:
-            return TorchExpectationMaximization(
-                layer=root,
-                batches_per_update=self.batches_per_update,
-                step_size=self.step_size,
-                regularization=self.expectation_maximization.regularization,
-                records_cuda_graphs=True,
-            )
-        return JaxExpectationMaximization(
-            layer=root,
+        return ExpectationMaximizationPhase(
             batches_per_update=self.batches_per_update,
             step_size=self.step_size,
             regularization=self.expectation_maximization.regularization,
-        )
+        ).learner(root=root, setting=setting)
 
     def learn(
         self,
@@ -539,6 +641,158 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         )
 
 
+@dataclass(kw_only=True)
+class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
+    """
+    One hidden Chow-Liu tree circuit :cite:`liu2021tractable` trained by mini-batch and
+    then full-batch expectation maximization, each phase until the training loss
+    converges.
+    """
+
+    hidden_states: int = 12
+    """
+    The number of states of every latent variable.
+    """
+
+    mutual_information: MutualInformationEstimator = field(
+        default_factory=BinnedMutualInformation
+    )
+    """
+    The estimator of the mutual information the tree is spanned over.
+    """
+
+    phases: list[ExpectationMaximizationPhase] = field(
+        default_factory=lambda: [
+            ExpectationMaximizationPhase.mini_batch(),
+            ExpectationMaximizationPhase(),
+        ]
+    )
+    """
+    The phases of training, in order.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.HIDDEN_CHOW_LIU_TREE
+
+    def settings(self) -> list[ComputationSetting]:
+        return ComputationSetting.grid(
+            array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
+        )
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        rows = dataset.encoded(frame=dataset.train)
+        host = self.initial_circuit(dataset=dataset, setting=setting)
+        circuit = setting.placed(circuit=host)
+        histories = []
+        for phase in self.phases:
+            run = context.train_until_converged(
+                learner=phase.learner(root=circuit.root, setting=setting),
+                circuit=circuit,
+                setting=setting,
+                rows=rows,
+                most_rows_per_step=min(
+                    phase.batch_size or len(rows),
+                    context.rows_per_step(
+                        circuit=host,
+                        setting=setting,
+                        rows=rows,
+                        learner_builder=phase,
+                    ),
+                ),
+                seed=self.seed,
+            )
+            circuit.root = run.trained_root
+            histories.append(run.history)
+        return LearnedCircuit(
+            circuit=circuit,
+            history=ConvergenceHistory.from_consecutive(histories=histories),
+        )
+
+    def structure(self, *, dataset: BenchmarkDataset) -> HiddenChowLiuTree:
+        """
+        :param dataset: The dataset.
+        :return: The hidden Chow-Liu tree over the variables of the dataset.
+        """
+        return HiddenChowLiuTree(
+            variables=dataset.variables,
+            hidden_states=self.hidden_states,
+            mutual_information=self.mutual_information,
+            seed=self.seed,
+        )
+
+    def initial_circuit(
+        self, *, dataset: BenchmarkDataset, setting: ComputationSetting
+    ) -> LayeredProbabilisticCircuit:
+        """
+        :param dataset: The dataset, of which only the training rows are read.
+        :param setting: The setting the circuit is trained in.
+        :return: The circuit the expectation maximization phases start from, with
+            random initial numpy parameters.
+        """
+        return self.structure(dataset=dataset).build_circuit(
+            data=dataset.encoded(frame=dataset.train)
+        )
+
+
+@dataclass(kw_only=True)
+class LatentVariableDistillationByExpectationMaximization(
+    HiddenChowLiuTreeByExpectationMaximization
+):
+    """
+    One hidden Chow-Liu tree circuit whose initial parameters are distilled from a
+    masked autoencoder :cite:`liu2023scaling`, then fine-tuned like
+    :class:`HiddenChowLiuTreeByExpectationMaximization`.
+    """
+
+    autoencoder: MaskedAutoencoderTraining = field(
+        default_factory=MaskedAutoencoderTraining
+    )
+    """
+    The autoencoder the latent states are distilled from, and its training.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :return: The name of latent variable distillation, see
+            :meth:`HiddenChowLiuTreeByExpectationMaximization.name`.
+        """
+        return LearningMethod.LATENT_VARIABLE_DISTILLATION
+
+    def distillation(
+        self, *, dataset: BenchmarkDataset, setting: ComputationSetting
+    ) -> LatentVariableDistillation:
+        """
+        :param dataset: The dataset.
+        :param setting: The setting the circuit is fine-tuned in.
+        :return: The distillation into the hidden Chow-Liu tree of the dataset, on the
+            device of the setting.
+        """
+        return LatentVariableDistillation(
+            structure=self.structure(dataset=dataset),
+            autoencoder=self.autoencoder,
+            device=setting.device,
+        )
+
+    def initial_circuit(
+        self, *, dataset: BenchmarkDataset, setting: ComputationSetting
+    ) -> LayeredProbabilisticCircuit:
+        """
+        :return: The circuit with initial numpy parameters counted from the distilled
+            latent states, see :meth:`HiddenChowLiuTreeByExpectationMaximization.initial_circuit`.
+        """
+        return self.distillation(dataset=dataset, setting=setting).build_circuit(
+            data=dataset.encoded(frame=dataset.train)
+        )
+
+
 # %% all methods
 
 
@@ -554,6 +808,8 @@ class BenchmarkMethods:
             RandomTensorizedSumProductNetworkByExpectationMaximization(),
             RandomTensorizedSumProductNetworkByOnlineExpectationMaximization(),
             JointProbabilityTreeBaseline(),
+            HiddenChowLiuTreeByExpectationMaximization(),
+            LatentVariableDistillationByExpectationMaximization(),
         ]
     )
     """
