@@ -3,8 +3,8 @@ A uniform prior answers a statement with nothing but what its conditions allow.
 """
 
 import pytest
-from random_events.interval import closed
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import (
@@ -15,7 +15,7 @@ from krrood.entity_query_language.factories import (
 from krrood.entity_query_language.factories import distribution_of
 from krrood.parametrization.exceptions import UnboundedParameterError
 from krrood.parametrization.model_registries import UniformPriorRegistry
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 

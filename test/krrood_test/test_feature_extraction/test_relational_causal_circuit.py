@@ -1,6 +1,7 @@
 """
-Tests for :mod:`probabilistic_model.probabilistic_circuit.relational.causal`: the bridge
-from ``RelationalProbabilisticCircuit`` grounding to ``CausalCircuit`` construction.
+Tests for :mod:`krrood.probabilistic_models.probabilistic_circuit.relational.causal`:
+the bridge from ``RelationalProbabilisticCircuit`` grounding to ``CausalCircuit``
+construction.
 """
 
 from __future__ import annotations
@@ -13,42 +14,42 @@ import numpy as np
 import pytest
 
 from krrood.entity_query_language.factories import variable
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.probabilistic_circuit.causal.exceptions import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.causal.exceptions import (
     SupportDeterminismVerificationResult,
 )
-from probabilistic_model.learning.learning_method import StratifiedLearning
-from probabilistic_model.probabilistic_circuit.relational.part_learning_methods import (
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
-from probabilistic_model.probabilistic_circuit.relational.causal import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
-from probabilistic_model.probabilistic_circuit.relational.exceptions import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     AmbiguousVariablePathError,
     VariableNotFoundError,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     GroundingMode,
     RelationalProbabilisticCircuit,
 )
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     SumUnit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from random_events.product_algebra import SimpleEvent
-from random_events.variable import Variable
+from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.variable import Variable
 from ..dataset.example_classes import SceneRoom, SceneRoomAggregations
-from ...probabilistic_model_test.test_causal.test_causal_circuit_types import (
+from ...krrood_probabilistic_models_test.test_causal.test_causal_circuit_types import (
     events_over,
     probabilities_of,
 )
@@ -328,7 +329,7 @@ def test_fit_stratifies_the_class_circuit_by_the_given_variable(many_chair_count
         event = SimpleEvent.from_data({resolved_chair_count: value}).as_composite_set()
         probability = model.class_probabilistic_circuit.probability(
             event.fill_missing_variables_pure(
-                model.class_probabilistic_circuit.variables
+                variables=model.class_probabilistic_circuit.variables
             )
         )
         assert probability == pytest.approx(0.5, abs=0.01)
@@ -557,7 +558,7 @@ def test_sampled_grounding_gives_every_stratum_its_own_latent_value(
         event = SimpleEvent.from_data({resolved_chair_count: value}).as_composite_set()
         probability = causal_circuit.probabilistic_circuit.probability(
             event.fill_missing_variables_pure(
-                causal_circuit.probabilistic_circuit.variables
+                variables=causal_circuit.probabilistic_circuit.variables
             )
         )
         assert probability == pytest.approx(0.5, abs=0.01)

@@ -15,28 +15,28 @@ from krrood.parametrization.causal_relation import (
     StatisticEndpoint,
 )
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from probabilistic_model.causal_structure.domain_causal_knowledge import (
+from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
-from probabilistic_model.causal_structure.graph import (
+from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
     GraphEdge,
     GraphNode,
     NodeLevel,
 )
-from probabilistic_model.causal_structure.learning import (
+from krrood.probabilistic_models.causal_structure.learning import (
     CausalStructureLearner,
     RelationalCausalStructureLearner,
 )
-from probabilistic_model.causal_structure.relational_checks import (
+from krrood.probabilistic_models.causal_structure.relational_checks import (
     ExampleToPartCheck,
     ExampleToPartDependence,
     PartAttributeAdjacency,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     PartTrainingTable,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 

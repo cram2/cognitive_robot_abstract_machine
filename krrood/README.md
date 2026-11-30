@@ -28,6 +28,8 @@ and every part keeps its `krrood.*` import path:
 | `krrood-rdr` | `krrood.ripple_down_rules` |
 | `krrood-ontomatic` | `krrood.ontomatic` |
 | `krrood-development-tools` | `krrood.development_tools` and the `krrood` command |
+| `krrood-random-events` | `krrood.random_events` |
+| `krrood-probabilistic-models` | `krrood.probabilistic_models` |
 
 The graph visualizers need the `visualization` extra:
 ```bash

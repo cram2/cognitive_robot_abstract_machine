@@ -21,11 +21,11 @@
 # cramph
 /cramph/ @ichumuh @Tigul
 
-#probabilistic_model
-/probabilistic_model/ @tomsch420
+# krrood-probabilistic-models
+/krrood/krrood-probabilistic-models/ @tomsch420
 
-#random_events
-/random_events/ @tomsch420
+# krrood-random-events
+/krrood/krrood-random-events/ @tomsch420
 
 # krrood_compute_resources
 /domain_models/krrood_compute_resources/ @tomsch420

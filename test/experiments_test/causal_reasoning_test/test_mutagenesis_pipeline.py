@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.product_algebra import SimpleEvent
 
 from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisMolecule,
@@ -26,10 +26,10 @@ from experiments.causal_reasoning.mutagenesis.dataset import (
     is_mutagenesis_dataset_reachable,
     synthetic_mutagenesis_molecules,
 )
-from probabilistic_model.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
     ExchangeablePartGrounder,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 
@@ -144,7 +144,7 @@ def _predict_mutagenic(
     true_event = (
         SimpleEvent.from_data({mutagenic_variable: True})
         .as_composite_set()
-        .fill_missing_variables_pure(conditioning.distribution.variables)
+        .fill_missing_variables_pure(variables=conditioning.distribution.variables)
     )
     return conditioning.distribution.probability(true_event) > 0.5
 
