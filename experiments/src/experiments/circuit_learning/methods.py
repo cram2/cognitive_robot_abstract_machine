@@ -8,9 +8,7 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
-import multiprocessing
 from abc import ABC, abstractmethod
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -808,8 +806,7 @@ class LatentVariableDistillationByExpectationMaximization(
 class LearnSPNByValidation(BenchmarkMethod):
     """
     LearnSPN :cite:`gens2013learning` with the cluster penalty and the significance
-    level of the G-test chosen by the validation log-likelihood from a grid, whose
-    candidates are learned in parallel processes.
+    level of the G-test chosen by the validation log-likelihood from a grid.
     """
 
     cluster_penalties: tuple[float, ...] = (0.2, 0.4)
@@ -863,17 +860,10 @@ class LearnSPNByValidation(BenchmarkMethod):
     ) -> LearnedCircuit:
         rows = dataset.encoded(frame=dataset.train)
         validation_rows = dataset.encoded(frame=dataset.validation)
-        learners = self.candidates(dataset=dataset)
-        with ProcessPoolExecutor(
-            max_workers=len(learners), mp_context=multiprocessing.get_context("spawn")
-        ) as executor:
-            circuits = [
-                future.result()
-                for future in [
-                    executor.submit(learner.build_circuit, data=rows)
-                    for learner in learners
-                ]
-            ]
+        circuits = (
+            learner.build_circuit(data=rows)
+            for learner in self.candidates(dataset=dataset)
+        )
         best = max(
             circuits,
             key=lambda circuit: circuit.log_likelihood(events=validation_rows).mean(),
