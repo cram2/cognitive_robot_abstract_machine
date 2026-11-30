@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 
-from typing_extensions import Any
+import pytest
+from typing_extensions import Any, Callable
 
+from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.data_types import ObservationStateValue, TransitionKind
 from cramph.node import (
@@ -26,6 +28,7 @@ from semantic_digital_twin.world import World
 
 from ..dataset.frameworks import (
     ChainThePerceptionTicks,
+    ChoiceThePerceptionTicks,
     Framework,
     StepTheMotionTicks,
     StepThePerceptionTicks,
@@ -80,6 +83,31 @@ def empty_statechart() -> Statechart:
     :return: A statechart without nodes, in a context of its own.
     """
     return Statechart(context=StatechartContext(world=World()))
+
+
+def read_statechart(*, statechart: Statechart, framework: Framework) -> Statechart:
+    """
+    :return: `statechart` as `framework` reads its whole document in another process.
+    """
+    return Statechart.from_json(
+        data=through_json_string(document=statechart.to_json()),
+        context=StatechartContext(world=World()),
+        **reading_kwargs(framework=framework),
+    )
+
+
+def follow_statechart(*, statechart: Statechart, framework: Framework) -> Statechart:
+    """
+    :return: A statechart of `framework` in another process that applied every change
+        block of `statechart`.
+    """
+    follower = empty_statechart()
+    for block in statechart.structure_change_recorder.change_blocks:
+        follower.apply_change_block_from_json(
+            data=through_json_string(document=block.to_json()),
+            **reading_kwargs(framework=framework),
+        )
+    return follower
 
 
 # %% a single node
@@ -242,3 +270,41 @@ def test_a_node_referring_to_a_node_another_framework_ticks_refers_to_its_stand_
     )
     read_watching, read_looking = read.nodes
     assert read_watching.watched_node is read_looking
+
+
+def test_a_stand_in_below_a_structure_node_keeps_its_parent() -> None:
+    """
+    A stand-in read from the whole document stays a child of the node listing it, so it
+    does not become a top level node.
+    """
+    statechart = empty_statechart()
+    statechart.add_node(
+        node=Sequence(
+            name="look and reach", nodes=[node_looking_at_the_scene(), node_reaching()]
+        )
+    )
+
+    sequence, looking, reaching = read_statechart(
+        statechart=statechart, framework=Framework.MOTION
+    ).nodes
+
+    assert [looking.parent_node, reaching.parent_node] == [sequence, sequence]
+
+
+@pytest.mark.parametrize("read", [read_statechart, follow_statechart])
+def test_a_choice_another_framework_ticks_is_read_with_the_child_it_chose(
+    read: Callable[..., Statechart],
+) -> None:
+    """
+    The stand-in of a node choosing its child holds the chosen child without choosing.
+    """
+    statechart = empty_statechart()
+    choice = ChoiceThePerceptionTicks(name="choose where to look")
+    statechart.add_node(node=choice)
+    choice.adopt_chosen_child(child=node_looking_at_the_scene())
+
+    read_choice = read(statechart=statechart, framework=Framework.MOTION).nodes[0]
+
+    assert [child.name for child in read_choice.children] == [
+        child.name for child in choice.children
+    ]

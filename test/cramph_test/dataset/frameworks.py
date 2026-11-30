@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from cramph.composites import Sequence
+from cramph.composites import CompositeNodeChoosingItsChild, Sequence
 from cramph.nodes_for_testing import (
     CompositeNodeWithChainedChildren,
     NodeObservingTheOppositeOfAnObservationPredicate,
@@ -76,6 +76,21 @@ class SequenceThePerceptionTicks(Sequence):
 class ChainThePerceptionTicks(CompositeNodeWithChainedChildren):
     """
     A composite node chaining its children, ticked by the perception framework.
+    """
+
+    @classproperty
+    def ticking_framework(cls) -> str:
+        """
+        :return: The perception framework, see
+            :attr:`~cramph.node.StatechartNode.ticking_framework`.
+        """
+        return Framework.PERCEPTION
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class ChoiceThePerceptionTicks(CompositeNodeChoosingItsChild):
+    """
+    A node choosing its child, ticked by the perception framework.
     """
 
     @classproperty

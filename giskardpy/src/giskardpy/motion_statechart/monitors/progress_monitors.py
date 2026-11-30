@@ -22,6 +22,7 @@ from krrood.symbolic_math.symbolic_math import (
 )
 from giskardpy.motion_statechart.context import MotionControlContext
 from krrood.patterns.classproperty import classproperty
+from giskardpy.framework_name import GiskardTickedNode
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -441,7 +442,7 @@ class BlockedPositionLimit:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class StillProgressing(EndedByOwner, CompositeNode):
+class StillProgressing(GiskardTickedNode, EndedByOwner, CompositeNode):
     """
     Turns ``False`` once nothing under :attr:`monitored_node` has approached its goal
     for :attr:`timeout`.

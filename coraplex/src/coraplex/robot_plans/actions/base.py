@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, fields
 
 from typing_extensions import TYPE_CHECKING, Any, Self
 
-from coraplex.framework_name import PlanFramework
+from coraplex.framework_name import CoraplexTickedNode
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.plan_transformation import PlanRewriting
 from krrood.patterns.classproperty import classproperty
@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class Action(CompositeNode, ABC):
+class Action(CoraplexTickedNode, CompositeNode, ABC):
     """
     Something a robot does, described by the parameters it is given and run as a node of
     a statechart.
@@ -57,13 +57,6 @@ class Action(CompositeNode, ABC):
     A parameter may also be given as an underspecified statement of its value, such as
     ``a(...)``, which is grounded when the action runs.
     """
-
-    @classproperty
-    def ticking_framework(cls) -> str:
-        """
-        :return: coraplex, which ticks every action, see :attr:`~cramph.node.StatechartNode.ticking_framework`.
-        """
-        return PlanFramework.CORAPLEX
 
     temporary_collision_rules: list[CollisionRule] = field(
         default_factory=list,

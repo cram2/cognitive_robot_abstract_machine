@@ -12,10 +12,10 @@ from datetime import timedelta
 import numpy as np
 
 from krrood.patterns.classproperty import classproperty
+from coraplex.framework_name import CoraplexTickedNode
 from cramph.node import EndedByOwner, FailsOnObservingFalse
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
-from cramph.node import StatechartNode
 from giskardpy.motion_statechart.ros_context import RosContextExtension
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from rclpy.action import ActionClient
@@ -443,7 +443,7 @@ class RoboKudoPerception(PerceptionInterface):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class PerceptionTask(EndedByOwner, FailsOnObservingFalse, StatechartNode):
+class PerceptionTask(CoraplexTickedNode, EndedByOwner, FailsOnObservingFalse):
     """
     Statechart node that answers a perception query and writes what it saw into the
     world.

@@ -46,6 +46,7 @@ from cramph.exceptions import (
     NodeAlreadyBelongsToDifferentNodeError,
     NodeNotBuiltError,
     TerminalNodeInConditionError,
+    TerminalNodeTickedByAFrameworkError,
     UnknownConditionVariableError,
     UnsupportedConditionSyntaxError,
     NodeStateVariableNotSerializableError,
@@ -2709,13 +2710,24 @@ class CompositeNode(StatechartNode):
 
     def _hold_children(self, *, children: list[StatechartNode]) -> None:
         """
-        Does what :meth:`set_children` does, for a change the owner of the children
-        made, wherever this node runs.
+        Does what :meth:`set_children` does, without checking who owns the children.
 
         :param children: The nodes to hold as children.
         """
         self.nodes = list(children)
         self._structure_change_recorder._record_changed_children(node=self)
+
+    def _hold_children_of_owner(self, *, children: list[StatechartNode]) -> None:
+        """
+        Holds `children` as the owner of the children of this node set them, wherever
+        this node runs, and becomes their parent.
+
+        :param children: Nodes of the statechart of this node, in the order the owner
+            set them.
+        """
+        self._hold_children(children=children)
+        for child in children:
+            child.parent_node = self
 
     def _record_structure(self, *, recorder: StructureChangeRecorder) -> None:
         """
@@ -2744,8 +2756,20 @@ class CompositeNode(StatechartNode):
         change like :meth:`set_children`.
 
         :param child: One of :attr:`nodes`.
+        :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
+            running the statechart owns the children of this node, see
+            :meth:`check_may_change_children`.
         """
-        self.set_children(
+        self.check_may_change_children()
+        self._stop_listing_child(child=child)
+
+    def _stop_listing_child(self, *, child: StatechartNode) -> None:
+        """
+        Does what :meth:`remove_child` does, without checking who owns the children.
+
+        :param child: One of :attr:`nodes`.
+        """
+        self._hold_children(
             children=[listed for listed in self.nodes if listed is not child]
         )
 
@@ -2783,6 +2807,15 @@ class CompositeNode(StatechartNode):
         :return: A composite node class, see :meth:`StatechartNode.stand_in_type`.
         """
         return StructureCopyCompositeNode
+
+    def create_structure_copy(self) -> CompositeNode:
+        """
+        Also names the :attr:`structuring_framework`, see
+        :meth:`StatechartNode.create_structure_copy`.
+        """
+        structure_copy = super().create_structure_copy()
+        structure_copy.structuring_framework = self.structuring_framework
+        return structure_copy
 
     def adopt_handed_children(self) -> None:
         """
@@ -3094,7 +3127,20 @@ class TerminalNode(EndedByOwner, StatechartNode, ABC):
     A node that ends the whole statechart once its observation state turns true.
 
     No transition can happen afterwards, so conditions may not reference such a node.
+    Every framework builds and ticks terminal nodes, so their classes name no
+    :attr:`ticking_framework`.
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        :raises TerminalNodeTickedByAFrameworkError: If the new class names a
+            :attr:`ticking_framework`.
+        """
+        super().__init_subclass__(**kwargs)
+        if cls.ticking_framework is not None:
+            raise TerminalNodeTickedByAFrameworkError(
+                node_type=cls, ticking_framework=cls.ticking_framework
+            )
 
     @staticmethod
     def _observing_true_or_succeeded(*, node: StatechartNode) -> Scalar:

@@ -904,6 +904,36 @@ class ChildrenOwnedByAnotherFrameworkError(StatechartError):
 
 
 @dataclass(kw_only=True)
+class TerminalNodeTickedByAFrameworkError(StatechartError):
+    """
+    Raised when a class of nodes that end or cancel the statechart names a framework
+    that ticks them, since every framework has to end its statechart through them.
+    """
+
+    node_type: type
+    """
+    The class of terminal nodes that names a framework.
+    """
+
+    ticking_framework: str
+    """
+    The framework the class names.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The terminal node class '{self.node_type.__name__}' names the framework "
+            f"'{self.ticking_framework}' as the one ticking its nodes."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Leave the ticking framework of terminal nodes at None, so that every "
+            "framework builds and ticks them."
+        )
+
+
+@dataclass(kw_only=True)
 class RemovedNodeStillReferencedError(StatechartError):
     """
     Raised when a node is removed from a statechart while a node that stays still refers

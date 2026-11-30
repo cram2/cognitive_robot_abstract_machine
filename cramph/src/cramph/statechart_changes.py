@@ -276,7 +276,7 @@ class NodeRemoval(ChangeOfNode):
         return ChangeApplicationOrder.NODE_REMOVAL_OR_REQUEST
 
     def apply(self, *, statechart: Statechart) -> None:
-        statechart.remove_node(node=self.node)
+        statechart._remove_node(node=self.node)
 
 
 @dataclass(kw_only=True)
@@ -377,9 +377,7 @@ class ChildrenChange(ChangeNamingChildren):
         return ChangeApplicationOrder.CHILDREN_CHANGE
 
     def apply(self, *, statechart: Statechart) -> None:
-        self.node._hold_children(children=self.children)
-        for child in self.children:
-            child.parent_node = self.node
+        self.node._hold_children_of_owner(children=self.children)
 
 
 @dataclass(kw_only=True)
@@ -388,9 +386,10 @@ class ChosenChildrenChange(ChangeNamingChildren):
     A node choosing its child has chosen :attr:`children`, in that order.
     """
 
-    node: CompositeNodeChoosingItsChild
+    node: CompositeNode
     """
-    The node whose chosen children changed.
+    The node whose chosen children changed, or its stand-in in a framework that does not
+    tick it, which never chooses and so keeps no chosen children.
     """
 
     @classproperty
@@ -405,6 +404,8 @@ class ChosenChildrenChange(ChangeNamingChildren):
         return False
 
     def apply(self, *, statechart: Statechart) -> None:
+        if not isinstance(self.node, CompositeNodeChoosingItsChild):
+            return
         self.node.restore_chosen_children(children=self.children)
 
 

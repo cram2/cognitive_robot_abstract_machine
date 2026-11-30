@@ -58,6 +58,7 @@ from cramph.plotters.interactive_graph import StatechartGraphVisualizer
 from cramph.state import LastObservationState, LifeCycleState, ObservationState
 from cramph.state_history import StateHistory, StateHistoryItem
 from cramph.statechart_changes import (
+    ChosenChildrenChange,
     NodeAddition,
     NodeRemoval,
     RebuildRequest,
@@ -611,6 +612,19 @@ class Statechart(SubclassJSONSerializer):
         :raises StatechartAlreadyCompiledError: If the latest compile covers `node`.
         :raises RemovedNodeStillReferencedError: If a node that stays refers to a
             removed node through a condition or as a prerequisite.
+        :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
+            running this statechart owns the children of the parent of `node`, see
+            :meth:`~cramph.node.CompositeNode.check_may_change_children`.
+        """
+        parent_node = node.parent_node
+        if parent_node is not None and node in parent_node.nodes:
+            parent_node.check_may_change_children()
+        self._remove_node(node=node)
+
+    def _remove_node(self, *, node: StatechartNode) -> None:
+        """
+        Does what :meth:`remove_node` does, without checking who owns the children of
+        the parent of `node`, for a removal the owner made.
         """
         if node._statechart is not self:
             raise NotInStatechartError(name=node.name)
@@ -623,7 +637,7 @@ class Statechart(SubclassJSONSerializer):
             self.structure_change_recorder.record_change(change=NodeRemoval(node=node))
             parent_node = node.parent_node
             if parent_node is not None and node in parent_node.nodes:
-                parent_node.remove_child(child=node)
+                parent_node._stop_listing_child(child=node)
             self._renumber(kept_nodes=kept_nodes)
             self.compiler.nodes_to_rebuild = [
                 rebuilt
@@ -652,6 +666,9 @@ class Statechart(SubclassJSONSerializer):
         :raises NotHeldByControlStructureNodeError: If a node other than a control structure node
             holds `node`.
         :raises StatechartAlreadyCompiledError: If the latest compile covers `node`.
+        :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
+            running this statechart owns the children of the node holding `node`, see
+            :meth:`~cramph.node.CompositeNode.check_may_change_children`.
         """
         if node._statechart is not self:
             raise NotInStatechartError(name=node.name)
@@ -662,6 +679,7 @@ class Statechart(SubclassJSONSerializer):
             raise StatechartAlreadyCompiledError()
         replacement = ControlStructureNode._as_node(node=replacement)
         if holder is not None:
+            holder.check_may_change_children()
             holder._check_is_not_a_child(node=replacement)
             holder._check_can_be_a_child(node=replacement)
         holds_node = isinstance(replacement, CompositeNode) and any(
@@ -1166,7 +1184,7 @@ class Statechart(SubclassJSONSerializer):
             transition.owner._set_transition(transition=transition)
         for parent_index, child_indices in data[StatechartJSONKey.CHILDREN].items():
             # JSON writes the integer keys as strings
-            self.get_node_by_index(index=int(parent_index)).set_children(
+            self.get_node_by_index(index=int(parent_index))._hold_children_of_owner(
                 children=[
                     self.get_node_by_index(index=child_index)
                     for child_index in child_indices
@@ -1175,12 +1193,13 @@ class Statechart(SubclassJSONSerializer):
         for node_index, child_indices in data[
             StatechartJSONKey.CHOSEN_CHILDREN
         ].items():
-            self.get_node_by_index(index=int(node_index)).restore_chosen_children(
+            ChosenChildrenChange(
+                node=self.get_node_by_index(index=int(node_index)),
                 children=[
                     self.get_node_by_index(index=child_index)
                     for child_index in child_indices
-                ]
-            )
+                ],
+            ).apply(statechart=self)
 
     def sanity_check(self) -> None:
         """

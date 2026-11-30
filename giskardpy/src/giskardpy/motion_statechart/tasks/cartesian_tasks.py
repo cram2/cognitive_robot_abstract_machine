@@ -14,6 +14,7 @@ import numpy as np
 import krrood.symbolic_math.symbolic_math as sm
 from cramph.composites import Parallel
 from cramph.data_types import ObservationStateValue
+from giskardpy.framework_name import GiskardTickedNode
 from cramph.node import StatechartNode
 from cramph.world_access import WorldAccess
 from giskardpy.motion_statechart.forward_kinematics_binding import (
@@ -699,6 +700,7 @@ class CartesianOrientation(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class CartesianPose(
+    GiskardTickedNode,
     Parallel,
     HasKinematicChainParameter,
     HasGoalPoseParameter,

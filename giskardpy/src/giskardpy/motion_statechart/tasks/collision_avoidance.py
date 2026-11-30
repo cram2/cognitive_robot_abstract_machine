@@ -14,6 +14,7 @@ from itertools import combinations
 import krrood.symbolic_math.symbolic_math as sm
 from giskardpy.motion_statechart.context import MotionControlContext
 from krrood.patterns.classproperty import classproperty
+from giskardpy.framework_name import GiskardTickedNode
 from cramph.node import EndedByOwner, SucceedsOnObservingTrue
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
@@ -191,7 +192,9 @@ def _single_robot_of_world(node: CompositeNode) -> AbstractRobot:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class CollisionAvoidance(EndedByOwner, CompositeNode, HasCruiseVelocityParameter, ABC):
+class CollisionAvoidance(
+    GiskardTickedNode, EndedByOwner, CompositeNode, HasCruiseVelocityParameter, ABC
+):
     """
     Avoids collisions of the robot with one task, and cancels the motion once one of
     them is violated.

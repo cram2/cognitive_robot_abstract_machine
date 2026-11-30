@@ -14,11 +14,15 @@ from typing_extensions import Any
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.data_types import ObservationStateValue
-from cramph.exceptions import ChildrenOwnedByAnotherFrameworkError
-from cramph.node import ReadingFramework, StructureCopyCompositeNode
+from cramph.exceptions import (
+    ChildrenOwnedByAnotherFrameworkError,
+    TerminalNodeTickedByAFrameworkError,
+)
+from cramph.node import EndStatechart, ReadingFramework, StructureCopyCompositeNode
 from cramph.nodes_for_testing import NodeSucceedingOnObservingTrue
 from cramph.statechart import Statechart
 from krrood.adapters.json_serializer import from_json, to_json
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.world import World
 
 from ..dataset.frameworks import (
@@ -53,6 +57,31 @@ def step(*, name: str) -> NodeSucceedingOnObservingTrue:
     return NodeSucceedingOnObservingTrue(
         name=name, observation=ObservationStateValue.TRUE
     )
+
+
+def read_by(*, statechart: Statechart, framework: Framework) -> Statechart:
+    """
+    :return: `statechart` as `framework` reads its whole document in another process.
+    """
+    return Statechart.from_json(
+        data=through_json_string(document=statechart.to_json()),
+        context=StatechartContext(world=World(), framework_name=framework),
+        **ReadingFramework(framework_name=framework).create_kwargs(),
+    )
+
+
+def follow(*, statechart: Statechart, framework: Framework) -> Statechart:
+    """
+    :return: A statechart of `framework` that applied every change block of
+        `statechart`.
+    """
+    follower = statechart_of(framework=framework)
+    for block in statechart.structure_change_recorder.change_blocks:
+        follower.apply_change_block_from_json(
+            data=through_json_string(document=block.to_json()),
+            **ReadingFramework(framework_name=framework).create_kwargs(),
+        )
+    return follower
 
 
 def sequence_perception_ticks(
@@ -112,17 +141,32 @@ def test_a_structure_node_below_a_node_another_framework_ticks_is_read_as_itself
     statechart = statechart_of(framework=Framework.PLANNING)
     statechart.add_node(node=sequence_perception_ticks())
 
-    read = Statechart.from_json(
-        data=through_json_string(document=statechart.to_json()),
-        context=StatechartContext(world=World(), framework_name=Framework.MOTION),
-        **ReadingFramework(framework_name=Framework.MOTION).create_kwargs(),
-    )
+    read = read_by(statechart=statechart, framework=Framework.MOTION)
 
     assert [type(node) for node in read.nodes] == [
         StructureCopyCompositeNode,
         NodeSucceedingOnObservingTrue,
         NodeSucceedingOnObservingTrue,
     ]
+
+
+def test_a_terminal_node_class_naming_a_ticking_framework_is_refused() -> None:
+    """
+    Every framework ends its statechart through the terminal nodes, so they name none.
+    """
+    with pytest.raises(TerminalNodeTickedByAFrameworkError):
+
+        class EndThePerceptionTicks(EndStatechart):
+            """
+            An end node ticked by the perception framework.
+            """
+
+            @classproperty
+            def ticking_framework(cls) -> str:
+                """
+                :return: The perception framework.
+                """
+                return Framework.PERCEPTION
 
 
 # %% who may change the children of a composite node
@@ -162,6 +206,26 @@ def test_the_structure_owner_survives_a_trip_through_json() -> None:
     )
 
     assert read.structure_owner == sequence.structure_owner
+
+
+@pytest.mark.parametrize("sequence_type", [Sequence, SequenceThePerceptionTicks])
+def test_a_structure_copy_keeps_the_structure_owner(
+    sequence_type: type[Sequence],
+) -> None:
+    """
+    The copy names the framework that may change the children of the node it copies.
+    """
+    sequence = sequence_type(
+        name="steps",
+        nodes=[step(name="first")],
+        structuring_framework=Framework.PLANNING,
+    )
+    statechart = statechart_of(framework=Framework.PLANNING)
+    statechart.add_node(node=sequence)
+
+    copy = statechart.create_structure_copy().get_node_by_index(index=sequence.index)
+
+    assert copy.structure_owner == sequence.structure_owner
 
 
 def test_a_framework_may_not_change_the_children_of_a_node_another_framework_owns() -> (
@@ -204,6 +268,38 @@ def test_the_owning_framework_may_change_the_children() -> None:
     sequence.add_node(node=(looking_up := step(name="look up")))
 
     assert sequence.children[-1] is looking_up
+
+
+def test_a_refused_removal_leaves_the_statechart_usable() -> None:
+    """
+    The motion framework cannot remove a step of a sequence the perception framework
+    ticks, and the statechart stays as it was.
+    """
+    sequence = sequence_perception_ticks()
+    statechart = statechart_of(framework=Framework.MOTION)
+    statechart.add_node(node=sequence)
+
+    with pytest.raises(ChildrenOwnedByAnotherFrameworkError):
+        statechart.remove_node(node=sequence.children[1])
+
+    statechart.check_not_broken()
+    assert [child.name for child in sequence.children] == ["look left", "look right"]
+
+
+def test_a_refused_replacement_leaves_the_statechart_usable() -> None:
+    """
+    The motion framework cannot replace a step of a sequence the perception framework
+    ticks, and the statechart stays as it was.
+    """
+    sequence = sequence_perception_ticks()
+    statechart = statechart_of(framework=Framework.MOTION)
+    statechart.add_node(node=sequence)
+
+    with pytest.raises(ChildrenOwnedByAnotherFrameworkError):
+        statechart.replace(node=sequence.children[0], replacement=step(name="look up"))
+
+    statechart.check_not_broken()
+    assert [child.name for child in sequence.children] == ["look left", "look right"]
 
 
 def test_any_framework_may_change_the_children_of_a_node_no_framework_owns() -> None:
@@ -253,16 +349,48 @@ def test_a_framework_follows_the_change_of_children_the_owner_made() -> None:
     owner = statechart_of(framework=Framework.PERCEPTION)
     owner.add_node(node=(sequence := sequence_perception_ticks()))
     sequence.add_node(node=step(name="look up"))
-    follower = statechart_of(framework=Framework.MOTION)
 
-    for block in owner.structure_change_recorder.change_blocks:
-        follower.apply_change_block_from_json(
-            data=through_json_string(document=block.to_json()),
-            **ReadingFramework(framework_name=Framework.MOTION).create_kwargs(),
-        )
+    follower = follow(statechart=owner, framework=Framework.MOTION)
 
     assert [child.name for child in follower.nodes[0].children] == [
         "look left",
         "look right",
         "look up",
     ]
+
+
+def test_a_framework_adds_the_nodes_the_owner_wrote_below_its_node() -> None:
+    """
+    Nodes the owner added below a node it ticks reach a framework that read the
+    statechart before.
+    """
+    owner = statechart_of(framework=Framework.PERCEPTION)
+    owner.add_node(node=(sequence := sequence_perception_ticks()))
+    reader = read_by(statechart=owner, framework=Framework.MOTION)
+    first_new_index = len(owner.nodes)
+    sequence.add_node(node=step(name="look up"))
+
+    reader.add_nodes_from_json(
+        data=through_json_string(
+            document=owner.nodes_from_to_json(first_node_index=first_new_index)
+        ),
+        **ReadingFramework(framework_name=Framework.MOTION).create_kwargs(),
+    )
+
+    assert [child.name for child in reader.nodes[0].children] == [
+        child.name for child in sequence.children
+    ]
+
+
+def test_a_framework_follows_the_owner_removing_a_child_and_its_parent() -> None:
+    """
+    The owner removes a step and then its sequence in one block, which holds no change
+    of the children of the sequence.
+    """
+    owner = statechart_of(framework=Framework.PERCEPTION)
+    owner.add_node(node=(sequence := sequence_perception_ticks()))
+    with owner.modify():
+        owner.remove_node(node=sequence.children[1])
+        owner.remove_node(node=sequence)
+
+    assert follow(statechart=owner, framework=Framework.MOTION).nodes == []

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from cramph.composites import Parallel
+from giskardpy.framework_name import GiskardTickedNode
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
 from giskardpy.motion_statechart.mixins import (
@@ -66,6 +67,7 @@ class MovesGripperToConfiguration(ABC):
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class MoveFingers(
+    GiskardTickedNode,
     Parallel,
     MovesGripperToConfiguration,
     HasMaxJointVelocityParameter,
