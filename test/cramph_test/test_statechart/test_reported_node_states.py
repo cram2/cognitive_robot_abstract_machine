@@ -19,6 +19,7 @@ from cramph.reported_statechart import (
     NodeStatesPublisher,
     NodeStatesReceiver,
     ReportedNodeStates,
+    StatechartPayloadKey,
 )
 from cramph.state_history import StateHistory, StateHistoryObserver
 from cramph.statechart import Statechart
@@ -287,6 +288,25 @@ def test_a_report_taken_over_twice_is_recorded_once(
     receiver.take_over(report=report, statechart=server_and_copy.copy)
 
     assert observer.ticks == [report.tick_count]
+
+
+def test_the_node_states_of_a_payload_are_taken_over(
+    server_and_copy: ServerAndCopy,
+) -> None:
+    """
+    The receiver reads the report a payload carries and takes it over.
+    """
+    tick(executor=server_and_copy.server_executor, ticks=3)
+    report = server_and_copy.report()
+
+    NodeStatesReceiver().take_over_node_states(
+        payload={StatechartPayloadKey.NODE_STATES: to_json(report)},
+        statechart=server_and_copy.copy,
+    )
+
+    assert server_and_copy.copy.life_cycle_state.data.tolist() == (
+        report.life_cycle_values
+    )
 
 
 def test_every_report_of_a_publisher_takes_the_next_position(

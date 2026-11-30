@@ -225,6 +225,21 @@ class NodeStatesReceiver(StreamReceiver):
             report.apply_to(statechart=statechart)
             self.record_applied(position=report.position)
 
+    def take_over_node_states(
+        self, *, payload: dict[str, Any], statechart: Statechart
+    ) -> None:
+        """
+        Takes over the report `payload` carries under
+        :attr:`StatechartPayloadKey.NODE_STATES`, see :meth:`take_over`.
+
+        :raises ReportedNodeNotInStatechartError: If a reported node is not in
+            `statechart`.
+        """
+        self.take_over(
+            report=from_json(payload[StatechartPayloadKey.NODE_STATES]),
+            statechart=statechart,
+        )
+
 
 # %% following the payloads
 
@@ -267,7 +282,6 @@ class ReportedStatechart:
         for change_block in payload.get(StatechartPayloadKey.CHANGE_BLOCKS, []):
             self.statechart.apply_change_block_from_json(data=change_block)
         self.statechart.compiler.add_transitions()
-        self.node_states_receiver.take_over(
-            report=from_json(payload[StatechartPayloadKey.NODE_STATES]),
-            statechart=self.statechart,
+        self.node_states_receiver.take_over_node_states(
+            payload=payload, statechart=self.statechart
         )

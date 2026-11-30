@@ -5,11 +5,9 @@ Executors that run a statechart on a remote Giskard over ROS.
 from __future__ import annotations
 
 from cramph.reported_statechart import NodeStatesReceiver, StatechartPayloadKey
-from krrood.adapters.json_serializer import from_json
 import json
 from dataclasses import dataclass, field
 from time import sleep
-from typing_extensions import Any
 
 from json_msgs.action import JsonAction
 from json_msgs.action._json_action import (
@@ -222,8 +220,11 @@ class GiskardClientExecutor(Executor):
             if child_chooser_access is None:
                 result = self._client.send_goal(
                     goal=goal_message,
-                    feedback_callback=lambda feedback_message: self._follow_states(
-                        feedback=json.loads(feedback_message.feedback.feedback)
+                    feedback_callback=lambda feedback_message: (
+                        self.node_states_receiver.take_over_node_states(
+                            payload=json.loads(feedback_message.feedback.feedback),
+                            statechart=self.statechart,
+                        )
                     ),
                 )
             else:
@@ -235,23 +236,12 @@ class GiskardClientExecutor(Executor):
         finally:
             self.finish_run()
 
-    def _follow_states(self, *, feedback: dict[str, Any]) -> None:
-        """
-        Write the states Giskard reports in `feedback` into the compiled statechart.
-
-        :param feedback: The feedback of the running goal.
-        """
-        self.node_states_receiver.take_over(
-            report=from_json(feedback[StatechartPayloadKey.NODE_STATES]),
-            statechart=self.statechart,
-        )
-
     def _send_action_goal_choosing_children(
         self, *, child_chooser_access: ChildChooserAccess, goal_message: JsonAction.Goal
     ) -> JsonAction_Result:
         """
-        Send the goal, follow the states Giskard reports, see :meth:`_follow_states`,
-        and answer every node Giskard reports as waiting for a child.
+        Send the goal, take over the node states Giskard reports, and answer every node
+        Giskard reports as waiting for a child.
 
         .. note:: The states are followed and the children are chosen in the thread that
             receives the feedback.
@@ -272,7 +262,9 @@ class GiskardClientExecutor(Executor):
 
         def answer(feedback_message: JsonAction_FeedbackMessage) -> None:
             feedback = json.loads(feedback_message.feedback.feedback)
-            self._follow_states(feedback=feedback)
+            self.node_states_receiver.take_over_node_states(
+                payload=feedback, statechart=self.statechart
+            )
             for choice in client.answer(feedback=feedback):
                 publisher.publish(String(data=json.dumps(choice.to_json())))
 
@@ -296,18 +288,16 @@ class GiskardClientExecutor(Executor):
         result_json = json.loads(result.result.result)
         if result.status == GoalStatus.STATUS_ABORTED:
             if StatechartPayloadKey.NODE_STATES in result_json:
-                self.node_states_receiver.take_over(
-                    report=from_json(result_json[StatechartPayloadKey.NODE_STATES]),
-                    statechart=self.statechart,
+                self.node_states_receiver.take_over_node_states(
+                    payload=result_json, statechart=self.statechart
                 )
             raise self._client.create_abort_exception(
                 result=result,
                 **WorldEntityWithIDKwargsTracker.from_world(self.world).create_kwargs(),
             )
         self.world_updates.wait_for_the_changes_of_a_goal(result=result_json)
-        self.node_states_receiver.take_over(
-            report=from_json(result_json[StatechartPayloadKey.NODE_STATES]),
-            statechart=self.statechart,
+        self.node_states_receiver.take_over_node_states(
+            payload=result_json, statechart=self.statechart
         )
         if not self.statechart.is_ended():
             raise StatechartNotEndedByResultError()
