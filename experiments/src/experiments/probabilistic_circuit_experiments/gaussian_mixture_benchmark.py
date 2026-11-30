@@ -2,7 +2,7 @@
 Gaussian mixtures and joint probability trees, fitted and scored on the same rows.
 
 The continuous columns are standardized and cast to single precision, the precision
-:class:`~random_events.interval.SimpleInterval` stores its bounds at, so that no tree
+:class:`~krrood.random_events.interval.SimpleInterval` stores its bounds at, so that no tree
 leaves the extreme training rows out of its support.
 """
 
@@ -25,13 +25,15 @@ from experiments.experiment_definitions import (
     ExperimentsTable,
     TypstRenderer,
 )
-from probabilistic_model.learning.gaussian_mixture.gaussian_mixture_model import (
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.gaussian_mixture_model import (
     GaussianMixtureModel,
 )
-from probabilistic_model.learning.gaussian_mixture.step_mix_model import StepMixModel
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.learning_method import LearningMethod
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.step_mix_model import (
+    StepMixModel,
+)
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.learning_method import LearningMethod
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
 

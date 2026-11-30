@@ -13,9 +13,9 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from random_events.interval import SimpleInterval
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Continuous
+from krrood.random_events.interval import SimpleInterval
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Continuous
 from typing_extensions import Any, Callable, Self
 
 from experiments.experiment_definitions import (
@@ -30,15 +30,17 @@ from krrood.entity_query_language.backends import (
 )
 from krrood.entity_query_language.factories import a, variable_from
 from krrood.exceptions import DataclassException
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.jpt.variables import infer_variables_from_dataframe
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
+    infer_variables_from_dataframe,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit as RustworkxProbabilisticCircuit,
 )
 
@@ -157,10 +159,10 @@ def staircase_of_boxes(
         box = SimpleEvent.from_data(
             {
                 first: SimpleInterval.from_data(
-                    first_edges[index], first_edges[index + 1]
+                    lower=first_edges[index], upper=first_edges[index + 1]
                 ).as_composite_set(),
                 second: SimpleInterval.from_data(
-                    second_edges[index], second_edges[index + 1]
+                    lower=second_edges[index], upper=second_edges[index + 1]
                 ).as_composite_set(),
             }
         ).as_composite_set()

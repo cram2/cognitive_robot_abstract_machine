@@ -15,8 +15,8 @@ from krrood.parametrization.model_registries import (
     RelationalCircuitRegistry,
     UniformPriorRegistry,
 )
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend

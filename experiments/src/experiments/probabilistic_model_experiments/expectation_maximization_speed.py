@@ -11,7 +11,7 @@ import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
-from random_events.variable import Continuous
+from krrood.random_events.variable import Continuous
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.mixture import GaussianMixture
 from typing_extensions import Any, Callable
@@ -28,11 +28,12 @@ from experiments.probabilistic_circuit_experiments.gaussian_mixture_benchmark im
 from experiments.probabilistic_model_experiments.layered_circuit_speed import (
     TimedCall,
 )
-from probabilistic_model.learning.expectation_maximization import (
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.expectation_maximization import (
     ExpectationMaximization,
     ExpectationMaximizationLearning,
+    MaximizationRegularization,
 )
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     factorized_gaussian_mixture,
 )
 
@@ -182,13 +183,15 @@ class ExpectationMaximizationSpeedComparison:
 
         learning = ExpectationMaximizationLearning(
             factorized_gaussian_mixture(
-                [Continuous(name) for name in data.columns],
+                [Continuous(name=name) for name in data.columns],
                 starting_parameters.means,
                 starting_parameters.scales,
             ),
             iterations=self.iterations,
             expectation_maximization=ExpectationMaximization(
-                minimum_gaussian_variance=self.minimum_gaussian_variance
+                regularization=MaximizationRegularization(
+                    minimum_gaussian_variance=self.minimum_gaussian_variance
+                )
             ),
         )
         scikit_learn_mixture = GaussianMixture(

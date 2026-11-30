@@ -1,3 +1,8 @@
+"""
+Exceptions of extracting the features of relational instances and of the circuits
+learned over them.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -5,7 +10,7 @@ from dataclasses import dataclass
 from typing_extensions import Any
 
 from krrood.exceptions import InputError
-from probabilistic_model.exceptions import ProbabilisticModelException
+from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 
 
 @dataclass(kw_only=True)
@@ -88,7 +93,7 @@ class OutOfDomainValueError(ProbabilisticModelException):
 class UnsupportedFeatureTypeError(ProbabilisticModelException):
     """
     Raised when a feature column has a type that cannot be preprocessed for a
-    :class:`~probabilistic_model.learning.jpt.jpt.JointProbabilityTree`.
+    :class:`~krrood.probabilistic_models.learning.structure.jpt.jpt.JointProbabilityTree`.
     """
 
     feature_type: type

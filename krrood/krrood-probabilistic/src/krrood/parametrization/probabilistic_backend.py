@@ -8,8 +8,8 @@ import copy
 from dataclasses import dataclass, field
 from typing_extensions import Iterable, Iterator, TypeVar
 
-import random_events.variable
-from random_events.product_algebra import Event
+import krrood.random_events.variable
+from krrood.random_events.product_algebra import Event
 
 
 from krrood.entity_query_language.core.base_expressions import (
@@ -41,7 +41,7 @@ from krrood.entity_query_language.exceptions import (
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import Entity
 
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
 from krrood.parametrization.exceptions import (
@@ -56,20 +56,20 @@ from krrood.parametrization.parameterizer import (
     UnderspecifiedParameters,
     SelectedAttributesParameters,
 )
-from probabilistic_model.probabilistic_model import ProbabilisticModel
-from probabilistic_model.causal_structure.graph import (
-    CausalGraph,
+from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
+from krrood.probabilistic_models.causal_structure.graph import (
+    EdgeMarkedGraph,
     GraphNode,
     NodeLevel,
     NodeReference,
 )
-from probabilistic_model.causal_structure.identification import (
+from krrood.probabilistic_models.causal_structure.identification import (
     AdjustmentSelector,
     AdjustmentSet,
     DeclaredAdjustmentPolicy,
     InvalidDeclaredAdjustmentRefusal,
 )
-from probabilistic_model.causal_structure.learning import LearnedCausalStructure
+from krrood.probabilistic_models.causal_structure.learning import LearnedCausalStructure
 
 from krrood.entity_query_language.backends import GenerativeBackend
 
@@ -352,6 +352,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises EffectNotIdentified: If the learned graph identifies the effect by no
             set of the variables the query names; :meth:`interventional_range` answers
             an effect it identifies up to a few candidate sets.
+        :raises QuerySpansSeveralParts: If a cause, the effect and the variables marked
+            ``confounder`` reach two parts, for a structure learned one graph per
+            collection.
         """
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None or not parameters.search_cause_variables:
@@ -359,12 +362,16 @@ class ProbabilisticBackend(GenerativeBackend):
         cause_effect = self._resolve_cause_and_effect_variables(
             parameters=parameters, expression=expression
         )
-        selector = structure.selector
         for cause_variable in cause_effect.cause_variables:
             candidates = self.adjustment_candidates(
                 parameters=parameters,
                 structure=structure,
-                selector=selector,
+                selector=self._selector_for(
+                    structure=structure,
+                    parameters=parameters,
+                    cause_variable=cause_variable,
+                    effect_variable=cause_effect.effect_variable,
+                ),
                 cause_variable=cause_variable,
                 effect_variable=cause_effect.effect_variable,
             )
@@ -380,21 +387,25 @@ class ProbabilisticBackend(GenerativeBackend):
 
     def possible_causes(
         self, *, parameters: UnderspecifiedParameters, expression: Match[T]
-    ) -> list[random_events.variable.Variable]:
+    ) -> list[krrood.random_events.variable.Variable]:
         """
         :param parameters: The parameters of a query about a class with a learned
             structure, with a ``causes_effect(...)`` condition and no ``cause``.
         :param expression: The query.
         :return: The variables the query names whose node is a possible ancestor of the
-            effect's in the structure learned for the queried class, as the cause
-            candidates to rank.
+            effect's in the structure learned for the queried class, in the graph of
+            the effect's scope, as the cause candidates to rank.
         """
         effect_variable = self._resolve_cause_and_effect_variables(
             parameters=parameters, expression=expression
         ).effect_variable
-        graph = self.causal_structures[parameters.queried_class].selector.graph
+        graph = (
+            self.causal_structures[parameters.queried_class]
+            .selector_covering(variable_names=[effect_variable.name])
+            .graph
+        )
         effect = self._reference_in(graph=graph, variable=effect_variable)
-        ancestors = graph.possible_ancestors(effect.node)
+        ancestors = graph.possible_ancestors(node=effect.node)
         return [
             variable
             for name, variable in parameters.variables.items()
@@ -403,14 +414,40 @@ class ProbabilisticBackend(GenerativeBackend):
             and reference.part_index in (None, effect.part_index)
         ]
 
+    @staticmethod
+    def _selector_for(
+        *,
+        structure: LearnedCausalStructure,
+        parameters: UnderspecifiedParameters,
+        cause_variable: krrood.random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
+    ) -> AdjustmentSelector:
+        """
+        :param structure: The structure learned for the queried class.
+        :param parameters: The query's parameters.
+        :param cause_variable: One cause.
+        :param effect_variable: The effect.
+        :return: The structure's selector of the scope the cause, the effect and the
+            variables marked ``confounder`` fall in.
+        :raises QuerySpansSeveralParts: If they reach two collections, or two parts of
+            one, of a structure learned one graph per collection.
+        """
+        return structure.selector_covering(
+            variable_names=[
+                cause_variable.name,
+                effect_variable.name,
+                *(variable.name for variable in parameters.search_confounder_variables),
+            ]
+        )
+
     def adjustment_candidates(
         self,
         *,
         parameters: UnderspecifiedParameters,
         structure: LearnedCausalStructure,
         selector: AdjustmentSelector,
-        cause_variable: random_events.variable.Variable,
-        effect_variable: random_events.variable.Variable,
+        cause_variable: krrood.random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
     ) -> AdjustmentCandidates:
         """
         Ask the learned structure what intervening on one cause adjusts for, among the
@@ -500,13 +537,17 @@ class ProbabilisticBackend(GenerativeBackend):
         cause_effect = self._resolve_cause_and_effect_variables(
             parameters=parameters, expression=expression
         )
-        selector = structure.selector
         candidates_by_cause = []
         for cause_variable in cause_effect.cause_variables:
             candidates = self.adjustment_candidates(
                 parameters=parameters,
                 structure=structure,
-                selector=selector,
+                selector=self._selector_for(
+                    structure=structure,
+                    parameters=parameters,
+                    cause_variable=cause_variable,
+                    effect_variable=cause_effect.effect_variable,
+                ),
                 cause_variable=cause_variable,
                 effect_variable=cause_effect.effect_variable,
             )
@@ -540,7 +581,7 @@ class ProbabilisticBackend(GenerativeBackend):
         *,
         model: CausalCircuit,
         candidates: AdjustmentCandidates,
-        effect_variable: random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
         effect_event: Event,
     ) -> InterventionalRange:
         """
@@ -598,20 +639,20 @@ class ProbabilisticBackend(GenerativeBackend):
         """
         if region is not None:
             circuit = circuit.truncated(
-                region.fill_missing_variables_pure(circuit.variables)
+                region.fill_missing_variables_pure(variables=circuit.variables)
             ).distribution
             if circuit is None:
                 return 0.0
         return float(
             circuit.probability(
-                effect_event.fill_missing_variables_pure(circuit.variables)
+                effect_event.fill_missing_variables_pure(variables=circuit.variables)
             )
         )
 
     @staticmethod
     def _eligible_references(
         *,
-        graph: CausalGraph,
+        graph: EdgeMarkedGraph,
         parameters: UnderspecifiedParameters,
         part_index: int | None,
     ) -> dict[GraphNode, NodeReference]:
@@ -636,7 +677,7 @@ class ProbabilisticBackend(GenerativeBackend):
 
     @staticmethod
     def _reference_in(
-        *, graph: CausalGraph, variable: random_events.variable.Variable
+        *, graph: EdgeMarkedGraph, variable: krrood.random_events.variable.Variable
     ) -> NodeReference:
         """
         :param graph: A learned causal graph.
@@ -654,12 +695,15 @@ class ProbabilisticBackend(GenerativeBackend):
         cls,
         *,
         model: CausalCircuit,
-        cause_variables: list[random_events.variable.Variable],
-        effect_variable: random_events.variable.Variable,
+        cause_variables: list[krrood.random_events.variable.Variable],
+        effect_variable: krrood.random_events.variable.Variable,
         effect_truncation_event: Event | None,
         expression: Match[T],
         adjustment_variables_by_cause: (
-            dict[random_events.variable.Variable, list[random_events.variable.Variable]]
+            dict[
+                krrood.random_events.variable.Variable,
+                list[krrood.random_events.variable.Variable],
+            ]
             | None
         ) = None,
     ) -> ScoredIntervention:
@@ -696,11 +740,14 @@ class ProbabilisticBackend(GenerativeBackend):
         cls,
         *,
         model: CausalCircuit,
-        cause_variables: list[random_events.variable.Variable],
-        effect_variable: random_events.variable.Variable,
+        cause_variables: list[krrood.random_events.variable.Variable],
+        effect_variable: krrood.random_events.variable.Variable,
         effect_truncation_event: Event | None,
         adjustment_variables_by_cause: (
-            dict[random_events.variable.Variable, list[random_events.variable.Variable]]
+            dict[
+                krrood.random_events.variable.Variable,
+                list[krrood.random_events.variable.Variable],
+            ]
             | None
         ) = None,
     ) -> list[ScoredIntervention]:
@@ -756,7 +803,7 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises MultipleEffectVariablesNotSupported: If more than one effect variable
             was found.
         :raises DoRequiresCausalCircuitModel: If the resolved model is not a
-            :class:`~probabilistic_model.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
+            :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
         parameters = UnderspecifiedParameters(statement=expression)
@@ -788,10 +835,10 @@ class ProbabilisticBackend(GenerativeBackend):
     def _score_intervention(
         *,
         model: CausalCircuit,
-        cause_variable: random_events.variable.Variable,
-        effect_variable: random_events.variable.Variable,
+        cause_variable: krrood.random_events.variable.Variable,
+        effect_variable: krrood.random_events.variable.Variable,
         effect_truncation_event: Event | None,
-        adjustment_variables: Iterable[random_events.variable.Variable] = (),
+        adjustment_variables: Iterable[krrood.random_events.variable.Variable] = (),
     ) -> ScoredIntervention | None:
         """
         Find ``cause_variable``'s best region, searched on the effect-truncated circuit,
@@ -828,7 +875,7 @@ class ProbabilisticBackend(GenerativeBackend):
             return None
 
         region = interventional.truncated(
-            best_region.fill_missing_variables_pure(interventional.variables)
+            best_region.fill_missing_variables_pure(variables=interventional.variables)
         )
         if region.distribution is None or region.probability <= 0.0:
             return None

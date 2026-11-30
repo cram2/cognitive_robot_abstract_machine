@@ -17,13 +17,13 @@ from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
-from probabilistic_model.distributions.distributions import IntegerDistribution
-from probabilistic_model.distributions.uniform import UniformDistribution
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
 )
-from probabilistic_model.probabilistic_circuit.relational.exceptions import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     CircuitNotFittedError,
     InstanceNotOfClassError,
     NoCommonSuperclassError,
@@ -34,36 +34,36 @@ from probabilistic_model.probabilistic_circuit.relational.exceptions import (
     UndeterminedLatentsNotPartitionedError,
     UnknownExchangeablePartsError,
 )
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
     ExchangeablePartGrounder,
     GroundingMode,
     InstanceMixture,
     WeightedAssignments,
 )
-from probabilistic_model.learning.learning_method import (
+from krrood.probabilistic_models.learning.learning_method import (
     LayeredLearning,
     StratifiedLearning,
 )
-from probabilistic_model.probabilistic_circuit.relational.part_learning_methods import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from probabilistic_model.utils import MissingDict
-from random_events.interval import closed
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Continuous, Integer, Symbolic
+from krrood.probabilistic_models.utils import MissingDict
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Continuous, Integer, Symbolic
 from ..dataset.example_classes import (
     KRROODOrientation,
     KRROODPosition,
@@ -769,12 +769,12 @@ def test_exact_grounding_preserves_correlation_with_the_retained_latent(
         cause_event = (
             SimpleEvent.from_data({chair_count_variable: chair_count})
             .as_composite_set()
-            .fill_missing_variables_pure(interventional_circuit.variables)
+            .fill_missing_variables_pure(variables=interventional_circuit.variables)
         )
         chair_event = (
             SimpleEvent.from_data({object_type_variable: SceneObjectType.CHAIR})
             .as_composite_set()
-            .fill_missing_variables_pure(interventional_circuit.variables)
+            .fill_missing_variables_pure(variables=interventional_circuit.variables)
         )
         cause_probability = interventional_circuit.probability(cause_event)
         assert cause_probability > 0
@@ -796,7 +796,7 @@ def test_representative_value_returns_a_point_not_a_region():
     Passing the mode region itself into conditioning always fails silently (see
     test_exact_grounding_preserves_correlation_with_the_retained_latent).
     """
-    variable = Integer("value")
+    variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     branch = _integer_leaf(variable, {2: 0.5, 3: 0.5}, circuit)
 
@@ -816,8 +816,8 @@ def test_node_local_branch_log_probabilities_reflect_each_nodes_own_correlation(
     a different other variable must get different weights over the same global partition
     branches, not one weighting shared across every node.
     """
-    other_variable = Continuous("other_variable")
-    chair_count = Integer("chair_count")
+    other_variable = Continuous(name="other_variable")
+    chair_count = Integer(name="chair_count")
 
     circuit = ProbabilisticCircuit()
     node_favoring_one = ProductUnit(probabilistic_circuit=circuit)
@@ -899,14 +899,14 @@ def test_partition_disjointly_false_for_a_single_branch_of_several_values():
     regardless of which value the latent takes, discarding the correlation between
     them.
     """
-    variable = Integer("value")
+    variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     _integer_leaf(variable, {1: 0.5, 2: 0.5}, circuit)
     assert not _partitions_disjointly(circuit)
 
 
 def test_partition_disjointly_true_for_a_single_point():
-    variable = Integer("value")
+    variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     _integer_leaf(variable, {1: 1.0}, circuit)
     assert _partitions_disjointly(circuit)
@@ -917,7 +917,7 @@ def test_branches_with_the_same_region_are_one_branch():
     Leaves that the fitted circuit separates only by other variables have the same
     region over the latents, which does not make the partition overlap.
     """
-    variable = Integer("value")
+    variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
     for value in [1, 1, 2]:
@@ -928,7 +928,7 @@ def test_branches_with_the_same_region_are_one_branch():
 
 
 def test_partition_disjointly_true_for_disjoint_branches():
-    variable = Integer("value")
+    variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(_integer_leaf(variable, {1: 1.0}, circuit), 0.0)
@@ -938,7 +938,7 @@ def test_partition_disjointly_true_for_disjoint_branches():
 
 
 def test_partition_disjointly_false_for_overlapping_branches():
-    variable = Integer("value")
+    variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(_integer_leaf(variable, {1: 0.5, 2: 0.5}, circuit), 0.0)
@@ -1391,7 +1391,7 @@ def test_layered_grounding_leaves_out_branches_a_later_relation_rules_out(
 
 
 def test_instance_mixture_gives_every_distinct_assignment_one_instance():
-    variable = Integer("value")
+    variable = Integer(name="value")
     first, second, third = {variable: 1}, {variable: 2}, {variable: 3}
     mixture = InstanceMixture.of_node_local_assignments(
         [

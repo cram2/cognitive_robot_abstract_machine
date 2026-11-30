@@ -2,6 +2,7 @@
 Answering entity queries with each backend.
 """
 
+import gc
 from datetime import datetime
 from types import EllipsisType
 
@@ -9,14 +10,16 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 import numpy as np
-from probabilistic_model.distributions.distributions import DiracDeltaDistribution
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.distributions.distributions import (
+    DiracDeltaDistribution,
+)
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from random_events.variable import Continuous
+from krrood.random_events.variable import Continuous
 
 from ..dataset.derived_attributes import Rectangle
 from ..dataset.identity_hashed_values_created_on_access import (
@@ -51,9 +54,9 @@ from krrood.entity_query_language.core.variable import Variable as KRROODVariabl
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.patterns.role import Role
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from random_events.interval import reals
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.random_events.interval import reals
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 from ..dataset.example_classes import (
     KRROODPose,
     KRROODPosition,
@@ -147,11 +150,35 @@ def test_selective_query_multiple_backends(session, database):
     assert len(result) == 1
 
 
+def test_the_collections_of_objects_the_database_backend_returns_stay_readable(
+    session, database
+):
+    """
+    The data access objects that the database backend returns have the collections their
+    mapping loads eagerly loaded, though the backend's session is gone once the
+    evaluation ends.
+    """
+    positions = KRROODPositions(
+        positions=[KRROODPosition(x=1, y=0, z=0), KRROODPosition(x=0, y=1, z=0)],
+        some_strings=["a"],
+    )
+    session.add(to_dao(positions))
+    session.commit()
+    positions_variable = variable(KRROODPositions, domain=None)
+
+    [dao] = an(entity(positions_variable)).evaluate(
+        backend=SQLAlchemyBackend(session_maker=sessionmaker(session.bind))
+    )
+    gc.collect()
+
+    assert len(dao.positions) == len(positions.positions)
+
+
 def test_probabilistic_backend_with_symbolic_expression():
     prob_q = a(KRROODPosition)(x=..., y=..., z=variable(int, domain=[1, 2, 3]))
     parameters = UnderspecifiedParameters(statement=prob_q)
     assert parameters.variables["KRROODPosition.z"] == Symbolic(
-        name="KRROODPosition.z", domain=Set.from_iterable([1, 2, 3])
+        name="KRROODPosition.z", domain=Set.from_iterable(iterable=[1, 2, 3])
     )
 
 
@@ -355,8 +382,8 @@ def rectangle_model() -> ProbabilisticCircuit:
         :data:`RECTANGLE_SIDES` with equal probability, and knows nothing about the area
         those sides enclose.
     """
-    width = Continuous("Rectangle.width")
-    height = Continuous("Rectangle.height")
+    width = Continuous(name="Rectangle.width")
+    height = Continuous(name="Rectangle.height")
     model = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=model)
     for rectangle_width, rectangle_height in RECTANGLE_SIDES:
