@@ -18,7 +18,7 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 from sensor_msgs.msg import CameraInfo
 
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
 from robokudo.exceptions import CameraDataMissing, UnknownWorldFrameError
 from robokudo.io.camera_interface import KinectCameraInterface
@@ -102,7 +102,9 @@ class TestFailedCameraPlacement:
     ) -> None:
         receive_a_frame(camera_interface)
         with pytest.raises(UnknownWorldFrameError):
-            camera_interface.set_data(cas=CAS(), world=world_without_the_world_frame())
+            camera_interface.set_data(
+                cas=CommonAnalysisStructure(), world=world_without_the_world_frame()
+            )
 
         receiving = Thread(
             target=receive_a_frame, args=(camera_interface,), daemon=True
@@ -185,7 +187,7 @@ def locate_camera(
     camera_interface.tf_wrapper.tf_buffer.set_transform(world_T_camera, "test")
 
 
-def read_frame(camera_interface: KinectCameraInterface) -> CAS:
+def read_frame(camera_interface: KinectCameraInterface) -> CommonAnalysisStructure:
     """
     Read the frame ``camera_interface`` holds into a new CAS, as the collection reader
     does.
@@ -194,7 +196,7 @@ def read_frame(camera_interface: KinectCameraInterface) -> CAS:
     :return: The CAS.
     """
     assert camera_interface.has_new_data()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     camera_interface.set_data(cas=cas, world=World())
     return cas
 
@@ -256,7 +258,7 @@ class TestCameraPoseAtAcquisitionTime:
         assert turning_camera_interface.has_new_data()
         receive_a_frame(turning_camera_interface, Time(sec=2))
 
-        cas = CAS()
+        cas = CommonAnalysisStructure()
         turning_camera_interface.set_data(cas=cas, world=World())
 
         np.testing.assert_allclose(

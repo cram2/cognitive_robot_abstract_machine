@@ -17,7 +17,7 @@ import pymongo
 import numpy as np
 
 import robokudo.cas
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.io.storage import Storage
 from robokudo.io.sensor_world import RecordedCameraWorld
 from robokudo.types.camera import CameraObservation
@@ -65,7 +65,7 @@ def cas_data():
     """
     :return: A CAS holding a random color image and a random depth image.
     """
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     cas.set(view_name=CASViews.COLOR_IMAGE, value=np.random.rand(100, 100, 3))
     cas.set(view_name=CASViews.DEPTH_IMAGE, value=np.random.rand(100, 100))
 
@@ -160,7 +160,7 @@ class TestStorage:
         assert retrieved_cas["timestamp_readable"] == cas_data.timestamp_readable
 
     def test_store_and_retrieve_cas_with_single_oh(
-        self, *, storage_instance: Storage, cas_data: CAS
+        self, *, storage_instance: Storage, cas_data: CommonAnalysisStructure
     ) -> None:
         """
         A CAS with one object hypothesis is loaded back with its images and its
@@ -201,7 +201,7 @@ class TestStorage:
         assert retrieved_cas_record["timestamp"] == cas_data.timestamp
         assert retrieved_cas_record["timestamp_readable"] == cas_data.timestamp_readable
 
-        retrieved_cas = robokudo.cas.CAS()
+        retrieved_cas = robokudo.cas.CommonAnalysisStructure()
         retrieved_cas_record["views"] = {}
         storage_instance.load_views_from_mongo_in_cas(
             cas_document=retrieved_cas_record, world=World()
@@ -262,7 +262,7 @@ class TestStorage:
         assert "__json_type__" in retrieved_cas_record["annotations"][0]
 
     def test_store_and_retrieve_dynamic_extra_views(
-        self, *, storage_instance: Storage, cas_data: CAS
+        self, *, storage_instance: Storage, cas_data: CommonAnalysisStructure
     ) -> None:
         """
         Views of types the CAS does not declare are loaded back with their values.
@@ -310,7 +310,7 @@ class TestStorage:
         assert restored_model == create_camera_model()
 
     def test_extra_views_krrood_fallback_for_dataclass(
-        self, *, storage_instance: Storage, cas_data: CAS
+        self, *, storage_instance: Storage, cas_data: CommonAnalysisStructure
     ) -> None:
         """
         A view holding a dataclass without a codec of its own is loaded back as that
@@ -343,7 +343,7 @@ class TestStorage:
         class UnsupportedView:
             pass
 
-        cas = CAS()
+        cas = CommonAnalysisStructure()
         cas.set(view_name=CASViews.COLOR_IMAGE, value=np.random.rand(10, 10, 3))
         cas.set(view_name=CASViews.DEPTH_IMAGE, value=np.random.rand(10, 10))
         cas.set(view_name="custom_unsupported", value=UnsupportedView())
@@ -352,7 +352,7 @@ class TestStorage:
             Storage.generate_dict_from_real_cas(cas=cas)
 
     def test_camera_observation_roundtrip_preserves_current_frame_state(
-        self, *, storage_instance: Storage, cas_data: CAS
+        self, *, storage_instance: Storage, cas_data: CommonAnalysisStructure
     ) -> None:
         """
         A camera observation is loaded into a world holding its recorded camera, with

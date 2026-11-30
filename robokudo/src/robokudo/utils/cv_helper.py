@@ -26,7 +26,7 @@ from robokudo.types.cv import ImageROI
 if TYPE_CHECKING:
     import cv2.typing as cv2t
     import numpy.typing as npt
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
     from robokudo.types.cv import ColorToDepthRatio
     from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 
@@ -66,7 +66,7 @@ def crop_image_roi(image: npt.NDArray, roi: ImageROI) -> npt.NDArray:
 
 
 def get_scaled_color_image_for_depth_image(
-    cas: CAS, color_image: npt.NDArray
+    cas: CommonAnalysisStructure, color_image: npt.NDArray
 ) -> npt.NDArray:
     """
     Scale color image to match depth image resolution.

@@ -21,7 +21,7 @@ from py_trees.common import Status
 import robokudo.pipeline  # noqa: F401
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.plane import PlaneAnnotator
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import Plane
 
@@ -31,7 +31,7 @@ The seed the seeded annotators are given.
 """
 
 
-def cas_with_a_noisy_plane() -> CAS:
+def cas_with_a_noisy_plane() -> CommonAnalysisStructure:
     """
     :return: A CAS whose cloud is a plane at ``z = 1`` with noise, under a scatter of
         points above it, so that RANSAC has several nearly equally good planes to choose
@@ -56,7 +56,7 @@ def cas_with_a_noisy_plane() -> CAS:
     cloud.points = open3d.utility.Vector3dVector(
         np.vstack([on_the_plane, above_the_plane])
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     cas.set_ref(view_name=CASViews.CLOUD, value=cloud)
     cas.set(
         view_name=CASViews.COLOR_IMAGE, value=np.zeros((200, 200, 3), dtype=np.uint8)

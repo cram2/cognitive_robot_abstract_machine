@@ -118,7 +118,7 @@ class CASViews(StrEnum):
 
 # %% Common analysis structure
 @dataclass(kw_only=True)
-class CAS:
+class CommonAnalysisStructure:
     """
     The main data representation in RoboKudo.
 
@@ -339,7 +339,7 @@ class CAS:
         :param type_to_include: Type to filter for
         :return: A filtered list of annotations in CAS
         """
-        return CAS.filter_by_type(
+        return CommonAnalysisStructure.filter_by_type(
             type_to_include=type_to_include, input_list=self.annotations
         )
 

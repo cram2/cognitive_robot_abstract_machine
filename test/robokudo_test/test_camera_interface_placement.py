@@ -14,7 +14,7 @@ from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.exceptions import UnknownWorldFrameError
 from robokudo.io.exceptions import CameraAnnotationAmbiguous
 
@@ -190,7 +190,7 @@ class TestCameraOfASharedWorld:
         body_ids_before = [body.id for body in world.bodies]
 
         place_camera_of(
-            CAS(),
+            CommonAnalysisStructure(),
             world,
             camera_pose(x=1.0),
             camera_interface(located_through_tf=True),
@@ -205,7 +205,7 @@ class TestCameraOfASharedWorld:
         """
         A camera located through TF that a shared world lacks keeps its measured pose.
         """
-        cas = CAS()
+        cas = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
@@ -229,7 +229,7 @@ class TestCameraOfASharedWorld:
         A camera not located through TF gets a body and an annotation in a shared world.
         """
         world = shared_world.world
-        cas = CAS()
+        cas = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
@@ -253,7 +253,7 @@ class TestCameraOfASharedWorld:
         annotation in a shared world.
         """
         world = shared_world.world
-        cas = CAS()
+        cas = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
@@ -337,7 +337,7 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         """
         world = world_with_a_head_camera(robot_name=RobotName.ROBOT)
         body_ids_before = [body.id for body in world.bodies]
-        cas = CAS()
+        cas = CommonAnalysisStructure()
 
         place_camera_of(
             cas,
@@ -360,7 +360,7 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         """
         world = world_with_a_head_camera(robot_name=RobotName.ROBOT)
         robot_camera = annotate_robot_camera(world)
-        cas = CAS()
+        cas = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
@@ -389,7 +389,7 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         observations = []
 
         for _ in range(2):
-            cas = CAS()
+            cas = CommonAnalysisStructure()
             place_camera_of(
                 cas,
                 world,
@@ -415,7 +415,7 @@ class TestCameraOfARobotWhosePartsCarryItsName:
 
         with pytest.raises(CameraAnnotationAmbiguous):
             place_camera_of(
-                CAS(),
+                CommonAnalysisStructure(),
                 world,
                 camera_pose(x=1.0),
                 camera_interface(located_through_tf=False),

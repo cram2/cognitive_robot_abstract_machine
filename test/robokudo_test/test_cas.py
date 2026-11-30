@@ -11,10 +11,10 @@ import robokudo.types.scene
 
 class TestCASObject(object):
     """
-    Tests of storing and filtering annotations in a :class:`CAS`.
+    Tests of storing and filtering annotations in a :class:`CommonAnalysisStructure`.
     """
 
-    cls = robokudo.cas.CAS
+    cls = robokudo.cas.CommonAnalysisStructure
 
     def test_annotations(self):
         cas = self.cls()

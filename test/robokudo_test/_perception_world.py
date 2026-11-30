@@ -28,7 +28,7 @@ from semantic_digital_twin.world_description.connections import (
 )
 from semantic_digital_twin.world_description.world_entity import Body
 
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import TfComponent
 from robokudo.io.camera_interface import CameraInterface, ROSCameraInterface
@@ -109,7 +109,7 @@ def cas_seen_from(
     world: World,
     world_T_camera: HomogeneousTransformationMatrix,
     reference_frame: str = FrameName.WORLD,
-) -> CAS:
+) -> CommonAnalysisStructure:
     """
     A CAS whose camera is placed at ``world_T_camera`` in ``world``.
 
@@ -118,7 +118,7 @@ def cas_seen_from(
     :param reference_frame: The frame the camera pose is measured against.
     :return: The CAS.
     """
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     place_camera_of(cas, world, world_T_camera, reference_frame=reference_frame)
     return cas
 
@@ -159,7 +159,7 @@ def camera_model() -> PinholeCameraModel:
 
 
 def place_camera_of(
-    cas: CAS,
+    cas: CommonAnalysisStructure,
     world: World,
     world_T_camera: HomogeneousTransformationMatrix,
     interface: CameraInterface | None = None,

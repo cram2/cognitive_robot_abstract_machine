@@ -10,7 +10,7 @@ from py_trees.common import Status
 from robokudo.annotators.core import Worker
 from robokudo.annotators.sift_annotator import SIFTAnnotator
 from robokudo.types.cv import ColorToDepthRatio
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.exceptions import ColorToDepthRatioMissing
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import get_blackboard_exception
@@ -25,14 +25,14 @@ def test_missing_color_to_depth_ratio_raises(views: dict[CASViews, None]) -> Non
     Absent and unset scaling raise the same precondition exception.
     """
     with pytest.raises(ColorToDepthRatioMissing):
-        _ = CAS(views=views).color_to_depth_ratio
+        _ = CommonAnalysisStructure(views=views).color_to_depth_ratio
 
 
 def test_color_to_depth_ratio_returns_stored_value() -> None:
     """
     Scaling access preserves the value assigned by the producer.
     """
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     cas.color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
     assert cas.color_to_depth_ratio == cas.views[CASViews.COLOR_TO_DEPTH_RATIO]
 
@@ -46,7 +46,7 @@ def test_sift_missing_ratio_records_failure(
     """
     Missing scaling fails SIFT and records the specific exception.
     """
-    cas = CAS(views=views)
+    cas = CommonAnalysisStructure(views=views)
     cas.annotations.append(ObjectHypothesis())
     annotator = SIFTAnnotator()
     monkeypatch.setattr(annotator, "get_cas", lambda: cas)
@@ -61,7 +61,7 @@ def test_image_scaling_missing_ratio_raises(views: dict[CASViews, None]) -> None
     """
     with pytest.raises(ColorToDepthRatioMissing):
         get_scaled_color_image_for_depth_image(
-            CAS(views=views), np.zeros((2, 2, 3), dtype=np.uint8)
+            CommonAnalysisStructure(views=views), np.zeros((2, 2, 3), dtype=np.uint8)
         )
 
 
@@ -71,7 +71,7 @@ def test_sift_worker_missing_ratio_returns_failure(
     """
     The SIFT worker returns failure rather than propagating a missing-ratio exception.
     """
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     cas.annotations.append(ObjectHypothesis())
     annotator = SIFTAnnotator()
     monkeypatch.setattr(annotator, "get_cas", lambda: cas)

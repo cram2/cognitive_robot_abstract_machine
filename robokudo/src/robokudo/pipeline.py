@@ -57,7 +57,7 @@ class Pipeline(Sequence):
         The world of this pipeline, used unless it is nested in another pipeline; an
         empty world of its own until another is set through :attr:`world`.
         """
-        self.cas: cas.CAS | None = None
+        self.cas: cas.CommonAnalysisStructure | None = None
         """
         The Common Analysis Structure for this pipeline.
         """
@@ -72,14 +72,18 @@ class Pipeline(Sequence):
         """
         self.create_new_cas()
 
-    def create_new_cas(self, *, acquired_cas: cas.CAS | None = None) -> None:
+    def create_new_cas(
+        self, *, acquired_cas: cas.CommonAnalysisStructure | None = None
+    ) -> None:
         """
         Begin a processing cycle with a fresh or successfully acquired CAS.
 
         Also restarts the measurement of the processing duration.
         """
         self._cas_counter += 1
-        self.cas = acquired_cas if acquired_cas is not None else cas.CAS()
+        self.cas = (
+            acquired_cas if acquired_cas is not None else cas.CommonAnalysisStructure()
+        )
         self.cas.cas_id = self._cas_counter
         self.processing_start_time = timeit.default_timer()
 
@@ -121,7 +125,7 @@ class Pipeline(Sequence):
     def world(self, world: World) -> None:
         self._world = world
 
-    def get_cas(self) -> cas.CAS:
+    def get_cas(self) -> cas.CommonAnalysisStructure:
         """
         Get the pipeline's Common Analysis Structure.
 

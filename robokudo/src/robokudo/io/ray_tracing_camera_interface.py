@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
 )
@@ -51,7 +51,7 @@ class RayTracingCameraInterface(CameraInterface):
         """
         return True
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         """
         Render a simulated RGB-D frame and write it into the CAS.
 
@@ -80,7 +80,7 @@ class RayTracingCameraInterface(CameraInterface):
     def _write_frame_to_cas(
         self,
         *,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         world: World,
         context: RayTracingContext,
         frame: RenderedRGBDFrame,

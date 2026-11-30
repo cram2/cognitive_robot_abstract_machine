@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from py_trees.behaviour import Behaviour
     from py_trees_ros.trees import BehaviourTree
     from robokudo.annotators.query import QueryActionServer
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
 
 _T = TypeVar("_T")
 
@@ -153,7 +153,7 @@ def run_tree_until_successful_cas_count(
     include_gui: bool = False,
     max_iterations: int = 500,
     tick_rate: int = 20,
-    on_successful_cas: Callable[[CAS], None] | None = None,
+    on_successful_cas: Callable[[CommonAnalysisStructure], None] | None = None,
 ) -> list:
     """
     Execute a tree until a requested number of distinct successful CASes exist.

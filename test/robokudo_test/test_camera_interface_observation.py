@@ -19,7 +19,7 @@ from builtin_interfaces.msg import Time
 from sensor_msgs.msg import CameraInfo
 
 from robokudo.types.cv import ColorToDepthRatio
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.types.image import ImageRotation
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import TfComponent
@@ -276,7 +276,7 @@ def test_ros_frame_alias_reuses_robot_optical_body(
     _, camera_body = _mounted_camera_bodies(runtime_world)
     camera_info.header.frame_id = "/color_optical_frame"
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.store_camera_observation(
         cas=cas,
@@ -376,7 +376,7 @@ def test_mismatched_pose_child_is_rejected_at_acquisition(
 
     with pytest.raises(InvalidCameraObservation):
         interface.store_camera_observation(
-            cas=CAS(),
+            cas=CommonAnalysisStructure(),
             world=runtime_world,
             camera_model=RosCameraModelAdapter.from_camera_info(
                 camera_info=camera_info
@@ -410,7 +410,7 @@ def test_camera_observation_reuses_camera_rooted_in_stream_frame(
     with runtime_world.modify_world():
         runtime_world.add_body(camera_body)
         runtime_world.add_semantic_annotation(camera)
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     world_T_camera = camera_body.global_transform
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
 
@@ -441,7 +441,7 @@ def test_camera_observation_creates_standalone_camera_without_world_pose(
     A live stream can create its semantic camera without a robot or TF pose.
     """
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.store_camera_observation(
         cas=cas,
@@ -474,7 +474,7 @@ def test_camera_observation_connects_new_camera_in_rooted_world_without_pose(
     with runtime_world.modify_world():
         runtime_world.add_body(world_root)
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.store_camera_observation(
         cas=cas,
@@ -529,7 +529,7 @@ def test_live_reader_rejects_tf_source_for_a_different_optical_frame(
     interface.lock = Lock()
 
     with pytest.raises(InvalidCameraObservation):
-        interface.set_data(cas=CAS(), world=runtime_world)
+        interface.set_data(cas=CommonAnalysisStructure(), world=runtime_world)
 
     assert runtime_world.bodies == []
 
@@ -566,7 +566,7 @@ def test_live_reader_uses_robot_optical_body_for_tf_pose(
         x=0.0, y=0.0, z=0.0, stamp=interface.latest_frame.timestamp
     )
     interface.lock = Lock()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=runtime_world)
 
@@ -603,7 +603,7 @@ def test_live_reader_creates_isolated_camera_mount_for_tf_pose(
         x=0.4, y=0.2, z=1.3, stamp=interface.latest_frame.timestamp
     )
     interface.lock = Lock()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=runtime_world)
 
@@ -639,7 +639,7 @@ def test_rgbd_reader_stores_camera_observation(
     )
     interface.color_to_depth_ratio = None
     interface.lock = Lock()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=runtime_world)
 
@@ -675,7 +675,7 @@ def test_rgb_only_reader_stores_camera_observation(
         timestamp=Time(sec=30, nanosec=40),
     )
     interface.lock = Lock()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=runtime_world)
 
@@ -718,7 +718,7 @@ def test_rgb_only_rotation_updates_effective_calibration(
         timestamp=Time(sec=50, nanosec=60),
     )
     interface.lock = Lock()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=runtime_world)
 
@@ -781,7 +781,7 @@ def test_rgbd_high_resolution_crop_updates_effective_resolution(
     )
     interface.color_to_depth_ratio = None
     interface.lock = Lock()
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=runtime_world)
 
@@ -818,7 +818,7 @@ def test_opencv_reader_stores_camera_observation(
         (camera_info.height, camera_info.width, 3), dtype=np.uint8
     )
     interface._has_new_data = True
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     timestamp_nanoseconds = 123_456_789
     monkeypatch.setattr(
         "robokudo.io.camera_without_depth_interface.time.time_ns",

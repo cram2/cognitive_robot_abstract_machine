@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 import numpy as np
 from sensor_msgs.msg import CameraInfo
 
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
     WorldDescriptorSource,
@@ -48,7 +48,7 @@ def test_interface_publishes_aligned_body_color_rgbd_frame() -> None:
             )
         )
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     world = World()
 
     interface.set_data(cas=cas, world=world)
@@ -72,7 +72,7 @@ def test_rendering_camera_is_placed_in_the_world_perception_perceives_into() -> 
             )
         )
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     world = World()
 
     interface.set_data(cas=cas, world=world)
@@ -109,7 +109,7 @@ def test_interface_publishes_effective_model_for_field_of_view_camera():
         angular_extent=native_field_of_view,
         image_resolution=resolution,
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=world)
 
@@ -152,7 +152,7 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
     )
     render = Mock(return_value=frame)
     monkeypatch.setattr(context.world.ray_tracer, "render", render)
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     interface.set_data(cas=cas, world=world)
 

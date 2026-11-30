@@ -38,7 +38,7 @@ from robokudo.utils.transform import (
 if TYPE_CHECKING:
     import cv2.typing as cv2t
     import numpy.typing as npt
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
     from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
     from semantic_digital_twin.world_description.geometry import Mesh
 
@@ -115,7 +115,7 @@ def create_oriented_bounding_box(
 
 
 def get_2d_corner_points_from_3d_bb(
-    cas: CAS, object_bb: open3d.geometry.OrientedBoundingBox
+    cas: CommonAnalysisStructure, object_bb: open3d.geometry.OrientedBoundingBox
 ) -> cv2t.Rect:
     """
     Project 3D bounding box corners to 2D image points.
@@ -139,7 +139,7 @@ def get_2d_corner_points_from_3d_bb(
 
 
 def project_points_to_image(
-    cas: CAS, points_camera: npt.NDArray
+    cas: CommonAnalysisStructure, points_camera: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """
     Project 3D camera-frame points to 2D image pixels and validity mask.
@@ -168,7 +168,7 @@ def draw_mesh_wireframe_on_image(
     image: npt.NDArray,
     mesh_shape: Mesh,
     object_transform: npt.NDArray,
-    cas: CAS,
+    cas: CommonAnalysisStructure,
     color: tuple[int, int, int] = (0, 255, 0),
     thickness: int = 1,
 ) -> None:
@@ -198,7 +198,7 @@ def draw_mesh_wireframe_on_image(
 
 
 def get_2d_bounding_rect_from_3d_bb(
-    cas: CAS, object_bb: open3d.geometry.OrientedBoundingBox
+    cas: CommonAnalysisStructure, object_bb: open3d.geometry.OrientedBoundingBox
 ) -> cv2t.Rect:
     """
     Get a cv2.boundingRect which represents the space taken by a open3d boundingbox.
@@ -214,7 +214,9 @@ def get_2d_bounding_rect_from_3d_bb(
 
 
 def draw_bounding_box_wireframe(
-    cas: CAS, image: npt.NDArray, bounding_box: open3d.geometry.OrientedBoundingBox
+    cas: CommonAnalysisStructure,
+    image: npt.NDArray,
+    bounding_box: open3d.geometry.OrientedBoundingBox,
 ) -> None:
     """
     Draw a projected bounding box wireframe into an image.

@@ -35,7 +35,7 @@ from semantic_digital_twin.world_description.shape_collection import ShapeCollec
 from semantic_digital_twin.world_description.world_entity import Body
 
 from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.defs import PACKAGE_NAME
 from robokudo.annotators.exceptions import CameraPoseOutsideWorldError
 from robokudo.perception_beliefs import ObjectMatcher, PerceptionBelief
@@ -457,7 +457,9 @@ class TestNewObjects:
     def test_pass_without_a_camera_pose_leaves_the_world_as_it_is_and_warns(
         self, *, robokudo: RoboKudo, world: World, caplog: pytest.LogCaptureFixture
     ) -> None:
-        put_pass_into_world(robokudo, CAS(), make_object_hypothesis())
+        put_pass_into_world(
+            robokudo, CommonAnalysisStructure(), make_object_hypothesis()
+        )
 
         assert world.bodies == []
         assert warning_levels(caplog) == [logging.WARNING]

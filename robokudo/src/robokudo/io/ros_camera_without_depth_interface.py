@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from semantic_digital_twin.world import World
 
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
 
 logger = logging.getLogger(__name__)
 
@@ -291,7 +291,7 @@ class ROSCameraWithoutDepthInterface(ROSCameraInterface):
         )
         return rotated_image
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         """
         Put the latest color image and camera observation into the CAS, rotating the
         image and adapting its calibration if a rotation is configured.

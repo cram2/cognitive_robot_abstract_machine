@@ -30,7 +30,7 @@ import open3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.types import annotation, scene
 
 logger = logging.getLogger(__name__)
@@ -110,7 +110,7 @@ class ClusterPositionAnnotator(BaseAnnotator):
 
             if self.descriptor.parameters.analysis_scope == annotation.CloudAnnotation:
                 cloud_annotations: list[annotation.CloudAnnotation] = (
-                    CAS.filter_by_type(
+                    CommonAnalysisStructure.filter_by_type(
                         type_to_include=annotation.CloudAnnotation,
                         input_list=object_hypothesis.annotations,
                     )

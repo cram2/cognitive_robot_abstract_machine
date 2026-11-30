@@ -18,7 +18,7 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 import numpy as np
 import pytest
 
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.exceptions import (
     CameraObservationMissing,
     CameraPoseMissing,
@@ -65,7 +65,7 @@ def test_cas_exposes_camera_observation_without_copying_camera():
         world_T_camera=world_T_camera,
         timestamp_nanoseconds=123,
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     cas.camera_observation = observation
 
@@ -82,7 +82,7 @@ def test_cas_exposes_camera_observation_without_copying_camera():
 
 def test_cas_requires_camera_observation():
     with pytest.raises(CameraObservationMissing):
-        CAS().require_camera_observation()
+        CommonAnalysisStructure().require_camera_observation()
 
 
 def test_camera_observation_requires_pose_for_spatial_access():

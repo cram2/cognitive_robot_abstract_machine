@@ -24,7 +24,7 @@ from robokudo.types.cv import ColorToDepthRatio
 import robokudo.pipeline
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.camera import CameraObservation
 from krrood_spatial_math.spatial_types import Point2
@@ -54,13 +54,13 @@ def camera_model() -> PinholeCameraModel:
 @pytest.fixture()
 def cas_with_cloud_at_world_origin(
     camera_model: PinholeCameraModel,
-) -> CAS:
+) -> CommonAnalysisStructure:
     """
     A CAS whose cloud sits at the world origin, one metre in front of the camera, with
     an identity camera-to-world transform (so world and camera coordinates coincide
     here, keeping the fixture's geometry simple).
     """
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     world_T_camera = HomogeneousTransformationMatrix.from_xyz_quaternion(
         pos_x=0.0,
         pos_y=0.0,
@@ -105,7 +105,7 @@ def cas_with_cloud_at_world_origin(
 
 
 @pytest.fixture()
-def crop_annotator_in_pipeline(cas_with_cloud_at_world_origin: CAS):
+def crop_annotator_in_pipeline(cas_with_cloud_at_world_origin: CommonAnalysisStructure):
     """
     A ``PointcloudCropAnnotator`` configured to crop relative to the world frame, wired
     up with just enough pipeline/blackboard state for ``update()`` to run.

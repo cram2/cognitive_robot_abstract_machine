@@ -11,7 +11,7 @@ import pytest
 
 from robokudo.types.cv import ColorToDepthRatio
 import robokudo.cas
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.exceptions import PointCloudCameraModelMissing
 from robokudo.utils.o3d_helper import (
     place_bounding_box_on_target,
@@ -38,8 +38,10 @@ class TestUtilsO3DHelper(object):
     """
 
     @pytest.fixture
-    def cas(self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic) -> CAS:
-        cas = robokudo.cas.CAS()
+    def cas(
+        self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic
+    ) -> CommonAnalysisStructure:
+        cas = robokudo.cas.CommonAnalysisStructure()
         intrinsic_matrix = kinect_intrinsics.intrinsic_matrix
         cas.pointcloud_camera_model = PinholeCameraModel(
             image_resolution=CameraResolution(
@@ -62,7 +64,7 @@ class TestUtilsO3DHelper(object):
         return camera_intrinsics
 
     @pytest.fixture
-    def camera_model(self, cas: CAS) -> PinholeCameraModel:
+    def camera_model(self, cas: CommonAnalysisStructure) -> PinholeCameraModel:
         """
         Provide the projection model associated with the test point cloud.
         """
@@ -257,7 +259,9 @@ class TestUtilsO3DHelper(object):
         with pytest.raises(IndexError):
             create_oriented_bounding_box(bb_size, transform)
 
-    def test_get_2d_corner_points_from_3d_bb_basic_case(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_basic_case(
+        self, cas: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
@@ -280,7 +284,9 @@ class TestUtilsO3DHelper(object):
             ]
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
-    def test_get_2d_corner_points_from_3d_bb_with_scaling(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_with_scaling(
+        self, cas: CommonAnalysisStructure
+    ):
         cas.set(
             view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(horizontal=2.0, vertical=2.0),
@@ -308,7 +314,9 @@ class TestUtilsO3DHelper(object):
             ]
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
-    def test_get_2d_corner_points_from_3d_bb_far_from_camera(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_far_from_camera(
+        self, cas: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 10], R=np.eye(3), extent=[1, 1, 1]
         )
@@ -332,7 +340,7 @@ class TestUtilsO3DHelper(object):
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
     def test_get_2d_corner_points_from_3d_bb_requires_camera_model(
-        self, cas: CAS
+        self, cas: CommonAnalysisStructure
     ) -> None:
         """
         Projection requires calibration for the current point cloud.
@@ -346,7 +354,9 @@ class TestUtilsO3DHelper(object):
         with pytest.raises(PointCloudCameraModelMissing):
             get_2d_corner_points_from_3d_bb(cas, oriented_bounding_box)
 
-    def test_get_2d_corner_points_from_3d_bb_zero_depth(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_zero_depth(
+        self, cas: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 0], R=np.eye(3), extent=[0, 0, 0]
         )
@@ -355,7 +365,7 @@ class TestUtilsO3DHelper(object):
             ValueError, get_2d_corner_points_from_3d_bb, cas, oriented_bounding_box
         )
 
-    def test_get_2d_bounding_rect_from_3d_bb(self, cas: CAS):
+    def test_get_2d_bounding_rect_from_3d_bb(self, cas: CommonAnalysisStructure):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
@@ -367,7 +377,7 @@ class TestUtilsO3DHelper(object):
         assert np.all(rect == (-410, -570, 2100, 2100))
         assert all(isinstance(val, int) for val in rect)
 
-    def test_draw_bounding_box_wireframe(self, cas: CAS):
+    def test_draw_bounding_box_wireframe(self, cas: CommonAnalysisStructure):
         image = np.ones((300, 300, 3), dtype=np.uint8) * 255
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]

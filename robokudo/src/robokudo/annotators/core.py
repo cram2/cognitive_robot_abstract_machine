@@ -41,7 +41,7 @@ from robokudo.annotators.outputs import (
 )
 from robokudo.annotator_parameters import AnnotatorPredefinedParameters
 from robokudo.annotators.exceptions import InvalidAnalysisData, EmptyAnalysisScope
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.types.core import Annotation
 from robokudo.utils.tree import find_parent_of_type
 from krrood.patterns.called_positionally import called_positionally
@@ -224,7 +224,7 @@ class BaseAnnotator(Behaviour):
             % (self.__class__.__name__, event, x, y)
         )
 
-    def get_cas(self) -> CAS:
+    def get_cas(self) -> CommonAnalysisStructure:
         """
         Get the CAS from the parent RoboKudo pipeline.
 

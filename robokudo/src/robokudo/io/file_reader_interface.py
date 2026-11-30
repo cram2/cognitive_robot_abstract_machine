@@ -30,7 +30,7 @@ from semantic_digital_twin.world import World
 from typing_extensions import Any
 
 from krrood.adapters.json_serializer import from_json
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.io.exceptions import InvalidFileSource
 from semantic_digital_twin.datastructures.camera_model import CameraModality
@@ -239,7 +239,7 @@ class RGBDFileReaderInterface(FileReaderInterface):
     Inherits all instance variables from FileReaderInterface.
     """
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         """
         Put the next recorded color and depth images, camera frame, camera model and
         timestamp into the CAS, applying the configured static camera transform if

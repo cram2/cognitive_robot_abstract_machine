@@ -39,7 +39,7 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.descriptors.camera_configs.config_mongodb_playback import (
     MongoCameraConfig,
     MongoReplayMode,
@@ -258,7 +258,7 @@ class StorageReaderInterface(CameraInterface):
 
         return self.reader.cursor_has_frames()
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         """
         Put the next stored frame, its views and its annotations into ``cas``, and
         replay its recorded camera into ``world``.

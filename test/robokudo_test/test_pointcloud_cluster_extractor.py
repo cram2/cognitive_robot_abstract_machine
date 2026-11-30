@@ -11,7 +11,7 @@ from robokudo.annotators.pointcloud_cluster_extractor import (
     PointCloudClusterExtractor,
 )
 from robokudo.types.cv import ColorToDepthRatio
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.exceptions import PointCloudCameraModelMissing
 
 # %% Required point cloud camera model
@@ -27,7 +27,7 @@ def test_cluster_extractor_requires_pointcloud_camera_model(
     """
     Both clustering paths report a missing point cloud projection model.
     """
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     cas.set_ref(view_name=CASViews.CLOUD, value=open3d.geometry.PointCloud())
     cas.set_ref(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
     extractor = extractor_type()

@@ -14,7 +14,7 @@ from robokudo.io.cas_view_codecs import CameraObservationCodec
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.types.camera import CameraObservation
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
@@ -109,7 +109,7 @@ def test_interface_publishes_row_first_pixels(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     optical_interface.set_data(cas=cas, world=perception_world)
     images = {
         CASViews.COLOR_IMAGE: rectangular_frame.color_bgr,
@@ -134,7 +134,7 @@ def test_interface_publishes_rendered_optical_pose(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     optical_interface.set_data(cas=cas, world=perception_world)
     np.testing.assert_allclose(
         cas.camera_observation.world_T_camera.to_np(),
@@ -160,7 +160,7 @@ def test_sensor_projection_preserves_optical_root_pose(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     optical_interface.set_data(cas=cas, world=perception_world)
     world = RecordedCameraWorld(observation=cas.camera_observation).project()
     camera = world.get_semantic_annotation_by_id(cas.camera_observation.camera.id)
@@ -191,7 +191,7 @@ def test_replayed_optical_pose_updates_camera_root(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     optical_interface.set_data(cas=cas, world=perception_world)
     world = RecordedCameraWorld(observation=cas.camera_observation).project()
     camera = world.get_semantic_annotation_by_id(cas.camera_observation.camera.id)
@@ -228,7 +228,7 @@ def test_optical_observation_roundtrip_preserves_root_pose(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
     optical_interface.set_data(cas=cas, world=perception_world)
     codec = CameraObservationCodec()
     restored = codec.decode_with_tracker(

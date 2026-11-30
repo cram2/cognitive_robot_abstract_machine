@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from std_msgs.msg import Header
     from semantic_digital_twin.world import World
 
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
     from robokudo.descriptors.camera_configs.config_stereo import (
         StereoCameraConfig,
     )
@@ -357,7 +357,7 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         with self.lock:
             return self._has_new_data
 
-    def set_data(self, *, cas: CAS, world: World) -> bool:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> bool:
         """
         Return ``False`` from :meth:`ROSCameraInterface.set_data` when a frame is dropped.
         """
@@ -379,7 +379,7 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         return True
 
     def _store_rectified_frame(
-        self, *, cas: CAS, world: World, frame: RectifiedDepthFrame
+        self, *, cas: CommonAnalysisStructure, world: World, frame: RectifiedDepthFrame
     ) -> None:
         """
         Populate RK image views and the acquisition-time camera pose.

@@ -28,7 +28,7 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 )
 from typing_extensions import Any, TYPE_CHECKING
 
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.io.cas_annotation_codecs import (
     serialize_annotations,
     deserialize_annotations,
@@ -314,7 +314,7 @@ class Storage:
 
     @staticmethod
     def load_annotations_from_mongo_in_cas(
-        *, cas_document: dict[str, Any], cas: CAS, world: World
+        *, cas_document: dict[str, Any], cas: CommonAnalysisStructure, world: World
     ) -> None:
         """
         Load annotations from MongoDB into a CAS.
@@ -325,7 +325,7 @@ class Storage:
 
         :param cas_document: A dict representing a frame of a CAS in the
             database
-        :param cas: The 'robokudo.cas.CAS' instance where the
+        :param cas: The 'robokudo.cas.CommonAnalysisStructure' instance where the
             annotations shall be inserted to
         :param world: The world whose entities the annotations refer to
         """
@@ -336,7 +336,7 @@ class Storage:
             )
 
     @staticmethod
-    def generate_dict_from_real_cas(*, cas: CAS) -> dict[str, Any]:
+    def generate_dict_from_real_cas(*, cas: CommonAnalysisStructure) -> dict[str, Any]:
         """
         Convert a CAS instance to a MongoDB-compatible dictionary.
 

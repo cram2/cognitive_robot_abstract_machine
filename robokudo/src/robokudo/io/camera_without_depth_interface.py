@@ -38,7 +38,7 @@ import cv2
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
 
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
     import numpy.typing as npt
 
 logger = logging.getLogger(__name__)
@@ -135,7 +135,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
 
         return self._has_new_data
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         """
         Put the next frame of the video, camera or images and its camera data into the
         CAS, looping over videos and images and normalizing contrast and brightness if

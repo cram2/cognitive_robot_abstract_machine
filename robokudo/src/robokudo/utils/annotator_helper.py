@@ -37,13 +37,13 @@ from robokudo.utils.transform import (
 if TYPE_CHECKING:
     import numpy.typing as npt
     from robokudo.annotators.core import BaseAnnotator
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
 
 logger = logging.getLogger(__name__)
 
 
 def transform_pose_from_camera_to_world(
-    cas: CAS, pose: PoseAnnotation
+    cas: CommonAnalysisStructure, pose: PoseAnnotation
 ) -> PoseAnnotation:
     """
     Transform pose from camera to world coordinates.
@@ -72,7 +72,7 @@ def transform_pose_from_camera_to_world(
 
 
 def transform_pose_from_world_to_camera(
-    cas: CAS, pose: PoseAnnotation
+    cas: CommonAnalysisStructure, pose: PoseAnnotation
 ) -> PoseAnnotation:
     """
     Transform pose from world to camera coordinates.
@@ -99,7 +99,9 @@ def transform_pose_from_world_to_camera(
 
 
 def transform_cloud_from_camera_to_world(
-    cas: CAS, cloud: open3d.geometry.PointCloud, transform_inplace: bool = False
+    cas: CommonAnalysisStructure,
+    cloud: open3d.geometry.PointCloud,
+    transform_inplace: bool = False,
 ) -> open3d.geometry.PointCloud:
     """
     Transform point cloud from camera to world coordinates.
@@ -120,7 +122,9 @@ def transform_cloud_from_camera_to_world(
 
 
 def transform_cloud_from_world_to_camera(
-    cas: CAS, cloud: open3d.geometry.PointCloud, transform_inplace: bool = False
+    cas: CommonAnalysisStructure,
+    cloud: open3d.geometry.PointCloud,
+    transform_inplace: bool = False,
 ) -> open3d.geometry.PointCloud:
     """
     Transform point cloud from world to camera coordinates.
@@ -143,7 +147,7 @@ def transform_cloud_from_world_to_camera(
     return deepcopy(cloud).transform(t)
 
 
-def get_camera_to_world_transform_matrix(cas: CAS) -> npt.NDArray:
+def get_camera_to_world_transform_matrix(cas: CommonAnalysisStructure) -> npt.NDArray:
     """
     Get camera-to-world transform matrix from CAS.
 
@@ -155,7 +159,7 @@ def get_camera_to_world_transform_matrix(cas: CAS) -> npt.NDArray:
     return cas.require_camera_observation().world_T_camera_or_raise().to_np()
 
 
-def get_world_to_camera_transform_matrix(cas: CAS) -> npt.NDArray:
+def get_world_to_camera_transform_matrix(cas: CommonAnalysisStructure) -> npt.NDArray:
     """
     Get world-to-camera transform matrix from CAS.
 

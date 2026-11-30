@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 
 if TYPE_CHECKING:
     from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
@@ -126,7 +126,7 @@ class CollectionReaderAnnotator(BaseAnnotator):
             self.feedback_message = "Pipeline is not set!"
             return Status.FAILURE
 
-        acquired_cas = CAS()
+        acquired_cas = CommonAnalysisStructure()
         if pipeline.cas.query is not None:
             acquired_cas.query = pipeline.cas.query
         if camera_interface.set_data(cas=acquired_cas, world=pipeline.world) is False:

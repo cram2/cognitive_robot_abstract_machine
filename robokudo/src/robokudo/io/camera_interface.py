@@ -44,7 +44,7 @@ from typing_extensions import Any, TYPE_CHECKING
 
 from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
-from robokudo.cas import CASViews, CAS
+from robokudo.cas import CASViews, CommonAnalysisStructure
 from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.descriptors.camera_configs.components import TfComponent
 from robokudo.exceptions import (
@@ -309,7 +309,7 @@ class CameraInterface(object):
     def store_camera_observation(
         self,
         *,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         world: World,
         camera_model: PinholeCameraModel,
         camera_frame: str,
@@ -429,7 +429,7 @@ class CameraInterface(object):
                     )
             world.add_semantic_annotation(camera)
 
-    def set_data(self, *, cas: CAS, world: World) -> bool | None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> bool | None:
         """
         Populate the CAS with one acquisition, placing the camera in ``world``.
 
@@ -634,7 +634,9 @@ class ROSCameraInterface(CameraInterface):
             f"relative to the robot in the world."
         )
 
-    def store_latest_frame_observation(self, *, cas: CAS, world: World) -> None:
+    def store_latest_frame_observation(
+        self, *, cas: CommonAnalysisStructure, world: World
+    ) -> None:
         """
         Store the camera observation of :attr:`latest_frame` in ``cas``, with the camera
         pose TF provides at its acquisition time bound to ``world``.
@@ -949,7 +951,7 @@ class KinectCameraInterface(ROSCameraInterface):
             )
         )
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         """
         Put :attr:`latest_frame` into ``cas`` as :meth:`CameraInterface.set_data` does,
         with its color image and calibration cropped to 1280x960 in high-resolution

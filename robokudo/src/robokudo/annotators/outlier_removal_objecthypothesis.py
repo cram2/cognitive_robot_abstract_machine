@@ -29,7 +29,7 @@ from rcl_interfaces.msg import SetParametersResult
 from rclpy.parameter import Parameter
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.types.annotation import Classification
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -173,7 +173,7 @@ class OutlierRemovalOnObjectHypothesisAnnotator(BaseAnnotator):
                 continue
 
             if len(self.descriptor.parameters.skip_removal_on_classes) > 0:
-                classes: list[Classification] = CAS.filter_by_type(
+                classes: list[Classification] = CommonAnalysisStructure.filter_by_type(
                     type_to_include=Classification, input_list=annotation.annotations
                 )
 

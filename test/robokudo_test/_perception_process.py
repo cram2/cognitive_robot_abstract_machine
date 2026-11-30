@@ -16,7 +16,7 @@ from rclpy.node import Node
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.pipeline import Pipeline
 from robokudo.process import RoboKudo
 from robokudo.types.scene import ObjectHypothesis
@@ -109,7 +109,7 @@ def robokudo_of_its_own(
 
 def put_pass_into_world(
     robokudo: RoboKudo,
-    cas: CAS,
+    cas: CommonAnalysisStructure,
     *hypotheses: ObjectHypothesis,
     world_updating: WorldUpdatingAnnotator | None = None,
 ) -> Status:

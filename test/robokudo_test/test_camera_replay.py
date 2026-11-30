@@ -13,7 +13,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.descriptors.camera_configs.config_mongodb_playback import MongoReplayMode
 from robokudo.exceptions import InvalidCameraObservation, CameraObservationMissing
 from robokudo.io.cas_view_codecs import CameraObservationCodec, ViewPayload
@@ -399,7 +399,7 @@ def test_storage_reader_keeps_camera_identity_in_cas() -> None:
     reader.camera_config = Mock(
         restore_annotations=False, replay_mode=MongoReplayMode.SENSOR_CONTEXT
     )
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     reader.set_data(cas=cas, world=scene.world)
 
@@ -474,7 +474,7 @@ def test_explicit_full_world_replay_restores_recorded_objects() -> None:
         }
 
     reader.storage = Mock(load_views_from_mongo_in_cas=Mock(side_effect=load_views))
-    cas = CAS()
+    cas = CommonAnalysisStructure()
 
     reader.set_data(cas=cas, world=reasoning_world)
 

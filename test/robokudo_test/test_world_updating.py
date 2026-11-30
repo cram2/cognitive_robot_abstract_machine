@@ -22,7 +22,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.process import RoboKudo
 
 from ._object_hypotheses import make_object_hypothesis
@@ -108,7 +108,9 @@ class TestUpdatingTheWorldInTheMiddleOfAPass:
         robokudo.close()
 
     def test_pass_without_a_camera_pose_goes_on(self, *, robokudo: RoboKudo) -> None:
-        status = put_pass_into_world(robokudo, CAS(), make_object_hypothesis())
+        status = put_pass_into_world(
+            robokudo, CommonAnalysisStructure(), make_object_hypothesis()
+        )
 
         assert status == Status.SUCCESS
 

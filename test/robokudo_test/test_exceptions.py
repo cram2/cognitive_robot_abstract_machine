@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.exceptions import (
     CASCheckConfigurationError,
     CASCheckFailed,
@@ -185,4 +185,6 @@ class TestRoboKudoExceptions:
         color_image = np.zeros((2, 2, 3), dtype=np.uint8)
 
         with pytest.raises(ColorToDepthRatioMissing):
-            get_scaled_color_image_for_depth_image(CAS(), color_image)
+            get_scaled_color_image_for_depth_image(
+                CommonAnalysisStructure(), color_image
+            )

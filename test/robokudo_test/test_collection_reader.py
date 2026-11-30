@@ -25,7 +25,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
@@ -255,7 +255,7 @@ class PlacesItsFixedCamera(CameraInterface):
     def has_new_data(self) -> bool:
         return True
 
-    def set_data(self, *, cas: CAS, world: World) -> None:
+    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
         self.store_camera_observation(
             cas=cas,
             world=world,
@@ -345,7 +345,7 @@ class TestCameraWithoutAFixedPose:
 
     def test_camera_whose_configuration_fixes_no_pose_has_no_pose(self) -> None:
         camera_interface = PlacesItsFixedCamera(camera_config=FileReaderCameraConfig())
-        cas = CAS()
+        cas = CommonAnalysisStructure()
 
         camera_interface.set_data(cas=cas, world=World())
 

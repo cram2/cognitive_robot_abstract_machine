@@ -36,7 +36,7 @@ from robokudo.types.core import Annotation
 
 if TYPE_CHECKING:
     from robokudo_msgs.msg import ObjectDesignator
-    from robokudo.cas import CAS
+    from robokudo.cas import CommonAnalysisStructure
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,9 @@ class Annotation2AnnotationConverter(ABC, Generic[T]):
         pass
 
     @abstractmethod
-    def convert(self, *, annotation: T, cas: CAS | None = None) -> Annotation:
+    def convert(
+        self, *, annotation: T, cas: CommonAnalysisStructure | None = None
+    ) -> Annotation:
         """
         Converts the given annotation to the given target annotation type.
 
@@ -98,7 +100,11 @@ class Annotation2ODConverter(ABC, Generic[T]):
 
     @abstractmethod
     def convert(
-        self, *, annotation: T, cas: CAS, object_designator: ObjectDesignator
+        self,
+        *,
+        annotation: T,
+        cas: CommonAnalysisStructure,
+        object_designator: ObjectDesignator,
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
@@ -138,7 +144,7 @@ class PoseAnnotationToStampedPoseAnnotationConverter(
         )
 
     def convert(
-        self, *, annotation: PoseAnnotation, cas: CAS | None = None
+        self, *, annotation: PoseAnnotation, cas: CommonAnalysisStructure | None = None
     ) -> StampedPoseAnnotation:
         spa = StampedPoseAnnotation()
         spa.source = annotation.source
@@ -165,7 +171,10 @@ class PositionAnnotationToStampedPoseAnnotationConverter(
         )
 
     def convert(
-        self, *, annotation: PositionAnnotation, cas: CAS | None = None
+        self,
+        *,
+        annotation: PositionAnnotation,
+        cas: CommonAnalysisStructure | None = None,
     ) -> StampedPoseAnnotation:
         spa = StampedPoseAnnotation()
         spa.source = annotation.source
@@ -192,7 +201,7 @@ class SemanticColor2ODConverter(Annotation2ODConverter[SemanticColor]):
         self,
         *,
         annotation: SemanticColor,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         object_designator.color.append(annotation.color)
@@ -211,7 +220,7 @@ class Classification2ODConverter(Annotation2ODConverter[Classification]):
         self,
         *,
         annotation: Classification,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         object_designator.type = annotation.classname
@@ -256,7 +265,7 @@ class StampedPose2ODConverter(Annotation2ODConverter[StampedPoseAnnotation]):
         self,
         *,
         annotation: StampedPoseAnnotation,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         ps = PoseStamped()
@@ -293,7 +302,7 @@ class Pose2ODConverter(Annotation2ODConverter[PoseAnnotation]):
         self,
         *,
         annotation: PoseAnnotation,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
@@ -351,7 +360,7 @@ class Position2ODConverter(Annotation2ODConverter[PositionAnnotation]):
         self,
         *,
         annotation: PositionAnnotation,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
@@ -419,7 +428,7 @@ class StampedPosition2ODConverter(Annotation2ODConverter[StampedPositionAnnotati
         self,
         *,
         annotation: StampedPositionAnnotation,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
@@ -481,7 +490,7 @@ class BoundingBox3DForShapeSizeConverter(Annotation2ODConverter[BoundingBox3D]):
         self,
         *,
         annotation: BoundingBox3D,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         # TODO A (new!) Annotator should infer semantic size.
@@ -507,7 +516,11 @@ class Shape2ODConverter(Annotation2ODConverter[Shape]):
         return isinstance(annotation, Shape)
 
     def convert(
-        self, *, annotation: Shape, cas: CAS, object_designator: ObjectDesignator
+        self,
+        *,
+        annotation: Shape,
+        cas: CommonAnalysisStructure,
+        object_designator: ObjectDesignator,
     ) -> None:
         object_designator.shape.append(annotation.shape_name)
 
@@ -525,7 +538,11 @@ class Cuboid2ODConverter(Annotation2ODConverter[Cuboid]):
         return isinstance(annotation, Cuboid)
 
     def convert(
-        self, *, annotation: Cuboid, cas: CAS, object_designator: ObjectDesignator
+        self,
+        *,
+        annotation: Cuboid,
+        cas: CommonAnalysisStructure,
+        object_designator: ObjectDesignator,
     ) -> None:
         self.shape_converter.convert(
             annotation=annotation, cas=cas, object_designator=object_designator
@@ -545,7 +562,11 @@ class Cylinder2ODConverter(Annotation2ODConverter[Cylinder]):
         return isinstance(annotation, Cylinder)
 
     def convert(
-        self, *, annotation: Cylinder, cas: CAS, object_designator: ObjectDesignator
+        self,
+        *,
+        annotation: Cylinder,
+        cas: CommonAnalysisStructure,
+        object_designator: ObjectDesignator,
     ) -> None:
         self.shape_converter.convert(
             annotation=annotation, cas=cas, object_designator=object_designator
@@ -565,7 +586,11 @@ class Sphere2ODConverter(Annotation2ODConverter[Sphere]):
         return isinstance(annotation, Sphere)
 
     def convert(
-        self, *, annotation: Sphere, cas: CAS, object_designator: ObjectDesignator
+        self,
+        *,
+        annotation: Sphere,
+        cas: CommonAnalysisStructure,
+        object_designator: ObjectDesignator,
     ) -> None:
         size = ShapeSize(radius=annotation.geometry.radius)
 
@@ -592,7 +617,7 @@ class Location2ODConverter(Annotation2ODConverter[LocationAnnotation]):
         self,
         *,
         annotation: LocationAnnotation,
-        cas: CAS,
+        cas: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         if annotation.region is not None:

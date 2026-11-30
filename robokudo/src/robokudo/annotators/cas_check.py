@@ -18,7 +18,7 @@ from py_trees.common import Status
 from typing_extensions import Callable
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CAS
+from robokudo.cas import CommonAnalysisStructure
 from robokudo.exceptions import CASCheckConfigurationError, CASCheckFailed
 from robokudo.types.scene import ObjectHypothesis
 
@@ -39,7 +39,7 @@ class CASCheckFunc(BaseAnnotator):
     def __init__(
         self,
         name: str = "CASCheckFunc",
-        func: Callable[[CAS], bool] | None = None,
+        func: Callable[[CommonAnalysisStructure], bool] | None = None,
         raise_with_str: str = "",
     ) -> None:
         """
@@ -74,7 +74,7 @@ class CASCheckFunc(BaseAnnotator):
                 return Status.FAILURE
 
 
-def any_of_type_present(annotation_type: type, cas: CAS) -> bool:
+def any_of_type_present(annotation_type: type, cas: CommonAnalysisStructure) -> bool:
     """
     Check if any annotations of a specific type exist in the CAS.
 

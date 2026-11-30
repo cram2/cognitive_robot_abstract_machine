@@ -32,7 +32,7 @@ from py_trees.common import Status
 from py_trees.composites import Sequence
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
 from krrood.patterns.called_positionally import called_positionally
@@ -263,7 +263,7 @@ class FakeCollectionReaderAnnotator(BaseAnnotator):
             self.feedback_message = "Got sensor data!"
             # Create a new CAS
             blackboard = Blackboard()
-            cas = CAS()
+            cas = CommonAnalysisStructure()
             cas.percepts = [time.time()]
             blackboard.set("CAS", cas)
 

@@ -15,7 +15,7 @@ from py_trees.common import Status
 from krrood.adapters.json_serializer import from_json
 from robokudo.annotators.file_writer import FileWriter
 from robokudo.types.cv import ColorToDepthRatio
-from robokudo.cas import CAS, CASViews
+from robokudo.cas import CommonAnalysisStructure, CASViews
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
@@ -66,7 +66,7 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
         child_frame=camera_frame,
     )
     timestamp_nanoseconds = 123_456_789_012
-    cas = CAS(timestamp=timestamp_nanoseconds)
+    cas = CommonAnalysisStructure(timestamp=timestamp_nanoseconds)
     cas.color_image = np.zeros((3, 4, 3), dtype=np.uint8)
     cas.depth_image = np.zeros((3, 4), dtype=np.uint16)
     cas.camera_observation = CameraObservation(
@@ -109,7 +109,7 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
             color_to_depth_ratio=ColorToDepthRatio(),
         )
     )
-    replayed_cas = CAS()
+    replayed_cas = CommonAnalysisStructure()
     reader.set_data(cas=replayed_cas, world=World())
 
     replayed_observation = replayed_cas.require_camera_observation()
