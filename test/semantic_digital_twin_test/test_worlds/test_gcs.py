@@ -15,8 +15,8 @@ from numpy import allclose
 
 from krrood.entity_query_language.exceptions import NotNumberLikeFieldError
 from krrood.entity_query_language.factories import a, entity, set_of, variable
-from random_events.interval import SimpleInterval
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import SimpleInterval
+from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.adapters.mjcf import MJCFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables

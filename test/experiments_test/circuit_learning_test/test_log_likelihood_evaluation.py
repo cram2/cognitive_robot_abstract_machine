@@ -7,11 +7,13 @@ from __future__ import annotations
 # %% imports
 import jax.numpy as jnp
 import numpy as np
-from random_events.variable import Continuous
+from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
 
 from experiments.circuit_learning.measurements import ChunkedLogLikelihoodEvaluation
-from probabilistic_model.learning.structure.region_graph.region_graph import RegionGraph
+from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
+    RegionGraph,
+)
 
 # %% jax circuits
 

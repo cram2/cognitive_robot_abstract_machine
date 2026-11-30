@@ -9,7 +9,7 @@ import importlib.util
 import sys
 from types import ModuleType
 
-from random_events.interval import SimpleInterval
+from krrood.random_events.interval import SimpleInterval
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.ormatic.ormatic import ORMatic

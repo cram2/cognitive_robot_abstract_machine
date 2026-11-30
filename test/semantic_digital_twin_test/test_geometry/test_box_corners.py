@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 
 from krrood.bounds import BoundsInterface
 from krrood.utils import get_generic_type_parameters

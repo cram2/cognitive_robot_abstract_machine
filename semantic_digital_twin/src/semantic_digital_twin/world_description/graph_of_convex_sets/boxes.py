@@ -14,10 +14,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import plotly.graph_objects as go
 import rustworkx as rx
-from random_events.interval import Bound, closed, Interval, SimpleInterval
-from random_events.plotting import EventPlotter
-from random_events.product_algebra import Event
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import Bound, closed, Interval, SimpleInterval
+from krrood.random_events.plotting import EventPlotter
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.product_algebra import SimpleEvent
 from rtree import index
 from typing_extensions import Generic, Iterable, Sequence, Self
 

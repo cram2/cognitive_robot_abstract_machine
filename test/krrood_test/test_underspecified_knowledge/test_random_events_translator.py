@@ -17,9 +17,9 @@ from krrood.parametrization.exceptions import (
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
-from random_events.interval import closed, closed_open, open, singleton
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Continuous
+from krrood.random_events.interval import closed, closed_open, open, singleton
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Continuous
 from ..dataset.example_classes import (
     KRROODOrientation,
     KRROODPose,

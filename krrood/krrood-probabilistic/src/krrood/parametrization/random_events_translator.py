@@ -1,3 +1,7 @@
+"""
+Translation of the where clause of an entity query into a random event.
+"""
+
 from __future__ import annotations
 
 import itertools
@@ -8,8 +12,8 @@ from typing_extensions import assert_never, TYPE_CHECKING
 
 import numpy as np
 
-import random_events
-import random_events.variable
+import krrood.random_events
+import krrood.random_events.variable
 from krrood.entity_query_language.core.base_expressions import (
     BinaryExpression,
     SymbolicExpression,
@@ -26,8 +30,9 @@ from krrood.parametrization.exceptions import (
     WhereExpressionHasNoRandomEventRepresentation,
     WhereExpressionIsFirstOrder,
 )
-from random_events.interval import closed_open, closed, open
-from random_events.product_algebra import Event, SimpleEvent
+import krrood.random_events.interval
+from krrood.random_events.interval import closed_open, closed
+from krrood.random_events.product_algebra import Event, SimpleEvent
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
@@ -53,7 +58,11 @@ class WhereExpressionToRandomEventTranslator:
     """
 
     @cached_property
-    def variables(self) -> dict[MappedVariable, random_events.variable.Variable]:
+    def variables(self) -> dict[MappedVariable, krrood.random_events.variable.Variable]:
+        """
+        The random variable of every attribute a literal comparison of the query
+        constrains.
+        """
         result = {}
         if self.conditions_root is None:
             return result
@@ -71,7 +80,7 @@ class WhereExpressionToRandomEventTranslator:
             # already has.
             subject = comparator.left._variable_rooted_
             result[comparator.left] = (
-                random_events.variable.variable_from_name_and_type(
+                krrood.random_events.variable.variable_from_name_and_type(
                     subject._name_, subject._type_
                 )
             )
@@ -79,7 +88,7 @@ class WhereExpressionToRandomEventTranslator:
 
     def _get_variable_from_comparator(
         self, *, expression: Comparator
-    ) -> random_events.variable.Variable:
+    ) -> krrood.random_events.variable.Variable:
         """
         :param expression: The comparator to get the parameterization variable from.
         :return: The parameterization variable that corresponds to the comparator's left side.
@@ -229,9 +238,12 @@ class WhereExpressionToRandomEventTranslator:
         self,
         *,
         comparator: Comparator,
-        parametrization_variable: random_events.variable.Variable,
+        parametrization_variable: krrood.random_events.variable.Variable,
         result: SimpleEvent,
     ) -> None:
+        """
+        Restrict the variable in ``result`` to the value it is compared to.
+        """
         result[parametrization_variable] &= parametrization_variable.make_value(
             value=comparator.right._value_
         )
@@ -240,9 +252,13 @@ class WhereExpressionToRandomEventTranslator:
         self,
         *,
         comparator: Comparator,
-        parametrization_variable: random_events.variable.Variable,
+        parametrization_variable: krrood.random_events.variable.Variable,
         result: SimpleEvent,
     ) -> None:
+        """
+        Restrict the variable in ``result`` to every value but the one it is compared
+        to.
+        """
         result[parametrization_variable] &= parametrization_variable.make_value(
             value=comparator.right._value_
         ).complement()
@@ -251,18 +267,28 @@ class WhereExpressionToRandomEventTranslator:
         self,
         *,
         comparator: Comparator,
-        parametrization_variable: random_events.variable.Variable,
+        parametrization_variable: krrood.random_events.variable.Variable,
         result: SimpleEvent,
     ) -> None:
-        result[parametrization_variable] &= open(comparator.right._value_, np.inf)
+        """
+        Restrict the variable in ``result`` to the values above the one it is compared
+        to.
+        """
+        result[parametrization_variable] &= krrood.random_events.interval.open(
+            comparator.right._value_, np.inf
+        )
 
     def _translate_less_than(
         self,
         *,
         comparator: Comparator,
-        parametrization_variable: random_events.variable.Variable,
+        parametrization_variable: krrood.random_events.variable.Variable,
         result: SimpleEvent,
     ) -> None:
+        """
+        Restrict the variable in ``result`` to the values below the one it is compared
+        to.
+        """
         result[parametrization_variable] &= closed_open(
             -np.inf,
             comparator.right._value_,
@@ -272,9 +298,13 @@ class WhereExpressionToRandomEventTranslator:
         self,
         *,
         comparator: Comparator,
-        parametrization_variable: random_events.variable.Variable,
+        parametrization_variable: krrood.random_events.variable.Variable,
         result: SimpleEvent,
     ) -> None:
+        """
+        Restrict the variable in ``result`` to the values up to the one it is compared
+        to.
+        """
         result[parametrization_variable] &= closed(
             -np.inf,
             comparator.right._value_,
@@ -284,9 +314,13 @@ class WhereExpressionToRandomEventTranslator:
         self,
         *,
         comparator: Comparator,
-        parametrization_variable: random_events.variable.Variable,
+        parametrization_variable: krrood.random_events.variable.Variable,
         result: SimpleEvent,
     ) -> None:
+        """
+        Restrict the variable in ``result`` to the values from the one it is compared to
+        on.
+        """
         result[parametrization_variable] &= closed(
             comparator.right._value_,
             np.inf,
