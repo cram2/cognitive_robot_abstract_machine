@@ -287,7 +287,7 @@ class YoloAnnotator(ThreadedAnnotator[YoloDescriptor]):
             if detection.classification.classname.strip()
             not in self._ignored_class_names()
         ]
-        self.get_cas().annotations.extendmemory_maps = (
+        self.get_cas().annotations.extend(
             annotated.hypothesis
             for annotated in annotated_detections
             if annotated.is_new
