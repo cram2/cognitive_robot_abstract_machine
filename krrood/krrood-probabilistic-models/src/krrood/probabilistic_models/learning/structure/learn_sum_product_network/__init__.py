@@ -1,3 +1,3 @@
 """
-LearnSPN structure learning of :cite:`gens2013learning`.
+Structure learning of sum product networks of :cite:`gens2013learning`.
 """

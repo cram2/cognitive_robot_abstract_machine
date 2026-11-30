@@ -1,6 +1,7 @@
 """
-Tests of the learning method of the circuit learning benchmark that runs LearnSPN with
-the hyperparameters of the best validation score.
+Tests of the learning method of the circuit learning benchmark that runs the sum product
+network learning of :cite:`gens2013learning` with the hyperparameters of the best
+validation score.
 """
 
 from __future__ import annotations

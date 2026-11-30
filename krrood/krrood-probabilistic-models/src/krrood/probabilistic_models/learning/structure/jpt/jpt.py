@@ -28,6 +28,9 @@ from krrood.probabilistic_models.learning.structure.nyga_induction import NygaIn
 from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
     DiscreteLeafFitting,
 )
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
 from krrood.probabilistic_models.learning.structure.top_down import (
     SubcircuitToLearn,
     TopDownStructureLearning,
@@ -430,6 +433,8 @@ class JointProbabilityTree(
             overlapping a sibling leaf's data. If not given, no such reservation is
             made.
         :return: The leaf node.
+        :raises UnsupportedStructureVariableError: If a variable is neither continuous,
+            symbolic nor an integer.
         """
         result = ProductUnit(probabilistic_circuit=self.probabilistic_circuit)
         result.total_samples = len(data)
@@ -482,7 +487,9 @@ class JointProbabilityTree(
                 )
 
             else:
-                raise ValueError(f"Variable {annotated_variable} is not supported.")
+                raise UnsupportedStructureVariableError(
+                    variable=annotated_variable.variable
+                )
 
         return result
 

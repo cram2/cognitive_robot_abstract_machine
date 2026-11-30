@@ -843,8 +843,9 @@ class ValidationScore:
 @dataclass(kw_only=True)
 class LearnSumProductNetworkByValidation(BenchmarkMethod):
     """
-    LearnSPN :cite:`gens2013learning` with the cluster penalty and the significance
-    level of the G-test chosen from a grid by their :class:`ValidationScore`.
+    The sum product network learning of :cite:`gens2013learning` with the cluster
+    penalty and the significance level of the G-test chosen from a grid by their
+    :class:`ValidationScore`.
     """
 
     cluster_penalties: tuple[float, ...] = (0.2, 0.4)

@@ -1,5 +1,6 @@
 """
-Tests of LearnSPN structure learning and the clustering of rows it splits sums by.
+Tests of the structure learning of sum product networks and the clustering of rows it
+splits sums by.
 """
 
 from __future__ import annotations
@@ -215,12 +216,12 @@ def test_independent_groups_are_the_pairs_that_copy_each_other(independent_pairs
     )
 
 
-# %% LearnSPN
+# %% learning sum product networks
 
 
-def test_learn_spn_is_a_normalized_decomposable_circuit(bits):
+def test_learned_sum_product_network_is_a_normalized_decomposable_circuit(bits):
     """
-    A LearnSPN circuit is decomposable and sums to one over every assignment.
+    A learned sum product network is decomposable and sums to one over every assignment.
     """
     circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(
         data=bits.rows()
@@ -231,7 +232,7 @@ def test_learn_spn_is_a_normalized_decomposable_circuit(bits):
     assert total == pytest.approx(1.0)
 
 
-def test_learn_spn_mixes_rows_of_a_mixture(bits):
+def test_learned_sum_product_network_mixes_rows_of_a_mixture(bits):
     """
     Variables that depend on each other through a mixture are split by a sum.
     """
@@ -242,7 +243,7 @@ def test_learn_spn_mixes_rows_of_a_mixture(bits):
     assert any(isinstance(layer, SumLayer) for layer in circuit.layers)
 
 
-def test_learn_spn_factorizes_independent_variables_without_sums():
+def test_learned_sum_product_network_factorizes_independent_variables_without_sums():
     """
     Independent variables give a product of leaves.
     """

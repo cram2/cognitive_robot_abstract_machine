@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
@@ -14,13 +15,15 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 import sklearn.datasets
+from typing_extensions import Any, Self
 from jpt.learning.preprocessing import preprocess_data as old_preprocess_data
 from jpt.trees import JPT as OldJPT
 from jpt.variables import infer_from_dataframe as old_infer_from_dataframe
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
-from krrood.random_events.variable import Continuous, Integer, Symbolic
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
+from krrood.random_events.variable import Continuous, Integer, Symbolic, Variable
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.probabilistic_models.distributions.distributions import (
@@ -28,6 +31,9 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
@@ -143,6 +149,38 @@ def test_leaf_node_has_a_distribution_per_variable(tree, mixed_data):
     assert isinstance(leaf_node.subcircuits[0].distribution, SymbolicDistribution)
     likelihood = leaf_node.probabilistic_circuit.likelihood(mixed_data.to_numpy())
     assert np.all(likelihood > 0)
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class VariableWithoutLeafDistribution(Variable):
+    """
+    A variable of a kind that no leaf distribution is fitted for.
+    """
+
+    @property
+    def is_numeric(self) -> bool:
+        return True
+
+    @classmethod
+    def _from_cpp(cls, *, cpp_object: Any) -> Self:
+        raise NotImplementedError
+
+    def make_value(self, *, value: Any) -> AbstractCompositeSet:
+        raise NotImplementedError
+
+
+def test_leaf_node_of_a_variable_without_leaf_distribution_is_refused():
+    """
+    A leaf is fitted only for continuous, symbolic and integer variables.
+    """
+    tree = JointProbabilityTree(
+        annotated_variables=[
+            AnnotatedVariable(variable=VariableWithoutLeafDistribution(name="x"))
+        ]
+    )
+
+    with pytest.raises(UnsupportedStructureVariableError):
+        tree.create_leaf_node(data=np.zeros((3, 1)))
 
 
 def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_data):

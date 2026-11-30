@@ -1,7 +1,7 @@
 """
-LearnSPN structure learning of :cite:`gens2013learning`: split the variables into the
-groups the data shows independent below a product, else cluster the rows below a sum,
-and recurse until single variables remain.
+Structure learning of sum product networks of :cite:`gens2013learning`: split the
+variables into the groups the data shows independent below a product, else cluster the
+rows below a sum, and recurse until single variables remain.
 """
 
 from __future__ import annotations
@@ -494,7 +494,7 @@ class NaiveBayesMixture:
         return np.unique(result, return_inverse=True)[1]
 
 
-# %% LearnSPN
+# %% learning sum product networks
 
 
 @dataclass(kw_only=True)

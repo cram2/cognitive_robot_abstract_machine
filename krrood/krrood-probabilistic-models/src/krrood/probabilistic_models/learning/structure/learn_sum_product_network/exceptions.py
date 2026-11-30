@@ -1,5 +1,5 @@
 """
-Exceptions of learning circuits with LearnSPN.
+Exceptions of learning circuits with :class:`LearnSumProductNetwork`.
 """
 
 from __future__ import annotations
