@@ -24,6 +24,9 @@ class PyprojectKey(StrEnum):
     OPTIONAL_DEPENDENCIES = "optional-dependencies"
     TOOL = "tool"
     UV = "uv"
+    CACHE_KEYS = "cache-keys"
+    """The key in ``[tool.uv]`` listing what makes uv rebuild a package's
+    metadata when it changes."""
     WORKSPACE = "workspace"
     MEMBERS = "members"
     SETUPTOOLS = "setuptools"
