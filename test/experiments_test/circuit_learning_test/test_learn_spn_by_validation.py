@@ -19,10 +19,6 @@ from experiments.circuit_learning.settings import ComputationSetting
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
 )
-from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
-    HardIncrementalExpectationMaximization,
-    LearnSPN,
-)
 
 
 @pytest.fixture
@@ -36,6 +32,24 @@ def small_grid() -> LearnSPNByValidation:
 
 
 # %% registration
+
+
+def test_the_grid_has_one_learner_per_penalty_and_significance_level(
+    dataset, small_grid
+):
+    """
+    Every combination of a penalty and a significance level is a candidate.
+    """
+    learners = small_grid.candidates(dataset=dataset)
+
+    assert [
+        (learner.clustering.cluster_penalty, learner.significance_level)
+        for learner in learners
+    ] == [
+        (penalty, level)
+        for penalty in small_grid.cluster_penalties
+        for level in small_grid.significance_levels
+    ]
 
 
 def test_the_benchmark_lists_learn_spn():
@@ -61,19 +75,8 @@ def test_learning_keeps_the_circuit_of_the_best_validation_log_likelihood(
     rows = dataset.encoded(frame=dataset.train)
     validation_rows = dataset.encoded(frame=dataset.validation)
     validation_log_likelihoods = [
-        LearnSPN(
-            variables=dataset.variables,
-            significance_level=significance_level,
-            clustering=HardIncrementalExpectationMaximization(
-                cluster_penalty=cluster_penalty
-            ),
-            seed=small_grid.seed,
-        )
-        .build_circuit(data=rows)
-        .log_likelihood(events=validation_rows)
-        .mean()
-        for cluster_penalty in small_grid.cluster_penalties
-        for significance_level in small_grid.significance_levels
+        learner.build_circuit(data=rows).log_likelihood(events=validation_rows).mean()
+        for learner in small_grid.candidates(dataset=dataset)
     ]
 
     learned = small_grid.learn(

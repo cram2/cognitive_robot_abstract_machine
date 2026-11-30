@@ -22,6 +22,9 @@ from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
@@ -83,6 +86,23 @@ def test_a_new_cluster_gives_a_row_the_likelihood_of_the_row_alone():
     assert mixture.log_likelihood_in_new_cluster == pytest.approx(expected)
 
 
+def test_levels_missing_from_the_rows_do_not_count():
+    """
+    The mixture counts the levels the rows hold, not the gaps below or between them.
+    """
+    levels = np.array([[0, 2], [1, 0], [0, 1]])
+    pseudocount = 0.1
+
+    mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=pseudocount)
+    gapped = NaiveBayesMixture.from_levels(
+        levels=np.array([3, 5]) * levels + 4, pseudocount=pseudocount
+    )
+
+    assert gapped.log_likelihood_in_new_cluster == pytest.approx(
+        mixture.log_likelihood_in_new_cluster
+    )
+
+
 def test_small_cluster_penalty_gives_every_distinct_row_a_cluster():
     """
     A penalty below what a row gains from a cluster of its own opens one per row.
@@ -94,6 +114,44 @@ def test_small_cluster_penalty_gives_every_distinct_row_a_cluster():
     )
 
     assert len(np.unique(labels)) == len(levels)
+
+
+def test_clustering_of_binned_continuous_rows_finds_few_clusters():
+    """
+    Rows of continuous variables cut into many bins pay for every parameter of a new
+    cluster, so a mixture of three Gaussians gives a few clusters, not one per row.
+    """
+    generator = np.random.default_rng(0)
+    component = generator.integers(0, 3, 2000)
+    rows = generator.normal(loc=component[:, None] * 3.0, size=(2000, 8))
+    variables = SortedSet(Continuous(name=f"x{index}") for index in range(8))
+    levels = BinnedMutualInformation().discretize_rows(variables=variables, data=rows)
+
+    labels = HardIncrementalExpectationMaximization(cluster_penalty=0.2).cluster(
+        levels=levels, random_number_generator=np.random.default_rng(0)
+    )
+
+    assert labels.max() + 1 < 20
+
+
+def test_rows_beyond_those_clustered_join_their_most_probable_cluster():
+    """
+    Only a sample of the rows is clustered, and every other row joins the cluster of its
+    group.
+    """
+    generator = np.random.default_rng(0)
+    group = np.repeat([0, 1], 200)
+    levels = (
+        generator.random((400, 10)) < np.array([0.05, 0.95])[group][:, None]
+    ).astype(np.int64)
+
+    labels = HardIncrementalExpectationMaximization(
+        cluster_penalty=0.8, most_rows_clustered=40
+    ).cluster(levels=levels, random_number_generator=np.random.default_rng(0))
+
+    assert len(np.unique(labels)) == 2
+    assert len(np.unique(labels[group == 0])) == 1
+    assert len(np.unique(labels[group == 1])) == 1
 
 
 def test_large_cluster_penalty_keeps_every_row_in_one_cluster():
@@ -184,6 +242,22 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
     unseen = bits.hashes_of_bits(bits=np.ones((1, 1), dtype=int))
     expected = learner.pseudocount / (len(rows) + 2 * learner.pseudocount)
     assert np.exp(circuit.log_likelihood(events=unseen)[0]) == pytest.approx(expected)
+
+
+def test_symbolic_leaf_is_keyed_by_the_hashes_of_the_domain_elements(bits):
+    """
+    A symbolic leaf holds the probability of every domain element under its hash.
+    """
+    variable = bits.variables[0]
+    learner = LearnSPN(variables=bits.variables)
+
+    unit = learner.leaf_unit(
+        circuit=ProbabilisticCircuit(), values=bits.rows()[:, 0], column=0
+    )
+
+    assert set(unit.distribution.probabilities) == {
+        hash(simple_set.element) for simple_set in variable.domain.simple_sets
+    }
 
 
 def test_one_cluster_without_independence_factorizes_fully(bits):

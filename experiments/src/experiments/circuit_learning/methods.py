@@ -8,7 +8,9 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
+import multiprocessing
 from abc import ABC, abstractmethod
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -806,17 +808,24 @@ class LatentVariableDistillationByExpectationMaximization(
 class LearnSPNByValidation(BenchmarkMethod):
     """
     LearnSPN :cite:`gens2013learning` with the cluster penalty and the significance
-    level of the G-test chosen by the validation log-likelihood from the paper's grid.
+    level of the G-test chosen by the validation log-likelihood from a grid, whose
+    candidates are learned in parallel processes.
     """
 
-    cluster_penalties: tuple[float, ...] = (0.2, 0.4, 0.6, 0.8)
+    cluster_penalties: tuple[float, ...] = (0.2, 0.4)
     """
-    The penalties per cluster and variable the grid search tries.
+    The penalties per cluster and free parameter the grid search tries.
     """
 
-    significance_levels: tuple[float, ...] = (0.0015, 0.0001)
+    significance_levels: tuple[float, ...] = (0.0015,)
     """
     The p-values of the G-test the grid search tries.
+    """
+
+    most_rows_clustered: int | None = 10000
+    """
+    The most rows a clustering visits, see
+    :attr:`HardIncrementalExpectationMaximization.most_rows_clustered`.
     """
 
     @property
@@ -825,6 +834,25 @@ class LearnSPNByValidation(BenchmarkMethod):
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
+
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSPN]:
+        """
+        :param dataset: The dataset.
+        :return: One learner per point of the grid.
+        """
+        return [
+            LearnSPN(
+                variables=dataset.variables,
+                significance_level=significance_level,
+                clustering=HardIncrementalExpectationMaximization(
+                    cluster_penalty=cluster_penalty,
+                    most_rows_clustered=self.most_rows_clustered,
+                ),
+                seed=self.seed,
+            )
+            for cluster_penalty in self.cluster_penalties
+            for significance_level in self.significance_levels
+        ]
 
     def learn(
         self,
@@ -835,20 +863,19 @@ class LearnSPNByValidation(BenchmarkMethod):
     ) -> LearnedCircuit:
         rows = dataset.encoded(frame=dataset.train)
         validation_rows = dataset.encoded(frame=dataset.validation)
-        candidates = (
-            LearnSPN(
-                variables=dataset.variables,
-                significance_level=significance_level,
-                clustering=HardIncrementalExpectationMaximization(
-                    cluster_penalty=cluster_penalty
-                ),
-                seed=self.seed,
-            ).build_circuit(data=rows)
-            for cluster_penalty in self.cluster_penalties
-            for significance_level in self.significance_levels
-        )
+        learners = self.candidates(dataset=dataset)
+        with ProcessPoolExecutor(
+            max_workers=len(learners), mp_context=multiprocessing.get_context("spawn")
+        ) as executor:
+            circuits = [
+                future.result()
+                for future in [
+                    executor.submit(learner.build_circuit, data=rows)
+                    for learner in learners
+                ]
+            ]
         best = max(
-            candidates,
+            circuits,
             key=lambda circuit: circuit.log_likelihood(events=validation_rows).mean(),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)

@@ -58,14 +58,23 @@ class HardIncrementalExpectationMaximization:
     """
     Clusters rows of discrete levels by hard incremental expectation maximization
     :cite:`neal1998view` over a naive Bayes mixture, with the prior
-    :math:`P(S) \\propto e^{-\\lambda C |V|}` on the number of clusters :math:`C`.
+    :math:`P(S) \\propto e^{-\\lambda C K}` on the number of clusters :math:`C`, where
+    :math:`K` is the number of free parameters a cluster has, :math:`|V|` for binary
+    variables.
 
     Every visited row moves to its most probable cluster, possibly a new one.
     """
 
     cluster_penalty: float = 0.2
     """
-    The penalty :math:`\\lambda` per cluster and variable on the log posterior.
+    The penalty :math:`\\lambda` per cluster and free parameter of a cluster on the log
+    posterior.
+    """
+
+    most_rows_clustered: int | None = None
+    """
+    The most rows the restarts visit, drawn without replacement from more; the other
+    rows join their most probable cluster. Every row is visited if ``None``.
     """
 
     pseudocount: float = 0.1
@@ -99,38 +108,56 @@ class HardIncrementalExpectationMaximization:
         mixture = NaiveBayesMixture.from_levels(
             levels=levels, pseudocount=self.pseudocount
         )
+        visited = (
+            np.arange(len(levels))
+            if self.most_rows_clustered is None
+            or len(levels) <= self.most_rows_clustered
+            else np.sort(
+                random_number_generator.choice(
+                    len(levels), size=self.most_rows_clustered, replace=False
+                )
+            )
+        )
         best_labels, best_posterior = None, -np.inf
         for _ in range(self.restarts):
             labels = self.restart(
-                mixture=mixture, random_number_generator=random_number_generator
-            )
-            posterior = mixture.log_likelihood(labels=labels) - (
-                self.cluster_penalty * (labels.max() + 1) * levels.shape[1]
+                mixture=mixture,
+                rows=visited,
+                random_number_generator=random_number_generator,
+            )[visited]
+            posterior = mixture.log_likelihood(rows=visited, labels=labels) - (
+                self.cluster_penalty
+                * (labels.max() + 1)
+                * mixture.number_of_free_parameters
             )
             if posterior > best_posterior:
                 best_labels, best_posterior = labels, posterior
-        return best_labels
+        if len(visited) == len(levels):
+            return best_labels
+        return mixture.most_probable_clusters(rows=visited, labels=best_labels)
 
     def restart(
         self,
         *,
         mixture: NaiveBayesMixture,
+        rows: npt.NDArray[np.int64],
         random_number_generator: np.random.Generator,
     ) -> npt.NDArray[np.int64]:
         """
         :param mixture: The mixture over the rows, without clusters.
+        :param rows: The indices of the rows to visit.
         :param random_number_generator: The source of the orders the rows are visited
             in.
         :return: The cluster of every row after :attr:`passes` passes, numbered from
-            zero without gaps.
+            zero without gaps, ``-1`` for the rows not visited.
         """
         mixture.clear()
         new_cluster_score = (
             mixture.log_likelihood_in_new_cluster
-            - self.cluster_penalty * mixture.number_of_variables
+            - self.cluster_penalty * mixture.number_of_free_parameters
         )
         for _ in range(self.passes):
-            for row in random_number_generator.permutation(mixture.number_of_rows):
+            for row in random_number_generator.permutation(rows):
                 mixture.remove(row=int(row))
                 scores = mixture.log_joint_of_each_cluster(row=int(row))
                 if len(scores) and scores.max() >= new_cluster_score:
@@ -144,7 +171,7 @@ class HardIncrementalExpectationMaximization:
 class NaiveBayesMixture:
     """
     The counts of a naive Bayes mixture whose clusters hold rows of discrete levels
-    wholly, with the logarithms that score a row kept up to date.
+    wholly, and the logarithms that score a row in each cluster.
     """
 
     flat_levels: npt.NDArray[np.int64]
@@ -208,12 +235,16 @@ class NaiveBayesMixture:
         """
         :param levels: The level of every value, counted from zero per column.
         :param pseudocount: The count added to every level.
-        :return: The mixture over the rows, without clusters.
+        :return: The mixture over the rows, without clusters, counting only the
+            levels the rows hold.
         """
-        number_of_levels = levels.max(axis=0) + 1
+        observed_levels = np.column_stack(
+            [np.unique(column, return_inverse=True)[1] for column in levels.T]
+        )
+        number_of_levels = observed_levels.max(axis=0) + 1
         offsets = np.concatenate([[0], np.cumsum(number_of_levels)[:-1]])
         return cls(
-            flat_levels=levels + offsets,
+            flat_levels=observed_levels + offsets,
             number_of_levels=number_of_levels,
             pseudocount=pseudocount,
         )
@@ -226,11 +257,12 @@ class NaiveBayesMixture:
         return len(self.flat_levels)
 
     @property
-    def number_of_variables(self) -> int:
+    def number_of_free_parameters(self) -> int:
         """
-        The number of columns.
+        The number of probabilities of levels a cluster has that its normalization does
+        not fix, one per binary column.
         """
-        return self.flat_levels.shape[1]
+        return int((self.number_of_levels - 1).sum())
 
     @property
     def log_likelihood_in_new_cluster(self) -> float:
@@ -269,7 +301,7 @@ class NaiveBayesMixture:
 
     def open_cluster(self) -> None:
         """
-        Adds a cluster without rows, doubling the tables when they are full.
+        Adds a cluster without rows.
         """
         if self.number_of_clusters == len(self.sizes):
             self.counts = np.vstack([self.counts, np.zeros_like(self.counts)])
@@ -342,23 +374,78 @@ class NaiveBayesMixture:
             - self.log_normalizers[:clusters]
         )
 
-    def log_likelihood(self, *, labels: npt.NDArray[np.int64]) -> float:
+    def log_probability_tables(
+        self, *, rows: npt.NDArray[np.int64], labels: npt.NDArray[np.int64]
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """
-        :param labels: The cluster of every row, numbered from zero without gaps.
-        :return: The log-likelihood of the rows in the maximum a posteriori mixture of
-            the clusters.
+        :param rows: The indices of some rows.
+        :param labels: The cluster of each of those rows, numbered from zero without
+            gaps.
+        :return: The smoothed log-probability of every level in every cluster, and the
+            log-probability of every cluster, in the mixture fitted to the rows.
         """
         number_of_clusters = int(labels.max()) + 1
         counts = np.zeros((number_of_clusters, int(self.number_of_levels.sum())))
-        np.add.at(counts, (labels[:, None], self.flat_levels), 1.0)
+        np.add.at(counts, (labels[:, None], self.flat_levels[rows]), 1.0)
         sizes = np.bincount(labels, minlength=number_of_clusters).astype(float)
-        normalizers = sizes[:, None] + self.pseudocount * self.number_of_levels
-        log_probabilities = np.log(
-            counts[labels[:, None], self.flat_levels] + self.pseudocount
-        ) - np.log(normalizers[labels])
-        return float(
-            np.log(sizes[labels] / self.number_of_rows).sum() + log_probabilities.sum()
+        normalizers = sizes[:, None] + self.pseudocount * np.repeat(
+            self.number_of_levels, self.number_of_levels
         )
+        return np.log(counts + self.pseudocount) - np.log(normalizers), np.log(
+            sizes / len(rows)
+        )
+
+    def log_likelihood(
+        self, *, rows: npt.NDArray[np.int64], labels: npt.NDArray[np.int64]
+    ) -> float:
+        """
+        :param rows: The indices of some rows.
+        :param labels: The cluster of each of those rows, numbered from zero without
+            gaps.
+        :return: The log-likelihood of the rows in the mixture fitted to them.
+        """
+        level_tables, cluster_table = self.log_probability_tables(
+            rows=rows, labels=labels
+        )
+        return float(
+            cluster_table[labels].sum()
+            + level_tables[labels[:, None], self.flat_levels[rows]].sum()
+        )
+
+    def most_probable_clusters(
+        self,
+        *,
+        rows: npt.NDArray[np.int64],
+        labels: npt.NDArray[np.int64],
+        most_scores_at_once: int = 2**24,
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param rows: The indices of some rows.
+        :param labels: The cluster of each of those rows, numbered from zero without
+            gaps.
+        :param most_scores_at_once: The most log-probabilities of a level in a cluster
+            held at once, which bounds the memory of the scoring.
+        :return: The most probable cluster of every row in the mixture fitted to those
+            rows, numbered from zero without gaps.
+        """
+        level_tables, cluster_table = self.log_probability_tables(
+            rows=rows, labels=labels
+        )
+        rows_per_chunk = max(
+            1, most_scores_at_once // (len(cluster_table) * self.flat_levels.shape[1])
+        )
+        result = np.concatenate(
+            [
+                (
+                    cluster_table
+                    + level_tables[:, self.flat_levels[start : start + rows_per_chunk]]
+                    .sum(axis=2)
+                    .T
+                ).argmax(axis=1)
+                for start in range(0, self.number_of_rows, rows_per_chunk)
+            ]
+        )
+        return np.unique(result, return_inverse=True)[1]
 
 
 # %% LearnSPN
@@ -601,9 +688,9 @@ class LearnSPN:
                     probabilities=MissingDict(
                         float,
                         {
-                            int(hash_value): float(probability)
-                            for hash_value, probability in zip(
-                                encoding.hashes, counts / counts.sum()
+                            hash(element): float(probability)
+                            for element, probability in zip(
+                                encoding.elements, counts / counts.sum()
                             )
                         },
                     ),
