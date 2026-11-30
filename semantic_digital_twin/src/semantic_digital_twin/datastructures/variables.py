@@ -8,7 +8,7 @@ from enum import Enum
 from functools import cached_property
 
 from krrood.patterns.classproperty import classproperty
-from random_events.variable import Continuous
+from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
 
 

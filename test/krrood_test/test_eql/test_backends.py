@@ -10,14 +10,16 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 import numpy as np
-from probabilistic_model.distributions.distributions import DiracDeltaDistribution
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.distributions.distributions import (
+    DiracDeltaDistribution,
+)
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from random_events.variable import Continuous
+from krrood.random_events.variable import Continuous
 
 from ..dataset.derived_attributes import Rectangle
 from ..dataset.identity_hashed_values_created_on_access import (
@@ -52,9 +54,9 @@ from krrood.entity_query_language.core.variable import Variable as KRROODVariabl
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.patterns.role import Role
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from random_events.interval import reals
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.random_events.interval import reals
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 from ..dataset.example_classes import (
     KRROODPose,
     KRROODPosition,

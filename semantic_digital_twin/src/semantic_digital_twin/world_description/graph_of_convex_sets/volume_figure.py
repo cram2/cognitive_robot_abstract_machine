@@ -25,8 +25,8 @@ import numpy as np
 import numpy.typing as npt
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from random_events.plotting import EventPlotter
-from random_events.product_algebra import Event
+from krrood.random_events.plotting import EventPlotter
+from krrood.random_events.product_algebra import Event
 from typing_extensions import Sequence
 
 from krrood_spatial_math.spatial_types import Point3

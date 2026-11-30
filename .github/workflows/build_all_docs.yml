@@ -42,11 +42,11 @@ jobs:
             doc_path: doc
             artifact_name: semantic-digital-twin-doc
             use_container: true
-          - lib: probabilistic_model
+          - lib: krrood/krrood-probabilistic-models
             doc_path: doc
             artifact_name: probabilistic-model-doc
             use_container: false
-          - lib: random_events
+          - lib: krrood/krrood-random-events
             doc_path: doc
             artifact_name: random-events-doc
             use_container: false

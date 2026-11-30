@@ -1,13 +1,18 @@
+"""
+Exceptions raised while parametrizing entity queries and answering probabilistic queries
+over them.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from typing_extensions import Any, Hashable, TYPE_CHECKING
 
-import random_events.variable
+import krrood.random_events.variable
 from krrood.entity_query_language.core.variable import Variable
 from krrood.exceptions import DataclassException, InputError
-from probabilistic_model.exceptions import ProbabilisticModelException
+from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.core.mapped_variable import MappedVariable
@@ -80,10 +85,18 @@ class EmptyVariableDomain(InputError):
 
 @dataclass(kw_only=True)
 class InvalidEllipsis(InputError):
+    """
+    Raised when an ellipsis stands for a value of a type that is not a leaf of the
+    parametrization.
+    """
+
     type_: type
+    """
+    The type the ellipsis stands for.
+    """
 
     def error_message(self) -> str:
-        return f"Ellipsis is not allowed for type {self.type_}. Ellipsis are only allowed for the leaf objects (random events compatible types, see `random_events.variable.Variable.compatible_types`)."
+        return f"Ellipsis is not allowed for type {self.type_}. Ellipsis are only allowed for the leaf objects (random events compatible types, see `krrood.random_events.variable.Variable.compatible_types`)."
 
     def suggest_correction(self) -> str:
         return ""
@@ -97,7 +110,7 @@ class ModelVariableNotBound(ProbabilisticModelException):
     model a value.
     """
 
-    variable: random_events.variable.Variable
+    variable: krrood.random_events.variable.Variable
     """
     The variable of the model that has no value.
     """
@@ -123,7 +136,7 @@ class ValueOutsideVariableDomain(ProbabilisticModelException):
     it.
     """
 
-    variable: random_events.variable.Variable
+    variable: krrood.random_events.variable.Variable
     """
     The variable of the model that has no value for the bound value.
     """
@@ -152,7 +165,7 @@ class DoRequiresCausalCircuitModel(ProbabilisticModelException):
     """
     Raised when a match has a ``cause`` intervention but the model registry resolved a
     model that is not a
-    :class:`~probabilistic_model.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
+    :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
 
     ``cause`` needs a registered causal graph to know what to cut when intervening; a
     plain (non-causal) probabilistic model has no such graph.
@@ -177,14 +190,14 @@ class MultipleEffectVariablesNotSupported(ProbabilisticModelException):
     Raised when a query declares more than one effect variable via
     ``causes_effect(...)``.
 
-    :meth:`~probabilistic_model.probabilistic_circuit.causal.causal_circuit.CausalCircuit.backdoor_adjustment`
+    :meth:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit.backdoor_adjustment`
     takes exactly one effect variable -- there is no multi-effect form of the
     interventional computation to route a query with several through. Multiple
     ``cause`` fields are fine: each candidate is searched independently and the one
     that best explains the effect becomes the primary cause.
     """
 
-    variables: list[random_events.variable.Variable]
+    variables: list[krrood.random_events.variable.Variable]
     """
     The declared effect variables.
     """
@@ -283,7 +296,7 @@ class AmbiguousVariableName(ProbabilisticModelException):
     probabilistic model, so it is unclear which of them a sample of the variable sets.
     """
 
-    variable: random_events.variable.Variable
+    variable: krrood.random_events.variable.Variable
     """
     The variable of the model.
     """
@@ -317,7 +330,7 @@ class DomainElementsIndistinguishableInSamples(ProbabilisticModelException):
     close hashes become the same value.
     """
 
-    variable: random_events.variable.Variable
+    variable: krrood.random_events.variable.Variable
     """
     The symbolic variable.
     """

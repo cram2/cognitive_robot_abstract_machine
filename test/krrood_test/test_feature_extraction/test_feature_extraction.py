@@ -10,12 +10,12 @@ from krrood.entity_query_language.factories import a, an
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.helper import fully_factorized
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import fully_factorized
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 from ..dataset.example_classes import (
     ApproachSceneObject,
     NestedAction,
