@@ -97,3 +97,34 @@ def test_finding_the_serializer_of_a_subclass_needs_only_declared_dependencies()
 
     assert lookup.returncode == 0, lookup.stderr
     assert lookup.stdout.strip() == PurePathJSONSerializer.__qualname__
+
+
+# %% the modules a plain install loads
+
+
+def test_a_distribution_declaring_a_core_lists_only_the_modules_of_its_core() -> None:
+    """
+    The modules outside a declared core need an extra, so a plain install does not load
+    them.
+    """
+    distribution = CheckoutDistribution(
+        project_directory=Path(__file__).parent
+        / "test_development_tools"
+        / "dataset"
+        / "core_boundary_distribution"
+    )
+    core = distribution.module_listing_script().core_packages(
+        source_directory=distribution.source_directory
+    )
+
+    module_names = distribution.module_names
+
+    assert module_names == [
+        f"{core[0]}{suffix}"
+        for suffix in (
+            "",
+            ".crossing_the_boundary",
+            ".inside_the_boundary",
+            ".sibling",
+        )
+    ]

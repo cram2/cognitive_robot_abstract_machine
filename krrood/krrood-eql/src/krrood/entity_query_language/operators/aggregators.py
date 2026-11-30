@@ -246,7 +246,7 @@ class CountRange(Count[T]):
             # This import is added here to prevent global dependency on random-events which
             # is not installable currently on Windows, and is only needed here. Until the Windows problem is Solved
             # it is recommended to leave this here.
-            from random_events.interval import SimpleInterval, Bound
+            from krrood.random_events.interval import SimpleInterval, Bound
 
             yield {
                 self._id_: SimpleInterval.from_data(

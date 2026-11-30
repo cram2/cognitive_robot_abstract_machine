@@ -1,6 +1,6 @@
 """
 This module turns the EQL condition a task states into a
-:mod:`random_events` event.
+:mod:`krrood.random_events` event.
 
 Each proposition a condition states becomes one boolean symbolic variable meaning "this
 proposition holds". What the proposition *means* is deliberately ignored here: bounding
@@ -8,7 +8,7 @@ a distance and asserting a containment both become one variable, so what is repr
 is the condition's logical skeleton alone. Refining a bounded value into the interval it
 actually describes is a separate question, asked separately.
 
-An :class:`~random_events.product_algebra.Event` is a disjunctive normal form, so the
+An :class:`~krrood.random_events.product_algebra.Event` is a disjunctive normal form, so the
 number of terms a condition needs is a property of that skeleton and is what the survey
 reports as the size of a condition's representation.
 
@@ -31,9 +31,9 @@ from krrood.entity_query_language.operators.logical_quantifiers import (
 )
 from krrood.exceptions import DataclassException
 from krrood.parametrization.exceptions import WhereExpressionIsFirstOrder
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 
 from experiments.random_events_experiments.task_condition_survey.task_conditions import (
     ConstantCondition,

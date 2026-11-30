@@ -181,13 +181,26 @@ class OrmInterface:
 
     package_name: str
     """
-    Name of the package, which is also the name of its source folder and module.
+    Dotted name of the package's module, whose folder below ``src`` holds its modules.
     """
 
     repository_root: Path
     """
     Root of the checkout the package lives in.
     """
+
+    member_directory: Path | None = None
+    """
+    Directory of the workspace member shipping the package, relative to
+    :attr:`repository_root`; a folder named like the package if none is given.
+    """
+
+    @property
+    def directory(self) -> Path:
+        """
+        The directory of the workspace member shipping the package.
+        """
+        return self.repository_root / (self.member_directory or self.package_name)
 
     @cached_property
     def dependencies(self) -> tuple[str, ...]:
@@ -212,7 +225,7 @@ class OrmInterface:
             dict.fromkeys(
                 package_name
                 for package_name in imported_interface_packages
-                if "." not in package_name and package_name != self.package_name
+                if package_name != self.package_name
             )
         )
 
@@ -221,33 +234,21 @@ class OrmInterface:
         """
         The script that generates this interface.
         """
-        return (
-            self.repository_root
-            / self.package_name
-            / "scripts"
-            / OrmScriptFileName.GENERATOR
-        )
+        return self.directory / "scripts" / OrmScriptFileName.GENERATOR
 
     @property
     def path(self) -> Path:
         """
         The generated interface file.
         """
-        return (
-            self.repository_root
-            / self.package_name
-            / "src"
-            / self.package_name
-            / "orm"
-            / INTERFACE_FILE_NAME
-        )
+        return self.sources / "orm" / INTERFACE_FILE_NAME
 
     @property
     def sources(self) -> Path:
         """
         The source folder holding the modules this interface maps.
         """
-        return self.repository_root / self.package_name / "src" / self.package_name
+        return self.directory.joinpath("src", *self.package_name.split("."))
 
     @property
     def mapping_engine_sources(self) -> list[Path]:
@@ -548,9 +549,14 @@ class OrmPackage(StrEnum):
     The packages of this repository that generate an ORM interface.
     """
 
-    SEMANTIC_DIGITAL_TWIN = "semantic_digital_twin"
+    PROBABILISTIC_MODELS = "krrood.probabilistic_models"
     """
     Its interface builds on no other one.
+    """
+
+    SEMANTIC_DIGITAL_TWIN = "semantic_digital_twin"
+    """
+    Its interface builds on :attr:`PROBABILISTIC_MODELS`'s.
     """
 
     SEGMIND = "segmind"
@@ -581,6 +587,11 @@ class OrmPackage(StrEnum):
 
 WORKSPACE_ORM_INTERFACES = WorkspaceOrmInterfaces(
     (
+        OrmInterface(
+            OrmPackage.PROBABILISTIC_MODELS,
+            REPOSITORY_ROOT,
+            Path("krrood", "krrood-probabilistic-models"),
+        ),
         OrmInterface(OrmPackage.SEMANTIC_DIGITAL_TWIN, REPOSITORY_ROOT),
         OrmInterface(OrmPackage.CRAMPH, REPOSITORY_ROOT),
         OrmInterface(OrmPackage.SEGMIND, REPOSITORY_ROOT),

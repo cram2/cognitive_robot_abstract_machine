@@ -21,8 +21,8 @@ from pathlib import Path
 import h5py
 import numpy as np
 import pandas as pd
-from random_events.set import Set
-from random_events.variable import Continuous, Symbolic, Variable
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sklearn.datasets import fetch_openml
 from sortedcontainers import SortedSet
 from typing_extensions import Any

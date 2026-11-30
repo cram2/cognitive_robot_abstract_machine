@@ -18,18 +18,22 @@ from experiments.circuit_learning.settings import (
     ComputationSetting,
     EdgeRepresentation,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.probabilistic_circuit.tensorized.folding import LayerFolding
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.base import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.folding import (
+    LayerFolding,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
 
