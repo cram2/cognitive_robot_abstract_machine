@@ -629,3 +629,39 @@ def test_the_base_drives_to_where_it_is_sent_in_physics(robot: FrankaMobileFR3Du
 
     world_T_base = world.compute_forward_kinematics_np(world.root, robot.root)
     assert world_T_base[:2, 3].tolist() == pytest.approx([0.5, 0.2], abs=0.02)
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_the_physics_moves_the_base_with_the_drive(robot: FrankaMobileFR3Duo):
+    """
+    The base starts in MuJoCo where the world has it and the physics carries it along as
+    the drive moves it, so the arms reach in physics where the plan reaches.
+    """
+    world = robot._world
+    robot.drive.origin = HomogeneousTransformationMatrix.from_xyz_rpy(-0.6, -0.2, 0.0)
+    goal = Pose.from_xyz_rpy(0.0, 0.0, 0.0, reference_frame=world.root)
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    try:
+        simulation.step_simulation(timedelta(seconds=0.1))
+        started = list(
+            simulation.simulator.get_body_position(
+                body_name=robot.root.name.name
+            ).result
+        )
+        perform_in_physics(
+            NavigateAction(planar_goal_pose=goal), robot_extensions(robot), simulation
+        )
+        simulated = simulation.simulator.get_body_position(
+            body_name=robot.root.name.name
+        ).result
+    finally:
+        simulation.stop_simulation()
+
+    assert list(started[:2]) == pytest.approx([-0.6, -0.2], abs=HOLDING_TOLERANCE)
+    world_T_base = world.compute_forward_kinematics_np(world.root, robot.root)
+    assert list(simulated[:2]) == pytest.approx(
+        world_T_base[:2, 3].tolist(), abs=HOLDING_TOLERANCE
+    )

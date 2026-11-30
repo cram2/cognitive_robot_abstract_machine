@@ -61,9 +61,11 @@ from semantic_digital_twin.robots.robot_parts import (
     Torso,
 )
 from semantic_digital_twin.world_description.connection_properties import (
+    DriveServos,
     DriveVelocityLimits,
     JointDrive,
     ServoGains,
+    VelocityServoGains,
 )
 from semantic_digital_twin.world_description.connections import OmniDrive
 from semantic_digital_twin.world_description.world_entity import (
@@ -838,6 +840,21 @@ class FrankaMobileFR3DuoMobileBase(
         :meth:`MobileBase.drive_velocity_limits`.
         """
         return DriveVelocityLimits(translation=0.1, rotation=0.1)
+
+    @property
+    def drive_servos(self) -> DriveServos:
+        """
+        Servos moving the base, which carries the whole robot, at its commanded velocity
+        in a physical simulation, so the physics carries the arms where the drive takes
+        them.
+
+        Franka publishes none; these are CRAM's servos of the PR2's and the TIAGo's
+        bases, other wheeled bases carrying arms.
+        """
+        return DriveServos(
+            translation_gains=VelocityServoGains(damping=20000.0, torque_limit=10000.0),
+            rotation_gains=VelocityServoGains(damping=5000.0, torque_limit=5000.0),
+        )
 
     def _setup_servos(self) -> None:
         """

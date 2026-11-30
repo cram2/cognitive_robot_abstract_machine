@@ -1567,6 +1567,45 @@ def test_a_collada_mesh_converted_by_an_earlier_build_is_not_reused_for_another_
     assert _compiled_mesh_extents(builder) == [pytest.approx([0.1] * 3)] * 2
 
 
+def _collada_resource(file_name: str) -> str:
+    """
+    :param file_name: The name of a COLLADA file among semantic_digital_twin's resources.
+    :return: The absolute path of that file.
+    """
+    return os.path.join(mjcf_dir, "..", "collada", file_name)
+
+
+def test_a_collada_mesh_declaring_its_unit_compiles_in_metres(tmp_path):
+    """
+    A Collada file measuring its cube as 100 across in centimetres compiles as a cube of
+    one metre, as the world reads it; MuJoCo reads the STL copy made of it, which states
+    no unit.
+    """
+    centimeter_cube = _collada_resource("centimeter_cube.dae")
+    world = _world_with_meshes(
+        visual_file=centimeter_cube, collision_file=centimeter_cube
+    )
+
+    builder = MujocoBuilder()
+    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+
+    assert _compiled_mesh_extents(builder) == [pytest.approx([1.0] * 3)] * 2
+
+
+def test_a_collada_mesh_declaring_no_unit_compiles_as_it_is_written(tmp_path):
+    """
+    A Collada file stating no unit has nothing to convert from, so its copy keeps the
+    numbers it is written in.
+    """
+    unitless_cube = _collada_resource("unitless_cube.dae")
+    world = _world_with_meshes(visual_file=unitless_cube, collision_file=unitless_cube)
+
+    builder = MujocoBuilder()
+    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+
+    assert _compiled_mesh_extents(builder) == [pytest.approx([100.0] * 3)] * 2
+
+
 @dataclass(kw_only=True)
 class BoxOnPlaneWorld:
     """

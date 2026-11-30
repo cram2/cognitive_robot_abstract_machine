@@ -3091,6 +3091,9 @@ class MujocoBuilder(MultiSimBuilder):
         """
         Creates an .stl mesh at the location specified by stl_file_path from the original .dae mesh.
 
+        The copy is in metres, as the world reads the mesh: an STL file states no unit,
+        so a Collada file declaring another unit, such as millimetres, is converted.
+
         :param original_mesh_file_path: filepath to the original .dae mesh
         :param stl_file_path: filepath to save the new .stl mesh to
         """
@@ -3098,6 +3101,8 @@ class MujocoBuilder(MultiSimBuilder):
             f"Converting Collada mesh to STL for MuJoCo: {original_mesh_file_path}"
         )
         trimesh_mesh = trimesh.load(original_mesh_file_path, force="mesh")
+        if trimesh_mesh.units is not None:
+            trimesh_mesh.convert_units("meters")
 
         trimesh_mesh.export(stl_file_path)
 
