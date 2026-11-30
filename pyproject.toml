@@ -44,6 +44,7 @@ dev = [
     "bokeh",
     "mypy>=1.8",
     "krrood-development-tools>=26.11.0",
+    "krrood-probabilistic-models[gui]>=26.11.0",
 ]
 
 doc = [

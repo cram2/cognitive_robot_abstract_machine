@@ -45,9 +45,6 @@ dependencies = [
     "dnutils",
     "arff",
     "deprecated",
-    "PySide6",
-    "qt-material",
-    "superqt",
     "krrood-core==26.11.0",
     "krrood-serialization==26.11.0",
     "krrood-eql==26.11.0",
@@ -82,6 +79,11 @@ torch = [
 jpt = [
     "pyjpt",
 ]
+gui = [
+    "PySide6",
+    "qt-material",
+    "superqt",
+]
 dev = [
     "pytest",
     "pandas>=2.2.3",
@@ -91,12 +93,13 @@ dev = [
     "typing_extensions>=4.13.2",
     "pytest-qt",
     "pytest-xvfb",
-    "pyjpt",
+    "krrood-probabilistic-models[gui,jpt]",
 ]
 
 [tool.krrood.core-boundary]
 # The modules a plain `pip install krrood-probabilistic-models` must be able to load; training
-# with jax and with torch, and joint probability trees, need the extras of the same name.
+# with jax and with torch, joint probability trees and the GUI need the extras jax, torch, jpt
+# and gui.
 core = [
     "krrood.probabilistic_models._version",
     "krrood.probabilistic_models.adapters",
@@ -106,7 +109,6 @@ core = [
     "krrood.probabilistic_models.distributions",
     "krrood.probabilistic_models.exceptions",
     "krrood.probabilistic_models.graph",
-    "krrood.probabilistic_models.gui",
     "krrood.probabilistic_models.interfaces",
     "krrood.probabilistic_models.learning.learning_method",
     "krrood.probabilistic_models.learning.parameters.circuit_parameter_learning",
@@ -155,9 +157,6 @@ dependencies = [
     "dnutils",
     "arff",
     "deprecated",
-    "pyside6",
-    "qt-material",
-    "superqt",
     "krrood-core",
     "krrood-serialization",
     "krrood-eql",

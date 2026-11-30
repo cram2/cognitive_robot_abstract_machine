@@ -72,7 +72,8 @@ Joint probability trees need pyjpt, which is now the `jpt` extra instead of a Li
 dependency, so `krrood-probabilistic-models` installs on Windows. They stay the default
 learning method of relational circuits and trial models: install
 `krrood-probabilistic-models[jpt]` to keep using that default, or pass another learning
-method.
+method. The Qt GUI in `krrood.probabilistic_models.gui` needs PySide6, qt-material and
+superqt, which are now the `gui` extra: install `krrood-probabilistic-models[gui]` to use it.
 
 - The `development-tools` extra is gone: install `krrood-development-tools` instead of
   `krrood[development-tools]`.
