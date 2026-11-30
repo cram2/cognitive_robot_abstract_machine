@@ -14,7 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 
 import pytest
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 
 from semantic_digital_twin.adapters.fruit_cutting_research.parser import (
     FruitCuttingSampleParser,
