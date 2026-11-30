@@ -33,9 +33,15 @@ class DeploymentKey(StrEnum):
 # %% Command selection
 def test_shell_offline_is_rejected(tmp_path: Path) -> None:
     """Reject the retired shell alias through ordinary command validation."""
-    settings = DeploymentSettings(tmp_path, tmp_path, tmp_path)
+    settings = DeploymentSettings(
+        deployment_directory=tmp_path,
+        source_checkout=tmp_path,
+        robot_workspace_sources=tmp_path,
+    )
     assert (
-        DeploymentLauncher(settings).run((DeploymentKey.OFFLINE_SHELL,))
+        DeploymentLauncher(configuration=settings).run(
+            arguments=(DeploymentKey.OFFLINE_SHELL,)
+        )
         == ExitStatus.INVALID_SELECTION
     )
 

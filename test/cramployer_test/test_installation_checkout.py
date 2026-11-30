@@ -26,7 +26,9 @@ def test_installation_accepts_arbitrary_checkout_names(checkout: Path) -> None:
     """
     Install directly in checkouts including paths requiring shell quoting.
     """
-    Installation(checkout, DependencySource.PROCESSOR_ONLY).install()
+    Installation(
+        repository=checkout, dependency_source=DependencySource.PROCESSOR_ONLY
+    ).install()
     assert (checkout / FixturePath.FIRST_OUTPUT).read_text().splitlines() == [
         str(checkout),
         DependencySource.PROCESSOR_ONLY,
@@ -40,5 +42,7 @@ def test_installation_preserves_unrelated_sibling_directory(checkout: Path) -> N
     """
     sibling = checkout.parent / "cognitive_robot_abstract_machine"
     sibling.mkdir()
-    Installation(checkout, DependencySource.DEFAULT).install()
+    Installation(
+        repository=checkout, dependency_source=DependencySource.DEFAULT
+    ).install()
     assert list(sibling.iterdir()) == []

@@ -19,21 +19,27 @@ from scripts.cramployer.vocabulary import FileName, OptionalPackage, DependencyS
 
 
 # %% Deployment configuration
-@dataclass
+@dataclass(kw_only=True)
 class DeploymentSettings:
     """
     Source locations and image settings for a development environment.
     """
 
     deployment_directory: Path
-    """Directory containing deployment configuration and scripts."""
+    """
+    Directory containing deployment configuration and scripts.
+    """
+
     source_checkout: Path
     """
     Editable CRAM checkout mounted in development containers.
     """
 
     robot_workspace_sources: Path
-    """Editable ROS package sources."""
+    """
+    Editable ROS package sources.
+    """
+
     repository_address: str = (
         "https://github.com/cram2/cognitive_robot_abstract_machine.git"
     )
@@ -90,7 +96,7 @@ class DeploymentSettings:
 
     @classmethod
     def from_json(
-        class_type, payload: dict[str, str], deployment_directory: Path
+        class_type, *, payload: dict[str, str], deployment_directory: Path
     ) -> DeploymentSettings:
         """
         Parse exported launcher settings from an environment mapping.
@@ -134,10 +140,10 @@ class DeploymentSettings:
 
     def run(
         self,
+        *,
         arguments: list[str],
         capture_output: bool = False,
         input_text: str | None = None,
-        *,
         check: bool = True,
     ) -> subprocess.CompletedProcess[str]:
         """

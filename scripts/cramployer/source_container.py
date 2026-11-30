@@ -10,7 +10,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar  # noqa: TID251 - Keep the host launcher dependency-free.
 
 from scripts.cramployer.exceptions import SourceCopyFailed
 from scripts.cramployer.source_tree import SourceTree
@@ -33,7 +33,7 @@ SourceContainerType = TypeVar("SourceContainerType", bound="SourceContainer")
 
 
 # %% Source container lifetime
-@dataclass
+@dataclass(kw_only=True)
 class SourceContainer(
     AbstractContextManager[SourceContainerType], Generic[SourceContainerType]
 ):
@@ -53,7 +53,7 @@ class SourceContainer(
         Create the temporary source container.
         """
         self.container_name = self.configuration.run(
-            [
+            arguments=[
                 Executable.DOCKER,
                 DockerArgument.CREATE,
                 DeploymentName.BASE_IMAGE_REFERENCE,
@@ -73,11 +73,11 @@ class SourceContainer(
         Remove the source container after successful or failed extraction.
         """
         self.configuration.run(
-            [Executable.DOCKER, DockerArgument.REMOVE, self.container_name],
+            arguments=[Executable.DOCKER, DockerArgument.REMOVE, self.container_name],
             capture_output=True,
         )
 
-    def copy_sources(self, destination: Path | None = None) -> None:
+    def copy_sources(self, *, destination: Path | None = None) -> None:
         """
         Copy image sources into the destination or configured host source directory.
         """
@@ -114,7 +114,9 @@ class SourceContainer(
             )
             exit_status = archive.wait()
         if exit_status:
-            raise SourceCopyFailed(self.container_name, exit_status)
+            raise SourceCopyFailed(
+                container_name=self.container_name, exit_status=exit_status
+            )
 
     def matches_sources(self) -> bool:
         """
@@ -122,8 +124,10 @@ class SourceContainer(
         """
         with TemporaryDirectory() as directory:
             image_sources = Path(directory)
-            self.copy_sources(image_sources)
+            self.copy_sources(destination=image_sources)
             return (
-                SourceTree(image_sources).read_files()
-                == SourceTree(self.configuration.robot_workspace_sources).read_files()
+                SourceTree(directory=image_sources).read_files()
+                == SourceTree(
+                    directory=self.configuration.robot_workspace_sources
+                ).read_files()
             )

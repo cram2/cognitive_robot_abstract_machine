@@ -11,10 +11,11 @@ from __future__ import annotations
 # %% Imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from enum import StrEnum
 
 
 # %% Standalone installation failures
-@dataclass
+@dataclass(kw_only=True)
 class InstallationError(ValueError, ABC):
     """
     An invalid installation selection with corrective advice.
@@ -33,10 +34,11 @@ class InstallationError(ValueError, ABC):
         """
 
     def __str__(self) -> str:
+        """Present the failure and its corrective action together."""
         return f"{self.error_message()}\n{self.suggest_correction()}"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnsupportedPackages(InstallationError):
     """
     Optional package selections unsupported by the shared installer.
@@ -54,7 +56,7 @@ class UnsupportedPackages(InstallationError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownWorkspacePackage(InstallationError):
     """
     An extra selection does not identify a workspace member.
@@ -72,7 +74,7 @@ class UnknownWorkspacePackage(InstallationError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownWorkspaceExtra(InstallationError):
     """
     A workspace member does not declare the requested extra.
@@ -88,7 +90,7 @@ class UnknownWorkspaceExtra(InstallationError):
         return "Select an extra declared in the package's optional dependencies."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InvalidDependencySource(InstallationError):
     """
     The requested PyTorch dependency source is unsupported.
@@ -105,13 +107,24 @@ class InvalidDependencySource(InstallationError):
 
 
 # %% Host resource failures
-@dataclass
+class DesktopAuthorizationFailure(StrEnum):
+    """Reasons a host cannot forward desktop authorization."""
+
+    MISSING_PREREQUISITES = (
+        "GUI mode requires DISPLAY and host xauth. Use a desktop terminal."
+    )
+    """The display or authorization executable is unavailable."""
+    MISSING_COOKIE = "No X11 cookie found. Check DISPLAY and XAUTHORITY."
+    """The display provided no authorization cookie."""
+
+
+@dataclass(kw_only=True)
 class DesktopUnavailable(InstallationError):
     """
     Desktop authorization cannot be supplied to a graphical container.
     """
 
-    reason: str
+    reason: DesktopAuthorizationFailure
     """Host resource preventing desktop authorization."""
 
     def error_message(self) -> str:
@@ -121,7 +134,7 @@ class DesktopUnavailable(InstallationError):
         return "Use a desktop session with an X11 cookie, or disable GUI access."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SourceCopyFailed(InstallationError):
     """
     ROS source extraction from the base image failed.

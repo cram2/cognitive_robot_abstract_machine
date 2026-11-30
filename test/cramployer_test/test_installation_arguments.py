@@ -30,9 +30,11 @@ def test_argument_defaults_select_optional_vision_dependencies(tmp_path: Path) -
     Default to the supported optional vision installation without workspace extras.
     """
     installation = Installation.from_arguments(
-        [str(tmp_path), DependencySource.PROCESSOR_ONLY]
+        arguments=[str(tmp_path), DependencySource.PROCESSOR_ONLY]
     )
-    assert installation == Installation(tmp_path, DependencySource.PROCESSOR_ONLY)
+    assert installation == Installation(
+        repository=tmp_path, dependency_source=DependencySource.PROCESSOR_ONLY
+    )
 
 
 def test_argument_selections_preserve_package_order(tmp_path: Path) -> None:
@@ -42,7 +44,7 @@ def test_argument_selections_preserve_package_order(tmp_path: Path) -> None:
     packages = (OptionalPackage.ROBOKUDO, OptionalPackage.SEMANTIC_DIGITAL_TWIN)
     extras = ("semantic_digital_twin:iris",)
     installation = Installation.from_arguments(
-        [
+        arguments=[
             str(tmp_path),
             DependencySource.DEFAULT,
             ",".join(packages) + ",",
@@ -50,8 +52,8 @@ def test_argument_selections_preserve_package_order(tmp_path: Path) -> None:
         ]
     )
     assert installation == Installation(
-        tmp_path,
-        DependencySource.DEFAULT,
+        repository=tmp_path,
+        dependency_source=DependencySource.DEFAULT,
         additional_packages=packages,
         workspace_extras=extras,
     )

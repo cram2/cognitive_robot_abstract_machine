@@ -37,9 +37,9 @@ def settings(deployment: DevelopmentEnvironment, tmp_path: Path) -> DeploymentSe
     Provide host settings that run Docker through the command recorder.
     """
     return DeploymentSettings(
-        deployment.deployment_directory,
-        tmp_path / FixturePath.CHECKOUT,
-        tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
     )
 
 
@@ -68,7 +68,9 @@ def test_hardware_features_compose_independently(
         settings.process_environment[feature] = FeatureSetting.ENABLED
         expected_files.append(available[feature].compose_file)
     assert (
-        DeploymentLauncher(settings).run((CommandName.CONFIGURATION,))
+        DeploymentLauncher(configuration=settings).run(
+            arguments=(CommandName.CONFIGURATION,)
+        )
         == ExitStatus.SUCCESS
     )
     assert settings.compose_files == expected_files
@@ -85,7 +87,7 @@ def test_graphical_access_restores_saved_display(settings: DeploymentSettings) -
     display = ":12"
     display_file.write_text(display)
     settings.process_environment.pop(EnvironmentVariable.DISPLAY, None)
-    feature.configure(settings, authorize_desktop=False)
+    feature.configure(configuration=settings, authorize_desktop=False)
     assert settings.process_environment[EnvironmentVariable.DISPLAY] == display
 
 
@@ -95,7 +97,7 @@ def test_graphical_access_requires_a_display(settings: DeploymentSettings) -> No
     """
     settings.process_environment.pop(EnvironmentVariable.DISPLAY, None)
     with pytest.raises(DesktopUnavailable):
-        GraphicalAccess().configure(settings, authorize_desktop=True)
+        GraphicalAccess().configure(configuration=settings, authorize_desktop=True)
 
 
 def test_graphical_access_copies_private_authorization(
@@ -111,7 +113,7 @@ def test_graphical_access_copies_private_authorization(
     executable.chmod(0o755)
     settings.process_environment[EnvironmentVariable.DISPLAY] = ":12"
     feature = GraphicalAccess()
-    feature.configure(settings, authorize_desktop=True)
+    feature.configure(configuration=settings, authorize_desktop=True)
     authority_file = settings.deployment_directory / feature.authority_file
     original_cookie = FixturePath.DESKTOP_COOKIE.read_text()
     assert (
@@ -138,4 +140,4 @@ def test_graphical_access_rejects_an_empty_cookie(
     settings.process_environment[EnvironmentVariable.DISPLAY] = ":12"
     settings.process_environment[FixtureEnvironment.DESKTOP_COOKIE] = str(empty_cookie)
     with pytest.raises(DesktopUnavailable):
-        GraphicalAccess().configure(settings, authorize_desktop=True)
+        GraphicalAccess().configure(configuration=settings, authorize_desktop=True)

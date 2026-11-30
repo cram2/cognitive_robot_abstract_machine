@@ -40,12 +40,12 @@ def test_setup_requires_the_shared_installer(
     source_checkout = tmp_path / FixturePath.CHECKOUT
     (source_checkout / FileName.DEPENDENCY_INSTALLER).unlink()
     settings = DeploymentSettings(
-        deployment.deployment_directory,
-        source_checkout,
-        tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=source_checkout,
+        robot_workspace_sources=tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
     )
     with pytest.raises(FileNotFoundError):
-        EnvironmentSetup(settings).build_base_image()
+        EnvironmentSetup(configuration=settings).build_base_image()
 
 
 # %% Host bootstrap
@@ -56,9 +56,9 @@ def test_host_launcher_runs_without_site_packages(
     Run the host launcher with third-party Python packages disabled.
     """
     settings = DeploymentSettings(
-        deployment.deployment_directory,
-        tmp_path / FixturePath.CHECKOUT,
-        tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
     )
     environment = settings.process_environment.copy()
     environment.update(

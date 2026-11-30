@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # noqa: TID251 - Keep the host launcher dependency-free.
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +22,7 @@ class IgnoredDirectory(StrEnum):
     """Generated Python bytecode."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SourceFile:
     """Content or symbolic link target of a source file."""
 
@@ -32,7 +32,7 @@ class SourceFile:
     """Target of a symbolic link without following it."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SourceTree:
     """A ROS source directory whose content can be compared independently of metadata."""
 

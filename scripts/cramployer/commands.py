@@ -9,7 +9,7 @@ import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # noqa: TID251 - Keep the host launcher dependency-free.
 
 from scripts.cramployer.launcher_vocabulary import (
     ContainerArgument,
@@ -28,28 +28,31 @@ if TYPE_CHECKING:
 
 
 # %% Command interface
-@dataclass
+@dataclass(kw_only=True)
 class DeploymentCommand(ABC):
     """
     Execute one deployment action with the configured host environment.
     """
 
     configuration: DeploymentSettings
-    """Source paths, process environment, and selected container settings."""
+    """
+    Source paths, process environment, and selected container settings.
+    """
+
     authorize_desktop: bool = field(default=False, init=False)
     """
     Whether this command needs active desktop authorization.
     """
 
     @abstractmethod
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         """
         Run the action and return its process exit status.
         """
 
 
 # %% Temporary container commands
-@dataclass
+@dataclass(kw_only=True)
 class ContainerCommand(DeploymentCommand, ABC):
     """
     Run a command in an independent development container.
@@ -61,12 +64,12 @@ class ContainerCommand(DeploymentCommand, ABC):
     """
 
     @abstractmethod
-    def build_arguments(self, arguments: tuple[str, ...]) -> list[str]:
+    def build_arguments(self, *, arguments: tuple[str, ...]) -> list[str]:
         """
         Build the command arguments executed inside the container.
         """
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         command = self.configuration.build_compose_command()
         command.extend(
             [
@@ -74,44 +77,44 @@ class ContainerCommand(DeploymentCommand, ABC):
                 DockerArgument.REMOVE_ON_EXIT,
                 DockerArgument.NO_DEPENDENCIES,
                 DeploymentName.SERVICE,
-                *self.build_arguments(arguments),
+                *self.build_arguments(arguments=arguments),
             ]
         )
-        return self.configuration.run(command, check=False).returncode
+        return self.configuration.run(arguments=command, check=False).returncode
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DevelopmentShell(ContainerCommand):
     """
     Open an interactive shell or execute supplied application arguments.
     """
 
-    def build_arguments(self, arguments: tuple[str, ...]) -> list[str]:
+    def build_arguments(self, *, arguments: tuple[str, ...]) -> list[str]:
         return list(arguments) or [Executable.BASH]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RobotWorkspaceBuild(ContainerCommand):
     """
     Build the shared ROS development workspace.
     """
 
-    def build_arguments(self, arguments: tuple[str, ...]) -> list[str]:
+    def build_arguments(self, *, arguments: tuple[str, ...]) -> list[str]:
         return [Executable.BASH, DeploymentName.ROBOT_WORKSPACE_SCRIPT]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InterfaceGeneration(ContainerCommand):
     """
     Regenerate the checkout's ORM interfaces.
     """
 
-    def build_arguments(self, arguments: tuple[str, ...]) -> list[str]:
+    def build_arguments(self, *, arguments: tuple[str, ...]) -> list[str]:
         return [Executable.PYTHON, DeploymentName.INTERFACE_GENERATOR]
 
 
 # %% Environment setup
-@dataclass
+@dataclass(kw_only=True)
 class EnvironmentSetup(DeploymentCommand):
     """
     Build images, prepare sources, and initialize the development workspace.
@@ -127,14 +130,16 @@ class EnvironmentSetup(DeploymentCommand):
     ROS image build context relative to the editable checkout.
     """
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         self.prepare_checkout()
         self.build_base_image()
         self.prepare_sources()
         self.build_development_image()
         self.check_native_extension()
         for command_type in (RobotWorkspaceBuild, InterfaceGeneration):
-            exit_status = command_type(self.configuration).execute(())
+            exit_status = command_type(configuration=self.configuration).execute(
+                arguments=()
+            )
             if exit_status:
                 return exit_status
         print(
@@ -151,7 +156,7 @@ class EnvironmentSetup(DeploymentCommand):
             return
         configuration.source_checkout.parent.mkdir(parents=True, exist_ok=True)
         configuration.run(
-            [
+            arguments=[
                 Executable.GIT,
                 GitArgument.CLONE,
                 GitArgument.BRANCH,
@@ -175,7 +180,7 @@ class EnvironmentSetup(DeploymentCommand):
         ):
             required_path.resolve(strict=True)
         configuration.run(
-            [
+            arguments=[
                 Executable.DOCKER,
                 DockerArgument.BUILD,
                 DockerArgument.TAG,
@@ -189,7 +194,7 @@ class EnvironmentSetup(DeploymentCommand):
         Seed empty ROS sources and warn when preserved sources differ from the image.
         """
         self.configuration.robot_workspace_sources.mkdir(parents=True, exist_ok=True)
-        with SourceContainer(self.configuration) as container:
+        with SourceContainer(configuration=self.configuration) as container:
             if not any(self.configuration.robot_workspace_sources.iterdir()):
                 container.copy_sources()
                 return
@@ -228,7 +233,7 @@ class EnvironmentSetup(DeploymentCommand):
         for selection, value in selections.items():
             command.extend([DockerArgument.BUILD_ARGUMENT, f"{selection}={value}"])
         command.append(str(configuration.deployment_directory))
-        configuration.run(command)
+        configuration.run(arguments=command)
 
     def check_native_extension(self) -> None:
         """
@@ -253,23 +258,23 @@ class EnvironmentSetup(DeploymentCommand):
                 ContainerArgument.QUIET,
             ]
         )
-        self.configuration.run(command)
+        self.configuration.run(arguments=command)
 
 
 # %% Existing-container access
-@dataclass
+@dataclass(kw_only=True)
 class RootShell(DeploymentCommand):
     """
     Attach a privileged shell to a selected running development container.
     """
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         if len(arguments) > 1:
             print("Usage: ./cramployer root-shell [CONTAINER]", file=sys.stderr)
             return ExitStatus.INVALID_SELECTION
         configuration = self.configuration
         result = configuration.run(
-            [
+            arguments=[
                 Executable.DOCKER,
                 DockerArgument.LIST,
                 DockerArgument.FILTER,
@@ -308,7 +313,7 @@ class RootShell(DeploymentCommand):
             )
             return ExitStatus.INVALID_SELECTION
         return configuration.run(
-            [
+            arguments=[
                 Executable.DOCKER,
                 DockerArgument.EXECUTE,
                 DockerArgument.INTERACTIVE,
@@ -326,20 +331,23 @@ class RootShell(DeploymentCommand):
 
 
 # %% Configuration and usage
-@dataclass
+@dataclass(kw_only=True)
 class ConfigurationDisplay(DeploymentCommand):
     """
     Show the resolved development service configuration.
     """
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         return self.configuration.run(
-            [*self.configuration.build_compose_command(), DockerArgument.CONFIGURATION],
+            arguments=[
+                *self.configuration.build_compose_command(),
+                DockerArgument.CONFIGURATION,
+            ],
             check=False,
         ).returncode
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UsageDisplay(DeploymentCommand):
     """
     Show the launcher's public command usage.
@@ -350,7 +358,7 @@ class UsageDisplay(DeploymentCommand):
     Usage document relative to the deployment directory.
     """
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         print(
             (self.configuration.deployment_directory / self.help_file).read_text(),
             end="",

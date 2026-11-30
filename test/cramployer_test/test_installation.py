@@ -40,7 +40,9 @@ def test_installation_calls_shared_script(
     """
     Pass dependency selections to the checkout's shared installer.
     """
-    assert shlex.split(Installation(repository, mode).build_commands()) == [
+    assert shlex.split(
+        Installation(repository=repository, dependency_source=mode).build_commands()
+    ) == [
         Program.BASH,
         str(repository / FileName.DEPENDENCY_INSTALLER),
         mode,
@@ -53,7 +55,9 @@ def test_missing_shared_installer_fails_before_installation(tmp_path: Path) -> N
     Reject a checkout without the shared dependency installer.
     """
     with pytest.raises(FileNotFoundError):
-        Installation(tmp_path, DependencySource.PROCESSOR_ONLY).build_commands()
+        Installation(
+            repository=tmp_path, dependency_source=DependencySource.PROCESSOR_ONLY
+        ).build_commands()
 
 
 def test_installation_blocks_have_valid_shell_syntax(repository: Path) -> None:
@@ -62,7 +66,9 @@ def test_installation_blocks_have_valid_shell_syntax(repository: Path) -> None:
     """
     result = subprocess.run(
         [Program.BASH, CommandArgument.SYNTAX_CHECK],
-        input=Installation(repository, DependencySource.DEFAULT).build_commands(),
+        input=Installation(
+            repository=repository, dependency_source=DependencySource.DEFAULT
+        ).build_commands(),
         text=True,
         check=False,
     )
@@ -73,7 +79,9 @@ def test_installation_runs_in_the_selected_checkout(checkout: Path) -> None:
     """
     Run shared dependency installation without a checkout alias.
     """
-    Installation(checkout, DependencySource.PROCESSOR_ONLY).install()
+    Installation(
+        repository=checkout, dependency_source=DependencySource.PROCESSOR_ONLY
+    ).install()
     assert (checkout / FixturePath.FIRST_OUTPUT).read_text().splitlines() == [
         str(checkout),
         DependencySource.PROCESSOR_ONLY,
@@ -93,7 +101,9 @@ def test_installation_passes_optional_packages(
     """
     assert shlex.split(
         Installation(
-            repository, DependencySource.DEFAULT, additional_packages=packages
+            repository=repository,
+            dependency_source=DependencySource.DEFAULT,
+            additional_packages=packages,
         ).build_commands()
     )[-1] == ",".join(packages)
 
@@ -104,8 +114,8 @@ def test_unknown_additional_package_is_rejected(repository: Path) -> None:
     """
     with pytest.raises(UnsupportedPackages):
         Installation(
-            repository,
-            DependencySource.PROCESSOR_ONLY,
+            repository=repository,
+            dependency_source=DependencySource.PROCESSOR_ONLY,
             additional_packages=("unknown-package",),
         ).build_commands()
 
@@ -115,8 +125,8 @@ def test_workspace_extra_selects_the_package_extra(repository: Path) -> None:
     Add the requested optional feature while retaining installed packages.
     """
     commands = Installation(
-        repository,
-        DependencySource.PROCESSOR_ONLY,
+        repository=repository,
+        dependency_source=DependencySource.PROCESSOR_ONLY,
         workspace_extras=("semantic_digital_twin:iris",),
     ).build_commands()
     assert commands.splitlines()[-1] == (
@@ -141,7 +151,7 @@ def test_unknown_workspace_extra_is_rejected(repository: Path) -> None:
     """
     with pytest.raises(UnknownWorkspaceExtra):
         Installation(
-            repository,
-            DependencySource.PROCESSOR_ONLY,
+            repository=repository,
+            dependency_source=DependencySource.PROCESSOR_ONLY,
             workspace_extras=("semantic_digital_twin:unknown-extra",),
         ).build_commands()

@@ -53,7 +53,7 @@ class ArgumentCardinality(StrEnum):
 
 
 # %% Dependency installation
-@dataclass
+@dataclass(kw_only=True)
 class Installation:
     """Install shared workspace dependencies and selected optional features."""
 
@@ -67,7 +67,7 @@ class Installation:
     """Optional dependency selections in package:extra form."""
 
     @classmethod
-    def from_arguments(class_type, arguments: Sequence[str]) -> Self:
+    def from_arguments(class_type, *, arguments: Sequence[str]) -> Self:
         """Parse the checkout and dependency selections supplied on the command line."""
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument(ArgumentName.REPOSITORY, type=Path)
@@ -99,10 +99,10 @@ class Installation:
     def build_commands(self) -> str:
         """Build validated dependency installation commands for the checkout."""
         if self.dependency_source not in tuple(DependencySource):
-            raise InvalidDependencySource(self.dependency_source)
+            raise InvalidDependencySource(selection=self.dependency_source)
         unknown_packages = set(self.additional_packages) - set(OptionalPackage)
         if unknown_packages:
-            raise UnsupportedPackages(tuple(sorted(unknown_packages)))
+            raise UnsupportedPackages(packages=tuple(sorted(unknown_packages)))
         installer = (self.repository / FileName.DEPENDENCY_INSTALLER).resolve(
             strict=True
         )
@@ -118,10 +118,12 @@ class Installation:
         ]
         if self.workspace_extras:
             workspace = Workspace.from_json(
-                tomllib.loads((self.repository / FileName.PROJECT).read_text())
+                payload=tomllib.loads((self.repository / FileName.PROJECT).read_text())
             )
             extras = [
-                WorkspaceFeature.from_selection(selection, self.repository, workspace)
+                WorkspaceFeature.from_selection(
+                    selection=selection, repository=self.repository, workspace=workspace
+                )
                 for selection in self.workspace_extras
             ]
             commands.extend(extra.build_commands() for extra in extras)
@@ -145,4 +147,4 @@ class Installation:
 
 # %% Command line
 if __name__ == "__main__":
-    Installation.from_arguments(sys.argv[1:]).install()
+    Installation.from_arguments(arguments=sys.argv[1:]).install()

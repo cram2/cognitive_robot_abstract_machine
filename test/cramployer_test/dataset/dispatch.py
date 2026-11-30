@@ -33,22 +33,22 @@ class DispatchName(StrEnum):
 
 
 # %% Command implementations
-@dataclass
+@dataclass(kw_only=True)
 class SelectionRecording(DeploymentCommand):
     """Write the arguments supplied to an additional command."""
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         (self.configuration.deployment_directory / DispatchName.OUTPUT).write_text(
             "\n".join(arguments)
         )
         return ExitStatus.SUCCESS
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ComposeFileRecording(DeploymentCommand):
     """Write the Compose files selected by container features."""
 
-    def execute(self, arguments: tuple[str, ...]) -> int:
+    def execute(self, *, arguments: tuple[str, ...]) -> int:
         (self.configuration.deployment_directory / DispatchName.OUTPUT).write_text(
             "\n".join(str(path) for path in self.configuration.compose_files)
         )
@@ -56,7 +56,7 @@ class ComposeFileRecording(DeploymentCommand):
 
 
 # %% Feature implementation
-@dataclass
+@dataclass(kw_only=True)
 class AdditionalComposeFile(ContainerFeature):
     """Select an additional Compose override without desktop authorization."""
 
@@ -67,6 +67,6 @@ class AdditionalComposeFile(ContainerFeature):
         return self.compose_file
 
     def prepare_environment(
-        self, configuration: DeploymentSettings, authorize_desktop: bool
+        self, *, configuration: DeploymentSettings, authorize_desktop: bool
     ) -> None:
         pass

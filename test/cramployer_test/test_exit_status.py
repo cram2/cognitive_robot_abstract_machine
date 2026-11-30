@@ -120,10 +120,10 @@ def test_setup_image_build_still_raises_on_failure(
     """
     monkeypatch.setenv(FixtureEnvironment.FAILURE_ARGUMENT, DockerArgument.BUILD)
     settings = DeploymentSettings(
-        deployment.deployment_directory,
-        tmp_path / FixturePath.CHECKOUT,
-        tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES,
     )
     with pytest.raises(subprocess.CalledProcessError) as failure:
-        EnvironmentSetup(settings).build_base_image()
+        EnvironmentSetup(configuration=settings).build_base_image()
     assert failure.value.returncode == RecordedExitStatus.FAILURE

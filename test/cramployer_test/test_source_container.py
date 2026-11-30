@@ -39,9 +39,11 @@ def test_source_container_copies_sources(
     destination = tmp_path / "extracted-sources"
     destination.mkdir()
     settings = DeploymentSettings(
-        deployment.deployment_directory, tmp_path / FixturePath.CHECKOUT, destination
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=destination,
     )
-    with SourceContainer(settings) as container:
+    with SourceContainer(configuration=settings) as container:
         container.copy_sources()
     assert (destination / source_file.name).read_text() == source_file.read_text()
 
@@ -53,12 +55,12 @@ def test_source_container_is_removed_after_extraction_failure(
     Remove the temporary container when extraction raises an error.
     """
     settings = DeploymentSettings(
-        deployment.deployment_directory,
-        tmp_path / FixturePath.CHECKOUT,
-        tmp_path / "missing-destination",
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=tmp_path / "missing-destination",
     )
     with pytest.raises(FileNotFoundError):
-        with SourceContainer(settings) as container:
+        with SourceContainer(configuration=settings) as container:
             raise FileNotFoundError(settings.robot_workspace_sources)
     assert deployment.read_commands()[-1] == [
         DockerArgument.REMOVE,
@@ -100,9 +102,11 @@ def test_setup_warns_when_image_sources_differ_without_overwriting_host(
     monkeypatch.setenv(FixtureEnvironment.SOURCE_DIRECTORY, str(image_sources))
     host_sources = tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES
     settings = DeploymentSettings(
-        deployment.deployment_directory, tmp_path / FixturePath.CHECKOUT, host_sources
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=host_sources,
     )
-    EnvironmentSetup(settings).prepare_sources()
+    EnvironmentSetup(configuration=settings).prepare_sources()
     assert str(host_sources) in capsys.readouterr().err
     assert {path.name: path.read_bytes() for path in host_sources.iterdir()} == {
         FixturePath.EXISTING_PACKAGE.name: b""
@@ -119,7 +123,9 @@ def test_setup_does_not_warn_for_identical_sources(
     host_sources = tmp_path / FixturePath.ROBOT_WORKSPACE_SOURCES
     monkeypatch.setenv(FixtureEnvironment.SOURCE_DIRECTORY, str(host_sources))
     settings = DeploymentSettings(
-        deployment.deployment_directory, tmp_path / FixturePath.CHECKOUT, host_sources
+        deployment_directory=deployment.deployment_directory,
+        source_checkout=tmp_path / FixturePath.CHECKOUT,
+        robot_workspace_sources=host_sources,
     )
-    EnvironmentSetup(settings).prepare_sources()
+    EnvironmentSetup(configuration=settings).prepare_sources()
     assert capsys.readouterr().err == ""

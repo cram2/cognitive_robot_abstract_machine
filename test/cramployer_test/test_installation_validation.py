@@ -31,7 +31,9 @@ def test_workspace_extra_requires_a_workspace_package(
     """
     with pytest.raises(UnknownWorkspacePackage):
         Installation(
-            repository, DependencySource.PROCESSOR_ONLY, workspace_extras=(selection,)
+            repository=repository,
+            dependency_source=DependencySource.PROCESSOR_ONLY,
+            workspace_extras=(selection,),
         ).build_commands()
 
 
@@ -40,4 +42,6 @@ def test_unknown_dependency_source_is_rejected(repository: Path) -> None:
     Reject dependency sources outside the supported modes.
     """
     with pytest.raises(InvalidDependencySource):
-        Installation(repository, "unsupported").build_commands()
+        Installation(
+            repository=repository, dependency_source="unsupported"
+        ).build_commands()

@@ -9,9 +9,12 @@ import shutil
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # noqa: TID251 - Keep the host launcher dependency-free.
 
-from scripts.cramployer.exceptions import DesktopUnavailable
+from scripts.cramployer.exceptions import (
+    DesktopAuthorizationFailure,
+    DesktopUnavailable,
+)
 from scripts.cramployer.launcher_vocabulary import (
     AuthorizationArgument,
     EnvironmentVariable,
@@ -23,20 +26,22 @@ if TYPE_CHECKING:
 
 
 # %% Container feature interface
-@dataclass
+@dataclass(kw_only=True)
 class ContainerFeature(ABC):
     """
     Add container configuration and prepare its required host resources.
     """
 
     def configure(
-        self, configuration: DeploymentSettings, authorize_desktop: bool
+        self, *, configuration: DeploymentSettings, authorize_desktop: bool
     ) -> None:
         """
         Select the feature's Compose override and prepare its host environment.
         """
         configuration.compose_files.append(self.select_compose_file())
-        self.prepare_environment(configuration, authorize_desktop)
+        self.prepare_environment(
+            configuration=configuration, authorize_desktop=authorize_desktop
+        )
 
     @abstractmethod
     def select_compose_file(self) -> Path:
@@ -46,7 +51,7 @@ class ContainerFeature(ABC):
 
     @abstractmethod
     def prepare_environment(
-        self, configuration: DeploymentSettings, authorize_desktop: bool
+        self, *, configuration: DeploymentSettings, authorize_desktop: bool
     ) -> None:
         """
         Prepare host resources required by this feature and command.
@@ -54,7 +59,7 @@ class ContainerFeature(ABC):
 
 
 # %% Hardware implementations
-@dataclass
+@dataclass(kw_only=True)
 class NvidiaAccess(ContainerFeature):
     """
     Expose NVIDIA compute and graphics capabilities to development containers.
@@ -69,12 +74,12 @@ class NvidiaAccess(ContainerFeature):
         return self.compose_file
 
     def prepare_environment(
-        self, configuration: DeploymentSettings, authorize_desktop: bool
+        self, *, configuration: DeploymentSettings, authorize_desktop: bool
     ) -> None:
         pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphicalAccess(ContainerFeature):
     """
     Forward X11 windows with a private copy of the desktop authorization cookie.
@@ -109,7 +114,7 @@ class GraphicalAccess(ContainerFeature):
         return self.compose_file
 
     def prepare_environment(
-        self, configuration: DeploymentSettings, authorize_desktop: bool
+        self, *, configuration: DeploymentSettings, authorize_desktop: bool
     ) -> None:
         display_file = configuration.deployment_directory / self.display_file
         environment = configuration.process_environment
@@ -117,9 +122,9 @@ class GraphicalAccess(ContainerFeature):
             environment[EnvironmentVariable.DISPLAY] = display_file.read_text().strip()
         if not authorize_desktop:
             return
-        self.authorize_display(configuration)
+        self.authorize_display(configuration=configuration)
 
-    def authorize_display(self, configuration: DeploymentSettings) -> None:
+    def authorize_display(self, *, configuration: DeploymentSettings) -> None:
         """
         Copy the active desktop cookie into a private container authorization file.
         """
@@ -135,16 +140,18 @@ class GraphicalAccess(ContainerFeature):
             is None
         ):
             raise DesktopUnavailable(
-                "GUI mode requires DISPLAY and host xauth. Use a desktop terminal."
+                reason=DesktopAuthorizationFailure.MISSING_PREREQUISITES
             )
         authorization = configuration.run(
-            [Executable.DESKTOP_AUTHORIZATION, AuthorizationArgument.LIST, display],
+            arguments=[
+                Executable.DESKTOP_AUTHORIZATION,
+                AuthorizationArgument.LIST,
+                display,
+            ],
             capture_output=True,
         ).stdout
         if not authorization.strip():
-            raise DesktopUnavailable(
-                "No X11 cookie found. Check DISPLAY and XAUTHORITY."
-            )
+            raise DesktopUnavailable(reason=DesktopAuthorizationFailure.MISSING_COOKIE)
         authority_file = configuration.deployment_directory / self.authority_file
         authority_file.parent.mkdir(parents=True, exist_ok=True)
         authority_file.touch(mode=self.file_permissions, exist_ok=True)
@@ -157,7 +164,7 @@ class GraphicalAccess(ContainerFeature):
             + "\n"
         )
         configuration.run(
-            [
+            arguments=[
                 Executable.DESKTOP_AUTHORIZATION,
                 AuthorizationArgument.FILE,
                 str(authority_file),

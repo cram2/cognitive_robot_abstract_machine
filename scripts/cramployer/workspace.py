@@ -20,55 +20,62 @@ if TYPE_CHECKING:
 
 
 # %% Workspace metadata
-@dataclass
+@dataclass(kw_only=True)
 class Workspace:
     """
     Package directories declared by the workspace manager.
     """
 
     members: list[str]
-    """Directories containing workspace members."""
+    """
+    Directories containing workspace members.
+    """
 
     @classmethod
-    def from_json(class_type, payload: dict[str, Any]) -> Self:
+    def from_json(class_type, *, payload: dict[str, Any]) -> Self:
         """
         Parse workspace members from root project metadata.
         """
         return class_type(
-            payload[PayloadKey.TOOL][PayloadKey.UV][PayloadKey.WORKSPACE][
+            members=payload[PayloadKey.TOOL][PayloadKey.UV][PayloadKey.WORKSPACE][
                 PayloadKey.MEMBERS
             ]
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Package:
     """
     Optional dependencies declared by a workspace member.
     """
 
     extras: dict[str, list[str]]
-    """Declared optional dependency groups."""
+    """
+    Declared optional dependency groups.
+    """
 
     @classmethod
-    def from_json(class_type, payload: dict[str, Any]) -> Self:
+    def from_json(class_type, *, payload: dict[str, Any]) -> Self:
         """
         Parse a member's optional dependencies from project metadata.
         """
         return class_type(
-            payload[PayloadKey.PROJECT].get(PayloadKey.OPTIONAL_DEPENDENCIES, {})
+            extras=payload[PayloadKey.PROJECT].get(PayloadKey.OPTIONAL_DEPENDENCIES, {})
         )
 
 
 # %% Optional dependency selection
-@dataclass
+@dataclass(kw_only=True)
 class WorkspaceFeature:
     """
     A validated optional dependency group of a workspace member.
     """
 
     package: str
-    """Workspace member providing the dependency group."""
+    """
+    Workspace member providing the dependency group.
+    """
+
     extra: str
     """
     Declared optional dependency group.
@@ -76,20 +83,20 @@ class WorkspaceFeature:
 
     @classmethod
     def from_selection(
-        class_type, selection: str, repository: Path, workspace: Workspace
+        class_type, *, selection: str, repository: Path, workspace: Workspace
     ) -> Self:
         """
         Validate a package:extra selection against checkout metadata.
         """
         package, separator, extra = selection.partition(":")
         if not separator or package not in workspace.members:
-            raise UnknownWorkspacePackage(selection)
+            raise UnknownWorkspacePackage(selection=selection)
         metadata = Package.from_json(
-            tomllib.loads((repository / package / FileName.PROJECT).read_text())
+            payload=tomllib.loads((repository / package / FileName.PROJECT).read_text())
         )
         if extra not in metadata.extras:
-            raise UnknownWorkspaceExtra(selection)
-        return class_type(package, extra)
+            raise UnknownWorkspaceExtra(selection=selection)
+        return class_type(package=package, extra=extra)
 
     def build_commands(self) -> str:
         """
