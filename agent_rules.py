@@ -128,6 +128,68 @@ class CramphIsolationRules(Section):
     )
 
 
+# %% semantic annotations
+
+
+class SemanticAnnotationsRules(Section):
+    """
+    The rules on designing a semantic annotation of the semantic digital twin.
+    """
+
+    READ_THE_GUIDE_FIRST = (
+        "Before adding or changing a semantic annotation, read "
+        f"`{RepositoryFile.SEMANTIC_ANNOTATION_GUIDE}`"
+    )
+
+    AN_ANNOTATION_IS_A_VIEW = (
+        "A semantic annotation is a typed view on entities of the world: its fields "
+        "are the kinematic structure entities it gives meaning to, the annotations it "
+        "is made of, and qualities of what it describes - never state some caller "
+        "needs alongside it"
+    )
+
+    THE_ROOT_IS_THE_MINIMAL_PART = (
+        "The root of an annotation is the smallest part without which nothing is left "
+        "to call by its name: a door's root is its door plane, never its handle. An "
+        "annotation built on its root alone is valid, and every other part may be "
+        "missing and added later"
+    )
+
+    A_ROOT_BODY_HAS_COLLISION = (
+        "The root body of an annotation has collision geometry, since the annotation "
+        "describes something physical"
+    )
+
+    ONLY_BEHAVIOUR_THE_MEANING_IMPLIES = (
+        "An annotation holds only behaviour that follows from what it means. Sampling, "
+        "planning, collision geometry or simulation helpers are classes of their own "
+        "that take the annotation, even when only one annotation needs them"
+    )
+
+    BEHAVIOUR_OF_A_PART_LIVES_ON_THE_PART = (
+        "A method that needs one optional part belongs on that part's annotation, not "
+        "on the whole"
+    )
+
+    JUSTIFY_EVERY_NEW_ANNOTATION = (
+        "Add an annotation only for a meaning no existing annotation or mixin "
+        "expresses - never as a new name for an existing one, nor as a place for one "
+        "caller's code. A `Has...` or `Is...` mixin stands for one capability and is "
+        "added only once two annotations share it"
+    )
+
+    KEEP_THE_CONTRACTS = (
+        "Keep the contracts of an annotation:",
+        (
+            "its identity is its type and its root, or its type and its entities "
+            "where it has no root; no annotation type overrides the `__hash__` or "
+            "`__eq__` it inherits",
+            "a subclass keeps every meaning of its base: a `Fridge` is a `Cabinet` "
+            "everywhere a `Cabinet` is expected",
+        ),
+    )
+
+
 # %% pull request labels
 
 

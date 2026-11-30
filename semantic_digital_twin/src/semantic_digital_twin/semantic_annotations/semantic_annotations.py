@@ -1,6 +1,10 @@
 """
 Semantic annotations of the furniture, appliances, doors, handles and other things a
 world contains.
+
+.. seealso:: :ref:`semantic-annotation-design`, in
+    ``semantic_digital_twin/doc/semantic_annotation.md``, before adding or changing
+    an annotation.
 """
 
 from __future__ import annotations

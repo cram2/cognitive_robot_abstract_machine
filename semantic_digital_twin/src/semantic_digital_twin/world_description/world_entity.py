@@ -733,6 +733,10 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
 
     This class can hold references to certain bodies that gain meaning in this context.
 
+    .. seealso:: :ref:`semantic-annotation-design`, in
+        ``semantic_digital_twin/doc/semantic_annotation.md``, before adding or changing
+        an annotation.
+
     .. warning::
 
         The hash of a semantic annotation is based on the hash of its type and kinematic structure entities.
