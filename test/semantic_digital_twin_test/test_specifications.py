@@ -81,6 +81,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Drawer,
     Table,
     DoorWithType,
+    Elevator,
     EntryWay,
 )
 from krrood_spatial_math.spatial_types import (
@@ -2392,6 +2393,48 @@ def test_entry_way_cut_into_a_wall_stays_in_the_wall_when_the_door_is_mounted(
         cabinet.add(part=door)
 
     assert door.entry_way.root.parent_kinematic_structure_entity is wall.root
+
+
+def test_entry_way_stays_in_place_when_a_sliding_door_opens(empty_world):
+    door = Door.get_annotation_specification(
+        "door",
+        Door.get_default_root_kinematic_structure_entity_specification(),
+        parent_connection_specification=ScrewAxisConnectionSpecification(
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3.Y()
+            ),
+            dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
+                lower_position=0.0, upper_position=1.0
+            ),
+        ),
+    ).spawn(empty_world)
+    world_T_entry_way_closed = door.entry_way.root.global_transform.to_np()
+
+    door.movable_joint.position = 1.0
+    empty_world.update_forward_kinematics()
+
+    np.testing.assert_allclose(
+        door.entry_way.root.global_transform.to_np(), world_T_entry_way_closed
+    )
+
+
+def test_mounting_a_door_carries_its_handle_and_entry_way_along(empty_world):
+    door = _door_on_hinge(empty_world, "door")
+    handle = Handle.create_with_new_body_in_world(name="handle", world=empty_world)
+    elevator = Elevator.create_with_new_body_in_world(
+        name="elevator", world=empty_world, scale=Scale(2, 2, 2)
+    )
+    with empty_world.modify_world():
+        door.add(part=handle)
+
+    with empty_world.modify_world():
+        elevator.add(part=door)
+
+    elevator_branch = empty_world.get_kinematic_structure_entities_of_branch(
+        elevator.root
+    )
+    assert door.handle.root in elevator_branch
+    assert door.entry_way.root in elevator_branch
 
 
 def test_entry_way_is_coextensive_with_the_door_leaf(empty_world):
