@@ -261,6 +261,9 @@ class GiskardClientExecutor(Executor):
         )
 
         def answer(feedback_message: JsonAction_FeedbackMessage) -> None:
+            """
+            Processes the node states feedback from the action server and applies it to the statechart
+            """
             feedback = json.loads(feedback_message.feedback.feedback)
             self.node_states_receiver.take_over_node_states(
                 payload=feedback, statechart=self.statechart
