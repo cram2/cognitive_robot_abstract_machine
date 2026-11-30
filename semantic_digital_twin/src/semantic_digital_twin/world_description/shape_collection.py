@@ -1,3 +1,7 @@
+"""
+Collections of shapes and of bounding boxes.
+"""
+
 from __future__ import annotations
 
 import itertools
@@ -13,7 +17,7 @@ from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
-from random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from semantic_digital_twin.exceptions import MismatchingWorld
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,

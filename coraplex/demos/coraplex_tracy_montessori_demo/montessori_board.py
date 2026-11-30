@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
@@ -342,7 +342,10 @@ class BoardGeometry:
         )
         return [
             SimpleInterval.from_data(
-                upper_of_left, lower_of_right, Bound.CLOSED, Bound.CLOSED
+                lower=upper_of_left,
+                upper=lower_of_right,
+                left=Bound.CLOSED,
+                right=Bound.CLOSED,
             )
             for (_, upper_of_left), (lower_of_right, _) in zip(dividers, dividers[1:])
         ]
@@ -481,7 +484,7 @@ class ShapeSortingBoard:
             for cell in cells
             if not any(
                 hole.bounds.simple_event.contains(
-                    (float(cell.center.x), float(cell.center.y))
+                    item=(float(cell.center.x), float(cell.center.y))
                 )
                 for hole in holes
             )

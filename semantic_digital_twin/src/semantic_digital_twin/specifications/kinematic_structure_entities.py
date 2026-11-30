@@ -11,7 +11,7 @@ from typing_extensions import Self, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
-from random_events.product_algebra import Event
+from krrood.random_events.product_algebra import Event
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,

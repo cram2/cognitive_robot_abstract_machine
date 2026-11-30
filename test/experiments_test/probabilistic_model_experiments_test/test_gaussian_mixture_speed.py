@@ -6,7 +6,7 @@ from experiments.probabilistic_model_experiments.gaussian_mixture_speed import (
     GaussianMixtureConfiguration,
     GaussianMixtureQuery,
 )
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
 

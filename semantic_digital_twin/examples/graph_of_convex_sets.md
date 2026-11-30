@@ -58,7 +58,7 @@ To visualize the result in a better way, we limit the search space to a finite s
 be unable to fly by constraining the z-axis. Otherwise, he would get the idea to go over the box, which is not a good idea.
 
 ```{code-cell} ipython3
-from random_events.interval import SimpleInterval
+from krrood.random_events.interval import SimpleInterval
 from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import VolumetricGraphOfBoundingBoxes
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 

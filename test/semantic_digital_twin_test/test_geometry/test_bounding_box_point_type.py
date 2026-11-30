@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 import pytest
-from random_events.interval import SimpleInterval
+from krrood.random_events.interval import SimpleInterval
 
 from typing_extensions import get_args
 

@@ -1,3 +1,7 @@
+"""
+Classes that declare what their subclasses provide without providing it.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -15,13 +19,15 @@ from krrood.patterns.exceptions import (
 
 class Interface(ABC):
     """
-    A class that only declares the typed attributes and methods its subclasses provide.
-    It cannot be instantiated, and a class implementing all of its abstract methods
-    cannot be defined without every attribute its interfaces declare.
+    A class that declares the typed attributes and methods its subclasses provide, but
+    not how they are stored: each subclass decides whether an attribute is a field or a
+    property. It cannot be instantiated, and a class implementing all of its abstract
+    methods cannot be defined without every attribute its interfaces declare.
 
     .. note::
-        Never make an interface a dataclass. A base class with fields or behaviour of its
-        own subclasses :class:`abc.ABC`; only one naming :class:`Interface` is an interface.
+        Never make an interface a dataclass, which turns its declarations into fields.
+        A base class with fields or behaviour of its own subclasses :class:`abc.ABC`;
+        only a class naming :class:`Interface` among its own bases is an interface.
     """
 
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:

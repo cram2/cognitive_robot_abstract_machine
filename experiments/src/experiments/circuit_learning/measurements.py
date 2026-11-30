@@ -16,9 +16,9 @@ import jax
 import numpy as np
 import torch
 from array_api_compat import array_namespace, device, is_jax_array
-from random_events.interval import closed_open
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Symbolic
+from krrood.random_events.interval import closed_open
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.memory import HostMemory
@@ -45,17 +45,17 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
-from probabilistic_model.jax_log_likelihood import CompiledLogLikelihood
-from probabilistic_model.probabilistic_circuit.tensorized.has_parameter_arrays import (
+from krrood.probabilistic_models.jax_log_likelihood import CompiledLogLikelihood
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
     HasParameterArrays,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.base import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 
@@ -576,7 +576,9 @@ class QueryMeasurement:
             if not isinstance(layer, SumLayer) or 0 not in layer.variables:
                 continue
             for node in layer.component_supports(circuit.variables):
-                supports = [support.marginal(cause) for support in node.supports]
+                supports = [
+                    support.marginal(variables=cause) for support in node.supports
+                ]
                 if len(supports) > 1 and not SumLayer.are_pairwise_disjoint(supports):
                     return False
         return True

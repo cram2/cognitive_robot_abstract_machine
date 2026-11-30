@@ -15,14 +15,14 @@ from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     fully_factorized,
     multiply_distributions,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProductUnit,
 )
 from coraplex.plans.failures import (
