@@ -22,15 +22,17 @@ class Interface(ABC):
     A class that declares the typed attributes and methods its subclasses provide, but
     not how they are stored: each subclass decides whether an attribute is a field or a
     property. It cannot be instantiated, and a class implementing all of its abstract
-    methods cannot be defined without every attribute its interfaces declare.
+    methods must declare every attribute its interfaces declare.
 
     .. note::
-        Never make an interface a dataclass, which turns its declarations into fields.
-        A base class with fields or behaviour of its own subclasses :class:`abc.ABC`;
-        only a class naming :class:`Interface` among its own bases is an interface.
+        Never make an interface a dataclass. Only a class naming :class:`Interface`
+        among its own bases is an interface.
     """
 
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
+        """
+        :raises InterfaceInstantiationError: If ``cls`` is an interface.
+        """
         if Interface.is_interface(class_=cls):
             raise InterfaceInstantiationError(interface=cls)
         return super().__new__(cls)

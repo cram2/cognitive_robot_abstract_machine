@@ -39,8 +39,19 @@ class InsufficientVectorsError(SpatialTypesError):
     """
 
     x: Vector3Dimensional | None
+    """
+    The vector given as the x axis, or ``None`` if it was not given.
+    """
+
     y: Vector3Dimensional | None
+    """
+    The vector given as the y axis, or ``None`` if it was not given.
+    """
+
     z: Vector3Dimensional | None
+    """
+    The vector given as the z axis, or ``None`` if it was not given.
+    """
 
     def error_message(self) -> str:
         return (

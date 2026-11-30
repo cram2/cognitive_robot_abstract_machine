@@ -582,7 +582,7 @@ print(
     "b_T_a goes from", b_T_a.child_frame.name, "to", b_T_a.reference_frame.name
 )
 assert np.allclose(b_T_a @ a_T_b, np.eye(4))
-assert np.allclose(b_T_a.position.vector3, -(R.T @ p.vector3))
+assert np.allclose(b_T_a.position.vector3, -(a_T_b.rotation_matrix.T.to_coordinate_change() @ p.vector3))
 
 # for a plain 4x4 array of numbers, without building an expression:
 numeric = HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
