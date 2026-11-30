@@ -5,7 +5,6 @@ The PR2 robot: its topics, joints, sensors, grippers and other robot parts.
 from __future__ import annotations
 
 # %% Imports
-import os
 from abc import ABC
 from collections import defaultdict
 from dataclasses import dataclass
@@ -707,6 +706,22 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         simulated joints to follow their commanded positions.
     """
 
+    @classproperty
+    def srdf_file(cls) -> Path | None:
+        """
+        Overrides :meth:`AbstractRobot.srdf_file` with a file that also holds the self-
+        collision matrix.
+
+        Its spheres cover the links of both arms that it does not exclude from all
+        collision checks.
+        """
+        return (
+            Path(files("semantic_digital_twin")).parent.parent
+            / "resources"
+            / "collision_configs"
+            / "pr2.srdf"
+        )
+
     @classmethod
     def get_ros_file_path(cls) -> str:
         return "package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro"
@@ -732,14 +747,10 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         """
         Loads the SRDF file for the PR2 robot, if it exists.
         """
-        srdf_path = os.path.join(
-            Path(files("semantic_digital_twin")).parent.parent,
-            "resources",
-            "collision_configs",
-            "pr2.srdf",
-        )
         self._world.collision_manager.add_ignore_collision_rule(
-            SelfCollisionMatrixRule.from_collision_srdf(srdf_path, self._world)
+            SelfCollisionMatrixRule.from_collision_srdf(
+                str(self.srdf_file), self._world
+            )
         )
 
         self._world.collision_manager.extend_default_rules(

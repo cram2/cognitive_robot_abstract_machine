@@ -13,6 +13,10 @@ import pytest
 from typing_extensions import Any, Iterator
 
 from krrood.patterns.called_positionally import called_positionally
+from semantic_digital_twin.collision_checking.collision_spheres import (
+    RobotCollisionSpheres,
+)
+from semantic_digital_twin.robots.pr2 import PR2
 
 # Mock PyQt5
 QtWidgets = MagicMock()
@@ -156,6 +160,30 @@ def test_load_urdf(interface):
     )
     interface.load_urdf(urdf_path=pr2_xacro_path)
     assert len(interface.world.bodies) > 0
+
+
+def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_path):
+    """
+    The tool writes the spheres it loaded, although it does not edit them.
+    """
+    saved_file = tmp_path / "saved.srdf"
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+
+    interface.safe_srdf(file_path=str(saved_file))
+
+    assert RobotCollisionSpheres.from_srdf(
+        path=saved_file
+    ) == RobotCollisionSpheres.from_srdf(path=PR2.srdf_file)
+
+
+def test_loading_another_robot_forgets_the_spheres(interface):
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+
+    assert interface.collision_spheres == RobotCollisionSpheres()
 
 
 def test_add_remove_pair(interface):

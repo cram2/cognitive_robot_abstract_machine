@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing_extensions import (
     TYPE_CHECKING,
     Any,
@@ -34,6 +35,15 @@ from krrood.entity_query_language.factories import a, contains, entity, variable
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
+from semantic_digital_twin.collision_checking.collision_matrix import (
+    MaxAvoidedCollisionsOverride,
+)
+from semantic_digital_twin.collision_checking.collision_rules import (
+    SubstituteSpheresInExternalChecks,
+)
+from semantic_digital_twin.collision_checking.collision_spheres import (
+    RobotCollisionSpheres,
+)
 from semantic_digital_twin.datastructures.camera_model import (
     CameraModel,
     CameraModality,
@@ -67,6 +77,7 @@ from semantic_digital_twin.exceptions import (
 )
 from semantic_digital_twin.input_synchronization import InputSynchronizer
 from semantic_digital_twin.robots.exceptions import (
+    MissingCollisionSpheresError,
     MissingDriveConnectionError,
     RobotDescriptionMissingError,
 )
@@ -1347,6 +1358,48 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         checking even though they bound the robot's real shape.
         """
         return False
+
+    @classproperty
+    def srdf_file(cls) -> Path | None:
+        """
+        :return: The SRDF file holding the :class:`RobotCollisionSpheres` of this robot,
+            or None if no spheres are saved for it.
+        """
+        return None
+
+    def substitute_spheres_in_external_checks(
+        self, *, max_avoided_collisions: int = 4
+    ) -> None:
+        """
+        Check the links of this robot that have saved spheres by these spheres, wherever
+        they are checked against bodies outside of it.
+
+        :param max_avoided_collisions: How many collisions each of these links avoids at
+            once. This also applies to collisions of the robot with itself.
+        :raises MissingCollisionSpheresError: If no spheres are saved for this robot.
+        """
+        if self.srdf_file is None:
+            raise MissingCollisionSpheresError(robot=self)
+        saved_spheres = RobotCollisionSpheres.from_srdf(path=self.srdf_file)
+        if not saved_spheres.spheres_of_links:
+            raise MissingCollisionSpheresError(robot=self)
+        spheres_of_bodies = {
+            self._world.get_body_in_branch_by_name(self.root, link_name): spheres
+            for link_name, spheres in saved_spheres.spheres_of_links.items()
+        }
+        collision_manager = self._world.collision_manager
+        collision_manager.add_default_rule(
+            SubstituteSpheresInExternalChecks(
+                robot=self, spheres_of_bodies=spheres_of_bodies
+            )
+        )
+        collision_manager.extend_max_avoided_bodies_rules(
+            [
+                MaxAvoidedCollisionsOverride(
+                    max_avoided_collisions, bodies=set(spheres_of_bodies)
+                )
+            ]
+        )
 
     @classmethod
     def from_description(cls) -> Self:

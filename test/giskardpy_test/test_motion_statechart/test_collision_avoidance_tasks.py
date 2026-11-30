@@ -67,6 +67,7 @@ from semantic_digital_twin.collision_checking.collision_detector import (
 )
 from semantic_digital_twin.collision_checking.collision_manager import CollisionConsumer
 from semantic_digital_twin.collision_checking.collision_matrix import (
+    CollisionRule,
     MaxAvoidedCollisionsOverride,
 )
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -78,7 +79,9 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidAllCollisions,
     AllowAllCollisions,
     AllowCollisionForEndEffector,
+    SubstituteSpheresInExternalChecks,
 )
+from semantic_digital_twin.collision_checking.collision_spheres import CollisionSphere
 from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -191,6 +194,131 @@ def test_external_collision_avoidance(
     assert len(collisions.contacts) == 1
     assert collisions.contacts[0].distance > 0.049
     assert len(cylinder_bot_world.collision_manager.collision_consumers) == 0
+
+
+# %% spheres in place of exact shapes
+
+
+@pytest.fixture()
+def wide_sphere_rule(cylinder_bot_world: World) -> SubstituteSpheresInExternalChecks:
+    """
+    :return: A rule putting one sphere in place of the bot that reaches further out than
+        its exact shape.
+    """
+    bot = cylinder_bot_world.get_body_by_name("bot")
+    return SubstituteSpheresInExternalChecks(
+        robot=cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0],
+        spheres_of_bodies={
+            bot: [
+                CollisionSphere(
+                    x=0.0, y=0.0, z=0.0, radius=2 * bot.collision.shapes[0].radius
+                )
+            ]
+        },
+    )
+
+
+def drive_bot_at_environment(
+    world: World, *, start_x: float, rules: list[CollisionRule]
+) -> None:
+    """
+    Drive the bot from a position on the x-axis at the first obstacle while avoiding it,
+    until it gets no closer.
+    """
+    bot = world.get_body_by_name("bot")
+    bot.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        x=start_x, reference_frame=world.root
+    )
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world), extensions=[MotionControl()]
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_nodes(
+        nodes=[
+            UpdateTemporaryCollisionRules(temporary_rules=rules),
+            CartesianPose(
+                kinematic_chain=KinematicChain(root=world.root, tip=bot),
+                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    x=1, reference_frame=world.root
+                ),
+            ),
+            ExternalCollisionAvoidance(),
+            local_min := LocalMinimumReached(),
+        ]
+    )
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    executor.compile(statechart=statechart)
+    executor.tick_until_end(timeout=500)
+
+
+def environment_rule(world: World) -> AvoidCollisionBetweenGroups:
+    """
+    :return: A rule avoiding only collisions of the bot with the first obstacle.
+    """
+    return AvoidCollisionBetweenGroups(
+        buffer_zone_distance=0.05,
+        violated_distance=0.0,
+        body_group_a=[world.get_body_by_name("bot")],
+        body_group_b=[world.get_body_by_name("environment")],
+    )
+
+
+def test_external_collision_avoidance_keeps_spheres_out_of_the_buffer_zone(
+    cylinder_bot_world: World, wide_sphere_rule: SubstituteSpheresInExternalChecks
+) -> None:
+    """
+    The sphere standing in for the bot stays outside the buffer zone, so its exact shape
+    stays further away by as much as the sphere reaches out.
+    """
+    bot = cylinder_bot_world.get_body_by_name("bot")
+    avoidance_rule = environment_rule(cylinder_bot_world)
+    (sphere,) = wide_sphere_rule.spheres_of_bodies[bot]
+    reach = sphere.radius - bot.collision.shapes[0].radius
+
+    drive_bot_at_environment(
+        cylinder_bot_world, start_x=0.0, rules=[avoidance_rule, wide_sphere_rule]
+    )
+
+    detector = cylinder_bot_world.collision_manager.collision_detector
+    contact = detector.check_collision_between_bodies(
+        bot, cylinder_bot_world.get_body_by_name("environment"), distance=1.0
+    )
+    assert np.isclose(
+        contact.distance, avoidance_rule.buffer_zone_distance + reach, atol=5e-3
+    )
+
+
+def test_a_sphere_in_collision_cancels_the_motion(
+    cylinder_bot_world: World, wide_sphere_rule: SubstituteSpheresInExternalChecks
+) -> None:
+    """
+    The motion is cancelled because the sphere standing in for the bot is in collision,
+    although the exact shape of the bot is not.
+    """
+    surface_of_environment = 0.75
+    bot = cylinder_bot_world.get_body_by_name("bot")
+    (sphere,) = wide_sphere_rule.spheres_of_bodies[bot]
+    between_sphere_and_exact_shape = (
+        sphere.radius + bot.collision.shapes[0].radius
+    ) / 2
+
+    with pytest.raises(CollisionViolatedError):
+        drive_bot_at_environment(
+            cylinder_bot_world,
+            start_x=surface_of_environment - between_sphere_and_exact_shape,
+            rules=[environment_rule(cylinder_bot_world), wide_sphere_rule],
+        )
+
+    detector = cylinder_bot_world.collision_manager.collision_detector
+    assert (
+        detector.check_collision_between_bodies(
+            bot, cylinder_bot_world.get_body_by_name("environment")
+        )
+        is None
+    )
+
+
+# %% avoidance weights
 
 
 def test_external_collision_avoidance_battle():

@@ -1171,4 +1171,106 @@
   <disable_self_collision link1="t_torso_lift_side_item_profile_link" link2="torso_lift_link" reason="Adjacent"/>
   <disable_self_collision link1="torso_lift_link" link2="torso_lift_link" reason="Adjacent"/>
   <disable_self_collision link1="head_pan_link" link2="head_plate_frame" reason="Adjacent"/>
+  <link_sphere_approximation link="r_shoulder_pan_link">
+    <sphere center="0.03862 -0.00182 -0.13946" radius="0.1729"/>
+    <sphere center="0.02405 0.00099 -0.25858" radius="0.15837"/>
+    <sphere center="0.00873 -0.00396 0.03358" radius="0.15812"/>
+    <sphere center="0.09379 -0.0055 -0.00222" radius="0.17144"/>
+    <sphere center="-0.00687 -0.00317 -0.39057" radius="0.14787"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_shoulder_lift_link">
+    <sphere center="0.02863 -0.00775 0.02694" radius="0.11684"/>
+    <sphere center="0.06864 0.05305 0.07465" radius="0.04775"/>
+    <sphere center="0.01713 -0.00045 -0.02929" radius="0.12077"/>
+    <sphere center="-0.01874 -0.00203 0.00391" radius="0.13115"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_upper_arm_link">
+    <sphere center="0.22488 -0.00063 -0.00732" radius="0.10394"/>
+    <sphere center="0.3315 0.0029 -0.00183" radius="0.09737"/>
+    <sphere center="0.28308 -0.05733 0.06721" radius="0.00705"/>
+    <sphere center="-0.0479 0.00448 0.00016" radius="0.00628"/>
+    <sphere center="0.13186 -0.0014 -0.00073" radius="0.08454"/>
+    <sphere center="0.39909 -0.00062 -0.00142" radius="0.09715"/>
+    <sphere center="0.01561 -0.00207 -0.00817" radius="0.05916"/>
+    <sphere center="0.28784 -0.04053 -0.06229" radius="0.02765"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_forearm_link">
+    <sphere center="0.14713 -0.00055 0.00378" radius="0.07454"/>
+    <sphere center="0.31636 0.02281 -0.00048" radius="0.04572"/>
+    <sphere center="0.27529 0.02042 -0.00448" radius="0.05279"/>
+    <sphere center="0.10206 -0.03031 0.0593" radius="0.00476"/>
+    <sphere center="0.22802 -0.00125 -0.00068" radius="0.07262"/>
+    <sphere center="0.30557 -0.02316 -0.00645" radius="0.05415"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_palm_link">
+    <sphere center="0.11909 -0.03113 0.01868" radius="0.00262"/>
+    <sphere center="0.07899 0.00028 -0.00033" radius="0.05319"/>
+    <sphere center="0.08758 -0.05002 0.01614" radius="0.00291"/>
+    <sphere center="0.02955 0.01965 0.0035" radius="0.00262"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_r_finger_link">
+    <sphere center="0.02519 -0.0123 0.00016" radius="0.04269"/>
+    <sphere center="0.07128 -0.01593 -0.00037" radius="0.02744"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_l_finger_link">
+    <sphere center="0.09512 0.00687 0.01129" radius="0.00641"/>
+    <sphere center="0.03911 0.00948 -2e-05" radius="0.05316"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_r_finger_tip_link">
+    <sphere center="0.00475 -0.0074 0.00062" radius="0.03285"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_l_finger_tip_link">
+    <sphere center="0.00528 0.00803 0.0004" radius="0.03323"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_shoulder_pan_link">
+    <sphere center="0.03862 -0.00182 -0.13946" radius="0.1729"/>
+    <sphere center="0.02405 0.00099 -0.25858" radius="0.15837"/>
+    <sphere center="0.00873 -0.00396 0.03358" radius="0.15812"/>
+    <sphere center="0.09379 -0.0055 -0.00222" radius="0.17144"/>
+    <sphere center="-0.00687 -0.00317 -0.39057" radius="0.14787"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_shoulder_lift_link">
+    <sphere center="0.02863 -0.00775 0.02694" radius="0.11684"/>
+    <sphere center="0.06864 0.05305 0.07465" radius="0.04775"/>
+    <sphere center="0.01713 -0.00045 -0.02929" radius="0.12077"/>
+    <sphere center="-0.01874 -0.00203 0.00391" radius="0.13115"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_upper_arm_link">
+    <sphere center="0.22488 -0.00063 -0.00732" radius="0.10394"/>
+    <sphere center="0.3315 0.0029 -0.00183" radius="0.09737"/>
+    <sphere center="0.28308 -0.05733 0.06721" radius="0.00705"/>
+    <sphere center="-0.0479 0.00448 0.00016" radius="0.00628"/>
+    <sphere center="0.13186 -0.0014 -0.00073" radius="0.08454"/>
+    <sphere center="0.39909 -0.00062 -0.00142" radius="0.09715"/>
+    <sphere center="0.01561 -0.00207 -0.00817" radius="0.05916"/>
+    <sphere center="0.28784 -0.04053 -0.06229" radius="0.02765"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_forearm_link">
+    <sphere center="0.14713 -0.00055 0.00378" radius="0.07454"/>
+    <sphere center="0.31636 0.02281 -0.00048" radius="0.04572"/>
+    <sphere center="0.27529 0.02042 -0.00448" radius="0.05279"/>
+    <sphere center="0.10206 -0.03031 0.0593" radius="0.00476"/>
+    <sphere center="0.22802 -0.00125 -0.00068" radius="0.07262"/>
+    <sphere center="0.30557 -0.02316 -0.00645" radius="0.05415"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_palm_link">
+    <sphere center="0.11909 -0.03113 0.01868" radius="0.00262"/>
+    <sphere center="0.07899 0.00028 -0.00033" radius="0.05319"/>
+    <sphere center="0.08758 -0.05002 0.01614" radius="0.00291"/>
+    <sphere center="0.02955 0.01965 0.0035" radius="0.00262"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_r_finger_link">
+    <sphere center="0.02519 -0.0123 0.00016" radius="0.04269"/>
+    <sphere center="0.07128 -0.01593 -0.00037" radius="0.02744"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_l_finger_link">
+    <sphere center="0.09512 0.00687 0.01129" radius="0.00641"/>
+    <sphere center="0.03911 0.00948 -2e-05" radius="0.05316"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_r_finger_tip_link">
+    <sphere center="0.00475 -0.0074 0.00062" radius="0.03285"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_l_finger_tip_link">
+    <sphere center="0.00528 0.00803 0.0004" radius="0.03323"/>
+  </link_sphere_approximation>
 </robot>

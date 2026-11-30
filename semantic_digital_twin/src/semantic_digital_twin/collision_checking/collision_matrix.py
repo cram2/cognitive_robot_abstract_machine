@@ -1,3 +1,7 @@
+"""
+Which pairs of bodies are checked for collisions, and the rules that decide it.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -14,6 +18,10 @@ from krrood.adapters.json_serializer import (
 from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospector
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
+)
+from semantic_digital_twin.collision_checking.collision_spheres import (
+    CollisionSphere,
+    SphereSubstitution,
 )
 from semantic_digital_twin.exceptions import (
     NegativeCollisionCheckingDistanceError,
@@ -153,8 +161,33 @@ class CollisionMatrix:
     Set of collision checks that should be performed.
     """
 
+    sphere_substitutions: list[SphereSubstitution] = field(default_factory=list)
+    """
+    The spheres standing in for bodies, where a later substitution takes precedence over
+    an earlier one.
+
+    .. note:: A detector that cannot check spheres checks the exact shapes instead.
+    """
+
     def __post_init__(self):
         self.sort_bodies()
+
+    def find_spheres(
+        self, *, body: Body, collision_check: CollisionCheck
+    ) -> list[CollisionSphere]:
+        """
+        :param body: One of the two bodies of `collision_check`.
+        :param collision_check: A check of this matrix.
+        :return: The spheres standing in for `body` in this check, empty if it keeps its
+            exact shape.
+        """
+        for substitution in reversed(self.sphere_substitutions):
+            spheres = substitution.find_spheres(
+                body=body, collision_check=collision_check
+            )
+            if spheres:
+                return spheres
+        return []
 
     def sort_bodies(self):
         for collision in self.collision_checks:

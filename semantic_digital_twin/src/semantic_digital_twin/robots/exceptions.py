@@ -1,3 +1,7 @@
+"""
+The errors raised when a robot or one of its parts lacks what it is used for.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,6 +15,31 @@ if TYPE_CHECKING:
     from semantic_digital_twin.robots.input_source import InputSource
     from semantic_digital_twin.robots.robot_part_mixins import RobotPartMixin
     from semantic_digital_twin.robots.robot_parts import AbstractRobot
+
+# %% spheres saved with a robot
+
+
+@dataclass(kw_only=True)
+class MissingCollisionSpheresError(UsageError):
+    """
+    Raised when the spheres of a robot are needed, but none are saved for it.
+    """
+
+    robot: AbstractRobot
+    """
+    The robot without saved spheres.
+    """
+
+    def error_message(self) -> str:
+        return f"No collision spheres are saved for {type(self.robot).__name__}."
+
+    def suggest_correction(self) -> str:
+        return (
+            "Save spheres for its links in an SRDF file and return its path from "
+            "srdf_file, or add a SubstituteSpheresInExternalChecks rule with your own "
+            "spheres."
+        )
+
 
 # %% assumptions a robot part makes about what is attached to it
 
