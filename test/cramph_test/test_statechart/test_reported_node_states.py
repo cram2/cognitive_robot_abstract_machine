@@ -27,6 +27,8 @@ from krrood.adapters.json_serializer import from_json, to_json
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.world import World
 
+from .test_growing_a_compiled_statechart import ModificationDeliberatelyFailed
+
 # %% mimics
 
 
@@ -214,6 +216,22 @@ def test_a_reported_node_the_copy_does_not_hold_is_rejected(
 
     with pytest.raises(ReportedNodeNotInStatechartError):
         server_and_copy.report().apply_to(statechart=server_and_copy.copy)
+
+
+def test_a_broken_statechart_reports_no_node(
+    server_and_copy: ServerAndCopy,
+) -> None:
+    """
+    A failed modification left a node on the server that no change block sends, so the
+    copy cannot hold it.
+    """
+    statechart = server_and_copy.server_statechart
+    with pytest.raises(ModificationDeliberatelyFailed):
+        with statechart.modify():
+            statechart.add_node(node=CountTicks(name="half added", ticks=1))
+            raise ModificationDeliberatelyFailed()
+
+    assert server_and_copy.report().node_ids == []
 
 
 # %% the history of the copy

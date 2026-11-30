@@ -101,15 +101,21 @@ class ReportedNodeStates(Message):
         :param statechart: The statechart whose states are reported.
         :param tick_count: The tick the states are taken at.
         :param position: Where the report sits in the stream of its publisher.
-        :return: The states of every node of `statechart`.
+        :return: The states of every node of `statechart`, or of no node if
+            `statechart` :attr:`~cramph.statechart.Statechart.is_broken`, since it may
+            hold nodes of a change block no receiver was sent.
         """
+        nodes = [] if statechart.is_broken else statechart.nodes
+        indices = [node.index for node in nodes]
         return cls(
             position=position,
             tick_count=tick_count,
-            node_ids=[node._node_id for node in statechart.nodes],
-            life_cycle_values=statechart.life_cycle_state.data.tolist(),
-            observation_values=statechart.observation_state.data.tolist(),
-            last_observation_values=statechart.last_observation_state.data.tolist(),
+            node_ids=[node._node_id for node in nodes],
+            life_cycle_values=statechart.life_cycle_state.data[indices].tolist(),
+            observation_values=statechart.observation_state.data[indices].tolist(),
+            last_observation_values=statechart.last_observation_state.data[
+                indices
+            ].tolist(),
         )
 
     def apply_to(self, *, statechart: Statechart) -> None:
@@ -256,6 +262,11 @@ class ReportedStatechart:
     The copy, None until a payload carried the structure of a statechart.
     """
 
+    goal_id: int | None = field(default=None, init=False)
+    """
+    The goal of the server whose structure :attr:`statechart` was built from.
+    """
+
     node_states_receiver: NodeStatesReceiver = field(
         default_factory=NodeStatesReceiver, init=False, repr=False
     )
@@ -267,18 +278,22 @@ class ReportedStatechart:
         """
         Take over the structure, the changes to it and the states `payload` reports.
 
-        A payload arriving before any structure is ignored, since its states belong to
-        nodes this copy does not know.
+        A payload of a goal whose structure this copy did not receive is ignored, since
+        its states belong to nodes this copy does not know. A structure repeated for the
+        goal of this copy is ignored too.
 
         :param payload: A payload of the server.
         """
-        if StatechartPayloadKey.STATECHART in payload:
+        goal_id = payload[StatechartPayloadKey.GOAL_ID]
+        if goal_id != self.goal_id:
+            if StatechartPayloadKey.STATECHART not in payload:
+                return
             self.statechart = Statechart.from_json(
                 data=payload[StatechartPayloadKey.STATECHART],
                 context=StatechartContext(world=World()),
             )
-        if self.statechart is None:
-            return
+            self.goal_id = goal_id
+            self.node_states_receiver = NodeStatesReceiver()
         for change_block in payload.get(StatechartPayloadKey.CHANGE_BLOCKS, []):
             self.statechart.apply_change_block_from_json(data=change_block)
         self.statechart.compiler.add_transitions()

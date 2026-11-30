@@ -35,14 +35,15 @@ from .test_composite_node_choosing_its_child import ChooserAnsweringInTurn
 
 
 def _states_payload(
-    *, executor: StatechartExecutor, publisher: NodeStatesPublisher
+    *, executor: StatechartExecutor, publisher: NodeStatesPublisher, goal_id: int = 0
 ) -> dict[str, Any]:
     """
-    :return: The states of the statechart of `executor`, as a server reports them
-        through `publisher`, after a trip through a JSON string.
+    :return: The states of the statechart of `executor`, as a server running it for the
+        goal `goal_id` reports them through `publisher`, after a trip through a JSON
+        string.
     """
     payload = {
-        StatechartPayloadKey.GOAL_ID: 0,
+        StatechartPayloadKey.GOAL_ID: goal_id,
         StatechartPayloadKey.NODE_STATES: to_json(
             publisher.report(
                 statechart=executor.statechart, tick_count=executor.tick_count
@@ -50,6 +51,21 @@ def _states_payload(
         ),
     }
     return json.loads(json.dumps(payload))
+
+
+def _structure_payload(
+    *, executor: StatechartExecutor, publisher: NodeStatesPublisher, goal_id: int = 0
+) -> dict[str, Any]:
+    """
+    :return: The structure and the states of the statechart of `executor`, as a server
+        running it for the goal `goal_id` reports them once it compiled.
+    """
+    return {
+        **_states_payload(executor=executor, publisher=publisher, goal_id=goal_id),
+        StatechartPayloadKey.STATECHART: json.loads(
+            json.dumps(executor.statechart.create_structure_copy().to_json())
+        ),
+    }
 
 
 @pytest.fixture
@@ -81,6 +97,60 @@ def test_states_reported_before_any_structure_are_ignored(
     )
 
     assert reported_statechart.statechart is None
+
+
+def test_states_of_a_goal_whose_structure_was_not_received_are_ignored(
+    statechart_context: StatechartContext,
+    statechart_executor: StatechartExecutor,
+    publisher: NodeStatesPublisher,
+) -> None:
+    """
+    The server compiled the next goal but never reported its structure, for example
+    because compiling it failed, so its states name nodes the copy does not hold.
+    """
+    first_goal = Statechart(context=statechart_context)
+    first_goal.add_node(node=ConstTrueNode(name="first"))
+    statechart_executor.compile(statechart=first_goal)
+    reported_statechart = ReportedStatechart()
+    reported_statechart.take_over(
+        payload=_structure_payload(executor=statechart_executor, publisher=publisher)
+    )
+    states_before = reported_statechart.statechart.life_cycle_state.data.tolist()
+    next_goal = Statechart(context=statechart_context)
+    next_goal.add_node(node=ConstTrueNode(name="next"))
+    statechart_executor.compile(statechart=next_goal)
+
+    reported_statechart.take_over(
+        payload=_states_payload(
+            executor=statechart_executor, publisher=publisher, goal_id=1
+        )
+    )
+
+    assert reported_statechart.statechart.life_cycle_state.data.tolist() == (
+        states_before
+    )
+
+
+def test_a_structure_received_twice_keeps_the_states_taken_over(
+    statechart_context: StatechartContext,
+    statechart_executor: StatechartExecutor,
+    publisher: NodeStatesPublisher,
+) -> None:
+    """
+    A follower subscribed twice receives every payload twice.
+    """
+    statechart = Statechart(context=statechart_context)
+    statechart.add_node(node=ConstTrueNode(name="running"))
+    statechart_executor.compile(statechart=statechart)
+    payload = _structure_payload(executor=statechart_executor, publisher=publisher)
+    reported_statechart = ReportedStatechart()
+
+    reported_statechart.take_over(payload=payload)
+    reported_statechart.take_over(payload=payload)
+
+    assert (
+        reported_statechart.statechart.life_cycle_state == statechart.life_cycle_state
+    )
 
 
 @dataclass(kw_only=True)
@@ -129,12 +199,7 @@ def choice_reported_while_running(
     statechart_executor.compile(statechart=statechart)
     reported_statechart = ReportedStatechart()
     reported_statechart.take_over(
-        payload={
-            **_states_payload(executor=statechart_executor, publisher=publisher),
-            StatechartPayloadKey.STATECHART: json.loads(
-                json.dumps(statechart.create_structure_copy().to_json())
-            ),
-        }
+        payload=_structure_payload(executor=statechart_executor, publisher=publisher)
     )
     reported_block_count = len(statechart.structure_change_recorder.change_blocks)
 

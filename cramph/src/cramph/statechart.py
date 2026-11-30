@@ -439,13 +439,20 @@ class Statechart(SubclassJSONSerializer):
             statechart=self, rewrites_compiled_nodes=rewrites_compiled_nodes
         )
 
+    @property
+    def is_broken(self) -> bool:
+        """
+        :return: Whether a :meth:`modify` block raised after it changed the structure,
+            so the statechart stays as that block left it, half changed.
+        """
+        return self._modification_error is not None
+
     def check_not_broken(self) -> None:
         """
-        :raises StatechartBrokenByFailedModificationError: If a :meth:`modify` block
-            raised after it changed the structure, so the statechart stays as that
-            block left it, half changed.
+        :raises StatechartBrokenByFailedModificationError: If the statechart
+            :attr:`is_broken`.
         """
-        if self._modification_error is None:
+        if not self.is_broken:
             return
         raise StatechartBrokenByFailedModificationError(
             modification_error=self._modification_error
