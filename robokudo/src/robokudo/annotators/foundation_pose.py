@@ -24,7 +24,7 @@ from typing_extensions import TYPE_CHECKING, Self
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
 from robokudo.annotators.exceptions import DuplicateObjectClassMesh
 from robokudo.annotators.object_observation import ColorAndDepthFrame, ObjectObservation
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import Classification, PoseAnnotation
 from robokudo.types.cv import ColorToDepthRatio, Rect
 from robokudo.types.scene import ObjectHypothesis
@@ -855,7 +855,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
         )
         requests = [
             request
-            for object_hypothesis in self.get_cas().filter_annotations_by_type(
+            for object_hypothesis in self.get_common_analysis_structure().filter_annotations_by_type(
                 type_to_include=ObjectHypothesis
             )
             if (
@@ -894,16 +894,21 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
         """
         :return: The color and depth image of the CAS at depth image resolution.
         """
-        cas = self.get_cas()
+        common_analysis_structure = self.get_common_analysis_structure()
         depth_image = (
-            cas.get(view_name=CASViews.DEPTH_IMAGE).astype(numpy.float32)
+            common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+            ).astype(numpy.float32)
             / self.descriptor.parameters.depth_units_per_meter
         )
         color_image = get_scaled_color_image_for_depth_image(
-            cas, cas.get(view_name=CASViews.COLOR_IMAGE)
+            common_analysis_structure,
+            common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+            ),
         )
-        color_to_depth_ratio = cas.color_to_depth_ratio
-        camera_model = cas.require_camera_observation().effective_camera_model.scaled(
+        color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
+        camera_model = common_analysis_structure.require_camera_observation().effective_camera_model.scaled(
             scale_x=color_to_depth_ratio.horizontal,
             scale_y=color_to_depth_ratio.vertical,
         )
@@ -929,8 +934,8 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
             matching object is removed.
         :return: The request to pose the object hypothesis, or ``None`` if it gets no pose.
         """
-        cas = self.get_cas()
-        classifications = cas.filter_by_type(
+        common_analysis_structure = self.get_common_analysis_structure()
+        classifications = common_analysis_structure.filter_by_type(
             type_to_include=Classification, input_list=object_hypothesis.annotations
         )
         if object_hypothesis.roi.mask is None or not classifications:
@@ -943,7 +948,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
         )
         if class_mesh is None:
             return None
-        pose_annotations = cas.filter_by_type(
+        pose_annotations = common_analysis_structure.filter_by_type(
             type_to_include=PoseAnnotation, input_list=object_hypothesis.annotations
         )
         return self.descriptor.parameters.pose_update_mode.pose_request(
@@ -970,7 +975,7 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
         :param frame: The current frame.
         :return: The mask of the object hypothesis over the whole depth image.
         """
-        region = self.get_cas().color_to_depth_ratio.depth_region(
+        region = self.get_common_analysis_structure().color_to_depth_ratio.depth_region(
             region=object_hypothesis.roi.roi
         )
         region_mask = cv2.resize(
@@ -1063,11 +1068,13 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
         :param frame: The current frame.
         :param estimated_poses: The poses of this frame.
         """
-        cas = self.get_cas()
+        common_analysis_structure = self.get_common_analysis_structure()
         parameters = self.descriptor.parameters
         visualization = PoseVisualization(
-            color_image=cas.get_copy(view_name=CASViews.COLOR_IMAGE),
-            color_to_depth_ratio=cas.color_to_depth_ratio,
+            color_image=common_analysis_structure.get_copy(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+            ),
+            color_to_depth_ratio=common_analysis_structure.color_to_depth_ratio,
             camera_model=frame.camera_model,
             frame=parameters.visualization_frame,
             center_axes_on_bounding_box=parameters.center_axes_on_bounding_box,
@@ -1079,9 +1086,12 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
                 pose=estimated_pose.pose,
                 label=estimated_pose.label,
             )
-        if cas.cloud is not None:
+        if common_analysis_structure.cloud is not None:
             visualization.geometries.append(
-                NamedGeometry(geometry_name=CASViews.CLOUD, geometry=cas.cloud)
+                NamedGeometry(
+                    geometry_name=CommonAnalysisStructureViews.CLOUD,
+                    geometry=common_analysis_structure.cloud,
+                )
             )
         output = self.get_annotator_output_struct()
         output.set_image(img=visualization.color_image)

@@ -4,20 +4,20 @@ Tests of the CAS's annotations.
 
 from __future__ import annotations
 
-import robokudo.cas
+import robokudo.common_analysis_structure
 import robokudo.types.annotation
 import robokudo.types.scene
 
 
-class TestCASObject(object):
+class TestCommonAnalysisStructureObject(object):
     """
     Tests of storing and filtering annotations in a :class:`CommonAnalysisStructure`.
     """
 
-    cls = robokudo.cas.CommonAnalysisStructure
+    cls = robokudo.common_analysis_structure.CommonAnalysisStructure
 
     def test_annotations(self):
-        cas = self.cls()
+        common_analysis_structure = self.cls()
 
         classification = robokudo.types.annotation.Classification()
         classification.source = "classifier"
@@ -31,11 +31,11 @@ class TestCASObject(object):
         rs_obj.annotations.append(color1)
         rs_obj.annotations.append(color2)
 
-        classification_list = cas.filter_by_type(
+        classification_list = common_analysis_structure.filter_by_type(
             type_to_include=robokudo.types.annotation.Classification,
             input_list=rs_obj.annotations,
         )
-        color_list = cas.filter_by_type(
+        color_list = common_analysis_structure.filter_by_type(
             type_to_include=robokudo.types.annotation.SemanticColor,
             input_list=rs_obj.annotations,
         )
@@ -46,7 +46,7 @@ class TestCASObject(object):
         assert color_list[1] == color2
 
     def test_ohs_with_criteria(self):
-        cas = self.cls()
+        common_analysis_structure = self.cls()
 
         classification = robokudo.types.annotation.Classification()
         classification.source = "classifier"
@@ -62,7 +62,7 @@ class TestCASObject(object):
         rs_obj.annotations.append(color2)
         rs_obj2 = robokudo.types.scene.ObjectHypothesis()
 
-        cl = cas.filter_by_type_and_criteria(
+        cl = common_analysis_structure.filter_by_type_and_criteria(
             type_to_include=robokudo.types.annotation.Classification,
             input_list=rs_obj.annotations,
             criteria={"classname": ("==", "Spoon")},
@@ -70,7 +70,7 @@ class TestCASObject(object):
         assert len(cl) == 1
 
         # Attribute checking is case-sensitive!
-        cl = cas.filter_by_type_and_criteria(
+        cl = common_analysis_structure.filter_by_type_and_criteria(
             type_to_include=robokudo.types.annotation.Classification,
             input_list=rs_obj2.annotations,
             criteria={"classname": ("==", "spoon")},
@@ -78,14 +78,14 @@ class TestCASObject(object):
         assert len(cl) == 0
 
         # Other Object without annotations
-        cl = cas.filter_by_type_and_criteria(
+        cl = common_analysis_structure.filter_by_type_and_criteria(
             type_to_include=robokudo.types.annotation.Classification,
             input_list=rs_obj2.annotations,
             criteria={"classname": ("==", "Spoon")},
         )
         assert len(cl) == 0
 
-        cl = cas.filter_by_type_and_criteria(
+        cl = common_analysis_structure.filter_by_type_and_criteria(
             type_to_include=robokudo.types.annotation.SemanticColor,
             input_list=rs_obj.annotations,
             criteria={"color": ("==", "red")},

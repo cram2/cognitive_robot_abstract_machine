@@ -14,7 +14,7 @@ from robokudo_msgs.action import Query
 from typing_extensions import Any, Callable
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.tree_components.task_scheduler import TaskSchedulerBase
 from robokudo.utils.tree import add_child_to_parent, setup_with_descendants_on_behavior
 
@@ -86,7 +86,9 @@ class QueryBasedScheduler(
 
         new_job = Sequence("Task", memory=True)
 
-        query = self.get_cas().get(view_name=CASViews.QUERY)
+        query = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.QUERY
+        )
 
         task_key = self.filter_fn(query)
         logger.info(f"Running perception task: {task_key}")

@@ -32,7 +32,7 @@ import open3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import Plane
 from robokudo.utils.transform import get_transform_from_plane_equation
 
@@ -148,7 +148,9 @@ class PlaneAnnotator(ThreadedAnnotator):
         """
         logger.info("Plane compute start")
         start_timer = default_timer()
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
         # print(f"Loaded cloud with {len(cloud.points)} points")
 
         random_seed = self.descriptor.parameters.random_seed
@@ -170,7 +172,7 @@ class PlaneAnnotator(ThreadedAnnotator):
         plane_annotation = Plane()
         plane_annotation.model = plane_model
         plane_annotation.inliers = inliers
-        self.get_cas().annotations.append(plane_annotation)
+        self.get_common_analysis_structure().annotations.append(plane_annotation)
 
         # Visualization
 

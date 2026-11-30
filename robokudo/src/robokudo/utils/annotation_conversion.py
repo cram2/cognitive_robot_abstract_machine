@@ -36,7 +36,7 @@ from robokudo.types.core import Annotation
 
 if TYPE_CHECKING:
     from robokudo_msgs.msg import ObjectDesignator
-    from robokudo.cas import CommonAnalysisStructure
+    from robokudo.common_analysis_structure import CommonAnalysisStructure
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,10 @@ class Annotation2AnnotationConverter(ABC, Generic[T]):
 
     @abstractmethod
     def convert(
-        self, *, annotation: T, cas: CommonAnalysisStructure | None = None
+        self,
+        *,
+        annotation: T,
+        common_analysis_structure: CommonAnalysisStructure | None = None,
     ) -> Annotation:
         """
         Converts the given annotation to the given target annotation type.
@@ -76,7 +79,7 @@ class Annotation2AnnotationConverter(ABC, Generic[T]):
         given annotation to the desired type.
 
         :param annotation: The annotation to convert.
-        :param cas: The CAS to use for conversion.
+        :param common_analysis_structure: The CAS to use for conversion.
         :returns: The converted annotation.
         """
         pass
@@ -103,19 +106,17 @@ class Annotation2ODConverter(ABC, Generic[T]):
         self,
         *,
         annotation: T,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator.
+        designator, modifying it in place.
 
-        Modifies the object designator in-place.         Use `self.can_convert` to check
-        whether the converter is able to convert the given annotation to an object
-        designator.
+        Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param cas: The CAS to use for conversion.
+        :param common_analysis_structure: The CAS to use for conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
@@ -144,7 +145,10 @@ class PoseAnnotationToStampedPoseAnnotationConverter(
         )
 
     def convert(
-        self, *, annotation: PoseAnnotation, cas: CommonAnalysisStructure | None = None
+        self,
+        *,
+        annotation: PoseAnnotation,
+        common_analysis_structure: CommonAnalysisStructure | None = None,
     ) -> StampedPoseAnnotation:
         spa = StampedPoseAnnotation()
         spa.source = annotation.source
@@ -174,7 +178,7 @@ class PositionAnnotationToStampedPoseAnnotationConverter(
         self,
         *,
         annotation: PositionAnnotation,
-        cas: CommonAnalysisStructure | None = None,
+        common_analysis_structure: CommonAnalysisStructure | None = None,
     ) -> StampedPoseAnnotation:
         spa = StampedPoseAnnotation()
         spa.source = annotation.source
@@ -201,7 +205,7 @@ class SemanticColor2ODConverter(Annotation2ODConverter[SemanticColor]):
         self,
         *,
         annotation: SemanticColor,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         object_designator.color.append(annotation.color)
@@ -220,7 +224,7 @@ class Classification2ODConverter(Annotation2ODConverter[Classification]):
         self,
         *,
         annotation: Classification,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         object_designator.type = annotation.classname
@@ -265,7 +269,7 @@ class StampedPose2ODConverter(Annotation2ODConverter[StampedPoseAnnotation]):
         self,
         *,
         annotation: StampedPoseAnnotation,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         ps = PoseStamped()
@@ -302,28 +306,28 @@ class Pose2ODConverter(Annotation2ODConverter[PoseAnnotation]):
         self,
         *,
         annotation: PoseAnnotation,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator.
+        designator, which requires a valid camera to world transform in the given CAS.
 
-        Use `self.can_convert` to check whether the converter is able to convert the
-        given annotation to an object designator. Conversion requires a valid camera to
-        world transform in the given CAS.
+        Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param cas: The CAS to use for conversion.
+        :param common_analysis_structure: The CAS to use for conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
-        observation = cas.require_camera_observation()
+        observation = common_analysis_structure.require_camera_observation()
         use_camera_coords = observation.world_T_camera is None
         if use_camera_coords:
             pose_annotation = annotation
         else:
-            pose_annotation = transform_pose_from_camera_to_world(cas, annotation)
+            pose_annotation = transform_pose_from_camera_to_world(
+                common_analysis_structure, annotation
+            )
 
         # First, convert the PoseAnnotation to a StampedPose
         spa = self.pose_converter.convert(annotation=pose_annotation)
@@ -343,7 +347,9 @@ class Pose2ODConverter(Annotation2ODConverter[PoseAnnotation]):
 
         # Second, do the actual conversion and place info in ObjectDesignator
         self.stamped_pose_converter.convert(
-            annotation=spa, cas=cas, object_designator=object_designator
+            annotation=spa,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=object_designator,
         )
 
 
@@ -360,19 +366,17 @@ class Position2ODConverter(Annotation2ODConverter[PositionAnnotation]):
         self,
         *,
         annotation: PositionAnnotation,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator.
+        designator, which requires a valid camera to world transform in the given CAS.
 
-        Use `self.can_convert` to check whether the converter is able to convert the
-        given annotation to an object designator. Conversion requires a valid camera to
-        world transform in the given CAS.
+        Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param cas: The CAS to use for conversion.
+        :param common_analysis_structure: The CAS to use for conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
@@ -387,7 +391,7 @@ class Position2ODConverter(Annotation2ODConverter[PositionAnnotation]):
         pos.rotation.insert(2, 0)
         pos.rotation.insert(3, 1)
 
-        pose_map = transform_pose_from_camera_to_world(cas, pos)
+        pose_map = transform_pose_from_camera_to_world(common_analysis_structure, pos)
 
         # Must be a PoseStamped due to type specification in ros message
         ps = PoseStamped()
@@ -401,7 +405,7 @@ class Position2ODConverter(Annotation2ODConverter[PositionAnnotation]):
         ps.pose.orientation.w = pose_map.rotation[3]
 
         # We assume that the pose annotation is in CAMERA coordinates
-        observation = cas.require_camera_observation()
+        observation = common_analysis_structure.require_camera_observation()
         timestamp_nanoseconds = observation.timestamp_nanoseconds
         ps.header.stamp = Time(
             sec=int(timestamp_nanoseconds // 1_000_000_000),
@@ -428,19 +432,17 @@ class StampedPosition2ODConverter(Annotation2ODConverter[StampedPositionAnnotati
         self,
         *,
         annotation: StampedPositionAnnotation,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator.
+        designator, which requires a valid camera to world transform in the given CAS.
 
-        Use `self.can_convert` to check whether the converter is able to convert the
-        given annotation to an object designator. Conversion requires a valid camera to
-        world transform in the given CAS.
+        Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param cas: The CAS to use for conversion.
+        :param common_analysis_structure: The CAS to use for conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
@@ -456,7 +458,7 @@ class StampedPosition2ODConverter(Annotation2ODConverter[StampedPositionAnnotati
         pos.rotation.insert(2, 0)
         pos.rotation.insert(3, 1)
 
-        pose_map = transform_pose_from_camera_to_world(cas, pos)
+        pose_map = transform_pose_from_camera_to_world(common_analysis_structure, pos)
 
         # Must be a PoseStamped due to type specification in ros message
         ps = PoseStamped()
@@ -490,7 +492,7 @@ class BoundingBox3DForShapeSizeConverter(Annotation2ODConverter[BoundingBox3D]):
         self,
         *,
         annotation: BoundingBox3D,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         # TODO A (new!) Annotator should infer semantic size.
@@ -519,7 +521,7 @@ class Shape2ODConverter(Annotation2ODConverter[Shape]):
         self,
         *,
         annotation: Shape,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         object_designator.shape.append(annotation.shape_name)
@@ -541,11 +543,13 @@ class Cuboid2ODConverter(Annotation2ODConverter[Cuboid]):
         self,
         *,
         annotation: Cuboid,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         self.shape_converter.convert(
-            annotation=annotation, cas=cas, object_designator=object_designator
+            annotation=annotation,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=object_designator,
         )
 
 
@@ -565,11 +569,13 @@ class Cylinder2ODConverter(Annotation2ODConverter[Cylinder]):
         self,
         *,
         annotation: Cylinder,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         self.shape_converter.convert(
-            annotation=annotation, cas=cas, object_designator=object_designator
+            annotation=annotation,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=object_designator,
         )
 
 
@@ -589,7 +595,7 @@ class Sphere2ODConverter(Annotation2ODConverter[Sphere]):
         self,
         *,
         annotation: Sphere,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         size = ShapeSize(radius=annotation.geometry.radius)
@@ -600,7 +606,9 @@ class Sphere2ODConverter(Annotation2ODConverter[Sphere]):
 
         object_designator.shape_size.append(size)
         self.shape_converter.convert(
-            annotation=annotation, cas=cas, object_designator=object_designator
+            annotation=annotation,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=object_designator,
         )
 
 
@@ -617,7 +625,7 @@ class Location2ODConverter(Annotation2ODConverter[LocationAnnotation]):
         self,
         *,
         annotation: LocationAnnotation,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         object_designator: ObjectDesignator,
     ) -> None:
         if annotation.region is not None:

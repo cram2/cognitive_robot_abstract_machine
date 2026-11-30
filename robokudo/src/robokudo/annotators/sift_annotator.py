@@ -14,7 +14,7 @@ from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING, Sequence
 
 from robokudo.annotators.core import ThreadedAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import SIFTAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -50,19 +50,25 @@ class SIFTAnnotator(ThreadedAnnotator):
 
         :return: The status of the computation.
         """
-        cas = self.get_cas()
+        common_analysis_structure = self.get_common_analysis_structure()
 
-        object_hypotheses: list[ObjectHypothesis] = cas.filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses: list[ObjectHypothesis] = (
+            common_analysis_structure.filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
         if len(object_hypotheses) == 0:
             return Status.FAILURE
 
-        color_to_depth_ratio = cas.color_to_depth_ratio
-        camera_model = cas.require_camera_observation().effective_camera_model
+        color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
+        camera_model = common_analysis_structure.require_camera_observation().effective_camera_model
 
-        color_image = cas.get_copy(view_name=CASViews.COLOR_IMAGE)
-        depth_image = cas.get_copy(view_name=CASViews.DEPTH_IMAGE)
+        color_image = common_analysis_structure.get_copy(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        depth_image = common_analysis_structure.get_copy(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+        )
         grey_image = cv2.cvtColor(color_image, cv2.COLOR_BGR2GRAY)
 
         visualization_image = color_image.copy()

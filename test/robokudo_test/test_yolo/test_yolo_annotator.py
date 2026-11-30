@@ -154,7 +154,7 @@ def _hypotheses(annotator: YoloAnnotator) -> list[ObjectHypothesis]:
     """
     :return: The object hypotheses the annotator put into its CAS.
     """
-    return annotator.get_cas().filter_annotations_by_type(
+    return annotator.get_common_analysis_structure().filter_annotations_by_type(
         type_to_include=ObjectHypothesis
     )
 
@@ -473,7 +473,7 @@ def _annotator_with_existing_hypothesis(
     scene: CupScene, descriptor: YoloAnnotator.Descriptor, existing: ObjectHypothesis
 ) -> YoloAnnotator:
     annotator = scene.annotator_in_pipeline(descriptor)
-    annotator.get_cas().annotations.append(existing)
+    annotator.get_common_analysis_structure().annotations.append(existing)
     return annotator
 
 

@@ -48,8 +48,8 @@ class WorldUpdatingAnnotator(BaseAnnotator):
         :raises CameraPoseOutsideWorldError: If the camera pose of the pass is measured
             against a body that is not part of the world.
         """
-        cas = self.get_cas()
-        observation = cas.camera_observation
+        common_analysis_structure = self.get_common_analysis_structure()
+        observation = common_analysis_structure.camera_observation
         if (
             observation is None
             or observation.world_T_camera is None
@@ -68,7 +68,7 @@ class WorldUpdatingAnnotator(BaseAnnotator):
                 )
             beliefs = [
                 belief
-                for hypothesis in cas.filter_annotations_by_type(
+                for hypothesis in common_analysis_structure.filter_annotations_by_type(
                     type_to_include=ObjectHypothesis
                 )
                 if (

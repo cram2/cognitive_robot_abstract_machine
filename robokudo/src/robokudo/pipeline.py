@@ -20,7 +20,7 @@ from typing_extensions import Any
 
 import robokudo.annotators.core
 import robokudo.annotators.outputs
-import robokudo.cas as cas
+import robokudo.common_analysis_structure as common_analysis_structure
 import robokudo.utils.tree
 from krrood.patterns.called_positionally import called_positionally
 
@@ -57,11 +57,13 @@ class Pipeline(Sequence):
         The world of this pipeline, used unless it is nested in another pipeline; an
         empty world of its own until another is set through :attr:`world`.
         """
-        self.cas: cas.CommonAnalysisStructure | None = None
+        self.common_analysis_structure: (
+            common_analysis_structure.CommonAnalysisStructure | None
+        ) = None
         """
         The Common Analysis Structure for this pipeline.
         """
-        self._cas_counter: int = 0
+        self._common_analysis_structure_counter: int = 0
         """
         Monotonic CAS counter that is local to this pipeline instance.
         """
@@ -70,21 +72,28 @@ class Pipeline(Sequence):
         Reading of :func:`timeit.default_timer`, in seconds, when processing of the
         current CAS started; the processing duration that is logged is measured from it.
         """
-        self.create_new_cas()
+        self.create_new_common_analysis_structure()
 
-    def create_new_cas(
-        self, *, acquired_cas: cas.CommonAnalysisStructure | None = None
+    def create_new_common_analysis_structure(
+        self,
+        *,
+        acquired_common_analysis_structure: common_analysis_structure.CommonAnalysisStructure
+        | None = None,
     ) -> None:
         """
         Begin a processing cycle with a fresh or successfully acquired CAS.
 
         Also restarts the measurement of the processing duration.
         """
-        self._cas_counter += 1
-        self.cas = (
-            acquired_cas if acquired_cas is not None else cas.CommonAnalysisStructure()
+        self._common_analysis_structure_counter += 1
+        self.common_analysis_structure = (
+            acquired_common_analysis_structure
+            if acquired_common_analysis_structure is not None
+            else common_analysis_structure.CommonAnalysisStructure()
         )
-        self.cas.cas_id = self._cas_counter
+        self.common_analysis_structure.common_analysis_structure_id = (
+            self._common_analysis_structure_counter
+        )
         self.processing_start_time = timeit.default_timer()
 
     def setup(self, **kwargs: Any) -> bool:
@@ -125,13 +134,15 @@ class Pipeline(Sequence):
     def world(self, world: World) -> None:
         self._world = world
 
-    def get_cas(self) -> cas.CommonAnalysisStructure:
+    def get_common_analysis_structure(
+        self,
+    ) -> common_analysis_structure.CommonAnalysisStructure:
         """
         Get the pipeline's Common Analysis Structure.
 
         :return: The pipeline's CAS
         """
-        return self.cas
+        return self.common_analysis_structure
 
     def get_annotators(self) -> list[robokudo.annotators.core.BaseAnnotator]:
         """

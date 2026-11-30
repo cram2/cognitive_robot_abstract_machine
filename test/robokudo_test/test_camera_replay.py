@@ -13,10 +13,16 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.descriptors.camera_configs.config_mongodb_playback import MongoReplayMode
 from robokudo.exceptions import InvalidCameraObservation, CameraObservationMissing
-from robokudo.io.cas_view_codecs import CameraObservationCodec, ViewPayload
+from robokudo.io.common_analysis_structure_view_codecs import (
+    CameraObservationCodec,
+    ViewPayload,
+)
 from robokudo.io.sensor_world import RecordedCameraWorld
 from robokudo.io.storage import Storage, StorageDocumentField
 from robokudo.io.exceptions import RecordedViewMissing
@@ -186,7 +192,8 @@ def test_full_snapshot_replays_only_camera_context() -> None:
     """
     scene = _recorded_scene()
     document = Storage.encode_view_document(
-        view_name=CASViews.CAMERA_OBSERVATION, view_value=scene.observation
+        view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+        view_value=scene.observation,
     )
     recorded_world = World()
     tracker = WorldEntityWithIDKwargsTracker.from_world(recorded_world)
@@ -231,7 +238,8 @@ def test_replay_resolves_leading_slash_pose_frame_alias() -> None:
     """
     scene = _recorded_scene(pose_frame_alias=True)
     document = Storage.encode_view_document(
-        view_name=CASViews.CAMERA_OBSERVATION, view_value=scene.observation
+        view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+        view_value=scene.observation,
     )
     frame = {StorageDocumentField.WORLD: json.dumps(_snapshot(scene.world))}
     reader = StorageReaderInterface.__new__(StorageReaderInterface)
@@ -239,9 +247,11 @@ def test_replay_resolves_leading_slash_pose_frame_alias() -> None:
     reasoning_world = World()
 
     reader._restore_sensor_world(
-        cas_frame={
+        common_analysis_structure_frame={
             **frame,
-            StorageDocumentField.VIEW_IDS: {CASViews.CAMERA_OBSERVATION: 1},
+            StorageDocumentField.VIEW_IDS: {
+                CommonAnalysisStructureViews.CAMERA_OBSERVATION: 1
+            },
         },
         world=reasoning_world,
     )
@@ -277,7 +287,8 @@ def test_later_frame_updates_same_camera_connection(pose_frame_alias: bool) -> N
         reasoning_world=reasoning_world
     )
     first_document = Storage.encode_view_document(
-        view_name=CASViews.CAMERA_OBSERVATION, view_value=scene.observation
+        view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+        view_value=scene.observation,
     )
     _, first = Storage.decode_view_document(
         view_document=first_document, world=reasoning_world
@@ -298,7 +309,8 @@ def test_later_frame_updates_same_camera_connection(pose_frame_alias: bool) -> N
         scene.observation, world_T_camera=moved_pose, timestamp_nanoseconds=124
     )
     second_document = Storage.encode_view_document(
-        view_name=CASViews.CAMERA_OBSERVATION, view_value=second_observation
+        view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+        view_value=second_observation,
     )
     _, second = Storage.decode_view_document(
         view_document=second_document, world=reasoning_world
@@ -328,7 +340,8 @@ def test_missing_pose_merges_camera_into_existing_world() -> None:
 
     _, replayed = Storage.decode_view_document(
         view_document=Storage.encode_view_document(
-            view_name=CASViews.CAMERA_OBSERVATION, view_value=scene.observation
+            view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+            view_value=scene.observation,
         ),
         world=reasoning_world,
     )
@@ -371,39 +384,50 @@ def test_camera_pose_requires_a_reference_frame() -> None:
 # %% Reader behavior
 
 
-def test_storage_reader_keeps_camera_identity_in_cas() -> None:
+def test_storage_reader_keeps_camera_identity_in_common_analysis_structure() -> None:
     """
     Keep the world camera instance when transferring decoded views into a CAS.
     """
     scene = _recorded_scene()
-    frame = {StorageDocumentField.VIEW_IDS: {CASViews.CAMERA_OBSERVATION: 1}}
+    frame = {
+        StorageDocumentField.VIEW_IDS: {
+            CommonAnalysisStructureViews.CAMERA_OBSERVATION: 1
+        }
+    }
     reader = StorageReaderInterface.__new__(StorageReaderInterface)
     reader._recorded_camera_id = scene.observation.camera.id
     reader.reader = Mock(get_next_frame=Mock(return_value=frame))
 
     def load_views(
         *,
-        cas_document: dict[str, Any],
+        common_analysis_structure_document: dict[str, Any],
         world: World,
         included_view_names: set[str] | None,
     ) -> None:
         """
         Load the recorded camera observation and an empty depth image.
         """
-        cas_document[StorageDocumentField.VIEWS] = {
-            CASViews.CAMERA_OBSERVATION: scene.observation,
-            CASViews.DEPTH_IMAGE: np.zeros((1, 1)),
+        common_analysis_structure_document[StorageDocumentField.VIEWS] = {
+            CommonAnalysisStructureViews.CAMERA_OBSERVATION: scene.observation,
+            CommonAnalysisStructureViews.DEPTH_IMAGE: np.zeros((1, 1)),
         }
 
-    reader.storage = Mock(load_views_from_mongo_in_cas=Mock(side_effect=load_views))
+    reader.storage = Mock(
+        load_views_from_mongo_in_common_analysis_structure=Mock(side_effect=load_views)
+    )
     reader.camera_config = Mock(
         restore_annotations=False, replay_mode=MongoReplayMode.SENSOR_CONTEXT
     )
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    reader.set_data(cas=cas, world=scene.world)
+    reader.set_data(
+        common_analysis_structure=common_analysis_structure, world=scene.world
+    )
 
-    assert cas.require_camera_observation().camera is scene.observation.camera
+    assert (
+        common_analysis_structure.require_camera_observation().camera
+        is scene.observation.camera
+    )
 
 
 def test_sensor_replay_skips_recorded_nonsensor_views() -> None:
@@ -413,25 +437,27 @@ def test_sensor_replay_skips_recorded_nonsensor_views() -> None:
     storage = Storage.__new__(Storage)
     collection = Mock()
     collection.find_one.return_value = Storage.encode_view_document(
-        view_name=CASViews.COLOR_IMAGE, view_value=7
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE, view_value=7
     )
     storage.db = {Storage.VIEW_COLLECTION_NAME: collection}
     frame = {
         StorageDocumentField.VIEW_IDS: {
-            CASViews.COLOR_IMAGE: 1,
-            CASViews.QUERY: 2,
-            CASViews.CLOUD: 3,
+            CommonAnalysisStructureViews.COLOR_IMAGE: 1,
+            CommonAnalysisStructureViews.QUERY: 2,
+            CommonAnalysisStructureViews.CLOUD: 3,
         },
         StorageDocumentField.VIEWS: {},
     }
 
-    storage.load_views_from_mongo_in_cas(
-        cas_document=frame,
+    storage.load_views_from_mongo_in_common_analysis_structure(
+        common_analysis_structure_document=frame,
         world=World(),
         included_view_names=set(StorageReaderInterface.SENSOR_VIEW_NAMES),
     )
 
-    assert frame[StorageDocumentField.VIEWS] == {CASViews.COLOR_IMAGE: 7}
+    assert frame[StorageDocumentField.VIEWS] == {
+        CommonAnalysisStructureViews.COLOR_IMAGE: 7
+    }
     collection.find_one.assert_called_once_with({"_id": 1})
 
 
@@ -448,16 +474,19 @@ def test_explicit_full_world_replay_restores_recorded_objects() -> None:
     )
     frame = {
         StorageDocumentField.WORLD: json.dumps(_snapshot(scene.world)),
-        StorageDocumentField.VIEW_IDS: {CASViews.CAMERA_OBSERVATION: 1},
+        StorageDocumentField.VIEW_IDS: {
+            CommonAnalysisStructureViews.CAMERA_OBSERVATION: 1
+        },
     }
     reader.reader = Mock(get_next_frame=Mock(return_value=frame))
     camera_document = Storage.encode_view_document(
-        view_name=CASViews.CAMERA_OBSERVATION, view_value=scene.observation
+        view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+        view_value=scene.observation,
     )
 
     def load_views(
         *,
-        cas_document: dict[str, Any],
+        common_analysis_structure_document: dict[str, Any],
         world: World,
         included_view_names: set[str] | None,
     ) -> None:
@@ -465,25 +494,31 @@ def test_explicit_full_world_replay_restores_recorded_objects() -> None:
         Load every recorded view, decoding the camera observation into ``world``.
         """
         assert included_view_names is None
-        cas_document[StorageDocumentField.VIEWS] = {
-            CASViews.CAMERA_OBSERVATION: Storage.decode_view_document(
+        common_analysis_structure_document[StorageDocumentField.VIEWS] = {
+            CommonAnalysisStructureViews.CAMERA_OBSERVATION: Storage.decode_view_document(
                 view_document=camera_document, world=world
             )[1],
-            CASViews.DEPTH_IMAGE: np.zeros((1, 1)),
-            CASViews.QUERY: {"recorded": True},
+            CommonAnalysisStructureViews.DEPTH_IMAGE: np.zeros((1, 1)),
+            CommonAnalysisStructureViews.QUERY: {"recorded": True},
         }
 
-    reader.storage = Mock(load_views_from_mongo_in_cas=Mock(side_effect=load_views))
-    cas = CommonAnalysisStructure()
+    reader.storage = Mock(
+        load_views_from_mongo_in_common_analysis_structure=Mock(side_effect=load_views)
+    )
+    common_analysis_structure = CommonAnalysisStructure()
 
-    reader.set_data(cas=cas, world=reasoning_world)
+    reader.set_data(
+        common_analysis_structure=common_analysis_structure, world=reasoning_world
+    )
 
     assert reasoning_world.find_world_entity_with_id(scene.inferred_body.id) is not None
     assert (
-        cas.require_camera_observation().camera
+        common_analysis_structure.require_camera_observation().camera
         is reasoning_world.get_semantic_annotation_by_id(scene.observation.camera.id)
     )
-    assert cas.contains(view_name=CASViews.QUERY)
+    assert common_analysis_structure.contains(
+        view_name=CommonAnalysisStructureViews.QUERY
+    )
 
 
 # %% Projection isolation
@@ -523,7 +558,8 @@ def test_sensor_replay_requires_recorded_camera_observation() -> None:
     reader.storage = Mock()
     with pytest.raises(CameraObservationMissing):
         reader._restore_sensor_world(
-            cas_frame={StorageDocumentField.VIEW_IDS: {}}, world=World()
+            common_analysis_structure_frame={StorageDocumentField.VIEW_IDS: {}},
+            world=World(),
         )
     reader.storage.load_view_document.assert_not_called()
 
@@ -546,16 +582,21 @@ def test_sensor_replay_rejects_conflicting_camera_root_without_changing_world(
     with reasoning_world.modify_world():
         reasoning_world.add_body(conflict)
     document = Storage.encode_view_document(
-        view_name=CASViews.CAMERA_OBSERVATION, view_value=scene.observation
+        view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
+        view_value=scene.observation,
     )
     reader = StorageReaderInterface.__new__(StorageReaderInterface)
     reader.storage = Mock(load_view_document=Mock(return_value=document))
     frame = {
         StorageDocumentField.WORLD: json.dumps(_snapshot(scene.world)),
-        StorageDocumentField.VIEW_IDS: {CASViews.CAMERA_OBSERVATION: 1},
+        StorageDocumentField.VIEW_IDS: {
+            CommonAnalysisStructureViews.CAMERA_OBSERVATION: 1
+        },
     }
     with pytest.raises(InvalidCameraObservation):
-        reader._restore_sensor_world(cas_frame=frame, world=reasoning_world)
+        reader._restore_sensor_world(
+            common_analysis_structure_frame=frame, world=reasoning_world
+        )
     assert reasoning_world.bodies == [conflict]
     assert reasoning_world.get_semantic_annotations_by_type(Camera) == []
 
@@ -573,6 +614,10 @@ def test_storage_reports_missing_view_document() -> None:
     storage.db = {Storage.VIEW_COLLECTION_NAME: collection}
     with pytest.raises(RecordedViewMissing):
         storage.load_view_document(
-            cas_document={StorageDocumentField.VIEW_IDS: {CASViews.COLOR_IMAGE: 42}},
-            view_name=CASViews.COLOR_IMAGE,
+            common_analysis_structure_document={
+                StorageDocumentField.VIEW_IDS: {
+                    CommonAnalysisStructureViews.COLOR_IMAGE: 42
+                }
+            },
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
         )

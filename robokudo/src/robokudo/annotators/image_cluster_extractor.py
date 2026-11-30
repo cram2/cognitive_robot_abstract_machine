@@ -15,7 +15,7 @@ from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import ImageContourMissing
 from robokudo.io.camera_model_adapters import Open3DCameraModelAdapter
 from semantic_digital_twin.world_description.geometry import Color
@@ -198,9 +198,14 @@ class ImageClusterExtractor(BaseAnnotator):
 
     def adjust_color_bounds_to_query(self) -> None:
         """Select color bounds matching the first color in the current query."""
-        if CASViews.QUERY not in self.get_cas().views:
+        if (
+            CommonAnalysisStructureViews.QUERY
+            not in self.get_common_analysis_structure().views
+        ):
             return
-        self.query = self.get_cas().get(view_name=CASViews.QUERY)
+        self.query = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.QUERY
+        )
 
         if not self.query:
             return
@@ -307,17 +312,21 @@ class ImageClusterExtractor(BaseAnnotator):
 
         :return: BGR color image resized to the depth image resolution.
         """
-        self.color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        self.depth = self.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
-        cas = self.get_cas()
+        self.color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        self.depth = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+        )
+        common_analysis_structure = self.get_common_analysis_structure()
 
-        resized_color = get_scaled_color_image_for_depth_image(cas, self.color)
-        color_to_depth_ratio = cas.color_to_depth_ratio
-        pointcloud_camera_model = (
-            cas.require_camera_observation().effective_camera_model.scaled(
-                scale_x=color_to_depth_ratio.horizontal,
-                scale_y=color_to_depth_ratio.vertical,
-            )
+        resized_color = get_scaled_color_image_for_depth_image(
+            common_analysis_structure, self.color
+        )
+        color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
+        pointcloud_camera_model = common_analysis_structure.require_camera_observation().effective_camera_model.scaled(
+            scale_x=color_to_depth_ratio.horizontal,
+            scale_y=color_to_depth_ratio.vertical,
         )
         self.camera_intrinsics = Open3DCameraModelAdapter.to_intrinsic(
             camera_model=pointcloud_camera_model
@@ -452,7 +461,7 @@ class ImageClusterExtractor(BaseAnnotator):
             object_hypothesis.roi.roi.height = height
 
             clusters.object_hypotheses.append(object_hypothesis)
-            self.get_cas().annotations.append(object_hypothesis)
+            self.get_common_analysis_structure().annotations.append(object_hypothesis)
 
         return clusters
 

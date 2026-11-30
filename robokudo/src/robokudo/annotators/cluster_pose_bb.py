@@ -32,7 +32,7 @@ from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import BoundingBox3DAnnotation, PoseAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.annotator_helper import (
@@ -155,12 +155,16 @@ class ClusterPoseBBAnnotator(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
         geometries_to_visualize = []
 
         # Iterate over everything that is an Object hypothesis and calculate the centroid
-        object_hypotheses = self.get_cas().filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses = (
+            self.get_common_analysis_structure().filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
         for object_hypothesis in object_hypotheses:
             if (
@@ -175,7 +179,9 @@ class ClusterPoseBBAnnotator(BaseAnnotator):
 
             try:
                 cluster_cloud_in_world = transform_cloud_from_camera_to_world(
-                    self.get_cas(), cluster_cloud, transform_inplace=True
+                    self.get_common_analysis_structure(),
+                    cluster_cloud,
+                    transform_inplace=True,
                 )
             except Exception as e:
                 logger.warning(
@@ -225,7 +231,7 @@ class ClusterPoseBBAnnotator(BaseAnnotator):
             )
 
             world_to_camera_transform = get_world_to_camera_transform_matrix(
-                self.get_cas()
+                self.get_common_analysis_structure()
             )
 
             cluster_transform_in_camera = numpy.matmul(

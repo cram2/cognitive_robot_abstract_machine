@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.io.exceptions import ReplayWorldShared
 from robokudo.io.storage_reader_interface import StorageReaderInterface
 
@@ -33,6 +33,9 @@ class TestReplayWorld:
         reader.reader = Mock()
 
         with pytest.raises(ReplayWorldShared):
-            reader.set_data(cas=CommonAnalysisStructure(), world=shared_world.world)
+            reader.set_data(
+                common_analysis_structure=CommonAnalysisStructure(),
+                world=shared_world.world,
+            )
 
         reader.reader.get_next_frame.assert_not_called()

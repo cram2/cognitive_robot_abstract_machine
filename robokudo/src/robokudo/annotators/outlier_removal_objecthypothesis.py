@@ -29,7 +29,10 @@ from rcl_interfaces.msg import SetParametersResult
 from rclpy.parameter import Parameter
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.types.annotation import Classification
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -161,7 +164,7 @@ class OutlierRemovalOnObjectHypothesisAnnotator(BaseAnnotator):
 
         :return: True, if at least one of the object hypotheses could be optimized. False otherwise.
         """
-        annotations = self.get_cas().filter_annotations_by_type(
+        annotations = self.get_common_analysis_structure().filter_annotations_by_type(
             type_to_include=ObjectHypothesis
         )
         vis_geometries = []
@@ -233,7 +236,9 @@ class OutlierRemovalOnObjectHypothesisAnnotator(BaseAnnotator):
         if not optimized_one_cluster:
             return False
 
-        visualization_img = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+        visualization_img = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
         self.get_annotator_output_struct().set_image(img=visualization_img)
         self.get_annotator_output_struct().set_geometries(geometries=vis_geometries)
 

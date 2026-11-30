@@ -358,7 +358,9 @@ class AnalysisPreconditionError(RoboKudoError, ABC):
 
 
 @dataclass(kw_only=True)
-class CASCheckConfigurationError(AnalysisPreconditionError, ValueError):
+class CommonAnalysisStructureCheckConfigurationError(
+    AnalysisPreconditionError, ValueError
+):
     """
     Raised when a CAS check annotator is not configured correctly.
     """
@@ -376,7 +378,7 @@ class CASCheckConfigurationError(AnalysisPreconditionError, ValueError):
 
 
 @dataclass(kw_only=True)
-class CASCheckFailed(AnalysisPreconditionError):
+class CommonAnalysisStructureCheckFailed(AnalysisPreconditionError):
     """
     Raised when a configured CAS check condition fails.
     """

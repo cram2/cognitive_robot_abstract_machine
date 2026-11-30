@@ -24,7 +24,7 @@ from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.query import QueryAnnotator
 from robokudo.behaviours.action_server_checks import ActionServerNoPreemptRequest
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.identifier import BBIdentifier
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
@@ -85,7 +85,9 @@ class CheckQueryType(BaseAnnotator):
             :attr:`Status.FAILURE` otherwise or if there is no query.
         """
         # Retrieve the query from the CAS
-        query = self.get_cas().get(view_name=CASViews.QUERY)
+        query = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.QUERY
+        )
 
         # Check if the query type is 'numbers'
         if query and getattr(query.obj, "type", None) == "numbers":

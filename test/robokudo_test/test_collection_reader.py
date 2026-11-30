@@ -25,7 +25,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
@@ -102,9 +102,14 @@ def test_collection_reader_waits_after_dropped_frame(
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     reader_pipeline.camera_interface.set_data.return_value = False
-    original_cas = reader_pipeline.pipeline.cas
+    original_common_analysis_structure = (
+        reader_pipeline.pipeline.common_analysis_structure
+    )
     assert reader_pipeline.reader.update() == Status.RUNNING
-    assert reader_pipeline.pipeline.cas is original_cas
+    assert (
+        reader_pipeline.pipeline.common_analysis_structure
+        is original_common_analysis_structure
+    )
 
 
 def test_collection_reader_preserves_timers_after_dropped_frame(
@@ -133,49 +138,74 @@ def test_collection_reader_commits_only_successful_acquisition(
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     reader_pipeline.camera_interface.set_data.side_effect = [False, delivery_result]
-    original_cas = reader_pipeline.pipeline.cas
+    original_common_analysis_structure = (
+        reader_pipeline.pipeline.common_analysis_structure
+    )
 
     assert reader_pipeline.reader.update() == Status.RUNNING
     assert reader_pipeline.reader.update() == Status.SUCCESS
 
-    dropped_cas = reader_pipeline.camera_interface.set_data.call_args_list[0].kwargs[
-        "cas"
-    ]
-    accepted_cas = reader_pipeline.camera_interface.set_data.call_args_list[1].kwargs[
-        "cas"
-    ]
-    assert dropped_cas is not original_cas
-    assert accepted_cas is not dropped_cas
-    assert reader_pipeline.pipeline.cas is accepted_cas
-    assert accepted_cas.cas_id == original_cas.cas_id + 1
+    dropped_common_analysis_structure = (
+        reader_pipeline.camera_interface.set_data.call_args_list[0].kwargs[
+            "common_analysis_structure"
+        ]
+    )
+    accepted_common_analysis_structure = (
+        reader_pipeline.camera_interface.set_data.call_args_list[1].kwargs[
+            "common_analysis_structure"
+        ]
+    )
+    assert dropped_common_analysis_structure is not original_common_analysis_structure
+    assert accepted_common_analysis_structure is not dropped_common_analysis_structure
+    assert (
+        reader_pipeline.pipeline.common_analysis_structure
+        is accepted_common_analysis_structure
+    )
+    assert (
+        accepted_common_analysis_structure.common_analysis_structure_id
+        == original_common_analysis_structure.common_analysis_structure_id + 1
+    )
     assert reader_pipeline.reader.start_timer is None
 
 
-def test_collection_reader_waits_without_replacing_cas(
+def test_collection_reader_waits_without_replacing_common_analysis_structure(
     reader_pipeline: ReaderPipeline,
 ) -> None:
     """
     Waiting for sensor data preserves the existing CAS.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = False
-    original_cas = reader_pipeline.pipeline.cas
+    original_common_analysis_structure = (
+        reader_pipeline.pipeline.common_analysis_structure
+    )
     assert reader_pipeline.reader.update() == Status.RUNNING
-    assert reader_pipeline.pipeline.cas is original_cas
+    assert (
+        reader_pipeline.pipeline.common_analysis_structure
+        is original_common_analysis_structure
+    )
     reader_pipeline.camera_interface.has_new_data.assert_called_once_with()
     reader_pipeline.camera_interface.set_data.assert_not_called()
 
 
-def test_collection_reader_populates_fresh_cas(reader_pipeline: ReaderPipeline) -> None:
+def test_collection_reader_populates_fresh_common_analysis_structure(
+    reader_pipeline: ReaderPipeline,
+) -> None:
     """
     Available sensor data is written once to a new pipeline CAS.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
-    original_cas = reader_pipeline.pipeline.cas
+    original_common_analysis_structure = (
+        reader_pipeline.pipeline.common_analysis_structure
+    )
     assert reader_pipeline.reader.update() == Status.SUCCESS
-    assert reader_pipeline.pipeline.cas.cas_id == original_cas.cas_id + 1
+    assert (
+        reader_pipeline.pipeline.common_analysis_structure.common_analysis_structure_id
+        == original_common_analysis_structure.common_analysis_structure_id + 1
+    )
     reader_pipeline.camera_interface.has_new_data.assert_called_once_with()
     reader_pipeline.camera_interface.set_data.assert_called_once_with(
-        cas=reader_pipeline.pipeline.cas, world=reader_pipeline.pipeline.world
+        common_analysis_structure=reader_pipeline.pipeline.common_analysis_structure,
+        world=reader_pipeline.pipeline.world,
     )
 
 
@@ -185,9 +215,9 @@ def test_collection_reader_preserves_query(reader_pipeline: ReaderPipeline) -> N
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     query = Query()
-    reader_pipeline.pipeline.cas.query = query
+    reader_pipeline.pipeline.common_analysis_structure.query = query
     assert reader_pipeline.reader.update() == Status.SUCCESS
-    assert reader_pipeline.pipeline.cas.query is query
+    assert reader_pipeline.pipeline.common_analysis_structure.query is query
 
 
 def test_collection_reader_reports_wait_threshold(
@@ -255,9 +285,11 @@ class PlacesItsFixedCamera(CameraInterface):
     def has_new_data(self) -> bool:
         return True
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         self.store_camera_observation(
-            cas=cas,
+            common_analysis_structure=common_analysis_structure,
             world=world,
             camera_model=PinholeCameraModel.from_field_of_view(
                 resolution=CameraResolution(), field_of_view=FieldOfView()
@@ -315,7 +347,9 @@ class TestCameraPoseOfAFrame:
 
         reader.update()
 
-        world_T_camera = pipeline.cas.camera_observation.world_T_camera
+        world_T_camera = (
+            pipeline.common_analysis_structure.camera_observation.world_T_camera
+        )
         assert world_T_camera.child_frame is pipeline.world.get_body_by_name(
             FrameName.CAMERA
         )
@@ -345,8 +379,10 @@ class TestCameraWithoutAFixedPose:
 
     def test_camera_whose_configuration_fixes_no_pose_has_no_pose(self) -> None:
         camera_interface = PlacesItsFixedCamera(camera_config=FileReaderCameraConfig())
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
 
-        camera_interface.set_data(cas=cas, world=World())
+        camera_interface.set_data(
+            common_analysis_structure=common_analysis_structure, world=World()
+        )
 
-        assert cas.camera_observation.world_T_camera is None
+        assert common_analysis_structure.camera_observation.world_T_camera is None

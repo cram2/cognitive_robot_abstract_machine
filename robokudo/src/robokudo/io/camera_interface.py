@@ -44,7 +44,10 @@ from typing_extensions import Any, TYPE_CHECKING
 
 from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
-from robokudo.cas import CASViews, CommonAnalysisStructure
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructureViews,
+    CommonAnalysisStructure,
+)
 from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.descriptors.camera_configs.components import TfComponent
 from robokudo.exceptions import (
@@ -309,7 +312,7 @@ class CameraInterface(object):
     def store_camera_observation(
         self,
         *,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         world: World,
         camera_model: PinholeCameraModel,
         camera_frame: str,
@@ -320,7 +323,7 @@ class CameraInterface(object):
         """
         Store semantic identity and effective calibration for a camera frame.
 
-        :param cas: CAS receiving the observation.
+        :param common_analysis_structure: CAS receiving the observation.
         :param world: The world perception perceives into.
         :param camera_model: Effective calibration of the delivered image.
         :param camera_frame: Optical frame associated with the calibration.
@@ -352,7 +355,7 @@ class CameraInterface(object):
                 )
             )
         self._register_camera(world=world, camera=camera)
-        cas.camera_observation = observation
+        common_analysis_structure.camera_observation = observation
 
     def _resolve_or_create_camera(
         self,
@@ -429,14 +432,16 @@ class CameraInterface(object):
                     )
             world.add_semantic_annotation(camera)
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> bool | None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> bool | None:
         """
         Populate the CAS with one acquisition, placing the camera in ``world``.
 
         Return ``False`` when an acquisition is discarded; ``None`` or ``True``
         indicates successful delivery.
 
-        :param cas: The CAS where the data should be placed in
+        :param common_analysis_structure: The CAS where the data should be placed in
         :param world: The world perception perceives into
         """
         raise NotImplementedError
@@ -635,13 +640,14 @@ class ROSCameraInterface(CameraInterface):
         )
 
     def store_latest_frame_observation(
-        self, *, cas: CommonAnalysisStructure, world: World
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
     ) -> None:
         """
-        Store the camera observation of :attr:`latest_frame` in ``cas``, with the camera
-        pose TF provides at its acquisition time bound to ``world``.
+        Store the camera observation of :attr:`latest_frame` in
+        ``common_analysis_structure``, with the camera pose TF provides at its
+        acquisition time bound to ``world``.
 
-        :param cas: The CAS of the pass the frame is read into.
+        :param common_analysis_structure: The CAS of the pass the frame is read into.
         :param world: The world perception perceives into.
         :raises InvalidCameraObservation: If the optical frame of the image differs from
             the configured TF source.
@@ -652,7 +658,7 @@ class ROSCameraInterface(CameraInterface):
         camera_frame = frame.camera_info.header.frame_id or self.camera_config.tf_from
         self.validate_camera_frame_for_tf(camera_frame=camera_frame)
         self.store_camera_observation(
-            cas=cas,
+            common_analysis_structure=common_analysis_structure,
             world=world,
             camera_model=RosCameraModelAdapter.from_camera_info(
                 camera_info=frame.camera_info
@@ -951,11 +957,14 @@ class KinectCameraInterface(ROSCameraInterface):
             )
         )
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         """
-        Put :attr:`latest_frame` into ``cas`` as :meth:`CameraInterface.set_data` does,
-        with its color image and calibration cropped to 1280x960 in high-resolution
-        mode, unless no new frame has arrived since the last call.
+        Put :attr:`latest_frame` into ``common_analysis_structure`` as
+        :meth:`CameraInterface.set_data` does, with its color image and calibration
+        cropped to 1280x960 in high-resolution mode, unless no new frame has arrived
+        since the last call.
         """
         with self.lock:
             if not self._has_new_data:
@@ -968,11 +977,19 @@ class KinectCameraInterface(ROSCameraInterface):
 
             self.color_to_depth_ratio = self.camera_config.color_to_depth_ratio
 
-            cas.set(view_name=CASViews.COLOR_IMAGE, value=color_image)
-            cas.set(view_name=CASViews.DEPTH_IMAGE, value=frame.depth_image)
-            cas.set(
-                view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=self.color_to_depth_ratio
+            common_analysis_structure.set(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=color_image
             )
-            self.store_latest_frame_observation(cas=cas, world=world)
+            common_analysis_structure.set(
+                view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
+                value=frame.depth_image,
+            )
+            common_analysis_structure.set(
+                view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+                value=self.color_to_depth_ratio,
+            )
+            self.store_latest_frame_observation(
+                common_analysis_structure=common_analysis_structure, world=world
+            )
 
             self._has_new_data = False

@@ -35,7 +35,7 @@ from semantic_digital_twin.world_description.shape_collection import ShapeCollec
 from semantic_digital_twin.world_description.world_entity import Body
 
 from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.defs import PACKAGE_NAME
 from robokudo.annotators.exceptions import CameraPoseOutsideWorldError
 from robokudo.perception_beliefs import ObjectMatcher, PerceptionBelief
@@ -49,7 +49,11 @@ from ._perception_process import (
     put_pass_into_world,
     robokudo_of_its_own,
 )
-from ._perception_world import FrameName, camera_pose, cas_seen_from
+from ._perception_world import (
+    FrameName,
+    camera_pose,
+    common_analysis_structure_seen_from,
+)
 
 # %% fixtures and helpers
 
@@ -265,7 +269,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose(x=1.0)),
+            common_analysis_structure_seen_from(world, camera_pose(x=1.0)),
             make_object_hypothesis(translation=translation),
         )
 
@@ -284,7 +288,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(scale=scale),
         )
 
@@ -300,7 +304,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(scale=scale),
         )
 
@@ -314,7 +318,7 @@ class TestNewObjects:
     ) -> None:
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label="cup"),
         )
 
@@ -328,7 +332,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label=class_label),
         )
 
@@ -343,7 +347,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label=class_label),
         )
 
@@ -358,7 +362,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label=class_label, class_confidence=0.0),
         )
 
@@ -380,7 +384,11 @@ class TestNewObjects:
         hypothesis = make_object_hypothesis(translation=(0.0, 0.0, 1.0))
         hypothesis.annotations.append(cylinder)
 
-        put_pass_into_world(robokudo, cas_seen_from(world, camera_pose()), hypothesis)
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            hypothesis,
+        )
 
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
@@ -409,7 +417,11 @@ class TestNewObjects:
             )
         )
 
-        put_pass_into_world(robokudo, cas_seen_from(world, camera_pose()), hypothesis)
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            hypothesis,
+        )
 
         [annotation] = perceivable_objects(world)
         assert np.allclose(position_of(annotation.root), cylinder_center)
@@ -425,7 +437,11 @@ class TestNewObjects:
             ]
         )
 
-        put_pass_into_world(robokudo, cas_seen_from(world, camera_pose()), hypothesis)
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            hypothesis,
+        )
 
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
@@ -441,7 +457,7 @@ class TestNewObjects:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(roi=(5, 5, 10, 10), class_label=class_labels[0]),
             make_object_hypothesis(
                 roi=(25, 25, 10, 10),
@@ -467,10 +483,14 @@ class TestNewObjects:
     def test_pass_seen_by_a_camera_placed_in_another_world_raises(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(World(), camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            World(), camera_pose()
+        )
 
         with pytest.raises(CameraPoseOutsideWorldError):
-            put_pass_into_world(robokudo, cas, make_object_hypothesis())
+            put_pass_into_world(
+                robokudo, common_analysis_structure, make_object_hypothesis()
+            )
 
     def test_object_seen_against_a_prefixed_world_frame_becomes_a_body_below_it(
         self, *, robokudo: RoboKudo, world: World
@@ -478,9 +498,13 @@ class TestNewObjects:
         world_body = Body(name=PrefixedName(FrameName.WORLD, prefix="robot"))
         with world.modify_world():
             world.add_body(world_body)
-        cas = cas_seen_from(world, camera_pose(), reference_frame=str(world_body.name))
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose(), reference_frame=str(world_body.name)
+        )
 
-        put_pass_into_world(robokudo, cas, make_object_hypothesis())
+        put_pass_into_world(
+            robokudo, common_analysis_structure, make_object_hypothesis()
+        )
 
         [annotation] = perceivable_objects(world)
         assert annotation.root.parent_connection.parent is world_body
@@ -488,10 +512,12 @@ class TestNewObjects:
     def test_pass_without_objects_leaves_the_world_as_it_is(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         bodies_before = list(world.bodies)
 
-        put_pass_into_world(robokudo, cas)
+        put_pass_into_world(robokudo, common_analysis_structure)
 
         assert list(world.bodies) == bodies_before
 
@@ -501,7 +527,11 @@ class TestNewObjects:
         hypothesis = make_object_hypothesis()
         annotations_before = list(hypothesis.annotations)
 
-        put_pass_into_world(robokudo, cas_seen_from(world, camera_pose()), hypothesis)
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            hypothesis,
+        )
 
         assert hypothesis.annotations == annotations_before
 
@@ -521,7 +551,11 @@ class TestObjectsWithoutABoundingBox:
         scale = (0.1, 0.2, 0.3)
         hypothesis = hypothesis_without_a_bounding_box(box_corners(center, scale))
 
-        put_pass_into_world(robokudo, cas_seen_from(world, camera_pose()), hypothesis)
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            hypothesis,
+        )
 
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
@@ -540,7 +574,11 @@ class TestObjectsWithoutABoundingBox:
             o3d.utility.Vector3dVector(box_corners((0.5, 0.0, 1.0), (0.4, 0.4, 0.4)))
         )
 
-        put_pass_into_world(robokudo, cas_seen_from(world, camera_pose()), hypothesis)
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            hypothesis,
+        )
 
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
@@ -550,10 +588,14 @@ class TestObjectsWithoutABoundingBox:
     def test_object_without_a_bounding_box_or_points_gets_no_body_and_a_warning(
         self, *, robokudo: RoboKudo, world: World, caplog: pytest.LogCaptureFixture
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         bodies_before = list(world.bodies)
 
-        put_pass_into_world(robokudo, cas, hypothesis_without_a_bounding_box(None))
+        put_pass_into_world(
+            robokudo, common_analysis_structure, hypothesis_without_a_bounding_box(None)
+        )
 
         assert list(world.bodies) == bodies_before
         assert warning_levels(caplog) == [logging.WARNING]
@@ -561,13 +603,19 @@ class TestObjectsWithoutABoundingBox:
     def test_object_with_too_few_points_for_a_box_gets_no_body_and_a_warning(
         self, *, robokudo: RoboKudo, world: World, caplog: pytest.LogCaptureFixture
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         bodies_before = list(world.bodies)
         points = box_corners((0.0, 0.0, 1.0), (0.1, 0.2, 0.3))[
             : PerceptionBelief.minimum_box_point_count - 1
         ]
 
-        put_pass_into_world(robokudo, cas, hypothesis_without_a_bounding_box(points))
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure,
+            hypothesis_without_a_bounding_box(points),
+        )
 
         assert list(world.bodies) == bodies_before
         assert warning_levels(caplog) == [logging.WARNING]
@@ -576,7 +624,9 @@ class TestObjectsWithoutABoundingBox:
         self, *, robokudo: RoboKudo, world: World, caplog: pytest.LogCaptureFixture
     ) -> None:
         put_pass_into_world(
-            robokudo, cas_seen_from(world, camera_pose()), make_object_hypothesis()
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            make_object_hypothesis(),
         )
 
         assert warning_levels(caplog) == []
@@ -597,7 +647,7 @@ class TestHumans:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(
                 class_label=class_label, hypothesis_type=HumanHypothesis
             ),
@@ -612,7 +662,7 @@ class TestHumans:
     ) -> None:
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(hypothesis_type=HumanHypothesis),
         )
         [human] = perceivable_objects(world)
@@ -620,7 +670,7 @@ class TestHumans:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(
                 translation=translation, hypothesis_type=HumanHypothesis
             ),
@@ -633,13 +683,15 @@ class TestHumans:
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
         put_pass_into_world(
-            robokudo, cas_seen_from(world, camera_pose()), make_object_hypothesis()
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            make_object_hypothesis(),
         )
         [unknown_object] = perceivable_objects(world)
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(hypothesis_type=HumanHypothesis),
         )
 
@@ -660,7 +712,9 @@ class TestObjectsSeenAgain:
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
         put_pass_into_world(
-            robokudo, cas_seen_from(world, camera_pose()), make_object_hypothesis()
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            make_object_hypothesis(),
         )
         [object_in_world] = perceivable_objects(world)
         body = object_in_world.root
@@ -670,7 +724,7 @@ class TestObjectsSeenAgain:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=translation, scale=(0.12, 0.22, 0.32)),
         )
 
@@ -685,7 +739,7 @@ class TestObjectsSeenAgain:
         translation = (0.0, 0.0, 1.0)
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=translation),
         )
         [object_in_world] = perceivable_objects(world)
@@ -699,7 +753,7 @@ class TestObjectsSeenAgain:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose(x=1.0)),
+            common_analysis_structure_seen_from(world, camera_pose(x=1.0)),
             same_object,
             other_object,
         )
@@ -713,7 +767,9 @@ class TestObjectsSeenAgain:
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
         put_pass_into_world(
-            robokudo, cas_seen_from(world, camera_pose()), make_object_hypothesis()
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            make_object_hypothesis(),
         )
         [object_in_world] = perceivable_objects(world)
         body = object_in_world.root
@@ -732,7 +788,7 @@ class TestObjectsSeenAgain:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=(0.03, 0.0, 1.0)),
         )
 
@@ -753,14 +809,14 @@ class TestMatching:
     ) -> None:
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=(0.0, 0.0, 1.0)),
         )
         beyond = 2 * ObjectMatcher().maximum_match_distance
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=(beyond, 0.0, 1.0)),
         )
 
@@ -771,14 +827,14 @@ class TestMatching:
     ) -> None:
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label="cup"),
         )
         [object_in_world] = perceivable_objects(world)
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label="bowl"),
         )
 
@@ -792,7 +848,7 @@ class TestMatching:
         cup_translation = (-0.05, 0.0, 1.0)
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=cup_translation, class_label="cup"),
             make_object_hypothesis(translation=(0.05, 0.0, 1.0), class_label="bowl"),
         )
@@ -805,7 +861,7 @@ class TestMatching:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=bowl_translation, class_label="bowl"),
         )
 
@@ -819,7 +875,7 @@ class TestMatching:
         bowl_translation = (0.05, 0.0, 1.0)
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=bowl_translation, class_label="bowl"),
         )
         [bowl] = perceivable_objects(world)
@@ -829,7 +885,7 @@ class TestMatching:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(
                 translation=translation, class_label="bowl", class_confidence=0.0
             ),
@@ -845,14 +901,14 @@ class TestMatching:
         scale = (0.1, 0.2, 0.3)
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(scale=scale),
         )
         factor = 2 * ObjectMatcher().maximum_match_size_ratio
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(scale=tuple(factor * length for length in scale)),
         )
 
@@ -864,7 +920,7 @@ class TestMatching:
         distance = ObjectMatcher().maximum_match_distance
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=(0.0, 0.0, 1.0)),
             make_object_hypothesis(translation=(1.75 * distance, 0.0, 1.0)),
         )
@@ -880,7 +936,7 @@ class TestMatching:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(translation=between_translation),
             make_object_hypothesis(translation=left_translation),
         )
@@ -903,13 +959,15 @@ class TestClassificationOfObjectsSeenAgain:
     ) -> None:
         class_label = "cup"
         put_pass_into_world(
-            robokudo, cas_seen_from(world, camera_pose()), make_object_hypothesis()
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            make_object_hypothesis(),
         )
         [object_in_world] = perceivable_objects(world)
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label=class_label),
         )
 
@@ -922,12 +980,14 @@ class TestClassificationOfObjectsSeenAgain:
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
         put_pass_into_world(
-            robokudo, cas_seen_from(world, camera_pose()), make_object_hypothesis()
+            robokudo,
+            common_analysis_structure_seen_from(world, camera_pose()),
+            make_object_hypothesis(),
         )
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label="cup", class_confidence=0.0),
         )
 
@@ -940,13 +1000,13 @@ class TestClassificationOfObjectsSeenAgain:
     ) -> None:
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label="cup"),
         )
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(world, camera_pose()),
+            common_analysis_structure_seen_from(world, camera_pose()),
             make_object_hypothesis(class_label="bowl"),
         )
 
@@ -965,11 +1025,15 @@ class TestPerceivableObjectsOfTheWorld:
     def test_object_at_a_perceivable_body_is_taken_as_that_body(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         body = add_perceivable_object(world, position=(0.0, 0.0, 1.0))
 
         put_pass_into_world(
-            robokudo, cas, make_object_hypothesis(translation=(0.05, 0.0, 1.0))
+            robokudo,
+            common_analysis_structure,
+            make_object_hypothesis(translation=(0.05, 0.0, 1.0)),
         )
 
         assert [annotation.root for annotation in perceivable_objects(world)] == [body]
@@ -977,12 +1041,14 @@ class TestPerceivableObjectsOfTheWorld:
     def test_perceivable_body_moves_to_where_it_was_seen_and_keeps_its_orientation(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         body = add_perceivable_object(world, position=(0.0, 0.0, 1.0), yaw=np.pi / 2)
         rotation_before = body.global_transform.to_np()[:3, :3]
         hypothesis = make_object_hypothesis(translation=(0.05, 0.0, 1.0))
 
-        put_pass_into_world(robokudo, cas, hypothesis)
+        put_pass_into_world(robokudo, common_analysis_structure, hypothesis)
 
         assert np.allclose(
             position_of(body),
@@ -995,12 +1061,16 @@ class TestPerceivableObjectsOfTheWorld:
     def test_perceivable_body_moves_in_a_pass_that_also_adds_an_object(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         body = add_perceivable_object(world, position=(0.0, 0.0, 1.0))
         new_hypothesis = make_object_hypothesis(translation=(0.0, 1.0, 1.0))
         seen_again = make_object_hypothesis(translation=(0.05, 0.0, 1.0))
 
-        put_pass_into_world(robokudo, cas, new_hypothesis, seen_again)
+        put_pass_into_world(
+            robokudo, common_analysis_structure, new_hypothesis, seen_again
+        )
 
         [new_object] = [
             annotation
@@ -1023,12 +1093,16 @@ class TestPerceivableObjectsOfTheWorld:
     def test_perceivable_body_keeps_its_shape(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         body = add_perceivable_object(world, position=(0.0, 0.0, 1.0))
         scales_before = [shape.scale for shape in body.visual.shapes]
 
         put_pass_into_world(
-            robokudo, cas, make_object_hypothesis(scale=(0.12, 0.22, 0.32))
+            robokudo,
+            common_analysis_structure,
+            make_object_hypothesis(scale=(0.12, 0.22, 0.32)),
         )
 
         assert [shape.scale for shape in body.visual.shapes] == scales_before
@@ -1036,12 +1110,16 @@ class TestPerceivableObjectsOfTheWorld:
     def test_perceivable_body_on_a_fixed_connection_stays_where_it_is(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         body = add_perceivable_object(world, position=(0.0, 0.0, 1.0), fixed=True)
         pose_before = body.global_transform.to_np()
 
         put_pass_into_world(
-            robokudo, cas, make_object_hypothesis(translation=(0.05, 0.0, 1.0))
+            robokudo,
+            common_analysis_structure,
+            make_object_hypothesis(translation=(0.05, 0.0, 1.0)),
         )
 
         assert [annotation.root for annotation in perceivable_objects(world)] == [body]
@@ -1050,10 +1128,16 @@ class TestPerceivableObjectsOfTheWorld:
     def test_perceivable_body_seen_as_another_class_keeps_its_annotation(
         self, *, robokudo: RoboKudo, world: World
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         body = add_perceivable_object(world, position=(0.0, 0.0, 1.0))
 
-        put_pass_into_world(robokudo, cas, make_object_hypothesis(class_label="cup"))
+        put_pass_into_world(
+            robokudo,
+            common_analysis_structure,
+            make_object_hypothesis(class_label="cup"),
+        )
 
         [annotation] = perceivable_objects(world)
         assert annotation.root is body
@@ -1071,14 +1155,18 @@ class TestConcurrentChanges:
     def test_no_other_thread_changes_the_world_while_a_pass_is_put_into_it(
         self, *, robokudo: RoboKudo, world: World, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         concurrent_change = ConcurrentChange(changed_world=world)
         matcher = MatcherFacingAConcurrentChange(concurrent_change=concurrent_change)
         monkeypatch.setattr(
             "robokudo.annotators.world_updating.ObjectMatcher", lambda: matcher
         )
 
-        put_pass_into_world(robokudo, cas, make_object_hypothesis())
+        put_pass_into_world(
+            robokudo, common_analysis_structure, make_object_hypothesis()
+        )
 
         concurrent_change.thread.join()
         assert concurrent_change.was_made_meanwhile is False
@@ -1086,7 +1174,9 @@ class TestConcurrentChanges:
     def test_no_other_thread_changes_the_world_between_matching_and_adding_an_object(
         self, *, robokudo: RoboKudo, world: World, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         concurrent_change = ConcurrentChange(changed_world=world)
         add_to_world = PerceptionBelief.add_to_world
 
@@ -1103,7 +1193,9 @@ class TestConcurrentChanges:
             PerceptionBelief, "add_to_world", add_to_world_facing_a_concurrent_change
         )
 
-        put_pass_into_world(robokudo, cas, make_object_hypothesis())
+        put_pass_into_world(
+            robokudo, common_analysis_structure, make_object_hypothesis()
+        )
 
         concurrent_change.thread.join()
         assert concurrent_change.was_made_meanwhile is False
@@ -1111,7 +1203,9 @@ class TestConcurrentChanges:
     def test_no_other_thread_changes_the_world_between_matching_and_updating_an_object(
         self, *, robokudo: RoboKudo, world: World, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        cas = cas_seen_from(world, camera_pose())
+        common_analysis_structure = common_analysis_structure_seen_from(
+            world, camera_pose()
+        )
         add_perceivable_object(world, position=(0.0, 0.0, 1.0))
         concurrent_change = ConcurrentChange(changed_world=world)
         update_object_in_world = PerceptionBelief.update_object_in_world
@@ -1133,7 +1227,9 @@ class TestConcurrentChanges:
         )
 
         put_pass_into_world(
-            robokudo, cas, make_object_hypothesis(translation=(0.05, 0.0, 1.0))
+            robokudo,
+            common_analysis_structure,
+            make_object_hypothesis(translation=(0.05, 0.0, 1.0)),
         )
 
         concurrent_change.thread.join()

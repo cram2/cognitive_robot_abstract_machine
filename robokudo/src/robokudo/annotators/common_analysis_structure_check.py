@@ -18,12 +18,15 @@ from py_trees.common import Status
 from typing_extensions import Callable
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CommonAnalysisStructure
-from robokudo.exceptions import CASCheckConfigurationError, CASCheckFailed
+from robokudo.common_analysis_structure import CommonAnalysisStructure
+from robokudo.exceptions import (
+    CommonAnalysisStructureCheckConfigurationError,
+    CommonAnalysisStructureCheckFailed,
+)
 from robokudo.types.scene import ObjectHypothesis
 
 
-class CASCheckFunc(BaseAnnotator):
+class CommonAnalysisStructureCheckFunc(BaseAnnotator):
     """
     Function-based CAS condition checker.
 
@@ -38,7 +41,7 @@ class CASCheckFunc(BaseAnnotator):
 
     def __init__(
         self,
-        name: str = "CASCheckFunc",
+        name: str = "CommonAnalysisStructureCheckFunc",
         func: Callable[[CommonAnalysisStructure], bool] | None = None,
         raise_with_str: str = "",
     ) -> None:
@@ -49,11 +52,11 @@ class CASCheckFunc(BaseAnnotator):
         :param func: Function that evaluates CAS conditions, must return bool
         :param raise_with_str: Error message to raise on failure, empty string disables
             raising
-        :raises CASCheckConfigurationError: If func is None
+        :raises CommonAnalysisStructureCheckConfigurationError: If func is None
         """
-        super(CASCheckFunc, self).__init__(name=name)
+        super(CommonAnalysisStructureCheckFunc, self).__init__(name=name)
         if func is None:
-            raise CASCheckConfigurationError(component_name=name)
+            raise CommonAnalysisStructureCheckConfigurationError(component_name=name)
         self.func = func
         self.raise_with_str = raise_with_str
 
@@ -62,31 +65,38 @@ class CASCheckFunc(BaseAnnotator):
         Check the CAS condition.
 
         :return: SUCCESS if condition is True, FAILURE if False
-        :raises CASCheckFailed: If raise_with_str is set and condition is False
+        :raises CommonAnalysisStructureCheckFailed: If raise_with_str is set and
+            condition is False
         """
-        cas = self.get_cas()
-        if self.func(cas):
+        common_analysis_structure = self.get_common_analysis_structure()
+        if self.func(common_analysis_structure):
             return Status.SUCCESS
         else:
             if self.raise_with_str != "":
-                raise CASCheckFailed(reason=self.raise_with_str)
+                raise CommonAnalysisStructureCheckFailed(reason=self.raise_with_str)
             else:
                 return Status.FAILURE
 
 
-def any_of_type_present(annotation_type: type, cas: CommonAnalysisStructure) -> bool:
+def any_of_type_present(
+    annotation_type: type, common_analysis_structure: CommonAnalysisStructure
+) -> bool:
     """
     Check if any annotations of a specific type exist in the CAS.
 
     :param annotation_type: Type of annotation to check for
-    :param cas: Common Analysis System instance
+    :param common_analysis_structure: Common Analysis System instance
     :return: True if at least one annotation exists, False otherwise
     """
-    annotations = cas.filter_annotations_by_type(type_to_include=annotation_type)
+    annotations = common_analysis_structure.filter_annotations_by_type(
+        type_to_include=annotation_type
+    )
     return len(annotations) > 0
 
 
-class CASCheckAnnotationTypeExists(CASCheckFunc):
+class CommonAnalysisStructureCheckAnnotationTypeExists(
+    CommonAnalysisStructureCheckFunc
+):
     """
     Check for existence of specific annotation types.
 
@@ -99,7 +109,7 @@ class CASCheckAnnotationTypeExists(CASCheckFunc):
 
     def __init__(
         self,
-        name: str = "CASCheckAnnotationTypeExists",
+        name: str = "CommonAnalysisStructureCheckAnnotationTypeExists",
         annotation_type: type | None = None,
         raise_with_str: str = "",
     ) -> None:
@@ -113,12 +123,14 @@ class CASCheckAnnotationTypeExists(CASCheckFunc):
             will be sent via the Query Interface to the caller.
         """
         func = functools.partial(any_of_type_present, annotation_type)
-        super(CASCheckAnnotationTypeExists, self).__init__(
+        super(CommonAnalysisStructureCheckAnnotationTypeExists, self).__init__(
             name=name, func=func, raise_with_str=raise_with_str
         )
 
 
-class CASCheckOHExists(CASCheckAnnotationTypeExists):
+class CommonAnalysisStructureCheckOHExists(
+    CommonAnalysisStructureCheckAnnotationTypeExists
+):
     """
     Check for existence of ObjectHypothesis annotations.
 
@@ -130,7 +142,9 @@ class CASCheckOHExists(CASCheckAnnotationTypeExists):
     """
 
     def __init__(
-        self, name: str = "CASCheckOHExists", raise_with_str: str = ""
+        self,
+        name: str = "CommonAnalysisStructureCheckOHExists",
+        raise_with_str: str = "",
     ) -> None:
         """
         Initialize ObjectHypothesis checker.
@@ -139,6 +153,6 @@ class CASCheckOHExists(CASCheckAnnotationTypeExists):
         :param raise_with_str: Error message to raise on failure, empty string disables
             raising
         """
-        super(CASCheckOHExists, self).__init__(
+        super(CommonAnalysisStructureCheckOHExists, self).__init__(
             name=name, annotation_type=ObjectHypothesis, raise_with_str=raise_with_str
         )

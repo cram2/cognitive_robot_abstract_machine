@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from krrood.adapters.json_serializer import to_json
 from krrood_spatial_math.spatial_types import Point2
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from semantic_digital_twin.datastructures.camera_model import (
     PinholeCameraModel,
     PlumbBobCameraDistortion,
@@ -95,7 +95,8 @@ class CupOnCounterRecording:
             shutil.copy(image, directory / image.name)
         for frame in self.frames:
             observation_path = (
-                directory / f"{frame.file_stem}_{CASViews.CAMERA_OBSERVATION}.json"
+                directory
+                / f"{frame.file_stem}_{CommonAnalysisStructureViews.CAMERA_OBSERVATION}.json"
             )
             observation_path.write_text(
                 json.dumps(

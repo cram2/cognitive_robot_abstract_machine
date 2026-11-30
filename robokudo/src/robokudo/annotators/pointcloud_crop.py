@@ -24,7 +24,7 @@ from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.utils.annotator_helper import (
     transform_cloud_from_camera_to_world,
     transform_cloud_from_world_to_camera,
@@ -128,13 +128,21 @@ class PointcloudCropAnnotator(BaseAnnotator):
         start_timer = default_timer()
         logger.warning(f"{self.__class__.__name__} called for update()")
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        self.color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        pointcloud_camera_model = self.get_cas().pointcloud_camera_model
-        color_to_depth_ratio = self.get_cas().color_to_depth_ratio
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
+        self.color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        pointcloud_camera_model = (
+            self.get_common_analysis_structure().pointcloud_camera_model
+        )
+        color_to_depth_ratio = self.get_common_analysis_structure().color_to_depth_ratio
 
         if self.descriptor.parameters.relative_to_world:
-            cloud = transform_cloud_from_camera_to_world(self.get_cas(), cloud)
+            cloud = transform_cloud_from_camera_to_world(
+                self.get_common_analysis_structure(), cloud
+            )
 
         bounding_box = open3d.geometry.AxisAlignedBoundingBox(
             [
@@ -153,10 +161,12 @@ class PointcloudCropAnnotator(BaseAnnotator):
 
         if self.descriptor.parameters.relative_to_world:
             cropped_cloud = transform_cloud_from_world_to_camera(
-                self.get_cas(), cropped_cloud
+                self.get_common_analysis_structure(), cropped_cloud
             )
 
-        self.get_cas().set_ref(view_name=CASViews.CLOUD, value=cropped_cloud)
+        self.get_common_analysis_structure().set_ref(
+            view_name=CommonAnalysisStructureViews.CLOUD, value=cropped_cloud
+        )
         self.get_annotator_output_struct().set_geometries(geometries=cropped_cloud)
 
         mask_scale = 1.0 / color_to_depth_ratio.horizontal

@@ -4,7 +4,10 @@ Codec registry and serializers for CAS view persistence.
 
 from __future__ import annotations
 
-from robokudo.io.exceptions import CASViewCodecMissing, UnknownViewSerializer
+from robokudo.io.exceptions import (
+    CommonAnalysisStructureViewCodecMissing,
+    UnknownViewSerializer,
+)
 
 import array
 import base64
@@ -20,7 +23,10 @@ from krrood.patterns.classproperty import classproperty
 import numpy as np
 from typing_extensions import Any, Iterable
 from robokudo.exceptions import InvalidCameraObservation
-from robokudo.io.cas_annotation_codecs import krrood_to_json, krrood_from_json
+from robokudo.io.common_analysis_structure_annotation_codecs import (
+    krrood_to_json,
+    krrood_from_json,
+)
 from robokudo.types.camera import CameraObservation
 from robokudo.io.open3d_codec_utils import (
     is_open3d_point_cloud,
@@ -612,7 +618,7 @@ class KrroodCodec(ViewCodec):
 
 
 @dataclass(kw_only=True)
-class CASViewCodecRegistry:
+class CommonAnalysisStructureViewCodecRegistry:
     """
     Registry that routes CAS views to matching codecs.
     """
@@ -669,13 +675,15 @@ class CASViewCodecRegistry:
         :param strict: Whether a missing codec raises an exception instead of skipping
             the view.
         :return: Encoded view document, or ``None`` if skipped without a matching codec.
-        :raises CASViewCodecMissing: If no codec accepts the value and strict mode is
-            enabled.
+        :raises CommonAnalysisStructureViewCodecMissing: If no codec accepts the value
+            and strict mode is enabled.
         """
         codec = self._find_encoder(value=value)
         if codec is None:
             if strict:
-                raise CASViewCodecMissing(view_name=view_name, value_type=type(value))
+                raise CommonAnalysisStructureViewCodecMissing(
+                    view_name=view_name, value_type=type(value)
+                )
             return None
         return codec.encode(value=value).to_document(view_name=view_name)
 

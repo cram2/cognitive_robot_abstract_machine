@@ -12,7 +12,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.annotation import BoundingBox3DAnnotation, PoseAnnotation
@@ -46,8 +46,8 @@ def detector_on_half_resolution_depth(
     pipeline.setup()
 
     depth_height, depth_width = 20, 40
-    detector.get_cas().set(
-        view_name=CASViews.COLOR_TO_DEPTH_RATIO,
+    detector.get_common_analysis_structure().set(
+        view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
         value=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
     )
     detector.depth = np.full((depth_height, depth_width), 1000, dtype=np.uint16)
@@ -126,16 +126,19 @@ def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
         reference_frame=root,
         child_frame=camera.root,
     )
-    detector.get_cas().camera_observation = CameraObservation(
+    detector.get_common_analysis_structure().camera_observation = CameraObservation(
         camera=camera,
         effective_camera_model=camera_model,
         world_T_camera=world_T_camera,
         timestamp_nanoseconds=0,
     )
-    detector.get_cas().set(
-        view_name=CASViews.COLOR_IMAGE, value=np.zeros((40, 80, 3), dtype=np.uint8)
+    detector.get_common_analysis_structure().set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
+        value=np.zeros((40, 80, 3), dtype=np.uint8),
     )
-    detector.get_cas().pointcloud_camera_model = detector.camera_model
+    detector.get_common_analysis_structure().pointcloud_camera_model = (
+        detector.camera_model
+    )
     detector.cloud = open3d.geometry.PointCloud(
         open3d.utility.Vector3dVector([[1.0, -1.0, 6.0], [1.0, -1.0, 8.0]])
     )

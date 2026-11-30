@@ -31,7 +31,7 @@ from typing_extensions import Any, TYPE_CHECKING
 
 from krrood.patterns.called_positionally import called_positionally
 
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import InvalidCameraObservation
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.image import ImageRotation
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from semantic_digital_twin.world import World
 
-    from robokudo.cas import CommonAnalysisStructure
+    from robokudo.common_analysis_structure import CommonAnalysisStructure
 
 logger = logging.getLogger(__name__)
 
@@ -291,12 +291,14 @@ class ROSCameraWithoutDepthInterface(ROSCameraInterface):
         )
         return rotated_image
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         """
         Put the latest color image and camera observation into the CAS, rotating the
         image and adapting its calibration if a rotation is configured.
 
-        :param cas: Common Analysis Structure to update
+        :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into
         """
         with self.lock:
@@ -311,9 +313,18 @@ class ROSCameraWithoutDepthInterface(ROSCameraInterface):
                     rotation=self.camera_config.rotate_image,
                 )
 
-            cas.set(view_name=CASViews.COLOR_IMAGE, value=color_image)
-            cas.set(view_name=CASViews.DEPTH_IMAGE, value=None)
-            cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
-            self.store_latest_frame_observation(cas=cas, world=world)
+            common_analysis_structure.set(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=color_image
+            )
+            common_analysis_structure.set(
+                view_name=CommonAnalysisStructureViews.DEPTH_IMAGE, value=None
+            )
+            common_analysis_structure.set(
+                view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+                value=ColorToDepthRatio(),
+            )
+            self.store_latest_frame_observation(
+                common_analysis_structure=common_analysis_structure, world=world
+            )
 
             self._has_new_data = False

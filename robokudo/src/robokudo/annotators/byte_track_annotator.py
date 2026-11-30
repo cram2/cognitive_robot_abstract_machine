@@ -16,7 +16,7 @@ from trackers import ByteTrackTracker
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import Classification
 from robokudo.types.scene import ObjectHypothesis
 
@@ -65,8 +65,8 @@ class ByteTrackAnnotator(BaseAnnotator):
         """
 
     def update(self) -> Status:
-        cas = self.get_cas()
-        observation = cas.require_camera_observation()
+        common_analysis_structure = self.get_common_analysis_structure()
+        observation = common_analysis_structure.require_camera_observation()
 
         data_ts = observation.timestamp_nanoseconds
         if data_ts < self.last_ts:
@@ -75,8 +75,10 @@ class ByteTrackAnnotator(BaseAnnotator):
             self.tracker.reset()
         self.last_ts = data_ts
 
-        object_hypotheses: list[ObjectHypothesis] = cas.filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses: list[ObjectHypothesis] = (
+            common_analysis_structure.filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
         if len(object_hypotheses) == 0:
             logger.debug(
@@ -122,7 +124,7 @@ class ByteTrackAnnotator(BaseAnnotator):
 
         classifications: list[Classification] = []
         for object_hypothesis in object_hypotheses:
-            classification = cas.filter_by_type(
+            classification = common_analysis_structure.filter_by_type(
                 type_to_include=Classification, input_list=object_hypothesis.annotations
             )
             if len(classification) == 0:
@@ -160,7 +162,9 @@ class ByteTrackAnnotator(BaseAnnotator):
         :param tracked_detections: The tracked detections to visualize.
         """
         vis_image: npt.NDArray[np.uint8] = copy.deepcopy(
-            self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+            self.get_common_analysis_structure().get(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+            )
         )
 
         if (

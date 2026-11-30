@@ -21,7 +21,7 @@ import robokudo.descriptors.camera_configs.config_filereader_playback
 import robokudo.descriptors.camera_configs.config_mongodb_playback
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.storage import StorageWriter
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
@@ -130,7 +130,8 @@ class TestStorageRoundtripPipeline:
             assert {"ids", "states"}.issubset(world_snapshot_payload["state"])
 
             query_document = Storage.encode_view_document(
-                view_name=CASViews.QUERY, view_value={"recorded": True}
+                view_name=CommonAnalysisStructureViews.QUERY,
+                view_value={"recorded": True},
             )
             query_id = (
                 storage.db[Storage.VIEW_COLLECTION_NAME]
@@ -138,7 +139,7 @@ class TestStorageRoundtripPipeline:
                 .inserted_id
             )
             view_ids = dict(stored_record[StorageDocumentField.VIEW_IDS])
-            view_ids[CASViews.QUERY] = query_id
+            view_ids[CommonAnalysisStructureViews.QUERY] = query_id
             storage.db.cas.update_one(
                 {"_id": stored_record["_id"]},
                 {"$set": {StorageDocumentField.VIEW_IDS: view_ids}},
@@ -150,20 +151,34 @@ class TestStorageRoundtripPipeline:
                 reader_pipeline, reader_node
             )
             assert reader_status is py_trees.common.Status.SUCCESS
-            assert not reader_pipeline.cas.contains(view_name=CASViews.QUERY)
+            assert not reader_pipeline.common_analysis_structure.contains(
+                view_name=CommonAnalysisStructureViews.QUERY
+            )
 
             np.testing.assert_array_equal(
-                writer_pipeline.cas.get(view_name=CASViews.COLOR_IMAGE),
-                reader_pipeline.cas.get(view_name=CASViews.COLOR_IMAGE),
+                writer_pipeline.common_analysis_structure.get(
+                    view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+                ),
+                reader_pipeline.common_analysis_structure.get(
+                    view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+                ),
             )
             np.testing.assert_allclose(
-                writer_pipeline.cas.get(view_name=CASViews.DEPTH_IMAGE),
-                reader_pipeline.cas.get(view_name=CASViews.DEPTH_IMAGE),
+                writer_pipeline.common_analysis_structure.get(
+                    view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+                ),
+                reader_pipeline.common_analysis_structure.get(
+                    view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+                ),
                 equal_nan=True,
             )
 
-            writer_observation = writer_pipeline.cas.require_camera_observation()
-            reader_observation = reader_pipeline.cas.require_camera_observation()
+            writer_observation = (
+                writer_pipeline.common_analysis_structure.require_camera_observation()
+            )
+            reader_observation = (
+                reader_pipeline.common_analysis_structure.require_camera_observation()
+            )
             assert reader_observation.camera is not writer_observation.camera
             assert (
                 reader_observation.camera
@@ -208,8 +223,12 @@ class TestStorageRoundtripPipeline:
                 is reader_pose.reference_frame
             )
 
-            assert writer_pipeline.cas.get(view_name=CASViews.COLOR_TO_DEPTH_RATIO) == (
-                reader_pipeline.cas.get(view_name=CASViews.COLOR_TO_DEPTH_RATIO)
+            assert writer_pipeline.common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO
+            ) == (
+                reader_pipeline.common_analysis_structure.get(
+                    view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO
+                )
             )
         finally:
             writer_node.destroy_node()

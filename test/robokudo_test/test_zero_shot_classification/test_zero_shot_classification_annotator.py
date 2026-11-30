@@ -13,7 +13,7 @@ from py_trees.common import Status
 from robokudo.annotators.zero_shot_classification_annotator import (
     ZeroShotClassificationAnnotator,
 )
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import Classification
 from robokudo.types.scene import ObjectHypothesis
@@ -89,7 +89,9 @@ def _annotator_in_pipeline(
     pipeline = Pipeline("Sequence")
     pipeline.add_child(annotator)
     pipeline.setup()
-    annotator.get_cas().set(view_name=CASViews.COLOR_IMAGE, value=color_image)
+    annotator.get_common_analysis_structure().set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=color_image
+    )
     return annotator
 
 
@@ -99,7 +101,7 @@ def _scene_classifications(
     """
     :return: The classifications the annotator put into its CAS for the whole scene.
     """
-    return annotator.get_cas().filter_annotations_by_type(
+    return annotator.get_common_analysis_structure().filter_annotations_by_type(
         type_to_include=Classification
     )
 
@@ -111,7 +113,7 @@ def _classnames(classifications: list[Classification]) -> list[str]:
 # %% scene scope
 
 
-def test_scene_scope_adds_the_image_classifications_to_the_cas():
+def test_scene_scope_adds_the_image_classifications_to_the_common_analysis_structure():
     """
     In scene scope, the CAS gets the classifications of the whole color image.
     """
@@ -148,7 +150,9 @@ def test_object_hypothesis_scope_classifies_each_hypothesis_by_its_region():
     )
     red_object = object_hypothesis(x=0, y=0, width=10, height=10)
     blue_object = object_hypothesis(x=30, y=0, width=10, height=10)
-    annotator.get_cas().annotations.extend([red_object, blue_object])
+    annotator.get_common_analysis_structure().annotations.extend(
+        [red_object, blue_object]
+    )
 
     status = annotator.compute()
 
@@ -168,7 +172,9 @@ def test_object_hypothesis_scope_skips_hypotheses_rejected_by_filter():
     )
     annotator = _annotator_in_pipeline(descriptor, two_color_scene())
     accepted_object = object_hypothesis(x=30, y=0, width=10, height=10)
-    annotator.get_cas().annotations.extend([rejected_object, accepted_object])
+    annotator.get_common_analysis_structure().annotations.extend(
+        [rejected_object, accepted_object]
+    )
 
     annotator.compute()
 
@@ -186,7 +192,7 @@ def test_object_hypothesis_scope_without_hypotheses_adds_nothing():
     status = annotator.compute()
 
     assert status == Status.SUCCESS
-    assert annotator.get_cas().annotations == []
+    assert annotator.get_common_analysis_structure().annotations == []
 
 
 # %% unsupported scope
@@ -194,7 +200,7 @@ def test_object_hypothesis_scope_without_hypotheses_adds_nothing():
 
 def test_unsupported_analysis_scope_fails():
     descriptor = _color_descriptor()
-    descriptor.parameters.analysis_scope = CASViews.DEPTH_IMAGE
+    descriptor.parameters.analysis_scope = CommonAnalysisStructureViews.DEPTH_IMAGE
     annotator = _annotator_in_pipeline(descriptor, solid_image(COLOR_BY_WORD["red"]))
 
     assert annotator.compute() == Status.FAILURE

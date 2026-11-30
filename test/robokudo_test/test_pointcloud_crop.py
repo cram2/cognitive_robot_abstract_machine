@@ -24,7 +24,10 @@ from robokudo.types.cv import ColorToDepthRatio
 import robokudo.pipeline
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.pipeline import Pipeline
 from robokudo.types.camera import CameraObservation
 from krrood_spatial_math.spatial_types import Point2
@@ -52,7 +55,7 @@ def camera_model() -> PinholeCameraModel:
 
 
 @pytest.fixture()
-def cas_with_cloud_at_world_origin(
+def common_analysis_structure_with_cloud_at_world_origin(
     camera_model: PinholeCameraModel,
 ) -> CommonAnalysisStructure:
     """
@@ -60,7 +63,7 @@ def cas_with_cloud_at_world_origin(
     an identity camera-to-world transform (so world and camera coordinates coincide
     here, keeping the fixture's geometry simple).
     """
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
     world_T_camera = HomogeneousTransformationMatrix.from_xyz_quaternion(
         pos_x=0.0,
         pos_y=0.0,
@@ -77,7 +80,7 @@ def cas_with_cloud_at_world_origin(
         reference_frame=world_frame,
         child_frame=camera_body,
     )
-    cas.camera_observation = CameraObservation(
+    common_analysis_structure.camera_observation = CameraObservation(
         camera=Camera(
             name=PrefixedName(name="camera"),
             root=camera_body,
@@ -95,17 +98,25 @@ def cas_with_cloud_at_world_origin(
         np.vstack([points_inside_the_crop, points_outside_the_crop])
     )
 
-    cas.set_ref(view_name=CASViews.CLOUD, value=cloud)
-    cas.set(
-        view_name=CASViews.COLOR_IMAGE, value=np.zeros((200, 200, 3), dtype=np.uint8)
+    common_analysis_structure.set_ref(
+        view_name=CommonAnalysisStructureViews.CLOUD, value=cloud
     )
-    cas.pointcloud_camera_model = camera_model
-    cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
-    return cas
+    common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
+        value=np.zeros((200, 200, 3), dtype=np.uint8),
+    )
+    common_analysis_structure.pointcloud_camera_model = camera_model
+    common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+        value=ColorToDepthRatio(),
+    )
+    return common_analysis_structure
 
 
 @pytest.fixture()
-def crop_annotator_in_pipeline(cas_with_cloud_at_world_origin: CommonAnalysisStructure):
+def crop_annotator_in_pipeline(
+    common_analysis_structure_with_cloud_at_world_origin: CommonAnalysisStructure,
+):
     """
     A ``PointcloudCropAnnotator`` configured to crop relative to the world frame, wired
     up with just enough pipeline/blackboard state for ``update()`` to run.
@@ -120,7 +131,9 @@ def crop_annotator_in_pipeline(cas_with_cloud_at_world_origin: CommonAnalysisStr
     descriptor.parameters.max_z = 2.0
 
     pipeline = Pipeline("TestPipeline")
-    pipeline.cas = cas_with_cloud_at_world_origin
+    pipeline.common_analysis_structure = (
+        common_analysis_structure_with_cloud_at_world_origin
+    )
     annotator = PointcloudCropAnnotator(descriptor=descriptor)
     pipeline.add_child(annotator)
 
@@ -148,7 +161,9 @@ def test_world_relative_crop_actually_crops_the_cloud(
     """
     crop_annotator_in_pipeline.update()
 
-    cropped_cloud = crop_annotator_in_pipeline.get_cas().get(view_name=CASViews.CLOUD)
+    cropped_cloud = crop_annotator_in_pipeline.get_common_analysis_structure().get(
+        view_name=CommonAnalysisStructureViews.CLOUD
+    )
 
     assert len(cropped_cloud.points) == 2
 
@@ -156,9 +171,11 @@ def test_world_relative_crop_actually_crops_the_cloud(
 def test_world_relative_crop_fails_without_a_camera_to_world_transform(
     crop_annotator_in_pipeline: PointcloudCropAnnotator,
 ):
-    cas = crop_annotator_in_pipeline.get_cas()
-    cas.camera_observation = replace(
-        cas.require_camera_observation(), world_T_camera=None
+    common_analysis_structure = (
+        crop_annotator_in_pipeline.get_common_analysis_structure()
+    )
+    common_analysis_structure.camera_observation = replace(
+        common_analysis_structure.require_camera_observation(), world_T_camera=None
     )
 
     status = crop_annotator_in_pipeline.update()

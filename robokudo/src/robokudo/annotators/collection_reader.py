@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 
 if TYPE_CHECKING:
     from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
@@ -126,14 +126,24 @@ class CollectionReaderAnnotator(BaseAnnotator):
             self.feedback_message = "Pipeline is not set!"
             return Status.FAILURE
 
-        acquired_cas = CommonAnalysisStructure()
-        if pipeline.cas.query is not None:
-            acquired_cas.query = pipeline.cas.query
-        if camera_interface.set_data(cas=acquired_cas, world=pipeline.world) is False:
+        acquired_common_analysis_structure = CommonAnalysisStructure()
+        if pipeline.common_analysis_structure.query is not None:
+            acquired_common_analysis_structure.query = (
+                pipeline.common_analysis_structure.query
+            )
+        if (
+            camera_interface.set_data(
+                common_analysis_structure=acquired_common_analysis_structure,
+                world=pipeline.world,
+            )
+            is False
+        ):
             self.feedback_message = "Waiting for a valid sensor acquisition ..."
             return Status.RUNNING
 
-        pipeline.create_new_cas(acquired_cas=acquired_cas)
+        pipeline.create_new_common_analysis_structure(
+            acquired_common_analysis_structure=acquired_common_analysis_structure
+        )
         self.iterations_since_last_data = 0
         time_difference = default_timer() - self.start_timer
         self.start_timer = None
@@ -142,7 +152,7 @@ class CollectionReaderAnnotator(BaseAnnotator):
         )
         logger.debug(
             "New common analysis structure identifier=%s after waiting %f seconds",
-            pipeline.cas.cas_id,
+            pipeline.common_analysis_structure.common_analysis_structure_id,
             time_difference,
         )
         if self.parent is not None:

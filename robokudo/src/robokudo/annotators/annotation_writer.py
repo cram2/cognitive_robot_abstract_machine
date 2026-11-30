@@ -16,7 +16,9 @@ from rclpy.publisher import Publisher
 from std_msgs.msg import String
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.io.cas_annotation_codecs import serialize_annotations
+from robokudo.io.common_analysis_structure_annotation_codecs import (
+    serialize_annotations,
+)
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
 
 logger = logging.getLogger(__name__)
@@ -72,7 +74,9 @@ class AnnotationStorageWriter(BaseAnnotator):
         start_timer = default_timer()
 
         # Encode annotations via KRROOD serializer and dump to JSON.
-        json_data_string = json.dumps(serialize_annotations(self.get_cas().annotations))
+        json_data_string = json.dumps(
+            serialize_annotations(self.get_common_analysis_structure().annotations)
+        )
 
         dir_path = os.path.join(self.descriptor.parameters.basic_path, self.name)
 
@@ -154,7 +158,9 @@ class AnnotationPublisherWriter(BaseAnnotator):
         start_timer = default_timer()
 
         # Encode annotations via KRROOD serializer and dump to JSON.
-        json_data_string = json.dumps(serialize_annotations(self.get_cas().annotations))
+        json_data_string = json.dumps(
+            serialize_annotations(self.get_common_analysis_structure().annotations)
+        )
 
         # publish encoded data
         if self.pub is None:

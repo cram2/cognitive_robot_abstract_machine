@@ -13,7 +13,7 @@ import open3d as o3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -57,11 +57,17 @@ class ObjectPoseVisualizer(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        visualization_img = self.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE)
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        visualization_img = self.get_common_analysis_structure().get_copy(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
 
-        object_hypotheses = self.get_cas().filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses = (
+            self.get_common_analysis_structure().filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
 
         geometries_to_visualize = []

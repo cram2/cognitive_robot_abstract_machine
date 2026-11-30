@@ -28,7 +28,7 @@ from semantic_digital_twin.world_description.connections import (
 )
 from semantic_digital_twin.world_description.world_entity import Body
 
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import TfComponent
 from robokudo.io.camera_interface import CameraInterface, ROSCameraInterface
@@ -105,7 +105,7 @@ def camera_pose(x: float = 0.0) -> HomogeneousTransformationMatrix:
     return HomogeneousTransformationMatrix.from_xyz_rpy(x=x)
 
 
-def cas_seen_from(
+def common_analysis_structure_seen_from(
     world: World,
     world_T_camera: HomogeneousTransformationMatrix,
     reference_frame: str = FrameName.WORLD,
@@ -118,9 +118,14 @@ def cas_seen_from(
     :param reference_frame: The frame the camera pose is measured against.
     :return: The CAS.
     """
-    cas = CommonAnalysisStructure()
-    place_camera_of(cas, world, world_T_camera, reference_frame=reference_frame)
-    return cas
+    common_analysis_structure = CommonAnalysisStructure()
+    place_camera_of(
+        common_analysis_structure,
+        world,
+        world_T_camera,
+        reference_frame=reference_frame,
+    )
+    return common_analysis_structure
 
 
 def camera_interface(*, located_through_tf: bool = False) -> CameraInterface:
@@ -159,7 +164,7 @@ def camera_model() -> PinholeCameraModel:
 
 
 def place_camera_of(
-    cas: CommonAnalysisStructure,
+    common_analysis_structure: CommonAnalysisStructure,
     world: World,
     world_T_camera: HomogeneousTransformationMatrix,
     interface: CameraInterface | None = None,
@@ -167,10 +172,10 @@ def place_camera_of(
     camera_frame: str = FrameName.CAMERA,
 ) -> None:
     """
-    Place the camera of ``cas`` at ``world_T_camera`` in ``world`` and store its
-    observation in ``cas``.
+    Place the camera of ``common_analysis_structure`` at ``world_T_camera`` in ``world`` and store its
+    observation in ``common_analysis_structure``.
 
-    :param cas: The CAS whose camera is placed.
+    :param common_analysis_structure: The CAS whose camera is placed.
     :param world: The world the camera is placed in.
     :param world_T_camera: Pose of the camera in ``reference_frame``.
     :param interface: The camera interface placing the camera; a live camera located
@@ -184,7 +189,7 @@ def place_camera_of(
         else camera_interface(located_through_tf=True)
     )
     interface.store_camera_observation(
-        cas=cas,
+        common_analysis_structure=common_analysis_structure,
         world=world,
         camera_model=camera_model(),
         camera_frame=camera_frame,

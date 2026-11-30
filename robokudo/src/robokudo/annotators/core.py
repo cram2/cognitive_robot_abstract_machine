@@ -41,7 +41,10 @@ from robokudo.annotators.outputs import (
 )
 from robokudo.annotator_parameters import AnnotatorPredefinedParameters
 from robokudo.annotators.exceptions import InvalidAnalysisData, EmptyAnalysisScope
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.types.core import Annotation
 from robokudo.utils.tree import find_parent_of_type
 from krrood.patterns.called_positionally import called_positionally
@@ -224,13 +227,13 @@ class BaseAnnotator(Behaviour):
             % (self.__class__.__name__, event, x, y)
         )
 
-    def get_cas(self) -> CommonAnalysisStructure:
+    def get_common_analysis_structure(self) -> CommonAnalysisStructure:
         """
         Get the CAS from the parent RoboKudo pipeline.
 
         :return: The Common Analysis Structure (CAS) instance or None if not found
         """
-        return self.get_parent_pipeline().cas
+        return self.get_parent_pipeline().common_analysis_structure
 
     @property
     def world(self) -> World:
@@ -342,16 +345,20 @@ class BaseAnnotator(Behaviour):
         for content in analysis_scope:
             # CASViews are string values
             if isinstance(content, str):
-                if content not in CASViews:
+                if content not in CommonAnalysisStructureViews:
                     logger.warning(
-                        "You have passed a string that is not defining a valid CASView from robokudo.cas.CASViews"
+                        "You have passed a string that is not defining a valid view from robokudo.common_analysis_structure.CommonAnalysisStructureViews"
                     )
-                result[content] = self.get_cas().get(view_name=content)
+                result[content] = self.get_common_analysis_structure().get(
+                    view_name=content
+                )
             elif issubclass(content, Annotation):
                 # We assume that typically only few annotations are requested here
                 # Otherwise we should iterate over all annotations and filter once to save resources
-                result[content] = self.get_cas().filter_annotations_by_type(
-                    type_to_include=content
+                result[content] = (
+                    self.get_common_analysis_structure().filter_annotations_by_type(
+                        type_to_include=content
+                    )
                 )
             else:
                 logger.error(f"Couldn't lookup data {content} - Unsupported type")
@@ -443,7 +450,9 @@ class BaseAnnotator(Behaviour):
             # Create a joint state message to have a common data structure for all values
             msg = JointState()
             timestamp_nanoseconds = (
-                self.get_cas().require_camera_observation().timestamp_nanoseconds
+                self.get_common_analysis_structure()
+                .require_camera_observation()
+                .timestamp_nanoseconds
             )
             msg.header.stamp = Time(nanoseconds=timestamp_nanoseconds).to_msg()
 

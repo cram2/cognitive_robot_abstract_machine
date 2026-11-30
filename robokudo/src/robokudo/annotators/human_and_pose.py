@@ -26,7 +26,7 @@ from ultralytics import YOLO
 
 from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.annotators.exceptions import NotAPoseModelException
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.defs import PACKAGE_NAME
 from robokudo.types.annotation import Classification, CloudAnnotation
 from robokudo.types.cv import Rect
@@ -344,13 +344,17 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
             self.descriptor.parameters
         )
         depth_frame = self._depth_frame() if parameters.global_with_depth else None
-        result = self._predict(image=self.get_cas().get(view_name=CASViews.COLOR_IMAGE))
+        result = self._predict(
+            image=self.get_common_analysis_structure().get(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+            )
+        )
 
         hypotheses = [
             self._hypothesis(result=result, index=index, depth_frame=depth_frame)
             for index in range(len(result.boxes))
         ]
-        self.get_cas().annotations.extend(hypotheses)
+        self.get_common_analysis_structure().annotations.extend(hypotheses)
 
         if parameters.global_with_visualization:
             self._visualize(result=result, hypotheses=hypotheses)
@@ -363,16 +367,21 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
 
         :return: The depth measurements of the CAS with the matching color image.
         """
-        cas = self.get_cas()
-        color_to_depth_ratio = cas.color_to_depth_ratio
+        common_analysis_structure = self.get_common_analysis_structure()
+        color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
         scaled_color = get_scaled_color_image_for_depth_image(
-            cas, cas.get(view_name=CASViews.COLOR_IMAGE)
+            common_analysis_structure,
+            common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+            ),
         )
         return DepthFrame(
-            depth_image=cas.get(view_name=CASViews.DEPTH_IMAGE),
+            depth_image=common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+            ),
             rgb_image=cv2.cvtColor(scaled_color, cv2.COLOR_BGR2RGB),
             color_to_depth_ratio=color_to_depth_ratio,
-            camera_model=cas.require_camera_observation().effective_camera_model.scaled(
+            camera_model=common_analysis_structure.require_camera_observation().effective_camera_model.scaled(
                 scale_x=color_to_depth_ratio.horizontal,
                 scale_y=color_to_depth_ratio.vertical,
             ),

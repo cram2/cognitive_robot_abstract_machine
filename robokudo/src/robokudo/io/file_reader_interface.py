@@ -30,7 +30,10 @@ from semantic_digital_twin.world import World
 from typing_extensions import Any
 
 from krrood.adapters.json_serializer import from_json
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.io.exceptions import InvalidFileSource
 from semantic_digital_twin.datastructures.camera_model import CameraModality
@@ -50,14 +53,13 @@ class FileReaderInterface(CameraInterface):
     """
     A camera interface for reading stored data from the local filesystem.
 
-    This interface reads sensor data from files in a specified directory.
-    Files must follow the naming convention:
-    * rk_TIMESTAMP_color_image.jpg - Color image data
-    * rk_TIMESTAMP_depth_image.png - Depth image data
-    * rk_TIMESTAMP_camera_observation.json - Camera observation metadata
+    The files of one directory follow this naming convention, with a configurable
+    ``rk_`` prefix and suffixes named after
+    :class:`~robokudo.common_analysis_structure.CommonAnalysisStructureViews`::
 
-    The 'rk_' prefix is configurable. Data suffixes use the corresponding
-    :class:`robokudo.cas.CASViews` names.
+        rk_TIMESTAMP_color_image.jpg            color image data
+        rk_TIMESTAMP_depth_image.png            depth image data
+        rk_TIMESTAMP_camera_observation.json    camera observation metadata
 
     .. note::
         This interface is primarily for testing and demos. For production,
@@ -138,11 +140,15 @@ class FileReaderInterface(CameraInterface):
 
             Make sure that this matches the filename_prefix in the FileReader.
             """
-        self.loaded_paths: dict[RecordedTimestamp, dict[CASViews, Path]] = dict()
+        self.loaded_paths: dict[
+            RecordedTimestamp, dict[CommonAnalysisStructureViews, Path]
+        ] = dict()
         """
         Dictionary mapping timestamps to file paths.
         """
-        self.loaded_data: dict[RecordedTimestamp, dict[CASViews, Any]] = dict()
+        self.loaded_data: dict[
+            RecordedTimestamp, dict[CommonAnalysisStructureViews, Any]
+        ] = dict()
         """
         Dictionary mapping timestamps to loaded data.
         """
@@ -164,11 +170,11 @@ class FileReaderInterface(CameraInterface):
                 continue
             matched_timestamp = regexp_result.groups()[0]
             matched_suffix = regexp_result.groups()[1]
-            if matched_suffix not in CASViews:
+            if matched_suffix not in CommonAnalysisStructureViews:
                 raise InvalidFileSource(
                     reason=f"Unknown data suffix {matched_suffix!r} in {file_path.name}"
                 )
-            matched_data_type = CASViews(matched_suffix)
+            matched_data_type = CommonAnalysisStructureViews(matched_suffix)
             if matched_timestamp not in self.loaded_paths:
                 self.loaded_paths[matched_timestamp] = dict()
                 self.loaded_data[matched_timestamp] = dict()
@@ -176,21 +182,21 @@ class FileReaderInterface(CameraInterface):
             self.loaded_paths[matched_timestamp][matched_data_type] = file_path
 
             match matched_data_type:
-                case CASViews.COLOR_IMAGE:
+                case CommonAnalysisStructureViews.COLOR_IMAGE:
                     data = cv2.imread(str(file_path))
                     if data is None:
                         raise InvalidFileSource(
                             reason=f"OpenCV couldn't read {str(file_path)}"
                         )
                     self.loaded_data[matched_timestamp][matched_data_type] = data
-                case CASViews.DEPTH_IMAGE:
+                case CommonAnalysisStructureViews.DEPTH_IMAGE:
                     data = cv2.imread(str(file_path), cv2.IMREAD_ANYDEPTH)
                     if data is None:
                         raise InvalidFileSource(
                             reason=f"OpenCV couldn't read {str(file_path)}"
                         )
                     self.loaded_data[matched_timestamp][matched_data_type] = data
-                case CASViews.CAMERA_OBSERVATION:
+                case CommonAnalysisStructureViews.CAMERA_OBSERVATION:
                     with open(str(file_path)) as fp:
                         camera_observation_data = json.load(fp)
                         camera_observation_data["effective_camera_model"] = from_json(
@@ -213,7 +219,7 @@ class FileReaderInterface(CameraInterface):
             self.next_frame_index = 0
         return self.next_frame_index < len(self.frame_timestamps)
 
-    def get_next_data(self) -> dict[CASViews, Any] | None:
+    def get_next_data(self) -> dict[CommonAnalysisStructureViews, Any] | None:
         """
         Return the next recorded frame, or ``None`` after the final frame.
         """
@@ -239,25 +245,33 @@ class RGBDFileReaderInterface(FileReaderInterface):
     Inherits all instance variables from FileReaderInterface.
     """
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         """
         Put the next recorded color and depth images, camera frame, camera model and
         timestamp into the CAS, applying the configured static camera transform if
         enabled.
 
-        :param cas: Common Analysis Structure to update
+        :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into
         """
         data = self.get_next_data()
         if data is None:
             return
 
-        cas.set(view_name=CASViews.COLOR_IMAGE, value=data[CASViews.COLOR_IMAGE])
-        cas.set(view_name=CASViews.DEPTH_IMAGE, value=data[CASViews.DEPTH_IMAGE])
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
+            value=data[CommonAnalysisStructureViews.COLOR_IMAGE],
+        )
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
+            value=data[CommonAnalysisStructureViews.DEPTH_IMAGE],
+        )
 
-        recorded_observation = data[CASViews.CAMERA_OBSERVATION]
-        cas.set(
-            view_name=CASViews.COLOR_TO_DEPTH_RATIO,
+        recorded_observation = data[CommonAnalysisStructureViews.CAMERA_OBSERVATION]
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=self.camera_config.color_to_depth_ratio,
         )
         camera_frame = recorded_observation["camera_frame"]
@@ -265,7 +279,7 @@ class RGBDFileReaderInterface(FileReaderInterface):
             world=world, camera_frame=camera_frame
         )
         self.store_camera_observation(
-            cas=cas,
+            common_analysis_structure=common_analysis_structure,
             world=world,
             camera_model=recorded_observation["effective_camera_model"],
             camera_frame=camera_frame,

@@ -17,7 +17,7 @@ from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING, Any
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.io.camera_model_adapters import Open3DCameraModelAdapter
 from robokudo.types.annotation import PoseAnnotation, TSDFAnnotation
 from robokudo.types.cv import Rect
@@ -160,21 +160,25 @@ class TSDFAnnotator(ThreadedAnnotator):
 
         :return: Whether the TSDF integration was successful or not.
         """
-        cas = self.get_cas()
-        if cas is None:
+        common_analysis_structure = self.get_common_analysis_structure()
+        if common_analysis_structure is None:
             return Status.FAILURE
 
-        object_hypotheses: list[ObjectHypothesis] = cas.filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses: list[ObjectHypothesis] = (
+            common_analysis_structure.filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
         if len(object_hypotheses) == 0:
             return Status.FAILURE
 
-        color_to_depth_ratio: ColorToDepthRatio = cas.color_to_depth_ratio
+        color_to_depth_ratio: ColorToDepthRatio = (
+            common_analysis_structure.color_to_depth_ratio
+        )
 
         volume_integration_inputs: list[VolumeIntegrationInput] = []
         for object_hypothesis in object_hypotheses:
-            poses = cas.filter_by_type(
+            poses = common_analysis_structure.filter_by_type(
                 type_to_include=PoseAnnotation, input_list=object_hypothesis.annotations
             )
             if len(poses) == 0:
@@ -198,16 +202,23 @@ class TSDFAnnotator(ThreadedAnnotator):
             return Status.FAILURE
 
         camera_intrinsic = Open3DCameraModelAdapter.to_intrinsic(
-            camera_model=cas.require_camera_observation().effective_camera_model.scaled(
+            camera_model=common_analysis_structure.require_camera_observation().effective_camera_model.scaled(
                 scale_x=color_to_depth_ratio.horizontal,
                 scale_y=color_to_depth_ratio.vertical,
             )
         )
         color_image: npt.NDArray[np.uint8] = get_scaled_color_image_for_depth_image(
-            cas, copy.deepcopy(self.get_cas().get(view_name=CASViews.COLOR_IMAGE))
+            common_analysis_structure,
+            copy.deepcopy(
+                self.get_common_analysis_structure().get(
+                    view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+                )
+            ),
         )
         depth_image: npt.NDArray[np.float32] = copy.deepcopy(
-            self.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
+            self.get_common_analysis_structure().get(
+                view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+            )
         )
 
         geometries: list[open3d.geometry.Geometry] = []
@@ -229,7 +240,9 @@ class TSDFAnnotator(ThreadedAnnotator):
             if mask.max() == 255:
                 mask = np.clip(mask, 0, 1)
 
-            mask = get_scaled_color_image_for_depth_image(cas, mask)
+            mask = get_scaled_color_image_for_depth_image(
+                common_analysis_structure, mask
+            )
 
             if mask.shape[:2] == depth_image.shape[:2]:
                 masked_depth = depth_image * mask

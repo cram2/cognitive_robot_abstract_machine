@@ -21,7 +21,10 @@ from py_trees.common import Status
 import robokudo.pipeline  # noqa: F401
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.plane import PlaneAnnotator
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import Plane
 
@@ -31,7 +34,7 @@ The seed the seeded annotators are given.
 """
 
 
-def cas_with_a_noisy_plane() -> CommonAnalysisStructure:
+def common_analysis_structure_with_a_noisy_plane() -> CommonAnalysisStructure:
     """
     :return: A CAS whose cloud is a plane at ``z = 1`` with noise, under a scatter of
         points above it, so that RANSAC has several nearly equally good planes to choose
@@ -56,13 +59,19 @@ def cas_with_a_noisy_plane() -> CommonAnalysisStructure:
     cloud.points = open3d.utility.Vector3dVector(
         np.vstack([on_the_plane, above_the_plane])
     )
-    cas = CommonAnalysisStructure()
-    cas.set_ref(view_name=CASViews.CLOUD, value=cloud)
-    cas.set(
-        view_name=CASViews.COLOR_IMAGE, value=np.zeros((200, 200, 3), dtype=np.uint8)
+    common_analysis_structure = CommonAnalysisStructure()
+    common_analysis_structure.set_ref(
+        view_name=CommonAnalysisStructureViews.CLOUD, value=cloud
     )
-    cas.set(view_name=CASViews.DEPTH_IMAGE, value=np.zeros((200, 200), dtype=np.uint16))
-    return cas
+    common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
+        value=np.zeros((200, 200, 3), dtype=np.uint8),
+    )
+    common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
+        value=np.zeros((200, 200), dtype=np.uint16),
+    )
+    return common_analysis_structure
 
 
 def _plane_annotator_in_pipeline(random_seed: int | None) -> PlaneAnnotator:
@@ -75,7 +84,7 @@ def _plane_annotator_in_pipeline(random_seed: int | None) -> PlaneAnnotator:
     descriptor.parameters.visualize_plane_model = False
     descriptor.parameters.random_seed = random_seed
     pipeline = Pipeline("TestPipeline")
-    pipeline.cas = cas_with_a_noisy_plane()
+    pipeline.common_analysis_structure = common_analysis_structure_with_a_noisy_plane()
     annotator = PlaneAnnotator(descriptor=descriptor)
     pipeline.add_child(annotator)
     output_map = AnnotatorOutputPerPipelineMap()
@@ -92,7 +101,7 @@ def _detected_plane(annotator: PlaneAnnotator) -> Plane:
     assert annotator.compute() == Status.SUCCESS
     [plane] = [
         annotation
-        for annotation in annotator.get_cas().annotations
+        for annotation in annotator.get_common_analysis_structure().annotations
         if isinstance(annotation, Plane)
     ]
     return plane

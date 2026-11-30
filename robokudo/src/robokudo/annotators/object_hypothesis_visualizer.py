@@ -20,7 +20,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import (
     BoundingBox3DAnnotation,
     Classification,
@@ -154,16 +154,24 @@ class ObjectHypothesisVisualizer(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        visualization_img = self.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE)
+        visualization_img = self.get_common_analysis_structure().get_copy(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
         visualized_geometries = []
 
         if self.descriptor.parameters.query_aware:
             query = None  # type: Query.Goal | None
-            if self.get_cas().contains(view_name=CASViews.QUERY):
-                query = self.get_cas().get(view_name=CASViews.QUERY)
+            if self.get_common_analysis_structure().contains(
+                view_name=CommonAnalysisStructureViews.QUERY
+            ):
+                query = self.get_common_analysis_structure().get(
+                    view_name=CommonAnalysisStructureViews.QUERY
+                )
 
-        object_hypotheses = self.get_cas().filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses = (
+            self.get_common_analysis_structure().filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
         if len(object_hypotheses) == 0:
             self.draw_text_middle(image=visualization_img, text="No Object Hypotheses")
@@ -191,7 +199,7 @@ class ObjectHypothesisVisualizer(BaseAnnotator):
             ):
                 matching_object_hypotheses = []
                 for oh in object_hypotheses:
-                    classifications = self.get_cas().filter_by_type_and_criteria(
+                    classifications = self.get_common_analysis_structure().filter_by_type_and_criteria(
                         type_to_include=Classification,
                         input_list=oh.annotations,
                         criteria={"classname": ("==", f"{query.obj.type}")},
@@ -212,16 +220,18 @@ class ObjectHypothesisVisualizer(BaseAnnotator):
         for object_hypothesis in object_hypotheses:
             visualized_geometries.append(object_hypothesis.points)
 
-            bb_annotations = self.get_cas().filter_by_type(
+            bb_annotations = self.get_common_analysis_structure().filter_by_type(
                 type_to_include=BoundingBox3DAnnotation,
                 input_list=object_hypothesis.annotations,
             )
             for bb_annotation in bb_annotations:
                 obb = get_o3d_obb_from_bounding_box_annotation(bb_annotation)
                 visualized_geometries.append(obb)
-                draw_bounding_box_wireframe(self.get_cas(), visualization_img, obb)
+                draw_bounding_box_wireframe(
+                    self.get_common_analysis_structure(), visualization_img, obb
+                )
 
-            pose_annotations = self.get_cas().filter_by_type(
+            pose_annotations = self.get_common_analysis_structure().filter_by_type(
                 type_to_include=PoseAnnotation,
                 input_list=object_hypothesis.annotations,
             )
@@ -241,11 +251,18 @@ class ObjectHypothesisVisualizer(BaseAnnotator):
                         mesh_instance.transform(transform)
                         visualized_geometries.append(mesh_instance)
                         draw_mesh_wireframe_on_image(
-                            visualization_img, mesh_shape, transform, self.get_cas()
+                            visualization_img,
+                            mesh_shape,
+                            transform,
+                            self.get_common_analysis_structure(),
                         )
 
         if self.descriptor.parameters.visualize_full_cloud:
-            visualized_geometries.append(self.get_cas().get(view_name=CASViews.CLOUD))
+            visualized_geometries.append(
+                self.get_common_analysis_structure().get(
+                    view_name=CommonAnalysisStructureViews.CLOUD
+                )
+            )
 
         self.get_annotator_output_struct().set_image(img=visualization_img)
         self.get_annotator_output_struct().set_geometries(

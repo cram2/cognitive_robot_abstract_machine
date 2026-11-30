@@ -30,7 +30,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
 from robokudo.annotators.exceptions import InvalidAnalysisData
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import (
     EmptyPointCloud,
     PlaneModelMissing,
@@ -333,14 +333,22 @@ class PointCloudClusterExtractor(ThreadedAnnotator):
         """
         start_timer = default_timer()
         logger.info("Point cloud cluster extraction start")
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        color_to_depth_ratio = self.get_cas().color_to_depth_ratio
-        pointcloud_camera_model = self.get_cas().pointcloud_camera_model
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
+        color_to_depth_ratio = self.get_common_analysis_structure().color_to_depth_ratio
+        pointcloud_camera_model = (
+            self.get_common_analysis_structure().pointcloud_camera_model
+        )
 
-        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+        color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
         height, width, d = color.shape
         vis_mask = np.zeros((height, width), np.uint8)
-        plane_models = self.get_cas().filter_annotations_by_type(type_to_include=Plane)
+        plane_models = self.get_common_analysis_structure().filter_annotations_by_type(
+            type_to_include=Plane
+        )
         if plane_models is None or plane_models == []:
             self.feedback_message = "No plane model in CAS. Aborting."
             raise PlaneModelMissing(context="point cloud clustering")
@@ -418,7 +426,7 @@ class PointCloudClusterExtractor(ThreadedAnnotator):
             # Add the image pixel belonging to the cluster to the mask containing all found objects
             vis_mask[full_mask_cluster == 255] = 255
 
-            self.get_cas().annotations.append(object_hypothesis)
+            self.get_common_analysis_structure().annotations.append(object_hypothesis)
             object_hypotheses.append(object_hypothesis)
             cluster_idx += 1
 
@@ -540,11 +548,17 @@ class NaivePointCloudClusterExtractor(ThreadedAnnotator):
         :raises EmptyPointCloud: If the input cloud is empty
         """
         start_timer = default_timer()
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        color_to_depth_ratio = self.get_cas().color_to_depth_ratio
-        pointcloud_camera_model = self.get_cas().pointcloud_camera_model
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
+        color_to_depth_ratio = self.get_common_analysis_structure().color_to_depth_ratio
+        pointcloud_camera_model = (
+            self.get_common_analysis_structure().pointcloud_camera_model
+        )
 
-        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+        color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
         height, width, d = color.shape
         vis_mask = np.zeros((height, width), np.uint8)
 
@@ -606,7 +620,7 @@ class NaivePointCloudClusterExtractor(ThreadedAnnotator):
             # Add the image pixel belonging to the cluster to the mask containing all found objects
             vis_mask[full_mask_cluster == 255] = 255
 
-            self.get_cas().annotations.append(object_hypothesis)
+            self.get_common_analysis_structure().annotations.append(object_hypothesis)
             object_hypotheses.append(object_hypothesis)
             cluster_idx += 1
 

@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import pytest
 
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
@@ -30,7 +30,7 @@ def file_reader(tmp_path: Path) -> FileReaderInterface:
     configuration = FileReaderCameraConfig(target_dir=str(tmp_path), loop=False)
     for timestamp in reversed(range(2)):
         image_path = tmp_path / (
-            f"{configuration.filename_prefix}{timestamp}_{CASViews.COLOR_IMAGE}.png"
+            f"{configuration.filename_prefix}{timestamp}_{CommonAnalysisStructureViews.COLOR_IMAGE}.png"
         )
         assert cv2.imwrite(
             str(image_path), np.full((2, 2, 3), timestamp, dtype=np.uint8)
@@ -94,5 +94,5 @@ def test_recording_keys_are_views(file_reader: FileReaderInterface) -> None:
     """
     for recording in (file_reader.loaded_paths, file_reader.loaded_data):
         for frame in recording.values():
-            assert list(frame) == [CASViews.COLOR_IMAGE]
-            assert all(isinstance(view, CASViews) for view in frame)
+            assert list(frame) == [CommonAnalysisStructureViews.COLOR_IMAGE]
+            assert all(isinstance(view, CommonAnalysisStructureViews) for view in frame)

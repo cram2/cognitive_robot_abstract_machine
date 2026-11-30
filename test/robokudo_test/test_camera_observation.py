@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from krrood.adapters.json_serializer import DataclassJSONSerializer
-from robokudo.io.cas_view_codecs import (
+from robokudo.io.common_analysis_structure_view_codecs import (
     CameraObservationCodec,
     RecordedCameraObservation,
 )
@@ -18,7 +18,7 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 import numpy as np
 import pytest
 
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.exceptions import (
     CameraObservationMissing,
     CameraPoseMissing,
@@ -38,7 +38,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 # %% Camera behavior
 
 
-def test_cas_exposes_camera_observation_without_copying_camera():
+def test_common_analysis_structure_exposes_camera_observation_without_copying_camera():
     world = World()
     root = Body(name=PrefixedName(name="world"))
     with world.modify_world():
@@ -65,22 +65,29 @@ def test_cas_exposes_camera_observation_without_copying_camera():
         world_T_camera=world_T_camera,
         timestamp_nanoseconds=123,
     )
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    cas.camera_observation = observation
+    common_analysis_structure.camera_observation = observation
 
-    assert cas.camera_observation is observation
-    assert cas.require_camera_observation() is observation
-    assert cas.camera_observation.camera is camera
-    assert cas.camera_observation.resolution == model.resolution
-    assert cas.camera_observation.field_of_view == model.field_of_view
-    assert cas.camera_observation.world_T_camera_or_raise() is world_T_camera
+    assert common_analysis_structure.camera_observation is observation
+    assert common_analysis_structure.require_camera_observation() is observation
+    assert common_analysis_structure.camera_observation.camera is camera
+    assert common_analysis_structure.camera_observation.resolution == model.resolution
+    assert (
+        common_analysis_structure.camera_observation.field_of_view
+        == model.field_of_view
+    )
+    assert (
+        common_analysis_structure.camera_observation.world_T_camera_or_raise()
+        is world_T_camera
+    )
     assert np.array_equal(
-        cas.camera_observation.camera_T_world, world_T_camera.inverse()
+        common_analysis_structure.camera_observation.camera_T_world,
+        world_T_camera.inverse(),
     )
 
 
-def test_cas_requires_camera_observation():
+def test_common_analysis_structure_requires_camera_observation():
     with pytest.raises(CameraObservationMissing):
         CommonAnalysisStructure().require_camera_observation()
 

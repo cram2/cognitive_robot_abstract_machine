@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 
 # %% View definitions
-class CASViews(StrEnum):
+class CommonAnalysisStructureViews(StrEnum):
     """
     Standard view definitions for the Common Analysis Structure.
 
@@ -89,7 +89,7 @@ class CASViews(StrEnum):
     Query information
     """
 
-    CAS_ID = "cas_id"
+    COMMON_ANALYSIS_STRUCTURE_ID = "cas_id"
     """
     Monotonic ID of the CAS instance within a single pipeline run.
     type: Int
@@ -111,7 +111,7 @@ class CASViews(StrEnum):
     Read-only reference to the SemDT ground-truth world used for this CAS frame.
 
     This view is intended for in-process consumers only and should be written
-    by producers via `CAS.set_ref(...)` to avoid deep-copying the world object.
+    by producers via `CommonAnalysisStructure.set_ref(...)` to avoid deep-copying the world object.
     Consumers must treat this object as strictly read-only.
     """
 
@@ -162,19 +162,19 @@ class CommonAnalysisStructure:
 
     @property
     def color_image(self) -> np.ndarray | None:
-        return self.views.get(CASViews.COLOR_IMAGE)
+        return self.views.get(CommonAnalysisStructureViews.COLOR_IMAGE)
 
     @color_image.setter
     def color_image(self, value: np.ndarray) -> None:
-        self.views[CASViews.COLOR_IMAGE] = value
+        self.views[CommonAnalysisStructureViews.COLOR_IMAGE] = value
 
     @property
     def depth_image(self) -> np.ndarray | None:
-        return self.views.get(CASViews.DEPTH_IMAGE)
+        return self.views.get(CommonAnalysisStructureViews.DEPTH_IMAGE)
 
     @depth_image.setter
     def depth_image(self, value: np.ndarray) -> None:
-        self.views[CASViews.DEPTH_IMAGE] = value
+        self.views[CommonAnalysisStructureViews.DEPTH_IMAGE] = value
 
     @property
     def color_to_depth_ratio(self) -> ColorToDepthRatio:
@@ -183,28 +183,28 @@ class CommonAnalysisStructure:
 
         :raises ColorToDepthRatioMissing: If scaling is absent or unset.
         """
-        ratio = self.views.get(CASViews.COLOR_TO_DEPTH_RATIO)
+        ratio = self.views.get(CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO)
         if ratio is None:
             raise ColorToDepthRatioMissing()
         return ratio
 
     @color_to_depth_ratio.setter
     def color_to_depth_ratio(self, value: ColorToDepthRatio | None) -> None:
-        self.views[CASViews.COLOR_TO_DEPTH_RATIO] = value
+        self.views[CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO] = value
 
     @property
     def camera_observation(self) -> CameraObservation | None:
         """
         Return the semantic camera metadata for the current frame.
         """
-        return self.views.get(CASViews.CAMERA_OBSERVATION)
+        return self.views.get(CommonAnalysisStructureViews.CAMERA_OBSERVATION)
 
     @camera_observation.setter
     def camera_observation(self, value: CameraObservation) -> None:
         """
         Store camera metadata by reference to preserve semantic identity.
         """
-        self.views[CASViews.CAMERA_OBSERVATION] = value
+        self.views[CommonAnalysisStructureViews.CAMERA_OBSERVATION] = value
 
     def require_camera_observation(self) -> CameraObservation:
         """
@@ -225,7 +225,9 @@ class CommonAnalysisStructure:
 
         :raises PointCloudCameraModelMissing: If point cloud calibration is absent.
         """
-        camera_model = self.views.get(CASViews.POINTCLOUD_CAMERA_MODEL)
+        camera_model = self.views.get(
+            CommonAnalysisStructureViews.POINTCLOUD_CAMERA_MODEL
+        )
         if camera_model is None:
             raise PointCloudCameraModelMissing()
         return camera_model
@@ -235,39 +237,39 @@ class CommonAnalysisStructure:
         """
         Store the calibration used to generate the current point cloud.
         """
-        self.views[CASViews.POINTCLOUD_CAMERA_MODEL] = value
+        self.views[CommonAnalysisStructureViews.POINTCLOUD_CAMERA_MODEL] = value
 
     @property
     def cloud(self) -> open3d.geometry.PointCloud | None:
-        return self.views.get(CASViews.CLOUD)
+        return self.views.get(CommonAnalysisStructureViews.CLOUD)
 
     @cloud.setter
     def cloud(self, value: open3d.geometry.PointCloud) -> None:
-        self.views[CASViews.CLOUD] = value
+        self.views[CommonAnalysisStructureViews.CLOUD] = value
 
     @property
     def query(self) -> Any | None:
-        return self.views.get(CASViews.QUERY)
+        return self.views.get(CommonAnalysisStructureViews.QUERY)
 
     @query.setter
     def query(self, value: Any) -> None:
-        self.views[CASViews.QUERY] = value
+        self.views[CommonAnalysisStructureViews.QUERY] = value
 
     @property
-    def cas_id(self) -> int | None:
-        return self.views.get(CASViews.CAS_ID)
+    def common_analysis_structure_id(self) -> int | None:
+        return self.views.get(CommonAnalysisStructureViews.COMMON_ANALYSIS_STRUCTURE_ID)
 
-    @cas_id.setter
-    def cas_id(self, value: int) -> None:
-        self.views[CASViews.CAS_ID] = value
+    @common_analysis_structure_id.setter
+    def common_analysis_structure_id(self, value: int) -> None:
+        self.views[CommonAnalysisStructureViews.COMMON_ANALYSIS_STRUCTURE_ID] = value
 
     @property
     def ground_truth_world_ref(self) -> World | None:
-        return self.views.get(CASViews.GROUND_TRUTH_WORLD_REFERENCE)
+        return self.views.get(CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE)
 
     @ground_truth_world_ref.setter
     def ground_truth_world_ref(self, value: World) -> None:
-        self.views[CASViews.GROUND_TRUTH_WORLD_REFERENCE] = value
+        self.views[CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE] = value
 
     def get(self, *, view_name: str) -> Any:
         """

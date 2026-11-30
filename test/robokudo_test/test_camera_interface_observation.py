@@ -19,7 +19,7 @@ from builtin_interfaces.msg import Time
 from sensor_msgs.msg import CameraInfo
 
 from robokudo.types.cv import ColorToDepthRatio
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.types.image import ImageRotation
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import TfComponent
@@ -276,10 +276,10 @@ def test_ros_frame_alias_reuses_robot_optical_body(
     _, camera_body = _mounted_camera_bodies(runtime_world)
     camera_info.header.frame_id = "/color_optical_frame"
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
     interface.store_camera_observation(
-        cas=cas,
+        common_analysis_structure=common_analysis_structure,
         world=runtime_world,
         camera_model=RosCameraModelAdapter.from_camera_info(camera_info=camera_info),
         camera_frame=camera_info.header.frame_id,
@@ -288,7 +288,10 @@ def test_ros_frame_alias_reuses_robot_optical_body(
         world_T_camera=None,
     )
 
-    assert cas.require_camera_observation().camera.root is camera_body
+    assert (
+        common_analysis_structure.require_camera_observation().camera.root
+        is camera_body
+    )
     assert len(runtime_world.bodies) == 3
 
 
@@ -376,7 +379,7 @@ def test_mismatched_pose_child_is_rejected_at_acquisition(
 
     with pytest.raises(InvalidCameraObservation):
         interface.store_camera_observation(
-            cas=CommonAnalysisStructure(),
+            common_analysis_structure=CommonAnalysisStructure(),
             world=runtime_world,
             camera_model=RosCameraModelAdapter.from_camera_info(
                 camera_info=camera_info
@@ -410,12 +413,12 @@ def test_camera_observation_reuses_camera_rooted_in_stream_frame(
     with runtime_world.modify_world():
         runtime_world.add_body(camera_body)
         runtime_world.add_semantic_annotation(camera)
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
     world_T_camera = camera_body.global_transform
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
 
     interface.store_camera_observation(
-        cas=cas,
+        common_analysis_structure=common_analysis_structure,
         world=runtime_world,
         camera_model=RosCameraModelAdapter.from_camera_info(camera_info=camera_info),
         camera_frame=camera_info.header.frame_id,
@@ -424,13 +427,16 @@ def test_camera_observation_reuses_camera_rooted_in_stream_frame(
         world_T_camera=world_T_camera,
     )
 
-    assert cas.camera_observation.camera is camera
-    assert cas.camera_observation.effective_camera_model.resolution == CameraResolution(
-        width=camera_info.width,
-        height=camera_info.height,
+    assert common_analysis_structure.camera_observation.camera is camera
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        == CameraResolution(
+            width=camera_info.width,
+            height=camera_info.height,
+        )
     )
-    assert cas.camera_observation.timestamp_nanoseconds == 123
-    assert cas.camera_observation.world_T_camera is world_T_camera
+    assert common_analysis_structure.camera_observation.timestamp_nanoseconds == 123
+    assert common_analysis_structure.camera_observation.world_T_camera is world_T_camera
 
 
 def test_camera_observation_creates_standalone_camera_without_world_pose(
@@ -441,10 +447,10 @@ def test_camera_observation_creates_standalone_camera_without_world_pose(
     A live stream can create its semantic camera without a robot or TF pose.
     """
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
     interface.store_camera_observation(
-        cas=cas,
+        common_analysis_structure=common_analysis_structure,
         world=runtime_world,
         camera_model=RosCameraModelAdapter.from_camera_info(camera_info=camera_info),
         camera_frame=camera_info.header.frame_id,
@@ -454,11 +460,14 @@ def test_camera_observation_creates_standalone_camera_without_world_pose(
     )
 
     cameras = runtime_world.get_semantic_annotations_by_type(Camera)
-    assert cameras == [cas.camera_observation.camera]
-    assert cas.camera_observation.camera.root.name.name == camera_info.header.frame_id
-    assert cas.camera_observation.world_T_camera is None
+    assert cameras == [common_analysis_structure.camera_observation.camera]
     assert (
-        cas.camera_observation.effective_camera_model.distortion.to_ordered_coefficients()
+        common_analysis_structure.camera_observation.camera.root.name.name
+        == camera_info.header.frame_id
+    )
+    assert common_analysis_structure.camera_observation.world_T_camera is None
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model.distortion.to_ordered_coefficients()
         == tuple(camera_info.d)
     )
 
@@ -474,10 +483,10 @@ def test_camera_observation_connects_new_camera_in_rooted_world_without_pose(
     with runtime_world.modify_world():
         runtime_world.add_body(world_root)
     interface = CameraInterface(BaseCameraConfig(interface_type="test"))
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
     interface.store_camera_observation(
-        cas=cas,
+        common_analysis_structure=common_analysis_structure,
         world=runtime_world,
         camera_model=RosCameraModelAdapter.from_camera_info(camera_info=camera_info),
         camera_frame=camera_info.header.frame_id,
@@ -487,7 +496,7 @@ def test_camera_observation_connects_new_camera_in_rooted_world_without_pose(
     )
 
     assert runtime_world.root is world_root
-    assert cas.require_camera_observation().world_T_camera is None
+    assert common_analysis_structure.require_camera_observation().world_T_camera is None
 
 
 # %% Live reader contracts
@@ -529,7 +538,9 @@ def test_live_reader_rejects_tf_source_for_a_different_optical_frame(
     interface.lock = Lock()
 
     with pytest.raises(InvalidCameraObservation):
-        interface.set_data(cas=CommonAnalysisStructure(), world=runtime_world)
+        interface.set_data(
+            common_analysis_structure=CommonAnalysisStructure(), world=runtime_world
+        )
 
     assert runtime_world.bodies == []
 
@@ -566,11 +577,13 @@ def test_live_reader_uses_robot_optical_body_for_tf_pose(
         x=0.0, y=0.0, z=0.0, stamp=interface.latest_frame.timestamp
     )
     interface.lock = Lock()
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=runtime_world)
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
+    )
 
-    observation = cas.require_camera_observation()
+    observation = common_analysis_structure.require_camera_observation()
     assert observation.camera.root is camera_body
     assert observation.world_T_camera.reference_frame is reference
     assert observation.world_T_camera.child_frame is camera_body
@@ -603,11 +616,13 @@ def test_live_reader_creates_isolated_camera_mount_for_tf_pose(
         x=0.4, y=0.2, z=1.3, stamp=interface.latest_frame.timestamp
     )
     interface.lock = Lock()
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=runtime_world)
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
+    )
 
-    observation = cas.require_camera_observation()
+    observation = common_analysis_structure.require_camera_observation()
     assert runtime_world.root is observation.world_T_camera.reference_frame
     assert observation.camera.root is observation.world_T_camera.child_frame
     assert observation.camera.root.parent_connection.parent is runtime_world.root
@@ -639,21 +654,35 @@ def test_rgbd_reader_stores_camera_observation(
     )
     interface.color_to_depth_ratio = None
     interface.lock = Lock()
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=runtime_world)
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
+    )
 
-    assert cas.camera_observation.camera.root.name.name == camera_info.header.frame_id
-    assert cas.camera_observation.camera.modalities == (
+    assert (
+        common_analysis_structure.camera_observation.camera.root.name.name
+        == camera_info.header.frame_id
+    )
+    assert common_analysis_structure.camera_observation.camera.modalities == (
         CameraModality.COLOR,
         CameraModality.DEPTH,
     )
-    assert cas.camera_observation.effective_camera_model.resolution == CameraResolution(
-        width=camera_info.width,
-        height=camera_info.height,
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        == CameraResolution(
+            width=camera_info.width,
+            height=camera_info.height,
+        )
     )
-    assert cas.camera_observation.timestamp_nanoseconds == 10_000_000_020
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+    assert (
+        common_analysis_structure.camera_observation.timestamp_nanoseconds
+        == 10_000_000_020
+    )
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
 
 
 def test_rgb_only_reader_stores_camera_observation(
@@ -675,18 +704,34 @@ def test_rgb_only_reader_stores_camera_observation(
         timestamp=Time(sec=30, nanosec=40),
     )
     interface.lock = Lock()
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=runtime_world)
-
-    assert cas.camera_observation.camera.root.name.name == camera_info.header.frame_id
-    assert cas.camera_observation.camera.modalities == (CameraModality.COLOR,)
-    assert cas.camera_observation.effective_camera_model.resolution == CameraResolution(
-        width=camera_info.width,
-        height=camera_info.height,
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
     )
-    assert cas.camera_observation.timestamp_nanoseconds == 30_000_000_040
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+
+    assert (
+        common_analysis_structure.camera_observation.camera.root.name.name
+        == camera_info.header.frame_id
+    )
+    assert common_analysis_structure.camera_observation.camera.modalities == (
+        CameraModality.COLOR,
+    )
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        == CameraResolution(
+            width=camera_info.width,
+            height=camera_info.height,
+        )
+    )
+    assert (
+        common_analysis_structure.camera_observation.timestamp_nanoseconds
+        == 30_000_000_040
+    )
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
 
 
 def test_rgb_only_rotation_updates_effective_calibration(
@@ -718,9 +763,11 @@ def test_rgb_only_rotation_updates_effective_calibration(
         timestamp=Time(sec=50, nanosec=60),
     )
     interface.lock = Lock()
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=runtime_world)
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
+    )
 
     expected_resolution = CameraResolution(
         width=original_height,
@@ -737,26 +784,34 @@ def test_rgb_only_rotation_updates_effective_calibration(
             [0.0, 0.0, 1.0],
         ]
     )
-    assert cas.color_image.shape[:2] == (
+    assert common_analysis_structure.color_image.shape[:2] == (
         expected_resolution.height,
         expected_resolution.width,
     )
     np.testing.assert_allclose(
-        cas.camera_observation.effective_camera_model.intrinsic_matrix,
+        common_analysis_structure.camera_observation.effective_camera_model.intrinsic_matrix,
         expected_intrinsic_matrix,
     )
     assert (
-        cas.camera_observation.effective_camera_model.resolution == expected_resolution
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        == expected_resolution
     )
     assert (
-        float(cas.camera_observation.effective_camera_model.principal_point.y)
+        float(
+            common_analysis_structure.camera_observation.effective_camera_model.principal_point.y
+        )
         == expected_intrinsic_matrix[1, 2]
     )
-    distortion = cas.camera_observation.effective_camera_model.distortion
+    distortion = (
+        common_analysis_structure.camera_observation.effective_camera_model.distortion
+    )
     assert isinstance(distortion, RationalPolynomialCameraDistortion)
     assert distortion.tangential_coefficient_1 == -original_tangential_y
     assert distortion.tangential_coefficient_2 == original_tangential_x
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
 
 
 def test_rgbd_high_resolution_crop_updates_effective_resolution(
@@ -781,23 +836,31 @@ def test_rgbd_high_resolution_crop_updates_effective_resolution(
     )
     interface.color_to_depth_ratio = None
     interface.lock = Lock()
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=runtime_world)
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
+    )
 
     expected_resolution = CameraResolution(width=1280, height=960)
-    assert cas.color_image.shape[:2] == (
+    assert common_analysis_structure.color_image.shape[:2] == (
         expected_resolution.height,
         expected_resolution.width,
     )
     assert (
-        cas.camera_observation.effective_camera_model.resolution == expected_resolution
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        == expected_resolution
     )
     assert (
-        float(cas.camera_observation.effective_camera_model.principal_point.y)
+        float(
+            common_analysis_structure.camera_observation.effective_camera_model.principal_point.y
+        )
         == camera_info.k[5]
     )
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
 
 
 def test_opencv_reader_stores_camera_observation(
@@ -818,24 +881,40 @@ def test_opencv_reader_stores_camera_observation(
         (camera_info.height, camera_info.width, 3), dtype=np.uint8
     )
     interface._has_new_data = True
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
     timestamp_nanoseconds = 123_456_789
     monkeypatch.setattr(
         "robokudo.io.camera_without_depth_interface.time.time_ns",
         lambda: timestamp_nanoseconds,
     )
 
-    interface.set_data(cas=cas, world=runtime_world)
-
-    assert cas.camera_observation.camera.root.name.name == camera_info.header.frame_id
-    assert cas.camera_observation.camera.modalities == (CameraModality.COLOR,)
-    assert cas.camera_observation.effective_camera_model.resolution == CameraResolution(
-        width=camera_info.width,
-        height=camera_info.height,
+    interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=runtime_world
     )
-    assert cas.camera_observation.world_T_camera is None
-    assert cas.camera_observation.timestamp_nanoseconds == timestamp_nanoseconds
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+
+    assert (
+        common_analysis_structure.camera_observation.camera.root.name.name
+        == camera_info.header.frame_id
+    )
+    assert common_analysis_structure.camera_observation.camera.modalities == (
+        CameraModality.COLOR,
+    )
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        == CameraResolution(
+            width=camera_info.width,
+            height=camera_info.height,
+        )
+    )
+    assert common_analysis_structure.camera_observation.world_T_camera is None
+    assert (
+        common_analysis_structure.camera_observation.timestamp_nanoseconds
+        == timestamp_nanoseconds
+    )
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
 
 
 # %% Camera-root world binding

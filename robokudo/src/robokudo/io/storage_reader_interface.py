@@ -39,7 +39,10 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.descriptors.camera_configs.config_mongodb_playback import (
     MongoCameraConfig,
     MongoReplayMode,
@@ -52,7 +55,10 @@ from robokudo.exceptions import (
     UnknownMode,
 )
 from robokudo.io.camera_interface import CameraInterface
-from robokudo.io.cas_view_codecs import CameraObservationCodec, ViewPayload
+from robokudo.io.common_analysis_structure_view_codecs import (
+    CameraObservationCodec,
+    ViewPayload,
+)
 from robokudo.io.exceptions import ReplayWorldShared
 from robokudo.io.sensor_world import RecordedCameraWorld
 from robokudo.io.storage import Storage, StorageDocumentField
@@ -95,16 +101,16 @@ class StorageReaderInterface(CameraInterface):
     """
 
     @classproperty
-    def SENSOR_VIEW_NAMES(cls) -> frozenset[CASViews]:
+    def SENSOR_VIEW_NAMES(cls) -> frozenset[CommonAnalysisStructureViews]:
         """
         CAS views that represent recorded sensor inputs.
         """
         return frozenset(
             {
-                CASViews.COLOR_IMAGE,
-                CASViews.DEPTH_IMAGE,
-                CASViews.COLOR_TO_DEPTH_RATIO,
-                CASViews.CAMERA_OBSERVATION,
+                CommonAnalysisStructureViews.COLOR_IMAGE,
+                CommonAnalysisStructureViews.DEPTH_IMAGE,
+                CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+                CommonAnalysisStructureViews.CAMERA_OBSERVATION,
             }
         )
 
@@ -131,20 +137,26 @@ class StorageReaderInterface(CameraInterface):
         Camera identity selected from the first recorded world snapshot.
         """
 
-    def _restore_sensor_world(self, *, cas_frame: dict[str, Any], world: World) -> None:
+    def _restore_sensor_world(
+        self, *, common_analysis_structure_frame: dict[str, Any], world: World
+    ) -> None:
         """
         Extract the recorded camera into ``world``.
 
-        :param cas_frame: Stored frame containing the world snapshot and camera view.
+        :param common_analysis_structure_frame: Stored frame containing the world
+            snapshot and camera view.
         :param world: The world perception perceives into.
         :raises CameraObservationMissing: If the frame has no camera observation.
         :raises InvalidCameraObservation: If recorded sensor identities or names
             conflict.
         """
-        camera_payload = self._load_camera_payload(cas_frame=cas_frame)
+        camera_payload = self._load_camera_payload(
+            common_analysis_structure_frame=common_analysis_structure_frame
+        )
         recorded_world = World()
         restored = self._restore_world(
-            snapshot=cas_frame[StorageDocumentField.WORLD], target_world=recorded_world
+            snapshot=common_analysis_structure_frame[StorageDocumentField.WORLD],
+            target_world=recorded_world,
         )
         observation = CameraObservationCodec().decode_with_tracker(
             payload=camera_payload, tracker=restored.tracker
@@ -159,18 +171,25 @@ class StorageReaderInterface(CameraInterface):
             perf_counter() - projection_started,
         )
 
-    def _load_camera_payload(self, *, cas_frame: dict[str, Any]) -> ViewPayload:
+    def _load_camera_payload(
+        self, *, common_analysis_structure_frame: dict[str, Any]
+    ) -> ViewPayload:
         """
         Load the camera observation document referenced by a recorded frame.
 
-        :param cas_frame: Stored frame containing camera view identifiers.
+        :param common_analysis_structure_frame: Stored frame containing camera view
+            identifiers.
         :return: Encoded camera observation ready for snapshot-bound decoding.
         :raises CameraObservationMissing: If the frame has no camera observation.
         """
-        if CASViews.CAMERA_OBSERVATION not in cas_frame[StorageDocumentField.VIEW_IDS]:
+        if (
+            CommonAnalysisStructureViews.CAMERA_OBSERVATION
+            not in common_analysis_structure_frame[StorageDocumentField.VIEW_IDS]
+        ):
             raise CameraObservationMissing()
         camera_document = self.storage.load_view_document(
-            cas_document=cas_frame, view_name=CASViews.CAMERA_OBSERVATION
+            common_analysis_structure_document=common_analysis_structure_frame,
+            view_name=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
         )
         return ViewPayload.from_document(document=camera_document)
 
@@ -227,16 +246,20 @@ class StorageReaderInterface(CameraInterface):
             tracker=tracker, duration=timedelta(seconds=perf_counter() - started)
         )
 
-    def _restore_full_world(self, *, cas_frame: dict[str, Any], world: World) -> None:
+    def _restore_full_world(
+        self, *, common_analysis_structure_frame: dict[str, Any], world: World
+    ) -> None:
         """
         Replace the contents of ``world`` with the complete recorded frame world.
 
-        :param cas_frame: Recorded frame containing the complete world snapshot.
+        :param common_analysis_structure_frame: Recorded frame containing the complete
+            world snapshot.
         :param world: The world perception perceives into.
         """
         world.clear()
         restored = self._restore_world(
-            snapshot=cas_frame[StorageDocumentField.WORLD], target_world=world
+            snapshot=common_analysis_structure_frame[StorageDocumentField.WORLD],
+            target_world=world,
         )
         logger.debug(
             "MongoDB full replay restored world in %.3f ms",
@@ -258,46 +281,58 @@ class StorageReaderInterface(CameraInterface):
 
         return self.reader.cursor_has_frames()
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         """
-        Put the next stored frame, its views and its annotations into ``cas``, and
-        replay its recorded camera into ``world``.
+        Put the next stored frame, its views and its annotations into
+        ``common_analysis_structure``, and replay its recorded camera into ``world``.
 
-        :param cas: Common Analysis Structure to update
+        :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into, which the recording is
             replayed into
         :raises ReplayWorldShared: If other processes share ``world``.
         """
         if WorldSynchronizer.all_callbacks_of_this_type_from_world(world):
             raise ReplayWorldShared()
-        cas_frame = self.reader.get_next_frame()
-        if cas_frame is None:
+        common_analysis_structure_frame = self.reader.get_next_frame()
+        if common_analysis_structure_frame is None:
             logger.debug("Reader has no next frame")
             return
 
         if self.camera_config.replay_mode == MongoReplayMode.SENSOR_CONTEXT:
             if self._recorded_camera_id is None:
-                self._restore_sensor_world(cas_frame=cas_frame, world=world)
+                self._restore_sensor_world(
+                    common_analysis_structure_frame=common_analysis_structure_frame,
+                    world=world,
+                )
             included_views = set(self.SENSOR_VIEW_NAMES)
         elif self.camera_config.replay_mode == MongoReplayMode.FULL_WORLD:
-            self._restore_full_world(cas_frame=cas_frame, world=world)
+            self._restore_full_world(
+                common_analysis_structure_frame=common_analysis_structure_frame,
+                world=world,
+            )
             included_views = None
         else:
             raise UnknownMode(
                 mode=self.camera_config.replay_mode, context="Mongo replay"
             )
-        cas_frame[StorageDocumentField.VIEWS] = {}
-        self.storage.load_views_from_mongo_in_cas(
-            cas_document=cas_frame, world=world, included_view_names=included_views
+        common_analysis_structure_frame[StorageDocumentField.VIEWS] = {}
+        self.storage.load_views_from_mongo_in_common_analysis_structure(
+            common_analysis_structure_document=common_analysis_structure_frame,
+            world=world,
+            included_view_names=included_views,
         )
 
         # Bring flat CAS representation into the proper CAS class
-        for view_name, view_content in cas_frame[StorageDocumentField.VIEWS].items():
-            if view_name == CASViews.CAMERA_OBSERVATION:
-                cas.camera_observation = view_content
+        for view_name, view_content in common_analysis_structure_frame[
+            StorageDocumentField.VIEWS
+        ].items():
+            if view_name == CommonAnalysisStructureViews.CAMERA_OBSERVATION:
+                common_analysis_structure.camera_observation = view_content
             else:
-                cas.set(view_name=view_name, value=view_content)
-        observation = cas.require_camera_observation()
+                common_analysis_structure.set(view_name=view_name, value=view_content)
+        observation = common_analysis_structure.require_camera_observation()
         if self.camera_config.replay_mode == MongoReplayMode.SENSOR_CONTEXT:
             if observation.camera.id != self._recorded_camera_id:
                 raise InvalidCameraObservation(
@@ -307,10 +342,12 @@ class StorageReaderInterface(CameraInterface):
 
         # Restore annotations
         if self.camera_config.restore_annotations:
-            self.storage.load_annotations_from_mongo_in_cas(
-                cas_document=cas_frame, cas=cas, world=world
+            self.storage.load_annotations_from_mongo_in_common_analysis_structure(
+                common_analysis_structure_document=common_analysis_structure_frame,
+                common_analysis_structure=common_analysis_structure,
+                world=world,
             )
 
-        if cas.depth_image is None:
+        if common_analysis_structure.depth_image is None:
             # no depth image available
             AnnotatorPredefinedParameters.global_with_depth = False

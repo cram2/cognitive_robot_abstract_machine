@@ -26,7 +26,7 @@ from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import ColorToDepthRatioMissing
 from robokudo.io.camera_model_adapters import Open3DCameraModelAdapter
 from robokudo.utils.cv_helper import get_scaled_color_image_for_depth_image
@@ -125,15 +125,17 @@ class ImagePreprocessorAnnotator(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        self.depth = self.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
-        self.color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        cas = self.get_cas()
-        color_to_depth_ratio = cas.color_to_depth_ratio
-        pointcloud_camera_model = (
-            cas.require_camera_observation().effective_camera_model.scaled(
-                scale_x=color_to_depth_ratio.horizontal,
-                scale_y=color_to_depth_ratio.vertical,
-            )
+        self.depth = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+        )
+        self.color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        common_analysis_structure = self.get_common_analysis_structure()
+        color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
+        pointcloud_camera_model = common_analysis_structure.require_camera_observation().effective_camera_model.scaled(
+            scale_x=color_to_depth_ratio.horizontal,
+            scale_y=color_to_depth_ratio.vertical,
         )
         self.camera_intrinsics = Open3DCameraModelAdapter.to_intrinsic(
             camera_model=pointcloud_camera_model
@@ -146,7 +148,7 @@ class ImagePreprocessorAnnotator(BaseAnnotator):
 
         resized_color = None
         resized_color = get_scaled_color_image_for_depth_image(
-            self.get_cas(), self.color
+            self.get_common_analysis_structure(), self.color
         )
 
         # open3d expects color images in RGB order
@@ -167,9 +169,11 @@ class ImagePreprocessorAnnotator(BaseAnnotator):
             rgbd_image, self.camera_intrinsics
         )
 
-        cas.pointcloud_camera_model = pointcloud_camera_model
+        common_analysis_structure.pointcloud_camera_model = pointcloud_camera_model
 
-        self.get_cas().set_ref(view_name=CASViews.CLOUD, value=cloud)
+        self.get_common_analysis_structure().set_ref(
+            view_name=CommonAnalysisStructureViews.CLOUD, value=cloud
+        )
         self.get_annotator_output_struct().set_geometries(
             geometries=cloud
         )  # the visualizer can only show non-NaN pointclouds

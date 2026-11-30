@@ -32,7 +32,7 @@ from py_trees.common import Status
 
 from krrood.adapters.json_serializer import to_json
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +102,7 @@ class FileWriter(BaseAnnotator):
             )
 
     def generate_full_file_path_(
-        self, *, data_type: CASViews, file_extension: str
+        self, *, data_type: CommonAnalysisStructureViews, file_extension: str
     ) -> str:
         """
         Generate the full filename and path where data should be stored.
@@ -119,7 +119,7 @@ class FileWriter(BaseAnnotator):
         :return: A string with the full path according to our naming scheme.
         """
         fn_prefix = self.descriptor.parameters.filename_prefix
-        timestamp = self.get_cas().timestamp
+        timestamp = self.get_common_analysis_structure().timestamp
         return str(
             self.target_dir_path.joinpath(
                 f"{fn_prefix}{str(timestamp)}_{data_type}.{file_extension}"
@@ -148,19 +148,23 @@ class FileWriter(BaseAnnotator):
             )
             return Status.FAILURE
 
-        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        depth = self.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
-        observation = self.get_cas().require_camera_observation()
+        color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        depth = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+        )
+        observation = self.get_common_analysis_structure().require_camera_observation()
 
         cv2.imwrite(
             self.generate_full_file_path_(
-                data_type=CASViews.COLOR_IMAGE, file_extension="jpg"
+                data_type=CommonAnalysisStructureViews.COLOR_IMAGE, file_extension="jpg"
             ),
             color,
         )
         cv2.imwrite(
             self.generate_full_file_path_(
-                data_type=CASViews.DEPTH_IMAGE, file_extension="png"
+                data_type=CommonAnalysisStructureViews.DEPTH_IMAGE, file_extension="png"
             ),
             depth,
         )
@@ -168,7 +172,7 @@ class FileWriter(BaseAnnotator):
         with open(
             str(
                 self.generate_full_file_path_(
-                    data_type=CASViews.CAMERA_OBSERVATION,
+                    data_type=CommonAnalysisStructureViews.CAMERA_OBSERVATION,
                     file_extension="json",
                 )
             ),

@@ -36,7 +36,7 @@ from typing_extensions import Any
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import QueryServerNotStarted
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.defs import LOGGING_IDENTIFIER_QUERY
 from robokudo.identifier import BBIdentifier
 from robokudo.types.annotation import (
@@ -147,7 +147,9 @@ class QueryAnnotator(BaseAnnotator):
 
         if query:
             self.feedback_message = f"Query: {query}"
-            self.get_cas().set(view_name=CASViews.QUERY, value=query)
+            self.get_common_analysis_structure().set(
+                view_name=CommonAnalysisStructureViews.QUERY, value=query
+            )
             self.action_server.start_processing()
             # self.publish_feedback()
 
@@ -369,17 +371,22 @@ class GenerateQueryResult(BaseAnnotator):
             logger.warning("Acknowledge preempt")
             return Status.FAILURE
 
-        cas = self.get_cas()
-        annotations = cas.annotations
+        common_analysis_structure = self.get_common_analysis_structure()
+        annotations = common_analysis_structure.annotations
         object_hypotheses_count = 0
         skipped_object_hypotheses_count = 0
         query_result = []
         result = Query.Result()
         requested_object = None
-        if self.descriptor.parameters.filter_by_query and cas.contains(
-            view_name=CASViews.QUERY
+        if (
+            self.descriptor.parameters.filter_by_query
+            and common_analysis_structure.contains(
+                view_name=CommonAnalysisStructureViews.QUERY
+            )
         ):
-            query = cas.get(view_name=CASViews.QUERY)
+            query = common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.QUERY
+            )
             requested_object = query.obj
 
         for annotation in annotations:
@@ -409,7 +416,7 @@ class GenerateQueryResult(BaseAnnotator):
 
                 converter.convert(
                     annotation=oh_annotation,
-                    cas=cas,
+                    common_analysis_structure=common_analysis_structure,
                     object_designator=object_designator,
                 )
                 logger.info(

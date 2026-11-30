@@ -14,7 +14,7 @@ from krrood_spatial_math.spatial_types import Point2
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.camera import CameraObservation
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -85,18 +85,20 @@ class BlackWallScene:
         color_height, color_width = self.resolution.height, self.resolution.width
         depth_height = int(color_height * color_to_depth_ratio)
         depth_width = int(color_width * color_to_depth_ratio)
-        cas = annotator.get_cas()
-        cas.set(view_name=CASViews.COLOR_IMAGE, value=self.color_image())
-        cas.set(
-            view_name=CASViews.DEPTH_IMAGE,
+        common_analysis_structure = annotator.get_common_analysis_structure()
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=self.color_image()
+        )
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
             value=np.full(
                 (depth_height, depth_width),
                 round(self.wall_distance * self.depth_image_units_per_meter),
                 dtype=np.uint16,
             ),
         )
-        cas.set(
-            view_name=CASViews.COLOR_TO_DEPTH_RATIO,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(
                 horizontal=color_to_depth_ratio, vertical=color_to_depth_ratio
             ),
@@ -112,9 +114,9 @@ class BlackWallScene:
             root=Body(name=PrefixedName(name="camera")),
             camera_model=camera_model,
         )
-        cas.camera_observation = CameraObservation(
+        common_analysis_structure.camera_observation = CameraObservation(
             camera=camera,
             effective_camera_model=camera_model,
-            timestamp_nanoseconds=cas.timestamp,
+            timestamp_nanoseconds=common_analysis_structure.timestamp,
             world_T_camera=None,
         )

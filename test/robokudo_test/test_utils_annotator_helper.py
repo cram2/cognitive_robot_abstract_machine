@@ -16,7 +16,10 @@ from robokudo.types.cv import ColorToDepthRatio
 import robokudo.types.tf
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.camera import CameraObservation
@@ -95,13 +98,13 @@ class TestUtilsAnnotatorHelper(object):
         return camera_intrinsics
 
     @pytest.fixture()
-    def identity_cas(self) -> CommonAnalysisStructure:
+    def identity_common_analysis_structure(self) -> CommonAnalysisStructure:
         """
         Creates a CAS containing an identify camera to world transform.
         """
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
 
-        cas.camera_observation = _camera_observation(
+        common_analysis_structure.camera_observation = _camera_observation(
             HomogeneousTransformationMatrix.from_xyz_quaternion(
                 pos_x=0.0,
                 pos_y=0.0,
@@ -112,16 +115,16 @@ class TestUtilsAnnotatorHelper(object):
                 quat_w=1.0,
             )
         )
-        return cas
+        return common_analysis_structure
 
     @pytest.fixture()
-    def camera_to_world_cas(self) -> CommonAnalysisStructure:
+    def camera_to_world_common_analysis_structure(self) -> CommonAnalysisStructure:
         """
         Creates a CAS containing a valid non-identity camera to world transform.
         """
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
 
-        cas.camera_observation = _camera_observation(
+        common_analysis_structure.camera_observation = _camera_observation(
             HomogeneousTransformationMatrix.from_xyz_quaternion(
                 pos_x=2.6818742474793744,
                 pos_y=1.9778799779168073,
@@ -132,14 +135,14 @@ class TestUtilsAnnotatorHelper(object):
                 quat_w=-0.7523594241593126,
             )
         )
-        return cas
+        return common_analysis_structure
 
     ######################
     # Pose Transforms #
     ######################
 
     def test_pose_transform_helper(
-        self, camera_to_world_cas: CommonAnalysisStructure
+        self, camera_to_world_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
         """
         Test pose transform round trip.
@@ -155,16 +158,18 @@ class TestUtilsAnnotatorHelper(object):
         pos.rotation.insert(2, 0)
         pos.rotation.insert(3, 1)
 
-        pose_in_world = transform_pose_from_camera_to_world(camera_to_world_cas, pos)
+        pose_in_world = transform_pose_from_camera_to_world(
+            camera_to_world_common_analysis_structure, pos
+        )
         pose_back = transform_pose_from_world_to_camera(
-            camera_to_world_cas, pose_in_world
+            camera_to_world_common_analysis_structure, pose_in_world
         )
 
         np.testing.assert_array_almost_equal(pos.translation, pose_back.translation)
         np.testing.assert_array_almost_equal(pos.rotation, pose_back.rotation)
 
     def test_pose_transform_helper_identy_tf(
-        self, identity_cas: CommonAnalysisStructure
+        self, identity_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
         """
         Test pose transform with identity transform.
@@ -180,7 +185,9 @@ class TestUtilsAnnotatorHelper(object):
         pos.rotation.insert(2, 0)
         pos.rotation.insert(3, 1)
 
-        pose_in_world = transform_pose_from_camera_to_world(identity_cas, pos)
+        pose_in_world = transform_pose_from_camera_to_world(
+            identity_common_analysis_structure, pos
+        )
 
         np.testing.assert_array_almost_equal(
             pos.translation,
@@ -193,7 +200,9 @@ class TestUtilsAnnotatorHelper(object):
             err_msg="pose rotation was modified during identity transform",
         )
 
-        pose_in_camera = transform_pose_from_world_to_camera(identity_cas, pos)
+        pose_in_camera = transform_pose_from_world_to_camera(
+            identity_common_analysis_structure, pos
+        )
 
         np.testing.assert_array_almost_equal(
             pos.translation,
@@ -211,7 +220,7 @@ class TestUtilsAnnotatorHelper(object):
     ######################
 
     def test_cloud_transform_helper(
-        self, camera_to_world_cas: CommonAnalysisStructure
+        self, camera_to_world_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
         """
         Test cloud transform round trip.
@@ -226,17 +235,17 @@ class TestUtilsAnnotatorHelper(object):
         cloud.points = open3d.utility.Vector3dVector(points)
 
         cloud_in_world = transform_cloud_from_camera_to_world(
-            camera_to_world_cas, cloud
+            camera_to_world_common_analysis_structure, cloud
         )
         cloud_back = transform_cloud_from_world_to_camera(
-            camera_to_world_cas, cloud_in_world
+            camera_to_world_common_analysis_structure, cloud_in_world
         )
 
         dists = cloud.compute_point_cloud_distance(cloud_back)
         assert np.all(np.asarray(dists) < 1.0e-6)
 
     def test_cloud_transform_helper_in_place(
-        self, camera_to_world_cas: CommonAnalysisStructure
+        self, camera_to_world_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
         """
         Test cloud transform round trip.
@@ -251,14 +260,16 @@ class TestUtilsAnnotatorHelper(object):
         cloud.points = open3d.utility.Vector3dVector(points)
 
         cloud_in_world = transform_cloud_from_camera_to_world(
-            camera_to_world_cas, cloud, transform_inplace=True
+            camera_to_world_common_analysis_structure, cloud, transform_inplace=True
         )
         assert cloud_in_world == cloud, (
             "different object instance was returned on in-place transform"
         )
 
         cloud_back = transform_cloud_from_world_to_camera(
-            camera_to_world_cas, cloud_in_world, transform_inplace=True
+            camera_to_world_common_analysis_structure,
+            cloud_in_world,
+            transform_inplace=True,
         )
 
         assert cloud_back == cloud, (
@@ -269,7 +280,7 @@ class TestUtilsAnnotatorHelper(object):
         assert np.all(np.asarray(dists) < 1.0e-6)
 
     def test_cloud_transform_helper_identy_tf(
-        self, identity_cas: CommonAnalysisStructure
+        self, identity_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
         """
         Test cloud transform with identity transform.
@@ -278,14 +289,18 @@ class TestUtilsAnnotatorHelper(object):
         cloud = open3d.geometry.PointCloud()
         cloud.points = open3d.utility.Vector3dVector(points)
 
-        cloud_in_world = transform_cloud_from_camera_to_world(identity_cas, cloud)
+        cloud_in_world = transform_cloud_from_camera_to_world(
+            identity_common_analysis_structure, cloud
+        )
 
         dists_in_world = cloud.compute_point_cloud_distance(cloud_in_world)
         assert np.all(np.asarray(dists_in_world) < 1.0e-6), (
             "transform_cloud_from_camera_to_world changed points in identify transform"
         )
 
-        cloud_in_camera = transform_cloud_from_world_to_camera(identity_cas, cloud)
+        cloud_in_camera = transform_cloud_from_world_to_camera(
+            identity_common_analysis_structure, cloud
+        )
 
         dists_in_camera = cloud.compute_point_cloud_distance(cloud_in_camera)
         assert np.all(np.asarray(dists_in_camera) < 1.0e-6), (
@@ -297,9 +312,11 @@ class TestUtilsAnnotatorHelper(object):
     ######################
 
     def test_get_camera_to_world_transform_matrix(
-        self, camera_to_world_cas: CommonAnalysisStructure
+        self, camera_to_world_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
-        tf_matrix = get_camera_to_world_transform_matrix(camera_to_world_cas)
+        tf_matrix = get_camera_to_world_transform_matrix(
+            camera_to_world_common_analysis_structure
+        )
         np.testing.assert_allclose(
             tf_matrix,
             np.array(
@@ -328,15 +345,19 @@ class TestUtilsAnnotatorHelper(object):
         )
 
     def test_get_camera_to_world_transform_matrix_identity_tf(
-        self, identity_cas: CommonAnalysisStructure
+        self, identity_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
-        tf_matrix = get_camera_to_world_transform_matrix(identity_cas)
+        tf_matrix = get_camera_to_world_transform_matrix(
+            identity_common_analysis_structure
+        )
         np.testing.assert_allclose(tf_matrix, np.eye(4))
 
     def test_get_world_to_camera_transform_matrix(
-        self, camera_to_world_cas: CommonAnalysisStructure
+        self, camera_to_world_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
-        tf_matrix = get_world_to_camera_transform_matrix(camera_to_world_cas)
+        tf_matrix = get_world_to_camera_transform_matrix(
+            camera_to_world_common_analysis_structure
+        )
         np.testing.assert_allclose(
             tf_matrix,
             np.linalg.inv(
@@ -367,9 +388,11 @@ class TestUtilsAnnotatorHelper(object):
         )
 
     def test_get_world_to_camera_transform_matrix_identity_tf(
-        self, identity_cas: CommonAnalysisStructure
+        self, identity_common_analysis_structure: CommonAnalysisStructure
     ) -> None:
-        tf_matrix = get_world_to_camera_transform_matrix(identity_cas)
+        tf_matrix = get_world_to_camera_transform_matrix(
+            identity_common_analysis_structure
+        )
         np.testing.assert_allclose(tf_matrix, np.eye(4))
 
     def test_draw_bounding_boxes(self):
@@ -421,16 +444,20 @@ class TestUtilsAnnotatorHelper(object):
         scale_factor: tuple[float, float],
         annotator_in_pipeline: BaseAnnotator,
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
-        identity_cas: CommonAnalysisStructure,
+        identity_common_analysis_structure: CommonAnalysisStructure,
     ):
         annotator_in_pipeline.descriptor.parameters.global_with_depth = True
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         scalex, scaley = scale_factor
 
-        cas = annotator_in_pipeline.get_cas()
-        cas.camera_observation = identity_cas.require_camera_observation()
-        cas.set(
-            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+        common_analysis_structure = (
+            annotator_in_pipeline.get_common_analysis_structure()
+        )
+        common_analysis_structure.camera_observation = (
+            identity_common_analysis_structure.require_camera_observation()
+        )
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(horizontal=scalex, vertical=scaley),
         )
         annotator_in_pipeline.camera_intrinsics = copy.deepcopy(kinect_intrinsics)
@@ -467,16 +494,18 @@ class TestUtilsAnnotatorHelper(object):
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
     ) -> None:
         annotator_in_pipeline.descriptor.parameters.global_with_depth = True
-        cas = annotator_in_pipeline.get_cas()
+        common_analysis_structure = (
+            annotator_in_pipeline.get_common_analysis_structure()
+        )
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         scalex, scaley = scale_factor
 
-        cas.set(
-            view_name=CASViews.COLOR_IMAGE,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
             value=np.zeros((height, width, 3), dtype=np.uint8),
         )
-        cas.set(
-            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(horizontal=scalex, vertical=scaley),
         )
 
@@ -494,11 +523,15 @@ class TestUtilsAnnotatorHelper(object):
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
     ) -> None:
         annotator_in_pipeline.descriptor.parameters.global_with_depth = False
-        cas = annotator_in_pipeline.get_cas()
+        common_analysis_structure = (
+            annotator_in_pipeline.get_common_analysis_structure()
+        )
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         image = np.zeros((height, width, 3), dtype=np.uint8)
 
-        cas.set(view_name=CASViews.COLOR_IMAGE, value=image)
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=image
+        )
 
         resized_image = get_color_image(annotator_in_pipeline)
 
@@ -510,12 +543,20 @@ class TestUtilsAnnotatorHelper(object):
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
     ) -> None:
         annotator_in_pipeline.descriptor.parameters.global_with_depth = True
-        cas = annotator_in_pipeline.get_cas()
+        common_analysis_structure = (
+            annotator_in_pipeline.get_common_analysis_structure()
+        )
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         image = np.zeros((height, width, 3), dtype=np.uint8)
 
-        cas.set(view_name=robokudo.cas.CASViews.COLOR_IMAGE, value=image)
-        cas.set(view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, value=None)
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_IMAGE,
+            value=image,
+        )
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+            value=None,
+        )
 
         assert get_color_image(annotator_in_pipeline) is None
 
@@ -536,12 +577,14 @@ class TestUtilsAnnotatorHelper(object):
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
     ) -> None:
         annotator_in_pipeline.descriptor.parameters.global_with_depth = True
-        cas = annotator_in_pipeline.get_cas()
+        common_analysis_structure = (
+            annotator_in_pipeline.get_common_analysis_structure()
+        )
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         scalex, scaley = scale_factor
 
-        cas.set(
-            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(horizontal=scalex, vertical=scaley),
         )
         mask = np.zeros((int(height * scaley), int(width * scalex), 3), dtype=np.uint8)
@@ -556,8 +599,13 @@ class TestUtilsAnnotatorHelper(object):
     ) -> None:
         annotator_in_pipeline.descriptor.parameters.global_with_depth = True
 
-        cas = annotator_in_pipeline.get_cas()
-        cas.set(view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, value=None)
+        common_analysis_structure = (
+            annotator_in_pipeline.get_common_analysis_structure()
+        )
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+            value=None,
+        )
 
         mask = np.zeros((640, 480, 3), dtype=np.uint8)
         assert pytest.raises(RuntimeError, resize_mask, annotator_in_pipeline, mask)

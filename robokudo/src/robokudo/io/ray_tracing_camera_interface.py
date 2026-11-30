@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import time
 
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
 )
@@ -51,14 +54,17 @@ class RayTracingCameraInterface(CameraInterface):
         """
         return True
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         """
         Render a simulated RGB-D frame and write it into the CAS.
 
         A camera rendering a scene world of its own is placed in ``world`` at its pose
         in that scene.
 
-        :param cas: CAS that receives rendered camera data and frame metadata.
+        :param common_analysis_structure: CAS that receives rendered camera data and
+            frame metadata.
         :param world: The world perception perceives into.
         """
         context = self.context_resolver.resolve(perception_world=world)
@@ -68,8 +74,8 @@ class RayTracingCameraInterface(CameraInterface):
         camera_model = frame.camera_model
 
         timestamp_ns = time.time_ns()
-        self._write_frame_to_cas(
-            cas=cas,
+        self._write_frame_to_common_analysis_structure(
+            common_analysis_structure=common_analysis_structure,
             world=world,
             context=context,
             frame=frame,
@@ -77,10 +83,10 @@ class RayTracingCameraInterface(CameraInterface):
             timestamp_ns=timestamp_ns,
         )
 
-    def _write_frame_to_cas(
+    def _write_frame_to_common_analysis_structure(
         self,
         *,
-        cas: CommonAnalysisStructure,
+        common_analysis_structure: CommonAnalysisStructure,
         world: World,
         context: RayTracingContext,
         frame: RenderedRGBDFrame,
@@ -90,7 +96,7 @@ class RayTracingCameraInterface(CameraInterface):
         """
         Publish one rendered frame and its semantic camera state.
 
-        :param cas: CAS receiving the frame.
+        :param common_analysis_structure: CAS receiving the frame.
         :param world: The world perception perceives into.
         :param context: World and camera used to render the frame.
         :param frame: Aligned rendered image products.
@@ -99,27 +105,31 @@ class RayTracingCameraInterface(CameraInterface):
         """
         camera = context.camera
 
-        cas.set(
-            view_name=CASViews.COLOR_IMAGE, value=frame.color_bgr.swapaxes(0, 1).copy()
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
+            value=frame.color_bgr.swapaxes(0, 1).copy(),
         )
-        cas.set(
-            view_name=CASViews.DEPTH_IMAGE,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
             value=frame.depth_in_millimeters.swapaxes(0, 1).copy(),
         )
-        cas.set(
-            view_name=CASViews.COLOR_TO_DEPTH_RATIO,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=self.camera_config.color_to_depth_ratio,
         )
-        cas.set(
-            view_name=CASViews.OBJECT_IMAGE,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.OBJECT_IMAGE,
             value=frame.segmentation.swapaxes(0, 1).copy(),
         )
-        cas.set(view_name=CASViews.BODY_COLORS, value=frame.body_colors)
-        cas.set_ref(
-            view_name=CASViews.GROUND_TRUTH_WORLD_REFERENCE, value=context.world
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.BODY_COLORS, value=frame.body_colors
+        )
+        common_analysis_structure.set_ref(
+            view_name=CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE,
+            value=context.world,
         )
         if context.world is world:
-            cas.camera_observation = CameraObservation(
+            common_analysis_structure.camera_observation = CameraObservation(
                 camera=camera,
                 effective_camera_model=camera_model,
                 world_T_camera=camera.root.global_transform,
@@ -128,7 +138,7 @@ class RayTracingCameraInterface(CameraInterface):
             return
         camera_frame = camera.root.name.name
         self.store_camera_observation(
-            cas=cas,
+            common_analysis_structure=common_analysis_structure,
             world=world,
             camera_model=camera_model,
             camera_frame=camera_frame,

@@ -23,7 +23,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, Image as ROSImage
 from typing_extensions import TYPE_CHECKING
 
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.io.camera_interface import ROSCameraInterface
 from robokudo.exceptions import InvalidCameraObservation
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from std_msgs.msg import Header
     from semantic_digital_twin.world import World
 
-    from robokudo.cas import CommonAnalysisStructure
+    from robokudo.common_analysis_structure import CommonAnalysisStructure
     from robokudo.descriptors.camera_configs.config_stereo import (
         StereoCameraConfig,
     )
@@ -357,7 +357,9 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         with self.lock:
             return self._has_new_data
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> bool:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> bool:
         """
         Return ``False`` from :meth:`ROSCameraInterface.set_data` when a frame is dropped.
         """
@@ -375,11 +377,19 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         ):
             self.statistics.missing_transforms += 1
             return False
-        self._store_rectified_frame(cas=cas, world=world, frame=frame)
+        self._store_rectified_frame(
+            common_analysis_structure=common_analysis_structure,
+            world=world,
+            frame=frame,
+        )
         return True
 
     def _store_rectified_frame(
-        self, *, cas: CommonAnalysisStructure, world: World, frame: RectifiedDepthFrame
+        self,
+        *,
+        common_analysis_structure: CommonAnalysisStructure,
+        world: World,
+        frame: RectifiedDepthFrame,
     ) -> None:
         """
         Populate RK image views and the acquisition-time camera pose.
@@ -393,9 +403,16 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         depth = frame.millimeter_depth(
             bridge=self.bridge, max_depth=self.camera_config.max_depth
         )
-        cas.set(view_name=CASViews.COLOR_IMAGE, value=color)
-        cas.set(view_name=CASViews.DEPTH_IMAGE, value=depth)
-        cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=color
+        )
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE, value=depth
+        )
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(),
+        )
         camera_frame = frame.images.color.header.frame_id
         self.validate_camera_frame_for_tf(camera_frame=camera_frame)
         world_T_camera = self.static_world_T_camera_if_configured(
@@ -406,7 +423,7 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
                 world=world, timestamp=frame.images.header.stamp
             )
         self.store_camera_observation(
-            cas=cas,
+            common_analysis_structure=common_analysis_structure,
             world=world,
             camera_model=RosCameraModelAdapter.from_camera_info(
                 camera_info=calibration

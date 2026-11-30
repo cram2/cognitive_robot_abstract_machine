@@ -19,7 +19,7 @@ import robokudo
 import robokudo.annotators.human_and_pose
 from robokudo.annotators.exceptions import NotAPoseModelException
 from robokudo.annotators.human_and_pose import HumanAndPoseAnnotator, PoseKeypoint
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.annotation import Classification, CloudAnnotation
 from robokudo.types.core import Annotation
 from robokudo.types.cv import Rect
@@ -200,8 +200,10 @@ def _only_hypothesis(annotator: HumanAndPoseAnnotator) -> HumanHypothesis:
     """
     :return: The one human hypothesis the annotator put into its CAS.
     """
-    (hypothesis,) = annotator.get_cas().filter_annotations_by_type(
-        type_to_include=HumanHypothesis
+    (hypothesis,) = (
+        annotator.get_common_analysis_structure().filter_annotations_by_type(
+            type_to_include=HumanHypothesis
+        )
     )
     return hypothesis
 
@@ -331,7 +333,7 @@ def test_each_person_is_identified_by_its_detection_index(
 
     annotator.compute()
 
-    hypotheses = annotator.get_cas().filter_annotations_by_type(
+    hypotheses = annotator.get_common_analysis_structure().filter_annotations_by_type(
         type_to_include=HumanHypothesis
     )
     assert [hypothesis.id for hypothesis in hypotheses] == [0, 1]
@@ -464,7 +466,9 @@ def test_point_cloud_is_built_on_smaller_depth_resolution(
 
     annotator.compute()
 
-    depth_image = annotator.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
+    depth_image = annotator.get_common_analysis_structure().get(
+        view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+    )
     points = np.asarray(_only_hypothesis(annotator).points.points)
     assert len(points) == _area(scene.person_box_in(depth_image))
 

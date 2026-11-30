@@ -406,7 +406,7 @@ class ReplayWorldShared(RoboKudoError, RuntimeError):
 
 
 @dataclass(kw_only=True)
-class CASViewCodecMissing(RoboKudoError, TypeError):
+class CommonAnalysisStructureViewCodecMissing(RoboKudoError, TypeError):
     """
     A CAS view has no registered codec.
     """

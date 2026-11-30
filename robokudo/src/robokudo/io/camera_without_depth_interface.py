@@ -27,7 +27,7 @@ import time
 from typing_extensions import TYPE_CHECKING, Any
 
 from robokudo.io.camera_interface import CameraInterface
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.annotator_parameters import AnnotatorPredefinedParameters
 from robokudo.exceptions import CameraDataMissing, InvalidCameraObservation
 from semantic_digital_twin.datastructures.camera_model import CameraModality
@@ -38,7 +38,7 @@ import cv2
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
 
-    from robokudo.cas import CommonAnalysisStructure
+    from robokudo.common_analysis_structure import CommonAnalysisStructure
     import numpy.typing as npt
 
 logger = logging.getLogger(__name__)
@@ -135,13 +135,15 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
 
         return self._has_new_data
 
-    def set_data(self, *, cas: CommonAnalysisStructure, world: World) -> None:
+    def set_data(
+        self, *, common_analysis_structure: CommonAnalysisStructure, world: World
+    ) -> None:
         """
         Put the next frame of the video, camera or images and its camera data into the
         CAS, looping over videos and images and normalizing contrast and brightness if
         configured.
 
-        :param cas: Common Analysis Structure to update
+        :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into; the camera is registered
             there without a pose, since its pose is unknown
         """
@@ -222,9 +224,16 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
         if self.camera_config.update_global_with_depth_parameter:
             AnnotatorPredefinedParameters.global_with_depth = depth is not None
 
-        cas.set(view_name=CASViews.COLOR_IMAGE, value=color)
-        cas.set(view_name=CASViews.DEPTH_IMAGE, value=depth)
-        cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=color_to_depth_ratio)
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=color
+        )
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE, value=depth
+        )
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+            value=color_to_depth_ratio,
+        )
         camera_frame = camera_info.header.frame_id or self.camera_config.camera_frame
         modalities = (
             (CameraModality.COLOR, CameraModality.DEPTH)
@@ -232,7 +241,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
             else (CameraModality.COLOR,)
         )
         self.store_camera_observation(
-            cas=cas,
+            common_analysis_structure=common_analysis_structure,
             world=world,
             camera_model=RosCameraModelAdapter.from_camera_info(
                 camera_info=camera_info

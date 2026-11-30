@@ -30,7 +30,10 @@ import open3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.types import annotation, scene
 
 logger = logging.getLogger(__name__)
@@ -97,11 +100,15 @@ class ClusterPositionAnnotator(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
         centroids_to_visualize: list[open3d.geometry.TriangleMesh] = []
 
-        object_hypotheses = self.get_cas().filter_annotations_by_type(
-            type_to_include=scene.ObjectHypothesis
+        object_hypotheses = (
+            self.get_common_analysis_structure().filter_annotations_by_type(
+                type_to_include=scene.ObjectHypothesis
+            )
         )
 
         for object_hypothesis in object_hypotheses:

@@ -16,7 +16,7 @@ from rclpy.node import Node
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.pipeline import Pipeline
 from robokudo.process import RoboKudo
 from robokudo.types.scene import ObjectHypothesis
@@ -58,9 +58,9 @@ class FindsAnObjectInView(BaseAnnotator):
         self.outcome = outcome
 
     def update(self) -> Status:
-        cas = self.get_cas()
-        place_camera_of(cas, self.world, camera_pose())
-        cas.annotations.append(make_object_hypothesis())
+        common_analysis_structure = self.get_common_analysis_structure()
+        place_camera_of(common_analysis_structure, self.world, camera_pose())
+        common_analysis_structure.annotations.append(make_object_hypothesis())
         return self.outcome
 
 
@@ -109,13 +109,13 @@ def robokudo_of_its_own(
 
 def put_pass_into_world(
     robokudo: RoboKudo,
-    cas: CommonAnalysisStructure,
+    common_analysis_structure: CommonAnalysisStructure,
     *hypotheses: ObjectHypothesis,
     world_updating: WorldUpdatingAnnotator | None = None,
 ) -> Status:
     """
     Run ``world_updating`` on the world of ``robokudo`` in a pass of a pipeline that
-    found ``hypotheses`` in ``cas``.
+    found ``hypotheses`` in ``common_analysis_structure``.
 
     :param world_updating: The annotator to run; one with its defaults if None.
     :return: The status the annotator ended with.
@@ -125,7 +125,7 @@ def put_pass_into_world(
     pipeline = Pipeline("FinishedPass")
     pipeline.add_child(world_updating)
     pipeline.world = robokudo.world
-    cas.annotations.extend(hypotheses)
-    pipeline.cas = cas
+    common_analysis_structure.annotations.extend(hypotheses)
+    pipeline.common_analysis_structure = common_analysis_structure
     world_updating.tick_once()
     return world_updating.status

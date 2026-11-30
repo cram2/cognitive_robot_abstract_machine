@@ -20,7 +20,7 @@ from py_trees.common import Status
 from semantic_digital_twin.world_description.world_entity import Region
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.scene import RegionHypothesis
 from robokudo.utils.annotator_helper import get_world_to_camera_transform_matrix
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -92,11 +92,17 @@ class RegionFilter(ThreadedAnnotator):
         :raises Exception: If queried region not found in map
         """
         start_timer = default_timer()
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
 
         query = None
-        if self.get_cas().contains(view_name=CASViews.QUERY):
-            query = self.get_cas().get(view_name=CASViews.QUERY)
+        if self.get_common_analysis_structure().contains(
+            view_name=CommonAnalysisStructureViews.QUERY
+        ):
+            query = self.get_common_analysis_structure().get(
+                view_name=CommonAnalysisStructureViews.QUERY
+            )
 
         regions = self.world.get_kinematic_structure_entity_by_type(Region)
         all_regions = {str(region.name): region for region in regions}
@@ -124,7 +130,7 @@ class RegionFilter(ThreadedAnnotator):
 
         try:
             world_to_camera_transform = get_world_to_camera_transform_matrix(
-                self.get_cas()
+                self.get_common_analysis_structure()
             )
         except KeyError as err:
             logger.warning(
@@ -156,13 +162,15 @@ class RegionFilter(ThreadedAnnotator):
             )
             region_hypothesis.points = filtered_cloud_for_this_region
             region_hypothesis.name = str(region.name)
-            self.get_cas().annotations.append(region_hypothesis)
+            self.get_common_analysis_structure().annotations.append(region_hypothesis)
 
             visualized_geometries.append({"name": str(region.name), "geometry": obb})
 
         # Place the filtered PointCloud into the CAS, overwriting the previous one
         filtered_cloud = cloud.select_by_index(list(filtered_indices))
-        self.get_cas().set(view_name=CASViews.CLOUD, value=filtered_cloud)
+        self.get_common_analysis_structure().set(
+            view_name=CommonAnalysisStructureViews.CLOUD, value=filtered_cloud
+        )
 
         visualized_geometries.append(
             {"name": "filtered cloud", "geometry": filtered_cloud}

@@ -26,7 +26,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidAnalysisData
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import (
     CameraObservationMissing,
     CameraPoseMissing,
@@ -248,7 +248,11 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         object_hypothesis.object_knowledge = body
 
         if camera_T_world is None:
-            camera_T_world = self.get_cas().require_camera_observation().camera_T_world
+            camera_T_world = (
+                self.get_common_analysis_structure()
+                .require_camera_observation()
+                .camera_T_world
+            )
 
         shape_collection = self._select_body_shape_collection(body=body)
         if shape_collection is None:
@@ -274,11 +278,19 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
             bounding_box_scale.to_np(), camera_T_bounding_box.to_np()
         )
         corner_points = get_2d_bounding_rect_from_3d_bb(
-            self.get_cas(), oriented_bounding_box
+            self.get_common_analysis_structure(), oriented_bounding_box
         )
 
-        image_height = self.get_cas().get(view_name=CASViews.COLOR_IMAGE).shape[0]
-        image_width = self.get_cas().get(view_name=CASViews.COLOR_IMAGE).shape[1]
+        image_height = (
+            self.get_common_analysis_structure()
+            .get(view_name=CommonAnalysisStructureViews.COLOR_IMAGE)
+            .shape[0]
+        )
+        image_width = (
+            self.get_common_analysis_structure()
+            .get(view_name=CommonAnalysisStructureViews.COLOR_IMAGE)
+            .shape[1]
+        )
 
         if rect_outside_image(corner_points, image_width, image_height):
             logger.info(
@@ -375,9 +387,15 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         """
         start_timer = default_timer()
 
-        self.color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        self.depth = self.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
-        self.cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        self.color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
+        self.depth = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+        )
+        self.cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
 
         world_frame_required = False
         camera_T_world = None
@@ -409,7 +427,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
             world_frame_required = True
 
         if world_frame_required:
-            observation = self.get_cas().camera_observation
+            observation = self.get_common_analysis_structure().camera_observation
             if observation is None or observation.world_T_camera is None:
                 logger.warning(
                     "Could not find world-to-camera transform in the common analysis structure"
@@ -419,11 +437,11 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
 
         # Scale the image down so that it matches the depth image size
         resized_color = get_scaled_color_image_for_depth_image(
-            self.get_cas(), self.color
+            self.get_common_analysis_structure(), self.color
         )
-        color_to_depth_ratio = self.get_cas().color_to_depth_ratio
+        color_to_depth_ratio = self.get_common_analysis_structure().color_to_depth_ratio
         pointcloud_camera_model = (
-            self.get_cas()
+            self.get_common_analysis_structure()
             .require_camera_observation()
             .effective_camera_model.scaled(
                 scale_x=color_to_depth_ratio.horizontal,
@@ -454,7 +472,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
                 context="StaticObjectDetectorAnnotator",
             )
 
-        self.get_cas().annotations.extend(object_hypotheses)
+        self.get_common_analysis_structure().annotations.extend(object_hypotheses)
 
         #
         # Create visualization Output
@@ -562,7 +580,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
             height=parameters.bounding_box_height,
         )
         left, top, right, bottom = (
-            self.get_cas()
+            self.get_common_analysis_structure()
             .color_to_depth_ratio.depth_region(region=box)
             .get_corner_points()
         )

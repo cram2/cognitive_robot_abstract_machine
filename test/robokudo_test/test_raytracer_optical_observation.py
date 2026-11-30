@@ -10,11 +10,14 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from robokudo.io.cas_view_codecs import CameraObservationCodec
+from robokudo.io.common_analysis_structure_view_codecs import CameraObservationCodec
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.types.camera import CameraObservation
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
@@ -91,7 +94,12 @@ def rectangular_frame(
 
 # %% Pixel and pose publication
 @pytest.mark.parametrize(
-    "view", [CASViews.COLOR_IMAGE, CASViews.DEPTH_IMAGE, CASViews.OBJECT_IMAGE]
+    "view",
+    [
+        CommonAnalysisStructureViews.COLOR_IMAGE,
+        CommonAnalysisStructureViews.DEPTH_IMAGE,
+        CommonAnalysisStructureViews.OBJECT_IMAGE,
+    ],
 )
 def test_interface_publishes_row_first_pixels(
     optical_interface: RayTracingCameraInterface,
@@ -109,14 +117,18 @@ def test_interface_publishes_row_first_pixels(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CommonAnalysisStructure()
-    optical_interface.set_data(cas=cas, world=perception_world)
+    common_analysis_structure = CommonAnalysisStructure()
+    optical_interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=perception_world
+    )
     images = {
-        CASViews.COLOR_IMAGE: rectangular_frame.color_bgr,
-        CASViews.DEPTH_IMAGE: rectangular_frame.depth_in_millimeters,
-        CASViews.OBJECT_IMAGE: rectangular_frame.segmentation,
+        CommonAnalysisStructureViews.COLOR_IMAGE: rectangular_frame.color_bgr,
+        CommonAnalysisStructureViews.DEPTH_IMAGE: rectangular_frame.depth_in_millimeters,
+        CommonAnalysisStructureViews.OBJECT_IMAGE: rectangular_frame.segmentation,
     }
-    np.testing.assert_array_equal(cas.get(view_name=view), images[view].swapaxes(0, 1))
+    np.testing.assert_array_equal(
+        common_analysis_structure.get(view_name=view), images[view].swapaxes(0, 1)
+    )
 
 
 def test_interface_publishes_rendered_optical_pose(
@@ -134,10 +146,12 @@ def test_interface_publishes_rendered_optical_pose(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CommonAnalysisStructure()
-    optical_interface.set_data(cas=cas, world=perception_world)
+    common_analysis_structure = CommonAnalysisStructure()
+    optical_interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=perception_world
+    )
     np.testing.assert_allclose(
-        cas.camera_observation.world_T_camera.to_np(),
+        common_analysis_structure.camera_observation.world_T_camera.to_np(),
         context.camera.root.global_transform.to_np(),
     )
 
@@ -160,10 +174,16 @@ def test_sensor_projection_preserves_optical_root_pose(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CommonAnalysisStructure()
-    optical_interface.set_data(cas=cas, world=perception_world)
-    world = RecordedCameraWorld(observation=cas.camera_observation).project()
-    camera = world.get_semantic_annotation_by_id(cas.camera_observation.camera.id)
+    common_analysis_structure = CommonAnalysisStructure()
+    optical_interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=perception_world
+    )
+    world = RecordedCameraWorld(
+        observation=common_analysis_structure.camera_observation
+    ).project()
+    camera = world.get_semantic_annotation_by_id(
+        common_analysis_structure.camera_observation.camera.id
+    )
     np.testing.assert_allclose(
         camera.root.global_transform.to_np(),
         context.camera.root.global_transform.to_np(),
@@ -171,7 +191,7 @@ def test_sensor_projection_preserves_optical_root_pose(
     )
     np.testing.assert_allclose(
         camera.root.global_transform.to_np(),
-        cas.camera_observation.world_T_camera.to_np(),
+        common_analysis_structure.camera_observation.world_T_camera.to_np(),
         atol=1e-12,
     )
 
@@ -191,10 +211,16 @@ def test_replayed_optical_pose_updates_camera_root(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CommonAnalysisStructure()
-    optical_interface.set_data(cas=cas, world=perception_world)
-    world = RecordedCameraWorld(observation=cas.camera_observation).project()
-    camera = world.get_semantic_annotation_by_id(cas.camera_observation.camera.id)
+    common_analysis_structure = CommonAnalysisStructure()
+    optical_interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=perception_world
+    )
+    world = RecordedCameraWorld(
+        observation=common_analysis_structure.camera_observation
+    ).project()
+    camera = world.get_semantic_annotation_by_id(
+        common_analysis_structure.camera_observation.camera.id
+    )
     world_T_optical = HomogeneousTransformationMatrix.from_xyz_rpy(
         x=1.0, y=2.0, z=3.0, roll=0.2, reference_frame=world.root
     )
@@ -228,15 +254,19 @@ def test_optical_observation_roundtrip_preserves_root_pose(
     monkeypatch.setattr(
         context.world.ray_tracer, "render", Mock(return_value=rectangular_frame)
     )
-    cas = CommonAnalysisStructure()
-    optical_interface.set_data(cas=cas, world=perception_world)
+    common_analysis_structure = CommonAnalysisStructure()
+    optical_interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=perception_world
+    )
     codec = CameraObservationCodec()
     restored = codec.decode_with_tracker(
-        payload=codec.encode(value=cas.camera_observation),
+        payload=codec.encode(value=common_analysis_structure.camera_observation),
         tracker=WorldEntityWithIDKwargsTracker.from_world(perception_world),
     )
     world = RecordedCameraWorld(observation=restored).project()
-    camera = world.get_semantic_annotation_by_id(cas.camera_observation.camera.id)
+    camera = world.get_semantic_annotation_by_id(
+        common_analysis_structure.camera_observation.camera.id
+    )
     np.testing.assert_allclose(
         camera.root.global_transform.to_np(),
         context.camera.root.global_transform.to_np(),

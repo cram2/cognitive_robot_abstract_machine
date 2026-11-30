@@ -15,7 +15,10 @@ if TYPE_CHECKING:
 import numpy as np
 from sensor_msgs.msg import CameraInfo
 
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
     WorldDescriptorSource,
@@ -48,16 +51,27 @@ def test_interface_publishes_aligned_body_color_rgbd_frame() -> None:
             )
         )
     )
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
     world = World()
 
-    interface.set_data(cas=cas, world=world)
+    interface.set_data(common_analysis_structure=common_analysis_structure, world=world)
 
-    assert cas.color_image.shape[:2] == cas.depth_image.shape
-    assert cas.get(view_name=CASViews.OBJECT_IMAGE).shape == cas.depth_image.shape
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+    assert (
+        common_analysis_structure.color_image.shape[:2]
+        == common_analysis_structure.depth_image.shape
+    )
+    assert (
+        common_analysis_structure.get(
+            view_name=CommonAnalysisStructureViews.OBJECT_IMAGE
+        ).shape
+        == common_analysis_structure.depth_image.shape
+    )
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
     context = interface.context_resolver.resolve(perception_world=world)
-    assert cas.ground_truth_world_ref is context.world
+    assert common_analysis_structure.ground_truth_world_ref is context.world
 
 
 def test_rendering_camera_is_placed_in_the_world_perception_perceives_into() -> None:
@@ -72,17 +86,17 @@ def test_rendering_camera_is_placed_in_the_world_perception_perceives_into() -> 
             )
         )
     )
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
     world = World()
 
-    interface.set_data(cas=cas, world=world)
+    interface.set_data(common_analysis_structure=common_analysis_structure, world=world)
 
     scene_camera = interface.context_resolver.resolve(perception_world=world).camera
     camera_body = world.get_body_by_name(scene_camera.root.name.name)
     assert world.get_semantic_annotations_by_type(Camera) == [
-        cas.camera_observation.camera
+        common_analysis_structure.camera_observation.camera
     ]
-    assert cas.camera_observation.camera.root is camera_body
+    assert common_analysis_structure.camera_observation.camera.root is camera_body
     np.testing.assert_allclose(
         camera_body.global_transform.to_np(),
         scene_camera.root.global_transform.to_np(),
@@ -109,20 +123,26 @@ def test_interface_publishes_effective_model_for_field_of_view_camera():
         angular_extent=native_field_of_view,
         image_resolution=resolution,
     )
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=world)
+    interface.set_data(common_analysis_structure=common_analysis_structure, world=world)
 
-    assert cas.camera_observation.effective_camera_model.resolution is resolution
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model.resolution
+        is resolution
+    )
     assert np.isclose(
-        cas.camera_observation.field_of_view.horizontal_angle,
+        common_analysis_structure.camera_observation.field_of_view.horizontal_angle,
         native_field_of_view.horizontal_angle,
     )
     assert np.isclose(
-        cas.camera_observation.field_of_view.vertical_angle,
+        common_analysis_structure.camera_observation.field_of_view.vertical_angle,
         native_field_of_view.vertical_angle,
     )
-    assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+    assert not any(
+        isinstance(view, CameraInfo)
+        for view in common_analysis_structure.views.values()
+    )
 
 
 # %% Shared renderer integration
@@ -152,20 +172,33 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
     )
     render = Mock(return_value=frame)
     monkeypatch.setattr(context.world.ray_tracer, "render", render)
-    cas = CommonAnalysisStructure()
+    common_analysis_structure = CommonAnalysisStructure()
 
-    interface.set_data(cas=cas, world=world)
+    interface.set_data(common_analysis_structure=common_analysis_structure, world=world)
 
     render.assert_called_once_with(
         context.camera, rgb_mode=interface.camera_config.rgb_mode
     )
     assert interface.camera_config.rgb_mode == BodyColorRenderingMode()
-    np.testing.assert_array_equal(cas.color_image, frame.color_bgr.swapaxes(0, 1))
     np.testing.assert_array_equal(
-        cas.depth_image, frame.depth_in_millimeters.swapaxes(0, 1)
+        common_analysis_structure.color_image, frame.color_bgr.swapaxes(0, 1)
     )
     np.testing.assert_array_equal(
-        cas.get(view_name=CASViews.OBJECT_IMAGE), frame.segmentation.swapaxes(0, 1)
+        common_analysis_structure.depth_image, frame.depth_in_millimeters.swapaxes(0, 1)
     )
-    assert cas.get(view_name=CASViews.BODY_COLORS) == frame.body_colors
-    assert cas.camera_observation.effective_camera_model is frame.camera_model
+    np.testing.assert_array_equal(
+        common_analysis_structure.get(
+            view_name=CommonAnalysisStructureViews.OBJECT_IMAGE
+        ),
+        frame.segmentation.swapaxes(0, 1),
+    )
+    assert (
+        common_analysis_structure.get(
+            view_name=CommonAnalysisStructureViews.BODY_COLORS
+        )
+        == frame.body_colors
+    )
+    assert (
+        common_analysis_structure.camera_observation.effective_camera_model
+        is frame.camera_model
+    )

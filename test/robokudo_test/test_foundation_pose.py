@@ -38,7 +38,7 @@ from robokudo.annotators.object_pose_estimator import (
     ObjectPoseEstimator,
 )
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import Classification, PoseAnnotation
 from robokudo.types.camera import CameraObservation
@@ -178,11 +178,13 @@ class FlatSurfaceScene:
     Color image region every object covers, around the image center.
     """
 
-    def fill_cas(self, *, annotator: FoundationPoseAnnotator) -> None:
+    def fill_common_analysis_structure(
+        self, *, annotator: FoundationPoseAnnotator
+    ) -> None:
         """
         Give the CAS of the annotator a new frame of the surface.
         """
-        cas = annotator.get_cas()
+        common_analysis_structure = annotator.get_common_analysis_structure()
         world = World()
         root = Body(name=PrefixedName(name="world"))
         with world.modify_world():
@@ -194,7 +196,7 @@ class FlatSurfaceScene:
                 vertical_angle=numpy.radians(45.0),
             ),
         )
-        cas.camera_observation = CameraObservation(
+        common_analysis_structure.camera_observation = CameraObservation(
             camera=Camera(
                 name=PrefixedName(name="camera"), root=root, camera_model=camera_model
             ),
@@ -203,19 +205,19 @@ class FlatSurfaceScene:
             timestamp_nanoseconds=0,
         )
         shape = (self.image_resolution.height, self.image_resolution.width)
-        cas.set(
-            view_name=CASViews.COLOR_IMAGE,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
             value=numpy.zeros((*shape, 3), dtype=numpy.uint8),
         )
-        cas.set(
-            view_name=CASViews.DEPTH_IMAGE,
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
             value=numpy.full(
                 shape,
                 annotator.descriptor.parameters.depth_units_per_meter,
                 dtype=numpy.uint16,
             ),
         )
-        cas.color_to_depth_ratio = ColorToDepthRatio()
+        common_analysis_structure.color_to_depth_ratio = ColorToDepthRatio()
 
     def add_object_hypothesis(
         self, *, annotator: FoundationPoseAnnotator, class_name: str | None = None
@@ -240,7 +242,7 @@ class FlatSurfaceScene:
         object_hypothesis.annotations.append(
             Classification(classname=class_name or self.class_name, confidence=1.0)
         )
-        annotator.get_cas().annotations.append(object_hypothesis)
+        annotator.get_common_analysis_structure().annotations.append(object_hypothesis)
         return object_hypothesis
 
     def class_mesh(self, *, mesh_file: Path, scale: float = 1.0) -> ObjectClassMesh:
@@ -258,8 +260,8 @@ class FlatSurfaceScene:
         """
         Start a new CAS in the pipeline of the annotator, holding a new frame.
         """
-        annotator.get_parent_pipeline().create_new_cas()
-        self.fill_cas(annotator=annotator)
+        annotator.get_parent_pipeline().create_new_common_analysis_structure()
+        self.fill_common_analysis_structure(annotator=annotator)
 
 
 # %% Fixtures
@@ -311,7 +313,7 @@ def annotator(
     pipeline = Pipeline("FoundationPose")
     pipeline.add_child(annotator)
     pipeline.setup()
-    scene.fill_cas(annotator=annotator)
+    scene.fill_common_analysis_structure(annotator=annotator)
     return annotator
 
 
@@ -692,7 +694,7 @@ def test_object_of_unknown_class_is_not_posed(
 # %% Pose annotations
 
 
-def test_pose_annotation_reaches_the_world_through_the_camera_pose_of_the_cas(
+def test_pose_annotation_reaches_the_world_through_the_camera_pose_of_the_common_analysis_structure(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
@@ -706,9 +708,9 @@ def test_pose_annotation_reaches_the_world_through_the_camera_pose_of_the_cas(
         [0.0, 0.0, numpy.sin(numpy.pi / 4), numpy.cos(numpy.pi / 4)], [1.0, 2.0, 3.0]
     )
     camera_body = Body(name=PrefixedName(name="optical frame"))
-    cas = annotator.get_cas()
-    camera_model = cas.camera_observation.effective_camera_model
-    cas.camera_observation = CameraObservation(
+    common_analysis_structure = annotator.get_common_analysis_structure()
+    camera_model = common_analysis_structure.camera_observation.effective_camera_model
+    common_analysis_structure.camera_observation = CameraObservation(
         camera=Camera(
             name=PrefixedName(name="camera"),
             root=camera_body,
@@ -728,7 +730,11 @@ def test_pose_annotation_reaches_the_world_through_the_camera_pose_of_the_cas(
 
     (pose_annotation,) = pose_annotations(object_hypothesis)
     numpy.testing.assert_allclose(
-        annotation_matrix(transform_pose_from_camera_to_world(cas, pose_annotation)),
+        annotation_matrix(
+            transform_pose_from_camera_to_world(
+                common_analysis_structure, pose_annotation
+            )
+        ),
         world_T_camera @ pose_estimator.estimated_pose.to_np(),
         atol=1e-9,
     )
@@ -875,11 +881,16 @@ def test_object_mask_is_placed_at_depth_image_resolution(
     With a depth image at half the color resolution, the mask handed to the estimator
     matches the depth image and covers the object region scaled to it.
     """
-    cas = annotator.get_cas()
+    common_analysis_structure = annotator.get_common_analysis_structure()
     color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
-    cas.color_to_depth_ratio = color_to_depth_ratio
-    depth_image = cas.get(view_name=CASViews.DEPTH_IMAGE)
-    cas.set(view_name=CASViews.DEPTH_IMAGE, value=depth_image[::2, ::2].copy())
+    common_analysis_structure.color_to_depth_ratio = color_to_depth_ratio
+    depth_image = common_analysis_structure.get(
+        view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+    )
+    common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
+        value=depth_image[::2, ::2].copy(),
+    )
     scene.add_object_hypothesis(annotator=annotator)
 
     annotator.compute()
@@ -887,7 +898,10 @@ def test_object_mask_is_placed_at_depth_image_resolution(
     (object_observation,) = pose_estimator.estimated_object_observations
     expected_region = color_to_depth_ratio.depth_region(region=scene.object_region)
     assert (
-        object_observation.mask.shape == cas.get(view_name=CASViews.DEPTH_IMAGE).shape
+        object_observation.mask.shape
+        == common_analysis_structure.get(
+            view_name=CommonAnalysisStructureViews.DEPTH_IMAGE
+        ).shape
     )
     assert object_observation.mask_region == expected_region
     assert (
@@ -904,10 +918,12 @@ def visualization_of(
     """
     :return: An empty visualization of the current frame of the annotator.
     """
-    cas = annotator.get_cas()
+    common_analysis_structure = annotator.get_common_analysis_structure()
     return PoseVisualization(
-        color_image=cas.get_copy(view_name=CASViews.COLOR_IMAGE),
-        color_to_depth_ratio=cas.color_to_depth_ratio,
+        color_image=common_analysis_structure.get_copy(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        ),
+        color_to_depth_ratio=common_analysis_structure.color_to_depth_ratio,
         camera_model=annotator.color_and_depth_frame().camera_model,
         frame=frame,
     )
@@ -977,7 +993,9 @@ def test_axes_are_drawn_in_color_image_pixels_from_the_depth_image_calibration(
     color_camera_model = annotator.color_and_depth_frame().camera_model
     color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
     visualization = PoseVisualization(
-        color_image=annotator.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE),
+        color_image=annotator.get_common_analysis_structure().get_copy(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        ),
         color_to_depth_ratio=color_to_depth_ratio,
         camera_model=color_camera_model.scaled(
             scale_x=color_to_depth_ratio.horizontal,

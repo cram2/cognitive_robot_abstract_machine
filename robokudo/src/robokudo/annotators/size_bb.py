@@ -14,7 +14,7 @@ import open3d as o3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.cv import BoundingBox3D
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.annotator_helper import (
@@ -79,11 +79,19 @@ class SizeBBAnnotator(BaseAnnotator):
         :raises Exception: If camera viewpoint transform cannot be found in CAS
         """
         start_timer = default_timer()
-        vis_geometries = [self.get_cas().get_copy(view_name=CASViews.CLOUD)]
-        object_hypotheses = self.get_cas().filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        vis_geometries = [
+            self.get_common_analysis_structure().get_copy(
+                view_name=CommonAnalysisStructureViews.CLOUD
+            )
+        ]
+        object_hypotheses = (
+            self.get_common_analysis_structure().filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
-        visualization_img = self.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE)
+        visualization_img = self.get_common_analysis_structure().get_copy(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
         for oh in object_hypotheses:
             if not isinstance(oh, ObjectHypothesis):
                 continue
@@ -94,7 +102,9 @@ class SizeBBAnnotator(BaseAnnotator):
             cluster_cloud = copy.deepcopy(pcd)
             try:
                 cluster_cloud_in_world = transform_cloud_from_camera_to_world(
-                    self.get_cas(), cluster_cloud, transform_inplace=True
+                    self.get_common_analysis_structure(),
+                    cluster_cloud,
+                    transform_inplace=True,
                 )
             except Exception as e:
                 logger.warning(
@@ -142,7 +152,7 @@ class SizeBBAnnotator(BaseAnnotator):
             )
 
             world_to_camera_transform = get_world_to_camera_transform_matrix(
-                self.get_cas()
+                self.get_common_analysis_structure()
             )
 
             cluster_transform_in_camera = np.matmul(

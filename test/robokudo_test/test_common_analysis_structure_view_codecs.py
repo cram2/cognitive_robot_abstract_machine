@@ -12,8 +12,11 @@ from std_msgs.msg import String
 
 from robokudo.types.camera import CameraObservation
 
-from robokudo.cas import CASViews
-from robokudo.io.cas_view_codecs import CASViewCodecRegistry, KrroodCodec
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
+from robokudo.io.common_analysis_structure_view_codecs import (
+    CommonAnalysisStructureViewCodecRegistry,
+    KrroodCodec,
+)
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.tf import StampedTransform
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
@@ -37,7 +40,7 @@ def test_bytes_codec_roundtrip():
     """
     Bytes are decoded under their view name as the bytes that were encoded.
     """
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
     input_payload = b"\x00\x01\x02\x03"
 
     encoded = registry.encode_view(view_name="blob", value=input_payload)
@@ -53,7 +56,7 @@ def test_ros_message_codec_roundtrip():
     """
     A ROS message is decoded under its view name as a message of the same type and data.
     """
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
     msg = String(data="hello")
 
     encoded = registry.encode_view(view_name="msg", value=msg)
@@ -71,7 +74,7 @@ def test_stamped_transform_codec_roundtrip():
     A stamped transform is decoded with the rotation, translation, frames and timestamp
     it was encoded with.
     """
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
     transform = StampedTransform()
     transform.rotation = [0.0, 0.0, 0.0, 1.0]
     transform.translation = [1.0, 2.0, 3.0]
@@ -129,7 +132,7 @@ def test_camera_observation_codec_resolves_camera_and_preserves_pose_state(
         world_T_camera=root.global_transform if has_world_pose else None,
         timestamp_nanoseconds=123,
     )
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
 
     encoded = registry.encode_view(view_name="camera_observation", value=observation)
     decoded_name, decoded_observation = registry.decode_view(
@@ -155,13 +158,15 @@ def test_color_to_depth_ratio_roundtrip():
     """
     A color to depth ratio is decoded under its view name as the ratio that was encoded.
     """
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
     ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.25)
 
-    encoded = registry.encode_view(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ratio)
+    encoded = registry.encode_view(
+        view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO, value=ratio
+    )
 
     assert registry.decode_view(document=encoded) == (
-        CASViews.COLOR_TO_DEPTH_RATIO,
+        CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
         ratio,
     )
 
@@ -170,7 +175,7 @@ def test_decode_view_unknown_serializer_raises():
     """
     A document whose serializer no codec provides cannot be decoded.
     """
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
     with pytest.raises(ValueError):
         registry.decode_view(
             document={
@@ -187,7 +192,7 @@ def test_decode_view_missing_required_field_raises():
     """
     A document without a view name cannot be decoded.
     """
-    registry = CASViewCodecRegistry()
+    registry = CommonAnalysisStructureViewCodecRegistry()
     with pytest.raises(KeyError):
         registry.decode_view(
             document={

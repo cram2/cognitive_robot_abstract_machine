@@ -4,10 +4,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.exceptions import (
-    CASCheckConfigurationError,
-    CASCheckFailed,
+    CommonAnalysisStructureCheckConfigurationError,
+    CommonAnalysisStructureCheckFailed,
     CameraDataMissing,
     ColorToDepthRatioMissing,
     CVBridgeImageConversionError,
@@ -114,13 +117,19 @@ class TestRoboKudoExceptions:
         assert "dtype=bool" in str(exception)
         assert "channels=1" in str(exception)
 
-    def test_cas_check_configuration_error_message(self) -> None:
-        exception = CASCheckConfigurationError(component_name="CASCheckFunc")
+    def test_common_analysis_structure_check_configuration_error_message(self) -> None:
+        exception = CommonAnalysisStructureCheckConfigurationError(
+            component_name="CommonAnalysisStructureCheckFunc"
+        )
 
-        assert "CASCheckFunc needs a check function" in str(exception)
+        assert "CommonAnalysisStructureCheckFunc needs a check function" in str(
+            exception
+        )
 
-    def test_cas_check_failed_message(self) -> None:
-        exception = CASCheckFailed(reason="object hypothesis missing")
+    def test_common_analysis_structure_check_failed_message(self) -> None:
+        exception = CommonAnalysisStructureCheckFailed(
+            reason="object hypothesis missing"
+        )
 
         assert "CAS check failed" in str(exception)
         assert "object hypothesis missing" in str(exception)

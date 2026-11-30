@@ -11,7 +11,7 @@ import numpy as np
 import py_trees
 
 from robokudo.types.cv import ColorToDepthRatio
-import robokudo.cas
+import robokudo.common_analysis_structure
 import robokudo.defs
 import robokudo.descriptors.camera_configs.config_filereader_playback
 import robokudo.descriptors.camera_configs.config_mongodb_playback
@@ -89,8 +89,10 @@ class TestFullAEExecution(object):
         assert tree_result is py_trees.common.Status.SUCCESS
 
         # We should have found a plane and an object
-        assert len(seq.cas.annotations) > 0
-        types_of_annotations = list(map(type, seq.cas.annotations))
+        assert len(seq.common_analysis_structure.annotations) > 0
+        types_of_annotations = list(
+            map(type, seq.common_analysis_structure.annotations)
+        )
 
         assert types_of_annotations.count(robokudo.types.annotation.Plane) == 1
         assert types_of_annotations.count(robokudo.types.scene.ObjectHypothesis) == 1
@@ -132,14 +134,16 @@ class TestFullAEExecution(object):
             perceiving_node, EngineRunningABehaviour()
         )
         seq.world = perceiving_robokudo.world
-        body_ids_after_each_successful_cas = []
+        body_ids_after_each_successful_common_analysis_structure = []
 
-        def assert_current_cas_keeps_a_single_object(cas):
+        def assert_current_common_analysis_structure_keeps_a_single_object(
+            common_analysis_structure,
+        ):
             """
-            Assert that ``cas`` holds a single object hypothesis, which the pass put
-            into the world.
+            Assert that ``common_analysis_structure`` holds a single object hypothesis,
+            which the pass put into the world.
             """
-            object_hypotheses = cas.filter_annotations_by_type(
+            object_hypotheses = common_analysis_structure.filter_annotations_by_type(
                 type_to_include=robokudo.types.scene.ObjectHypothesis
             )
             assert len(object_hypotheses) == 1, (
@@ -149,53 +153,70 @@ class TestFullAEExecution(object):
             [perceivable_object] = seq.world.get_semantic_annotations_by_type(
                 IsPerceivable
             )
-            body_ids_after_each_successful_cas.append(perceivable_object.root.id)
-
-        successful_cas_instances = (
-            robokudo.utils.tree_execution.run_tree_until_successful_cas_count(
-                seq,
-                node,
-                expected_cas_count=2,
-                max_iterations=120,
-                tick_rate=20,
-                on_successful_cas=assert_current_cas_keeps_a_single_object,
+            body_ids_after_each_successful_common_analysis_structure.append(
+                perceivable_object.root.id
             )
+
+        successful_common_analysis_structure_instances = robokudo.utils.tree_execution.run_tree_until_successful_common_analysis_structure_count(
+            seq,
+            node,
+            expected_common_analysis_structure_count=2,
+            max_iterations=120,
+            tick_rate=20,
+            on_successful_common_analysis_structure=assert_current_common_analysis_structure_keeps_a_single_object,
         )
 
-        assert len(successful_cas_instances) == 2, (
+        assert len(successful_common_analysis_structure_instances) == 2, (
             "The file-reader integration fixture should yield the two available successful CAS instances."
         )
-        assert len(body_ids_after_each_successful_cas) == 2, (
+        assert len(body_ids_after_each_successful_common_analysis_structure) == 2, (
             "The integration test should inspect the world immediately after both successful CAS instances."
         )
         assert (
-            body_ids_after_each_successful_cas[0]
-            == body_ids_after_each_successful_cas[1]
+            body_ids_after_each_successful_common_analysis_structure[0]
+            == body_ids_after_each_successful_common_analysis_structure[1]
         ), (
             "The second percept should move the same body created from the first percept."
         )
 
-        cas_ids = [cas.cas_id for cas in successful_cas_instances]
-        assert len(set(cas_ids)) == len(cas_ids), (
+        common_analysis_structure_ids = [
+            common_analysis_structure.common_analysis_structure_id
+            for common_analysis_structure in successful_common_analysis_structure_instances
+        ]
+        assert len(set(common_analysis_structure_ids)) == len(
+            common_analysis_structure_ids
+        ), (
             "The repeated runner should count distinct CAS ids, not repeated ticks of the same CAS."
         )
 
-        first_cas, second_cas = successful_cas_instances
+        first_common_analysis_structure, second_common_analysis_structure = (
+            successful_common_analysis_structure_instances
+        )
         same_color_image = np.array_equal(
-            first_cas.get(view_name=robokudo.cas.CASViews.COLOR_IMAGE),
-            second_cas.get(view_name=robokudo.cas.CASViews.COLOR_IMAGE),
+            first_common_analysis_structure.get(
+                view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_IMAGE
+            ),
+            second_common_analysis_structure.get(
+                view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_IMAGE
+            ),
         )
         same_depth_image = np.array_equal(
-            first_cas.get(view_name=robokudo.cas.CASViews.DEPTH_IMAGE),
-            second_cas.get(view_name=robokudo.cas.CASViews.DEPTH_IMAGE),
+            first_common_analysis_structure.get(
+                view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.DEPTH_IMAGE
+            ),
+            second_common_analysis_structure.get(
+                view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.DEPTH_IMAGE
+            ),
         )
         assert not (same_color_image and same_depth_image), (
             "The two successful CAS instances should come from distinct RGB-D percepts."
         )
 
         all_hypotheses = []
-        for cas in successful_cas_instances:
-            types_of_annotations = list(map(type, cas.annotations))
+        for common_analysis_structure in successful_common_analysis_structure_instances:
+            types_of_annotations = list(
+                map(type, common_analysis_structure.annotations)
+            )
             assert types_of_annotations.count(robokudo.types.annotation.Plane) == 1, (
                 "The file-reader baseline should detect one support plane per percept."
             )
@@ -205,17 +226,17 @@ class TestFullAEExecution(object):
                 "The cropped file-reader baseline should produce one object hypothesis per percept."
             )
 
-            object_hypotheses = cas.filter_annotations_by_type(
+            object_hypotheses = common_analysis_structure.filter_annotations_by_type(
                 type_to_include=robokudo.types.scene.ObjectHypothesis
             )
             object_hypothesis = object_hypotheses[0]
             all_hypotheses.append(object_hypothesis)
 
-            pose_annotations = cas.filter_by_type(
+            pose_annotations = common_analysis_structure.filter_by_type(
                 type_to_include=robokudo.types.annotation.PoseAnnotation,
                 input_list=object_hypothesis.annotations,
             )
-            bbox_annotations = cas.filter_by_type(
+            bbox_annotations = common_analysis_structure.filter_by_type(
                 type_to_include=robokudo.types.annotation.BoundingBox3DAnnotation,
                 input_list=object_hypothesis.annotations,
             )
@@ -278,7 +299,7 @@ class TestFullAEExecution(object):
         )
         assert tree_result is py_trees.common.Status.SUCCESS
 
-        camera_observation = seq.cas.camera_observation
+        camera_observation = seq.common_analysis_structure.camera_observation
         assert (
             camera_observation.effective_camera_model
             is camera_observation.camera.camera_model
@@ -287,18 +308,20 @@ class TestFullAEExecution(object):
             camera_observation.camera
         ]
 
-        types_of_annotations = list(map(type, seq.cas.annotations))
+        types_of_annotations = list(
+            map(type, seq.common_analysis_structure.annotations)
+        )
         assert types_of_annotations.count(robokudo.types.annotation.Plane) == 1
         assert types_of_annotations.count(robokudo.types.scene.ObjectHypothesis) == 2
 
-        object_hypotheses = seq.cas.filter_annotations_by_type(
+        object_hypotheses = seq.common_analysis_structure.filter_annotations_by_type(
             type_to_include=robokudo.types.scene.ObjectHypothesis
         )
         dominant_colors = {
             colors[0].color
             for object_hypothesis in object_hypotheses
             if (
-                colors := seq.cas.filter_by_type(
+                colors := seq.common_analysis_structure.filter_by_type(
                     type_to_include=robokudo.types.annotation.SemanticColor,
                     input_list=object_hypothesis.annotations,
                 )
@@ -307,7 +330,7 @@ class TestFullAEExecution(object):
         assert dominant_colors == {"red", "blue"}
 
         object_shapes = [
-            seq.cas.filter_by_type(
+            seq.common_analysis_structure.filter_by_type(
                 type_to_include=robokudo.types.annotation.Shape,
                 input_list=object_hypothesis.annotations,
             )
@@ -359,6 +382,8 @@ class TestFullAEExecution(object):
         )
         assert tree_result is py_trees.common.Status.SUCCESS
 
-        types_of_annotations = list(map(type, seq.cas.annotations))
+        types_of_annotations = list(
+            map(type, seq.common_analysis_structure.annotations)
+        )
         assert types_of_annotations.count(robokudo.types.annotation.Plane) == 1
         assert types_of_annotations.count(robokudo.types.scene.ObjectHypothesis) == 4

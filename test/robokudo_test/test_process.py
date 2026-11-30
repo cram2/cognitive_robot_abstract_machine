@@ -63,7 +63,7 @@ from ._perception_world import (
     FrameName,
     SharedWorld,
     camera_pose,
-    cas_seen_from,
+    common_analysis_structure_seen_from,
     wait_until,
 )
 
@@ -367,7 +367,9 @@ class TestJoiningSharedWorld:
 
         put_pass_into_world(
             joined_robokudo,
-            cas_seen_from(joined_robokudo.world, camera_pose(x=1.0)),
+            common_analysis_structure_seen_from(
+                joined_robokudo.world, camera_pose(x=1.0)
+            ),
             make_object_hypothesis(translation=(0.0, 0.5, 2.0)),
         )
 
@@ -381,7 +383,9 @@ class TestJoiningSharedWorld:
     ) -> None:
         put_pass_into_world(
             joined_robokudo,
-            cas_seen_from(joined_robokudo.world, camera_pose(x=1.0)),
+            common_analysis_structure_seen_from(
+                joined_robokudo.world, camera_pose(x=1.0)
+            ),
             make_object_hypothesis(translation=(0.0, 0.5, 2.0)),
         )
 
@@ -413,7 +417,7 @@ class TestJoiningSharedWorld:
         class_label = "fork"
         put_pass_into_world(
             joined_robokudo,
-            cas_seen_from(joined_robokudo.world, camera_pose()),
+            common_analysis_structure_seen_from(joined_robokudo.world, camera_pose()),
             make_object_hypothesis(class_label=class_label),
         )
 
@@ -437,14 +441,14 @@ class TestJoiningSharedWorld:
     ) -> None:
         put_pass_into_world(
             joined_robokudo,
-            cas_seen_from(joined_robokudo.world, camera_pose()),
+            common_analysis_structure_seen_from(joined_robokudo.world, camera_pose()),
             make_object_hypothesis(),
         )
         body_id = perceived_body_id(joined_robokudo.world)
 
         put_pass_into_world(
             joined_robokudo,
-            cas_seen_from(joined_robokudo.world, camera_pose()),
+            common_analysis_structure_seen_from(joined_robokudo.world, camera_pose()),
             make_object_hypothesis(class_label="cup"),
         )
 
@@ -466,7 +470,7 @@ class TestJoiningSharedWorld:
     ) -> None:
         put_pass_into_world(
             joined_robokudo,
-            cas_seen_from(joined_robokudo.world, camera_pose()),
+            common_analysis_structure_seen_from(joined_robokudo.world, camera_pose()),
             make_object_hypothesis(),
         )
         body_id = perceived_body_id(joined_robokudo.world)
@@ -522,10 +526,13 @@ class TestJoiningAWorldWithARobot:
 
         world_T_camera = camera_pose(x=4.0)
 
-        cas = cas_seen_from(robokudo_joined_to_a_robot.world, world_T_camera)
+        common_analysis_structure = common_analysis_structure_seen_from(
+            robokudo_joined_to_a_robot.world, world_T_camera
+        )
 
         assert np.allclose(
-            cas.camera_observation.world_T_camera.to_np(), world_T_camera.to_np()
+            common_analysis_structure.camera_observation.world_T_camera.to_np(),
+            world_T_camera.to_np(),
         )
 
     def test_perceived_object_reaches_the_shared_world_where_the_robot_saw_it(
@@ -548,7 +555,7 @@ class TestJoiningAWorldWithARobot:
 
         put_pass_into_world(
             robokudo_joined_to_a_robot,
-            cas_seen_from(
+            common_analysis_structure_seen_from(
                 robokudo_joined_to_a_robot.world,
                 HomogeneousTransformationMatrix(
                     data=shared.get_body_by_name(

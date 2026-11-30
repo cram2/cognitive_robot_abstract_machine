@@ -14,7 +14,7 @@ from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.exceptions import UnknownWorldFrameError
 from robokudo.io.exceptions import CameraAnnotationAmbiguous
 
@@ -205,21 +205,23 @@ class TestCameraOfASharedWorld:
         """
         A camera located through TF that a shared world lacks keeps its measured pose.
         """
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
-            cas,
+            common_analysis_structure,
             shared_world.world,
             world_T_camera,
             camera_interface(located_through_tf=True),
         )
 
-        pose = cas.camera_observation.world_T_camera
+        pose = common_analysis_structure.camera_observation.world_T_camera
         assert pose.reference_frame is shared_world.world.get_body_by_name(
             FrameName.WORLD
         )
-        assert pose.child_frame is cas.camera_observation.camera.root
+        assert (
+            pose.child_frame is common_analysis_structure.camera_observation.camera.root
+        )
         assert np.allclose(pose.to_np(), world_T_camera.to_np())
 
     def test_shared_world_gets_a_camera_not_located_through_tf(
@@ -229,11 +231,14 @@ class TestCameraOfASharedWorld:
         A camera not located through TF gets a body and an annotation in a shared world.
         """
         world = shared_world.world
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
-            cas, world, world_T_camera, camera_interface(located_through_tf=False)
+            common_analysis_structure,
+            world,
+            world_T_camera,
+            camera_interface(located_through_tf=False),
         )
 
         camera_body = world.get_body_by_name(FrameName.CAMERA)
@@ -241,7 +246,7 @@ class TestCameraOfASharedWorld:
             FrameName.WORLD
         )
         assert world.get_semantic_annotations_by_type(Camera) == [
-            cas.camera_observation.camera
+            common_analysis_structure.camera_observation.camera
         ]
         assert np.allclose(camera_body.global_transform.to_np(), world_T_camera.to_np())
 
@@ -253,11 +258,14 @@ class TestCameraOfASharedWorld:
         annotation in a shared world.
         """
         world = shared_world.world
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
-            cas, world, world_T_camera, ros_camera_interface(lookup_viewpoint=False)
+            common_analysis_structure,
+            world,
+            world_T_camera,
+            ros_camera_interface(lookup_viewpoint=False),
         )
 
         camera_body = world.get_body_by_name(FrameName.CAMERA)
@@ -265,7 +273,7 @@ class TestCameraOfASharedWorld:
             FrameName.WORLD
         )
         assert world.get_semantic_annotations_by_type(Camera) == [
-            cas.camera_observation.camera
+            common_analysis_structure.camera_observation.camera
         ]
         assert np.allclose(camera_body.global_transform.to_np(), world_T_camera.to_np())
 
@@ -337,10 +345,10 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         """
         world = world_with_a_head_camera(robot_name=RobotName.ROBOT)
         body_ids_before = [body.id for body in world.bodies]
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
 
         place_camera_of(
-            cas,
+            common_analysis_structure,
             world,
             camera_pose(x=1.0),
             camera_interface(located_through_tf=False),
@@ -348,8 +356,11 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         )
 
         assert [body.id for body in world.bodies] == body_ids_before
-        assert cas.camera_observation.camera.root is world.get_body_by_name(
-            PrefixedName(FrameName.CAMERA, prefix=RobotName.ROBOT)
+        assert (
+            common_analysis_structure.camera_observation.camera.root
+            is world.get_body_by_name(
+                PrefixedName(FrameName.CAMERA, prefix=RobotName.ROBOT)
+            )
         )
 
     @pytest.mark.parametrize("camera_frame", robot_camera_frames())
@@ -360,21 +371,22 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         """
         world = world_with_a_head_camera(robot_name=RobotName.ROBOT)
         robot_camera = annotate_robot_camera(world)
-        cas = CommonAnalysisStructure()
+        common_analysis_structure = CommonAnalysisStructure()
         world_T_camera = camera_pose(x=1.0)
 
         place_camera_of(
-            cas,
+            common_analysis_structure,
             world,
             world_T_camera,
             camera_interface(located_through_tf=False),
             camera_frame=camera_frame,
         )
 
-        assert cas.camera_observation.camera is robot_camera
+        assert common_analysis_structure.camera_observation.camera is robot_camera
         assert world.get_semantic_annotations_by_type(Camera) == [robot_camera]
         assert np.allclose(
-            cas.camera_observation.world_T_camera.to_np(), world_T_camera.to_np()
+            common_analysis_structure.camera_observation.world_T_camera.to_np(),
+            world_T_camera.to_np(),
         )
 
     @pytest.mark.parametrize("camera_frame", robot_camera_frames())
@@ -389,15 +401,15 @@ class TestCameraOfARobotWhosePartsCarryItsName:
         observations = []
 
         for _ in range(2):
-            cas = CommonAnalysisStructure()
+            common_analysis_structure = CommonAnalysisStructure()
             place_camera_of(
-                cas,
+                common_analysis_structure,
                 world,
                 camera_pose(x=1.0),
                 camera_interface(located_through_tf=False),
                 camera_frame=camera_frame,
             )
-            observations.append(cas.camera_observation)
+            observations.append(common_analysis_structure.camera_observation)
 
         assert world.get_semantic_annotations_by_type(Camera) == [
             observations[0].camera

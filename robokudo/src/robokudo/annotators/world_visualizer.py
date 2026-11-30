@@ -18,7 +18,7 @@ import robokudo.annotators.core
 import robokudo.utils.annotator_helper
 import robokudo.utils.error_handling
 import robokudo.utils.o3d_helper
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.utils.region import region_obb_in_camera_coordinates
 from robokudo.world_descriptor import PredefinedObject
 
@@ -73,12 +73,14 @@ class WorldVisualizer(robokudo.annotators.core.ThreadedAnnotator):
         Overrides :meth:`ThreadedAnnotator.compute`.
         """
         start_timer = default_timer()
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
 
         try:
             world_to_camera_transform = (
                 robokudo.utils.annotator_helper.get_world_to_camera_transform_matrix(
-                    self.get_cas()
+                    self.get_common_analysis_structure()
                 )
             )
         except KeyError as err:

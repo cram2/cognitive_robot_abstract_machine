@@ -15,7 +15,10 @@ from py_trees.common import Status
 from krrood.adapters.json_serializer import from_json
 from robokudo.annotators.file_writer import FileWriter
 from robokudo.types.cv import ColorToDepthRatio
-from robokudo.cas import CommonAnalysisStructure, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
@@ -66,10 +69,10 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
         child_frame=camera_frame,
     )
     timestamp_nanoseconds = 123_456_789_012
-    cas = CommonAnalysisStructure(timestamp=timestamp_nanoseconds)
-    cas.color_image = np.zeros((3, 4, 3), dtype=np.uint8)
-    cas.depth_image = np.zeros((3, 4), dtype=np.uint16)
-    cas.camera_observation = CameraObservation(
+    common_analysis_structure = CommonAnalysisStructure(timestamp=timestamp_nanoseconds)
+    common_analysis_structure.color_image = np.zeros((3, 4, 3), dtype=np.uint8)
+    common_analysis_structure.depth_image = np.zeros((3, 4), dtype=np.uint16)
+    common_analysis_structure.camera_observation = CameraObservation(
         camera=camera,
         effective_camera_model=camera_model,
         world_T_camera=world_T_camera,
@@ -78,13 +81,15 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
     descriptor = FileWriter.Descriptor()
     descriptor.parameters.target_dir = str(tmp_path)
     writer = FileWriter(descriptor=descriptor)
-    monkeypatch.setattr(writer, "get_cas", lambda: cas)
+    monkeypatch.setattr(
+        writer, "get_common_analysis_structure", lambda: common_analysis_structure
+    )
 
     assert writer.update() is Status.SUCCESS
 
     observation_path = tmp_path / (
-        f"{descriptor.parameters.filename_prefix}{cas.timestamp}_"
-        f"{CASViews.CAMERA_OBSERVATION}.json"
+        f"{descriptor.parameters.filename_prefix}{common_analysis_structure.timestamp}_"
+        f"{CommonAnalysisStructureViews.CAMERA_OBSERVATION}.json"
     )
     with observation_path.open() as observation_file:
         recorded_observation = json.load(observation_file)
@@ -96,10 +101,10 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
     assert recorded_observation["camera_frame"] == camera_frame.name.name
     assert from_json(recorded_observation["effective_camera_model"]) == camera_model
     assert recorded_observation["timestamp_nanoseconds"] == timestamp_nanoseconds
-    assert set(cas.views) == {
-        CASViews.COLOR_IMAGE,
-        CASViews.DEPTH_IMAGE,
-        CASViews.CAMERA_OBSERVATION,
+    assert set(common_analysis_structure.views) == {
+        CommonAnalysisStructureViews.COLOR_IMAGE,
+        CommonAnalysisStructureViews.DEPTH_IMAGE,
+        CommonAnalysisStructureViews.CAMERA_OBSERVATION,
     }
 
     reader = RGBDFileReaderInterface(
@@ -109,10 +114,14 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
             color_to_depth_ratio=ColorToDepthRatio(),
         )
     )
-    replayed_cas = CommonAnalysisStructure()
-    reader.set_data(cas=replayed_cas, world=World())
+    replayed_common_analysis_structure = CommonAnalysisStructure()
+    reader.set_data(
+        common_analysis_structure=replayed_common_analysis_structure, world=World()
+    )
 
-    replayed_observation = replayed_cas.require_camera_observation()
+    replayed_observation = (
+        replayed_common_analysis_structure.require_camera_observation()
+    )
     assert replayed_observation.camera.root.name.name == camera_frame.name.name
     assert replayed_observation.effective_camera_model == camera_model
     assert replayed_observation.timestamp_nanoseconds == timestamp_nanoseconds

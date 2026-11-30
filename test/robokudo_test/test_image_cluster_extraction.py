@@ -11,7 +11,7 @@ import open3d
 import pytest
 
 from robokudo.annotators.image_cluster_extractor import ImageClusterExtractor
-from robokudo.cas import CommonAnalysisStructure
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.exceptions import ImageContourMissing
 
 
@@ -91,8 +91,12 @@ def test_cluster_annotation_requires_minimum_points(
     """
     Small clouds remain visible while only qualifying clouds are annotated.
     """
-    cas = CommonAnalysisStructure()
-    monkeypatch.setattr(cluster_extractor, "get_cas", lambda: cas)
+    common_analysis_structure = CommonAnalysisStructure()
+    monkeypatch.setattr(
+        cluster_extractor,
+        "get_common_analysis_structure",
+        lambda: common_analysis_structure,
+    )
     cluster_extractor.depth = np.full((12, 12), 1000, dtype=np.uint16)
     cluster_extractor.camera_intrinsics = open3d.camera.PinholeCameraIntrinsic(
         12, 12, 1.0, 1.0, 0.0, 0.0
@@ -107,4 +111,4 @@ def test_cluster_annotation_requires_minimum_points(
 
     assert len(clusters.point_clouds) == 1
     assert len(clusters.object_hypotheses) == annotation_count
-    assert cas.annotations == clusters.object_hypotheses
+    assert common_analysis_structure.annotations == clusters.object_hypotheses
