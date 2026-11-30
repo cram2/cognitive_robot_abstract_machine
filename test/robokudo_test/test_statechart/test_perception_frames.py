@@ -1,8 +1,7 @@
 """
 Tests for :class:`.PerceptionFrameContext`, which holds the CAS of the current
-perception frame, for :class:`.PerceptionControl`, which adds it to an executor's
-context, and for annotators working on the perception frames that nodes capture along a
-statechart.
+perception frame, and for annotators working on the perception frames that nodes capture
+along a statechart.
 """
 
 from __future__ import annotations
@@ -10,14 +9,11 @@ from __future__ import annotations
 # %% Imports
 
 from cramph.composites import Sequence
-from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
-from semantic_digital_twin.world import World
 
 from robokudo.cas import CAS
-from robokudo.statechart.perception_control import PerceptionControl
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 from ._annotator_mimics import (
@@ -68,19 +64,6 @@ def test_every_new_perception_frame_takes_the_next_id() -> None:
     perception_frame_context.replace_perception_frame(cas=second_cas)
 
     assert second_cas.cas_id == first_cas.cas_id + 1
-
-
-def test_perception_control_adds_a_perception_frame_context() -> None:
-    statechart_executor = StatechartExecutor(
-        context=StatechartContext(world=World()), extensions=[PerceptionControl()]
-    )
-
-    assert isinstance(
-        statechart_executor.context.get_extension(
-            extension_type=PerceptionFrameContext
-        ),
-        PerceptionFrameContext,
-    )
 
 
 # %% annotating captured perception frames

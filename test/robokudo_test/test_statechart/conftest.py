@@ -1,6 +1,6 @@
 """
 Fixtures of the tests of RoboKudo's statechart nodes: an executor running perception
-nodes and the perception frame context it added.
+nodes and the perception frame context its context holds.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from semantic_digital_twin.world import World
 
-from robokudo.statechart.perception_control import PerceptionControl
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 # %% executor and perception frame context
@@ -21,12 +20,12 @@ from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 @pytest.fixture()
 def statechart_executor() -> StatechartExecutor:
     """
-    :return: An executor with :class:`.PerceptionControl`, ticking statecharts in a
-        context on an empty world.
+    :return: An executor ticking statecharts in a context on an empty world that holds
+        a :class:`.PerceptionFrameContext`.
     """
-    return StatechartExecutor(
-        context=StatechartContext(world=World()), extensions=[PerceptionControl()]
-    )
+    context = StatechartContext(world=World())
+    context.add_extension(extension=PerceptionFrameContext())
+    return StatechartExecutor(context=context)
 
 
 @pytest.fixture()
