@@ -151,22 +151,23 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
 @dataclass(eq=False, repr=False, kw_only=True)
 class NodeCapturingAPerceptionFrame(SucceedsOnObservingTrue, PerceptionStatechartNode):
     """
-    Starts a new perception frame on a fresh CAS whenever it is ticked, as a camera
-    reader does once a capture succeeded.
+    Replaces the perception frame with one on a fresh CAS whenever it is ticked, as a
+    camera reader does once a capture succeeded.
     """
 
     captured_cas_instances: list[CAS] = field(default_factory=list)
     """
-    The CAS of every perception frame this node started, in order.
+    The CAS of every perception frame this node captured, in order.
     """
 
     def on_tick(self) -> ObservationStateValue:
         """
-        Start a new perception frame and observe that it was captured.
+        Capture a perception frame, make it the current one and observe that it was
+        captured.
         """
         cas = CAS()
         self.captured_cas_instances.append(cas)
-        self.perception_frame_context.start_new_perception_frame(cas=cas)
+        self.perception_frame_context.replace_perception_frame(cas=cas)
         return ObservationStateValue.TRUE
 
 

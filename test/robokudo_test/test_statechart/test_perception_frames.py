@@ -47,14 +47,14 @@ def run_sequence_until_ended(
     )
 
 
-# %% starting a perception frame
+# %% replacing the perception frame
 
 
 def test_a_new_perception_frame_makes_its_cas_current() -> None:
     perception_frame_context = PerceptionFrameContext()
     cas = CAS()
 
-    perception_frame_context.start_new_perception_frame(cas=cas)
+    perception_frame_context.replace_perception_frame(cas=cas)
 
     assert perception_frame_context.cas is cas
 
@@ -64,8 +64,8 @@ def test_every_new_perception_frame_takes_the_next_id() -> None:
     first_cas = CAS()
     second_cas = CAS()
 
-    perception_frame_context.start_new_perception_frame(cas=first_cas)
-    perception_frame_context.start_new_perception_frame(cas=second_cas)
+    perception_frame_context.replace_perception_frame(cas=first_cas)
+    perception_frame_context.replace_perception_frame(cas=second_cas)
 
     assert second_cas.cas_id == first_cas.cas_id + 1
 

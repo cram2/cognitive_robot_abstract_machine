@@ -31,20 +31,21 @@ class PerceptionFrameContext(ContextExtension):
     The CAS of the current perception frame; an empty one until the first capture.
     """
 
-    started_perception_frame_count: int = field(default=0, init=False)
+    perception_frame_count: int = field(default=0, init=False)
     """
-    How many perception frames :meth:`start_new_perception_frame` started; the CAS of
+    How many perception frames :meth:`replace_perception_frame` made current; the CAS of
     the latest one has this as its id.
     """
 
-    def start_new_perception_frame(self, *, cas: CAS) -> None:
+    def replace_perception_frame(self, *, cas: CAS) -> None:
         """
-        Make `cas` the CAS of the current perception frame, giving it the next id.
+        Replace the current perception frame with the one of `cas`, giving `cas` the
+        next id.
 
         A node that still works on the CAS it took before keeps working on that one.
 
         :param cas: The CAS of the new perception frame, filled by its capture.
         """
-        self.started_perception_frame_count += 1
-        cas.cas_id = self.started_perception_frame_count
+        self.perception_frame_count += 1
+        cas.cas_id = self.perception_frame_count
         self.cas = cas
