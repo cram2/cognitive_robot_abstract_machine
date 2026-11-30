@@ -12,7 +12,7 @@ import numpy as np
 from krrood.entity_query_language.factories import a, cause, confounder, variable
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.product_algebra import SimpleEvent
 
 from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisAtom,
@@ -20,12 +20,12 @@ from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisMolecule,
     MutagenesisMoleculeAggregations,
 )
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.learning_method import StratifiedLearning
-from probabilistic_model.probabilistic_circuit.relational.causal import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 
@@ -161,7 +161,7 @@ class BranchingAtomCountCausalQuery:
         adjustment for the structural indicator ``ind1``.
 
         Fits the class circuit stratified by branching-atom count, via
-        :class:`~probabilistic_model.learning.learning_method.StratifiedLearning`:
+        :class:`~krrood.probabilistic_models.learning.learning_method.StratifiedLearning`:
         a plain, unconstrained fit gives no guarantee that training rows sharing a
         branching-atom-count value end up under one circuit branch, and
         `CausalCircuit.verify_support_determinism` rejects the registration when they
@@ -371,7 +371,7 @@ class BranchingAtomCountCausalQuery:
 
         :param interventional_circuit: A joint circuit over (branching-atom count,
             mutagenic), as returned by
-            :meth:`~probabilistic_model.probabilistic_circuit.causal.causal_circuit.CausalCircuit.backdoor_adjustment`.
+            :meth:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit.backdoor_adjustment`.
         :param branching_atom_count_variable: The branching-atom-count Variable.
         :param mutagenic_variable: The mutagenicity Variable.
         :param branching_atom_count_value: The branching-atom-count value to truncate

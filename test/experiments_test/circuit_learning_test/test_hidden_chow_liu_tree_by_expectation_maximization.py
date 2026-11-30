@@ -23,14 +23,16 @@ from experiments.circuit_learning.settings import (
     EdgeRepresentation,
     FloatingPointType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.learning.structure.exceptions import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedMutualInformationVariableError,
 )
-from probabilistic_model.learning.structure.mutual_information import (
+from krrood.probabilistic_models.learning.structure.mutual_information import (
     GaussianMutualInformation,
 )
-from probabilistic_model.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     HiddenChowLiuTree,
 )
 

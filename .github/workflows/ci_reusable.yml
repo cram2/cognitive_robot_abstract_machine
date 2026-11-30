@@ -116,9 +116,9 @@ jobs:
             ${{ runner.os }}-cache-${{ inputs.name }}-
 
       - name: Run CPP tests
-        if: ${{ contains(fromJSON(inputs.libraries), 'random_events') }}
+        if: ${{ contains(fromJSON(inputs.libraries), 'krrood-random-events') }}
         run: |
-          cd cognitive_robot_abstract_machine/random_events/src/random_events_lib
+          cd cognitive_robot_abstract_machine/krrood/krrood-random-events/src/random_events_lib
           sudo apt-get install -y g++ unzip zip
           BAZEL_VERSION=7.0.0
           curl -L -o bazel.sh \

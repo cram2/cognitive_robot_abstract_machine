@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import importlib.resources
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
 
-from typing_extensions import Any
+from typing_extensions import Any, Iterator
 
 from krrood.code_generation.formatting import (
     run_ruff_check_on_file,
@@ -30,6 +32,46 @@ from krrood.entity_query_language.testing.result_verification import (
     VerbalizationResultsOfPackage,
     VerbalizationResult,
 )
+
+
+class PendingWriteDirectoryName(StrEnum):
+    """
+    The names of the directories a file is written to before it replaces its destination.
+    """
+
+    HIDDEN = ".pending_writes"
+    """
+    A hidden directory next to the destination, which pytest does not collect from, so a
+    temporary file appearing and vanishing there cannot disturb a collection under way.
+    """
+
+
+@dataclass(kw_only=True)
+class AtomicFileReplacement:
+    """
+    The replacement of a file by a completely written new version, so that a concurrent
+    reader, such as a pytest-xdist worker, never observes a partially written file.
+    """
+
+    destination: Path
+    """
+    The file to replace.
+    """
+
+    @contextmanager
+    def temporary_path(self) -> Iterator[Path]:
+        """
+        :return: A path to write the new version to, which replaces :attr:`destination`
+            once the ``with`` block ends.
+        """
+        pending_directory = self.destination.parent / PendingWriteDirectoryName.HIDDEN
+        pending_directory.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", dir=pending_directory, suffix=self.destination.suffix, delete=False
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+        yield temporary_path
+        temporary_path.replace(self.destination)
 
 
 @dataclass(kw_only=True)
@@ -121,10 +163,8 @@ def regenerate_verbalization_results(
     """
     Regenerate *package*'s committed ``results`` snapshot module at *destination*.
 
-    Writes to a temporary file in *destination*'s own directory and replaces it
-    atomically, so a concurrent reader (e.g. a pytest-xdist worker) never observes a
-    partially written file. Call this from a package's own ``conftest.py`` at import
-    time, so this is a one-line addition for any package, not a bespoke script.
+    The file is replaced as an :class:`AtomicFileReplacement`. Call this from a
+    package's own ``conftest.py`` at import time.
 
     :param package: The package whose symbolic callables are discovered and rendered.
     :param destination: The module file to (re)write.
@@ -133,9 +173,5 @@ def regenerate_verbalization_results(
     generator = VerbalizationResultGenerator(
         snapshot=VerbalizationResultsOfPackage(package=package, results=())
     )
-    with tempfile.NamedTemporaryFile(
-        "w", dir=destination.parent, suffix=".py.tmp", delete=False
-    ) as temporary_file:
-        temporary_path = Path(temporary_file.name)
-    generator.write(path=temporary_path)
-    temporary_path.replace(destination)
+    with AtomicFileReplacement(destination=destination).temporary_path() as path:
+        generator.write(path=path)

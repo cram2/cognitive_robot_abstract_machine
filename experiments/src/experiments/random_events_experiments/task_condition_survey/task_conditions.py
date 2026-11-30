@@ -1,21 +1,8 @@
 """
-This module states what a task's success condition says, in the Entity Query Language.
-
-A condition is an EQL expression and nothing else: EQL's own conjunction, disjunction,
-negation and quantifiers compose it, and what a task suite brings of its own -- the
-relations it states of the objects a scene provides, and the values it measures over them
--- enters as subclasses of :class:`~krrood.entity_query_language.predicate.Predicate` and
-:class:`~krrood.entity_query_language.predicate.SymbolicFunction`. So a survey supplies a
-vocabulary to EQL rather than a formula language of its own.
-
-Each relation and each measured value states either a condition over a finite domain or
-one on a continuous quantity, since the two pose different questions for a
-:mod:`random_events` representation: the discrete ones are always exactly representable
-and the open question is what a formula over them costs, whereas the continuous ones are
-exactly representable only when they bound a variable per axis.
-
-Nothing here is specific to one task suite. Which names a suite states its conditions
-under is supplied by the suite's own :class:`PredicateVocabulary`.
+States a task's success condition as an Entity Query Language expression. A task suite
+brings its relations and measured values as subclasses of
+:class:`~krrood.entity_query_language.predicate.Predicate` and
+:class:`~krrood.entity_query_language.predicate.SymbolicFunction`, named by its :class:`PredicateVocabulary`.
 """
 
 from __future__ import annotations
@@ -137,7 +124,7 @@ class SceneObject:
 class PredicateKind(enum.Enum):
     """
     What kind of condition a name is stated under, and therefore which question a
-    :mod:`random_events` representation of it has to answer.
+    :mod:`krrood.random_events` representation of it has to answer.
     """
 
     DISCRETE = "a condition over a finite domain of states or relations"

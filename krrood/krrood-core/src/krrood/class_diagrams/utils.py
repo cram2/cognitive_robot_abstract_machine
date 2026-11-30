@@ -13,7 +13,7 @@ import sys
 import types
 import typing
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, StrEnum
 from functools import lru_cache
 from uuid import UUID
 
@@ -60,11 +60,24 @@ def classes_of_module(module) -> list[type]:
     return result
 
 
+class GeneratedModuleName(StrEnum):
+    """
+    The names of modules generated from the classes of a package instead of defining
+    classes of their own.
+    """
+
+    ORM_INTERFACE = "ormatic_interface"
+    """
+    The SQLAlchemy interface ORMatic generates, whose import registers its mappers.
+    """
+
+
 def classes_of_package(package: types.ModuleType, recursive: bool = True) -> list[type]:
     """
     Get all classes that are defined in a given python package.
 
-    This does not include classes that are imported from other packages.
+    This does not include classes that are imported from other packages, nor those of
+    the modules a :class:`GeneratedModuleName` names, which are left unimported.
 
     :param package: The package to inspect.
     :param recursive: Whether to include classes from sub-packages.
@@ -79,6 +92,8 @@ def classes_of_package(package: types.ModuleType, recursive: bool = True) -> lis
         package.__path__, package.__name__ + "."
     ):
         if not recursive and modname.count(".") > package.__name__.count(".") + 1:
+            continue
+        if modname.rpartition(".")[2] in tuple(GeneratedModuleName):
             continue
 
         try:

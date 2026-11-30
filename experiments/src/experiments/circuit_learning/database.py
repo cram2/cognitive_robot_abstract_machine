@@ -20,7 +20,7 @@ from sqlalchemy.orm import sessionmaker
 from typing_extensions import Any
 
 from experiments.circuit_learning.records import BenchmarkRun, RunRecord
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 

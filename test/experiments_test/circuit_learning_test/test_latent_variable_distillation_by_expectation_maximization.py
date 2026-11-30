@@ -25,8 +25,10 @@ from experiments.circuit_learning.settings import (
     EdgeRepresentation,
     FloatingPointType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.learning.structure.latent_variable_distillation.latent_variable_distillation import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     MaskedAutoencoderTraining,
     TransformerArchitecture,
 )

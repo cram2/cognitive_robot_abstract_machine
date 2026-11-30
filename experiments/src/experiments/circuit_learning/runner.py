@@ -58,14 +58,16 @@ from experiments.circuit_learning.settings import (
     ComputationSetting,
     Device,
 )
-from probabilistic_model.learning.parameters.jax_circuit_parameter_learning import (
+from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
     CompilerVariable,
 )
-from probabilistic_model.learning.parameters.torch_circuit_parameter_learning import (
+from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
     TorchDeviceType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
 
 # %% names
 

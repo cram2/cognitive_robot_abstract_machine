@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from random_events.interval import closed
+from krrood.random_events.interval import closed
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
@@ -13,7 +13,7 @@ from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
 from semantic_digital_twin.world_description.world_entity import Body
-from random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent
 
 
 def test_volumetric_bounding_box_transform_same_frame(pr2_apartment_state_reset):

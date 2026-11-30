@@ -17,7 +17,7 @@ from enum import Enum
 from typing_extensions import Self
 
 from krrood.patterns.classproperty import classproperty
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
     QualityOutsideScale,
     RipenessInNoSingleStage,
