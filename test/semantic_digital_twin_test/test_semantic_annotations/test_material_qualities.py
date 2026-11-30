@@ -9,7 +9,7 @@ from __future__ import annotations
 # %% Imports
 
 import pytest
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 
 from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
     QualityOutsideScale,

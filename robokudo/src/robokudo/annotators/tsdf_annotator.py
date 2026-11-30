@@ -286,7 +286,7 @@ class TSDFAnnotator(ThreadedAnnotator[TSDFDescriptor]):
                 extrinsic=pose_in_camera,
             )
 
-            volume_annotation = TSDFAnnotation(source=self.name)
+            volume_annotation = TSDFAnnotation(source=self.get_class_name())
             volume_annotation.volume = volume
             volume_annotation.transform = pose_in_camera
             object_hypothesis.annotations.append(volume_annotation)

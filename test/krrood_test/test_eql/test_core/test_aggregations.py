@@ -35,7 +35,7 @@ from krrood.inheritance_path_length import inheritance_path_length
 logger = logging.getLogger(__name__)
 
 try:
-    from random_events.interval import SimpleInterval, Bound
+    from krrood.random_events.interval import SimpleInterval, Bound
 except ImportError as e:
     logger.debug(f"Could not import randome_events: {e}")
     SimpleInterval = NoneType

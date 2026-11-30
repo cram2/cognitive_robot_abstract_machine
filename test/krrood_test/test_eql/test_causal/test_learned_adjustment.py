@@ -11,39 +11,39 @@ import numpy as np
 import pandas as pd
 import pytest
 from typing_extensions import Any
-from probabilistic_model.causal_structure.domain_causal_knowledge import (
+from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
-from probabilistic_model.causal_structure.exceptions import InvalidAdjustmentSet
-from probabilistic_model.causal_structure.graph import (
+from krrood.probabilistic_models.causal_structure.exceptions import InvalidAdjustmentSet
+from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
     EdgeMark,
     GraphEdge,
     GraphNode,
     NodeLevel,
 )
-from probabilistic_model.causal_structure.identification import (
+from krrood.probabilistic_models.causal_structure.identification import (
     InvalidDeclaredAdjustmentRepair,
 )
-from probabilistic_model.causal_structure.learning import (
+from krrood.probabilistic_models.causal_structure.learning import (
     CausalStructureLearner,
     LearnedCausalStructure,
     RelationalCausalStructureLearner,
 )
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.structure.jpt.variables import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from probabilistic_model.learning.learning_method import StratifiedLearning
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
-from random_events.product_algebra import Event
-from random_events.variable import Integer
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.variable import Integer
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,

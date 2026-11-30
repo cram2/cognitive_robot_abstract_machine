@@ -6,13 +6,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import random_events.variable
-from random_events.product_algebra import Event
+import krrood.random_events.variable
+from krrood.random_events.product_algebra import Event
 from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from probabilistic_model.causal_structure.identification import Identification
-    from probabilistic_model.probabilistic_circuit.probabilistic_circuit_representation import (
+    from krrood.probabilistic_models.causal_structure.identification import (
+        Identification,
+    )
+    from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_representation import (
         ProbabilisticCircuitRepresentation,
     )
 
@@ -25,7 +27,7 @@ class CauseEffectVariables:
     The cause candidates and effect variable a ``cause`` search resolves to.
     """
 
-    cause_variables: list[random_events.variable.Variable]
+    cause_variables: list[krrood.random_events.variable.Variable]
     """
     The variable(s) a ``cause`` intervention is searched over.
 
@@ -36,13 +38,14 @@ class CauseEffectVariables:
     ``P(effect | do(cause in best_region))``.
     """
 
-    effect_variable: random_events.variable.Variable
+    effect_variable: krrood.random_events.variable.Variable
     """
     The variable a ``causes_effect(...)`` condition declares as the effect.
     """
 
     adjustment_variables_by_cause: dict[
-        random_events.variable.Variable, list[random_events.variable.Variable]
+        krrood.random_events.variable.Variable,
+        list[krrood.random_events.variable.Variable],
     ]
     """
     Per cause candidate, the variables its interventional search adjusts for (Pearl's
@@ -58,7 +61,7 @@ class ScoredIntervention:
     other candidates when a query has more than one ``cause`` field.
     """
 
-    cause_variable: random_events.variable.Variable
+    cause_variable: krrood.random_events.variable.Variable
     """
     The candidate cause variable this result is for.
     """
@@ -89,7 +92,7 @@ class CandidateAdjustment:
     adjusting for.
     """
 
-    variables: list[random_events.variable.Variable]
+    variables: list[krrood.random_events.variable.Variable]
     """
     The variables to adjust for.
     """
@@ -101,7 +104,7 @@ class AdjustmentCandidates:
     What a learned causal structure says one cause candidate adjusts for.
     """
 
-    cause_variable: random_events.variable.Variable
+    cause_variable: krrood.random_events.variable.Variable
     """
     The cause candidate.
     """
@@ -119,7 +122,7 @@ class AdjustmentCandidates:
     """
 
     @property
-    def variables(self) -> list[random_events.variable.Variable]:
+    def variables(self) -> list[krrood.random_events.variable.Variable]:
         """
         :return: The variables of every candidate, each once, in order of first use.
         """
@@ -163,7 +166,7 @@ class InterventionalRange:
     adjustment sets.
     """
 
-    cause_variable: random_events.variable.Variable
+    cause_variable: krrood.random_events.variable.Variable
     """
     The cause.
     """

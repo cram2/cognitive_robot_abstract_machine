@@ -1,3 +1,8 @@
+"""
+Descriptions of positions relative to an object, such as left of or above it, as
+intervals.
+"""
+
 from __future__ import annotations
 
 from _operator import or_
@@ -6,12 +11,12 @@ from dataclasses import dataclass
 from enum import Enum, IntEnum
 from functools import reduce
 
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     uniform_measure_of_simple_event,
 )
-from random_events.interval import Bound, SimpleInterval
-from random_events.product_algebra import SimpleEvent, Event
-from random_events.variable import Continuous
+from krrood.random_events.interval import Bound, SimpleInterval
+from krrood.random_events.product_algebra import SimpleEvent, Event
+from krrood.random_events.variable import Continuous
 
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 

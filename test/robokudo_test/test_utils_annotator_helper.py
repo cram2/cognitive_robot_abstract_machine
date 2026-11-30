@@ -22,7 +22,6 @@ from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.annotator_helper import (
     draw_bounding_boxes_from_object_hypotheses,
-    generate_source_name,
     get_camera_to_world_transform_matrix,
     get_color_image,
     get_world_to_camera_transform_matrix,
@@ -560,7 +559,3 @@ class TestUtilsAnnotatorHelper(object):
         resized_mask = resize_mask(annotator_in_pipeline, mask)
 
         assert np.array_equal(mask, resized_mask)
-
-    def test_generate_source_name(self, annotator_in_pipeline: BaseAnnotator) -> None:
-        name = generate_source_name(annotator_in_pipeline)
-        assert name == type(annotator_in_pipeline).__name__
