@@ -450,7 +450,6 @@ class BaseAnnotator(Behaviour):
             )
             msg.header.stamp = Time(nanoseconds=timestamp_nanoseconds).to_msg()
 
-            # msg.header.stamp = rospy.Time(self.get_cas().timestamp) # This might be the current time!
             for key, value in self.published_variables.items():
                 msg.name.append(key)
                 msg.position.append(value)
