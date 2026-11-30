@@ -1,5 +1,6 @@
 """
-Tests of camera observations: their pose, frames and access through the CAS.
+Tests of camera observations: their pose, frames and access through the common analysis
+structure.
 """
 
 from __future__ import annotations

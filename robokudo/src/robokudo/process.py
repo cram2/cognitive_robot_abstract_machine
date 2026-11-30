@@ -219,7 +219,7 @@ class RoboKudo:
         logger.info(
             f"Running the analysis engine named '{self.analysis_engine.name()}'..."
         )
-        Blackboard().set("CAS", None)
+        Blackboard().set(BBIdentifier.COMMON_ANALYSIS_STRUCTURE, None)
 
         interval = 1.0 / tick_rate
         tick_count = 0

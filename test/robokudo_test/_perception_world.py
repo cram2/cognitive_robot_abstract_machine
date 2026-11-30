@@ -111,12 +111,13 @@ def common_analysis_structure_seen_from(
     reference_frame: str = FrameName.WORLD,
 ) -> CommonAnalysisStructure:
     """
-    A CAS whose camera is placed at ``world_T_camera`` in ``world``.
+    A common analysis structure whose camera is placed at ``world_T_camera`` in
+    ``world``.
 
     :param world: The world the camera is placed in.
     :param world_T_camera: Pose of the camera in ``reference_frame``.
     :param reference_frame: The frame the camera pose is measured against.
-    :return: The CAS.
+    :return: The common analysis structure.
     """
     common_analysis_structure = CommonAnalysisStructure()
     place_camera_of(
@@ -175,7 +176,8 @@ def place_camera_of(
     Place the camera of ``common_analysis_structure`` at ``world_T_camera`` in ``world`` and store its
     observation in ``common_analysis_structure``.
 
-    :param common_analysis_structure: The CAS whose camera is placed.
+    :param common_analysis_structure: The common analysis structure whose camera is
+        placed.
     :param world: The world the camera is placed in.
     :param world_T_camera: Pose of the camera in ``reference_frame``.
     :param interface: The camera interface placing the camera; a live camera located

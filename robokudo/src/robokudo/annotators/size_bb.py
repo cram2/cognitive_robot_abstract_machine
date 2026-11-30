@@ -65,18 +65,12 @@ class SizeBBAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Process object hypotheses to compute and annotate their 3D bounding box sizes.
-
-        For each object hypothesis with sufficient points:
-
-        * Transforms point cloud to world coordinates
-        * Projects points to 2D and finds minimum area rectangle
-        * Computes 3D oriented bounding box
-        * Annotates size information
-        * Updates visualization
+        Annotate each object hypothesis with enough points with the size of its 3D
+        oriented bounding box in world coordinates, and update the visualization.
 
         :return: SUCCESS if processing completed, FAILURE if camera viewpoint not found
-        :raises Exception: If camera viewpoint transform cannot be found in CAS
+        :raises Exception: If camera viewpoint transform cannot be found in common
+            analysis structure
         """
         start_timer = default_timer()
         vis_geometries = [

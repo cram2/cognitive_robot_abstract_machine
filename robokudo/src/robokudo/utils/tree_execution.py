@@ -162,8 +162,9 @@ def run_tree_until_successful_common_analysis_structure_count(
 ) -> list:
     """
     Execute a tree, set up once without a ``OneShot`` wrapper on the same ROS node,
-    until a requested number of distinct successful CASes exist, calling
-    ``on_successful_common_analysis_structure`` right after each new one is observed.
+    until a requested number of distinct successful common analysis structures exist,
+    calling ``on_successful_common_analysis_structure`` right after each new one is
+    observed.
     """
     if expected_common_analysis_structure_count < 0:
         raise NegativeExpectedSuccessCount(
@@ -180,10 +181,11 @@ def run_tree_until_successful_common_analysis_structure_count(
 
     def stop_condition(tick_count: int) -> list | None:
         """
-        Record the CAS of a successful tick if it is new.
+        Record the common analysis structure of a successful tick if it is new.
 
         :param tick_count: The number of ticks run so far.
-        :return: The successful CASes once there are enough, otherwise None.
+        :return: The successful common analysis structures once there are enough,
+            otherwise None.
         :raises ExpectedSuccessCountNotReached: If `tick_count` reached the limit first.
         """
         if tree.status is Status.SUCCESS:

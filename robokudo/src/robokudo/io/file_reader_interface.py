@@ -92,7 +92,8 @@ class FileReaderInterface(CameraInterface):
             warnings.warn(
                 "FileReaderInterface does not support live TF transform lookup. "
                 "lookup_viewpoint=True will be ignored; configure "
-                "static_camera_transform_enabled=True to write a transform into the CAS.",
+                "static_camera_transform_enabled=True to write a transform into the "
+                "common analysis structure.",
                 UserWarning,
                 stacklevel=2,
             )
@@ -250,8 +251,8 @@ class RGBDFileReaderInterface(FileReaderInterface):
     ) -> None:
         """
         Put the next recorded color and depth images, camera frame, camera model and
-        timestamp into the CAS, applying the configured static camera transform if
-        enabled.
+        timestamp into the common analysis structure, applying the configured static
+        camera transform if enabled.
 
         :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into

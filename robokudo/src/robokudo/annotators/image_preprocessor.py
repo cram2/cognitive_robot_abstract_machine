@@ -110,15 +110,9 @@ class ImagePreprocessorAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Process RGB-D images and generate point cloud.
-
-        The method:
-
-        * Loads color and depth images from CAS
-        * Synchronizes and scales images
-        * Converts to Open3D format
-        * Generates point cloud
-        * Updates visualization based on view mode
+        Create the point cloud from the color and depth images of the common analysis
+        structure, scaled to match each other, and update the visualization for the view
+        mode.
 
         :return: SUCCESS after processing
         :raises ColorToDepthRatioMissing: If color-to-depth ratio is not set

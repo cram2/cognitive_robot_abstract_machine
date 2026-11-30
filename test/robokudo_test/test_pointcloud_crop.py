@@ -59,9 +59,9 @@ def common_analysis_structure_with_cloud_at_world_origin(
     camera_model: PinholeCameraModel,
 ) -> CommonAnalysisStructure:
     """
-    A CAS whose cloud sits at the world origin, one metre in front of the camera, with
-    an identity camera-to-world transform (so world and camera coordinates coincide
-    here, keeping the fixture's geometry simple).
+    A common analysis structure whose cloud sits at the world origin, one metre in front
+    of the camera, with an identity camera-to-world transform (so world and camera
+    coordinates coincide here, keeping the fixture's geometry simple).
     """
     common_analysis_structure = CommonAnalysisStructure()
     world_T_camera = HomogeneousTransformationMatrix.from_xyz_quaternion(

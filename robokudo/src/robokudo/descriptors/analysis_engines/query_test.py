@@ -73,7 +73,7 @@ class PrintNumbers(BaseAnnotator):
 
 class CheckQueryType(BaseAnnotator):
     """
-    Checks if the query type on the CAS is 'numbers'.
+    Checks if the query type on the common analysis structure is 'numbers'.
     """
 
     def __init__(self, name: str = "CheckQueryType") -> None:
@@ -81,10 +81,11 @@ class CheckQueryType(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        :return: :attr:`Status.SUCCESS` if the query on the CAS asks for ``numbers``,
+        :return: :attr:`Status.SUCCESS` if the query on the common analysis structure
+            asks for ``numbers``,
             :attr:`Status.FAILURE` otherwise or if there is no query.
         """
-        # Retrieve the query from the CAS
+        # Retrieve the query from the common analysis structure
         query = self.get_common_analysis_structure().get(
             view_name=CommonAnalysisStructureViews.QUERY
         )

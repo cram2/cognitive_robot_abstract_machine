@@ -1,5 +1,5 @@
 """
-Tests of serializing CAS annotations and the values they hold.
+Tests of serializing common analysis structure annotations and the values they hold.
 """
 
 from __future__ import annotations

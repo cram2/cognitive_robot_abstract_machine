@@ -75,18 +75,10 @@ class RegionFilter(ThreadedAnnotator):
 
     @catch_and_raise_to_blackboard
     def compute(self) -> Status:
-        """Filter point cloud using semantic map regions.
-
-        The method:
-
-        * Loads point cloud and query from CAS
-        * Loads world descriptor and active regions
-        * For each active region:
-          * Transforms region to camera frame
-          * Creates oriented bounding box
-          * Filters points within box
-          * Creates region hypothesis with pose
-        * Updates CAS with filtered cloud
+        """
+        Keep only the points of the point cloud of the common analysis structure that
+        lie in the active regions of the world, transformed into the camera frame, and
+        add a region hypothesis with its pose for each region.
 
         :return: SUCCESS after processing
         :raises Exception: If queried region not found in map
@@ -166,7 +158,8 @@ class RegionFilter(ThreadedAnnotator):
 
             visualized_geometries.append({"name": str(region.name), "geometry": obb})
 
-        # Place the filtered PointCloud into the CAS, overwriting the previous one
+        # Place the filtered PointCloud into the common analysis structure, overwriting
+        # the previous one
         filtered_cloud = cloud.select_by_index(list(filtered_indices))
         self.get_common_analysis_structure().set(
             view_name=CommonAnalysisStructureViews.CLOUD, value=filtered_cloud

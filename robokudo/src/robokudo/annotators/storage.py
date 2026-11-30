@@ -1,21 +1,6 @@
 """
-Storage writer annotator for RoboKudo.
-
-This module provides an annotator for storing sensor data in MongoDB.
-It supports:
-
-* MongoDB integration
-* CAS data persistence
-* View data storage
-* Database management
-* Configurable database settings
-
-The module is used for:
-
-* Data recording
-* Offline processing
-* Dataset creation
-* Experiment logging
+An annotator storing the common analysis structure and its views in a configurable
+MongoDB database.
 """
 
 from __future__ import annotations
@@ -109,10 +94,11 @@ class StorageWriter(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Store current CAS data in MongoDB.
+        Store current common analysis structure data in MongoDB.
 
-        Creates a deep copy of the CAS, flattens it into a dictionary,
-        and stores both views and CAS data in the database.
+        Creates a deep copy of the common analysis structure, flattens it into a
+        dictionary, and stores both views and common analysis structure data in the
+        database.
 
         :return: SUCCESS if storage successful, FAILURE otherwise
         """
@@ -146,7 +132,7 @@ class StorageWriter(BaseAnnotator):
             common_analysis_structure_dict=flat_common_analysis_structure
         )
 
-        # step 2: persist cas and pointers to each view
+        # step 2: persist common analysis structure and pointers to each view
         del flat_common_analysis_structure["views"]
         result = self.storage.store_common_analysis_structure_dict(
             common_analysis_structure_dict=flat_common_analysis_structure

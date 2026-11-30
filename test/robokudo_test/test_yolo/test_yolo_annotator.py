@@ -96,7 +96,8 @@ class CupScene(BlackWallScene):
         """
         :param color_to_depth_ratio: Size of the depth image relative to the color
             image.
-        :return: An annotator whose CAS holds a color image and a matching depth image.
+        :return: An annotator whose common analysis structure holds a color image and a
+            matching depth image.
         """
         annotator = YoloAnnotator(descriptor=descriptor)
         self.place_in_pipeline(
@@ -152,7 +153,7 @@ def _depth_descriptor(scene: CupScene) -> YoloAnnotator.Descriptor:
 
 def _hypotheses(annotator: YoloAnnotator) -> list[ObjectHypothesis]:
     """
-    :return: The object hypotheses the annotator put into its CAS.
+    :return: The object hypotheses the annotator put into its common analysis structure.
     """
     return annotator.get_common_analysis_structure().filter_annotations_by_type(
         type_to_include=ObjectHypothesis

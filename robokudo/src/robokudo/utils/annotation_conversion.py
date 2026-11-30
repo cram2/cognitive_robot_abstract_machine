@@ -79,7 +79,8 @@ class Annotation2AnnotationConverter(ABC, Generic[T]):
         given annotation to the desired type.
 
         :param annotation: The annotation to convert.
-        :param common_analysis_structure: The CAS to use for conversion.
+        :param common_analysis_structure: The common analysis structure to use for
+            conversion.
         :returns: The converted annotation.
         """
         pass
@@ -116,7 +117,8 @@ class Annotation2ODConverter(ABC, Generic[T]):
         Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param common_analysis_structure: The CAS to use for conversion.
+        :param common_analysis_structure: The common analysis structure to use for
+            conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
@@ -230,32 +232,6 @@ class Classification2ODConverter(Annotation2ODConverter[Classification]):
         object_designator.type = annotation.classname
 
 
-# class PoseBase2ODConverter(Annotation2ODConverter):
-#    def transform_camera_pose_to_world_pose(self, annotation: Annotation, cas: CAS) -> PoseAnnotation:
-#        return transform_pose_from_camera_to_world(cas, annotation)
-#
-#    def pose_stamped_from_pose_annotation(self, pose_annotation: PoseAnnotation) -> PoseStamped:
-#        """
-#        Convert a RoboKudo Pose Annotation to a ROS-style PoseStamped.
-#        Be warned though, that we don't know anything about the header/frame, because the normal annotation
-#        doesn't carry this information.
-#
-#        :param pose_annotation:
-#        :return: geometry_msgs.msg.PoseStamped with only the position and rotation information from pose_annotation
-#        """
-#
-#        ps = PoseStamped()
-#        ps.pose.position.x = pose_annotation.translation[0]
-#        ps.pose.position.y = pose_annotation.translation[1]
-#        ps.pose.position.z = pose_annotation.translation[2]
-#
-#        ps.pose.orientation.x = pose_annotation.rotation[0]
-#        ps.pose.orientation.y = pose_annotation.rotation[1]
-#        ps.pose.orientation.z = pose_annotation.rotation[2]
-#        ps.pose.orientation.w = pose_annotation.rotation[3]
-#        return ps
-
-
 class StampedPose2ODConverter(Annotation2ODConverter[StampedPoseAnnotation]):
     """
     Extended `Annotation2AnnotationConverter` that converts a `StampedPoseAnnotation` to
@@ -311,12 +287,14 @@ class Pose2ODConverter(Annotation2ODConverter[PoseAnnotation]):
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator, which requires a valid camera to world transform in the given CAS.
+        designator, which requires a valid camera to world transform in the given common
+        analysis structure.
 
         Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param common_analysis_structure: The CAS to use for conversion.
+        :param common_analysis_structure: The common analysis structure to use for
+            conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
@@ -371,12 +349,14 @@ class Position2ODConverter(Annotation2ODConverter[PositionAnnotation]):
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator, which requires a valid camera to world transform in the given CAS.
+        designator, which requires a valid camera to world transform in the given common
+        analysis structure.
 
         Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param common_analysis_structure: The CAS to use for conversion.
+        :param common_analysis_structure: The common analysis structure to use for
+            conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """
@@ -437,12 +417,14 @@ class StampedPosition2ODConverter(Annotation2ODConverter[StampedPositionAnnotati
     ) -> None:
         """
         Converts the data of the given annotation to data in the given object
-        designator, which requires a valid camera to world transform in the given CAS.
+        designator, which requires a valid camera to world transform in the given common
+        analysis structure.
 
         Use :meth:`can_convert` to check whether the converter can convert it.
 
         :param annotation: The annotation to convert.
-        :param common_analysis_structure: The CAS to use for conversion.
+        :param common_analysis_structure: The common analysis structure to use for
+            conversion.
         :param object_designator: The object designator to fill with the data of
             `annotation`
         """

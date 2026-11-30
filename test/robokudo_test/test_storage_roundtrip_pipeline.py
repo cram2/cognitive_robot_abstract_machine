@@ -119,8 +119,8 @@ class TestStorageRoundtripPipeline:
                 writer_pipeline, writer_node
             )
             assert writer_status is py_trees.common.Status.SUCCESS
-            assert storage.db.cas.count_documents({}) == 1
-            stored_record = storage.db.cas.find_one({})
+            assert storage.db.common_analysis_structure.count_documents({}) == 1
+            stored_record = storage.db.common_analysis_structure.find_one({})
             assert stored_record is not None
             assert "world" in stored_record
 
@@ -140,7 +140,7 @@ class TestStorageRoundtripPipeline:
             )
             view_ids = dict(stored_record[StorageDocumentField.VIEW_IDS])
             view_ids[CommonAnalysisStructureViews.QUERY] = query_id
-            storage.db.cas.update_one(
+            storage.db.common_analysis_structure.update_one(
                 {"_id": stored_record["_id"]},
                 {"$set": {StorageDocumentField.VIEW_IDS: view_ids}},
             )

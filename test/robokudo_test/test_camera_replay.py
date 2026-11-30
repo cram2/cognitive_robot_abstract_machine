@@ -386,7 +386,8 @@ def test_camera_pose_requires_a_reference_frame() -> None:
 
 def test_storage_reader_keeps_camera_identity_in_common_analysis_structure() -> None:
     """
-    Keep the world camera instance when transferring decoded views into a CAS.
+    Keep the world camera instance when transferring decoded views into a common
+    analysis structure.
     """
     scene = _recorded_scene()
     frame = {

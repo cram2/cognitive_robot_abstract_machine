@@ -142,7 +142,7 @@ class ClusterPoseBBAnnotator(BaseAnnotator):
 
         The method:
 
-        * Loads point cloud from CAS
+        * Loads point cloud from common analysis structure
         * For each object hypothesis:
           * Transforms points to world frame
           * Projects to 2D for orientation estimation
@@ -174,7 +174,7 @@ class ClusterPoseBBAnnotator(BaseAnnotator):
                 continue
 
             # Since we need to do some transformations on the data, we'll deepcopy them first to
-            # avoid altering the points in the CAS
+            # avoid altering the points in the common analysis structure
             cluster_cloud = copy.deepcopy(object_hypothesis.points)
 
             try:

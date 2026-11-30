@@ -40,7 +40,10 @@ class TestRoboKudoExceptions:
     def test_color_to_depth_ratio_missing_message(self) -> None:
         exception = ColorToDepthRatioMissing(operation="scale coordinates")
 
-        assert "The color-to-depth ratio is missing from the CAS" in str(exception)
+        assert (
+            "The color-to-depth ratio is missing from the common analysis structure"
+            in str(exception)
+        )
         assert "Can't scale coordinates" in str(exception)
         assert "Suggestion:" in str(exception)
 
@@ -131,7 +134,7 @@ class TestRoboKudoExceptions:
             reason="object hypothesis missing"
         )
 
-        assert "CAS check failed" in str(exception)
+        assert "Common analysis structure check failed" in str(exception)
         assert "object hypothesis missing" in str(exception)
 
     def test_point_cloud_threshold_error_message(self) -> None:

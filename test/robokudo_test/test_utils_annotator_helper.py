@@ -100,7 +100,8 @@ class TestUtilsAnnotatorHelper(object):
     @pytest.fixture()
     def identity_common_analysis_structure(self) -> CommonAnalysisStructure:
         """
-        Creates a CAS containing an identify camera to world transform.
+        Creates a common analysis structure containing an identify camera to world
+        transform.
         """
         common_analysis_structure = CommonAnalysisStructure()
 
@@ -120,7 +121,8 @@ class TestUtilsAnnotatorHelper(object):
     @pytest.fixture()
     def camera_to_world_common_analysis_structure(self) -> CommonAnalysisStructure:
         """
-        Creates a CAS containing a valid non-identity camera to world transform.
+        Creates a common analysis structure containing a valid non-identity camera to
+        world transform.
         """
         common_analysis_structure = CommonAnalysisStructure()
 

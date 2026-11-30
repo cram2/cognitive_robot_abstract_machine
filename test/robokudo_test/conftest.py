@@ -57,7 +57,7 @@ class MongoStorageSnapshot:
 
     common_analysis_structure_document_count: int | None
     """
-    Number of persisted CAS documents when the database exists.
+    Number of persisted common analysis structure documents when the database exists.
     """
 
 
@@ -94,7 +94,7 @@ class MongoStoragePreservationCheck:
                 database_exists=True,
                 common_analysis_structure_document_count=mongo_client[
                     database_name
-                ].cas.count_documents({}),
+                ].common_analysis_structure.count_documents({}),
             )
         except ServerSelectionTimeoutError:
             return MongoStorageSnapshot(

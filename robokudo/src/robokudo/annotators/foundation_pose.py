@@ -844,7 +844,8 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
     @record_time
     def compute(self) -> Status:
         """
-        Pose the classified object hypotheses of the CAS and visualize the poses.
+        Pose the classified object hypotheses of the common analysis structure and
+        visualize the poses.
 
         :return: ``Status.SUCCESS`` after processing the frame.
         """
@@ -892,7 +893,8 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
 
     def color_and_depth_frame(self) -> ColorAndDepthFrame:
         """
-        :return: The color and depth image of the CAS at depth image resolution.
+        :return: The color and depth image of the common analysis structure at depth
+            image resolution.
         """
         common_analysis_structure = self.get_common_analysis_structure()
         depth_image = (
@@ -1062,8 +1064,8 @@ class FoundationPoseAnnotator(ThreadedAnnotator):
         self, *, frame: ColorAndDepthFrame, estimated_poses: list[EstimatedPose]
     ) -> None:
         """
-        Show the posed meshes in the color image and, with the point cloud of the CAS, in
-        the 3D view.
+        Show the posed meshes in the color image and, with the point cloud of the common
+        analysis structure, in the 3D view.
 
         :param frame: The current frame.
         :param estimated_poses: The poses of this frame.

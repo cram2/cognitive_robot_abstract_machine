@@ -1,5 +1,5 @@
 """
-Single-reader acquisition and CAS lifecycle.
+Single-reader acquisition and common analysis structure lifecycle.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ class ReaderPipeline:
 
     pipeline: Pipeline
     """
-    Pipeline owning the CAS.
+    Pipeline owning the common analysis structure.
     """
 
     camera_interface: Mock
@@ -134,7 +134,8 @@ def test_collection_reader_commits_only_successful_acquisition(
     reader_pipeline: ReaderPipeline, delivery_result: bool | None
 ) -> None:
     """
-    Retrying a dropped frame publishes only the accepted CAS with the next identifier.
+    Retrying a dropped frame publishes only the accepted common analysis structure with
+    the next identifier.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     reader_pipeline.camera_interface.set_data.side_effect = [False, delivery_result]
@@ -172,7 +173,7 @@ def test_collection_reader_waits_without_replacing_common_analysis_structure(
     reader_pipeline: ReaderPipeline,
 ) -> None:
     """
-    Waiting for sensor data preserves the existing CAS.
+    Waiting for sensor data preserves the existing common analysis structure.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = False
     original_common_analysis_structure = (
@@ -191,7 +192,7 @@ def test_collection_reader_populates_fresh_common_analysis_structure(
     reader_pipeline: ReaderPipeline,
 ) -> None:
     """
-    Available sensor data is written once to a new pipeline CAS.
+    Available sensor data is written once to a new pipeline common analysis structure.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     original_common_analysis_structure = (
@@ -211,7 +212,7 @@ def test_collection_reader_populates_fresh_common_analysis_structure(
 
 def test_collection_reader_preserves_query(reader_pipeline: ReaderPipeline) -> None:
     """
-    A fresh sensor CAS retains the existing query object.
+    A fresh sensor common analysis structure retains the existing query object.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     query = Query()

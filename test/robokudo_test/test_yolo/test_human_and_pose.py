@@ -160,7 +160,8 @@ class PersonScene(BlackWallScene):
         """
         :param color_to_depth_ratio: Size of the depth image relative to the color
             image.
-        :return: An annotator whose CAS holds a color image and a matching depth image.
+        :return: An annotator whose common analysis structure holds a color image and a
+            matching depth image.
         """
         annotator = HumanAndPoseAnnotator(descriptor=descriptor)
         self.place_in_pipeline(
@@ -198,7 +199,8 @@ def model_loader(
 
 def _only_hypothesis(annotator: HumanAndPoseAnnotator) -> HumanHypothesis:
     """
-    :return: The one human hypothesis the annotator put into its CAS.
+    :return: The one human hypothesis the annotator put into its common analysis
+        structure.
     """
     (hypothesis,) = (
         annotator.get_common_analysis_structure().filter_annotations_by_type(

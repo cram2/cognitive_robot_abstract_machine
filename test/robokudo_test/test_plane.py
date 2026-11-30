@@ -36,9 +36,10 @@ The seed the seeded annotators are given.
 
 def common_analysis_structure_with_a_noisy_plane() -> CommonAnalysisStructure:
     """
-    :return: A CAS whose cloud is a plane at ``z = 1`` with noise, under a scatter of
-        points above it, so that RANSAC has several nearly equally good planes to choose
-        from; built afresh each time, since an annotator writes its plane into it.
+    :return: A common analysis structure whose cloud is a plane at ``z = 1`` with noise,
+        under a scatter of points above it, so that RANSAC has several nearly equally
+        good planes to choose from; built afresh each time, since an annotator writes
+        its plane into it.
     """
     random_state = np.random.default_rng(0)
     on_the_plane = np.column_stack(

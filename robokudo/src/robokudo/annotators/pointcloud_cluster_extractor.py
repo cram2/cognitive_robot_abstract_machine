@@ -1,16 +1,9 @@
 """
-Point cloud clustering and object detection.
+Annotators extracting object clusters from point clouds above detected planes with
+DBSCAN and oriented bounding boxes, generating ROIs and masks for them and visualizing
+them in distinct colors.
 
-This module provides annotators for:
-
-* Extracting object clusters from point clouds above detected planes
-* Generating ROIs and masks for detected clusters
-* Visualizing detected clusters with unique colors
-
-The module uses DBSCAN clustering and oriented bounding boxes (OBB) for object detection.
-
-.. note::
-   The clustering process requires a plane annotation in the CAS to function.
+.. note:: Clustering requires a plane annotation in the common analysis structure.
 """
 
 from __future__ import annotations
@@ -150,15 +143,11 @@ def cluster_points(
 
 class PointCloudClusterExtractor(ThreadedAnnotator):
     """
-    Annotator for object detection.
+    Annotator detecting objects in the volume above the plane annotated in the common
+    analysis structure, by clustering the points of that volume and annotating each
+    cluster in the common analysis structure.
 
-    The main idea is to look for the Plane annotation in the CAS extract the points that belong to the plane,
-    constructs an oriented bounding box around it, pull it up to create volume above the plane and
-    then extract all the inlier points. After that, a clustering process is executed
-    and each cluster is annotated in the CAS.
-
-    .. warning::
-       Requires a Plane annotation in the CAS to function.
+    .. warning:: Requires a Plane annotation in the common analysis structure.
     """
 
     class Descriptor(BaseAnnotator.Descriptor):
@@ -316,19 +305,14 @@ class PointCloudClusterExtractor(ThreadedAnnotator):
     @catch_and_raise_to_blackboard
     def compute(self) -> Status:
         """
-        Process point cloud to detect and annotate object clusters.
-
-        The method:
-
-        * Extracts points above detected plane
-        * Clusters points using DBSCAN
-        * Creates ObjectHypothesis annotations for each cluster
-        * Generates ROIs and masks for visualization
-        * Visualizes clusters with unique colors
+        Cluster the points above the detected plane with DBSCAN and annotate each
+        cluster as an ObjectHypothesis with its ROI and mask, visualized in distinct
+        colors.
 
         :return: SUCCESS if clusters are found, FAILURE if no clusters or errors
-        :raises PointCloudCameraModelMissing: If the CAS lacks the point cloud camera model
-        :raises PlaneModelMissing: If no plane model exists in CAS
+        :raises PointCloudCameraModelMissing: If the common analysis structure lacks the
+            point cloud camera model
+        :raises PlaneModelMissing: If no plane model exists in common analysis structure
         :raises PointCloudTooSmallForClustering: If insufficient points are found above the plane
         """
         start_timer = default_timer()
@@ -350,7 +334,9 @@ class PointCloudClusterExtractor(ThreadedAnnotator):
             type_to_include=Plane
         )
         if plane_models is None or plane_models == []:
-            self.feedback_message = "No plane model in CAS. Aborting."
+            self.feedback_message = (
+                "No plane model in common analysis structure. Aborting."
+            )
             raise PlaneModelMissing(context="point cloud clustering")
 
         plane_model: Plane = plane_models[0]
@@ -383,8 +369,8 @@ class PointCloudClusterExtractor(ThreadedAnnotator):
                 )
                 continue
 
-            # Work the indices back from our crop towards our original pointcloud
-            # This will allow us to reference the full Cloud in the CAS
+            # Work the indices back from our crop towards our original pointcloud This
+            # will allow us to reference the full Cloud in the common analysis structure
             # directly, and we don't need to store partial point clouds
             cluster_indices_in_outlier_cloud = np.take(
                 on_plane_cloud_indices, cluster_indices
@@ -407,7 +393,7 @@ class PointCloudClusterExtractor(ThreadedAnnotator):
                 f"Extracted cluster {cluster_idx} with {len(cluster_cloud.points)} points"
             )
 
-            # Add each cluster to CAS
+            # Add each cluster to common analysis structure
             object_hypothesis = ObjectHypothesis()
             object_hypothesis.source = self.name
             object_hypothesis.points = cluster_cloud
@@ -534,17 +520,12 @@ class NaivePointCloudClusterExtractor(ThreadedAnnotator):
     @catch_and_raise_to_blackboard
     def compute(self) -> Status:
         """
-        Process point cloud to detect and annotate object clusters.
-
-        The method:
-
-        * Clusters points directly using DBSCAN
-        * Creates ObjectHypothesis annotations for each cluster
-        * Generates ROIs and masks for visualization
-        * Visualizes clusters with unique colors
+        Cluster the points directly with DBSCAN and annotate each cluster as an
+        ObjectHypothesis with its ROI and mask, visualized in distinct colors.
 
         :return: SUCCESS if clusters found, FAILURE if no clusters or errors
-        :raises PointCloudCameraModelMissing: If the CAS lacks the point cloud camera model
+        :raises PointCloudCameraModelMissing: If the common analysis structure lacks the
+            point cloud camera model
         :raises EmptyPointCloud: If the input cloud is empty
         """
         start_timer = default_timer()
@@ -601,7 +582,7 @@ class NaivePointCloudClusterExtractor(ThreadedAnnotator):
                 f"Extracted cluster {cluster_idx} with {len(cluster_cloud.points)} points"
             )
 
-            # Add each cluster to CAS
+            # Add each cluster to common analysis structure
             object_hypothesis = ObjectHypothesis()
             object_hypothesis.source = self.name
             object_hypothesis.points = cluster_cloud

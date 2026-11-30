@@ -147,7 +147,8 @@ class TestFullAEExecution(object):
                 type_to_include=robokudo.types.scene.ObjectHypothesis
             )
             assert len(object_hypotheses) == 1, (
-                "Each successful CAS should already contain the object hypothesis to be synchronized."
+                "Each successful common analysis structure should already contain the "
+                "object hypothesis to be synchronized."
             )
 
             [perceivable_object] = seq.world.get_semantic_annotations_by_type(
@@ -167,10 +168,12 @@ class TestFullAEExecution(object):
         )
 
         assert len(successful_common_analysis_structure_instances) == 2, (
-            "The file-reader integration fixture should yield the two available successful CAS instances."
+            "The file-reader integration fixture should yield the two available "
+            "successful common analysis structure instances."
         )
         assert len(body_ids_after_each_successful_common_analysis_structure) == 2, (
-            "The integration test should inspect the world immediately after both successful CAS instances."
+            "The integration test should inspect the world immediately after both "
+            "successful common analysis structure instances."
         )
         assert (
             body_ids_after_each_successful_common_analysis_structure[0]
@@ -186,7 +189,8 @@ class TestFullAEExecution(object):
         assert len(set(common_analysis_structure_ids)) == len(
             common_analysis_structure_ids
         ), (
-            "The repeated runner should count distinct CAS ids, not repeated ticks of the same CAS."
+            "The repeated runner should count distinct common analysis structure ids, "
+            "not repeated ticks of the same common analysis structure."
         )
 
         first_common_analysis_structure, second_common_analysis_structure = (
@@ -209,7 +213,8 @@ class TestFullAEExecution(object):
             ),
         )
         assert not (same_color_image and same_depth_image), (
-            "The two successful CAS instances should come from distinct RGB-D percepts."
+            "The two successful common analysis structure instances should come from "
+            "distinct RGB-D percepts."
         )
 
         all_hypotheses = []

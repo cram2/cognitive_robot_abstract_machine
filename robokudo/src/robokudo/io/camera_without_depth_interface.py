@@ -140,8 +140,8 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
     ) -> None:
         """
         Put the next frame of the video, camera or images and its camera data into the
-        CAS, looping over videos and images and normalizing contrast and brightness if
-        configured.
+        common analysis structure, looping over videos and images and normalizing
+        contrast and brightness if configured.
 
         :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into; the camera is registered

@@ -18,14 +18,10 @@ logger = logging.getLogger(__name__)
 
 class CameraViewpointVisualizer(BaseAnnotator):
     """
-    Annotator for visualizing camera viewpoints and reference frames.
+    Annotator showing the reference frame of the viewpoint, such as /map, together with
+    the point cloud in one 3D visualization.
 
-    This annotator displays the reference frame set in the viewpoint (e.g., /map frame)
-    along with the point cloud data. It creates a 3D visualization showing the
-    coordinate frame and the point cloud in the same space.
-
-    The annotator will fail if the required viewpoint transform cannot be found in the
-    CAS.
+    It fails if the common analysis structure holds no viewpoint transform.
     """
 
     def __init__(self, name: str = "CameraViewpointVisualizer") -> None:

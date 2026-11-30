@@ -24,13 +24,8 @@ logger = logging.getLogger(__name__)
 
 class ObjectPoseVisualizer(BaseAnnotator):
     """
-    Annotator for visualizing object poses in the CAS.
-
-    This annotator creates visualizations of object poses by:
-
-    * Drawing pose information on the color image
-    * Creating 3D coordinate frames at each object's pose
-    * Displaying the coordinate frames alongside the point cloud
+    Annotator visualizing the object poses of the common analysis structure, on the
+    color image and as 3D coordinate frames next to the point cloud.
     """
 
     def __init__(self, name: str = "ObjectPoseVisualizer"):

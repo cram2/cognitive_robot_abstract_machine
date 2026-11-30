@@ -295,8 +295,9 @@ class ROSCameraWithoutDepthInterface(ROSCameraInterface):
         self, *, common_analysis_structure: CommonAnalysisStructure, world: World
     ) -> None:
         """
-        Put the latest color image and camera observation into the CAS, rotating the
-        image and adapting its calibration if a rotation is configured.
+        Put the latest color image and camera observation into the common analysis
+        structure, rotating the image and adapting its calibration if a rotation is
+        configured.
 
         :param common_analysis_structure: Common Analysis Structure to update
         :param world: The world perception perceives into

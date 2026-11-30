@@ -1,5 +1,5 @@
 """
-Point cloud calibration access through the CAS.
+Point cloud calibration access through the common analysis structure.
 """
 
 from __future__ import annotations

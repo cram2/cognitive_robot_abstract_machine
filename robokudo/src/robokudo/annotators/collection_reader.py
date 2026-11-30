@@ -99,8 +99,8 @@ class CollectionReaderAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Publish a fresh CAS only after a camera acquisition succeeds.
-        Return failure when available data has no owning pipeline.
+        Publish a fresh common analysis structure only after a camera acquisition
+        succeeds. Return failure when available data has no owning pipeline.
         """
         if self.start_timer is None:
             self.start_timer = default_timer()

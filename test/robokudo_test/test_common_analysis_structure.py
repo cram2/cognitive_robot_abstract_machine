@@ -1,5 +1,5 @@
 """
-Tests of the CAS's annotations.
+Tests of the common analysis structure's annotations.
 """
 
 from __future__ import annotations

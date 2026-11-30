@@ -59,12 +59,12 @@ class ExpectedSuccessCountNotReached(RoboKudoError, TimeoutError):
 
     def error_message(self) -> str:
         return (
-            f"Expected {self.expected_count} successful CASes, got "
-            f"{self.reached_count} after {self.tick_count} ticks."
+            f"Expected {self.expected_count} successful common analysis structures, "
+            f"got {self.reached_count} after {self.tick_count} ticks."
         )
 
     def suggest_correction(self) -> str:
         return (
             "raise the tick limit, or check why the pipeline does not produce enough "
-            "successful CASes."
+            "successful common analysis structures."
         )

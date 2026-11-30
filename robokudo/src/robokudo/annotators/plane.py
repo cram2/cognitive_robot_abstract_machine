@@ -128,21 +128,10 @@ class PlaneAnnotator(ThreadedAnnotator):
 
     def compute(self) -> Status:
         """
-        Detect and annotate dominant plane in point cloud.
-
-        The method:
-
-        * Loads point cloud from CAS
-        * Detects plane using RANSAC:
-          * Distance threshold: 0.02
-          * Sample size: 3 points
-          * Iterations: 50
-        * Creates plane annotation with:
-          * Model parameters (a, b, c, d)
-          * Inlier point indices
-        * Visualizes results:
-          * Inlier points in original cloud
-          * Optional plane model mesh
+        Annotate the dominant plane of the point cloud of the common analysis structure,
+        found with RANSAC (distance threshold 0.02, 3 points per sample, 50 iterations),
+        with its model parameters and inlier indices, and visualize the inliers and
+        optionally the plane.
 
         :return: SUCCESS after processing
         """

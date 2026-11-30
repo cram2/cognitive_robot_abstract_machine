@@ -60,7 +60,8 @@ class ZeroShotClassificationAnnotator(ThreadedAnnotator, ABC):
 
                 Possible values:
 
-                * CASViews.COLOR_IMAGE: Analyze the entire color image at once.
+                * CommonAnalysisStructureViews.COLOR_IMAGE: Analyze the entire color
+                  image at once.
                 * ObjectHypothesis: Analyze each object hypothesis individually.
                 """
                 self.filter_fn: Callable[[ObjectHypothesis], bool] | None = None
@@ -93,7 +94,8 @@ class ZeroShotClassificationAnnotator(ThreadedAnnotator, ABC):
     @staticmethod
     def _rgb_image(*, color_image: npt.NDArray[np.uint8]) -> Image.Image:
         """
-        :param color_image: A color image in the BGR channel order of the CAS.
+        :param color_image: A color image in the BGR channel order of the common
+            analysis structure.
         :return: The color image in the RGB channel order :meth:`classify` expects.
         """
         return Image.fromarray(cv2.cvtColor(color_image, cv2.COLOR_BGR2RGB))

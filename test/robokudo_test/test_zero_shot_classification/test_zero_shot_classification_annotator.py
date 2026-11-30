@@ -1,6 +1,6 @@
 """
 Tests for routing zero-shot classifications of whole images and object hypotheses into
-the CAS, independent of the model that classifies them.
+the common analysis structure, independent of the model that classifies them.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def _annotator_in_pipeline(
     descriptor: ZeroShotClassificationAnnotator.Descriptor, color_image: np.ndarray
 ) -> ChannelMeanClassificationAnnotator:
     """
-    :return: An annotator whose CAS holds the given color image.
+    :return: An annotator whose common analysis structure holds the given color image.
     """
     annotator = ChannelMeanClassificationAnnotator(
         name="ChannelMeanClassificationAnnotator", descriptor=descriptor
@@ -99,7 +99,8 @@ def _scene_classifications(
     annotator: ZeroShotClassificationAnnotator,
 ) -> list[Classification]:
     """
-    :return: The classifications the annotator put into its CAS for the whole scene.
+    :return: The classifications the annotator put into its common analysis structure
+        for the whole scene.
     """
     return annotator.get_common_analysis_structure().filter_annotations_by_type(
         type_to_include=Classification
@@ -115,7 +116,8 @@ def _classnames(classifications: list[Classification]) -> list[str]:
 
 def test_scene_scope_adds_the_image_classifications_to_the_common_analysis_structure():
     """
-    In scene scope, the CAS gets the classifications of the whole color image.
+    In scene scope, the common analysis structure gets the classifications of the whole
+    color image.
     """
     color = COLOR_BY_WORD["green"]
     annotator = _annotator_in_pipeline(_color_descriptor(), solid_image(color))
@@ -130,7 +132,8 @@ def test_scene_scope_adds_the_image_classifications_to_the_common_analysis_struc
 
 def test_images_are_classified_in_rgb_channel_order():
     """
-    The CAS color image is stored in BGR channel order; classifiers receive it in RGB.
+    The common analysis structure color image is stored in BGR channel order;
+    classifiers receive it in RGB.
     """
     annotator = _annotator_in_pipeline(
         _color_descriptor(), solid_image(COLOR_BY_WORD["red"])

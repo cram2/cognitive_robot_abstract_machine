@@ -48,12 +48,15 @@ def transform_pose_from_camera_to_world(
     """
     Transform pose from camera to world coordinates.
 
-    Uses transform from CAS to convert pose from camera frame to world frame.
+    Uses transform from common analysis structure to convert pose from camera frame to
+    world frame.
 
-    :param common_analysis_structure: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param pose: Pose in camera coordinates
     :return: Transformed pose in world coordinates
-    :raises AssertionError: If camera-to-world transform not in CAS
+    :raises AssertionError: If camera-to-world transform not in common analysis
+        structure
     """
     pose_mat = get_transform_matrix_from_q(pose.rotation, pose.translation)
 
@@ -79,12 +82,15 @@ def transform_pose_from_world_to_camera(
     """
     Transform pose from world to camera coordinates.
 
-    Uses transform from CAS to convert pose from world frame to camera frame.
+    Uses transform from common analysis structure to convert pose from world frame to
+    camera frame.
 
-    :param common_analysis_structure: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param pose: Pose in world coordinates
     :return: Transformed pose in camera coordinates
-    :raises AssertionError: If camera-to-world transform not in CAS
+    :raises AssertionError: If camera-to-world transform not in common analysis
+        structure
     """
     pose_mat = get_transform_matrix_from_q(pose.rotation, pose.translation)
     world_to_camera_transform = get_world_to_camera_transform_matrix(
@@ -110,13 +116,15 @@ def transform_cloud_from_camera_to_world(
     """
     Transform point cloud from camera to world coordinates.
 
-    Uses transform from CAS to convert point cloud from camera frame to world frame.
+    Uses transform from common analysis structure to convert point cloud from camera
+    frame to world frame.
 
-    :param common_analysis_structure: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param cloud: Point cloud in camera coordinates
     :param transform_inplace: Whether to modify input cloud directly
     :return: Transformed point cloud in world coordinates
-    :raises KeyError: If camera-to-world transform not in CAS
+    :raises KeyError: If camera-to-world transform not in common analysis structure
     """
     t = get_camera_to_world_transform_matrix(common_analysis_structure)
 
@@ -133,16 +141,18 @@ def transform_cloud_from_world_to_camera(
     """
     Transform point cloud from world to camera coordinates.
 
-    Uses transform from CAS to convert point cloud from world frame to camera frame.
+    Uses transform from common analysis structure to convert point cloud from world
+    frame to camera frame.
 
-    :param common_analysis_structure: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param cloud: Point cloud in world coordinates
     :param transform_inplace: This bool will control if the given 'cloud' is deepcopied
         before the transformation is done. Set this value to True, if it is OK that the
         given cloud variable is changed. Set this to value to False (default), if a
         deepcopy should performed beforehand.
     :return: Transformed point cloud in camera coordinates
-    :raises KeyError: If camera-to-world transform not in CAS
+    :raises KeyError: If camera-to-world transform not in common analysis structure
     """
     t = get_world_to_camera_transform_matrix(common_analysis_structure)
 
@@ -155,11 +165,13 @@ def get_camera_to_world_transform_matrix(
     common_analysis_structure: CommonAnalysisStructure,
 ) -> npt.NDArray:
     """
-    Get camera-to-world transform matrix from CAS.
+    Get camera-to-world transform matrix from common analysis structure.
 
-    :param common_analysis_structure: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :return: 4x4 camera-to-world transform matrix
-    :raises CameraObservationMissing: If the CAS has no camera observation.
+    :raises CameraObservationMissing: If the common analysis structure has no camera
+        observation.
     :raises CameraPoseMissing: If the observation has no sampled pose.
     """
     return (
@@ -173,11 +185,13 @@ def get_world_to_camera_transform_matrix(
     common_analysis_structure: CommonAnalysisStructure,
 ) -> npt.NDArray:
     """
-    Get world-to-camera transform matrix from CAS.
+    Get world-to-camera transform matrix from common analysis structure.
 
-    :param common_analysis_structure: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :return: 4x4 world-to-camera transform matrix
-    :raises CameraObservationMissing: If the CAS has no camera observation.
+    :raises CameraObservationMissing: If the common analysis structure has no camera
+        observation.
     :raises CameraPoseMissing: If the observation has no sampled pose.
     """
     return common_analysis_structure.require_camera_observation().camera_T_world.to_np()
@@ -242,15 +256,9 @@ def scale_camera_intrinsics(annotator: BaseAnnotator) -> None:
 
 def get_color_image(annotator: BaseAnnotator) -> npt.NDArray:
     """
-    Load and potentially resize the color image from the CAS.
-
-    This is useful, as the resolution of the RGB image might differ from the resolution
-    of the depth image. This function resizes the color image to the resolution of the
-    depth image.
-
-    This is important later on when we want to create a point cloud from the depth image
-    and the color image and crop the point cloud to the bounding box of the object
-    hypothesis, which is defined in the color image coordinate system.
+    Load the color image from the common analysis structure, resized to the resolution
+    of the depth image, so that a point cloud built from both can be cropped to a
+    bounding box given in color image coordinates.
 
     :param annotator: Annotator to get image from
     :return: The resized color image.

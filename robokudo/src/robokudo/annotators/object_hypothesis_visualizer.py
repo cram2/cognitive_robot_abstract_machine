@@ -47,13 +47,10 @@ logger = logging.getLogger(__name__)
 
 
 class ObjectHypothesisVisualizer(BaseAnnotator):
-    """Annotator for visualizing object hypotheses in the CAS.
-
-    This annotator creates visualizations of detected objects by:
-
-    * Drawing bounding boxes and labels on the color image
-    * Displaying associated point clouds in 3D
-    * Optionally filtering objects based on query type
+    """
+    Annotator visualizing the object hypotheses of the common analysis structure: their
+    bounding boxes and labels on the color image and their point clouds in 3D,
+    optionally only those of the queried type.
     """
 
     class Descriptor(BaseAnnotator.Descriptor):

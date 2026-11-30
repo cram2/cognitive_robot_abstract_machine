@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 @dataclass(kw_only=True, eq=False)
 class WorldUpdatingAnnotator(BaseAnnotator):
     """
-    Puts the object hypotheses of the CAS into the world as beliefs: each belief updates
-    the perceivable object it matches, as
+    Puts the object hypotheses of the common analysis structure into the world as
+    beliefs: each belief updates the perceivable object it matches, as
     :meth:`PerceptionBelief.update_object_in_world` describes, or is added as a new
     object.
 

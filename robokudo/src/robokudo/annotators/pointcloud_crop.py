@@ -47,7 +47,8 @@ class PointcloudCropAnnotator(BaseAnnotator):
     The crop is either done in sensor coordinates (default) or relative to the world frame.
 
     .. warning::
-       When using world coordinates, requires valid camera-to-world transform in CAS.
+       When using world coordinates, requires a valid camera-to-world transform in the
+       common analysis structure.
     """
 
     class Descriptor(BaseAnnotator.Descriptor):

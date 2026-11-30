@@ -97,13 +97,13 @@ class StorageReaderInterface(CameraInterface):
 
     This interface reads sensor data and annotations that were previously stored using
     the StorageWriter annotator. It handles data deserialization and restoration of the
-    Common Analysis Structure (CAS) views.
+    Common analysis structure views.
     """
 
     @classproperty
     def SENSOR_VIEW_NAMES(cls) -> frozenset[CommonAnalysisStructureViews]:
         """
-        CAS views that represent recorded sensor inputs.
+        Common analysis structure views that represent recorded sensor inputs.
         """
         return frozenset(
             {
@@ -324,7 +324,8 @@ class StorageReaderInterface(CameraInterface):
             included_view_names=included_views,
         )
 
-        # Bring flat CAS representation into the proper CAS class
+        # Bring flat common analysis structure representation into the proper common
+        # analysis structure class
         for view_name, view_content in common_analysis_structure_frame[
             StorageDocumentField.VIEWS
         ].items():

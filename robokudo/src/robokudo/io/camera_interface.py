@@ -323,7 +323,8 @@ class CameraInterface(object):
         """
         Store semantic identity and effective calibration for a camera frame.
 
-        :param common_analysis_structure: CAS receiving the observation.
+        :param common_analysis_structure: Common analysis structure receiving the
+            observation.
         :param world: The world perception perceives into.
         :param camera_model: Effective calibration of the delivered image.
         :param camera_frame: Optical frame associated with the calibration.
@@ -436,12 +437,14 @@ class CameraInterface(object):
         self, *, common_analysis_structure: CommonAnalysisStructure, world: World
     ) -> bool | None:
         """
-        Populate the CAS with one acquisition, placing the camera in ``world``.
+        Populate the common analysis structure with one acquisition, placing the camera
+        in ``world``.
 
         Return ``False`` when an acquisition is discarded; ``None`` or ``True``
         indicates successful delivery.
 
-        :param common_analysis_structure: The CAS where the data should be placed in
+        :param common_analysis_structure: The common analysis structure where the data
+            should be placed in
         :param world: The world perception perceives into
         """
         raise NotImplementedError
@@ -647,7 +650,8 @@ class ROSCameraInterface(CameraInterface):
         ``common_analysis_structure``, with the camera pose TF provides at its
         acquisition time bound to ``world``.
 
-        :param common_analysis_structure: The CAS of the pass the frame is read into.
+        :param common_analysis_structure: The common analysis structure of the pass the
+            frame is read into.
         :param world: The world perception perceives into.
         :raises InvalidCameraObservation: If the optical frame of the image differs from
             the configured TF source.

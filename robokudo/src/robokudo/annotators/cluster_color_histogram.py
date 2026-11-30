@@ -91,13 +91,10 @@ class ClusterColorHistogramAnnotator(BaseAnnotator):
         logger.debug("%s.__init__()" % self.__class__.__name__)
 
     def update(self) -> Status:
-        """Process object hypotheses and calculate color histograms.
-
-        The method:
-
-        * Loads point cloud and color image from CAS
-        * Creates color histogram annotations
-        * Updates visualization if enabled
+        """
+        Annotate every object hypothesis with a color histogram, from the point cloud
+        and the color image of the common analysis structure, and update the
+        visualization if enabled.
 
         :return: SUCCESS after processing
         """

@@ -182,7 +182,7 @@ class FlatSurfaceScene:
         self, *, annotator: FoundationPoseAnnotator
     ) -> None:
         """
-        Give the CAS of the annotator a new frame of the surface.
+        Give the common analysis structure of the annotator a new frame of the surface.
         """
         common_analysis_structure = annotator.get_common_analysis_structure()
         world = World()
@@ -224,7 +224,7 @@ class FlatSurfaceScene:
     ) -> ObjectHypothesis:
         """
         Add a classified hypothesis with a full mask over :attr:`object_region` to the
-        CAS of the annotator.
+        common analysis structure of the annotator.
 
         :param class_name: Class of the hypothesis, :attr:`class_name` if ``None``.
         """
@@ -258,7 +258,8 @@ class FlatSurfaceScene:
 
     def next_frame(self, *, annotator: FoundationPoseAnnotator) -> None:
         """
-        Start a new CAS in the pipeline of the annotator, holding a new frame.
+        Start a new common analysis structure in the pipeline of the annotator, holding
+        a new frame.
         """
         annotator.get_parent_pipeline().create_new_common_analysis_structure()
         self.fill_common_analysis_structure(annotator=annotator)
@@ -301,8 +302,8 @@ def annotator(
     annotator_output_buffer: AnnotatorOutputPerPipelineMap,
 ) -> FoundationPoseAnnotator:
     """
-    An annotator for the class of the scene, in a pipeline whose CAS holds a frame of
-    it.
+    An annotator for the class of the scene, in a pipeline whose common analysis
+    structure holds a frame of it.
     """
     descriptor = FoundationPoseAnnotator.Descriptor()
     descriptor.parameters = descriptor.Parameters()
@@ -700,9 +701,8 @@ def test_pose_annotation_reaches_the_world_through_the_camera_pose_of_the_common
     pose_estimator: ScriptedPoseEstimator,
 ):
     """
-    The pose annotation is in the camera frame, so that the CAS's camera pose turns it
-    into
-    the estimated pose in the world.
+    The pose annotation is in the camera frame, so that the common analysis structure's
+    camera pose turns it into the estimated pose in the world.
     """
     world_T_camera = get_transform_matrix_from_q(
         [0.0, 0.0, numpy.sin(numpy.pi / 4), numpy.cos(numpy.pi / 4)], [1.0, 2.0, 3.0]

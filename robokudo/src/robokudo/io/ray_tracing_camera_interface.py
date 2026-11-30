@@ -31,7 +31,7 @@ class RayTracingCameraInterface(CameraInterface):
     Render RGB-D camera data from a Semantic Digital Twin world.
 
     The interface orchestrates context resolution, rendering, and publication of one
-    coherent semantic camera observation into the CAS.
+    coherent semantic camera observation into the common analysis structure.
     """
 
     def __init__(self, camera_config: RayTracingCameraConfiguration) -> None:
@@ -58,13 +58,13 @@ class RayTracingCameraInterface(CameraInterface):
         self, *, common_analysis_structure: CommonAnalysisStructure, world: World
     ) -> None:
         """
-        Render a simulated RGB-D frame and write it into the CAS.
+        Render a simulated RGB-D frame and write it into the common analysis structure.
 
         A camera rendering a scene world of its own is placed in ``world`` at its pose
         in that scene.
 
-        :param common_analysis_structure: CAS that receives rendered camera data and
-            frame metadata.
+        :param common_analysis_structure: Common analysis structure that receives
+            rendered camera data and frame metadata.
         :param world: The world perception perceives into.
         """
         context = self.context_resolver.resolve(perception_world=world)
@@ -96,7 +96,7 @@ class RayTracingCameraInterface(CameraInterface):
         """
         Publish one rendered frame and its semantic camera state.
 
-        :param common_analysis_structure: CAS receiving the frame.
+        :param common_analysis_structure: Common analysis structure receiving the frame.
         :param world: The world perception perceives into.
         :param context: World and camera used to render the frame.
         :param frame: Aligned rendered image products.

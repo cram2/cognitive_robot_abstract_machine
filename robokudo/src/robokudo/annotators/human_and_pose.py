@@ -333,8 +333,9 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
     @record_time
     def compute(self) -> Status:
         """
-        Detect humans in the color image of the CAS and add one human hypothesis with
-        its keypoints per detection to the CAS.
+        Detect humans in the color image of the common analysis structure and add one
+        human hypothesis with its keypoints per detection to the common analysis
+        structure.
 
         :return: :attr:`Status.SUCCESS` once the hypotheses are added.
         :raises NotAPoseModelException: If the model reports no keypoints for a
@@ -362,10 +363,11 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
 
     def _depth_frame(self) -> DepthFrame:
         """
-        Collect the depth measurements of the CAS and scale the color image and the
-        camera model to the depth image resolution.
+        Collect the depth measurements of the common analysis structure and scale the
+        color image and the camera model to the depth image resolution.
 
-        :return: The depth measurements of the CAS with the matching color image.
+        :return: The depth measurements of the common analysis structure with the
+            matching color image.
         """
         common_analysis_structure = self.get_common_analysis_structure()
         color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio

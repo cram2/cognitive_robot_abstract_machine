@@ -190,11 +190,11 @@ def locate_camera(
 
 def read_frame(camera_interface: KinectCameraInterface) -> CommonAnalysisStructure:
     """
-    Read the frame ``camera_interface`` holds into a new CAS, as the collection reader
-    does.
+    Read the frame ``camera_interface`` holds into a new common analysis structure, as
+    the collection reader does.
 
     :param camera_interface: The camera interface holding a frame.
-    :return: The CAS.
+    :return: The common analysis structure.
     """
     assert camera_interface.has_new_data()
     common_analysis_structure = CommonAnalysisStructure()

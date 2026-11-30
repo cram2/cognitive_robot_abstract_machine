@@ -1,5 +1,6 @@
 """
-Tests that CAS views survive encoding into storage documents and decoding back.
+Tests that common analysis structure views survive encoding into storage documents and
+decoding back.
 """
 
 from __future__ import annotations

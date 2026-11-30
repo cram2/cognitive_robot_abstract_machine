@@ -42,7 +42,7 @@ class BlackWallScene:
         default_factory=lambda: CameraResolution(width=80, height=40)
     )
     """
-    Resolution of the color images in the CAS.
+    Resolution of the color images in the common analysis structure.
     """
 
     wall_distance: float = 1.0
@@ -71,8 +71,8 @@ class BlackWallScene:
         self, *, annotator: BaseAnnotator, color_to_depth_ratio: float = 1.0
     ) -> None:
         """
-        Set the annotator up in a pipeline whose CAS holds the scene's color image and a
-        matching depth image.
+        Set the annotator up in a pipeline whose common analysis structure holds the
+        scene's color image and a matching depth image.
 
         :param color_to_depth_ratio: Size of the depth image relative to the color
             image.

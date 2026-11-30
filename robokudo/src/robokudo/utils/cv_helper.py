@@ -73,11 +73,13 @@ def get_scaled_color_image_for_depth_image(
     ratio is not 1,1, so that both match, for example before
     :func:`open3d.geometry.RGBDImage.create_from_color_and_depth`.
 
-    :param common_analysis_structure: The CAS holding the color-to-depth ratio.
+    :param common_analysis_structure: The common analysis structure holding the color-
+        to-depth ratio.
     :param color_image: The color image to be adjusted
     :return: A resized copy of the color image if a resize necessary. Otherwise, the
         unchanged color_image is returned.
-    :raises ColorToDepthRatioMissing: If color-to-depth ratio not set in CAS
+    :raises ColorToDepthRatioMissing: If color-to-depth ratio not set in common analysis
+        structure
     """
     color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
 

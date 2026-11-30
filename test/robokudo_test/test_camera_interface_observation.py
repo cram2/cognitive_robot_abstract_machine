@@ -1,6 +1,6 @@
 """
-Tests of the camera observations the camera interfaces put into the CAS, and of the
-frames they receive.
+Tests of the camera observations the camera interfaces put into the common analysis
+structure, and of the frames they receive.
 """
 
 from __future__ import annotations
@@ -93,7 +93,8 @@ class LiveColorCameraConfig:
 
     rotate_image: ImageRotation | None = None
     """
-    Optional rotation applied before publishing the frame to the CAS.
+    Optional rotation applied before publishing the frame to the common analysis
+    structure.
     """
 
 
@@ -638,7 +639,8 @@ def test_rgbd_reader_stores_camera_observation(
     camera_info: CameraInfo,
 ) -> None:
     """
-    The live RGB-D reader publishes semantic metadata with each CAS frame.
+    The live RGB-D reader publishes semantic metadata with each common analysis
+    structure frame.
     """
     interface = object.__new__(KinectCameraInterface)
     interface.camera_config = SynchronizedImageConfiguration()

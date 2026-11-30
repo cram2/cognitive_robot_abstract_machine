@@ -1,21 +1,6 @@
 """
-Query handling annotator for RoboKudo.
-
-This module provides an annotator that handles queries from external ROS nodes.
-It supports:
-
-* Spawning an action server for query handling
-* Type-agnostic query processing
-* Asynchronous query response
-* Integration with ROS action system
-* CAS annotation with query data
-
-The module is used for:
-
-* External system integration
-* Query-based perception
-* Interactive perception tasks
-* Asynchronous data exchange
+An annotator answering the queries of external ROS nodes asynchronously through a
+type-agnostic action server, and putting each query into the common analysis structure.
 """
 
 import logging
@@ -82,12 +67,10 @@ logger = logging.getLogger(__name__)
 
 class QueryAnnotator(BaseAnnotator):
     """
-    Handle external queries through ROS action server.
-
-    This Annotator spawns an Action Server that listens for Queries from external ROS
-    nodes. It will then annotate the CAS and put the Query into CASViews.QUERY. The
-    Annotator and the Actionserver are type-agnostic, which means that you are not bound
-    to a specific type of query. You can pass these from your AE to this QueryAnnotator.
+    Spawns a type-agnostic action server for the queries of external ROS nodes and puts
+    each query into the common analysis structure under
+    :attr:`.CommonAnalysisStructureViews.QUERY`, so an analysis engine is not bound to
+    one query type.
     """
 
     def __init__(self, name: str = "QueryAnnotator") -> None:
@@ -131,10 +114,10 @@ class QueryAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Process new queries and update CAS.
+        Process new queries and update common analysis structure.
 
-        Checks for new queries from action server and updates CAS if found. Provides
-        feedback about query status.
+        Checks for new queries from action server and updates common analysis structure
+        if found. Provides feedback about query status.
 
         :return: SUCCESS if query processed, RUNNING if waiting
         """
@@ -355,14 +338,9 @@ class GenerateQueryResult(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Generate query result from current CAS annotations.
-
-        For each ObjectHypothesis in CAS:
-        * Creates ObjectDesignator
-        * Adds color information if available
-        * Adds classification if available
-        * Adds pose information if available
-        * Packages into query result
+        Answer the query with an ObjectDesignator for each ObjectHypothesis of the
+        common analysis structure, with its color, classification and pose where
+        available.
 
         :return: SUCCESS after generating result
         """

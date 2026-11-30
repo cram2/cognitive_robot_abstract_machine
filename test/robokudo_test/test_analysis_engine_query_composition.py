@@ -102,7 +102,7 @@ class FakeCameraInterface:
 
     def set_data(self, *, common_analysis_structure: Any, world: Any) -> None:
         """
-        Leave the CAS unchanged.
+        Leave the common analysis structure unchanged.
         """
 
 

@@ -71,7 +71,7 @@ class EmptyAnalysisScope(RoboKudoError, ValueError):
         return f"Analysis scope selected no data: {self.analysis_scope!r}."
 
     def suggest_correction(self) -> str:
-        return "Select an available CAS view or annotation type."
+        return "Select an available common analysis structure view or annotation type."
 
 
 # %% model configuration

@@ -1,9 +1,6 @@
 """
-Query-based task scheduling for behavior trees.
-
-This module provides a task scheduler that uses queries in the CAS (Common Analysis
-Structure) to determine which perception subtree to execute. It allows dynamic selection
-of perception pipelines based on the current query state.
+A task scheduler choosing the perception subtree to execute from the query in the common
+analysis structure.
 
 Original implementation by Malte Huerkamp.
 """
@@ -26,9 +23,9 @@ class QueryBasedScheduler(
     BaseAnnotator,
 ):
     """
-    A Task Scheduler that checks the active Query in the CAS to infer which perception
-    subtree to execute. You can apply a function to infer per use-case which perception
-    tree you want to incorporate.
+    A Task Scheduler that checks the active Query in the common analysis structure to
+    infer which perception subtree to execute. You can apply a function to infer per
+    use-case which perception tree you want to incorporate.
 
     Original implementation by Malte Huerkamp
 
@@ -53,8 +50,9 @@ class QueryBasedScheduler(
         :param name: Name of the scheduler node
         :param tasks: Dictionary mapping task IDs to behavior trees
         :param: filter_fn a callable/function which returns a string with the identifier
-            of the subtree to include. This function will receive the CASViews.QUERY and
-            can then decide which subtree identifier is the desired one.
+            of the subtree to include. This function will receive the
+            CommonAnalysisStructureViews.QUERY and can then decide which subtree
+            identifier is the desired one.
         """
         super().__init__(name)
         if tasks is None:
@@ -72,12 +70,8 @@ class QueryBasedScheduler(
 
     def plan_new_job(self) -> Sequence | None:
         """
-        Plan the next job based on the current query.
-
-        This method:
-        * Gets the current query from CAS
-        * Uses filter_fn to determine which task to run
-        * Creates a new sequence with the selected task
+        Plan the next job: a new sequence with the task that `filter_fn` selects for the
+        query in the common analysis structure.
 
         :return: New job sequence containing selected task, or None if no task found
         """

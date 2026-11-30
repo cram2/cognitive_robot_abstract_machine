@@ -121,7 +121,8 @@ def get_2d_corner_points_from_3d_bb(
     """
     Project 3D bounding box corners to 2D image points.
 
-    :param common_analysis_structure: CAS containing camera parameters
+    :param common_analysis_structure: Common analysis structure containing camera
+        parameters
     :param object_bb: 3D bounding box to project
     :return: Array of 2D corner points
     """
@@ -226,7 +227,8 @@ def draw_bounding_box_wireframe(
     """
     Draw a projected bounding box wireframe into an image.
 
-    :param common_analysis_structure: CAS containing camera parameters
+    :param common_analysis_structure: Common analysis structure containing camera
+        parameters
     :param image: Image to draw on
     :param bounding_box: 3D bounding box to visualize
     """

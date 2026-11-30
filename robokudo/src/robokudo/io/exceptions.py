@@ -369,17 +369,17 @@ class CameraPoseOverrideUnavailable(RoboKudoError):
 @dataclass(kw_only=True)
 class RecordedViewMissing(RoboKudoError):
     """
-    A recorded CAS references a view absent from storage.
+    A recorded common analysis structure references a view absent from storage.
     """
 
     view_name: str
     """
-    Name of the missing CAS view.
+    Name of the missing common analysis structure view.
     """
 
     view_id: object
     """
-    Identifier referenced by the recorded CAS.
+    Identifier referenced by the recorded common analysis structure.
     """
 
     def error_message(self) -> str:
@@ -408,7 +408,7 @@ class ReplayWorldShared(RoboKudoError, RuntimeError):
 @dataclass(kw_only=True)
 class CommonAnalysisStructureViewCodecMissing(RoboKudoError, TypeError):
     """
-    A CAS view has no registered codec.
+    A common analysis structure view has no registered codec.
     """
 
     view_name: str
@@ -440,7 +440,9 @@ class UnknownViewSerializer(RoboKudoError, ValueError):
     """
 
     def error_message(self) -> str:
-        return f"Unknown CAS view serializer {self.serializer_id!r}."
+        return (
+            f"Unknown common analysis structure view serializer {self.serializer_id!r}."
+        )
 
     def suggest_correction(self) -> str:
         return "Register the recorded serializer before playback."
@@ -449,7 +451,7 @@ class UnknownViewSerializer(RoboKudoError, ValueError):
 @dataclass(kw_only=True)
 class ViewStorageFailed(RoboKudoError, RuntimeError):
     """
-    Storage did not acknowledge a CAS view write.
+    Storage did not acknowledge a common analysis structure view write.
     """
 
     view_name: str
@@ -472,7 +474,7 @@ class RecordedViewNameMismatch(RoboKudoError, RuntimeError):
 
     expected_name: str
     """
-    View name referenced by the CAS.
+    View name referenced by the common analysis structure.
     """
 
     recorded_name: str
@@ -484,7 +486,10 @@ class RecordedViewNameMismatch(RoboKudoError, RuntimeError):
         return f"Decoded view {self.recorded_name!r} does not match {self.expected_name!r}."
 
     def suggest_correction(self) -> str:
-        return "Select a recording with consistent CAS view references."
+        return (
+            "Select a recording with consistent common analysis structure view "
+            "references."
+        )
 
 
 @dataclass(kw_only=True)

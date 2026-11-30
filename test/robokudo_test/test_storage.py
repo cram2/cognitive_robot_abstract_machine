@@ -1,5 +1,6 @@
 """
-Tests of storing CAS documents in MongoDB and loading them back through
+Tests of storing common analysis structure documents in MongoDB and loading them back
+through
 :class:`Storage`.
 """
 
@@ -41,7 +42,7 @@ from ._perception_world import camera_interface
 @dataclass(kw_only=True)
 class CustomDataclassView:
     """
-    A dataclass stored as an extra CAS view.
+    A dataclass stored as an extra common analysis structure view.
     """
 
     label: str
@@ -66,7 +67,8 @@ def storage_instance():
 @pytest.fixture()
 def common_analysis_structure_data():
     """
-    :return: A CAS holding a random color image and a random depth image.
+    :return: A common analysis structure holding a random color image and a random depth
+        image.
     """
     common_analysis_structure = CommonAnalysisStructure()
     common_analysis_structure.set(
@@ -85,10 +87,10 @@ def store_common_analysis_structure_in_storage(
     storage_instance, common_analysis_structure_data
 ):
     """
-    Store *cas_data* the way the storage writer does: first each view, then the CAS
-    document that points to them.
+    Store *common_analysis_structure_data* the way the storage writer does: first each
+    view, then the common analysis structure document that points to them.
 
-    :return: The result of storing the CAS document.
+    :return: The result of storing the common analysis structure document.
     """
     flat_common_analysis_structure = (
         storage_instance.generate_dict_from_real_common_analysis_structure(
@@ -102,7 +104,7 @@ def store_common_analysis_structure_in_storage(
         common_analysis_structure_dict=flat_common_analysis_structure
     )
 
-    # step 2: persist cas and pointers to each view
+    # step 2: persist common analysis structure and pointers to each view
     del flat_common_analysis_structure["views"]
     return storage_instance.store_common_analysis_structure_dict(
         common_analysis_structure_dict=flat_common_analysis_structure
@@ -140,7 +142,8 @@ def create_camera_model() -> PinholeCameraModel:
 
 class TestStorage:
     """
-    A CAS stored through :class:`Storage` is loaded back unchanged.
+    A common analysis structure stored through :class:`Storage` is loaded back
+    unchanged.
     """
 
     def test_drop_database(self, *, storage_instance):
@@ -163,7 +166,7 @@ class TestStorage:
         result = store_common_analysis_structure_in_storage(
             storage_instance, common_analysis_structure_data
         )
-        # Generate a dict from the CAS and store it
+        # Generate a dict from the common analysis structure and store it
         flat_common_analysis_structure = (
             storage_instance.generate_dict_from_real_common_analysis_structure(
                 common_analysis_structure=common_analysis_structure_data
@@ -176,7 +179,7 @@ class TestStorage:
             common_analysis_structure_dict=flat_common_analysis_structure
         )
 
-        # step 2: persist cas and pointers to each view
+        # step 2: persist common analysis structure and pointers to each view
         del flat_common_analysis_structure["views"]
         result = storage_instance.store_common_analysis_structure_dict(
             common_analysis_structure_dict=flat_common_analysis_structure
@@ -184,9 +187,11 @@ class TestStorage:
 
         assert result.acknowledged
 
-        # Retrieve the stored CAS
-        retrieved_common_analysis_structure = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
+        # Retrieve the stored common analysis structure
+        retrieved_common_analysis_structure = (
+            storage_instance.db.common_analysis_structure.find_one(
+                {"_id": result.inserted_id}
+            )
         )
         assert retrieved_common_analysis_structure is not None
         assert (
@@ -205,10 +210,10 @@ class TestStorage:
         common_analysis_structure_data: CommonAnalysisStructure,
     ) -> None:
         """
-        A CAS with one object hypothesis is loaded back with its images and its
-        hypothesis.
+        A common analysis structure with one object hypothesis is loaded back with its
+        images and its hypothesis.
         """
-        # Generate a dict from the CAS and store it
+        # Generate a dict from the common analysis structure and store it
         oh = ObjectHypothesis()
         oh.source = "test_storage"
         oh.id = 1
@@ -237,7 +242,7 @@ class TestStorage:
             common_analysis_structure_dict=flat_common_analysis_structure
         )
 
-        # step 2: persist cas and pointers to each view
+        # step 2: persist common analysis structure and pointers to each view
         del flat_common_analysis_structure["views"]
         result = storage_instance.store_common_analysis_structure_dict(
             common_analysis_structure_dict=flat_common_analysis_structure
@@ -245,9 +250,11 @@ class TestStorage:
 
         assert result.acknowledged
 
-        # Retrieve the stored CAS
-        retrieved_common_analysis_structure_record = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
+        # Retrieve the stored common analysis structure
+        retrieved_common_analysis_structure_record = (
+            storage_instance.db.common_analysis_structure.find_one(
+                {"_id": result.inserted_id}
+            )
         )
         assert retrieved_common_analysis_structure_record is not None
         assert (
@@ -268,7 +275,8 @@ class TestStorage:
             world=World(),
         )
 
-        # Bring flat CAS representation into the proper CAS class
+        # Bring flat common analysis structure representation into the proper common
+        # analysis structure class
         for view_name, view_content in retrieved_common_analysis_structure_record[
             "views"
         ].items():
@@ -330,8 +338,10 @@ class TestStorage:
         )
         assert result.acknowledged
 
-        retrieved_common_analysis_structure_record = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
+        retrieved_common_analysis_structure_record = (
+            storage_instance.db.common_analysis_structure.find_one(
+                {"_id": result.inserted_id}
+            )
         )
         assert retrieved_common_analysis_structure_record is not None
         assert (
@@ -353,7 +363,8 @@ class TestStorage:
         common_analysis_structure_data: CommonAnalysisStructure,
     ) -> None:
         """
-        Views of types the CAS does not declare are loaded back with their values.
+        Views of types the common analysis structure does not declare are loaded back
+        with their values.
         """
         common_analysis_structure_data.set(
             view_name="custom_json", value={"labels": ["cup", "plate"], "valid": True}
@@ -372,8 +383,10 @@ class TestStorage:
         )
         assert result.acknowledged
 
-        retrieved_common_analysis_structure_record = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
+        retrieved_common_analysis_structure_record = (
+            storage_instance.db.common_analysis_structure.find_one(
+                {"_id": result.inserted_id}
+            )
         )
         assert retrieved_common_analysis_structure_record is not None
         assert "extra_views" not in retrieved_common_analysis_structure_record
@@ -431,8 +444,10 @@ class TestStorage:
         )
         assert result.acknowledged
 
-        retrieved_common_analysis_structure_record = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
+        retrieved_common_analysis_structure_record = (
+            storage_instance.db.common_analysis_structure.find_one(
+                {"_id": result.inserted_id}
+            )
         )
         assert retrieved_common_analysis_structure_record is not None
 
@@ -526,8 +541,10 @@ class TestStorage:
         )
         assert result.acknowledged
 
-        retrieved_common_analysis_structure_record = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
+        retrieved_common_analysis_structure_record = (
+            storage_instance.db.common_analysis_structure.find_one(
+                {"_id": result.inserted_id}
+            )
         )
         assert retrieved_common_analysis_structure_record is not None
         retrieved_common_analysis_structure_record["views"] = {}

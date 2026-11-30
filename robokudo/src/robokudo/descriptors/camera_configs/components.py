@@ -115,7 +115,8 @@ class StaticCameraTransformComponent:
 
     static_camera_transform_enabled: bool = False
     """
-    Whether to write a configured static camera transform into each CAS.
+    Whether to write a configured static camera transform into each common analysis
+    structure.
     """
 
     static_world_frame: str = "map"

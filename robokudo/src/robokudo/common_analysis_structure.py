@@ -1,17 +1,7 @@
 """
-Common Analysis Structure (CAS) for RoboKudo.
-
-This module provides the core data structure used throughout RoboKudo for storing
-and managing data during pipeline execution. The CAS (Common Analysis Structure)
-holds sensor data, annotations, and other information that is shared between
-annotators.
-
-The module provides:
-
-* Standard view definitions for common data types
-* Methods for storing and retrieving data
-* Support for annotations and filtering
-* Timestamp management
+The common analysis structure, which holds the sensor data, annotations and other
+information the annotators of a RoboKudo pipeline share, and the standard view names for
+common data types.
 """
 
 # %% Imports
@@ -48,9 +38,9 @@ class CommonAnalysisStructureViews(StrEnum):
     """
     Standard view definitions for the Common Analysis Structure.
 
-    This class defines the standard keys used to store and access different types
-    of data in the CAS. These keys ensure consistent access to common data types
-    like images, point clouds, and camera observations.
+    This class defines the standard keys used to store and access different types of
+    data in the common analysis structure. These keys ensure consistent access to common
+    data types like images, point clouds, and camera observations.
     """
 
     COLOR_IMAGE = "color_image"
@@ -89,9 +79,9 @@ class CommonAnalysisStructureViews(StrEnum):
     Query information
     """
 
-    COMMON_ANALYSIS_STRUCTURE_ID = "cas_id"
+    COMMON_ANALYSIS_STRUCTURE_ID = "common_analysis_structure_id"
     """
-    Monotonic ID of the CAS instance within a single pipeline run.
+    Monotonic ID of the common analysis structure instance within a single pipeline run.
     type: Int
     """
 
@@ -108,11 +98,9 @@ class CommonAnalysisStructureViews(StrEnum):
 
     GROUND_TRUTH_WORLD_REFERENCE = "ground_truth_world_ref"
     """
-    Read-only reference to the SemDT ground-truth world used for this CAS frame.
-
-    This view is intended for in-process consumers only and should be written
-    by producers via `CommonAnalysisStructure.set_ref(...)` to avoid deep-copying the world object.
-    Consumers must treat this object as strictly read-only.
+    Read-only reference to the SemDT ground-truth world of this frame, for in-process
+    consumers only, written with :meth:`CommonAnalysisStructure.set_ref` so the world is
+    not deep-copied.
     """
 
 
@@ -120,20 +108,15 @@ class CommonAnalysisStructureViews(StrEnum):
 @dataclass(kw_only=True)
 class CommonAnalysisStructure:
     """
-    The main data representation in RoboKudo.
-
-    This class provides the central data structure used by annotators to store and
-    retrieve information. Each pipeline has its own CAS instance that maintains
-    views (singular data like sensor readings) and annotations (multiple descriptors
-    of the same data).
-
-    Views can be extended during runtime as they are supposed to be flexibly extended by different Annotators.
-    However, some views are prevalent in most pipelines and can be accessed directly via @property.
+    The main data representation in RoboKudo, one per pipeline, holding views (singular
+    data such as sensor readings, extensible at runtime, the common ones also as
+    properties) and annotations (multiple descriptors of the same data).
     """
 
     timestamp: float = field(default_factory=time.time_ns)
     """
-    Unix timestamp when this CAS was created. In Nanoseconds since Epoch.
+    Unix timestamp when this common analysis structure was created. In Nanoseconds since
+    Epoch.
     """
 
     timestamp_readable: str = field(init=False)
@@ -143,7 +126,8 @@ class CommonAnalysisStructure:
 
     views: dict[str, Any] = field(default_factory=dict)
     """
-    Dictionary storing view data, each view stores data that is typically singular for a single CAS.
+    Dictionary storing view data, each view stores data that is typically singular for a
+    single common analysis structure.
 
     Example: Sensor data, a camera observation, and a point cloud.
     """
@@ -302,20 +286,25 @@ class CommonAnalysisStructure:
 
     def set(self, *, view_name: str, value: Any) -> None:
         """
-        Put data in the CAS index by a given view name. This method will make a deepcopy of value.
+        Put data in the common analysis structure index by a given view name. This
+        method will make a deepcopy of value.
 
-        :param view_name: The name of the view which should be selected from constants in the CASView class.
-        :param value: The value that will be placed in the CAS under view_name by making a deepcopy of it.
+        :param view_name: The name of the view which should be selected from constants
+            in the CommonAnalysisStructureViews class.
+        :param value: The value that will be placed in the common analysis structure
+            under view_name by making a deepcopy of it.
         """
         self.views[view_name] = copy.deepcopy(value)
 
     def set_ref(self, *, view_name: str, value: Any) -> None:
         """
-        Put data in the CAS index by a given view name. In contrast to set(), this will not make a copy but just
-        does an assignment.
+        Put data in the common analysis structure index by a given view name. In
+        contrast to set(), this will not make a copy but just does an assignment.
 
-        :param view_name: The name of the view which should be selected from constants in the CASView class.
-        :param value: The value that will be placed in the CAS under view_name by making assigning it.
+        :param view_name: The name of the view which should be selected from constants
+            in the CommonAnalysisStructureViews class.
+        :param value: The value that will be placed in the common analysis structure
+            under view_name by making assigning it.
         """
         self.views[view_name] = value
 
@@ -339,7 +328,7 @@ class CommonAnalysisStructure:
         Filter annotations to include only those of a specific type.
 
         :param type_to_include: Type to filter for
-        :return: A filtered list of annotations in CAS
+        :return: A filtered list of annotations in common analysis structure
         """
         return CommonAnalysisStructure.filter_by_type(
             type_to_include=type_to_include, input_list=self.annotations

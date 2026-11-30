@@ -71,7 +71,7 @@ class ClusterPosePCAAnnotator(BaseAnnotator):
 
         The method:
 
-        * Loads point cloud from CAS
+        * Loads point cloud from common analysis structure
         * For each object hypothesis:
           * Computes centroid and covariance
           * Performs eigenvalue decomposition

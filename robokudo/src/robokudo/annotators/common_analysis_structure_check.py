@@ -1,15 +1,8 @@
 """
-CAS condition checking utilities.
+Annotators checking a condition on the common analysis structure, which succeed if it
+holds, fail otherwise and never return RUNNING.
 
-This module provides annotators for checking conditions in the Common Analysis System (CAS).
-The annotators follow these principles:
-
-* Return SUCCESS if condition is true
-* Return FAILURE if condition is false
-* Never return RUNNING status
-
-.. note::
-   For RUNNING status checks, use CASCondition from cas_condition.py instead.
+.. note:: For RUNNING status checks, use ``CommonAnalysisStructureCondition`` instead.
 """
 
 import functools
@@ -28,15 +21,10 @@ from robokudo.types.scene import ObjectHypothesis
 
 class CommonAnalysisStructureCheckFunc(BaseAnnotator):
     """
-    Function-based CAS condition checker.
+    Succeeds if its function returns True for the common analysis structure and fails if
+    it returns False.
 
-    Evaluates a given function that checks conditions in the CAS and returns:
-
-    * SUCCESS if function returns True
-    * FAILURE if function returns False
-
-    .. warning::
-       Will raise an exception if initialized without a function.
+    .. warning:: Raises an exception if initialized without a function.
     """
 
     def __init__(
@@ -46,10 +34,11 @@ class CommonAnalysisStructureCheckFunc(BaseAnnotator):
         raise_with_str: str = "",
     ) -> None:
         """
-        Initialize the CAS condition checker.
+        Initialize the common analysis structure condition checker.
 
         :param name: Name of this node in the behavior tree
-        :param func: Function that evaluates CAS conditions, must return bool
+        :param func: Function that evaluates common analysis structure conditions, must
+            return bool
         :param raise_with_str: Error message to raise on failure, empty string disables
             raising
         :raises CommonAnalysisStructureCheckConfigurationError: If func is None
@@ -62,7 +51,7 @@ class CommonAnalysisStructureCheckFunc(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Check the CAS condition.
+        Check the common analysis structure condition.
 
         :return: SUCCESS if condition is True, FAILURE if False
         :raises CommonAnalysisStructureCheckFailed: If raise_with_str is set and
@@ -82,7 +71,7 @@ def any_of_type_present(
     annotation_type: type, common_analysis_structure: CommonAnalysisStructure
 ) -> bool:
     """
-    Check if any annotations of a specific type exist in the CAS.
+    Check if any annotations of a specific type exist in the common analysis structure.
 
     :param annotation_type: Type of annotation to check for
     :param common_analysis_structure: Common Analysis System instance
@@ -98,13 +87,8 @@ class CommonAnalysisStructureCheckAnnotationTypeExists(
     CommonAnalysisStructureCheckFunc
 ):
     """
-    Check for existence of specific annotation types.
-
-    Specialized CASCheckFunc that:
-
-    * Checks for presence of specific annotation types
-    * Returns SUCCESS if at least one annotation exists
-    * Returns FAILURE if no annotations exist
+    Succeeds if the common analysis structure holds at least one annotation of the given
+    type, and fails otherwise.
     """
 
     def __init__(
@@ -132,13 +116,8 @@ class CommonAnalysisStructureCheckOHExists(
     CommonAnalysisStructureCheckAnnotationTypeExists
 ):
     """
-    Check for existence of ObjectHypothesis annotations.
-
-    Specialized CASCheckAnnotationTypeExists that:
-
-    * Specifically checks for ObjectHypothesis annotations
-    * Returns SUCCESS if any ObjectHypothesis exists
-    * Returns FAILURE if no ObjectHypothesis exists
+    Succeeds if the common analysis structure holds at least one ObjectHypothesis
+    annotation, and fails otherwise.
     """
 
     def __init__(

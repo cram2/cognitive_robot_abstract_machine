@@ -43,3 +43,9 @@ class BBIdentifier(object):
 
     ROBOKUDO: str = "robokudo"
     """The :class:`~robokudo.process.RoboKudo` running in this process"""
+
+    COMMON_ANALYSIS_STRUCTURE: str = "common_analysis_structure"
+    """
+    The latest :class:`~robokudo.common_analysis_structure.CommonAnalysisStructure` put
+    on the blackboard, or None until one is
+    """

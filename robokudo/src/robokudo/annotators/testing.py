@@ -32,6 +32,7 @@ from py_trees.common import Status
 from py_trees.composites import Sequence
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
+from robokudo.identifier import BBIdentifier
 from robokudo.common_analysis_structure import (
     CommonAnalysisStructure,
     CommonAnalysisStructureViews,
@@ -69,14 +70,8 @@ class SlowAnnotator(ThreadedAnnotator):
 
     def compute(self) -> Status:
         """
-        Perform the main computation with artificial delay.
-
-        This method:
-
-        * Retrieves the color image from CAS
-        * Adds timestamp and visual markers
-        * Sleeps for configured duration
-        * Sets feedback message
+        Mark the color image of the common analysis structure with a timestamp and
+        visual markers, sleep for the configured duration and set the feedback message.
 
         :return: Success status after completion
         """
@@ -195,21 +190,9 @@ class FailingAnnotator(ThreadedAnnotator):
 
 class FakeCollectionReaderAnnotator(BaseAnnotator):
     """
-    A simulated collection reader for testing pipeline behavior.
-
-    This annotator simulates a collection reader by:
-
-    * Waiting for a configurable number of iterations
-    * Creating synthetic CAS data
-    * Managing feedback messages
-    * Testing pipeline flow control
-
-    Used for:
-
-    * Pipeline integration testing
-    * Flow control verification
-    * Feedback message handling
-    * CAS creation testing
+    A simulated collection reader that puts synthetic data into a new common analysis
+    structure after a configurable number of iterations, for testing the flow control
+    and feedback messages of a pipeline.
     """
 
     def __init__(self, name: str = "FakeCollectionReader") -> None:
@@ -251,14 +234,8 @@ class FakeCollectionReaderAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Update the reader state and generate synthetic data.
-
-        This method:
-
-        * Increments internal counter
-        * Creates new CAS data after 3 iterations
-        * Sets appropriate feedback messages
-        * Updates processing status
+        Count the iteration, and on the third one put synthetic data into a new common
+        analysis structure and succeed, setting the feedback message accordingly.
 
         :return: Current processing status (RUNNING or SUCCESS)
         """
@@ -266,11 +243,13 @@ class FakeCollectionReaderAnnotator(BaseAnnotator):
         new_status = Status.SUCCESS if self.counter == 3 else Status.RUNNING
         if new_status == Status.SUCCESS:
             self.feedback_message = "Got sensor data!"
-            # Create a new CAS
+            # Create a new common analysis structure
             blackboard = Blackboard()
             common_analysis_structure = CommonAnalysisStructure()
             common_analysis_structure.percepts = [time.time()]
-            blackboard.set("CAS", common_analysis_structure)
+            blackboard.set(
+                BBIdentifier.COMMON_ANALYSIS_STRUCTURE, common_analysis_structure
+            )
 
         else:
             self.feedback_message = "Waiting for incoming sensor data ..."
@@ -358,8 +337,6 @@ class ScopedAnnotator(BaseAnnotator):
         :return: Processing status
         :raises: Any exceptions are caught and raised to the blackboard
         """
-        # self.descriptor.parameters.analysis_scope = [ObjectHypothesis]  # test overwrite
-        # self.descriptor.parameters.analysis_scope = [CASViews.COLOR_IMAGE, CASViews.CLOUD]  # test overwrite
         self.descriptor.parameters.analysis_scope = []  # test overwrite => error case
 
         data_to_analyze = self.get_data_from_analysis_scope(

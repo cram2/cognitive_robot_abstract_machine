@@ -79,7 +79,8 @@ def test_image_scaling_missing_ratio_raises(
     views: dict[CommonAnalysisStructureViews, None],
 ) -> None:
     """
-    Image scaling reports missing scaling through the CAS exception.
+    Image scaling reports missing scaling through the common analysis structure
+    exception.
     """
     with pytest.raises(ColorToDepthRatioMissing):
         get_scaled_color_image_for_depth_image(
