@@ -142,13 +142,15 @@ class ReportedNodeStates(Message):
         :raises ReportedNodeNotInStatechartError: If a reported node is not in
             `statechart`.
         """
-        index_by_node_id = {node._node_id: node.index for node in statechart.nodes}
+        nodes = [
+            statechart.find_node_by_id(node_id=node_id) for node_id in self.node_ids
+        ]
         missing = [
-            node_id for node_id in self.node_ids if node_id not in index_by_node_id
+            node_id for node_id, node in zip(self.node_ids, nodes) if node is None
         ]
         if missing:
             raise ReportedNodeNotInStatechartError(node_ids=missing)
-        return [index_by_node_id[node_id] for node_id in self.node_ids]
+        return [node.index for node in nodes]
 
 
 @dataclass(kw_only=True)
