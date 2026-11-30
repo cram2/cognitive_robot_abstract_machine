@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 
 from krrood.adapters.json_serializer import to_json
+from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
 from krrood_spatial_math.spatial_types import (
     Displacement,
     ScrewAxis,
@@ -54,4 +55,18 @@ def test_a_vector_pair_takes_its_vectors_only_by_name(
     with pytest.raises(TypeError):
         vector_pair_type(
             Vector3Dimensional(1.0, 0.0, 0.0), Vector3Dimensional(0.0, 1.0, 0.0)
+        )
+
+
+@pytest.mark.parametrize("vector_pair_type", VECTOR_PAIR_TYPES)
+def test_a_vector_pair_refuses_parts_given_in_different_frames(
+    vector_pair_type: type[VectorPair], table_frame, camera_frame
+):
+    """
+    Both parts are along the axes of one frame, so parts of different frames are refused.
+    """
+    with pytest.raises(ReferenceFrameMismatchError):
+        vector_pair_type.from_parts(
+            rotational_part=Vector3Dimensional(reference_frame=table_frame),
+            translational_part=Vector3Dimensional(reference_frame=camera_frame),
         )

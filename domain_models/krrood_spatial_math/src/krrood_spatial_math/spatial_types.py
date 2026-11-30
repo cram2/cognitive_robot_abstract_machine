@@ -2649,12 +2649,12 @@ class VectorPair(
         name instead of the matrix entries.
         """
         return {
-            self._rotational_part_name: self.rotational_part.to_np()[:3].tolist(),
-            self._translational_part_name: self.translational_part.to_np()[:3].tolist(),
+            self._rotational_part_name: self._rotational_part.to_np()[:3].tolist(),
+            self._translational_part_name: self._translational_part.to_np()[:3].tolist(),
         }
 
     @property
-    def rotational_part(self) -> Vector3Dimensional:
+    def _rotational_part(self) -> Vector3Dimensional:
         """
         How the body turns.
         """
@@ -2663,7 +2663,7 @@ class VectorPair(
         )
 
     @property
-    def translational_part(self) -> Vector3Dimensional:
+    def _translational_part(self) -> Vector3Dimensional:
         """
         How the point of the body at the origin of the reference frame moves.
         """
@@ -2683,32 +2683,20 @@ class VectorPair(
         :param translational_part: How the point of the body at the origin of the frame
             both parts are given in moves.
         :return: The motion with these parts, given in their frame.
+        :raises ReferenceFrameMismatchError: If the parts are given in different frames.
         """
+        if translational_part.reference_frame is not rotational_part.reference_frame:
+            raise ReferenceFrameMismatchError(
+                expected_frame=rotational_part.reference_frame,
+                actual_frame=translational_part.reference_frame,
+                context="translational_part",
+            )
         return cls(
             **{
                 cls._rotational_part_name: rotational_part,
                 cls._translational_part_name: translational_part,
             },
             reference_frame=rotational_part.reference_frame,
-        )
-
-    def apply_transformation(
-        self, *, transformation: HomogeneousTransformationMatrix3Dimensional
-    ) -> Self:
-        """
-        :param transformation: A rigid change whose child frame is this motion's frame.
-        :return: The same motion, given in the target frame of ``transformation``: both
-            parts turn, and the moved origin's motion gains the turn crossed with the
-            shift between the origins, the adjoint action.
-        """
-        rotational_part = self.rotational_part.apply_transformation(
-            transformation=transformation
-        )
-        translational_part = self.translational_part.apply_transformation(
-            transformation=transformation
-        ) + transformation.translation.cross(other=rotational_part)
-        return self.from_parts(
-            rotational_part=rotational_part, translational_part=translational_part
         )
 
 
@@ -2755,7 +2743,7 @@ class Displacement(VectorPair):
         :return: The axis the body turned around, scaled by the angle it turned by in
             radians.
         """
-        return self.rotational_part
+        return self._rotational_part
 
     @property
     def translation(self) -> Vector3Dimensional:
@@ -2763,7 +2751,51 @@ class Displacement(VectorPair):
         :return: Where the body's origin ended up, relative to where it started, in
             meters.
         """
-        return self.translational_part
+        return self._translational_part
+
+    def to_transformation(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        :return: The rigid change that turns a body by :attr:`rotation_vector` about its
+            origin and moves that origin by :attr:`translation`, from the reference
+            frame to itself.
+        """
+        angle = sm.sqrt(self.rotation_vector.dot(self.rotation_vector))
+        divisor = sm.if_eq_zero(angle, sm.Scalar(1), angle)
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle(
+            x=self.translation.x,
+            y=self.translation.y,
+            z=self.translation.z,
+            axis=Vector3Dimensional(
+                x=self.rotation_vector.x / divisor,
+                y=self.rotation_vector.y / divisor,
+                z=self.rotation_vector.z / divisor,
+            ),
+            angle=angle,
+            reference_frame=self.reference_frame,
+            child_frame=self.reference_frame,
+        )
+
+    def apply_transformation(
+        self, *, transformation: HomogeneousTransformationMatrix3Dimensional
+    ) -> Self:
+        """
+        :param transformation: A rigid change whose child frame is this displacement's
+            frame.
+        :return: The same displacement, given in the target frame of
+            ``transformation``: the rotation vector turns, and the translation is that
+            of the displacement conjugated by ``transformation``, which also accounts
+            for the origin lying off the axis of the turn.
+        """
+        rotation_vector = self.rotation_vector.apply_transformation(
+            transformation=transformation
+        )
+        conjugated = (
+            transformation @ self.to_transformation() @ transformation.inverse()
+        )
+        return self.from_parts(
+            rotational_part=rotation_vector,
+            translational_part=conjugated.translation,
+        )
 
 
 @dataclass(eq=False, init=False, repr=False, kw_only=True)
@@ -2790,6 +2822,25 @@ class RigidMotionRate(VectorPair, ABC):
         """
         return (math.factorial(8) * sys.float_info.epsilon) ** (1 / 8)
 
+    def apply_transformation(
+        self, *, transformation: HomogeneousTransformationMatrix3Dimensional
+    ) -> Self:
+        """
+        :param transformation: A rigid change whose child frame is this motion's frame.
+        :return: The same motion, given in the target frame of ``transformation``: both
+            parts turn, and the moved origin's motion gains the turn crossed with the
+            shift between the origins, the adjoint action.
+        """
+        rotational_part = self._rotational_part.apply_transformation(
+            transformation=transformation
+        )
+        translational_part = self._translational_part.apply_transformation(
+            transformation=transformation
+        ) + transformation.translation.cross(other=rotational_part)
+        return self.from_parts(
+            rotational_part=rotational_part, translational_part=translational_part
+        )
+
     def _integrate(self, *, parameter_change: sm.ScalarData) -> Displacement:
         """
         The exponential of this rate times ``parameter_change``
@@ -2801,8 +2852,8 @@ class RigidMotionRate(VectorPair, ABC):
         :return: The displacement of the body over that change, at this constant rate,
             finite, also in its derivatives, where the body does not turn.
         """
-        rotation = self.rotational_part * parameter_change
-        translation = self.translational_part * parameter_change
+        rotation = self._rotational_part * parameter_change
+        translation = self._translational_part * parameter_change
         return Displacement(
             rotation_vector=rotation,
             translation=self._apply_left_jacobian(
@@ -2821,7 +2872,7 @@ class RigidMotionRate(VectorPair, ABC):
         """
         if not self.is_constant():
             raise HasFreeVariablesError(variables=self.free_variables())
-        return bool(np.linalg.norm(self.rotational_part.to_np()[:3]) > tolerance)
+        return bool(np.linalg.norm(self._rotational_part.to_np()[:3]) > tolerance)
 
     @classmethod
     def _apply_left_jacobian(
@@ -2943,7 +2994,7 @@ class Twist(RigidMotionRate):
         :return: The axis the body turns around, scaled by how fast it turns, in radians
             per unit of the parameter.
         """
-        return self.rotational_part
+        return self._rotational_part
 
     @property
     def linear_velocity(self) -> Vector3Dimensional:
@@ -2951,7 +3002,7 @@ class Twist(RigidMotionRate):
         :return: How fast the point of the body at the origin of the reference frame
             moves, in meters per unit of the parameter.
         """
-        return self.translational_part
+        return self._translational_part
 
     def to_displacement(self, *, duration: sm.ScalarData) -> Displacement:
         """
@@ -3005,7 +3056,7 @@ class ScrewAxis(RigidMotionRate):
         :return: The axis the body turns around, scaled by the angle it turns by per
             unit of position, in radians.
         """
-        return self.rotational_part
+        return self._rotational_part
 
     @property
     def translation_per_unit_position(self) -> Vector3Dimensional:
@@ -3013,7 +3064,7 @@ class ScrewAxis(RigidMotionRate):
         :return: How far the point of the body at the origin of the reference frame
             moves per unit of position, in meters.
         """
-        return self.translational_part
+        return self._translational_part
 
     @property
     def unit_direction(self) -> Vector3Dimensional:

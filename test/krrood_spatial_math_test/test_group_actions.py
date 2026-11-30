@@ -14,6 +14,7 @@ from krrood_spatial_math.coordinate_system import (
     CoordinateRepresentation,
     RigidCoordinateChange,
 )
+from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
 from krrood_spatial_math.point import Point
 from krrood_spatial_math.pose import Orientation, Pose
 from krrood_spatial_math.spatial_types import (
@@ -23,6 +24,7 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Pose3Dimensional,
     Quaternion,
+    RigidMotionRate,
     RotationMatrix,
     ScrewAxis,
     SymbolicSpatialChange,
@@ -39,6 +41,7 @@ from krrood_spatial_math.spatial_types_2_dimensional import (
 )
 from krrood_spatial_math.vector import Vector
 
+from .dataset.frames import NamedFrame
 from .dataset.spaces import (
     AxisScalingChange,
     NamedScalablePlaneFrame,
@@ -109,9 +112,8 @@ def test_an_affine_change_never_shifts_a_vector_of_a_new_space(sheet_to_poster):
         (Quaternion, Orientation),
         (AxisAngle, Orientation),
         (RotationMatrix, Orientation),
-        (Twist, VectorPair),
-        (ScrewAxis, VectorPair),
-        (Displacement, VectorPair),
+        (Twist, RigidMotionRate),
+        (ScrewAxis, RigidMotionRate),
     ],
 )
 def test_a_symbolic_value_is_moved_as_its_kind_of_value_says(
@@ -155,6 +157,120 @@ def test_a_change_of_frame_moves_a_twist_by_its_adjoint_action():
         moved.to_np(),
         adjoint_matrix_from_homogeneous_matrix(transformation.to_np()) @ twist.to_np(),
     )
+
+
+@pytest.fixture
+def frame_change() -> HomogeneousTransformationMatrix3Dimensional:
+    """
+    A change from the frame ``child`` to the frame ``reference``, shifted and turned.
+    """
+    return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=1.0,
+        y=2.0,
+        z=3.0,
+        roll=0.1,
+        pitch=0.2,
+        yaw=0.3,
+        reference_frame=NamedFrame("reference"),
+        child_frame=NamedFrame("child"),
+    )
+
+
+def test_a_change_of_frame_moves_a_displacement_as_it_conjugates_its_transformation(
+    frame_change,
+):
+    """
+    A displacement that both turns and moves its origin off the axis of the turn is the
+    transformation conjugated by the change, which the adjoint action alone does not
+    give.
+    """
+    displacement = Displacement(
+        rotation_vector=Vector3Dimensional(
+            x=0.4, y=-0.5, z=0.6, reference_frame=frame_change.child_frame
+        ),
+        translation=Vector3Dimensional(
+            x=0.3, y=0.2, z=-0.1, reference_frame=frame_change.child_frame
+        ),
+        reference_frame=frame_change.child_frame,
+    )
+
+    moved = frame_change @ displacement
+
+    np.testing.assert_allclose(
+        moved.translation.to_np(),
+        (
+            frame_change @ displacement.to_transformation() @ frame_change.inverse()
+        ).translation.to_np(),
+    )
+    np.testing.assert_allclose(
+        moved.rotation_vector.to_np(),
+        (frame_change @ displacement.rotation_vector).to_np(),
+    )
+
+
+@pytest.mark.parametrize(
+    "motion_type, parts",
+    [
+        (Twist, dict(angular_velocity=(0.4, -0.5, 0.6), linear_velocity=(1.0, 0.5, 2.0))),
+        (
+            Displacement,
+            dict(rotation_vector=(0.4, -0.5, 0.6), translation=(1.0, 0.5, 2.0)),
+        ),
+    ],
+)
+def test_a_moved_motion_is_given_in_the_reference_frame_of_the_change(
+    frame_change, motion_type, parts
+):
+    """
+    The result is given in the frame the change leads to, whichever motion is moved.
+    """
+    motion = motion_type(
+        **{
+            name: Vector3Dimensional(*values, reference_frame=frame_change.child_frame)
+            for name, values in parts.items()
+        },
+        reference_frame=frame_change.child_frame,
+    )
+
+    moved = frame_change @ motion
+
+    assert moved.reference_frame is frame_change.reference_frame
+
+
+def test_a_moved_screw_axis_stays_normalized(frame_change):
+    """
+    A rigid change of frame keeps one radian per unit of position, and gives the result
+    in the frame the change leads to.
+    """
+    screw_axis = ScrewAxis(
+        rotation_per_unit_position=Vector3Dimensional(
+            x=0.0, y=0.0, z=1.0, reference_frame=frame_change.child_frame
+        ),
+        translation_per_unit_position=Vector3Dimensional(
+            x=0.5, y=-0.2, z=0.1, reference_frame=frame_change.child_frame
+        ),
+        reference_frame=frame_change.child_frame,
+    )
+    assert screw_axis.is_normalized
+
+    moved = frame_change @ screw_axis
+
+    assert moved.is_normalized
+    assert moved.reference_frame is frame_change.reference_frame
+
+
+@pytest.mark.parametrize("motion_type", [Twist, ScrewAxis, Displacement])
+def test_a_change_refuses_a_motion_given_in_another_frame_than_its_child_frame(
+    frame_change, motion_type
+):
+    """
+    The change only leads from its own child frame, so a motion given in another frame
+    is refused.
+    """
+    motion = motion_type(reference_frame=NamedFrame("elsewhere"))
+
+    with pytest.raises(ReferenceFrameMismatchError):
+        frame_change @ motion
 
 
 def test_a_change_moves_a_planar_pose_as_composing_with_its_change():
