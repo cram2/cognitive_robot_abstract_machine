@@ -65,6 +65,9 @@ from semantic_digital_twin.grasping.grasp_strategies import (
 )
 from semantic_digital_twin.grasping.object_relative_grasp import draw_grasps
 from semantic_digital_twin.reasoning.predicates import SupportedBy
+from semantic_digital_twin.semantic_annotations.exceptions import (
+    RootBodyWithoutCollisionError,
+)
 from semantic_digital_twin.semantic_annotations.qualities.mixins import (
     HasMaterialElasticity,
 )
@@ -337,6 +340,14 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
         ``semantic_digital_twin/doc/semantic_annotation.md``, before adding or changing
         an annotation.
     """
+
+    def __post_init__(self) -> None:
+        """
+        :raises RootBodyWithoutCollisionError: If :attr:`root` has no collision geometry.
+        """
+        super().__post_init__()
+        if not self.root.has_collision():
+            raise RootBodyWithoutCollisionError(semantic_annotation=self)
 
     @classmethod
     def create_with_new_body_in_world(
