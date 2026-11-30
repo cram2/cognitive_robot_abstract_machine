@@ -1,12 +1,16 @@
+"""
+Graphs of convex free-space regions a robot can move through.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
-from random_events.interval import Interval, SimpleInterval
-from random_events.product_algebra import Event
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import Interval, SimpleInterval
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.product_algebra import SimpleEvent
 from typing_extensions import Generic, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric

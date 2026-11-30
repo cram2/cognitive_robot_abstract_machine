@@ -1,3 +1,7 @@
+"""
+Motion tasks driving a robot in a simulated world until they reach their goal.
+"""
+
 from dataclasses import fields
 from math import radians
 
@@ -5,11 +9,18 @@ import numpy as np
 import pytest
 
 from giskardpy.motion_statechart.weights import DefaultWeights
-from cramph.data_types import LifeCycleValues, ObservationStateValues
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
-from giskardpy.motion_statechart.goals.grasped_mechanism import (
+from giskardpy.motion_statechart.tasks.grasped_mechanism import (
     ArticulateGraspedMechanism,
 )
+from giskardpy.motion_statechart.tasks.collision_avoidance import (
+    UpdateTemporaryCollisionRules,
+)
+from semantic_digital_twin.collision_checking.collision_rules import (
+    AllowCollisionForEndEffector,
+)
+from semantic_digital_twin.robots.pr2 import PR2
 from cramph.composites import Sequence, Parallel
 from giskardpy.motion_statechart.graph_node import (
     EndMotion,
@@ -19,9 +30,13 @@ from giskardpy.motion_statechart.monitors.progress_monitors import StillProgress
 from cramph.statechart import (
     Statechart,
 )
-from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
+from giskardpy.motion_statechart.tasks.align_planes import (
+    AlignPlanes,
+    KeepHeldBodyUpright,
+)
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
     CartesianPose,
+    RigidCoupling,
 )
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
 from giskardpy.motion_statechart.tasks.feature_functions import (
@@ -37,9 +52,7 @@ from giskardpy.motion_statechart.tasks.pointing import (
     PointingCone,
 )
 from semantic_digital_twin.specifications.connections import (
-    PrismaticConnectionSpecification,
-    RevoluteConnectionSpecification,
-    ScrewConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -55,8 +68,12 @@ from krrood_spatial_math.spatial_types import (
     Vector3,
     Point3,
 )
+from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import PrismaticConnection
+from semantic_digital_twin.world_description.connections import (
+    FixedConnection,
+    ScrewAxisConnection,
+)
 from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
 from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -67,6 +84,7 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from krrood.utils import recursive_subclasses
 from ..motion_control_context import create_context_with_motion_control
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 
 def angle_between_vector(v1: np.ndarray, v2: np.ndarray) -> float:
@@ -91,14 +109,14 @@ class TestFeatureFunctions:
         ids=lambda task_type: task_type.__name__,
     )
     def test_a_feature_function_gives_way_to_collision_avoidance_by_default(
-        self, task_type: type[FeatureFunctionGoal]
+        self, *, task_type: type[FeatureFunctionGoal]
     ) -> None:
         weight = next(
             declared for declared in fields(task_type) if declared.name == "weight"
         )
         assert weight.default == DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE
 
-    def test_height_goal_within_bounds(self, pr2_world_state_reset: World):
+    def test_height_goal_within_bounds(self, *, pr2_world_state_reset: World):
         """
         Test that HeightGoal successfully constrains the vertical distance between tip
         and reference points within specified bounds.
@@ -122,20 +140,19 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         height_goal = HeightGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=lower_limit,
             upper_limit=upper_limit,
         )
-        statechart.add_node(height_goal)
-        statechart.add_node(EndMotion.when_true(height_goal))
+        statechart.add_node(node=height_goal)
+        statechart.add_node(node=EndMotion.when_true(node=height_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert height_goal.observation_state == ObservationStateValues.TRUE
+        assert height_goal.observation_state == ObservationStateValue.TRUE
 
         # Compute actual height difference
         root_P_tip = pr2_world_state_reset.transform(
@@ -150,7 +167,7 @@ class TestFeatureFunctions:
             f"Height {height_diff:.4f} not in [{lower_limit}, {upper_limit}]"
         )
 
-    def test_height_goal_negative_bounds(self, pr2_world_state_reset: World):
+    def test_height_goal_negative_bounds(self, *, pr2_world_state_reset: World):
         """
         Test HeightGoal with negative height bounds (tip below reference).
         """
@@ -173,20 +190,19 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         height_goal = HeightGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=lower_limit,
             upper_limit=upper_limit,
         )
-        statechart.add_node(height_goal)
-        statechart.add_node(EndMotion.when_true(height_goal))
+        statechart.add_node(node=height_goal)
+        statechart.add_node(node=EndMotion.when_true(node=height_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert height_goal.observation_state == ObservationStateValues.TRUE
+        assert height_goal.observation_state == ObservationStateValue.TRUE
 
         # Verify actual height difference
         root_P_tip = pr2_world_state_reset.transform(
@@ -202,7 +218,7 @@ class TestFeatureFunctions:
         )
 
     def test_reach_point_drives_offset_point_onto_reference(
-        self, pr2_world_state_reset: World
+        self, *, pr2_world_state_reset: World
     ) -> None:
         """
         Test that ReachPoint drives a controlled tip point onto a reference point.
@@ -228,18 +244,17 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         reach_point = ReachPoint(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
         )
-        statechart.add_node(reach_point)
-        statechart.add_node(EndMotion.when_true(reach_point))
+        statechart.add_node(node=reach_point)
+        statechart.add_node(node=EndMotion.when_true(node=reach_point))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert reach_point.observation_state == ObservationStateValues.TRUE
+        assert reach_point.observation_state == ObservationStateValue.TRUE
 
         root_P_tip_final = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=tip_point
@@ -249,7 +264,7 @@ class TestFeatureFunctions:
             <= reach_point.threshold
         )
 
-    def test_distance_goal_within_bounds(self, pr2_world_state_reset: World):
+    def test_distance_goal_within_bounds(self, *, pr2_world_state_reset: World):
         """
         Test that DistanceGoal successfully constrains the horizontal distance (in x-y
         plane) between tip and reference points within specified bounds.
@@ -273,20 +288,19 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         distance_goal = DistanceGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=lower_limit,
             upper_limit=upper_limit,
         )
-        statechart.add_node(distance_goal)
-        statechart.add_node(EndMotion.when_true(distance_goal))
+        statechart.add_node(node=distance_goal)
+        statechart.add_node(node=EndMotion.when_true(node=distance_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert distance_goal.observation_state == ObservationStateValues.TRUE
+        assert distance_goal.observation_state == ObservationStateValue.TRUE
 
         # Compute actual horizontal distance
         root_P_tip = pr2_world_state_reset.transform(
@@ -303,7 +317,7 @@ class TestFeatureFunctions:
             f"Distance {horizontal_distance:.4f} not in [{lower_limit}, {upper_limit}]"
         )
 
-    def test_distance_goal_zero_distance(self, pr2_world_state_reset: World):
+    def test_distance_goal_zero_distance(self, *, pr2_world_state_reset: World):
         """
         Test DistanceGoal with bounds that include zero (tip and reference at same x-y
         position).
@@ -328,20 +342,19 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         distance_goal = DistanceGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=lower_limit,
             upper_limit=upper_limit,
         )
-        statechart.add_node(distance_goal)
-        statechart.add_node(EndMotion.when_true(distance_goal))
+        statechart.add_node(node=distance_goal)
+        statechart.add_node(node=EndMotion.when_true(node=distance_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert distance_goal.observation_state == ObservationStateValues.TRUE
+        assert distance_goal.observation_state == ObservationStateValue.TRUE
 
         # Verify horizontal distance is near zero
         root_P_tip = pr2_world_state_reset.transform(
@@ -357,7 +370,7 @@ class TestFeatureFunctions:
             f"Distance {horizontal_distance:.4f} not in [{lower_limit}, {upper_limit}]"
         )
 
-    def test_distance_goal_ignores_z_axis(self, pr2_world_state_reset: World):
+    def test_distance_goal_ignores_z_axis(self, *, pr2_world_state_reset: World):
         """
         Test that DistanceGoal only considers x-y plane distance and ignores z-axis.
 
@@ -383,20 +396,19 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         distance_goal = DistanceGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=lower_limit,
             upper_limit=upper_limit,
         )
-        statechart.add_node(distance_goal)
-        statechart.add_node(EndMotion.when_true(distance_goal))
+        statechart.add_node(node=distance_goal)
+        statechart.add_node(node=EndMotion.when_true(node=distance_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert distance_goal.observation_state == ObservationStateValues.TRUE
+        assert distance_goal.observation_state == ObservationStateValue.TRUE
 
         # Verify z difference is large but goal still succeeded
         root_P_tip = pr2_world_state_reset.transform(
@@ -413,7 +425,7 @@ class TestFeatureFunctions:
             f"Distance {horizontal_distance:.4f} not in [{lower_limit}, {upper_limit}]"
         )
 
-    def test_height_and_distance_combined(self, pr2_world_state_reset: World):
+    def test_height_and_distance_combined(self, *, pr2_world_state_reset: World):
         """
         Test combining HeightGoal and DistanceGoal in parallel to constrain both
         vertical and horizontal distances simultaneously.
@@ -442,16 +454,14 @@ class TestFeatureFunctions:
         combined_goal = Parallel(
             nodes=[
                 HeightGoal(
-                    root_link=root,
-                    tip_link=tip,
+                    kinematic_chain=KinematicChain(root=root, tip=tip),
                     tip_point=tip_point,
                     reference_point=reference_point,
                     lower_limit=height_lower,
                     upper_limit=height_upper,
                 ),
                 DistanceGoal(
-                    root_link=root,
-                    tip_link=tip,
+                    kinematic_chain=KinematicChain(root=root, tip=tip),
                     tip_point=tip_point,
                     reference_point=reference_point,
                     lower_limit=distance_lower,
@@ -459,13 +469,13 @@ class TestFeatureFunctions:
                 ),
             ]
         )
-        statechart.add_node(combined_goal)
-        statechart.add_node(EndMotion.when_true(combined_goal))
+        statechart.add_node(node=combined_goal)
+        statechart.add_node(node=EndMotion.when_true(node=combined_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert combined_goal.observation_state == ObservationStateValues.TRUE
+        assert combined_goal.observation_state == ObservationStateValue.TRUE
 
         # Verify both constraints are satisfied
         root_P_tip = pr2_world_state_reset.transform(
@@ -487,7 +497,7 @@ class TestFeatureFunctions:
         )
 
     def test_distance_height_angle_perpendicular_combined(
-        self, pr2_world_state_reset: World
+        self, *, pr2_world_state_reset: World
     ):
         """
         Test combining DistanceGoal, HeightGoal, and AlignPerpendicular to constrain
@@ -521,24 +531,21 @@ class TestFeatureFunctions:
         )
         statechart = Statechart(context=executor.context)
         height_goal = HeightGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=height_lower,
             upper_limit=height_upper,
         )
         distance_goal = DistanceGoal(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_point=tip_point,
             reference_point=reference_point,
             lower_limit=distance_lower,
             upper_limit=distance_upper,
         )
         align_perpendicular = AlignPerpendicular(
-            root_link=root,
-            tip_link=tip,
+            kinematic_chain=KinematicChain(root=root, tip=tip),
             tip_normal=tip_normal,
             reference_normal=reference_normal,
             threshold=perpendicular_threshold,
@@ -547,16 +554,16 @@ class TestFeatureFunctions:
         combined_goal = Parallel(
             nodes=[height_goal, distance_goal, align_perpendicular]
         )
-        statechart.add_node(combined_goal)
-        statechart.add_node(EndMotion.when_true(combined_goal))
+        statechart.add_node(node=combined_goal)
+        statechart.add_node(node=EndMotion.when_true(node=combined_goal))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
 
-        assert combined_goal.observation_state == ObservationStateValues.TRUE
-        assert height_goal.observation_state == ObservationStateValues.TRUE
-        assert distance_goal.observation_state == ObservationStateValues.TRUE
-        assert align_perpendicular.observation_state == ObservationStateValues.TRUE
+        assert combined_goal.observation_state == ObservationStateValue.TRUE
+        assert height_goal.observation_state == ObservationStateValue.TRUE
+        assert distance_goal.observation_state == ObservationStateValue.TRUE
+        assert align_perpendicular.observation_state == ObservationStateValue.TRUE
 
         root_P_tip = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=tip_point
@@ -602,6 +609,9 @@ class TestFeatureFunctions:
 
 
 def test_pointing(pr2_world_state_reset: World):
+    """
+    A pointing task ends once the gripper's pointing axis points at the goal point.
+    """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
         "r_gripper_tool_frame"
     )
@@ -617,14 +627,13 @@ def test_pointing(pr2_world_state_reset: World):
     pointing_axis = Vector3.X(reference_frame=tip)
 
     pointing = Pointing(
-        root_link=root,
-        tip_link=tip,
+        kinematic_chain=KinematicChain(root=root, tip=tip),
         goal_point=goal_point,
         pointing_axis=pointing_axis,
     )
-    statechart.add_node(pointing)
+    statechart.add_node(node=pointing)
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     end.start_condition = pointing.observes_true
 
     executor.compile(statechart=statechart)
@@ -665,17 +674,18 @@ def test_pointing_lowers_the_torso_when_the_head_cannot_tilt_far_enough(
     )
     statechart = Statechart(context=executor.context)
     pointing = Pointing(
-        root_link=base,
-        tip_link=head,
+        kinematic_chain=KinematicChain(root=base, tip=head),
         goal_point=goal_point,
         pointing_axis=Vector3.X(reference_frame=head),
     )
-    statechart.add_node(pointing)
-    statechart.add_node(still_progressing := StillProgressing(monitored_node=pointing))
-    statechart.add_node(still_progressing.cancel_motion())
+    statechart.add_node(node=pointing)
+    statechart.add_node(
+        node=(still_progressing := StillProgressing(monitored_node=pointing))
+    )
+    statechart.add_node(node=still_progressing.cancel_motion())
     end = EndMotion()
     end.start_condition = pointing.observes_true
-    statechart.add_node(end)
+    statechart.add_node(node=end)
 
     executor.compile(statechart=statechart)
     executor.tick_until_end()
@@ -696,14 +706,16 @@ def test_pointing_follows_a_goal_point_given_as_an_expression_of_a_moving_frame(
     with world.modify_world():
         region = Body(name=PrefixedName("region"))
         world.add_kinematic_structure_entity(region)
-        region_joint = PrismaticConnection.create_with_dofs(
+        region_joint = ScrewAxisConnection.create_with_dofs(
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3.Y()
+            ),
             world=world,
             parent=world.root,
             child=region,
             parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
                 2, 0, 1, reference_frame=world.root
             ),
-            axis=Vector3.Y(),
             dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=-1.0, upper_position=1.0, maximum_speed=0.5
             ),
@@ -718,18 +730,17 @@ def test_pointing_follows_a_goal_point_given_as_an_expression_of_a_moving_frame(
     world_T_region = world.compose_forward_kinematics_expression(world.root, region)
     world_T_region.reference_frame = world.root
     pointing = Pointing(
-        root_link=base,
-        tip_link=head,
+        kinematic_chain=KinematicChain(root=base, tip=head),
         goal_point=world_T_region.position,
         pointing_axis=Vector3.X(reference_frame=head),
     )
     region_goal = JointPositionList(
         goal_state=JointState.from_mapping({region_joint: 0.8})
     )
-    statechart.add_node(both := Parallel(nodes=[pointing, region_goal]))
+    statechart.add_node(node=(both := Parallel(nodes=[pointing, region_goal])))
     end = EndMotion()
     end.start_condition = both.observes_true
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     executor.compile(statechart=statechart)
 
     executor.tick_until_end()
@@ -744,6 +755,10 @@ def test_pointing_follows_a_goal_point_given_as_an_expression_of_a_moving_frame(
 
 
 def test_pointing_cone(pr2_world_state_reset: World):
+    """
+    A pointing cone task leaves the gripper's pointing axis within the cone around the
+    direction from the gripper to the goal.
+    """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
         "r_gripper_tool_frame"
     )
@@ -759,15 +774,14 @@ def test_pointing_cone(pr2_world_state_reset: World):
     pointing_axis = Vector3.X(tip)
     cone_theta = radians(20)
     pointing_cone = PointingCone(
-        root_link=root,
-        tip_link=tip,
+        kinematic_chain=KinematicChain(root=root, tip=tip),
         goal_point=goal_point,
         pointing_axis=pointing_axis,
         cone_theta=cone_theta,
     )
-    statechart.add_node(pointing_cone)
+    statechart.add_node(node=pointing_cone)
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     end.start_condition = pointing_cone.observes_true
 
     executor.compile(statechart=statechart)
@@ -802,6 +816,10 @@ def test_pointing_cone(pr2_world_state_reset: World):
 
 
 def test_align_planes(pr2_world_state_reset: World):
+    """
+    Aligning planes leaves the gripper's normal within the task's threshold of the
+    reference normal.
+    """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
         "r_gripper_tool_frame"
     )
@@ -813,32 +831,34 @@ def test_align_planes(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    goal_normal = Vector3.X(reference_frame=root)
+    reference_normal = Vector3.X(reference_frame=root)
     tip_normal = Vector3.Y(reference_frame=tip)
 
     align_planes = AlignPlanes(
-        root_link=root, tip_link=tip, goal_normal=goal_normal, tip_normal=tip_normal
+        kinematic_chain=KinematicChain(root=root, tip=tip),
+        reference_normal=reference_normal,
+        tip_normal=tip_normal,
     )
-    statechart.add_node(align_planes)
+    statechart.add_node(node=align_planes)
 
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     end.start_condition = align_planes.observes_true
 
     executor.compile(statechart=statechart)
     executor.tick_until_end()
 
     # Check if the angle between normal vectors is below the threshold
-    root_V_goal_normal = pr2_world_state_reset.transform(
-        target_frame=root, spatial_object=goal_normal
+    root_V_reference_normal = pr2_world_state_reset.transform(
+        target_frame=root, spatial_object=reference_normal
     )
-    root_V_goal_normal.scale(1)
+    root_V_reference_normal.scale(1)
     root_V_tip_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_normal
     )
     root_V_tip_normal.scale(1)
     v_tip = root_V_tip_normal.to_np()[:3]
-    v_goal = root_V_goal_normal.to_np()[:3]
+    v_goal = root_V_reference_normal.to_np()[:3]
 
     eps = 1e-9
     assert np.linalg.norm(v_goal) > eps, "goal normal became zero-length"
@@ -851,7 +871,104 @@ def test_align_planes(pr2_world_state_reset: World):
     )
 
 
+def _run_keep_held_body_upright(world: World) -> KeepHeldBodyUpright:
+    """
+    :param world: A world holding an end effector.
+    :return: The task after it ran in `world` until it observed its goal as reached.
+    """
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world), extensions=[MotionControl()]
+    )
+    statechart = Statechart(context=executor.context)
+    keep_upright = KeepHeldBodyUpright(
+        root_link=world.root,
+        end_effector=world.get_semantic_annotations_by_type(EndEffector)[0],
+    )
+    statechart.add_node(node=keep_upright)
+    end = EndMotion()
+    statechart.add_node(node=end)
+    end.start_condition = keep_upright.observes_true
+    executor.compile(statechart=statechart)
+    executor.tick_until_end()
+    return keep_upright
+
+
+def _tilt_of_axis(world_R_frame: np.ndarray, frame_V_axis: np.ndarray) -> float:
+    """
+    :param world_R_frame: The orientation of a frame in the world.
+    :param frame_V_axis: A unit vector in that frame.
+    :return: The angle in radians between the vector and the world's z-axis.
+    """
+    return float(np.arccos(np.clip((world_R_frame @ frame_V_axis)[2], -1.0, 1.0)))
+
+
+def test_keep_held_body_upright_turns_the_body_upright(pr2_world_state_reset: World):
+    """
+    A body tilted against the tool frame ends upright, not the tool frame itself.
+    """
+    world = pr2_world_state_reset
+    tool_frame = world.get_semantic_annotations_by_type(EndEffector)[0].tool_frame
+    held_body = Body(name=PrefixedName("held_body"))
+    with world.modify_world():
+        world.add_kinematic_structure_entity(held_body)
+        world.add_connection(
+            FixedConnection(
+                parent=tool_frame,
+                child=held_body,
+                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    roll=0.4, pitch=0.3, reference_frame=tool_frame
+                ),
+            )
+        )
+
+    keep_upright = _run_keep_held_body_upright(world)
+
+    assert (
+        _tilt_of_axis(held_body.global_pose.to_np()[:3, :3], np.array([0.0, 0.0, 1.0]))
+        <= keep_upright.threshold
+    )
+
+
+def test_keep_held_body_upright_holding_nothing_keeps_the_tool_frame_as_it_is(
+    pr2_world_state_reset: World,
+):
+    """
+    With no body below the tool frame, the direction up in it at the start stays up.
+    """
+    world = pr2_world_state_reset
+    tool_frame = world.get_semantic_annotations_by_type(EndEffector)[0].tool_frame
+    up_in_tool_frame = tool_frame.global_pose.to_np()[:3, :3].T @ np.array(
+        [0.0, 0.0, 1.0]
+    )
+
+    keep_upright = _run_keep_held_body_upright(world)
+
+    assert (
+        _tilt_of_axis(tool_frame.global_pose.to_np()[:3, :3], up_in_tool_frame)
+        <= keep_upright.threshold
+    )
+
+
+def test_keep_held_body_upright_holds_the_axis_it_keeps_upright_as_a_number(
+    pr2_world_state_reset: World,
+):
+    """
+    The axis the task keeps upright is a numeric vector, which can be stored, rather
+    than an expression over the pose the task binds while it runs.
+    """
+    keep_upright = _run_keep_held_body_upright(pr2_world_state_reset)
+
+    np.testing.assert_array_equal(
+        keep_upright.tip_normal.to_np(),
+        Vector3.Z(reference_frame=keep_upright.kinematic_chain.tip).to_np(),
+    )
+
+
 def test_align_perpendicular(pr2_world_state_reset: World):
+    """
+    Aligning perpendicular leaves the gripper's normal at a right angle to the reference
+    normal, within the task's threshold.
+    """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
         "r_gripper_tool_frame"
     )
@@ -863,36 +980,35 @@ def test_align_perpendicular(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    goal_normal = Vector3.X(reference_frame=root)
+    reference_normal = Vector3.X(reference_frame=root)
     tip_normal = Vector3.X(reference_frame=tip)
 
     align_perp = AlignPerpendicular(
-        root_link=root,
-        tip_link=tip,
-        reference_normal=goal_normal,
+        kinematic_chain=KinematicChain(root=root, tip=tip),
+        reference_normal=reference_normal,
         tip_normal=tip_normal,
     )
-    statechart.add_node(align_perp)
+    statechart.add_node(node=align_perp)
 
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     end.start_condition = align_perp.observes_true
 
     executor.compile(statechart=statechart)
     executor.tick_until_end()
 
     # Check if the angle between normals is (approximately) 90 degrees
-    root_V_goal_normal = pr2_world_state_reset.transform(
-        target_frame=root, spatial_object=goal_normal
+    root_V_reference_normal = pr2_world_state_reset.transform(
+        target_frame=root, spatial_object=reference_normal
     )
-    root_V_goal_normal.scale(1)
+    root_V_reference_normal.scale(1)
     root_V_tip_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_normal
     )
     root_V_tip_normal.scale(1)
 
     v_tip = root_V_tip_normal.to_np()[:3]
-    v_goal = root_V_goal_normal.to_np()[:3]
+    v_goal = root_V_reference_normal.to_np()[:3]
 
     eps = 1e-9
     assert np.linalg.norm(v_goal) > eps, "goal normal became zero-length"
@@ -930,16 +1046,15 @@ def test_angle_goal(pr2_world_state_reset: World):
     upper_angle = radians(32)
 
     angle_goal = AngleGoal(
-        root_link=root,
-        tip_link=tip,
+        kinematic_chain=KinematicChain(root=root, tip=tip),
         tip_vector=tip_vector,
         reference_vector=reference_vector,
         lower_angle=lower_angle,
         upper_angle=upper_angle,
     )
-    statechart.add_node(angle_goal)
+    statechart.add_node(node=angle_goal)
 
-    statechart.add_node(EndMotion.when_true(angle_goal))
+    statechart.add_node(node=EndMotion.when_true(node=angle_goal))
 
     executor.compile(statechart=statechart)
     executor.tick_until_end()
@@ -968,8 +1083,12 @@ def test_angle_goal(pr2_world_state_reset: World):
 
 
 class TestArticulateGraspedMechanism:
+    """
+    Articulating a mechanism the robot holds.
+    """
+
     def test_the_mechanism_is_articulated_once_its_parts_reached_their_goals(
-        self, prismatic_bot2: World
+        self, *, prismatic_bot2: World
     ):
         """
         Both parts are created by the goal and end only when it ends, so it reads what
@@ -981,10 +1100,12 @@ class TestArticulateGraspedMechanism:
         )
         motion_statechart = Statechart(context=executor.context)
         motion_statechart.add_node(
-            open_goal := ArticulateGraspedMechanism(
-                environment_link=prismatic_bot2.get_body_by_name("robot"),
-                tip_link=prismatic_bot2.get_body_by_name("robot2"),
-                goal_joint_state=0.0,
+            node=(
+                open_goal := ArticulateGraspedMechanism(
+                    environment_link=prismatic_bot2.get_body_by_name("robot"),
+                    tip_link=prismatic_bot2.get_body_by_name("robot2"),
+                    goal_position=0.0,
+                )
             )
         )
         executor.compile(statechart=motion_statechart)
@@ -993,8 +1114,10 @@ class TestArticulateGraspedMechanism:
             part.observation_variable for part in open_goal.nodes
         }
 
-    def test_open(self, pr2_world_copy, tmp_path):
-
+    def test_open(self, *, pr2_world_copy, tmp_path):
+        """
+        The PR2 opens a door by its handle and then closes it again.
+        """
         world_T_door = HomogeneousTransformationMatrix.from_xyz_rpy(
             x=1.5, z=1, yaw=np.pi, reference_frame=pr2_world_copy.root
         )
@@ -1009,9 +1132,11 @@ class TestArticulateGraspedMechanism:
                 name="door",
                 world=pr2_world_copy,
                 world_root_T_self=world_T_door,
-                parent_connection_specification=RevoluteConnectionSpecification(
+                parent_connection_specification=ScrewAxisConnectionSpecification(
+                    screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                        axis=Vector3.Z()
+                    ),
                     dof_limits=limits,
-                    axis=Vector3.Z(),
                     connection_T_child=world_T_hinge.inverse() @ world_T_door,
                 ),
             )
@@ -1028,7 +1153,7 @@ class TestArticulateGraspedMechanism:
                 ),
             )
 
-            door.add(handle)
+            door.add(part=handle)
 
         root_C_hinge = door.movable_joint
 
@@ -1043,12 +1168,13 @@ class TestArticulateGraspedMechanism:
         )
         statechart = Statechart(context=executor.context)
         statechart.add_nodes(
-            [
+            nodes=[
                 Sequence(
                     nodes=[
                         CartesianPose(
-                            root_link=pr2_world_copy.root,
-                            tip_link=r_tip,
+                            kinematic_chain=KinematicChain(
+                                root=pr2_world_copy.root, tip=r_tip
+                            ),
                             goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
                                 yaw=np.pi, reference_frame=handle
                             ),
@@ -1058,7 +1184,7 @@ class TestArticulateGraspedMechanism:
                                 ArticulateGraspedMechanism(
                                     tip_link=r_tip,
                                     environment_link=handle,
-                                    goal_joint_state=open_goal,
+                                    goal_position=open_goal,
                                 ),
                                 JointPositionReached(
                                     connection=root_C_hinge,
@@ -1072,7 +1198,7 @@ class TestArticulateGraspedMechanism:
                                 ArticulateGraspedMechanism(
                                     tip_link=r_tip,
                                     environment_link=handle,
-                                    goal_joint_state=close_goal,
+                                    goal_position=close_goal,
                                 ),
                                 JointPositionReached(
                                     connection=root_C_hinge,
@@ -1085,16 +1211,18 @@ class TestArticulateGraspedMechanism:
                 ),
             ]
         )
-        statechart.add_node(EndMotion.when_true(statechart.nodes[0]))
+        statechart.add_node(node=EndMotion.when_true(node=statechart.nodes[0]))
 
         executor.compile(statechart=statechart)
         executor.tick_until_end()
-        statechart.draw(str(tmp_path / "muh.pdf"))
+        statechart.draw(file_name=tmp_path / "muh.pdf")
 
-        assert opening.life_cycle_state == LifeCycleValues.SUCCEEDED
-        assert closing.life_cycle_state == LifeCycleValues.SUCCEEDED
+        assert opening.life_cycle_state == LifeCycleValue.SUCCEEDED
+        assert closing.life_cycle_state == LifeCycleValue.SUCCEEDED
 
-    def test_a_drawer_faster_than_the_arm_stays_with_the_gripper(self, pr2_world_copy):
+    def test_a_drawer_faster_than_the_arm_stays_with_the_gripper(
+        self, *, pr2_world_copy
+    ):
         """
         A drawer that may move faster than the arm, with no acceleration or jerk limit,
         moves only as fast as the gripper holding it.
@@ -1109,8 +1237,10 @@ class TestArticulateGraspedMechanism:
                 name="drawer",
                 world=world,
                 world_root_T_self=world_T_drawer,
-                parent_connection_specification=PrismaticConnectionSpecification(
-                    axis=Vector3.X(),
+                parent_connection_specification=ScrewAxisConnectionSpecification(
+                    screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                        axis=Vector3.X()
+                    ),
                     dof_limits=DegreeOfFreedomLimits(
                         lower=DerivativeMap(position=0.0, velocity=-10.0),
                         upper=DerivativeMap(position=open_position, velocity=10.0),
@@ -1120,7 +1250,7 @@ class TestArticulateGraspedMechanism:
             handle = Handle.create_with_new_body_in_world(
                 name="handle", world=world, world_root_T_self=world_T_drawer
             )
-            drawer.add(handle)
+            drawer.add(part=handle)
         tip = world.get_body_by_name("r_gripper_tool_frame")
 
         executor = StatechartExecutor(
@@ -1129,11 +1259,10 @@ class TestArticulateGraspedMechanism:
         )
         statechart = Statechart(context=executor.context)
         statechart.add_node(
-            Sequence(
+            node=Sequence(
                 nodes=[
                     CartesianPose(
-                        root_link=world.root,
-                        tip_link=tip,
+                        kinematic_chain=KinematicChain(root=world.root, tip=tip),
                         goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
                             yaw=np.pi, reference_frame=handle.root
                         ),
@@ -1141,12 +1270,12 @@ class TestArticulateGraspedMechanism:
                     opening := ArticulateGraspedMechanism(
                         tip_link=tip,
                         environment_link=handle.root,
-                        goal_joint_state=open_position,
+                        goal_position=open_position,
                     ),
                 ]
             )
         )
-        statechart.add_node(EndMotion.when_true(statechart.nodes[0]))
+        statechart.add_node(node=EndMotion.when_true(node=statechart.nodes[0]))
         executor.compile(statechart=statechart)
 
         handle_P_tip_when_grasped = None
@@ -1155,7 +1284,7 @@ class TestArticulateGraspedMechanism:
             executor.tick()
             if executor.statechart.is_ended():
                 break
-            if opening.life_cycle_state != LifeCycleValues.RUNNING:
+            if opening.life_cycle_state != LifeCycleValue.RUNNING:
                 continue
             handle_P_tip = world.compute_forward_kinematics_np(handle.root, tip)[:3, 3]
             if handle_P_tip_when_grasped is None:
@@ -1166,10 +1295,14 @@ class TestArticulateGraspedMechanism:
             )
 
         [hold] = [node for node in opening.nodes if isinstance(node, CartesianPose)]
-        assert opening.life_cycle_state == LifeCycleValues.SUCCEEDED
-        assert largest_drift <= hold.translation_threshold
+        assert opening.life_cycle_state == LifeCycleValue.SUCCEEDED
+        assert largest_drift <= hold.position_threshold
 
-    def test_unscrew_and_tighten_bottle_cap(self, pr2_world_copy):
+    def test_unscrew_and_tighten_bottle_cap(self, *, pr2_world_copy):
+        """
+        The PR2 unscrews a bottle cap a full turn, lifting it by the screw pitch, and
+        then tightens it back to where it started.
+        """
         screw_pitch = 0.03
         unscrew_goal = 2 * np.pi
         limits = DegreeOfFreedomLimits.from_position_range_and_speed(
@@ -1195,10 +1328,11 @@ class TestArticulateGraspedMechanism:
                 scale=Scale(0.02, 0.04, 0.04),
                 # The thread axis points from the bottle out through the cap, here
                 # towards the robot, so unscrewing moves the cap away from the bottle.
-                parent_connection_specification=ScrewConnectionSpecification(
-                    axis=Vector3(-1, 0, 0),
+                parent_connection_specification=ScrewAxisConnectionSpecification(
                     dof_limits=limits,
-                    screw_pitch=screw_pitch,
+                    screw_axis=ScrewAxisConnection.create_helical_screw_axis(
+                        axis=Vector3(-1, 0, 0), pitch=screw_pitch
+                    ),
                 ),
             )
 
@@ -1216,14 +1350,15 @@ class TestArticulateGraspedMechanism:
         )
         unscrew_statechart = Statechart(context=executor.context)
         unscrew_statechart.add_nodes(
-            [
+            nodes=[
                 sequence := Sequence(
                     nodes=[
                         # Grasp with the roll axis of the gripper collinear with the
                         # screw axis, so the wrist can follow the cap's rotation.
                         CartesianPose(
-                            root_link=pr2_world_copy.root,
-                            tip_link=r_tip,
+                            kinematic_chain=KinematicChain(
+                                root=pr2_world_copy.root, tip=r_tip
+                            ),
                             goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
                                 reference_frame=cap_body
                             ),
@@ -1231,18 +1366,18 @@ class TestArticulateGraspedMechanism:
                         open := ArticulateGraspedMechanism(
                             tip_link=r_tip,
                             environment_link=cap_body,
-                            goal_joint_state=unscrew_goal,
+                            goal_position=unscrew_goal,
                         ),
                     ]
                 ),
             ]
         )
-        unscrew_statechart.add_node(EndMotion.when_true(sequence))
+        unscrew_statechart.add_node(node=EndMotion.when_true(node=sequence))
 
         executor.compile(statechart=unscrew_statechart)
         executor.tick_until_end()
 
-        assert open.life_cycle_state == LifeCycleValues.SUCCEEDED
+        assert open.life_cycle_state == LifeCycleValue.SUCCEEDED
 
         # One full turn must have moved the cap one screw pitch along the screw axis,
         # away from the bottle (towards the robot, -x).
@@ -1257,7 +1392,7 @@ class TestArticulateGraspedMechanism:
         unscrew_travel_distance = float(np.linalg.norm(cap_translation))
         tightened_goal_joint_state = (
             unscrew_goal
-            - root_C_screw.rotation_angle_for_travel_distance(unscrew_travel_distance)
+            - root_C_screw.position_for_translation(distance=unscrew_travel_distance)
         )
 
         executor = StatechartExecutor(
@@ -1266,20 +1401,20 @@ class TestArticulateGraspedMechanism:
         )
         tighten_statechart = Statechart(context=executor.context)
         tighten_statechart.add_nodes(
-            [
+            nodes=[
                 close := ArticulateGraspedMechanism(
                     tip_link=r_tip,
                     environment_link=cap_body,
-                    goal_joint_state=tightened_goal_joint_state,
+                    goal_position=tightened_goal_joint_state,
                 ),
             ]
         )
-        tighten_statechart.add_node(EndMotion.when_true(close))
+        tighten_statechart.add_node(node=EndMotion.when_true(node=close))
 
         executor.compile(statechart=tighten_statechart)
         executor.tick_until_end()
 
-        assert close.observation_state == ObservationStateValues.TRUE
+        assert close.observation_state == ObservationStateValue.TRUE
 
         # The tightened cap must be back at its initial pose.
         world_T_cap_tightened = pr2_world_copy.compute_forward_kinematics_np(
@@ -1289,17 +1424,17 @@ class TestArticulateGraspedMechanism:
             world_T_cap_tightened[:3, 3], world_T_cap_before[:3, 3], atol=1e-3
         )
 
-    def _expanded_nodes(self, goal: ArticulateGraspedMechanism, world: World):
+    def _expanded_nodes(self, *, goal: ArticulateGraspedMechanism, world: World):
         """
         Expands a goal on a statechart of its own and returns the children it built.
         """
         statechart = Statechart(context=create_context_with_motion_control(world))
-        statechart.add_node(goal)
+        statechart.add_node(node=goal)
         goal.expand()
         return goal.nodes
 
     def test_the_mechanism_yields_to_collision_avoidance_but_not_the_grasp_by_default(
-        self, prismatic_bot
+        self, *, prismatic_bot
     ):
         """
         A caller that asks for nothing in particular gets the weights the motion needs:
@@ -1310,10 +1445,10 @@ class TestArticulateGraspedMechanism:
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
-            goal_joint_state=0.0,
+            goal_position=0.0,
         )
 
-        nodes = self._expanded_nodes(goal, prismatic_bot)
+        nodes = self._expanded_nodes(goal=goal, world=prismatic_bot)
 
         mechanism_node = next(
             node for node in nodes if isinstance(node, JointPositionList)
@@ -1322,7 +1457,7 @@ class TestArticulateGraspedMechanism:
         assert mechanism_node.weight == DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE
         assert grasp_node.weight == DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
 
-    def test_mechanism_and_grasp_are_weighed_separately(self, prismatic_bot):
+    def test_mechanism_and_grasp_are_weighed_separately(self, *, prismatic_bot):
         """
         Driving the mechanism and holding the grasped part are separate goals, so a
         caller can let the mechanism yield to collision avoidance while the grasp keeps
@@ -1332,12 +1467,12 @@ class TestArticulateGraspedMechanism:
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
-            goal_joint_state=0.0,
+            goal_position=0.0,
             mechanism_weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
             grasp_weight=DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE,
         )
 
-        nodes = self._expanded_nodes(goal, prismatic_bot)
+        nodes = self._expanded_nodes(goal=goal, world=prismatic_bot)
 
         mechanism_node = next(
             node for node in nodes if isinstance(node, JointPositionList)
@@ -1346,7 +1481,65 @@ class TestArticulateGraspedMechanism:
         assert mechanism_node.weight == DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
         assert grasp_node.weight == DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE
 
-    def test_a_goal_within_the_limits_is_kept(self, prismatic_bot):
+    def test_the_end_effector_holding_the_grasped_part_may_touch_its_surroundings(
+        self, *, pr2_world_copy
+    ):
+        """
+        Holding on to the grasped part means touching it and what it is mounted on, so
+        the end effector holding it is let off collision avoidance while the goal runs.
+        """
+        end_effector = pr2_world_copy.get_semantic_annotations_by_type(PR2)[
+            0
+        ].right_arm.end_effector
+        goal = ArticulateGraspedMechanism(
+            tip_link=end_effector.tool_frame,
+            environment_link=pr2_world_copy.get_body_by_name("torso_lift_link"),
+            goal_position=0.0,
+            holding_end_effector=end_effector,
+        )
+
+        Statechart(context=create_context_with_motion_control(pr2_world_copy)).add_node(
+            node=goal
+        )
+
+        nodes = goal.nodes
+
+        [allowance] = [
+            node for node in nodes if isinstance(node, UpdateTemporaryCollisionRules)
+        ]
+        assert [
+            (type(rule), rule.end_effector) for rule in allowance.temporary_rules
+        ] == [(AllowCollisionForEndEffector, end_effector)]
+
+    def test_without_an_end_effector_holding_the_grasped_part_nothing_is_let_off_collision_avoidance(
+        self, *, prismatic_bot
+    ):
+        """
+        Without an end effector holding the grasped part, the goal adds no collision
+        allowance: only the joint goal, the hold and the coupling.
+        """
+        goal = ArticulateGraspedMechanism(
+            tip_link=prismatic_bot.root,
+            environment_link=prismatic_bot.get_body_by_name("robot"),
+            goal_position=0.0,
+        )
+
+        Statechart(context=create_context_with_motion_control(prismatic_bot)).add_node(
+            node=goal
+        )
+
+        nodes = goal.nodes
+
+        assert [type(node) for node in nodes] == [
+            JointPositionList,
+            CartesianPose,
+            RigidCoupling,
+        ]
+
+    def test_a_goal_within_the_limits_is_kept(self, *, prismatic_bot):
+        """
+        A goal position within the joint limits is kept as it was given.
+        """
         grasped_part = prismatic_bot.get_body_by_name("robot")
         connection = grasped_part.get_first_parent_connection_of_type(
             ActiveConnection1DOF
@@ -1356,14 +1549,14 @@ class TestArticulateGraspedMechanism:
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
-            goal_joint_state=within_limits,
+            goal_position=within_limits,
         )
 
-        self._expanded_nodes(goal, prismatic_bot)
+        self._expanded_nodes(goal=goal, world=prismatic_bot)
 
-        assert goal.goal_joint_state == within_limits
+        assert goal.goal_position == within_limits
 
-    def test_a_goal_beyond_the_upper_limit_is_clamped_to_it(self, prismatic_bot):
+    def test_a_goal_beyond_the_upper_limit_is_clamped_to_it(self, *, prismatic_bot):
         """
         A commanded state the mechanism cannot reach is cut down to its upper limit,
         rather than left as a goal the solver can never observe as reached.
@@ -1372,21 +1565,24 @@ class TestArticulateGraspedMechanism:
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
-            goal_joint_state=1e3,
+            goal_position=1e3,
         )
 
-        self._expanded_nodes(goal, prismatic_bot)
+        self._expanded_nodes(goal=goal, world=prismatic_bot)
 
-        assert goal.goal_joint_state == goal.connection.dof.limits.upper.position
+        assert goal.goal_position == goal.connection.dof.limits.upper.position
 
-    def test_a_goal_below_the_lower_limit_is_clamped_to_it(self, prismatic_bot):
+    def test_a_goal_below_the_lower_limit_is_clamped_to_it(self, *, prismatic_bot):
+        """
+        A goal position below the lower joint limit is clamped to that limit.
+        """
         grasped_part = prismatic_bot.get_body_by_name("robot")
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
-            goal_joint_state=-1e3,
+            goal_position=-1e3,
         )
 
-        self._expanded_nodes(goal, prismatic_bot)
+        self._expanded_nodes(goal=goal, world=prismatic_bot)
 
-        assert goal.goal_joint_state == goal.connection.dof.limits.lower.position
+        assert goal.goal_position == goal.connection.dof.limits.lower.position

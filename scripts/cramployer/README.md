@@ -116,7 +116,7 @@ environment settings, or hardware access apply to newly opened containers.
 | Python source | Restart the application. |
 | ROS package code, interfaces, or metadata | Run `./cramployer ros-build`. |
 | ORM definitions | Run `./cramployer orm-build`. |
-| Dependencies or the `random_events` C++ extension | Run `./cramployer setup`, then open a new shell. |
+| Dependencies or files in `krrood-random-events` | Run `./cramployer setup`, then open a new shell. The native package is installed in the image. |
 
 Source changes persist on the host. ROS build/install/log data and the user cache
 persist in Docker volumes. Packages installed inside a running container disappear

@@ -1,6 +1,6 @@
 """
 This module turns the EQL condition a task states into a
-:mod:`random_events` event.
+:mod:`krrood.random_events` event.
 
 Each proposition a condition states becomes one boolean symbolic variable meaning "this
 proposition holds". What the proposition *means* is deliberately ignored here: bounding
@@ -8,7 +8,7 @@ a distance and asserting a containment both become one variable, so what is repr
 is the condition's logical skeleton alone. Refining a bounded value into the interval it
 actually describes is a separate question, asked separately.
 
-An :class:`~random_events.product_algebra.Event` is a disjunctive normal form, so the
+An :class:`~krrood.random_events.product_algebra.Event` is a disjunctive normal form, so the
 number of terms a condition needs is a property of that skeleton and is what the survey
 reports as the size of a condition's representation.
 
@@ -31,9 +31,9 @@ from krrood.entity_query_language.operators.logical_quantifiers import (
 )
 from krrood.exceptions import DataclassException
 from krrood.parametrization.exceptions import WhereExpressionIsFirstOrder
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 
 from experiments.random_events_experiments.task_condition_survey.task_conditions import (
     ConstantCondition,
@@ -123,13 +123,14 @@ class ConditionEventTranslator:
         """
         quantifications = condition.quantifications()
         if quantifications:
-            raise WhereExpressionIsFirstOrder(quantifications[0])
+            raise WhereExpressionIsFirstOrder(where_expression=quantifications[0])
         names = []
         for proposition in condition.propositions():
             if proposition.variable_name not in names:
                 names.append(proposition.variable_name)
         return [
-            Symbolic(name, domain=Set.from_iterable([True, False])) for name in names
+            Symbolic(name=name, domain=Set.from_iterable(iterable=[True, False]))
+            for name in names
         ]
 
     def event_of(
@@ -151,7 +152,7 @@ class ConditionEventTranslator:
         if isinstance(expression, Not):
             return self.event_of(expression._child_, variables).complement()
         if isinstance(expression, QuantifiedConditional):
-            raise WhereExpressionIsFirstOrder(expression)
+            raise WhereExpressionIsFirstOrder(where_expression=expression)
 
         constant = ConstantCondition.stated_by(expression)
         if constant is not None:
@@ -177,7 +178,7 @@ class ConditionEventTranslator:
         return SimpleEvent.from_data(
             {
                 variable: (
-                    variable.make_value(True)
+                    variable.make_value(value=True)
                     if variable.name == variable_name
                     else variable.domain
                 )

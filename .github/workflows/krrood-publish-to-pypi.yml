@@ -8,33 +8,46 @@ on:
       - 'krrood/**'
   workflow_dispatch:
 
-defaults:
-  run:
-    working-directory: krrood
-
 jobs:
   check-version:
-    name: Check if version is new
+    name: Check if ${{ matrix.distribution }}'s version is new
     runs-on: ubuntu-latest
-    outputs:
-      should_publish: ${{ steps.check.outputs.should_publish }}
-      version: ${{ steps.check.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The krrood distribution and every pure Python krrood-* distribution it depends
+        # on, by directory; all of them are released at the repository's VERSION.
+        distribution: &distributions
+          - krrood
+          - krrood-core
+          - krrood-serialization
+          - krrood-code-generation
+          - krrood-symbolic-math
+          - krrood-rustworkx-utils
+          - krrood-eql
+          - krrood-planning
+          - krrood-ormatic
+          - krrood-probabilistic
+          - krrood-rdr
+          - krrood-ontomatic
+          - krrood-probabilistic-models
+          - krrood-development-tools
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Check version against PyPI
         id: check
-        run: |
-          LOCAL_VERSION=$(grep -oP '(?<=__version__ = ")[^"]+' src/krrood/_version.py)
+        run: &check_version |
+          LOCAL_VERSION=$(cat VERSION)
           echo "Local version: $LOCAL_VERSION"
 
-          PYPI_VERSION=$(pip index versions krrood 2>/dev/null \
+          PYPI_VERSION=$(pip index versions ${{ matrix.distribution }} 2>/dev/null \
             | grep -oP '(?<=Available versions: )[^,]+' \
             | tr -d ' ')
           PYPI_VERSION=${PYPI_VERSION:-0.0.0}
@@ -47,54 +60,142 @@ jobs:
           sys.exit(0 if parse('$LOCAL_VERSION') > parse('$PYPI_VERSION') else 1)
           " && echo "should_publish=true" >> $GITHUB_OUTPUT \
             || echo "should_publish=false" >> $GITHUB_OUTPUT
-          echo "version=$LOCAL_VERSION" >> $GITHUB_OUTPUT
 
-  build:
-    name: Build distribution
+      - name: Build
+        if: steps.check.outputs.should_publish == 'true'
+        run: |
+          pip install build
+          directory=krrood
+          if [[ "${{ matrix.distribution }}" != "krrood" ]]; then
+            directory=krrood/${{ matrix.distribution }}
+          fi
+          python -m build "$directory" --outdir dist/
+
+      - name: Upload dist
+        if: steps.check.outputs.should_publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.distribution }}--any
+          path: dist/
+
+  # krrood-random-events ships a compiled extension, so its wheels are built per
+  # platform with cibuildwheel instead of once with build.
+  check-random-events-version:
+    name: Check if ${{ matrix.distribution }}'s version is new
     runs-on: ubuntu-latest
-    needs: check-version
-    if: needs.check-version.outputs.should_publish == 'true'
+    strategy:
+      matrix:
+        distribution:
+          - krrood-random-events
+    outputs:
+      should_publish: ${{ steps.check.outputs.should_publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Build
+      - name: Check version against PyPI
+        id: check
+        run: *check_version
+
+  build-random-events:
+    name: Build krrood-random-events on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    needs: check-random-events-version
+    if: needs.check-random-events-version.outputs.should_publish == 'true'
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            wheel: cp312-manylinux_x86_64
+          - os: windows-latest
+            wheel: cp312-win_amd64
+    defaults:
+      run:
+        shell: bash
+        working-directory: krrood/krrood-random-events
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build wheels
+        env:
+          CIBW_BUILD: ${{ matrix.wheel }}
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux2014
+        run: |
+          pip install cibuildwheel
+          python -m cibuildwheel --output-dir wheelhouse
+
+      - name: Build the source distribution
+        if: runner.os == 'Linux'
         run: |
           pip install build
-          python -m build
+          python -m build --sdist --outdir wheelhouse
 
       - name: Upload dist
         uses: actions/upload-artifact@v4
         with:
-          name: dist
-          path: krrood/dist/
+          name: dist-krrood-random-events--${{ matrix.os }}
+          path: krrood/krrood-random-events/wheelhouse/
 
   publish:
-    name: Publish to PyPI
+    name: Publish ${{ matrix.distribution }} to PyPI
     runs-on: ubuntu-latest
-    needs: build
-    defaults:
-      run:
-        working-directory: .
-    environment:
-      name: pypi
-      url: https://pypi.org/p/krrood
+    needs: [check-version, build-random-events]
+    # krrood-random-events' build is skipped when its version is already on PyPI, which
+    # must not keep the other distributions from being published.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: *distributions
+        include:
+          - distribution: krrood-random-events
+        exclude:
+          - distribution: krrood
+    # PyPI keeps a single pending trusted publisher per workflow and environment, so
+    # each distribution publishes from an environment of its own.
+    environment: &publish_environment
+      name: pypi-${{ matrix.distribution }}
+      url: https://pypi.org/p/${{ matrix.distribution }}
     permissions:
       id-token: write  # required for trusted publishing
-    steps:
-      - name: Download dist
+    steps: &publish_steps
+      - name: Download the dist of ${{ matrix.distribution }}
         uses: actions/download-artifact@v4
         with:
-          name: dist
+          pattern: dist-${{ matrix.distribution }}--*
+          merge-multiple: true
           path: dist/
 
       - name: Publish to PyPI
+        if: hashFiles('dist/*') != ''
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
           verbose: 'true'
+
+  # The krrood distribution pins every krrood-* distribution, so it is published only
+  # once all of them are on PyPI; otherwise an installer falls back to an older krrood.
+  publish-krrood:
+    name: Publish ${{ matrix.distribution }} to PyPI
+    runs-on: ubuntu-latest
+    needs: [check-version, publish]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    strategy:
+      matrix:
+        distribution:
+          - krrood
+    environment: *publish_environment
+    permissions:
+      id-token: write  # required for trusted publishing
+    steps: *publish_steps

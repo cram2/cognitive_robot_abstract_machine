@@ -246,6 +246,7 @@ class EnvironmentSetup(DeploymentCommand):
                 ContainerArgument.PYTEST,
                 ContainerArgument.CONFIGURATION,
                 ContainerArgument.EMPTY_CONFIGURATION,
+                ContainerArgument.NO_CONFTEST,
                 ContainerArgument.PLUGIN,
                 ContainerArgument.NO_CACHE,
                 DeploymentName.NATIVE_TEST,

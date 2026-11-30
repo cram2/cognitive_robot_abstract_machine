@@ -17,9 +17,10 @@ RUN --mount=type=bind,from=repository,target=/workspace/cram,rw \
 
 # %% Native extension retained outside the temporary source mount
 RUN --mount=type=bind,from=repository,target=/workspace/cram,rw \
+    --mount=type=cache,target=/opt/ros/.uv_cache \
     source /opt/ros/cram-env/bin/activate && \
-    cd /workspace/cram/random_events && \
-    python setup.py build_ext --build-lib "$(python -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"
+    UV_CACHE_DIR=/opt/ros/.uv_cache uv pip install --no-deps --reinstall-package krrood-random-events \
+        /workspace/cram/krrood/krrood-random-events
 
 # %% Deployment-only system dependencies
 COPY apt-packages.txt /deployment/apt-packages.txt
