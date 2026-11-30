@@ -1275,7 +1275,7 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         .. warning:: A stand-in written again carries only itself, so even the framework
             that ticks its node reads a stand-in from that document.
         """
-        identification = self._identification()
+        identification = self._serialization_identification()
         serialized_node = {
             **DataclassJSONSerializer.to_json(instance=self, **kwargs),
             **identification,
@@ -1313,7 +1313,7 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         tracker.add(key=node_id, tracked_object=node)
         return node
 
-    def _identification(self) -> dict[str, Any]:
+    def _serialization_identification(self) -> dict[str, Any]:
         """
         :return: What the documents of this node and of its stand-in say about it: its
             id and its owners.
@@ -1326,7 +1326,7 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
     def _take_over_owners(self, *, data: dict[str, Any]) -> None:
         """
         Names the owners the document of this node names that its class does not, see
-        :meth:`_identification`. Names none unless overridden.
+        :meth:`_serialization_identification`. Names none unless overridden.
 
         :param data: The document this node was read from.
         """
@@ -2760,12 +2760,12 @@ class CompositeNode(StatechartNode):
         """
         return ()
 
-    def _identification(self) -> dict[str, Any]:
+    def _serialization_identification(self) -> dict[str, Any]:
         """
-        Names the :attr:`structure_owner` too, see :meth:`StatechartNode._identification`.
+        Names the :attr:`structure_owner` too, see :meth:`StatechartNode._serialization_identification`.
         """
         return {
-            **super()._identification(),
+            **super()._serialization_identification(),
             NodeJSONKey.STRUCTURING_FRAMEWORK: self.structure_owner,
         }
 
