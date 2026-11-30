@@ -6,6 +6,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -2234,7 +2235,7 @@ class TestLifeCycleTransitions:
 
         assert unpause.last_observation_state == ObservationStateValue.TRUE
 
-    def test_long_pause(self) -> None:
+    def test_long_pause(self, *, tmp_path: Path) -> None:
         kin_sim = StatechartExecutor(context=StatechartContext(world=World()))
         msc = Statechart(context=kin_sim.context)
         msc.add_nodes(
@@ -2248,7 +2249,7 @@ class TestLifeCycleTransitions:
 
         kin_sim.compile(statechart=msc)
         kin_sim.tick_until_end()
-        msc.plot_gantt_chart()
+        msc.plot_gantt_chart(path=tmp_path / "ganttchart.pdf")
 
         assert len(msc.state_history) == 5
 
