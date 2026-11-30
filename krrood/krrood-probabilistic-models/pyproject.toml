@@ -41,7 +41,6 @@ dependencies = [
     "scikit-learn>=1.7",
     "stepmix>=3.0.0",
     "mlflow>=2.22.0",
-    "pyjpt; sys_platform == 'linux'",
     "mlflow-skinny>=2.22.0",
     "dnutils",
     "arff",
@@ -80,6 +79,9 @@ jax = [
 torch = [
     "torch>=2.4",
 ]
+jpt = [
+    "pyjpt",
+]
 dev = [
     "pytest",
     "pandas>=2.2.3",
@@ -89,11 +91,12 @@ dev = [
     "typing_extensions>=4.13.2",
     "pytest-qt",
     "pytest-xvfb",
+    "pyjpt",
 ]
 
 [tool.krrood.core-boundary]
 # The modules a plain `pip install krrood-probabilistic-models` must be able to load; training
-# with jax and with torch needs the extras of the same name.
+# with jax and with torch, and joint probability trees, need the extras of the same name.
 core = [
     "krrood.probabilistic_models._version",
     "krrood.probabilistic_models.adapters",
@@ -118,7 +121,9 @@ core = [
     "krrood.probabilistic_models.learning.parameters.training_schedule",
     "krrood.probabilistic_models.learning.structure.exceptions",
     "krrood.probabilistic_models.learning.structure.gaussian_mixture",
-    "krrood.probabilistic_models.learning.structure.jpt",
+    "krrood.probabilistic_models.learning.structure.jpt.construction",
+    "krrood.probabilistic_models.learning.structure.jpt.exceptions",
+    "krrood.probabilistic_models.learning.structure.jpt.variables",
     "krrood.probabilistic_models.learning.structure.nyga_induction",
     "krrood.probabilistic_models.learning.structure.progressive",
     "krrood.probabilistic_models.learning.structure.region_graph",
@@ -146,7 +151,6 @@ dependencies = [
     "scikit-learn",
     "stepmix",
     "mlflow",
-    "pyjpt",
     "mlflow-skinny",
     "dnutils",
     "arff",

@@ -40,14 +40,6 @@ jobs:
           - krrood-development-tools
           - krrood-random-events
           - krrood-probabilistic-models
-        # krrood.probabilistic_models' relational circuits import jpt, which
-        # krrood-probabilistic-models installs only on Linux; krrood.parametrization
-        # imports them.
-        exclude:
-          - os: windows-latest
-            distribution: krrood-probabilistic
-          - os: windows-latest
-            distribution: krrood-probabilistic-models
     defaults:
       run:
         shell: bash

@@ -13,7 +13,9 @@ from typing_extensions import Any, Self
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from krrood.entity_query_language.core.mapped_variable import Attribute
 from krrood.entity_query_language.core.variable import Variable
-from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.construction import (
+    build_joint_probability_tree,
+)
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     MissingPartLearningMethodError,
@@ -32,7 +34,7 @@ class PartLearningMethods(SubclassJSONSerializer):
     attribute accesses hash by identity and compare symbolically.
     """
 
-    default: LearningMethod | None = field(default_factory=JointProbabilityTree)
+    default: LearningMethod | None = field(default_factory=build_joint_probability_tree)
     """
     What a part without a learning method is fitted with, copied for every such part, or
     ``None`` to require a learning method for every part.

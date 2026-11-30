@@ -68,6 +68,12 @@ ORM table names do not change, but enum members stored by ORMatic and JSON writt
 krrood's serializer name the module of their class: data written with the old module
 paths no longer loads. Regenerate the ORM interfaces with `scripts/regenerate_all_orm.py`.
 
+Joint probability trees need pyjpt, which is now the `jpt` extra instead of a Linux-only
+dependency, so `krrood-probabilistic-models` installs on Windows. They stay the default
+learning method of relational circuits and trial models: install
+`krrood-probabilistic-models[jpt]` to keep using that default, or pass another learning
+method.
+
 - The `development-tools` extra is gone: install `krrood-development-tools` instead of
   `krrood[development-tools]`.
 - `krrood-ormatic` needs Python 3.12 or newer ([#1065](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1065)), and so does every package that
