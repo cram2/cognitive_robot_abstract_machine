@@ -93,9 +93,6 @@ class AnalysisEngine(AnalysisEngineInterface):
             camera="tiago"
         )
 
-        # pc_crop_config = PointcloudCropAnnotator.descriptor_type()
-        # pc_crop_config.parameters.
-
         seq = Pipeline("ContPipeline")
         seq.add_children(
             [

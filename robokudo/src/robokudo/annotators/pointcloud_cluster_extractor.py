@@ -195,15 +195,8 @@ class PointCloudClusterExtractor(
     ThreadedAnnotator[PointCloudClusterExtractorDescriptor]
 ):
     """
-    Annotator for object detection.
-
-    The main idea is to look for the Plane annotation in the CAS extract the points that belong to the plane,
-    constructs an oriented bounding box around it, pull it up to create volume above the plane and
-    then extract all the inlier points. After that, a clustering process is executed
-    and each cluster is annotated in the CAS.
-
-    .. warning::
-       Requires a Plane annotation in the CAS to function.
+    Annotate clusters above the detected plane as object hypotheses.
+    Requires a :class:`Plane` annotation in the CAS.
     """
 
     def points_and_indices_from_plane(

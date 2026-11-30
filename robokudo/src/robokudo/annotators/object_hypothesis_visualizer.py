@@ -85,13 +85,9 @@ class ObjectHypothesisVisualizerDescriptor(
 
 @dataclass(kw_only=True, eq=False)
 class ObjectHypothesisVisualizer(BaseAnnotator[ObjectHypothesisVisualizerDescriptor]):
-    """Annotator for visualizing object hypotheses in the CAS.
-
-    This annotator creates visualizations of detected objects by:
-
-    * Drawing bounding boxes and labels on the color image
-    * Displaying associated point clouds in 3D
-    * Optionally filtering objects based on query type
+    """
+    Draw object boxes and labels on the color image and show their point clouds in 3D.
+    The active query can restrict which objects are shown.
     """
 
     _mesh_cache: dict[tuple[object, ...], o3d.geometry.TriangleMesh] = field(

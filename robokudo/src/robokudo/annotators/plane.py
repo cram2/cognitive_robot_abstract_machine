@@ -104,17 +104,7 @@ class PlaneDescriptor(AnnotatorDescriptor[PlaneParameters]):
 @dataclass(kw_only=True, eq=False)
 class PlaneAnnotator(ThreadedAnnotator[PlaneDescriptor]):
     """
-    Plane detector and visualizer for point clouds.
-
-    This annotator:
-
-    * Detects largest plane using RANSAC
-    * Creates plane model annotations
-    * Visualizes plane inliers and model
-    * Runs in a separate thread
-
-    .. note::
-       Uses Open3D's plane segmentation with configurable parameters.
+    Annotate the dominant plane in the scene point cloud and display its model and inliers.
     """
 
     def compute(self) -> Status:

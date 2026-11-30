@@ -207,7 +207,6 @@ class FakeCollectionReaderAnnotator(BaseAnnotator):
         self.rk_logger.debug("%s.__init__()" % (self.__class__.__name__))
 
         self.collection_readers = [self.descriptor]
-        # self.rk_logger.debug("%s" % (get_line_context(self)))
 
     def setup(self, *, timeout: float) -> bool:
         """
