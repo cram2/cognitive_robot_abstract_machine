@@ -17,6 +17,7 @@ from krrood.probabilistic_models.learning.structure.exceptions import (
 from krrood.probabilistic_models.learning.structure.learn_spn.learn_spn import (
     HardIncrementalExpectationMaximization,
     LearnSPN,
+    NaiveBayesMixture,
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
@@ -57,13 +58,42 @@ def test_clustering_separates_two_distant_groups_of_rows():
         generator.random((400, 10)) < np.array([0.05, 0.95])[group][:, None]
     ).astype(np.int64)
 
-    labels = HardIncrementalExpectationMaximization(cluster_penalty=0.2).cluster(
+    labels = HardIncrementalExpectationMaximization(cluster_penalty=0.8).cluster(
         levels=levels, random_number_generator=np.random.default_rng(0)
     )
 
     assert len(np.unique(labels)) == 2
     assert len(np.unique(labels[group == 0])) == 1
     assert len(np.unique(labels[group == 1])) == 1
+
+
+def test_a_new_cluster_gives_a_row_the_likelihood_of_the_row_alone():
+    """
+    A row in a new cluster is as likely as in a cluster fitted to it alone, every level
+    smoothed by the pseudocount.
+    """
+    levels = np.array([[0, 2], [1, 0], [0, 1]])
+    pseudocount = 0.1
+
+    mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=pseudocount)
+
+    expected = np.log((1 + pseudocount) / (1 + 2 * pseudocount)) + np.log(
+        (1 + pseudocount) / (1 + 3 * pseudocount)
+    )
+    assert mixture.log_likelihood_in_new_cluster == pytest.approx(expected)
+
+
+def test_small_cluster_penalty_gives_every_distinct_row_a_cluster():
+    """
+    A penalty below what a row gains from a cluster of its own opens one per row.
+    """
+    levels = np.eye(6, dtype=np.int64)
+
+    labels = HardIncrementalExpectationMaximization(cluster_penalty=0.0).cluster(
+        levels=levels, random_number_generator=np.random.default_rng(0)
+    )
+
+    assert len(np.unique(labels)) == len(levels)
 
 
 def test_large_cluster_penalty_keeps_every_row_in_one_cluster():

@@ -125,14 +125,14 @@ class HardIncrementalExpectationMaximization:
             zero without gaps.
         """
         mixture.clear()
-        penalty_of_new_cluster = self.cluster_penalty * mixture.number_of_variables
+        new_cluster_score = (
+            mixture.log_likelihood_in_new_cluster
+            - self.cluster_penalty * mixture.number_of_variables
+        )
         for _ in range(self.passes):
             for row in random_number_generator.permutation(mixture.number_of_rows):
                 mixture.remove(row=int(row))
                 scores = mixture.log_joint_of_each_cluster(row=int(row))
-                new_cluster_score = (
-                    mixture.log_likelihood_in_new_cluster - penalty_of_new_cluster
-                )
                 if len(scores) and scores.max() >= new_cluster_score:
                     mixture.add(row=int(row), cluster=int(scores.argmax()))
                 else:
@@ -144,7 +144,7 @@ class HardIncrementalExpectationMaximization:
 class NaiveBayesMixture:
     """
     The counts of a naive Bayes mixture whose clusters hold rows of discrete levels
-    wholly.
+    wholly, with the logarithms that score a row kept up to date.
     """
 
     flat_levels: npt.NDArray[np.int64]
@@ -163,14 +163,30 @@ class NaiveBayesMixture:
     The count added to every level of every column in every cluster.
     """
 
+    number_of_clusters: int = field(init=False, default=0)
+    """
+    The number of clusters; the leading rows of the tables below belong to them.
+    """
+
     counts: npt.NDArray[np.float64] = field(init=False)
     """
     The number of rows of every cluster with every level, one row per cluster.
     """
 
+    log_smoothed_counts: npt.NDArray[np.float64] = field(init=False)
+    """
+    The logarithm of :attr:`counts` plus :attr:`pseudocount`.
+    """
+
     sizes: npt.NDArray[np.float64] = field(init=False)
     """
     The number of rows of every cluster.
+    """
+
+    log_normalizers: npt.NDArray[np.float64] = field(init=False)
+    """
+    The logarithm of the smoothed number of rows of every cluster, summed over the
+    columns.
     """
 
     labels: npt.NDArray[np.int64] = field(init=False)
@@ -219,17 +235,25 @@ class NaiveBayesMixture:
     @property
     def log_likelihood_in_new_cluster(self) -> float:
         """
-        The log-likelihood of any row in a cluster without rows, where every level of a
-        column is equally likely.
+        The log-likelihood of any row in a new cluster of that row alone, whose every
+        level is smoothed by :attr:`pseudocount`.
         """
-        return -float(np.log(self.number_of_levels).sum())
+        return float(
+            (
+                np.log1p(self.pseudocount)
+                - np.log1p(self.pseudocount * self.number_of_levels)
+            ).sum()
+        )
 
     def clear(self) -> None:
         """
         Removes every cluster.
         """
-        self.counts = np.zeros((0, int(self.number_of_levels.sum())))
-        self.sizes = np.zeros(0)
+        self.number_of_clusters = 0
+        self.counts = np.zeros((1, int(self.number_of_levels.sum())))
+        self.log_smoothed_counts = np.zeros_like(self.counts)
+        self.sizes = np.zeros(1)
+        self.log_normalizers = np.zeros(1)
         self.labels = np.full(self.number_of_rows, -1)
 
     def add(self, *, row: int, cluster: int) -> None:
@@ -238,30 +262,72 @@ class NaiveBayesMixture:
         :param cluster: The cluster the row joins, a new one if it is the number of
             clusters.
         """
-        if cluster == len(self.sizes):
-            self.counts = np.vstack([self.counts, np.zeros(self.counts.shape[1])])
-            self.sizes = np.append(self.sizes, 0.0)
-        self.counts[cluster, self.flat_levels[row]] += 1.0
-        self.sizes[cluster] += 1.0
+        if cluster == self.number_of_clusters:
+            self.open_cluster()
+        self.change_counts(row=row, cluster=cluster, change=1.0)
         self.labels[row] = cluster
+
+    def open_cluster(self) -> None:
+        """
+        Adds a cluster without rows, doubling the tables when they are full.
+        """
+        if self.number_of_clusters == len(self.sizes):
+            self.counts = np.vstack([self.counts, np.zeros_like(self.counts)])
+            self.log_smoothed_counts = np.vstack(
+                [self.log_smoothed_counts, np.zeros_like(self.log_smoothed_counts)]
+            )
+            self.sizes = np.concatenate([self.sizes, np.zeros_like(self.sizes)])
+            self.log_normalizers = np.concatenate(
+                [self.log_normalizers, np.zeros_like(self.log_normalizers)]
+            )
+        cluster = self.number_of_clusters
+        self.counts[cluster] = 0.0
+        self.log_smoothed_counts[cluster] = np.log(self.pseudocount)
+        self.sizes[cluster] = 0.0
+        self.log_normalizers[cluster] = np.log(
+            self.pseudocount * self.number_of_levels
+        ).sum()
+        self.number_of_clusters += 1
 
     def remove(self, *, row: int) -> None:
         """
-        Takes a row out of its cluster, and the cluster away if it is left empty.
+        Takes a row out of its cluster; a cluster left empty is replaced by the last.
 
         :param row: The index of a row.
         """
         cluster = int(self.labels[row])
         if cluster < 0:
             return
-        self.counts[cluster, self.flat_levels[row]] -= 1.0
-        self.sizes[cluster] -= 1.0
+        self.change_counts(row=row, cluster=cluster, change=-1.0)
         self.labels[row] = -1
         if self.sizes[cluster] > 0:
             return
-        self.counts = np.delete(self.counts, cluster, axis=0)
-        self.sizes = np.delete(self.sizes, cluster)
-        self.labels[self.labels > cluster] -= 1
+        last = self.number_of_clusters - 1
+        for table in (
+            self.counts,
+            self.log_smoothed_counts,
+            self.sizes,
+            self.log_normalizers,
+        ):
+            table[cluster] = table[last]
+        self.labels[self.labels == last] = cluster
+        self.number_of_clusters = last
+
+    def change_counts(self, *, row: int, cluster: int, change: float) -> None:
+        """
+        :param row: The index of a row.
+        :param cluster: The cluster whose counts change.
+        :param change: The count the row's levels and the cluster's size change by.
+        """
+        levels = self.flat_levels[row]
+        self.counts[cluster, levels] += change
+        self.log_smoothed_counts[cluster, levels] = np.log(
+            self.counts[cluster, levels] + self.pseudocount
+        )
+        self.sizes[cluster] += change
+        self.log_normalizers[cluster] = np.log(
+            self.sizes[cluster] + self.pseudocount * self.number_of_levels
+        ).sum()
 
     def log_joint_of_each_cluster(self, *, row: int) -> npt.NDArray[np.float64]:
         """
@@ -269,9 +335,12 @@ class NaiveBayesMixture:
         :return: The log-probability of every cluster and the row in it, up to a
             constant shared by every cluster.
         """
-        smoothed = self.counts[:, self.flat_levels[row]] + self.pseudocount
-        normalizers = self.sizes[:, None] + self.pseudocount * self.number_of_levels
-        return np.log(self.sizes) + (np.log(smoothed) - np.log(normalizers)).sum(axis=1)
+        clusters = self.number_of_clusters
+        return (
+            np.log(self.sizes[:clusters])
+            + self.log_smoothed_counts[:clusters, self.flat_levels[row]].sum(axis=1)
+            - self.log_normalizers[:clusters]
+        )
 
     def log_likelihood(self, *, labels: npt.NDArray[np.int64]) -> float:
         """
