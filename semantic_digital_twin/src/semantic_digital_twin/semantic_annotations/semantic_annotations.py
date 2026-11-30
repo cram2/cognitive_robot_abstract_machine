@@ -279,6 +279,7 @@ class Aperture(HasRootRegion):
 
     def _mount_strategy(
         self,
+        *,
         main_has_root_body_annotation: HasRootBody,
         relationship: IsPartWholeRelationship,
     ) -> None:
@@ -291,7 +292,10 @@ class Aperture(HasRootRegion):
         """
         if relationship.removes_part_geometry_from_whole:
             self._remove_aperture_geometry_from_parent(main_has_root_body_annotation)
-        super()._mount_strategy(main_has_root_body_annotation, relationship)
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
 
     def _remove_aperture_geometry_from_parent(self, parent: HasRootBody):
         """
@@ -400,6 +404,7 @@ class Door(HasHandle, HasMovableJoint):
 
     def _mount_strategy(
         self,
+        *,
         main_has_root_body_annotation: HasRootBody,
         relationship: IsPartWholeRelationship,
     ) -> None:
@@ -409,7 +414,10 @@ class Door(HasHandle, HasMovableJoint):
         mounted elsewhere, such as in a :class:`Wall`, stays.
         """
         previous_parent = self.root.parent_kinematic_structure_entity
-        super()._mount_strategy(main_has_root_body_annotation, relationship)
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
         if self.entry_way is None:
             return
         if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
