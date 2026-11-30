@@ -11,9 +11,6 @@ from krrood.random_events.variable import Continuous, Integer
 from scipy.special import logsumexp
 from sortedcontainers import SortedSet
 
-from krrood.probabilistic_models.learning.structure.exceptions import (
-    UnsupportedStructureVariableError,
-)
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
     LearnSumProductNetwork,
@@ -197,7 +194,9 @@ def test_learn_spn_is_a_normalized_decomposable_circuit(bits):
     """
     A LearnSPN circuit is decomposable and sums to one over every assignment.
     """
-    circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(data=bits.rows())
+    circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(
+        data=bits.rows()
+    )
 
     total = np.exp(logsumexp(circuit.log_likelihood(events=bits.every_assignment())))
     assert circuit.is_decomposable()
@@ -208,7 +207,9 @@ def test_learn_spn_mixes_rows_of_a_mixture(bits):
     """
     Variables that depend on each other through a mixture are split by a sum.
     """
-    circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(data=bits.rows())
+    circuit = LearnSumProductNetwork(variables=bits.variables).build_circuit(
+        data=bits.rows()
+    )
 
     assert any(isinstance(layer, SumLayer) for layer in circuit.layers)
 
@@ -252,7 +253,10 @@ def test_symbolic_leaf_is_keyed_by_the_hashes_of_the_domain_elements(bits):
     learner = LearnSumProductNetwork(variables=bits.variables)
 
     unit = learner.leaf_unit(
-        circuit=ProbabilisticCircuit(), values=bits.rows()[:, 0], column=0
+        circuit=ProbabilisticCircuit(),
+        values=bits.rows()[:, 0],
+        column=0,
+        observed_integers={},
     )
 
     assert set(unit.distribution.probabilities) == {
@@ -305,12 +309,43 @@ def test_same_seed_gives_the_same_circuit(bits):
     np.testing.assert_array_equal(logarithmic_likelihoods(), logarithmic_likelihoods())
 
 
-def test_variable_without_leaf_distribution_is_refused():
+def test_integer_leaf_gives_every_value_its_smoothed_frequency():
     """
-    A variable that is neither symbolic nor continuous has no leaf distribution.
+    An integer leaf adds the pseudocount to the count of every value the rows hold.
     """
-    variables = SortedSet([Continuous(name="a"), Integer(name="b")])
-    rows = np.random.default_rng(0).integers(0, 3, size=(50, 2)).astype(float)
+    rows = np.array([[0.0], [0.0], [0.0], [2.0]])
+    learner = LearnSumProductNetwork(
+        variables=SortedSet([Integer(name="count")]), pseudocount=0.1
+    )
 
-    with pytest.raises(UnsupportedStructureVariableError):
-        LearnSumProductNetwork(variables=variables).build_circuit(data=rows)
+    circuit = learner.build_circuit(data=rows)
+
+    normalizer = len(rows) + 2 * learner.pseudocount
+    np.testing.assert_allclose(
+        np.exp(circuit.log_likelihood(events=np.array([[0.0], [2.0]]))),
+        [
+            (3 + learner.pseudocount) / normalizer,
+            (1 + learner.pseudocount) / normalizer,
+        ],
+    )
+
+
+def test_integer_value_seen_only_in_another_cluster_keeps_a_probability():
+    """
+    Below a sum, an integer leaf smooths every value of the training rows, so the
+    circuit sums to one over them and none of their combinations is impossible.
+    """
+    random_number_generator = np.random.default_rng(0)
+    small = random_number_generator.integers(0, 2, size=(100, 2))
+    large = random_number_generator.integers(5, 7, size=(100, 2))
+    rows = np.vstack([small, large]).astype(float)
+    variables = SortedSet([Integer(name="first"), Integer(name="second")])
+
+    circuit = LearnSumProductNetwork(variables=variables).build_circuit(data=rows)
+
+    values = np.unique(rows)
+    assignments = np.array([[a, b] for a in values for b in values])
+    probabilities = np.exp(circuit.log_likelihood(events=assignments))
+    assert any(isinstance(layer, SumLayer) for layer in circuit.layers)
+    assert (probabilities > 0).all()
+    assert probabilities.sum() == pytest.approx(1.0)

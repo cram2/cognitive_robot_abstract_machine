@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
-from krrood.random_events.variable import Continuous, Symbolic, Variable
+from krrood.random_events.variable import Continuous, Integer, Symbolic, Variable
 from scipy.sparse import csr_array
 from scipy.sparse.csgraph import connected_components
 from scipy.stats import chi2
@@ -21,6 +21,7 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
 from krrood.probabilistic_models.distributions.distributions import (
+    IntegerDistribution,
     SymbolicDistribution,
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
@@ -306,11 +307,17 @@ class NaiveBayesMixture:
         if self.number_of_clusters == len(self.sizes):
             self.counts = np.vstack([self.counts, np.zeros_like(self.counts)])
             self.logarithmic_smoothed_counts = np.vstack(
-                [self.logarithmic_smoothed_counts, np.zeros_like(self.logarithmic_smoothed_counts)]
+                [
+                    self.logarithmic_smoothed_counts,
+                    np.zeros_like(self.logarithmic_smoothed_counts),
+                ]
             )
             self.sizes = np.concatenate([self.sizes, np.zeros_like(self.sizes)])
             self.logarithmic_normalizers = np.concatenate(
-                [self.logarithmic_normalizers, np.zeros_like(self.logarithmic_normalizers)]
+                [
+                    self.logarithmic_normalizers,
+                    np.zeros_like(self.logarithmic_normalizers),
+                ]
             )
         cluster = self.number_of_clusters
         self.counts[cluster] = 0.0
@@ -370,7 +377,9 @@ class NaiveBayesMixture:
         clusters = self.number_of_clusters
         return (
             np.log(self.sizes[:clusters])
-            + self.logarithmic_smoothed_counts[:clusters, self.flat_levels[row]].sum(axis=1)
+            + self.logarithmic_smoothed_counts[:clusters, self.flat_levels[row]].sum(
+                axis=1
+            )
             - self.logarithmic_normalizers[:clusters]
         )
 
@@ -507,7 +516,8 @@ class LearnSumProductNetwork:
 
     pseudocount: float = 0.1
     """
-    The count added to every state of a symbolic leaf.
+    The count added to every state of a symbolic leaf, and to every value of an
+    integer leaf that the training rows hold.
     """
 
     mutual_information: BinnedMutualInformation = field(
@@ -533,6 +543,11 @@ class LearnSumProductNetwork:
         levels = self.mutual_information.discretize_rows(
             variables=self.variables, data=data
         )
+        observed_integers = {
+            column: np.unique(data[:, column])
+            for column, variable in enumerate(self.variables)
+            if isinstance(variable, Integer)
+        }
         random_number_generator = np.random.default_rng(self.seed)
         circuit = ProbabilisticCircuit()
         pending = [
@@ -547,6 +562,7 @@ class LearnSumProductNetwork:
                     circuit=circuit,
                     data=data,
                     levels=levels,
+                    observed_integers=observed_integers,
                     random_number_generator=random_number_generator,
                 )
             )
@@ -559,6 +575,7 @@ class LearnSumProductNetwork:
         circuit: ProbabilisticCircuit,
         data: npt.NDArray[np.float64],
         levels: npt.NDArray[np.int64],
+        observed_integers: dict[int, npt.NDArray[np.float64]],
         random_number_generator: np.random.Generator,
     ) -> list[SubcircuitToLearn]:
         """
@@ -568,6 +585,7 @@ class LearnSumProductNetwork:
         :param circuit: The circuit the unit is added to.
         :param data: All rows.
         :param levels: All rows, discretized.
+        :param observed_integers: The values all rows hold, per integer column.
         :param random_number_generator: The source of the clustering's orders.
         :return: The subcircuits to learn of the unit's children.
         """
@@ -578,6 +596,7 @@ class LearnSumProductNetwork:
                     circuit=circuit,
                     values=data[rows, columns[0]],
                     column=int(columns[0]),
+                    observed_integers=observed_integers,
                 ),
                 subcircuit_to_learn=subcircuit_to_learn,
             )
@@ -585,10 +604,12 @@ class LearnSumProductNetwork:
         groups = self.independent_groups(levels=levels, rows=rows, columns=columns)
         if len(groups) > 1:
             unit = self.attach(
-                unit=ProductUnit(probabilistic_circuit=circuit), subcircuit_to_learn=subcircuit_to_learn
+                unit=ProductUnit(probabilistic_circuit=circuit),
+                subcircuit_to_learn=subcircuit_to_learn,
             )
             return [
-                SubcircuitToLearn(rows=rows, columns=group, parent=unit) for group in groups
+                SubcircuitToLearn(rows=rows, columns=group, parent=unit)
+                for group in groups
             ]
         labels = self.clustering.cluster(
             levels=levels[np.ix_(rows, columns)],
@@ -596,14 +617,16 @@ class LearnSumProductNetwork:
         )
         if labels.max() == 0:
             unit = self.attach(
-                unit=ProductUnit(probabilistic_circuit=circuit), subcircuit_to_learn=subcircuit_to_learn
+                unit=ProductUnit(probabilistic_circuit=circuit),
+                subcircuit_to_learn=subcircuit_to_learn,
             )
             return [
                 SubcircuitToLearn(rows=rows, columns=columns[[index]], parent=unit)
                 for index in range(len(columns))
             ]
         unit = self.attach(
-            unit=SumUnit(probabilistic_circuit=circuit), subcircuit_to_learn=subcircuit_to_learn
+            unit=SumUnit(probabilistic_circuit=circuit),
+            subcircuit_to_learn=subcircuit_to_learn,
         )
         return [
             SubcircuitToLearn(
@@ -623,7 +646,9 @@ class LearnSumProductNetwork:
         :return: The unit, added as a child of the parent of the subcircuit to learn.
         """
         if subcircuit_to_learn.parent is not None:
-            subcircuit_to_learn.parent.add_subcircuit(unit, subcircuit_to_learn.logarithmic_weight)
+            subcircuit_to_learn.parent.add_subcircuit(
+                unit, subcircuit_to_learn.logarithmic_weight
+            )
         return unit
 
     def independent_groups(
@@ -662,15 +687,17 @@ class LearnSumProductNetwork:
         circuit: ProbabilisticCircuit,
         values: npt.NDArray[np.float64],
         column: int,
+        observed_integers: dict[int, npt.NDArray[np.float64]],
     ) -> Unit:
         """
         :param circuit: The circuit the unit is added to.
         :param values: The values of the variable.
         :param column: The index of the variable.
+        :param observed_integers: The values all rows hold, per integer column.
         :return: The categorical leaf of the counts smoothed by :attr:`pseudocount`, or
             the maximum likelihood Gaussian leaf, of the values.
-        :raises UnsupportedStructureVariableError: If the variable is neither symbolic
-            nor continuous.
+        :raises UnsupportedStructureVariableError: If the variable is neither symbolic,
+            integer nor continuous.
         """
         variable: Variable = self.variables[column]
         if isinstance(variable, Symbolic):
@@ -691,6 +718,27 @@ class LearnSumProductNetwork:
                             hash(element): float(probability)
                             for element, probability in zip(
                                 encoding.elements, counts / counts.sum()
+                            )
+                        },
+                    ),
+                ),
+                circuit,
+            )
+        if isinstance(variable, Integer):
+            observed = observed_integers[column]
+            counts = (
+                np.bincount(np.searchsorted(observed, values), minlength=len(observed))
+                + self.pseudocount
+            )
+            return leaf(
+                IntegerDistribution(
+                    variable=variable,
+                    probabilities=MissingDict(
+                        float,
+                        {
+                            int(value): float(probability)
+                            for value, probability in zip(
+                                observed, counts / counts.sum()
                             )
                         },
                     ),
