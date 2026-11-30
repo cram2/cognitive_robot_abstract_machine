@@ -5,6 +5,8 @@ holds, fail otherwise and never return RUNNING.
 .. note:: For RUNNING status checks, use ``CommonAnalysisStructureCondition`` instead.
 """
 
+from __future__ import annotations
+
 import functools
 
 from py_trees.common import Status
@@ -60,11 +62,9 @@ class CommonAnalysisStructureCheckFunc(BaseAnnotator):
         common_analysis_structure = self.get_common_analysis_structure()
         if self.func(common_analysis_structure):
             return Status.SUCCESS
-        else:
-            if self.raise_with_str != "":
-                raise CommonAnalysisStructureCheckFailed(reason=self.raise_with_str)
-            else:
-                return Status.FAILURE
+        if self.raise_with_str != "":
+            raise CommonAnalysisStructureCheckFailed(reason=self.raise_with_str)
+        return Status.FAILURE
 
 
 def any_of_type_present(

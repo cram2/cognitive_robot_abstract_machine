@@ -146,18 +146,30 @@ class CommonAnalysisStructure:
 
     @property
     def color_image(self) -> np.ndarray | None:
+        """
+        The color image of this frame, or None while no camera has put one in.
+        """
         return self.views.get(CommonAnalysisStructureViews.COLOR_IMAGE)
 
     @color_image.setter
     def color_image(self, value: np.ndarray) -> None:
+        """
+        Put the color image of this frame into its views.
+        """
         self.views[CommonAnalysisStructureViews.COLOR_IMAGE] = value
 
     @property
     def depth_image(self) -> np.ndarray | None:
+        """
+        The depth image of this frame, or None while no camera has put one in.
+        """
         return self.views.get(CommonAnalysisStructureViews.DEPTH_IMAGE)
 
     @depth_image.setter
     def depth_image(self, value: np.ndarray) -> None:
+        """
+        Put the depth image of this frame into its views.
+        """
         self.views[CommonAnalysisStructureViews.DEPTH_IMAGE] = value
 
     @property
@@ -174,6 +186,9 @@ class CommonAnalysisStructure:
 
     @color_to_depth_ratio.setter
     def color_to_depth_ratio(self, value: ColorToDepthRatio | None) -> None:
+        """
+        Put the color-to-depth scaling of this frame into its views.
+        """
         self.views[CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO] = value
 
     @property
@@ -225,34 +240,58 @@ class CommonAnalysisStructure:
 
     @property
     def cloud(self) -> open3d.geometry.PointCloud | None:
+        """
+        The point cloud of this frame, or None while none has been put in.
+        """
         return self.views.get(CommonAnalysisStructureViews.CLOUD)
 
     @cloud.setter
     def cloud(self, value: open3d.geometry.PointCloud) -> None:
+        """
+        Put the point cloud of this frame into its views.
+        """
         self.views[CommonAnalysisStructureViews.CLOUD] = value
 
     @property
     def query(self) -> Any | None:
+        """
+        The query this frame is analyzed for, or None without one.
+        """
         return self.views.get(CommonAnalysisStructureViews.QUERY)
 
     @query.setter
     def query(self, value: Any) -> None:
+        """
+        Put the query this frame is analyzed for into its views.
+        """
         self.views[CommonAnalysisStructureViews.QUERY] = value
 
     @property
     def common_analysis_structure_id(self) -> int | None:
+        """
+        The number of this common analysis structure within its pipeline, or None before it is numbered.
+        """
         return self.views.get(CommonAnalysisStructureViews.COMMON_ANALYSIS_STRUCTURE_ID)
 
     @common_analysis_structure_id.setter
     def common_analysis_structure_id(self, value: int) -> None:
+        """
+        Put the number of this common analysis structure within its pipeline into its views.
+        """
         self.views[CommonAnalysisStructureViews.COMMON_ANALYSIS_STRUCTURE_ID] = value
 
     @property
     def ground_truth_world_ref(self) -> World | None:
+        """
+        The ground-truth world of this frame, see :attr:`CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE`, or None without one.
+        """
         return self.views.get(CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE)
 
     @ground_truth_world_ref.setter
     def ground_truth_world_ref(self, value: World) -> None:
+        """
+        Put the ground-truth world of this frame into its views by reference.
+        """
         self.views[CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE] = value
 
     def get(self, *, view_name: str) -> Any:
