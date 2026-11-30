@@ -1,4 +1,4 @@
 """
-Tests of RoboKudo's statechart nodes: the common analysis structure context extension,
-the pipeline node and the annotator nodes.
+Tests of RoboKudo's statechart nodes: the perception frame context, the executor
+extension that adds it, and the annotator nodes.
 """

@@ -1,6 +1,6 @@
 """
-Tests for :class:`~robokudo.statechart.nodes.AnnotatorNode`, which annotates the common
-analysis structure on the tick thread, and
+Tests for :class:`~robokudo.statechart.nodes.AnnotatorNode`, which annotates the CAS of
+the current perception frame on the tick thread, and
 :class:`~robokudo.statechart.nodes.ThreadedAnnotatorNode`, which annotates it in a
 thread of its own without holding up the ticks.
 """
@@ -20,15 +20,13 @@ from cramph.node import StatechartNode
 from cramph.statechart import Statechart
 from semantic_digital_twin.world import World
 
-from robokudo.statechart.common_analysis_structure_access import (
-    CommonAnalysisStructureAccess,
-)
+from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 from ._annotator_mimics import (
     AnnotationError,
     AnnotationReleasedByTheTest,
     AnnotatorRaising,
-    AnnotatorRecordingItsCommonAnalysisStructure,
+    AnnotatorRecordingItsCAS,
     ThreadedAnnotatorReleasedByTheTest,
     tick_until,
 )
@@ -64,24 +62,22 @@ def released_annotation(*, could_annotate: bool = True) -> AnnotationReleasedByT
 # %% annotating on the tick thread
 
 
-def test_an_annotator_that_could_annotate_succeeds_on_the_common_analysis_structure_of_its_context(
+def test_an_annotator_that_could_annotate_succeeds_on_the_current_perception_frame(
     statechart_executor: StatechartExecutor,
-    common_analysis_structure_access: CommonAnalysisStructureAccess,
+    perception_frame_context: PerceptionFrameContext,
 ) -> None:
-    annotator = AnnotatorRecordingItsCommonAnalysisStructure()
+    annotator = AnnotatorRecordingItsCAS()
 
     run_until_ended(statechart_executor=statechart_executor, annotator=annotator)
 
     assert annotator.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert annotator.annotated_common_analysis_structure_instances == [
-        common_analysis_structure_access.common_analysis_structure
-    ]
+    assert annotator.annotated_cas_instances == [perception_frame_context.cas]
 
 
 def test_an_annotator_that_could_not_annotate_fails(
     statechart_executor: StatechartExecutor,
 ) -> None:
-    annotator = AnnotatorRecordingItsCommonAnalysisStructure(could_annotate=False)
+    annotator = AnnotatorRecordingItsCAS(could_annotate=False)
 
     run_until_ended(statechart_executor=statechart_executor, annotator=annotator)
 
@@ -91,7 +87,7 @@ def test_an_annotator_that_could_not_annotate_fails(
 def test_an_annotator_annotates_on_the_tick_thread(
     statechart_executor: StatechartExecutor,
 ) -> None:
-    annotator = AnnotatorRecordingItsCommonAnalysisStructure()
+    annotator = AnnotatorRecordingItsCAS()
 
     run_until_ended(statechart_executor=statechart_executor, annotator=annotator)
 
@@ -107,12 +103,12 @@ def test_an_error_of_an_annotator_is_raised_out_of_the_tick(
         )
 
 
-def test_an_annotator_is_compiled_only_in_a_context_holding_the_common_analysis_structure() -> (
+def test_an_annotator_is_compiled_only_in_a_context_holding_a_perception_frame() -> (
     None
 ):
     statechart_executor = StatechartExecutor(context=StatechartContext(world=World()))
     statechart = Statechart(context=statechart_executor.context)
-    statechart.add_node(node=AnnotatorRecordingItsCommonAnalysisStructure())
+    statechart.add_node(node=AnnotatorRecordingItsCAS())
 
     with pytest.raises(NodesMissingContextExtensionsError):
         statechart_executor.compile(statechart=statechart)
@@ -121,9 +117,9 @@ def test_an_annotator_is_compiled_only_in_a_context_holding_the_common_analysis_
 # %% annotating in a thread
 
 
-def test_a_threaded_annotator_that_could_annotate_succeeds_on_the_common_analysis_structure_of_its_context(
+def test_a_threaded_annotator_that_could_annotate_succeeds_on_the_current_perception_frame(
     statechart_executor: StatechartExecutor,
-    common_analysis_structure_access: CommonAnalysisStructureAccess,
+    perception_frame_context: PerceptionFrameContext,
 ) -> None:
     annotation = released_annotation()
     annotator = ThreadedAnnotatorReleasedByTheTest(annotations=[annotation])
@@ -131,10 +127,7 @@ def test_a_threaded_annotator_that_could_annotate_succeeds_on_the_common_analysi
     run_until_ended(statechart_executor=statechart_executor, annotator=annotator)
 
     assert annotator.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert (
-        annotation.common_analysis_structure
-        is common_analysis_structure_access.common_analysis_structure
-    )
+    assert annotation.cas is perception_frame_context.cas
 
 
 def test_a_threaded_annotator_that_could_not_annotate_fails(

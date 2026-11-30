@@ -1,6 +1,7 @@
 """
-Annotator nodes with fixed, simple behaviour, a switch the test sets, and ticking until
-a condition holds, for the tests of RoboKudo's statechart nodes.
+Annotator nodes with fixed, simple behaviour, a node capturing perception frames, a
+switch the test sets, and ticking until a condition holds, for the tests of RoboKudo's
+statechart nodes.
 """
 
 from __future__ import annotations
@@ -14,11 +15,15 @@ from datetime import timedelta
 
 from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
-from cramph.node import EndedByOwner, StatechartNode
+from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
 from typing_extensions import Callable
 
-from robokudo.common_analysis_structure import CommonAnalysisStructure
-from robokudo.statechart.nodes import AnnotatorNode, ThreadedAnnotatorNode
+from robokudo.cas import CAS
+from robokudo.statechart.nodes import (
+    AnnotatorNode,
+    PerceptionStatechartNode,
+    ThreadedAnnotatorNode,
+)
 
 # %% errors the annotators raise
 
@@ -33,10 +38,10 @@ class AnnotationError(Exception):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class AnnotatorRecordingItsCommonAnalysisStructure(AnnotatorNode):
+class AnnotatorRecordingItsCAS(AnnotatorNode):
     """
-    Records every common analysis structure it annotates and the thread it annotates in,
-    and reports a fixed outcome.
+    Records every CAS it annotates and the thread it annotates in, and reports a fixed
+    outcome.
     """
 
     could_annotate: bool = True
@@ -44,11 +49,9 @@ class AnnotatorRecordingItsCommonAnalysisStructure(AnnotatorNode):
     What :meth:`annotate` returns.
     """
 
-    annotated_common_analysis_structure_instances: list[CommonAnalysisStructure] = (
-        field(default_factory=list)
-    )
+    annotated_cas_instances: list[CAS] = field(default_factory=list)
     """
-    The common analysis structure of every call of :meth:`annotate`, in order.
+    The CAS of every call of :meth:`annotate`, in order.
     """
 
     annotating_threads: list[threading.Thread] = field(default_factory=list)
@@ -56,10 +59,8 @@ class AnnotatorRecordingItsCommonAnalysisStructure(AnnotatorNode):
     The thread of every call of :meth:`annotate`, in order.
     """
 
-    def annotate(self, *, common_analysis_structure: CommonAnalysisStructure) -> bool:
-        self.annotated_common_analysis_structure_instances.append(
-            common_analysis_structure
-        )
+    def annotate(self, *, cas: CAS) -> bool:
+        self.annotated_cas_instances.append(cas)
         self.annotating_threads.append(threading.current_thread())
         return self.could_annotate
 
@@ -70,7 +71,7 @@ class AnnotatorRaising(AnnotatorNode):
     Raises :class:`AnnotationError` whenever it annotates.
     """
 
-    def annotate(self, *, common_analysis_structure: CommonAnalysisStructure) -> bool:
+    def annotate(self, *, cas: CAS) -> bool:
         raise AnnotationError()
 
 
@@ -99,9 +100,9 @@ class AnnotationReleasedByTheTest:
     What the call raises once released; None if it returns.
     """
 
-    common_analysis_structure: CommonAnalysisStructure | None = None
+    cas: CAS | None = None
     """
-    The common analysis structure the call annotates, once it started.
+    The CAS the call annotates, once it started.
     """
 
     thread: threading.Thread | None = None
@@ -133,15 +134,40 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
     How many calls have started.
     """
 
-    def annotate(self, *, common_analysis_structure: CommonAnalysisStructure) -> bool:
+    def annotate(self, *, cas: CAS) -> bool:
         annotation = self.annotations[self.started_annotations]
         self.started_annotations += 1
-        annotation.common_analysis_structure = common_analysis_structure
+        annotation.cas = cas
         annotation.thread = threading.current_thread()
         annotation.release.wait(timeout=10)
         if annotation.error is not None:
             raise annotation.error
         return annotation.could_annotate
+
+
+# %% capturing perception frames
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class NodeCapturingAPerceptionFrame(SucceedsOnObservingTrue, PerceptionStatechartNode):
+    """
+    Starts a new perception frame on a fresh CAS whenever it is ticked, as a camera
+    reader does once a capture succeeded.
+    """
+
+    captured_cas_instances: list[CAS] = field(default_factory=list)
+    """
+    The CAS of every perception frame this node started, in order.
+    """
+
+    def on_tick(self) -> ObservationStateValue:
+        """
+        Start a new perception frame and observe that it was captured.
+        """
+        cas = CAS()
+        self.captured_cas_instances.append(cas)
+        self.perception_frame_context.start_new_perception_frame(cas=cas)
+        return ObservationStateValue.TRUE
 
 
 # %% a switch the test sets
