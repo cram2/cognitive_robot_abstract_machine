@@ -1,7 +1,7 @@
 """
 Tests for :class:`~robokudo.statechart.nodes.PipelineNode`, which runs annotators one
-after another on a fresh CAS every time it starts, and for
-:class:`~robokudo.statechart.cas_access.CASAccess`, which holds that CAS.
+after another on a fresh common analysis structure every time it starts, and for
+:class:`.CommonAnalysisStructureAccess`, which holds that common analysis structure.
 """
 
 from __future__ import annotations
@@ -13,36 +13,44 @@ from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
 
-from robokudo.statechart.cas_access import CASAccess
+from robokudo.statechart.common_analysis_structure_access import (
+    CommonAnalysisStructureAccess,
+)
 from robokudo.statechart.exceptions import SecondPipelineError
 from robokudo.statechart.nodes import PipelineNode
 
 from ._annotator_mimics import (
     AnnotationReleasedByTheTest,
-    AnnotatorRecordingItsCAS,
+    AnnotatorRecordingItsCommonAnalysisStructure,
     SwitchSetByTheTest,
     ThreadedAnnotatorReleasedByTheTest,
     tick_until,
 )
 
-# %% fresh CAS
+# %% fresh common analysis structure
 
 
-def test_every_fresh_cas_takes_the_next_id() -> None:
-    cas_access = CASAccess()
+def test_every_fresh_common_analysis_structure_takes_the_next_id() -> None:
+    common_analysis_structure_access = CommonAnalysisStructureAccess()
 
-    cas_access.start_new_cas()
-    first_id = cas_access.cas.cas_id
-    cas_access.start_new_cas()
+    common_analysis_structure_access.start_new_common_analysis_structure()
+    first_id = common_analysis_structure_access.common_analysis_structure.common_analysis_structure_id
+    common_analysis_structure_access.start_new_common_analysis_structure()
 
-    assert cas_access.cas.cas_id == first_id + 1
+    assert (
+        common_analysis_structure_access.common_analysis_structure.common_analysis_structure_id
+        == first_id + 1
+    )
 
 
-def test_a_pipeline_puts_a_fresh_cas_in_when_it_starts(
-    statechart_executor: StatechartExecutor, cas_access: CASAccess
+def test_a_pipeline_puts_a_fresh_common_analysis_structure_in_when_it_starts(
+    statechart_executor: StatechartExecutor,
+    common_analysis_structure_access: CommonAnalysisStructureAccess,
 ) -> None:
-    cas_before_the_start = cas_access.cas
-    annotator = AnnotatorRecordingItsCAS()
+    common_analysis_structure_before_the_start = (
+        common_analysis_structure_access.common_analysis_structure
+    )
+    annotator = AnnotatorRecordingItsCommonAnalysisStructure()
     pipeline = PipelineNode(nodes=[annotator])
     statechart = Statechart(context=statechart_executor.context)
     statechart.add_node(node=pipeline)
@@ -54,18 +62,26 @@ def test_a_pipeline_puts_a_fresh_cas_in_when_it_starts(
     )
 
     assert pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert annotator.annotated_cas_instances == [cas_access.cas]
-    assert cas_access.cas is not cas_before_the_start
+    assert annotator.annotated_common_analysis_structure_instances == [
+        common_analysis_structure_access.common_analysis_structure
+    ]
+    assert (
+        common_analysis_structure_access.common_analysis_structure
+        is not common_analysis_structure_before_the_start
+    )
 
 
-def test_the_first_annotator_of_a_pipeline_starts_on_the_fresh_cas(
-    statechart_executor: StatechartExecutor, cas_access: CASAccess
+def test_the_first_annotator_of_a_pipeline_starts_on_the_fresh_common_analysis_structure(
+    statechart_executor: StatechartExecutor,
+    common_analysis_structure_access: CommonAnalysisStructureAccess,
 ) -> None:
     """
-    A threaded annotator starting in the same tick as its pipeline takes the CAS the
-    pipeline put in, not the one before it.
+    A threaded annotator starting in the same tick as its pipeline takes the common
+    analysis structure the pipeline put in, not the one before it.
     """
-    cas_before_the_start = cas_access.cas
+    common_analysis_structure_before_the_start = (
+        common_analysis_structure_access.common_analysis_structure
+    )
     annotation = AnnotationReleasedByTheTest()
     annotation.release.set()
     annotator = ThreadedAnnotatorReleasedByTheTest(annotations=[annotation])
@@ -79,14 +95,21 @@ def test_the_first_annotator_of_a_pipeline_starts_on_the_fresh_cas(
         condition=lambda: pipeline.life_cycle_state.is_terminal,
     )
 
-    assert annotation.cas is cas_access.cas
-    assert annotation.cas is not cas_before_the_start
+    assert (
+        annotation.common_analysis_structure
+        is common_analysis_structure_access.common_analysis_structure
+    )
+    assert (
+        annotation.common_analysis_structure
+        is not common_analysis_structure_before_the_start
+    )
 
 
-def test_a_reset_pipeline_puts_a_fresh_cas_in(
-    statechart_executor: StatechartExecutor, cas_access: CASAccess
+def test_a_reset_pipeline_puts_a_fresh_common_analysis_structure_in(
+    statechart_executor: StatechartExecutor,
+    common_analysis_structure_access: CommonAnalysisStructureAccess,
 ) -> None:
-    annotator = AnnotatorRecordingItsCAS()
+    annotator = AnnotatorRecordingItsCommonAnalysisStructure()
     pipeline = PipelineNode(nodes=[annotator])
     reset = SwitchSetByTheTest()
     statechart = Statechart(context=statechart_executor.context)
@@ -99,7 +122,9 @@ def test_a_reset_pipeline_puts_a_fresh_cas_in(
         statechart_executor=statechart_executor,
         condition=lambda: pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED,
     )
-    annotated_cas = cas_access.cas
+    annotated_common_analysis_structure = (
+        common_analysis_structure_access.common_analysis_structure
+    )
 
     reset.observation = ObservationStateValue.TRUE
     tick_until(
@@ -107,18 +132,23 @@ def test_a_reset_pipeline_puts_a_fresh_cas_in(
         condition=lambda: pipeline.life_cycle_state == LifeCycleValue.NOT_STARTED,
     )
 
-    assert cas_access.cas is not annotated_cas
+    assert (
+        common_analysis_structure_access.common_analysis_structure
+        is not annotated_common_analysis_structure
+    )
 
 
 # %% restarts
 
 
-def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_cas(
-    statechart_executor: StatechartExecutor, cas_access: CASAccess
+def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_common_analysis_structure(
+    statechart_executor: StatechartExecutor,
+    common_analysis_structure_access: CommonAnalysisStructureAccess,
 ) -> None:
     """
-    The annotation a restart superseded worked on the CAS of the earlier start, and its
-    outcome does not decide the annotator's, although it ends last.
+    The annotation a restart superseded worked on the common analysis structure of the
+    earlier start, and its outcome does not decide the annotator's, although it ends
+    last.
     """
     superseded_annotation = AnnotationReleasedByTheTest(could_annotate=False)
     latest_annotation = AnnotationReleasedByTheTest()
@@ -158,8 +188,14 @@ def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_cas
     )
 
     assert annotator.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert latest_annotation.cas is cas_access.cas
-    assert superseded_annotation.cas is not cas_access.cas
+    assert (
+        latest_annotation.common_analysis_structure
+        is common_analysis_structure_access.common_analysis_structure
+    )
+    assert (
+        superseded_annotation.common_analysis_structure
+        is not common_analysis_structure_access.common_analysis_structure
+    )
 
 
 # %% one pipeline per statechart
@@ -169,8 +205,12 @@ def test_a_second_pipeline_in_the_same_context_is_refused(
     statechart_executor: StatechartExecutor,
 ) -> None:
     statechart = Statechart(context=statechart_executor.context)
-    statechart.add_node(node=PipelineNode(nodes=[AnnotatorRecordingItsCAS()]))
-    statechart.add_node(node=PipelineNode(nodes=[AnnotatorRecordingItsCAS()]))
+    statechart.add_node(
+        node=PipelineNode(nodes=[AnnotatorRecordingItsCommonAnalysisStructure()])
+    )
+    statechart.add_node(
+        node=PipelineNode(nodes=[AnnotatorRecordingItsCommonAnalysisStructure()])
+    )
 
     with pytest.raises(SecondPipelineError):
         statechart_executor.compile(statechart=statechart)

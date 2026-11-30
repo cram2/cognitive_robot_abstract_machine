@@ -21,13 +21,13 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class SecondPipelineError(RoboKudoError):
     """
-    Raised when a second pipeline is set up in a context whose CAS another pipeline
-    already fills.
+    Raised when a second pipeline is set up in a context whose common analysis structure
+    another pipeline already fills.
     """
 
     registered_pipeline: PipelineNode
     """
-    The pipeline that fills the CAS of the context.
+    The pipeline that fills the common analysis structure of the context.
     """
 
     second_pipeline: PipelineNode
@@ -38,8 +38,8 @@ class SecondPipelineError(RoboKudoError):
     def error_message(self) -> str:
         return (
             f"Pipeline {self.second_pipeline.unique_name} cannot be set up, because "
-            f"pipeline {self.registered_pipeline.unique_name} already fills the CAS of "
-            f"its context."
+            f"pipeline {self.registered_pipeline.unique_name} already fills the common "
+            f"analysis structure of its context."
         )
 
     def suggest_correction(self) -> str:

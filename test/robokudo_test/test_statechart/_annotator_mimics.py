@@ -17,7 +17,7 @@ from cramph.executor import StatechartExecutor
 from cramph.node import EndedByOwner, StatechartNode
 from typing_extensions import Callable
 
-from robokudo.cas import CAS
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.statechart.nodes import AnnotatorNode, ThreadedAnnotatorNode
 
 # %% errors the annotators raise
@@ -33,10 +33,10 @@ class AnnotationError(Exception):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class AnnotatorRecordingItsCAS(AnnotatorNode):
+class AnnotatorRecordingItsCommonAnalysisStructure(AnnotatorNode):
     """
-    Records every CAS it annotates and the thread it annotates in, and reports a fixed
-    outcome.
+    Records every common analysis structure it annotates and the thread it annotates in,
+    and reports a fixed outcome.
     """
 
     could_annotate: bool = True
@@ -44,9 +44,11 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     What :meth:`annotate` returns.
     """
 
-    annotated_cas_instances: list[CAS] = field(default_factory=list)
+    annotated_common_analysis_structure_instances: list[CommonAnalysisStructure] = (
+        field(default_factory=list)
+    )
     """
-    The CAS of every call of :meth:`annotate`, in order.
+    The common analysis structure of every call of :meth:`annotate`, in order.
     """
 
     annotating_threads: list[threading.Thread] = field(default_factory=list)
@@ -54,8 +56,10 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     The thread of every call of :meth:`annotate`, in order.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
-        self.annotated_cas_instances.append(cas)
+    def annotate(self, *, common_analysis_structure: CommonAnalysisStructure) -> bool:
+        self.annotated_common_analysis_structure_instances.append(
+            common_analysis_structure
+        )
         self.annotating_threads.append(threading.current_thread())
         return self.could_annotate
 
@@ -66,7 +70,7 @@ class AnnotatorRaising(AnnotatorNode):
     Raises :class:`AnnotationError` whenever it annotates.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(self, *, common_analysis_structure: CommonAnalysisStructure) -> bool:
         raise AnnotationError()
 
 
@@ -95,9 +99,9 @@ class AnnotationReleasedByTheTest:
     What the call raises once released; None if it returns.
     """
 
-    cas: CAS | None = None
+    common_analysis_structure: CommonAnalysisStructure | None = None
     """
-    The CAS the call annotates, once it started.
+    The common analysis structure the call annotates, once it started.
     """
 
     thread: threading.Thread | None = None
@@ -129,10 +133,10 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
     How many calls have started.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(self, *, common_analysis_structure: CommonAnalysisStructure) -> bool:
         annotation = self.annotations[self.started_annotations]
         self.started_annotations += 1
-        annotation.cas = cas
+        annotation.common_analysis_structure = common_analysis_structure
         annotation.thread = threading.current_thread()
         annotation.release.wait(timeout=10)
         if annotation.error is not None:
