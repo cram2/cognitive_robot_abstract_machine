@@ -9,7 +9,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import (
-    DoorLeafNotFoundError,
+    DoorPanelNotFoundError,
     InvalidConnectionLimits,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -37,7 +37,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 @pytest.fixture
 def sliding_door() -> Door:
     """
-    A door whose leaf slides one meter along its own y axis, with a handle.
+    A door whose panel slides one meter along its own y axis, with a handle.
     """
     world = World.create_with_root_body("root")
     with world.modify_world():
@@ -63,20 +63,20 @@ def sliding_door() -> Door:
 # %% what moves and what stays
 
 
-def test_the_movable_joint_of_a_door_connects_its_frame_and_its_leaf(sliding_door):
+def test_the_movable_joint_of_a_door_connects_its_frame_and_its_panel(sliding_door):
     joint = sliding_door.movable_joint
 
     assert isinstance(joint, ScrewAxisConnection)
     assert joint.parent is sliding_door.root
-    assert joint.child is sliding_door.leaf
+    assert joint.child is sliding_door.panel
 
 
 def test_the_frame_of_a_door_is_fixed_to_its_parent(sliding_door):
     assert isinstance(sliding_door.root.parent_connection, FixedConnection)
 
 
-def test_the_leaf_of_a_door_carries_its_geometry(sliding_door):
-    assert sliding_door.leaf.collision.shapes
+def test_the_panel_of_a_door_carries_its_geometry(sliding_door):
+    assert sliding_door.panel.collision.shapes
     assert not sliding_door.root.collision.shapes
 
 
@@ -90,9 +90,9 @@ def test_the_entry_way_of_a_door_stays_put_when_the_door_opens(sliding_door):
     )
 
 
-def test_the_handle_of_a_door_moves_with_its_leaf(sliding_door):
+def test_the_handle_of_a_door_moves_with_its_panel(sliding_door):
     assert sliding_door.handle.root.parent_kinematic_structure_entity is (
-        sliding_door.leaf
+        sliding_door.panel
     )
 
 
@@ -110,12 +110,12 @@ def test_adding_a_door_to_an_elevator_carries_everything_the_door_holds(
         elevator.add(part=sliding_door)
 
     door_branch = world.get_kinematic_structure_entities_of_branch(elevator.root)
-    assert sliding_door.leaf in door_branch
+    assert sliding_door.panel in door_branch
     assert sliding_door.handle.root in door_branch
     assert sliding_door.entry_way.root in door_branch
 
 
-# %% doors around an existing leaf
+# %% doors around an existing panel
 
 
 @pytest.fixture
@@ -141,34 +141,34 @@ def world_with_sliding_body() -> World:
     return world
 
 
-def test_a_door_built_around_a_leaf_keeps_the_leafs_joint_and_pose(
+def test_a_door_built_around_a_panel_keeps_the_panels_joint_and_pose(
     world_with_sliding_body,
 ):
-    leaf_body = world_with_sliding_body.get_body_by_name("sliding_body")
-    joint = leaf_body.parent_connection
-    world_T_leaf = leaf_body.global_transform.to_np()
+    panel_body = world_with_sliding_body.get_body_by_name("sliding_body")
+    joint = panel_body.parent_connection
+    world_T_panel = panel_body.global_transform.to_np()
 
-    door = Door.from_leaf(leaf_body)
+    door = Door.from_panel(panel_body)
 
-    assert door.leaf is leaf_body
+    assert door.panel is panel_body
     assert type(door.movable_joint) is type(joint)
     assert door.movable_joint.dof.id == joint.dof.id
     assert door.movable_joint.parent is door.root
-    np.testing.assert_allclose(leaf_body.global_transform.to_np(), world_T_leaf)
+    np.testing.assert_allclose(panel_body.global_transform.to_np(), world_T_panel)
 
 
-def test_a_door_whose_root_hangs_on_a_joint_of_its_own_is_its_own_leaf(
+def test_a_door_whose_root_hangs_on_a_joint_of_its_own_is_its_own_panel(
     world_with_sliding_body,
 ):
     body = world_with_sliding_body.get_body_by_name("sliding_body")
 
     door = Door(root=body)
 
-    assert door.leaf is body
+    assert door.panel is body
     assert door.movable_joint is body.parent_connection
 
 
-def test_a_door_whose_frame_holds_no_leaf_says_so():
+def test_a_door_whose_frame_holds_no_panel_says_so():
     world = World.create_with_root_body("root")
     with world.modify_world():
         frame = Body(name=PrefixedName("frame"))
@@ -176,8 +176,8 @@ def test_a_door_whose_frame_holds_no_leaf_says_so():
         world.add_connection(FixedConnection(parent=world.root, child=frame))
     door = Door(root=frame)
 
-    with pytest.raises(DoorLeafNotFoundError) as raised:
-        door.leaf
+    with pytest.raises(DoorPanelNotFoundError) as raised:
+        door.panel
 
     assert raised.value.door is door
 

@@ -21,7 +21,7 @@ from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from semantic_digital_twin.exceptions import (
-    DoorLeafNotFoundError,
+    DoorPanelNotFoundError,
     NoGraspGeometry,
     HandleWiderThanLong,
     InvalidPlaneDimensions,
@@ -354,7 +354,7 @@ class EntryWay(Aperture):
     """
     The passage a door covers.
 
-    It is coextensive with the door leaf, so mounting it on its door leaves the door's
+    It is coextensive with the door panel, so mounting it on its door leaves the door's
     geometry intact; mounting it on a :class:`Wall` cuts the doorway out of the wall.
     """
 
@@ -369,7 +369,7 @@ class EntryWay(Aperture):
     ) -> RegionSpecification:
         """
         Build the default entry way region specification: a box coextensive with the
-        door leaf, translucent so the passage is visible without occluding the door.
+        door panel, translucent so the passage is visible without occluding the door.
 
         :param name: The name of regions created from the specification.
         :param scale: The scale of the passage. Defaults to ``Scale()``.
@@ -393,7 +393,7 @@ class Door(HasHandle, HasMovableJoint):
     handle.
 
     Its root is the door frame, fixed to the door's parent and holding everything the
-    door consists of: the :attr:`leaf` that moves on the :attr:`movable_joint` and
+    door consists of: the :attr:`panel` that moves on the :attr:`movable_joint` and
     carries the handle, and the entry way, which stays put when the door opens.
     """
 
@@ -403,7 +403,7 @@ class Door(HasHandle, HasMovableJoint):
     """
     The entry way of the door: the passage the door covers.
 
-    It is coextensive with the door leaf, so mounting it leaves the door's geometry
+    It is coextensive with the door panel, so mounting it leaves the door's geometry
     intact; mounting the same entry way on a :class:`Wall` cuts the doorway out of it.
     """
 
@@ -416,14 +416,14 @@ class Door(HasHandle, HasMovableJoint):
         return Scale(0.03, 1, 2)
 
     @property
-    def leaf(self) -> Body:
+    def panel(self) -> Body:
         """
         The moving part of the door: its root if that hangs on a joint of its own, such
         as a door recognised in a parsed description, and otherwise the body hanging from
         its frame that is not the root of another annotation, such as a part about to be
         mounted.
 
-        :raises DoorLeafNotFoundError: If the frame does not hold exactly one such body.
+        :raises DoorPanelNotFoundError: If the frame does not hold exactly one such body.
         """
         if isinstance(self.root.parent_connection, ActiveConnection1DOF):
             return self.root
@@ -438,47 +438,49 @@ class Door(HasHandle, HasMovableJoint):
             if isinstance(child, Body) and child not in annotation_roots
         ]
         if len(bodies_on_frame) != 1:
-            raise DoorLeafNotFoundError(door=self, leaf_count=len(bodies_on_frame))
+            raise DoorPanelNotFoundError(door=self, panel_count=len(bodies_on_frame))
         return bodies_on_frame[0]
 
     @property
     def moving_body(self) -> Body:
-        return self.leaf
+        return self.panel
 
     def entity_holding(self, part: HasRootKinematicStructureEntity) -> Body:
         """
         :param part: A part of this door.
-        :return: The leaf for a handle, which has to move with the door, and the frame
+        :return: The panel for a handle, which has to move with the door, and the frame
             for every other part.
         """
         if isinstance(part, Handle):
-            return self.leaf
+            return self.panel
         return self.root
 
     @classmethod
-    def from_leaf(cls, leaf: Body) -> Self:
+    def from_panel(cls, panel: Body) -> Self:
         """
-        Annotate a door around an existing leaf by putting a frame between the leaf and
-        its parent, where the leaf's connection sits at its zero position.
+        Annotate a door around an existing panel by putting a frame between the panel and
+        its parent, where the panel's connection sits at its zero position.
 
-        :param leaf: The moving body of the door.
-        :return: The door, whose leaf keeps the type and degree of freedom of the
+        :param panel: The moving body of the door.
+        :return: The door, whose panel keeps the type and degree of freedom of the
             connection it hung from.
         """
-        world = leaf._world
-        leaf_connection = leaf.parent_connection
-        parent_T_leaf = leaf_connection.parent_T_connection_expression
+        world = panel._world
+        panel_connection = panel.parent_connection
+        parent_T_panel = panel_connection.parent_T_connection_expression
         with world.modify_world():
-            frame = Body(name=PrefixedName(f"{leaf.name.name}_frame", leaf.name.prefix))
+            frame = Body(
+                name=PrefixedName(f"{panel.name.name}_frame", panel.name.prefix)
+            )
             world.add_body(frame)
             world.add_connection(
                 FixedConnection(
-                    parent=leaf_connection.parent,
+                    parent=panel_connection.parent,
                     child=frame,
-                    parent_T_connection_expression=parent_T_leaf,
+                    parent_T_connection_expression=parent_T_panel,
                 )
             )
-            world.move_branch(leaf, frame, True)
+            world.move_branch(panel, frame, True)
             door = cls(root=frame)
             world.add_semantic_annotation(door)
         return door
@@ -495,15 +497,15 @@ class Door(HasHandle, HasMovableJoint):
     ) -> SemanticAnnotationWithRootSpecification[Self]:
         """
         Build the door from a geometry-free frame at the requested pose, holding the
-        leaf described by ``root_specification`` and the entry way the leaf covers.
+        panel described by ``root_specification`` and the entry way the panel covers.
 
-        The entry way is coextensive with the leaf, so it is sized from the leaf's own
+        The entry way is coextensive with the panel, so it is sized from the panel's own
         geometry rather than from a separately supplied scale. A caller-supplied
         ``entry_way`` entry replaces the default one.
 
         :param name: The name of the annotation and its frame.
-        :param root_specification: The specification of the door's leaf.
-        :param parent_connection_specification: Connection the leaf moves on relative to
+        :param root_specification: The specification of the door's panel.
+        :param parent_connection_specification: Connection the panel moves on relative to
             the frame.
         :param annotation_kwargs: Inert keyword arguments for the annotation
             constructor.
@@ -511,33 +513,35 @@ class Door(HasHandle, HasMovableJoint):
             relationship field name.
         :return: The annotation specification.
         """
-        leaf_connection_specification = (
+        panel_connection_specification = (
             parent_connection_specification
             or root_specification.connection_specification
         )
-        # the frame is spawned before the leaf's joint, so invalid limits must fail first
+        # the frame is spawned before the panel's joint, so invalid limits must fail first
         if (
-            isinstance(leaf_connection_specification, ActiveConnection1DOFSpecification)
-            and leaf_connection_specification.dof_limits is not None
-        ):
-            leaf_connection_specification.dof_limits.validate_position_range(
-                PrefixedName("dof", f"{name}_T_{name}_leaf")
+            isinstance(
+                panel_connection_specification, ActiveConnection1DOFSpecification
             )
-        leaf_specification = dataclasses.replace(
+            and panel_connection_specification.dof_limits is not None
+        ):
+            panel_connection_specification.dof_limits.validate_position_range(
+                PrefixedName("dof", f"{name}_T_{name}_panel")
+            )
+        panel_specification = dataclasses.replace(
             root_specification,
-            name=f"{name}_leaf",
+            name=f"{name}_panel",
             parent_T_self=HomogeneousTransformationMatrix(),
-            connection_specification=leaf_connection_specification,
+            connection_specification=panel_connection_specification,
         )
         frame_specification = BodySpecification(
             name=name,
             parent_T_self=root_specification.parent_T_self,
-            child_specifications=[leaf_specification],
+            child_specifications=[panel_specification],
         )
         entry_way_specification = EntryWay.get_annotation_specification(
             f"{name}_entry_way",
             EntryWay.get_default_root_kinematic_structure_entity_specification(
-                scale=leaf_specification.scale
+                scale=panel_specification.scale
             ),
         )
         return super().get_annotation_specification(
@@ -581,19 +585,19 @@ class Door(HasHandle, HasMovableJoint):
         self, axis: Vector3
     ) -> HomogeneousTransformationMatrix:
         """
-        Calculate where the door's hinge sits: on the edge of the leaf opposite its
+        Calculate where the door's hinge sits: on the edge of the panel opposite its
         handle.
 
-        :param axis: The axis the door swings about, in the leaf frame, along one of the
+        :param axis: The axis the door swings about, in the panel frame, along one of the
             frame's axes in either direction.
-        :return: The pose of the hinge in the leaf frame.
+        :return: The pose of the hinge in the panel frame.
         """
         if self.handle is None:
             raise MissingSemanticAnnotationError(self.__class__, Handle)
 
         connection = self.handle.root.parent_connection
         door_P_handle = connection.origin_expression.position
-        scale = self.leaf.collision.scale
+        scale = self.panel.collision.scale
 
         # The axis' sign only decides which way the door swings, not which edge it
         # swings about.

@@ -634,7 +634,7 @@ class HasMovableJoint(HasRootBody, Mixin, ABC):
         The connection :attr:`moving_body` hangs from, which moves the annotation
         relative to its parent.
 
-        ``None`` while that body cannot move, such as a door leaf fixed to its frame
+        ``None`` while that body cannot move, such as a door panel fixed to its frame
         before it is mounted on a hinge.
         """
         parent_connection = self.moving_body.parent_connection

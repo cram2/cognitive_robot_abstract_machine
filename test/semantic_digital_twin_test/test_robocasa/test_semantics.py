@@ -204,7 +204,7 @@ def test_attach_semantic_annotation_attaches_door_and_handle_sub_parts():
     [handle] = world.get_semantic_annotations_by_type(Handle)
 
     assert door in cabinet.doors
-    assert door.leaf.name.name == "hinge_cabinet_door"
+    assert door.panel.name.name == "hinge_cabinet_door"
 
     assert door.handle == handle
     assert handle.root.name.name == "hinge_cabinet_handle"

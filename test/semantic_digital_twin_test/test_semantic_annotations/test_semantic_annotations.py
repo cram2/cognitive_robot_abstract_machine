@@ -670,7 +670,7 @@ def test_door_joint_is_the_revolute_connection_it_hangs_from_its_whole_on(
         "fridge_door"
     )
 
-    assert fridge_door.movable_joint is fridge_door.leaf.parent_connection
+    assert fridge_door.movable_joint is fridge_door.panel.parent_connection
     assert fridge_door.movable_joint.behaves_like_a_revolute_connection
     assert fridge_door.movable_joint.parent is fridge_door.root
     assert fridge_door.root.parent_kinematic_structure_entity is refrigerator.root

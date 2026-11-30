@@ -1559,7 +1559,7 @@ def test_connection_T_child_survives_orm_round_trip(empty_world):
     door = to_dao(specification).from_dao().spawn(empty_world)
 
     np.testing.assert_allclose(
-        door.leaf.parent_connection.connection_T_child_expression.to_np(),
+        door.panel.parent_connection.connection_T_child_expression.to_np(),
         _hinge_T_door().to_np(),
     )
 
@@ -1664,7 +1664,7 @@ def test_default_spec_matches_door(empty_world):
     spec_body = Door.get_default_root_kinematic_structure_entity_specification(
         "door", scale
     ).to_domain_object()
-    _assert_same_geometry(spec_body.collision, factory.leaf.collision)
+    _assert_same_geometry(spec_body.collision, factory.panel.collision)
 
 
 def test_default_spec_door_validates_plane():
@@ -2266,12 +2266,12 @@ def test_custom_geometry_and_connection_build_in_one_expression(empty_world):
 
 # %% door entry way as a nested part
 # A door's entry way is declared on the door's default specification and mounted
-# through the part-whole `add`. It is coextensive with the door leaf, so mounting it
+# through the part-whole `add`. It is coextensive with the door panel, so mounting it
 # must not cut the door; mounting the same instance onto a wall must still cut.
 
 
 def test_entry_way_matches_custom_door_geometry(empty_world):
-    # The entry way is coextensive with the door leaf, so a door built from custom
+    # The entry way is coextensive with the door panel, so a door built from custom
     # geometry must get an entry way sized from that geometry rather than from the
     # type's default scale.
     with empty_world.modify_world():
@@ -2281,7 +2281,7 @@ def test_entry_way_matches_custom_door_geometry(empty_world):
                 scale=Scale(0.05, 2.0, 2.5)
             ),
         ).spawn(empty_world)
-    door_scale = door.leaf.collision.scale
+    door_scale = door.panel.collision.scale
     entry_way_scale = door.entry_way.root.area.scale
     assert (entry_way_scale.x, entry_way_scale.y, entry_way_scale.z) == pytest.approx(
         (door_scale.x, door_scale.y, door_scale.z)
@@ -2294,11 +2294,11 @@ def test_door_keeps_geometry_when_entry_way_is_mounted(empty_world):
         door = Door.create_with_new_body_in_world(
             name="door", world=empty_world, scale=scale
         )
-    assert len(door.leaf.collision.shapes) > 0
+    assert len(door.panel.collision.shapes) > 0
     expected = Door.get_default_root_kinematic_structure_entity_specification(
         "door", scale
     ).to_domain_object()
-    _assert_same_geometry(expected.collision, door.leaf.collision)
+    _assert_same_geometry(expected.collision, door.panel.collision)
 
 
 def test_entry_way_still_cuts_a_wall(empty_world):
@@ -2331,14 +2331,14 @@ def test_door_spawns_its_entry_way_as_a_part(empty_world):
     assert door.entry_way in empty_world.get_semantic_annotations_by_type(EntryWay)
 
 
-def test_entry_way_is_coextensive_with_the_door_leaf(empty_world):
+def test_entry_way_is_coextensive_with_the_door_panel(empty_world):
     with empty_world.modify_world():
         door = Door.create_with_new_body_in_world(
             name="door", world=empty_world, scale=Scale(0.03, 1, 2)
         )
     np.testing.assert_allclose(
         door.entry_way.root.area.combined_mesh.bounds,
-        door.leaf.collision.combined_mesh.bounds,
+        door.panel.collision.combined_mesh.bounds,
     )
 
 

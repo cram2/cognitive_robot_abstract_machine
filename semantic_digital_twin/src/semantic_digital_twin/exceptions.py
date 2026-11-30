@@ -1272,32 +1272,32 @@ class MissingMovableJointError(UsageError):
 
 
 @dataclass
-class DoorLeafNotFoundError(UsageError):
+class DoorPanelNotFoundError(UsageError):
     """
-    Raised when the frame of a door does not hold exactly one leaf.
+    Raised when the frame of a door does not hold exactly one panel.
     """
 
     door: Door
     """
-    The door whose leaf was looked for.
+    The door whose panel was looked for.
     """
 
-    leaf_count: int
+    panel_count: int
     """
     How many bodies hang from the door's frame.
     """
 
     def error_message(self) -> str:
         return (
-            f"door {self.door.name} has {self.leaf_count} bodies hanging from its frame "
-            f"{self.door.root.name}, but needs exactly one leaf."
+            f"door {self.door.name} has {self.panel_count} bodies hanging from its frame "
+            f"{self.door.root.name}, but needs exactly one panel."
         )
 
     def suggest_correction(self) -> str:
         return (
             "create the door with Door.create_with_new_body_in_world or "
-            "Door.get_annotation_specification, or build it around an existing leaf "
-            "with Door.from_leaf."
+            "Door.get_annotation_specification, or build it around an existing panel "
+            "with Door.from_panel."
         )
 
 

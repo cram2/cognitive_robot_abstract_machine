@@ -130,7 +130,7 @@ class SingleDoorRoom:
                 z=self.door_scale.z / 2
             ),
         )
-        door.leaf.collision.shapes[0].color = self.door_color
+        door.panel.collision.shapes[0].color = self.door_color
         with world.modify_world():
             wall.add(part=door.entry_way)
 
