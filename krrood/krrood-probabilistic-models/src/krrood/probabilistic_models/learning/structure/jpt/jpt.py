@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing_extensions import Self, Iterable, Any
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 from jpt.learning.impurity import Impurity
 
@@ -50,7 +51,7 @@ class RowRangeToLearn(SubcircuitToLearn):
     has to be split or fitted by a leaf.
     """
 
-    data: np.ndarray
+    data: npt.NDArray[np.float64]
     """
     The preprocessed training rows.
     """
@@ -419,7 +420,9 @@ class JointProbabilityTree(
         )
 
     def create_leaf_node(
-        self, data: np.ndarray, other_data: np.ndarray | None = None
+        self,
+        data: npt.NDArray[np.float64],
+        other_data: npt.NDArray[np.float64] | None = None,
     ) -> ProductUnit:
         """
         Create a fully decomposable product node from a 2D data array.
