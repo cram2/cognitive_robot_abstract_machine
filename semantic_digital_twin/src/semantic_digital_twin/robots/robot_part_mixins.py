@@ -23,6 +23,7 @@ from typing_extensions import (
 )
 
 
+import krrood.symbolic_math.symbolic_math as sm
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import (
     SubClassSafeGeneric,
@@ -216,11 +217,22 @@ class Fingertips:
 
         Negative where the surfaces already overlap, as a fully closed gripper's may.
         """
+        return float(self.separation_expression.evaluate())
+
+    @property
+    def separation_expression(self) -> sm.Scalar:
+        """
+        :attr:`separation` as an expression of the degrees of freedom between the tips
+        and :attr:`tool_frame`, which reads it in whatever state they stand.
+        """
         tool_P_finger, tool_P_thumb = (
-            self._world.transform(target_frame=self.tool_frame, spatial_object=point)
+            self._world.compose_forward_kinematics_expression(
+                self.tool_frame, point.reference_frame
+            )
+            @ point
             for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
         )
-        return float((tool_P_thumb - tool_P_finger).dot(self.tool_V_finger_to_thumb))
+        return (tool_P_thumb - tool_P_finger) @ self.tool_V_finger_to_thumb
 
     @property
     def tool_V_finger_to_thumb(self) -> Vector3:
