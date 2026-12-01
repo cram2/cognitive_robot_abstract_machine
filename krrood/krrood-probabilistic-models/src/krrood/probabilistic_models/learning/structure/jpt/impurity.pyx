@@ -426,11 +426,11 @@ cdef class Impurity:
         self.indices = indices
         self.index_buffer = np.ndarray(shape=indices.shape[0], dtype=np.int64)
 
-    cdef inline int has_numeric_vars(Impurity self, SIZE_t except_var=-1) noexcept nogil:
+    cdef inline SIZE_t has_numeric_vars(Impurity self, SIZE_t except_var=-1) noexcept nogil:
         """
         :return: The number of numeric targets, without ``except_var`` if it is one.
         """
-        cdef int offset = 0
+        cdef SIZE_t offset = 0
         cdef SIZE_t i
         if except_var >= 0:
             for i in range(self.n_num_vars):
@@ -439,7 +439,7 @@ cdef class Impurity:
                     break
         return self.n_num_vars - offset
 
-    cdef inline int has_symbolic_vars(Impurity self) noexcept nogil:
+    cdef inline SIZE_t has_symbolic_vars(Impurity self) noexcept nogil:
         return self.n_sym_vars
 
     cdef inline void gini_impurity(Impurity self,
@@ -618,13 +618,13 @@ cdef class Impurity:
 
         cdef int numeric = not symbolic
 
-        cdef int is_constant = self.col_is_constant(start, end, var_idx)
+        cdef SIZE_t is_constant = self.col_is_constant(start, end, var_idx)
         if is_constant == 1 or is_constant == -1:
             return ninf
 
         # whether the statistics of the numeric and of the symbolic targets are kept
-        cdef int numeric_statistics = self.has_numeric_vars(var_idx)
-        cdef int symbolic_statistics = self.has_symbolic_vars()
+        cdef SIZE_t numeric_statistics = self.has_numeric_vars(var_idx)
+        cdef SIZE_t symbolic_statistics = self.has_symbolic_vars()
 
         # the statistics right of the split are the totals minus those left of it
         if numeric_statistics:
