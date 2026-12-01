@@ -26,11 +26,8 @@ from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 @dataclass(eq=False, repr=False, kw_only=True)
 class PerceptionStatechartNode(StatechartNode):
     """
-    A node of a RoboKudo statechart, which works on the current perception frame.
-
-    A node moving data into the CAS or out of it, such as a camera reader or a world
-    writer, is one of these rather than an :class:`AnnotatorNode`, ticked on the tick
-    thread, because the world is not thread-safe.
+    The base class of every node of a RoboKudo statechart, giving it the CAS of the
+    current perception frame.
     """
 
     @classproperty
@@ -66,29 +63,30 @@ class AnnotatorNode(
 ):
     """
     Annotates the CAS of the current perception frame once when it is ticked, on the
-    tick thread.
+    tick thread, reading and writing nothing but that CAS.
 
-    It succeeds if it could annotate the CAS and fails if it could not; an error it
-    raises is raised out of the tick.
+    It succeeds or fails as :meth:`annotate` says; an error it raises is raised out of
+    the tick.
     """
 
     @abstractmethod
     def annotate(self, *, cas: CAS) -> bool:
         """
-        Reads from `cas` and adds what this annotator finds to it, without touching the
-        world.
+        Reads from `cas` and adds what this annotator finds to it.
 
         :param cas: The CAS to annotate.
-        :return: Whether this annotator could annotate `cas`.
+        :return: Whether the annotation succeeded, which this node observes. Finding
+            nothing to annotate, such as no matching object hypotheses, is a success;
+            :obj:`False` makes this node fail.
         """
 
     @staticmethod
-    def outcome_observation(*, could_annotate: bool) -> ObservationStateValue:
+    def outcome_observation(*, succeeded: bool) -> ObservationStateValue:
         """
-        :param could_annotate: What :meth:`annotate` returned.
+        :param succeeded: What :meth:`annotate` returned.
         :return: What an annotator observes once :meth:`annotate` returned that.
         """
-        if could_annotate:
+        if succeeded:
             return ObservationStateValue.TRUE
         return ObservationStateValue.FALSE
 
@@ -97,7 +95,7 @@ class AnnotatorNode(
         Annotate the CAS of the current perception frame and observe whether that
         succeeded.
         """
-        return self.outcome_observation(could_annotate=self.annotate(cas=self.cas))
+        return self.outcome_observation(succeeded=self.annotate(cas=self.cas))
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -136,4 +134,4 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
             return ObservationStateValue.UNKNOWN
         if self._error is not None:
             raise self._error
-        return self.outcome_observation(could_annotate=self._result)
+        return self.outcome_observation(succeeded=self._result)

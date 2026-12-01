@@ -144,7 +144,7 @@ def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_per
     the restart, and its outcome does not decide the annotator's, although it ends last.
     """
     capture = NodeCapturingAPerceptionFrame()
-    superseded_annotation = AnnotationReleasedByTheTest(could_annotate=False)
+    superseded_annotation = AnnotationReleasedByTheTest(annotation_succeeds=False)
     latest_annotation = AnnotationReleasedByTheTest()
     annotator = ThreadedAnnotatorReleasedByTheTest(
         annotations=[superseded_annotation, latest_annotation]

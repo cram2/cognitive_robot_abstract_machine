@@ -44,7 +44,7 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     outcome.
     """
 
-    could_annotate: bool = True
+    annotation_succeeds: bool = True
     """
     What :meth:`annotate` returns.
     """
@@ -62,7 +62,7 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     def annotate(self, *, cas: CAS) -> bool:
         self.annotated_cas_instances.append(cas)
         self.annotating_threads.append(threading.current_thread())
-        return self.could_annotate
+        return self.annotation_succeeds
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -90,7 +90,7 @@ class AnnotationReleasedByTheTest:
     Set by the test to let the call end.
     """
 
-    could_annotate: bool = True
+    annotation_succeeds: bool = True
     """
     What the call returns once released, unless it raises :attr:`error`.
     """
@@ -142,7 +142,7 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
         annotation.release.wait(timeout=10)
         if annotation.error is not None:
             raise annotation.error
-        return annotation.could_annotate
+        return annotation.annotation_succeeds
 
 
 # %% capturing perception frames

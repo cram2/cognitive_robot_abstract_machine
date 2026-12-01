@@ -49,12 +49,14 @@ def run_until_ended(
     )
 
 
-def released_annotation(*, could_annotate: bool = True) -> AnnotationReleasedByTheTest:
+def released_annotation(
+    *, annotation_succeeds: bool = True
+) -> AnnotationReleasedByTheTest:
     """
-    :param could_annotate: What the call returns.
+    :param annotation_succeeds: What the call returns.
     :return: A call of a threaded annotator that returns as soon as it starts.
     """
-    annotation = AnnotationReleasedByTheTest(could_annotate=could_annotate)
+    annotation = AnnotationReleasedByTheTest(annotation_succeeds=annotation_succeeds)
     annotation.release.set()
     return annotation
 
@@ -62,7 +64,7 @@ def released_annotation(*, could_annotate: bool = True) -> AnnotationReleasedByT
 # %% annotating on the tick thread
 
 
-def test_an_annotator_that_could_annotate_succeeds_on_the_current_perception_frame(
+def test_an_annotator_returning_true_succeeds_on_the_current_perception_frame(
     statechart_executor: StatechartExecutor,
     perception_frame_context: PerceptionFrameContext,
 ) -> None:
@@ -74,10 +76,10 @@ def test_an_annotator_that_could_annotate_succeeds_on_the_current_perception_fra
     assert annotator.annotated_cas_instances == [perception_frame_context.cas]
 
 
-def test_an_annotator_that_could_not_annotate_fails(
+def test_an_annotator_returning_false_fails(
     statechart_executor: StatechartExecutor,
 ) -> None:
-    annotator = AnnotatorRecordingItsCAS(could_annotate=False)
+    annotator = AnnotatorRecordingItsCAS(annotation_succeeds=False)
 
     run_until_ended(statechart_executor=statechart_executor, annotator=annotator)
 
@@ -117,7 +119,7 @@ def test_an_annotator_is_compiled_only_in_a_context_holding_a_perception_frame()
 # %% annotating in a thread
 
 
-def test_a_threaded_annotator_that_could_annotate_succeeds_on_the_current_perception_frame(
+def test_a_threaded_annotator_returning_true_succeeds_on_the_current_perception_frame(
     statechart_executor: StatechartExecutor,
     perception_frame_context: PerceptionFrameContext,
 ) -> None:
@@ -130,11 +132,11 @@ def test_a_threaded_annotator_that_could_annotate_succeeds_on_the_current_percep
     assert annotation.cas is perception_frame_context.cas
 
 
-def test_a_threaded_annotator_that_could_not_annotate_fails(
+def test_a_threaded_annotator_returning_false_fails(
     statechart_executor: StatechartExecutor,
 ) -> None:
     annotator = ThreadedAnnotatorReleasedByTheTest(
-        annotations=[released_annotation(could_annotate=False)]
+        annotations=[released_annotation(annotation_succeeds=False)]
     )
 
     run_until_ended(statechart_executor=statechart_executor, annotator=annotator)
