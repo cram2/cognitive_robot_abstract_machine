@@ -573,24 +573,23 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         """
         if body.inertial is not None:
             return body.inertial
-        densities = sorted(
-            {
-                annotation.mass_density.value.center()
-                for annotation in body._world.get_semantic_annotations_by_type(
-                    HasMassDensity
-                )
-                if annotation.mass_density is not None
-                and isinstance(annotation, HasRootBody)
-                and annotation.root == body
-            }
-        )
-        if not densities or not body.has_collision():
+        materials = [
+            annotation
+            for annotation in body._world.get_semantic_annotations_by_type(
+                HasMassDensity
+            )
+            if annotation.mass_density is not None
+            and isinstance(annotation, HasRootBody)
+            and annotation.root == body
+        ]
+        if not materials or not body.has_collision():
             return None
+        densities = sorted(
+            {material.mass_density.value.center() for material in materials}
+        )
         if len(densities) > 1:
             raise ConflictingMassDensities(body_name=body.name, densities=densities)
-        return Inertial.from_uniform_density(
-            density=densities[0], shapes=body.collision
-        )
+        return materials[0].filled_shapes_inertial(shapes=body.collision)
 
 
 @dataclass

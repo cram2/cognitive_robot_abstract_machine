@@ -9,6 +9,7 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Door,
     Handle,
+    Milk,
 )
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.world import World
@@ -110,3 +111,22 @@ def test_a_box_of_uniform_density_weighs_its_volume_times_the_density():
             ]
         ),
     )
+
+
+def test_shapes_filled_with_an_annotations_material_weigh_its_density_times_their_volume():
+    body = _box_body("carton", BODY_SCALE)
+    milk = Milk(root=body)
+
+    inertial = milk.filled_shapes_inertial(shapes=body.collision)
+
+    assert inertial.mass == pytest.approx(
+        milk.mass_density.value.center() * body.collision[0].volume
+    )
+
+
+def test_shapes_filled_with_a_material_of_unknown_density_have_no_inertial():
+    body = _box_body("carton", BODY_SCALE)
+
+    assert Milk(root=body, mass_density=None).filled_shapes_inertial(
+        shapes=body.collision
+    ) is None
