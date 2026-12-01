@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from cramph.statechart_stream import StatechartPublisher
+from cramph.statechart_stream import StatechartSynchronizer
 from krrood.adapters.json_serializer import JSONData, to_json
 from krrood_synchronization.messages import (
     Message,
@@ -23,9 +23,10 @@ from krrood_synchronization.stream_participants import StreamParticipant
 
 
 @dataclass(kw_only=True)
-class StatechartPublisherIntoList(StatechartPublisher):
+class SynchronizerPublishingIntoList(StatechartSynchronizer):
     """
-    Publishes the updates of a statechart into a list, as the JSON a topic carries.
+    Publishes the updates of a copy of a statechart into a list, as the JSON a topic
+    carries.
     """
 
     published: list[JSONData] = field(default_factory=list)

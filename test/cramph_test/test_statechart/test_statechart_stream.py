@@ -1,7 +1,7 @@
 """
-Tests that a statechart publishes the change blocks it made and the states of its nodes
-as a stream of updates, and that a copy following that stream holds the same structure
-and states.
+Tests that a copy of a statechart publishes the change blocks it made and the states of
+its nodes as a stream of updates, and that another copy applying that stream holds the
+same structure and states.
 """
 
 from __future__ import annotations
@@ -17,17 +17,18 @@ from cramph.composites import (
     Sequence,
 )
 from cramph.context import StatechartContext
+from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.monitors import CountTicks
 from cramph.nodes_for_testing import ConstTrueNode
+from cramph.reported_statechart import ReportedNodeStates
 from cramph.statechart import Statechart
-from cramph.statechart_stream import StatechartFollower
-from krrood_synchronization.messages import ReceivedMessage, Sender
+from krrood_synchronization.messages import ReceivedMessage, Sender, StreamPosition
 from semantic_digital_twin.world import World
 
 from ..dataset.statechart_stream_mimics import (
     ParticipantOfAnotherStream,
-    StatechartPublisherIntoList,
+    SynchronizerPublishingIntoList,
 )
 from .test_composite_node_choosing_its_child import ChooserAnsweringInTurn
 from .test_statechart_changes import (
@@ -53,34 +54,49 @@ def copy_from_document(*, statechart: Statechart) -> Statechart:
 
 
 def deliver(
-    *, publisher: StatechartPublisherIntoList, follower: StatechartFollower
+    *,
+    publisher: SynchronizerPublishingIntoList,
+    receiver: SynchronizerPublishingIntoList,
 ) -> None:
     """
-    Hand every update `publisher` published since the last delivery to `follower`.
+    Hand every update `publisher` published since the last delivery to `receiver`.
     """
     for content in publisher.take_published():
-        follower.receive(received=ReceivedMessage.from_json(content=content))
+        receiver.receive(received=ReceivedMessage.from_json(content=content))
 
 
-def publisher_of(
+def unstarted_synchronizer(*, node_name: str) -> SynchronizerPublishingIntoList:
+    """
+    :return: A synchronizer of the process `node_name` that keeps no statechart in step
+        yet.
+    """
+    return SynchronizerPublishingIntoList(
+        sender=Sender(node_name=node_name, process_id=1)
+    )
+
+
+def synchronizer_of(
     *,
     statechart: Statechart,
+    node_name: str = "server",
     required_participants: list[ParticipantOfAnotherStream] | None = None,
-) -> StatechartPublisherIntoList:
+) -> SynchronizerPublishingIntoList:
     """
-    :return: A publisher of the changes `statechart` makes from now on.
+    :return: A synchronizer keeping `statechart` in step from now on, in the process
+        `node_name`.
     """
-    return StatechartPublisherIntoList(
-        sender=Sender(node_name="server", process_id=1),
-        statechart=statechart,
+    synchronizer = SynchronizerPublishingIntoList(
+        sender=Sender(node_name=node_name, process_id=1),
         required_participants=required_participants or [],
     )
+    synchronizer.start_synchronizing(statechart=statechart)
+    return synchronizer
 
 
 @dataclass(kw_only=True)
 class FollowedRun:
     """
-    A statechart that runs and publishes its changes, and a copy that follows them.
+    A statechart that runs and publishes its changes, and a copy that applies them.
     """
 
     statechart: Statechart
@@ -93,14 +109,14 @@ class FollowedRun:
     Ticks :attr:`statechart`.
     """
 
-    publisher: StatechartPublisherIntoList
+    publisher: SynchronizerPublishingIntoList
     """
-    Publishes the changes of :attr:`statechart`.
+    Keeps :attr:`statechart` in step, taking it from :attr:`executor`.
     """
 
-    follower: StatechartFollower
+    follower: SynchronizerPublishingIntoList
     """
-    Follows the changes into a copy of :attr:`statechart` built from its document.
+    Keeps a copy of :attr:`statechart` built from its document in step.
     """
 
 
@@ -124,8 +140,10 @@ def followed_run(statechart_context: StatechartContext) -> FollowedRun:
             ]
         )
     )
-    follower = StatechartFollower(statechart=copy_from_document(statechart=statechart))
-    publisher = publisher_of(statechart=statechart)
+    follower = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart), node_name="client"
+    )
+    publisher = unstarted_synchronizer(node_name="server")
     executor = StatechartExecutor(context=statechart_context, extensions=[publisher])
     executor.compile(statechart=statechart)
     return FollowedRun(
@@ -180,6 +198,31 @@ def test_a_block_applied_from_another_statechart_was_received() -> None:
     ] == [True] * len(receiver.structure_change_recorder.change_blocks)
 
 
+# %% the statechart of an executor
+
+
+def test_a_synchronizer_takes_the_statechart_its_executor_compiles(
+    followed_run: FollowedRun,
+) -> None:
+    assert followed_run.publisher.statechart is followed_run.statechart
+
+
+def test_the_next_statechart_an_executor_compiles_starts_a_stream_of_its_own(
+    followed_run: FollowedRun,
+) -> None:
+    followed_run.publisher.take_published()
+    next_statechart = Statechart(context=followed_run.executor.context)
+    next_statechart.add_node(node=ConstTrueNode(name="next"))
+
+    followed_run.executor.compile(statechart=next_statechart)
+
+    first_position = ReceivedMessage.from_json(
+        content=followed_run.publisher.take_published()[0]
+    ).position
+    assert first_position.origin.model_id == next_statechart.statechart_id
+    assert first_position.sequence_number == 1
+
+
 # %% publishing
 
 
@@ -205,16 +248,38 @@ def test_a_statechart_whose_states_did_not_change_publishes_nothing(
     assert followed_run.publisher.take_published() == []
 
 
+def test_a_change_of_only_the_last_observations_is_published(
+    followed_run: FollowedRun,
+) -> None:
+    """
+    The history of a statechart does not record the last observations.
+    """
+    followed_run.executor.tick()
+    followed_run.publisher.take_published()
+    delay = next(node for node in followed_run.statechart.nodes if node.name == "delay")
+    followed_run.statechart.last_observation_state[delay] = ObservationStateValue.TRUE
+
+    updates = followed_run.publisher.take_unpublished_updates(tick_count=0)
+
+    assert [update.node_states.last_observation_values for update in updates] == [
+        ReportedNodeStates.from_statechart(
+            statechart=followed_run.statechart,
+            tick_count=0,
+            position=StreamPosition(origin=followed_run.publisher.origin),
+        ).last_observation_values
+    ]
+
+
 def test_a_received_block_is_not_published() -> None:
     """
     Its maker publishes it, so publishing it again would send it back.
     """
     sender = statechart_with_a_sequence_and_nested_composites()
     receiver = empty_statechart()
-    publisher = publisher_of(statechart=receiver)
+    synchronizer = synchronizer_of(statechart=receiver)
     replay(blocks=sender.structure_change_recorder.change_blocks, receiver=receiver)
 
-    updates = publisher.take_unpublished_updates(tick_count=0)
+    updates = synchronizer.take_unpublished_updates(tick_count=0)
 
     assert [update.change_block for update in updates] == [None] * len(updates)
 
@@ -227,20 +292,20 @@ def test_the_updates_require_what_the_other_streams_of_the_process_contain() -> 
     world = ParticipantOfAnotherStream(node_name="world")
     world_change = world.publish_change()
     statechart = empty_statechart()
-    publisher = publisher_of(statechart=statechart, required_participants=[world])
+    synchronizer = synchronizer_of(statechart=statechart, required_participants=[world])
     statechart.add_node(node=node_arriving_at_once(name="added"))
 
-    updates = publisher.take_unpublished_updates(tick_count=0)
+    updates = synchronizer.take_unpublished_updates(tick_count=0)
 
     assert [update.required_positions for update in updates] == [[world_change]] * (
         len(updates)
     )
 
 
-# %% following
+# %% applying the updates of another copy
 
 
-def test_a_follower_holds_the_structure_and_the_states_of_the_running_statechart(
+def test_a_copy_holds_the_structure_and_the_states_of_the_running_statechart(
     followed_run: FollowedRun,
 ) -> None:
     """
@@ -249,7 +314,7 @@ def test_a_follower_holds_the_structure_and_the_states_of_the_running_statechart
     for _ in range(4):
         followed_run.executor.tick()
 
-    deliver(publisher=followed_run.publisher, follower=followed_run.follower)
+    deliver(publisher=followed_run.publisher, receiver=followed_run.follower)
 
     assert structure(statechart=followed_run.follower.statechart) == structure(
         statechart=followed_run.statechart
@@ -260,9 +325,9 @@ def test_a_follower_holds_the_structure_and_the_states_of_the_running_statechart
     )
 
 
-def test_a_follower_applies_an_update_once(followed_run: FollowedRun) -> None:
+def test_a_copy_applies_an_update_once(followed_run: FollowedRun) -> None:
     """
-    A follower subscribed twice receives every update twice.
+    A copy subscribed twice receives every update twice.
     """
     for _ in range(4):
         followed_run.executor.tick()
@@ -278,45 +343,124 @@ def test_a_follower_applies_an_update_once(followed_run: FollowedRun) -> None:
     )
 
 
-def test_a_follower_ignores_the_updates_of_another_statechart(
+def test_a_copy_ignores_the_echo_of_its_own_updates(
+    followed_run: FollowedRun,
+) -> None:
+    for _ in range(4):
+        followed_run.executor.tick()
+    structure_before = structure(statechart=followed_run.statechart)
+
+    deliver(publisher=followed_run.publisher, receiver=followed_run.publisher)
+
+    assert structure(statechart=followed_run.statechart) == structure_before
+
+
+def test_a_copy_ignores_the_updates_of_another_statechart(
     followed_run: FollowedRun,
 ) -> None:
     other_statechart = statechart_with_a_sequence_and_nested_composites()
-    other_publisher = publisher_of(statechart=other_statechart)
+    other_synchronizer = synchronizer_of(statechart=other_statechart)
     structure_before = structure(statechart=followed_run.follower.statechart)
     other_statechart.add_node(node=node_arriving_at_once(name="added"))
-    other_publisher.publish_changes(tick_count=0)
+    other_synchronizer.publish_changes(tick_count=0)
 
-    deliver(publisher=other_publisher, follower=followed_run.follower)
+    deliver(publisher=other_synchronizer, receiver=followed_run.follower)
 
     assert structure(statechart=followed_run.follower.statechart) == structure_before
 
 
-def test_a_follower_holds_an_update_back_until_its_process_caught_up(
+def test_a_copy_holds_an_update_back_until_its_process_caught_up(
     statechart_context: StatechartContext,
 ) -> None:
     """
     The update may refer to what the other stream changed, such as a body the world of
-    the publishing process added, which the following process has to hold first.
+    the publishing process added, which the receiving process has to hold first.
     """
     server_world = ParticipantOfAnotherStream(node_name="server_world")
     client_world = ParticipantOfAnotherStream(node_name="client_world")
     statechart = Statechart(context=statechart_context)
-    follower = StatechartFollower(
+    client = synchronizer_of(
         statechart=copy_from_document(statechart=statechart),
+        node_name="client",
         required_participants=[client_world],
     )
-    publisher = publisher_of(
+    server = synchronizer_of(
         statechart=statechart, required_participants=[server_world]
     )
     world_change = server_world.publish_change()
     statechart.add_node(node=node_arriving_at_once(name="added"))
-    publisher.publish_changes(tick_count=0)
-    deliver(publisher=publisher, follower=follower)
-    structure_while_held_back = structure(statechart=follower.statechart)
+    server.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    structure_while_held_back = structure(statechart=client.statechart)
 
     client_world.record_applied(position=world_change)
-    follower.apply_ready_messages()
+    client.apply_ready_messages()
 
     assert structure_while_held_back == []
-    assert structure(statechart=follower.statechart) == structure(statechart=statechart)
+    assert structure(statechart=client.statechart) == structure(statechart=statechart)
+
+
+# %% two copies changing the statechart
+
+
+@dataclass(kw_only=True)
+class ClientChangeAppliedOnTheServer:
+    """
+    A block the client made, published and applied on the server.
+    """
+
+    server: SynchronizerPublishingIntoList
+    """
+    Keeps the statechart of the server in step.
+    """
+
+    client: SynchronizerPublishingIntoList
+    """
+    Keeps the copy of the client in step.
+    """
+
+
+@pytest.fixture
+def client_change_applied_on_the_server(
+    statechart_context: StatechartContext,
+) -> ClientChangeAppliedOnTheServer:
+    """
+    A node the client added to its copy of a statechart the server holds.
+    """
+    statechart = Statechart(context=statechart_context)
+    server = synchronizer_of(statechart=statechart)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart), node_name="client"
+    )
+    client.statechart.add_node(node=node_arriving_at_once(name="added"))
+    client.publish_changes(tick_count=0)
+    deliver(publisher=client, receiver=server)
+    return ClientChangeAppliedOnTheServer(server=server, client=client)
+
+
+def test_the_updates_require_what_the_copy_applied_of_the_other_copies(
+    client_change_applied_on_the_server: ClientChangeAppliedOnTheServer,
+) -> None:
+    """
+    A block of the server may refer to a node the client added.
+    """
+    server = client_change_applied_on_the_server.server
+    client = client_change_applied_on_the_server.client
+
+    updates = server.take_unpublished_updates(tick_count=0)
+
+    assert [update.required_positions for update in updates] == [
+        [client.latest_published_position]
+    ] * len(updates)
+
+
+def test_a_copy_caught_up_with_what_it_published_itself(
+    client_change_applied_on_the_server: ClientChangeAppliedOnTheServer,
+) -> None:
+    server = client_change_applied_on_the_server.server
+    client = client_change_applied_on_the_server.client
+    server.publish_changes(tick_count=0)
+
+    deliver(publisher=server, receiver=client)
+
+    assert client.has_caught_up_with(position=server.latest_published_position)

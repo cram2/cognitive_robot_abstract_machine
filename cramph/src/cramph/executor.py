@@ -228,6 +228,15 @@ class ExecutorExtension:
         """
         return None
 
+    def before_compile(self, *, executor: Executor) -> None:
+        """
+        Called once the executor took the statechart it is about to compile, see
+        :attr:`Executor.statechart`.
+
+        :param executor: The executor this extension belongs to.
+        """
+        return None
+
     def after_compile(self, *, executor: Executor) -> None:
         """
         Called once the statechart is compiled, before its first tick.
@@ -366,7 +375,7 @@ class Executor(ABC):
 
     def compile(self, *, statechart: Statechart) -> None:
         """
-        Takes `statechart` as the one :meth:`execute` runs.
+        Takes `statechart` as the one :meth:`execute` runs, and tells every extension.
 
         :param statechart: The statechart to execute.
         :raises StatechartOfDifferentContextError: If `statechart` was not built in
@@ -375,6 +384,8 @@ class Executor(ABC):
         if statechart.context is not self.context:
             raise StatechartOfDifferentContextError()
         self.statechart = statechart
+        for extension in self.extensions:
+            extension.before_compile(executor=self)
 
     def _notify_compiled(self) -> None:
         """

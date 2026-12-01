@@ -684,14 +684,19 @@ statechart made itself and a block it applied from another copy (`was_received`)
 apart, so that only the copy that made a block passes it on. Every statechart has a
 `statechart_id`, which its document and its structure copies keep.
 
-A `StatechartPublisher` (`cramph.statechart_stream`) is an executor extension that publishes,
-after the statechart compiled, after every tick and when a run stops, one `StatechartUpdate`
-per block the statechart made and the states of its nodes if they changed. A
-`StatechartFollower` applies these updates to a copy built from the statechart's document,
-each once and in order. An update names the positions of the other streams of its process,
-such as the changes of its world, that the follower's process has to hold first, since a
-block may refer to a body that world added. What carries the updates between processes is
-left to a subclass of the publisher.
+A `StatechartSynchronizer` (`cramph.statechart_stream`) keeps one copy of a statechart in
+step with the others. As an executor extension, it takes the statechart its executor is about
+to compile; a copy that is not executed is handed to `start_synchronizing`. After the
+statechart compiled, after every tick and when a run stops, it publishes one
+`StatechartUpdate` per block its copy made, and the states of the nodes if they changed. It
+applies the updates of the other copies, each once and in order, and ignores its own.
+
+An update names the positions of the other streams its process contains, such as the changes
+of its world, and what its copy applied of the other copies. The receiving process has to
+hold those first, since a block may refer to a body that world added. What carries the
+updates between processes is left to a subclass of the synchronizer. For now, only a copy that
+is not executed may receive updates, since they are applied as they arrive, also during a
+tick.
 
 ## Handling failures
 
