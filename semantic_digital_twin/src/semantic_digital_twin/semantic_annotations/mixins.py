@@ -2,9 +2,11 @@
 Mixins that give semantic annotations a shared trait, such as having a handle or moving
 on a joint of their own.
 
-.. seealso:: :ref:`semantic-annotation-design`, in
-    ``semantic_digital_twin/doc/semantic_annotation.md``, before adding or changing
-    an annotation.
+.. seealso::
+
+    Read :ref:`semantic-annotation-design`
+    (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+    changing a semantic annotation.
 """
 
 from __future__ import annotations
@@ -337,9 +339,11 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
     A semantic annotation whose root is a body: the smallest part without which nothing
     is left that this annotation could describe.
 
-    .. seealso:: :ref:`semantic-annotation-design`, in
-        ``semantic_digital_twin/doc/semantic_annotation.md``, before adding or changing
-        an annotation.
+    .. seealso::
+
+        Read :ref:`semantic-annotation-design`
+        (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+        changing a semantic annotation.
     """
 
     @classmethod
