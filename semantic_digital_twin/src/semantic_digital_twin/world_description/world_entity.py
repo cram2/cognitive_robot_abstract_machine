@@ -1,3 +1,8 @@
+"""
+The entities a world is made of: its bodies and regions, the connections and actuators
+between them, and the semantic annotations that give them meaning.
+"""
+
 from __future__ import annotations
 
 import hashlib
