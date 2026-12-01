@@ -87,12 +87,6 @@ jobs:
         run: |
           "$INTERPRETER" scripts/import_distribution_modules.py "krrood/${{ matrix.distribution }}/src"
 
-      - name: Temporary diagnosis of zero likelihoods on Windows
-        if: matrix.distribution == 'krrood-probabilistic-models'
-        continue-on-error: true
-        run: |
-          "$INTERPRETER" .github/windows-diagnosis/jpt_zero_likelihood.py
-
       # The impurity of joint probability trees is compiled, so their tests also run
       # against the wheel built here, on Windows as on Linux.
       - name: Test the joint probability trees of the installed wheel
