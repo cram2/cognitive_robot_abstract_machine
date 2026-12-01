@@ -751,3 +751,60 @@ def test_human_is_found_among_the_perceivable_objects_with_its_class_label():
 
     assert world.get_semantic_annotations_by_type(IsPerceivable) == [human]
     assert human.class_label == "person"
+
+
+# %% identity
+
+
+def test_annotations_over_different_annotations_are_not_equal():
+    """
+    An annotation is identified by the annotations its fields hold as well as by the
+    bodies they hold.
+    """
+    first_handle = Handle(root=Body(name=PrefixedName("first_handle")))
+    second_handle = Handle(root=Body(name=PrefixedName("second_handle")))
+
+    assert TestSemanticAnnotation(
+        public_annotation=first_handle
+    ) != TestSemanticAnnotation(public_annotation=second_handle)
+
+
+def test_the_world_finds_the_double_door_over_the_same_doors():
+    """
+    A world holding two double doors finds the one over the same doors as a freshly
+    built double door.
+    """
+    world = World.create_with_root_body("root")
+    with world.modify_world():
+        doors = [
+            Door.create_with_new_body_in_world(name=f"door_{index}", world=world)
+            for index in range(4)
+        ]
+        first = DoubleDoor(door_0=doors[0], door_1=doors[1])
+        second = DoubleDoor(door_0=doors[2], door_1=doors[3])
+        world.add_semantic_annotation(first)
+        world.add_semantic_annotation(second)
+
+    assert (
+        world.get_semantic_annotation_equal_to(
+            DoubleDoor(door_0=doors[2], door_1=doors[3])
+        )
+        is second
+    )
+
+
+def test_an_annotation_is_identified_by_what_its_fields_hold_after_they_change():
+    """
+    Changing what an annotation's fields hold changes which annotations it equals.
+    """
+    first_body = Body(name=PrefixedName("first_body"))
+    second_body = Body(name=PrefixedName("second_body"))
+    annotation = TestSemanticAnnotation(public_entity_list=[first_body])
+    assert annotation == TestSemanticAnnotation(public_entity_list=[first_body])
+
+    annotation.public_entity_list.append(second_body)
+
+    assert annotation == TestSemanticAnnotation(
+        public_entity_list=[first_body, second_body]
+    )
+    assert annotation != TestSemanticAnnotation(public_entity_list=[first_body])

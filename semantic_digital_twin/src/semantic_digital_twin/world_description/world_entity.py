@@ -735,11 +735,12 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
 
     .. warning::
 
-        The hash of a semantic annotation is based on the hash of its type and kinematic structure entities.
-        Overwrite this with extreme care and only if you know what you are doing. Hashes are used inside rules to check if
-        a new semantic annotation has been created. If you, for instance, just use the object identity, this will fail since python assigns
-        new memory pointers always. The same holds for the equality operator.
-        If you do not want to change the behavior, make sure to use @dataclass(eq=False) to decorate your class.
+        Equality of semantic annotations is derived from their type and
+        :meth:`identifying_entities`, so an annotation built separately over the same
+        entities equals one that already exists. Decorate subclasses with
+        ``@dataclass(eq=False)`` to keep it, and override :meth:`identifying_entities`
+        instead of ``__eq__``. Override ``__hash__`` only with entities that never
+        change, as :class:`HasRootKinematicStructureEntity` does with its root.
     """
 
     _synonyms: ClassVar[set[str]] = set()
@@ -762,25 +763,48 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         """
         return set(n.lower() for n in camel_case_split(cls.__name__))
 
-    def __hash__(self):
-        return self.__cached_hash__
+    @classmethod
+    @memoize
+    def _public_field_names(cls) -> tuple[str, ...]:
+        """
+        :return: The names of the public dataclass fields of this class.
+        """
+        return tuple(
+            attribute.public_name
+            for attribute in DataclassOnlyIntrospector().discover(owner_cls=cls)
+        )
 
-    @cached_property
-    def __cached_hash__(self):
-        introspector = DataclassOnlyIntrospector()
-        result = [self.__class__]
-        for field_ in introspector.discover(owner_cls=self.__class__):
-            value = getattr(self, field_.public_name)
-            if isinstance(value, (list, set)):
-                result.extend(
-                    [v for v in value if isinstance(v, KinematicStructureEntity)]
-                )
-            elif isinstance(value, KinematicStructureEntity):
-                result.append(value)
-        return hash(tuple(result))
+    def identifying_entities(self) -> tuple[WorldEntity, ...]:
+        """
+        The world entities that, together with its type, make this annotation the one
+        it is: equality and the hash are derived from them.
 
-    def __eq__(self, other):
-        return hash(self) == hash(other)
+        :return: Every kinematic structure entity and semantic annotation held in the
+            public fields of this annotation, the elements of list and set fields one
+            by one.
+        """
+        entities = []
+        for field_name in self._public_field_names():
+            value = getattr(self, field_name)
+            values = value if isinstance(value, (list, set)) else [value]
+            entities.extend(
+                entity
+                for entity in values
+                if isinstance(entity, (KinematicStructureEntity, SemanticAnnotation))
+            )
+        return tuple(entities)
+
+    def __hash__(self) -> int:
+        """
+        :return: The hash of the type only, so it stays the same while the fields of
+            this annotation change and it can be found where it was registered.
+        """
+        return hash(type(self))
+
+    def __eq__(self, other: object) -> bool:
+        if type(other) is not type(self):
+            return NotImplemented
+        return self.identifying_entities() == other.identifying_entities()
 
     @property
     def kinematic_structure_entities(self) -> list[KinematicStructureEntity]:
