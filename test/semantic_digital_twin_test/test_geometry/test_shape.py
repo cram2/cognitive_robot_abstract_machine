@@ -535,6 +535,29 @@ def test_combining_shapes_painted_with_one_texture_keeps_its_image(tmp_path):
     )
 
 
+def test_combining_shapes_painted_with_different_textures_keeps_their_colours(
+    tmp_path,
+):
+    """
+    Shapes of different textures are combined into one image holding every texture, each
+    showing its own colours.
+    """
+    wood_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(246, 201, 145)).save(wood_file_path)
+    stone_file_path = tmp_path / "stone.png"
+    Image.new("RGB", (4, 4), color=(90, 90, 90)).save(stone_file_path)
+    shapes = [
+        textured_triangle(texture_file_path=wood_file_path),
+        textured_triangle(texture_file_path=stone_file_path),
+    ]
+
+    combined = ShapeCollection(shapes=shapes).combined_mesh
+
+    image = np.asarray(combined.visual.material.baseColorTexture.convert("RGBA"))
+    colours = {tuple(pixel[:3]) for pixel in image.reshape(-1, 4) if pixel[3] > 0}
+    assert colours == {(246, 201, 145), (90, 90, 90)}
+
+
 # %% the units a mesh file declares
 
 

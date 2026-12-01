@@ -13,6 +13,8 @@ import numpy as np
 import numpy.typing as npt
 from trimesh import Trimesh
 from trimesh.util import concatenate
+from trimesh.visual.base import Visuals
+from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
@@ -158,16 +160,41 @@ class ShapeCollection(SubclassJSONSerializer):
         transformed_meshes = []
         for shape in self.shapes:
             mesh = shape.mesh.copy(include_visual=False)
-            if isinstance(shape.mesh.visual, TextureVisuals):
-                # a copied material copies its images, once per shape
-                mesh.visual = TextureVisuals(
-                    uv=shape.mesh.visual.uv, material=shape.mesh.visual.material
-                )
-            else:
-                mesh.visual = shape.mesh.visual.copy()
+            mesh.visual = self._combinable_visual(visual=shape.mesh.visual)
             mesh.apply_transform(shape.origin.to_np())
             transformed_meshes.append(mesh)
         return concatenate(transformed_meshes)
+
+    @staticmethod
+    def _combinable_visual(*, visual: Visuals) -> Visuals:
+        """
+        :return: A visual of the same look that trimesh combines correctly with
+            others, sharing the texture images of ``visual``.
+        """
+        if not isinstance(visual, TextureVisuals):
+            return visual.copy()
+        material = visual.material
+        if isinstance(material, PBRMaterial) and np.all(
+            material.baseColorFactor == np.iinfo(np.uint8).max
+        ):
+            # trimesh multiplies texels by the factor's 0-255 values when it combines
+            # textures into one image; a white factor changes no texel
+            material = PBRMaterial(
+                name=material.name,
+                emissiveFactor=material.emissiveFactor,
+                emissiveTexture=material.emissiveTexture,
+                metallicFactor=material.metallicFactor,
+                roughnessFactor=material.roughnessFactor,
+                normalTexture=material.normalTexture,
+                occlusionTexture=material.occlusionTexture,
+                baseColorTexture=material.baseColorTexture,
+                metallicRoughnessTexture=material.metallicRoughnessTexture,
+                doubleSided=material.doubleSided,
+                alphaMode=material.alphaMode,
+                alphaCutoff=material.alphaCutoff,
+            )
+        # a copied material copies its images, once per shape
+        return TextureVisuals(uv=visual.uv, material=material)
 
     def as_bounding_box_collection_at_origin(
         self, origin: HomogeneousTransformationMatrix
