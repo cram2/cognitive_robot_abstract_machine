@@ -42,6 +42,7 @@ from semantic_digital_twin.world_description.geometry import (
     TrimeshMetadataKey,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
 
@@ -514,6 +515,24 @@ def test_meshes_painted_with_different_textures_keep_their_own_images(tmp_path):
 
     assert wood.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == (120, 80, 40)
     assert stone.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == (90, 90, 90)
+
+
+def test_combining_shapes_painted_with_one_texture_keeps_its_image(tmp_path):
+    """
+    Combining a body of hundreds of parts painted with a few textures holds each texture
+    once, not once per part.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    first = textured_triangle(texture_file_path=texture_file_path)
+    second = textured_triangle(texture_file_path=texture_file_path)
+
+    combined = ShapeCollection(shapes=[first, second]).combined_mesh
+
+    assert (
+        combined.visual.material.baseColorTexture
+        is first.mesh.visual.material.baseColorTexture
+    )
 
 
 # %% the units a mesh file declares

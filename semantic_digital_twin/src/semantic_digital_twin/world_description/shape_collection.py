@@ -13,6 +13,7 @@ import numpy as np
 import numpy.typing as npt
 from trimesh import Trimesh
 from trimesh.util import concatenate
+from trimesh.visual.texture import TextureVisuals
 from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
 
@@ -150,14 +151,21 @@ class ShapeCollection(SubclassJSONSerializer):
     def combined_mesh(self) -> Trimesh:
         """
         Combines all shapes into a single mesh, applying the respective transformations.
+        Shapes painted with the same texture image share it in the combined mesh.
 
         :return: A single Trimesh representing the combined collision geometry.
         """
         transformed_meshes = []
         for shape in self.shapes:
-            transform = shape.origin.to_np()
-            mesh = shape.mesh.copy()
-            mesh.apply_transform(transform)
+            mesh = shape.mesh.copy(include_visual=False)
+            if isinstance(shape.mesh.visual, TextureVisuals):
+                # a copied material copies its images, once per shape
+                mesh.visual = TextureVisuals(
+                    uv=shape.mesh.visual.uv, material=shape.mesh.visual.material
+                )
+            else:
+                mesh.visual = shape.mesh.visual.copy()
+            mesh.apply_transform(shape.origin.to_np())
             transformed_meshes.append(mesh)
         return concatenate(transformed_meshes)
 
