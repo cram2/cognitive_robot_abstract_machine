@@ -217,6 +217,61 @@ def test_fit_has_at_most_one_leaf_per_minimal_number_of_samples(tree, mixed_data
     assert np.all(circuit.likelihood(mixed_data.to_numpy()) > 0)
 
 
+def seeded_mixed_data(*, seed: int) -> pd.DataFrame:
+    """
+    The columns of :func:`mixed_data`, drawn from a generator seeded with ``seed``.
+    """
+    generator = np.random.default_rng(seed)
+    letters = list(Letter)
+    return pd.DataFrame(
+        {
+            "integer": np.concatenate(
+                (generator.integers(0, 4, 50), generator.integers(7, 10, 50))
+            ).astype(int),
+            "real": generator.normal(2, 4, 100).astype(np.float32),
+            "symbol": [letters[index] for index in generator.integers(0, 3, 100)],
+        }
+    )
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_leaves_of_a_tree_partition_its_training_rows(seed):
+    data = seeded_mixed_data(seed=seed)
+    tree = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data),
+        minimum_samples_per_leaf=10,
+        keep_sample_indices=True,
+    )
+    tree.fit(data)
+
+    rows = np.concatenate([leaf.sample_indices for leaf in tree.root.subcircuits])
+    assert np.array_equal(np.sort(rows), np.arange(len(data)))
+
+
+@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize(
+    "columns",
+    [
+        ["integer"],
+        ["real"],
+        ["symbol"],
+        ["integer", "real"],
+        ["integer", "symbol"],
+        ["real", "symbol"],
+        ["integer", "real", "symbol"],
+    ],
+)
+def test_every_training_row_is_likely_under_the_fitted_tree(seed, columns):
+    data = seeded_mixed_data(seed=seed)[columns]
+    tree = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data),
+        minimum_samples_per_leaf=10,
+    )
+    circuit = tree.fit(data)
+
+    assert np.all(circuit.likelihood(data.to_numpy()) > 0)
+
+
 @pytest.mark.parametrize("column", ["real", "integer", "symbol"])
 def test_a_tree_over_one_variable_is_one_leaf(mixed_data, column):
     data = mixed_data[[column]]
