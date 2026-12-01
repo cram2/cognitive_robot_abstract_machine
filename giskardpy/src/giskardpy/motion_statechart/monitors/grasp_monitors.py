@@ -49,6 +49,13 @@ class StillGrasping(
     The node closing the fingers on the object, whose success starts the watch.
     """
 
+    drop_threshold_fraction: float = 0.25
+    """
+    How close to :attr:`empty_separation` the fingertips must come for the object to
+    count as dropped, and how far past :attr:`object_width` they must open for it to
+    count as let go, as a fraction of the gap between the two.
+    """
+
     @property
     def empty_separation(self) -> float:
         """
@@ -64,15 +71,17 @@ class StillGrasping(
     def build_artifacts(self) -> NodeArtifacts:
         """
         :return: Artifacts observing, once :attr:`closing_step` succeeded, ``False``
-            while the fingertips stand closer than halfway between :attr:`object_width`
-            and :attr:`empty_separation`, ``True`` while they stand that much wider than
-            :attr:`object_width`, and unknown otherwise.
+            while the fingertips stand within :attr:`drop_threshold_fraction` of the gap
+            above :attr:`empty_separation`, ``True`` while they stand that much wider
+            than :attr:`object_width`, and unknown otherwise.
         """
         separation = self.two_finger_gripper.fingertips.separation_expression
-        margin = (self.object_width - self.empty_separation) / 2
+        margin = self.drop_threshold_fraction * (
+            self.object_width - self.empty_separation
+        )
         grasp_state = sm.if_less(
             separation,
-            self.object_width - margin,
+            self.empty_separation + margin,
             Scalar.const_false(),
             sm.if_greater(
                 separation,

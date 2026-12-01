@@ -128,3 +128,26 @@ def test_fingers_keeping_the_objects_width_raise_no_alarm(
     )
 
     assert still_grasping.life_cycle_state == LifeCycleValue.RUNNING
+
+
+def test_fingers_curling_further_around_a_held_object_raise_no_alarm(
+    pr2_world_state_reset,
+) -> None:
+    """
+    Fingers that slip further around an object they still hold close past its width, but
+    stay well clear of where they stop with nothing between them.
+    """
+    gripper = _left_gripper(pr2_world_state_reset)
+    object_width = gripper.separation_when_open / 2
+    empty_separation = StillGrasping(
+        two_finger_gripper=gripper,
+        object_width=object_width,
+        closing_step=MoveGripper(two_finger_gripper=gripper, width=object_width),
+    ).empty_separation
+    curled = empty_separation + 0.4 * (object_width - empty_separation)
+
+    still_grasping = _close_on_then_move(
+        gripper, object_width, MoveGripper(two_finger_gripper=gripper, width=curled)
+    )
+
+    assert still_grasping.life_cycle_state == LifeCycleValue.RUNNING
