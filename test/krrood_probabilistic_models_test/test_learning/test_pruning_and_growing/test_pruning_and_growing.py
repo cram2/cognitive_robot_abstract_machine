@@ -7,6 +7,8 @@ from __future__ import annotations
 # %% imports
 from dataclasses import dataclass, field
 
+from typing_extensions import Iterator
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -24,6 +26,7 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
     HiddenChowLiuTree,
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.exceptions import (
+    PrunedFractionOutOfRangeError,
     RootIsNotOneSumUnitError,
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
@@ -32,6 +35,9 @@ from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_
     EdgeFlows,
     Growing,
     PruningAndGrowing,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
+    Layer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
     ProductLayer,
@@ -58,7 +64,7 @@ def bits() -> DependentBits:
 
 
 @pytest.fixture
-def double_precision() -> None:
+def double_precision() -> Iterator[None]:
     """
     Let jax compute in double precision during the test.
     """
@@ -107,7 +113,7 @@ def number_of_sum_edges(*, circuit: LayeredProbabilisticCircuit) -> int:
 
 
 def circuit_with_root(
-    *, circuit: LayeredProbabilisticCircuit, root
+    *, circuit: LayeredProbabilisticCircuit, root: Layer
 ) -> LayeredProbabilisticCircuit:
     """
     :param circuit: A circuit.
@@ -256,6 +262,27 @@ def test_pruning_removes_the_edges_of_least_flow_and_keeps_every_units_best_edge
     np.testing.assert_array_equal(np.concatenate(kept), ~removed | best)
 
 
+def test_a_unit_whose_edges_tie_keeps_one_of_them(hidden_chow_liu_tree):
+    """
+    A unit whose edges all have the same flow, such as one no row reaches, keeps a
+    single edge.
+    """
+    flows = EdgeFlows(
+        flows_of_sum_layers=[
+            np.zeros(len(layer.inner_layer_edges))
+            for layer in sum_layers(circuit=hidden_chow_liu_tree)
+        ]
+    )
+
+    kept = EdgeFlowPruning(pruned_fraction=1.0).kept_edges(
+        root=hidden_chow_liu_tree.root, edge_flows=flows
+    )
+
+    assert [int(layer_kept.sum()) for layer_kept in kept] == [
+        layer.number_of_nodes for layer in sum_layers(circuit=hidden_chow_liu_tree)
+    ]
+
+
 def test_pruned_circuit_is_normalized(bits, hidden_chow_liu_tree):
     """
     Pruning leaves a circuit whose probabilities over every assignment add up to one.
@@ -285,6 +312,15 @@ def test_pruning_removes_the_units_that_lose_every_parent(hidden_chow_liu_tree):
 
     [child_of_root] = pruned.child_layers
     assert child_of_root.number_of_nodes == 1
+
+
+@pytest.mark.parametrize("pruned_fraction", [-0.1, 1.5])
+def test_pruning_refuses_a_share_outside_zero_and_one(pruned_fraction: float) -> None:
+    """
+    A share of the edges below zero or above one is no share at all.
+    """
+    with pytest.raises(PrunedFractionOutOfRangeError):
+        EdgeFlowPruning(pruned_fraction=pruned_fraction)
 
 
 # %% growing
@@ -416,6 +452,24 @@ def test_pruning_and_growing_keeps_the_circuit_before_the_first_worse_iteration(
 
     assert run.validation_log_likelihoods == [-5.0, -4.0, -4.5]
     assert run.circuit is relearning.scored_circuits[1]
+
+
+def test_pruning_and_growing_rejects_an_iteration_of_undefined_validation_log_likelihood(
+    hidden_chow_liu_tree: LayeredProbabilisticCircuit,
+) -> None:
+    """
+    An iteration whose validation log-likelihood is not a number does not raise it, so
+    the circuit before it is kept.
+    """
+    relearning = ScriptedValidationRelearning(
+        validation_log_likelihoods=[-5.0, float("nan"), -3.0]
+    )
+
+    run = PruningAndGrowing(most_iterations=2).fit(
+        circuit=hidden_chow_liu_tree, relearning=relearning
+    )
+
+    assert run.circuit is relearning.scored_circuits[0]
 
 
 def test_pruning_and_growing_stops_after_the_most_iterations(hidden_chow_liu_tree):

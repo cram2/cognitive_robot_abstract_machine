@@ -9,6 +9,7 @@ from __future__ import annotations
 
 # %% imports
 from abc import ABC, abstractmethod
+import dataclasses
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -25,6 +26,7 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
     MiniBatches,
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.exceptions import (
+    PrunedFractionOutOfRangeError,
     RootIsNotOneSumUnitError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
@@ -124,6 +126,13 @@ class EdgeFlowPruning:
     The share of the sum edges to remove.
     """
 
+    def __post_init__(self) -> None:
+        """
+        :raises PrunedFractionOutOfRangeError: If the share is not between zero and one.
+        """
+        if not 0.0 <= self.pruned_fraction <= 1.0:
+            raise PrunedFractionOutOfRangeError(pruned_fraction=self.pruned_fraction)
+
     def kept_edges(
         self, *, root: Layer, edge_flows: EdgeFlows
     ) -> list[npt.NDArray[np.bool_]]:
@@ -141,7 +150,9 @@ class EdgeFlowPruning:
                 : int(self.pruned_fraction * len(all_flows))
             ]
         ] = False
-        is_kept_by_layer = np.split(is_kept, np.cumsum([len(f) for f in flows])[:-1])
+        is_kept_by_layer = np.split(
+            is_kept, np.cumsum([len(layer_flows) for layer_flows in flows])[:-1]
+        )
         sum_layers = [
             layer for layer in root.all_layers() if isinstance(layer, SumLayer)
         ]
@@ -149,13 +160,11 @@ class EdgeFlowPruning:
             sum_layers, flows, is_kept_by_layer
         ):
             nodes = layer.inner_layer_edges.nodes
-            best_flow_of_units = np.full(layer.number_of_nodes, -np.inf)
-            np.maximum.at(best_flow_of_units, nodes, layer_flows)
-            np.logical_or(
-                layer_is_kept,
-                layer_flows == best_flow_of_units[nodes],
-                out=layer_is_kept,
-            )
+            # edges by unit, largest flow first; the first edge of every unit is its best
+            by_unit = np.lexsort((-layer_flows, nodes))
+            is_first_of_unit = np.ones(len(by_unit), dtype=bool)
+            is_first_of_unit[1:] = nodes[by_unit][1:] != nodes[by_unit][:-1]
+            layer_is_kept[by_unit[is_first_of_unit]] = True
         return is_kept_by_layer
 
     def pruned_root(self, *, root: Layer, edge_flows: EdgeFlows) -> Layer:
@@ -407,19 +416,15 @@ class PruningAndGrowing:
     The pruning of every iteration.
     """
 
-    noise_variance: float = 0.1
+    growing: Growing = field(default_factory=Growing)
     """
-    The variance of the noise of growing.
+    The growing of the first iteration; every later one adds the iteration's number to
+    its seed.
     """
 
     most_iterations: int = 3
     """
     The most prune, grow and relearn iterations.
-    """
-
-    seed: int = 0
-    """
-    The seed of the noise of the first iteration, the next ones counting up from it.
     """
 
     def fit(
@@ -442,8 +447,8 @@ class PruningAndGrowing:
                 root=best.to_namespace(np).root,
                 edge_flows=relearning.edge_flows(circuit=best),
             )
-            grown = Growing(
-                noise_variance=self.noise_variance, seed=self.seed + iteration
+            grown = dataclasses.replace(
+                self.growing, seed=self.growing.seed + iteration
             ).grown_root(root=pruned)
             candidate = relearning.relearned_circuit(
                 circuit=LayeredProbabilisticCircuit(best.variables, grown)
@@ -451,7 +456,9 @@ class PruningAndGrowing:
             validation_log_likelihoods.append(
                 relearning.validation_log_likelihood(circuit=candidate)
             )
-            if validation_log_likelihoods[-1] <= max(validation_log_likelihoods[:-1]):
+            if not validation_log_likelihoods[-1] > max(
+                validation_log_likelihoods[:-1]
+            ):
                 break
             best = candidate
         return PruningAndGrowingRun(

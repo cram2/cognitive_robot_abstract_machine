@@ -46,6 +46,9 @@ from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning 
 from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent import (
     AverageNegativeLogLikelihood,
 )
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization import (
+    TensorizedExpectationMaximization,
+)
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
     JaxExpectationMaximization,
 )
@@ -292,7 +295,7 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
 
     def learner(
         self, *, root: Layer, setting: ComputationSetting
-    ) -> CircuitParameterLearning:
+    ) -> TensorizedExpectationMaximization:
         if setting.array_library is ArrayLibrary.TORCH:
             return TorchExpectationMaximization(
                 layer=root,
