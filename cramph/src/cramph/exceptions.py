@@ -16,7 +16,7 @@ from krrood.symbolic_math.symbolic_math import FloatVariable, Scalar
 if TYPE_CHECKING:
     from cramph.composites import ChildChooser, CompositeNodeChoosingItsChild
     from cramph.context import ContextExtension
-    from cramph.data_types import TransitionKind
+    from cramph.data_types import Framework, TransitionKind
     from cramph.node import NodeStateVariable, StatechartNode, TransitionCondition
 
 
@@ -911,6 +911,71 @@ class NotHeldByControlStructureNodeError(NodeInitializationError):
         return (
             f"Replace the node above {self.node.name} that a control structure node or the "
             f"top level holds."
+        )
+
+
+@dataclass(kw_only=True)
+class ChildrenOwnedByAnotherFrameworkError(StatechartError):
+    """
+    Raised when a framework changes the children of a composite node whose children
+    another framework owns.
+    """
+
+    node_name: str
+    """
+    The name of the composite node.
+    """
+
+    structure_owner: Framework
+    """
+    The framework that owns the children of the node.
+    """
+
+    framework: Framework
+    """
+    The framework that tried to change them.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The framework '{self.framework}' changed the children of the node "
+            f"'{self.node_name}', which '{self.structure_owner}' owns."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Change the children in '{self.structure_owner}', or name the framework "
+            f"that changes them as the structuring framework of the node."
+        )
+
+
+@dataclass(kw_only=True)
+class TerminalNodeTickedByAFrameworkError(StatechartError):
+    """
+    Raised when a node that ends or cancels the statechart names a framework that ticks
+    it, since every framework has to end its statechart through it.
+    """
+
+    node_name: str
+    """
+    The name of the terminal node.
+    """
+
+    ticking_framework: Framework
+    """
+    The framework the node names.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The terminal node '{self.node_name}' names the framework "
+            f"'{self.ticking_framework}' as the one ticking it."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Leave the ticking framework of terminal nodes at None, so that every "
+            "framework builds and ticks them."
         )
 
 

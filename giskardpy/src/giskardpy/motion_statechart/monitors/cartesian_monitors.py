@@ -35,8 +35,8 @@ from semantic_digital_twin.world_description.world_entity import (
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class RootRelativeGoalMonitor(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     BindsGoalReferenceFrame,
     HasKinematicChainParameter,
     ABC,
@@ -149,8 +149,8 @@ class OrientationReached(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class PointingAt(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     HasKinematicChainParameter,
     HasGoalPointParameter,
     HasPointingAxisParameter,
@@ -188,8 +188,8 @@ class PointingAt(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class VectorsAligned(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     HasKinematicChainParameter,
     HasTipNormalParameter,
     HasReferenceNormalParameter,
@@ -225,8 +225,8 @@ class VectorsAligned(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class DistanceToLine(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     HasKinematicChainParameter,
     HasThresholdParameter,
 ):
