@@ -47,9 +47,9 @@ class UnknownCamera(RoboKudoError, LookupError):
 
 
 @dataclass(kw_only=True)
-class NoPerceptionFrameCaptured(RoboKudoError, LookupError):
+class NoPerceptionFrameCaptured(RoboKudoError, RuntimeError):
     """
-    Raised when a node reads the current perception frame before any node captured one.
+    Raised when the current perception frame is read before any frame was captured.
     """
 
     def error_message(self) -> str:

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class CameraFrameReader:
     """
-    Reads the frame a camera delivered since the last read into a fresh CAS.
+    Reads the frame its camera holds that no read has taken yet into a fresh CAS.
     """
 
     camera_interface: CameraInterface
@@ -33,12 +33,12 @@ class CameraFrameReader:
 
     def read_new_frame(self, *, world: World) -> CAS | None:
         """
-        Read the frame the camera delivered since the last read into a fresh CAS,
+        Read the frame the camera holds that no read has taken yet into a fresh CAS,
         placing the camera in `world`.
 
         :param world: The world perception perceives into.
-        :return: The CAS holding the frame, or :obj:`None` while the camera delivered no
-            new frame or rejected the one it delivered.
+        :return: The CAS holding the frame, or :obj:`None` while the camera holds no
+            such frame or rejected the one it holds.
         """
         if not self.camera_interface.has_new_data():
             return None

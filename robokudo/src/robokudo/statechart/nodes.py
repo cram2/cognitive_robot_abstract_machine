@@ -42,8 +42,8 @@ class PerceptionStatechartNode(StatechartNode):
     @property
     def perception_frame_context(self) -> PerceptionFrameContext:
         """
-        :return: The extension of this node's context that holds the current perception
-            frame.
+        :return: The extension of this node's context that holds the cameras and the
+            current perception frame.
         """
         return self.context.require_extension(extension_type=PerceptionFrameContext)
 
@@ -62,10 +62,11 @@ class PerceptionStatechartNode(StatechartNode):
 @dataclass(eq=False, repr=False, kw_only=True)
 class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
     """
-    Reads a frame from the camera it names into a fresh CAS and makes that the current
-    perception frame, on the tick thread, since reading places the camera in the world.
+    Reads a frame from the camera it names into a fresh CAS on the tick thread and makes
+    that the current perception frame.
 
-    It observes unknown until its camera delivered a frame no reader has read yet.
+    It observes unknown until it read a frame, and succeeds once it made that frame
+    current.
     """
 
     camera_name: str

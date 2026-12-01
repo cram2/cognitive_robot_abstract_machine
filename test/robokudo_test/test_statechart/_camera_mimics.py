@@ -68,6 +68,10 @@ class CameraDeliveringFramesOfTheTest(CameraInterface):
         super().__init__(camera_config=BaseCameraConfig(interface_type="test"))
 
     def has_new_data(self) -> bool:
+        """
+        Differs from :meth:`~robokudo.io.camera_interface.CameraInterface.has_new_data`
+        in reporting :attr:`has_unread_frame`.
+        """
         return self.has_unread_frame
 
     def set_data(self, *, cas: CAS, world: World) -> bool:

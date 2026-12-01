@@ -24,8 +24,9 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class PerceptionFrameContext(ContextExtension):
     """
-    Holds the cameras of a RoboKudo process and the current perception frame of a
-    statechart, which the node that captures a frame from one of them replaces.
+    Holds the cameras the nodes of a statechart can capture frames from and the current
+    perception frame, which the node that captures a frame replaces. There is no
+    perception frame until the first capture.
 
     .. note:: The camera interfaces and the CAS live in the process that ticks the
         statechart and are never serialized with it; a node only names its camera.
@@ -33,8 +34,8 @@ class PerceptionFrameContext(ContextExtension):
 
     camera_interfaces: dict[str, CameraInterface]
     """
-    The interface of every camera the statechart captures frames from, under the
-    camera's name.
+    The interface of every camera the nodes can capture frames from, under the camera's
+    name.
     """
 
     _cas: CAS | None = field(default=None, init=False)
