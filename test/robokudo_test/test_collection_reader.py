@@ -25,7 +25,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CAS
+from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
@@ -216,6 +216,33 @@ def test_collection_reader_requires_pipeline(reader_pipeline: ReaderPipeline) ->
     reader_pipeline.pipeline.remove_child(reader_pipeline.reader)
     assert reader_pipeline.reader.update() == Status.FAILURE
     reader_pipeline.camera_interface.set_data.assert_not_called()
+
+
+def test_collection_reader_keeps_the_query_of_its_acquisition(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    A query the acquisition brought, such as a replayed one, wins over the current one.
+    """
+    acquired_query = Query()
+    reader_pipeline.camera_interface.has_new_data.return_value = True
+    reader_pipeline.camera_interface.set_data.side_effect = lambda cas, world: (
+        cas.set_ref(view_name=CASViews.QUERY, value=acquired_query)
+    )
+    reader_pipeline.pipeline.cas.query = Query()
+    assert reader_pipeline.reader.update() == Status.SUCCESS
+    assert reader_pipeline.pipeline.cas.query is acquired_query
+
+
+def test_collection_reader_without_pipeline_fails_before_reading(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    A reader without an owning pipeline fails without asking the camera for data.
+    """
+    reader_pipeline.pipeline.remove_child(reader_pipeline.reader)
+    assert reader_pipeline.reader.update() == Status.FAILURE
+    reader_pipeline.camera_interface.has_new_data.assert_not_called()
 
 
 # %% Behavior-tree initialization

@@ -22,26 +22,9 @@ from ._annotator_mimics import (
     NodeCapturingAPerceptionFrame,
     SwitchSetByTheTest,
     ThreadedAnnotatorReleasedByTheTest,
+    run_sequence_until_ended,
     tick_until,
 )
-
-# %% running a sequence
-
-
-def run_sequence_until_ended(
-    *, statechart_executor: StatechartExecutor, sequence: Sequence
-) -> None:
-    """
-    Tick a statechart holding only `sequence` until `sequence` ended.
-    """
-    statechart = Statechart(context=statechart_executor.context)
-    statechart.add_node(node=sequence)
-    statechart_executor.compile(statechart=statechart)
-    tick_until(
-        statechart_executor=statechart_executor,
-        condition=lambda: sequence.life_cycle_state.is_terminal,
-    )
-
 
 # %% replacing the perception frame
 

@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CAS
+from robokudo.io.camera_frame_reader import CameraFrameReader
 
 if TYPE_CHECKING:
     from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
@@ -99,14 +99,22 @@ class CollectionReaderAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Publish a fresh CAS only after a camera acquisition succeeds.
-        Return failure when available data has no owning pipeline.
+        Publish a fresh CAS only after a camera acquisition succeeds, carrying the
+        query of the current CAS into it unless the acquisition brought its own.
+        Return failure when the reader has no owning pipeline.
         """
         if self.start_timer is None:
             self.start_timer = default_timer()
 
-        camera_interface = self.descriptor.parameters.camera_interface
-        if not camera_interface.has_new_data():
+        pipeline = self.get_parent_pipeline()
+        if pipeline is None:
+            self.feedback_message = "Pipeline is not set!"
+            return Status.FAILURE
+
+        acquired_cas = CameraFrameReader(
+            camera_interface=self.descriptor.parameters.camera_interface
+        ).read_new_frame(world=pipeline.world)
+        if acquired_cas is None:
             self.iterations_since_last_data += 1
             self.feedback_message = "Waiting for incoming sensor data ..."
             if (
@@ -121,18 +129,8 @@ class CollectionReaderAnnotator(BaseAnnotator):
                 self.iterations_since_last_data = 0
             return Status.RUNNING
 
-        pipeline = self.get_parent_pipeline()
-        if pipeline is None:
-            self.feedback_message = "Pipeline is not set!"
-            return Status.FAILURE
-
-        acquired_cas = CAS()
-        if pipeline.cas.query is not None:
+        if acquired_cas.query is None and pipeline.cas.query is not None:
             acquired_cas.query = pipeline.cas.query
-        if camera_interface.set_data(cas=acquired_cas, world=pipeline.world) is False:
-            self.feedback_message = "Waiting for a valid sensor acquisition ..."
-            return Status.RUNNING
-
         pipeline.create_new_cas(acquired_cas=acquired_cas)
         self.iterations_since_last_data = 0
         time_difference = default_timer() - self.start_timer

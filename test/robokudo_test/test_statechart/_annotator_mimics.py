@@ -1,6 +1,6 @@
 """
 Annotator nodes with fixed, simple behaviour, a node capturing perception frames, a
-switch the test sets, and ticking until a condition holds, for the tests of RoboKudo's
+switch the test sets, and compiling and ticking statecharts, for the tests of RoboKudo's
 statechart nodes.
 """
 
@@ -13,9 +13,11 @@ import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from cramph.composites import Sequence
 from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
+from cramph.statechart import Statechart
 from typing_extensions import Callable
 
 from robokudo.cas import CAS
@@ -211,3 +213,27 @@ def tick_until(
         if time.monotonic() > deadline:
             raise TimeoutError()
         statechart_executor.tick()
+
+
+def compile_statechart_holding(
+    *, statechart_executor: StatechartExecutor, node: StatechartNode
+) -> None:
+    """
+    Compile a statechart holding only `node` in the context of `statechart_executor`.
+    """
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=node)
+    statechart_executor.compile(statechart=statechart)
+
+
+def run_sequence_until_ended(
+    *, statechart_executor: StatechartExecutor, sequence: Sequence
+) -> None:
+    """
+    Tick a statechart holding only `sequence` until `sequence` ended.
+    """
+    compile_statechart_holding(statechart_executor=statechart_executor, node=sequence)
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: sequence.life_cycle_state.is_terminal,
+    )
