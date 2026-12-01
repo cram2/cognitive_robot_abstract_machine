@@ -353,15 +353,15 @@ class TestJoiningSharedWorld:
         world_released_during_publish = []
         publish = synchronizer.publish
 
-        def publish_noting_the_world_lock(update: WorldUpdate) -> None:
+        def publish_noting_the_world_lock(*, message: WorldUpdate) -> None:
             """
-            Note whether the world is released when ``update`` is published, then
+            Note whether the world is released when ``message`` is published, then
             publish it.
             """
             world_released_during_publish.append(
                 lock_is_free_for_another_thread(world_lock)
             )
-            publish(update)
+            publish(message=message)
 
         monkeypatch.setattr(synchronizer, "publish", publish_noting_the_world_lock)
 
