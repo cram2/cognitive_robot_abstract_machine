@@ -40,9 +40,10 @@ def create_giskard(node: Node) -> Giskard:
         robot_interface_config=PR2VelocityInterface(),
         server_config=GiskardServerConfig(),
         qp_controller_config=QPControllerConfig(
-            # below the 100 Hz of /joint_states; the braking keeps the stops slower than
-            # the shoulders' resonance between 1 and 2 Hz
-            target_frequency=80,
+            # below the 100 Hz of /joint_states, with room in the control cycle; the
+            # braking keeps the stops slower than the shoulders' resonance between 1 and
+            # 2 Hz
+            target_frequency=70,
             braking_time=timedelta(seconds=0.5),
         ),
     )
