@@ -4,11 +4,11 @@ Tests for the synchronizers that write ROS topics and tf frames into the world s
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing_extensions import Any, Optional
 
 import pytest
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry
 from numpy.testing import assert_allclose
 from rclpy._rclpy_pybind11 import RCLError
@@ -26,12 +26,15 @@ from semantic_digital_twin.adapters.ros.input_synchronization import (
     TfFrameSynchronizer,
     TopicInputSynchronizer,
 )
+from semantic_digital_twin.adapters.ros.tfwrapper import TFWrapper
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import (
     AlreadyTrackedByTfFrameError,
     ConnectionCannotBeTrackedByTfFrameError,
     UnboundMessageTypeError,
 )
+from semantic_digital_twin.input_synchronization import WorldStateInputs
+from semantic_digital_twin.testing import StateChangeCounter
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix,
     Vector3,
@@ -74,6 +77,24 @@ class RecordedTransformLookup:
         return self.parent_T_child
 
 
+@dataclass
+class SelectionRecordingSource(LatestJointPositionSource):
+    """
+    Records for which connections it was asked whether they are its to write.
+    """
+
+    examined_connections: list[ActiveConnection1DOF] = field(
+        init=False, default_factory=list
+    )
+    """
+    The connections in the order they were asked about.
+    """
+
+    def writes(self, connection: ActiveConnection1DOF) -> bool:
+        self.examined_connections.append(connection)
+        return super().writes(connection)
+
+
 def subscriptions_on_topic(node: Node, topic_name: str) -> list[Subscription]:
     """
     The subscriptions a node holds on the given fully qualified topic.
@@ -90,7 +111,9 @@ def latest_message_field_type(synchronizer_type: type) -> Any:
     The declared type of the buffered message of a synchronizer class.
     """
     [message_field] = [
-        field for field in fields(synchronizer_type) if field.name == "latest_message"
+        candidate
+        for candidate in fields(synchronizer_type)
+        if candidate.name == "latest_message"
     ]
     return message_field.type
 
@@ -384,6 +407,110 @@ def test_the_source_of_a_part_leaves_the_joints_of_another_part_alone(
 
     assert source.apply() is True
     assert world.state[other_connection.raw_dof.id].position == position_before_apply
+
+
+# %% finding the joints of a message
+
+
+@pytest.fixture()
+def selection_recording_source(
+    rclpy_node, world_with_two_connections
+) -> SelectionRecordingSource:
+    """
+    The source of a part that records which connections it examines.
+    """
+    world, part_connection, _ = world_with_two_connections
+    return SelectionRecordingSource(
+        world=world,
+        node=rclpy_node,
+        topic_name="joint_states",
+        connections=[part_connection],
+    )
+
+
+def test_the_joints_of_equal_messages_are_selected_once(
+    selection_recording_source, world_with_two_connections
+):
+    _, part_connection, other_connection = world_with_two_connections
+    for position in (0.1, 0.2):
+        message = JointState()
+        message.name = [part_connection.name.name, other_connection.name.name]
+        message.position = [position, 0.0]
+        selection_recording_source.latest_message = message
+        selection_recording_source.apply()
+
+    assert selection_recording_source.examined_connections == [
+        part_connection,
+        other_connection,
+    ]
+    assert part_connection.position == 0.2
+
+
+def test_a_message_listing_its_joints_in_another_order_is_written_correctly(
+    selection_recording_source, world_with_two_connections
+):
+    _, part_connection, other_connection = world_with_two_connections
+    message = JointState()
+    message.name = [part_connection.name.name, other_connection.name.name]
+    message.position = [0.1, 0.2]
+    selection_recording_source.latest_message = message
+    selection_recording_source.apply()
+    reordered_message = JointState()
+    reordered_message.name = [other_connection.name.name, part_connection.name.name]
+    reordered_message.position = [0.3, 0.4]
+    selection_recording_source.latest_message = reordered_message
+
+    selection_recording_source.apply()
+
+    assert part_connection.position == 0.4
+
+
+def test_a_connection_that_replaced_another_of_the_same_name_is_written(
+    rclpy_node, world_with_two_connections
+):
+    world, part_connection, _ = world_with_two_connections
+    synchronizer = LatestJointStateSynchronizer(
+        world=world, node=rclpy_node, topic_name="joint_states"
+    )
+    synchronizer.latest_message = joint_state_message(part_connection.name.name, 0.42)
+    synchronizer.apply()
+    with world.modify_world():
+        world.remove_connection(part_connection)
+        replacement = ScrewAxisConnection.create_with_dofs(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.Z()),
+            world=world,
+            parent=part_connection.parent,
+            child=part_connection.child,
+            name=part_connection.name,
+        )
+        world.add_connection(replacement)
+
+    synchronizer.apply()
+
+    assert replacement.position == 0.42
+
+
+def test_joints_reported_without_a_position_are_left_alone(
+    rclpy_node, world_with_two_connections
+):
+    world, part_connection, other_connection = world_with_two_connections
+    synchronizer = LatestJointStateSynchronizer(
+        world=world, node=rclpy_node, topic_name="joint_states"
+    )
+    message = JointState()
+    message.name = [part_connection.name.name, other_connection.name.name]
+    message.position = [0.1, 0.2]
+    synchronizer.latest_message = message
+    synchronizer.apply()
+    incomplete_message = JointState()
+    incomplete_message.name = message.name
+    incomplete_message.position = [0.3]
+    synchronizer.latest_message = incomplete_message
+
+    synchronizer.apply()
+
+    assert part_connection.position == 0.3
+    assert other_connection.position == 0.2
 
 
 # %% the reader a loop that moves the state away from the robot needs
@@ -752,3 +879,133 @@ def test_tracking_a_connection_without_six_degrees_of_freedom_is_rejected(
 
     with pytest.raises(ConnectionCannotBeTrackedByTfFrameError):
         synchronizer.track(connection, tf_parent_frame="map", tf_child_frame="odom")
+
+
+# %% looking up a pose in tf
+
+
+@pytest.fixture()
+def map_T_odom() -> TransformStamped:
+    """
+    A transform whose rotation and translation are both not the identity.
+    """
+    transform = TransformStamped()
+    transform.header.frame_id = "map"
+    transform.child_frame_id = "odom"
+    transform.header.stamp.sec = 5
+    transform.transform.translation.x = 1.0
+    transform.transform.translation.y = -2.0
+    transform.transform.translation.z = 0.5
+    transform.transform.rotation.z = 0.6
+    transform.transform.rotation.w = 0.8
+    return transform
+
+
+@pytest.fixture()
+def tf_wrapper_knowing_odom(rclpy_node, map_T_odom) -> TFWrapper:
+    """
+    A wrapper whose buffer holds exactly one transform.
+    """
+    tf_wrapper = TFWrapper(node=rclpy_node)
+    tf_wrapper.tf_buffer.set_transform(map_T_odom, "test")
+    return tf_wrapper
+
+
+def test_a_looked_up_pose_is_the_transform_between_the_frames(
+    tf_wrapper_knowing_odom, map_T_odom
+):
+    pose = tf_wrapper_knowing_odom.lookup_pose(target_frame="map", source_frame="odom")
+
+    assert pose.header == map_T_odom.header
+    position = pose.pose.position
+    translation = map_T_odom.transform.translation
+    assert_allclose(
+        [position.x, position.y, position.z],
+        [translation.x, translation.y, translation.z],
+    )
+    orientation = pose.pose.orientation
+    rotation = map_T_odom.transform.rotation
+    assert_allclose(
+        [orientation.x, orientation.y, orientation.z, orientation.w],
+        [rotation.x, rotation.y, rotation.z, rotation.w],
+        atol=1e-12,
+    )
+
+
+def test_looking_up_a_pose_transforms_no_message(tf_wrapper_knowing_odom, monkeypatch):
+    transformed_poses = []
+    monkeypatch.setattr(
+        tf_wrapper_knowing_odom,
+        "transform_pose",
+        lambda *arguments, **keyword_arguments: transformed_poses.append(arguments),
+    )
+
+    tf_wrapper_knowing_odom.lookup_pose(target_frame="map", source_frame="odom")
+
+    assert transformed_poses == []
+
+
+# %% announcing the inputs of one cycle
+
+
+@pytest.fixture()
+def localized_robot_inputs(
+    rclpy_node,
+) -> tuple[WorldStateInputs, Connection6DoF, OmniDrive]:
+    """
+    The inputs of a robot that is localized by tf and reports its odometry, both of
+    which have something to write, and the connections they write to.
+    """
+    world = World()
+    with world.modify_world():
+        map_body = Body(name=PrefixedName("map"))
+        odometry_body = Body(name=PrefixedName("odom"))
+        base = Body(name=PrefixedName("base"))
+        localization = Connection6DoF.create_with_dofs(
+            world=world, parent=map_body, child=odometry_body
+        )
+        drive = OmniDrive.create_with_dofs(
+            world=world, parent=odometry_body, child=base
+        )
+        world.add_connection(localization)
+        world.add_connection(drive)
+    tf_synchronizer = TfFrameSynchronizer(world=world, node=rclpy_node)
+    tf_synchronizer.tf_wrapper = RecordedTransformLookup(
+        parent_T_child=make_pose_stamped(1.0, -2.0, 0.0)
+    )
+    tf_synchronizer.track(localization, tf_parent_frame="map", tf_child_frame="odom")
+    odometry_synchronizer = OdometrySynchronizer(
+        world=world, node=rclpy_node, topic_name="odom", connection=drive
+    )
+    odometry_synchronizer.latest_message = odometry_message(
+        HomogeneousTransformationMatrix.from_xyz_rpy(x=0.5, y=0.25)
+    )
+    inputs = WorldStateInputs(
+        world=world, synchronizers=[tf_synchronizer, odometry_synchronizer]
+    )
+    return inputs, localization, drive
+
+
+@pytest.mark.parametrize(
+    "synchronize",
+    [WorldStateInputs.synchronize, WorldStateInputs.synchronize_and_announce],
+)
+def test_all_inputs_of_a_cycle_are_announced_once(localized_robot_inputs, synchronize):
+    inputs, _, _ = localized_robot_inputs
+    counter = StateChangeCounter(_world=inputs.world)
+
+    synchronize(inputs)
+
+    assert counter.count == 1
+
+
+def test_the_forward_kinematics_include_every_input_of_a_cycle(localized_robot_inputs):
+    inputs, localization, drive = localized_robot_inputs
+
+    inputs.synchronize()
+
+    assert_allclose(
+        inputs.world.compute_forward_kinematics_np(localization.parent, drive.child),
+        HomogeneousTransformationMatrix.from_xyz_rpy(x=1.5, y=-1.75).to_np(),
+        atol=1e-9,
+    )

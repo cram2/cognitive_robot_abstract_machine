@@ -1,3 +1,7 @@
+"""
+Lookups in tf and transformations of messages between its frames.
+"""
+
 from __future__ import annotations
 
 import io
@@ -268,7 +272,7 @@ class TFWrapper(HasROS2Node):
         return new_pose
 
     def lookup_pose(
-        self, target_frame: str, source_frame: str, time: Time | None = None
+        self, *, target_frame: str, source_frame: str, time: Time | None = None
     ) -> PoseStamped:
         """
         Look up a pose between two frames.
@@ -278,12 +282,13 @@ class TFWrapper(HasROS2Node):
         :param time: The time at which the transform is requested.
         :return: The pose in the target frame.
         """
-        p = PoseStamped()
-        p.header.frame_id = str(source_frame)
-        if time is not None:
-            p.header.stamp = time
-        p.pose.orientation.w = 1.0
-        return self.transform_pose(target_frame, p)
+        transform = self.lookup_transform(target_frame, source_frame, time)
+        pose = PoseStamped(header=transform.header)
+        pose.pose.position.x = transform.transform.translation.x
+        pose.pose.position.y = transform.transform.translation.y
+        pose.pose.position.z = transform.transform.translation.z
+        pose.pose.orientation = transform.transform.rotation
+        return pose
 
     def lookup_point(
         self, target_frame: str, source_frame: str, time: Time | None = None
