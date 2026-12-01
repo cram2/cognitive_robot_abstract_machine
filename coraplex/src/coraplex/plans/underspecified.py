@@ -41,7 +41,6 @@ from cramph.data_types import TransitionKind
 from cramph.node import DerivedConditionVariable, NodeRebuild, StatechartNode
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.monitors.progress_monitors import Stalled
-from krrood.symbolic_math.symbolic_math import SymbolicMathType
 
 if TYPE_CHECKING:
     from coraplex.plans.executors import PlanExecutor
@@ -396,38 +395,9 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
 
     def rebound(self, *, value: Any) -> Any:
         """
-        :return: `value` referring to :attr:`_world`, with the float variables of the
-            plan's statechart at the values they have now, see
-            :meth:`fix_plan_variables`.
+        :return: `value` referring to :attr:`_world`.
         """
-        return self.fix_plan_variables(value=self._world.rebind_world_entities(value))
-
-    def fix_plan_variables(self, *, value: Any) -> Any:
-        """
-        :param value: An argument of a rebuilt node, or a mapping or list of them.
-        :return: `value` with every float variable of the statechart :attr:`root`
-            belongs to replaced by its value now, since an action sets those variables
-            and the statechart a rebuilt node is tried in has none of them.
-        """
-        if isinstance(value, dict):
-            return {
-                key: self.fix_plan_variables(value=element)
-                for key, element in value.items()
-            }
-        if isinstance(value, list):
-            return [self.fix_plan_variables(value=element) for element in value]
-        if not isinstance(value, SymbolicMathType):
-            return value
-        values_now = self.root.context.float_variable_data.mapping
-        plan_variables = [
-            variable for variable in value.free_variables() if variable in values_now
-        ]
-        if not plan_variables:
-            return value
-        return value.substitute(
-            old_variables=plan_variables,
-            new_variables=[values_now[variable] for variable in plan_variables],
-        )
+        return self._world.rebind_world_entities(value)
 
     def __str__(self) -> str:
         candidates = " beside ".join(map(str, self.candidates.values()))
