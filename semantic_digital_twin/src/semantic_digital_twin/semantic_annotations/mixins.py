@@ -54,6 +54,7 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from semantic_digital_twin.exceptions import (
     MissingMovableJointError,
+    NoGraspGeometry,
     NoSupportingSurfaceError,
 )
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
@@ -64,9 +65,6 @@ from semantic_digital_twin.grasping.grasp_strategies import (
 )
 from semantic_digital_twin.grasping.object_relative_grasp import draw_grasps
 from semantic_digital_twin.reasoning.predicates import SupportedBy
-from semantic_digital_twin.semantic_annotations.exceptions import (
-    RootBodyWithoutCollisionError,
-)
 from semantic_digital_twin.semantic_annotations.qualities.mixins import (
     HasMaterialElasticity,
 )
@@ -332,21 +330,13 @@ class HasRootKinematicStructureEntity(
 @dataclass(eq=False)
 class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, Mixin):
     """
-    A semantic annotation whose root is a body with collision geometry: the smallest
-    physical part without which nothing is left that this annotation could describe.
+    A semantic annotation whose root is a body: the smallest part without which nothing
+    is left that this annotation could describe.
 
     .. seealso:: :ref:`semantic-annotation-design`, in
         ``semantic_digital_twin/doc/semantic_annotation.md``, before adding or changing
         an annotation.
     """
-
-    def __post_init__(self) -> None:
-        """
-        :raises RootBodyWithoutCollisionError: If :attr:`root` has no collision geometry.
-        """
-        super().__post_init__()
-        if not self.root.has_collision():
-            raise RootBodyWithoutCollisionError(semantic_annotation=self)
 
     @classmethod
     def create_with_new_body_in_world(
@@ -503,6 +493,7 @@ class IsGraspable(HasRootBody, Mixin):
         :return: The surface that grasps are placed on, in the root body's frame:
             that of every body the annotation references, its parts included, each as
             what it looks like, or else what it collides as.
+        :raises NoGraspGeometry: If none of the bodies has either.
         """
         surfaces = []
         for body in self._distinct_bodies():
@@ -515,6 +506,8 @@ class IsGraspable(HasRootBody, Mixin):
                     self._world.compute_forward_kinematics_np(self.root, body)
                 )
             surfaces.append(surface)
+        if not surfaces:
+            raise NoGraspGeometry(self)
         return trimesh.util.concatenate(surfaces)
 
     def grasp_axis(self) -> LineSegment3:
@@ -522,6 +515,7 @@ class IsGraspable(HasRootBody, Mixin):
         :return: The axis an elongated object is grasped around, in the root body's
             frame: through the centre of the bounding box of :meth:`grasp_surface`,
             along its longest extent, from its lower to its upper end.
+        :raises NoGraspGeometry: If the object has no grasp surface.
         """
         lowest, highest = self.grasp_surface().bounds
         axis_index = int(np.argmax(highest - lowest))

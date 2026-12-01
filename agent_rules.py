@@ -155,11 +155,6 @@ class SemanticAnnotationsRules(Section):
         "missing and added later"
     )
 
-    A_ROOT_BODY_HAS_COLLISION = (
-        "The root body of an annotation has collision geometry, since the annotation "
-        "describes something physical"
-    )
-
     ONLY_BEHAVIOUR_THE_MEANING_IMPLIES = (
         "An annotation holds only behaviour that follows from what it means. Sampling, "
         "planning, collision geometry or simulation helpers are classes of their own "

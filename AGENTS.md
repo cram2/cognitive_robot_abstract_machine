@@ -238,7 +238,6 @@
 - Before adding or changing a semantic annotation, read `semantic_digital_twin/doc/semantic_annotation.md`
 - A semantic annotation is a typed view on entities of the world: its fields are the kinematic structure entities it gives meaning to, the annotations it is made of, and qualities of what it describes - never state some caller needs alongside it
 - The root of an annotation is the smallest part without which nothing is left to call by its name: a door's root is its door plane, never its handle. An annotation built on its root alone is valid, and every other part may be missing and added later
-- The root body of an annotation has collision geometry, since the annotation describes something physical
 - An annotation holds only behaviour that follows from what it means. Sampling, planning, collision geometry or simulation helpers are classes of their own that take the annotation, even when only one annotation needs them
 - A method that needs one optional part belongs on that part's annotation, not on the whole
 - Add an annotation only for a meaning no existing annotation or mixin expresses - never as a new name for an existing one, nor as a place for one caller's code. A `Has...` or `Is...` mixin stands for one capability and is added only once two annotations share it

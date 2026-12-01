@@ -103,18 +103,6 @@ assert hash(door) == identity_without_handle
 The door was a door before it had a handle, and it is the *same* door afterwards: its identity is
 its type and its root.
 
-Because the root is the physical part that carries the meaning, a root body must have collision
-geometry. A body without any shape cannot be annotated:
-
-```{code-cell} ipython3
-:tags: [raises-exception]
-
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.world_description.world_entity import Body
-
-Handle(root=Body(name=PrefixedName("shapeless")))
-```
-
 ## Behaviour that needs a part lives on the part
 
 A method that needs one optional part usually belongs on that part's annotation, not on the
@@ -172,7 +160,6 @@ them:
   {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Cabinet` everywhere a
   cabinet is expected; a subclass that has to switch off what its base promises is not a
   subclass.
-- **A physical root.** The root body of an annotation has collision geometry.
 
 ## Checklist
 

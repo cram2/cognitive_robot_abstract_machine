@@ -27,9 +27,6 @@ from semantic_digital_twin.predefined_maps.kitchen_environment import (
 from semantic_digital_twin.reasoning.world_reasoner import WorldReasoner
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, RobotKinematicChain
-from semantic_digital_twin.semantic_annotations.exceptions import (
-    RootBodyWithoutCollisionError,
-)
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
 from semantic_digital_twin.semantic_annotations.semantic_annotations import *
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -630,29 +627,27 @@ def test_combined_mesh_follows_the_bodies_of_the_annotation():
 
 def test_combined_mesh_skips_bodies_without_collision():
     """
-    A body too small to count as collidable contributes nothing to the mesh, even where
-    it lies outside every other body.
+    A body too small to count as collidable contributes nothing to the mesh.
     """
-    setup = DrawerWithSlidingHandle.with_boxes()
-    negligible_body = Body(
-        name=PrefixedName("negligible", prefix="combined_mesh"),
-        collision=ShapeCollection([Box(scale=NEGLIGIBLE_SCALE)]),
+    setup = DrawerWithSlidingHandle.build(
+        ShapeCollection([Box(scale=CASE_SCALE)]),
+        ShapeCollection([Box(scale=NEGLIGIBLE_SCALE)]),
     )
-    with setup.world.modify_world():
-        setup.world.add_connection(
-            FixedConnection(
-                parent=setup.drawer.root,
-                child=negligible_body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    x=-CASE_SCALE.x, reference_frame=setup.drawer.root
-                ),
-            )
-        )
-    assert not negligible_body.has_collision()
+    assert not setup.drawer.handle.root.has_collision()
 
     np.testing.assert_allclose(
-        setup.drawer.combined_mesh.bounds, setup.expected_bounds(handle_position=0.0)
+        setup.drawer.combined_mesh.bounds, setup.drawer.root.combined_mesh.bounds
     )
+
+
+def test_combined_mesh_is_empty_without_collision_geometry():
+    """
+    An annotation without any collidable body yields an empty mesh, as an empty
+    :class:`ShapeCollection` does.
+    """
+    setup = DrawerWithSlidingHandle.build(ShapeCollection(), ShapeCollection())
+
+    assert len(setup.drawer.combined_mesh.vertices) == 0
 
 
 # %% joints of openable parts
@@ -756,16 +751,3 @@ def test_human_is_found_among_the_perceivable_objects_with_its_class_label():
 
     assert world.get_semantic_annotations_by_type(IsPerceivable) == [human]
     assert human.class_label == "person"
-
-
-# %% root body
-
-
-def test_an_annotation_cannot_have_a_root_body_without_collision():
-    """
-    The root body is the physical part the annotation needs, so it must have a shape.
-    """
-    body = Body(name=PrefixedName("shapeless", prefix="root_body"))
-
-    with pytest.raises(RootBodyWithoutCollisionError):
-        Handle(root=body)
