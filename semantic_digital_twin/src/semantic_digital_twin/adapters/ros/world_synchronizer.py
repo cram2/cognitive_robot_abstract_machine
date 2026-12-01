@@ -14,7 +14,7 @@ from uuid import UUID
 import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from typing_extensions import Any, ClassVar, Iterator
+from typing_extensions import Any, Iterator
 
 from krrood.adapters.json_serializer import from_json
 from krrood.ormatic.data_access_objects.helper import to_dao
@@ -65,11 +65,6 @@ class Synchronizer(TopicSynchronizer, WorldEntityWithClassBasedID):
     each other what to catch up with without comparing world models they cannot compare.
     """
 
-    message_type: ClassVar[type[Message] | None] = None
-    """
-    The type of the message that is sent and received.
-    """
-
     @property
     def model_id(self) -> UUID:
         return self._world._id
@@ -113,8 +108,6 @@ class ModelReloadSynchronizer(Synchronizer):
     ModelSynchronizer and hence need to force all processes to load your world model.
     Note that this may take a couple of seconds.
     """
-
-    message_type: ClassVar[type[Message]] = LoadModel
 
     session: Session = None
     """
@@ -217,8 +210,6 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
     received first, eliminating the cross-topic race that causes ``KeyError`` when state
     messages arrive before the model update that introduced the referenced DOF UUIDs.
     """
-
-    message_type: ClassVar[type[Message] | None] = WorldUpdate
 
     topic_name: str = "/semantic_digital_twin/world_sync"
 
