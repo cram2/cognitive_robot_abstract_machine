@@ -63,3 +63,22 @@ as_float = circuit.likelihood(np.column_stack([data["real"].to_numpy(np.float64)
 for row in np.flatnonzero(likelihood == 0):
     print("zero row", row, repr(events[row, 0]), type(events[row, 0]).__name__, float(events[row, 0]).hex(), "float64 likelihood", as_float[row])
 print("zero rows", int((likelihood == 0).sum()), "with float64 values", int((as_float == 0).sum()))
+
+# per product: children, their parameters and their log-likelihood of the first zero row (or row 19)
+zero = np.flatnonzero(likelihood == 0)
+row = int(zero[0]) if len(zero) else 19
+circuit.log_likelihood(events=events)
+graph = circuit.graph
+print("nodes", len(circuit.nodes()), "in-degree-0", [i for i in graph.node_indices() if graph.in_degree(i) == 0], "root", circuit.root.index, "layers", [len(layer) for layer in circuit.layers])
+print("layered nodes", sum(len(layer) for layer in circuit.layers))
+for product_index, (log_weight, product) in enumerate(circuit.root.log_weighted_subcircuits):
+    contains = row in set(int(i) for i in tree.root.subcircuits[product_index].sample_indices) if hasattr(tree.root.subcircuits[product_index], "sample_indices") else None
+    print("product", product_index, product.index, float(log_weight).hex(), "has row", contains, "result", float(product.result_of_current_query[row]))
+    for child in product.subcircuits:
+        distribution = getattr(child, "distribution", None)
+        detail = None
+        if distribution is not None and hasattr(distribution, "interval"):
+            detail = (float(distribution.interval.lower).hex(), float(distribution.interval.upper).hex())
+        elif distribution is not None and hasattr(distribution, "probabilities"):
+            detail = dict(distribution.probabilities)
+        print("   child", child.index, type(child).__name__, type(distribution).__name__, [v.name for v in child.variables], detail, "result", float(child.result_of_current_query[row]))
