@@ -61,6 +61,10 @@ from semantic_digital_twin.grasping.grasp_strategies import (
 )
 from semantic_digital_twin.grasping.object_relative_grasp import draw_grasps
 from semantic_digital_twin.reasoning.predicates import SupportedBy
+from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
+    ConflictingMassDensities,
+)
+from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.semantic_annotations.qualities.mixins import (
     HasMaterialElasticity,
 )
@@ -335,6 +339,45 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
     derives a MatchRule from its own class name and the names of its ancestors.
      This makes specialized subclasses naturally more specific than their bases.
     """
+
+    @property
+    def mass(self) -> float:
+        """
+        Differs from :attr:`~semantic_digital_twin.world_description.world_entity.SemanticAnnotation.mass`
+        in weighing a body without an inertial by the material of the annotations rooted
+        at it, see :meth:`material_inertial`.
+        """
+        return sum(
+            inertial.mass
+            for body in self._distinct_bodies()
+            if (inertial := self.material_inertial(body=body)) is not None
+        )
+
+    @staticmethod
+    def material_inertial(*, body: Body) -> Inertial | None:
+        """
+        :param body: A body.
+        :return: Its own inertial; else that of its collision shapes filled with the
+            material the annotations rooted at it state; ``None`` if it states neither.
+        :raises ConflictingMassDensities: If those annotations state different densities.
+        """
+        if body.inertial is not None:
+            return body.inertial
+        materials = [
+            annotation
+            for annotation in body._world.get_semantic_annotations_by_type(HasRootBody)
+            if annotation.mass_density is not None and annotation.root == body
+        ]
+        if not materials or not body.has_collision():
+            return None
+        densities = sorted(
+            {material.mass_density.value.center() for material in materials}
+        )
+        if len(densities) > 1:
+            raise ConflictingMassDensities(
+                body_name=str(body.name), densities=densities
+            )
+        return materials[0].inertial_when_filling(shapes=body.collision)
 
     @classmethod
     def create_with_new_body_in_world(

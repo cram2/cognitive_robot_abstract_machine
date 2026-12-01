@@ -6,11 +6,17 @@ import numpy as np
 import pytest
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
+    ConflictingMassDensities,
+)
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Bread,
     Door,
     Handle,
     Milk,
 )
+from semantic_digital_twin.world_description.contact import ContactParameters
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
@@ -131,3 +137,50 @@ def test_shapes_filled_with_a_material_of_unknown_density_have_no_inertial():
         Milk(root=body, mass_density=None).inertial_when_filling(shapes=body.collision)
         is None
     )
+
+
+def _annotated_in_world(body: Body, *annotations) -> None:
+    """
+    Add ``body`` and ``annotations`` to a world of their own.
+    """
+    world = World()
+    with world.modify_world():
+        world.add_kinematic_structure_entity(body)
+        for annotation in annotations:
+            world.add_semantic_annotation(annotation)
+
+
+def test_an_annotation_weighs_its_body_without_an_inertial_by_its_material():
+    body = _box_body("carton", BODY_SCALE)
+    milk = Milk(root=body)
+    _annotated_in_world(body, milk)
+
+    assert milk.mass == pytest.approx(
+        milk.mass_density.value.center() * body.collision[0].volume
+    )
+
+
+def test_a_body_whose_annotations_state_different_densities_is_refused():
+    """
+    Milk and bread rooted at one body state different densities, so its material is
+    unknown.
+    """
+    body = _box_body("loaf", BODY_SCALE)
+    _annotated_in_world(body, Milk(root=body), Bread(root=body))
+
+    with pytest.raises(ConflictingMassDensities):
+        HasRootBody.material_inertial(body=body)
+
+
+# %% the friction of a body's surface
+
+
+def test_a_bodys_sliding_friction_is_what_its_contact_parameters_declare():
+    body = _box_body("cup", BODY_SCALE)
+    ContactParameters.create_for_grasped_object(sliding_friction=0.1).apply_to([body])
+
+    assert body.sliding_friction == pytest.approx(0.1)
+
+
+def test_a_body_without_contact_parameters_has_no_sliding_friction():
+    assert _box_body("cup", BODY_SCALE).sliding_friction is None

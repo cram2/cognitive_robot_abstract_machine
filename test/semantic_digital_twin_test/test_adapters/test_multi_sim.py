@@ -30,8 +30,7 @@ from krrood_spatial_math.spatial_types import (
     Pose,
     ScrewAxis,
 )
-from semantic_digital_twin.adapters.exceptions import ConflictingMassDensities
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Bread, Milk
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -65,7 +64,6 @@ from physics_simulators.mujoco_simulator import MujocoSimulator
 from physics_simulators.base_simulator import SimulatorState
 from semantic_digital_twin.adapters.mjcf import MJCFParser
 from semantic_digital_twin.adapters.multi_sim import (
-    BodyConverter,
     ContactCategories,
     MujocoSim,
     MujocoActuator,
@@ -768,27 +766,6 @@ def test_a_simulated_body_without_an_inertial_weighs_what_its_annotations_densit
     assert simulated_mass == pytest.approx(
         milk.mass_density.value.center() * carton.collision[0].volume
     )
-
-
-def test_a_body_whose_annotations_state_different_densities_is_refused():
-    """
-    Milk and bread rooted at one body state different densities, so its mass is unknown.
-    """
-    world = World()
-    with world.modify_world():
-        root = Body(name=PrefixedName("root"))
-        world.add_body(root)
-        loaf = Body(
-            name=PrefixedName("loaf"),
-            collision=ShapeCollection([Box(scale=Scale(0.1, 0.1, 0.1))]),
-        )
-        world.add_kinematic_structure_entity(loaf)
-        world.add_connection(FixedConnection(parent=root, child=loaf))
-        world.add_semantic_annotation(Milk(root=loaf))
-        world.add_semantic_annotation(Bread(root=loaf))
-
-    with pytest.raises(ConflictingMassDensities):
-        BodyConverter.simulated_inertial(body=loaf)
 
 
 def test_builder_keeps_a_visual_only_geom_contactless_despite_its_bitmasks(tmp_path):

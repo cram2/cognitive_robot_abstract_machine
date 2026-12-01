@@ -83,33 +83,3 @@ class ScrewJointUnsupportedByMujocoError(UsageError):
             "export only connections whose screw axis behaves like a revolute or "
             "prismatic connection."
         )
-
-
-@dataclass(kw_only=True)
-class ConflictingMassDensities(UsageError):
-    """
-    Raised when the annotations rooted at one body state different mass densities, so
-    the material filling the body is unknown.
-    """
-
-    body_name: PrefixedName
-    """
-    The name of the body.
-    """
-
-    densities: list[float] = field(default_factory=list)
-    """
-    The different densities stated for it, in kg/m³.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"The annotations rooted at body '{self.body_name}' state the mass "
-            f"densities {self.densities}."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "give the body an inertial of its own, or root the annotations of different "
-            "materials at bodies of their own."
-        )
