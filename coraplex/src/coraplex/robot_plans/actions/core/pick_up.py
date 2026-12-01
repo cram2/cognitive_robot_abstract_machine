@@ -191,19 +191,31 @@ class PickUpAction(
         return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
 
     def create_steps(self) -> list[StatechartNode]:
-        lift_to_pose = self.grasp_pose_sequence(
-            reference_T_grasp=self.grasp_candidate.grasp_pose,
-            end_effector=self.arm.end_effector,
-            grasp_candidate=self.grasp_candidate,
-        ).retreat
         return [
             *self._grasp_steps(),
             self.tool_center_point_goal(
-                target=lift_to_pose,
+                target=self._lift_goal(),
                 arm=self.arm,
                 cruise_linear_velocity=self.lift_cruise_linear_velocity,
             ),
         ]
+
+    def _lift_goal(self) -> Pose:
+        """
+        :return: The tool frame goal :attr:`retreat_distance` straight up from where the
+            tool frame stands once the fingers closed, keeping its orientation, so an
+            object that turned between the fingers as they closed does not turn the
+            hand.
+        """
+        world = self.world
+        tool_goal_at_grasp = self.arm.end_effector.tool_frame_goal_for_grasp(
+            self.grasp_candidate.grasp_pose
+        )
+        world_R_tool = world.transform(tool_goal_at_grasp, world.root).to_np()[:3, :3]
+        tool_P_lift = world_R_tool.T @ np.array([0.0, 0.0, self.retreat_distance])
+        return Pose.from_xyz_rpy(
+            *tool_P_lift, reference_frame=self.arm.end_effector.tool_frame
+        )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
