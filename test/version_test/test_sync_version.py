@@ -255,6 +255,56 @@ def test_check_writes_nothing_and_fails_while_outdated(release_workspace, monkey
     assert sync_version.main() == 0
 
 
+# %% invalidating uv's cached metadata
+def uv_settings_of(pyproject_file: Path) -> dict[str, object]:
+    """
+    :return: The ``[tool.uv]`` table of a ``pyproject.toml``; empty without one.
+    """
+    return tomllib.loads(pyproject_file.read_text()).get("tool", {}).get("uv", {})
+
+
+def test_every_version_module_is_a_cache_key_of_its_package(release_workspace):
+    """
+    Uv rebuilds a package's metadata, and so sees its new version, only when a cache key
+    changes; the files it watches by default stay keys too.
+    """
+    release_workspace.synchronize()
+
+    for package in release_workspace.versioned_packages():
+        expected = [{"file": file.value} for file in sync_version.MetadataFile] + [
+            {"file": package.version_file.relative_to(package.directory).as_posix()}
+        ]
+        assert uv_settings_of(package.pyproject_file)["cache-keys"] == expected
+
+
+def test_other_uv_settings_survive_declaring_the_cache_keys(release_workspace):
+    original = uv_settings_of(RELEASE_WORKSPACE / "pyproject.toml")
+
+    release_workspace.synchronize()
+
+    settings = uv_settings_of(release_workspace.root / "pyproject.toml")
+    assert settings["override-dependencies"] == original["override-dependencies"]
+    assert settings["workspace"] == original["workspace"]
+
+
+def test_a_package_without_a_version_module_declares_no_cache_keys(
+    release_workspace,
+):
+    release_workspace.synchronize()
+
+    unversioned = release_workspace.root / "unversioned" / "pyproject.toml"
+    assert uv_settings_of(unversioned) == {}
+
+
+def test_a_package_holding_others_declares_no_cache_keys(family_workspace):
+    """
+    A version stated in the ``pyproject.toml`` itself already invalidates uv's cache.
+    """
+    family_workspace.synchronize()
+
+    assert uv_settings_of(family_workspace.root / "family" / "pyproject.toml") == {}
+
+
 # %% packages released together with the package whose directory holds them
 FAMILY_WORKSPACE = Path(__file__).parent / "dataset" / "family_workspace"
 """

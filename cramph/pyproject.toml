@@ -50,3 +50,11 @@ workspace = [
     "krrood_synchronization",
     "semantic_digital_twin",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/cramph/_version.py" },
+]

@@ -167,5 +167,15 @@ class SetTypeTestCase(unittest.TestCase):
         self.assertEqual(inter, s2)
 
 
+# %% order of the simple sets
+
+
+def test_simple_sets_of_a_set_follow_its_elements():
+    elements = tuple(range(40, 0, -3))
+    domain = Set.from_iterable(iterable=elements)
+
+    assert tuple(simple_set.element for simple_set in domain.simple_sets) == elements
+
+
 if __name__ == "__main__":
     unittest.main()

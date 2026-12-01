@@ -78,3 +78,11 @@ workspace = [
 dev = [
     "pytest>=7.0.0,<8.0.0",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/coraplex/_version.py" },
+]
