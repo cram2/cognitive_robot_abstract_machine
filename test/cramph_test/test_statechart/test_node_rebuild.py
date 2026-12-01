@@ -12,8 +12,10 @@ from cramph.nodes_for_testing import (
     NodeSucceedingOnObservingTrue,
 )
 from cramph.statechart import Statechart
+from cramph.context import StatechartContext
+from krrood.symbolic_math.symbolic_math import FloatVariable
 
-from .node_rebuild import RebuildLeavingNodesOut
+from .node_rebuild import NodeSucceedingOnObservingAnExpression, RebuildLeavingNodesOut
 
 # %% helpers
 
@@ -260,3 +262,41 @@ def test_a_condition_reads_a_node_without_counterpart_as_it_is_now(
 
     assert succeeded.is_constant_true()
     assert failed.is_constant_false()
+
+
+# %% a node built anew from an expression over its statechart's variables
+
+
+def test_a_node_built_anew_observes_its_variables_at_the_values_its_statechart_held(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    A node observes a float variable of its statechart, set to True there.
+
+    Built anew and run in a statechart of its own, which has no such variable, it
+    observes True.
+    """
+    variable = FloatVariable("set_in_the_first_statechart")
+    statechart_context.float_variable_data.register_expression(expression=variable)
+    statechart_context.float_variable_data.set_value(
+        expression=variable, value=float(ObservationStateValue.TRUE)
+    )
+    observer = NodeSucceedingOnObservingAnExpression(
+        name="observer", observation=variable
+    )
+    Statechart(context=statechart_context).add_node(node=observer)
+
+    rebuilt = RebuildLeavingNodesOut().rebuilt(node=observer)
+    executor = StatechartExecutor(
+        context=StatechartContext(
+            world=statechart_context.world,
+            tick_duration=statechart_context.tick_duration,
+        )
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=rebuilt)
+    statechart.add_node(node=EndStatechart.when_true(node=rebuilt))
+    executor.compile(statechart=statechart)
+    executor.tick_until_end(timeout=30)
+
+    assert rebuilt.life_cycle_state == LifeCycleValue.SUCCEEDED
