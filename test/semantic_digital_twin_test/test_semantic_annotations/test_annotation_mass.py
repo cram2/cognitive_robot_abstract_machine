@@ -2,6 +2,7 @@
 The mass of an annotation is the mass of the bodies it references, its parts included.
 """
 
+import numpy as np
 import pytest
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -77,3 +78,35 @@ def test_the_mass_of_an_annotation_includes_its_parts(door):
 
     assert door.mass == pytest.approx(0.4)
     assert door.handle.mass == pytest.approx(0.1)
+
+
+# %% a body filled uniformly with a material
+
+
+def test_a_box_of_uniform_density_weighs_its_volume_times_the_density():
+    """
+    A box off the body's origin weighs its volume times the density, with its center of
+    mass at the box's center and the inertia of a solid box about it.
+    """
+    body = _box_body("filled", HANDLE_SCALE, x=HANDLE_OFFSET)
+    density = 1000.0
+    x, y, z = HANDLE_SCALE.x, HANDLE_SCALE.y, HANDLE_SCALE.z
+    mass = density * x * y * z
+
+    inertial = Inertial.from_uniform_density(density=density, shapes=body.collision)
+
+    assert (
+        inertial.mass,
+        inertial.center_of_mass.to_np()[:3].tolist(),
+        np.diag(inertial.inertia.data).tolist(),
+    ) == (
+        pytest.approx(mass),
+        pytest.approx([HANDLE_OFFSET, 0.0, 0.0]),
+        pytest.approx(
+            [
+                mass * (y * y + z * z) / 12,
+                mass * (x * x + z * z) / 12,
+                mass * (x * x + y * y) / 12,
+            ]
+        ),
+    )

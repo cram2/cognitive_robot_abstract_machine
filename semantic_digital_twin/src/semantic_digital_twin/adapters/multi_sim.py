@@ -56,7 +56,10 @@ from semantic_digital_twin.exceptions import (
     SimulationNotStartedError,
     SnapshotDoesNotFitSimulationError,
 )
-from semantic_digital_twin.adapters.exceptions import ScrewJointUnsupportedByMujocoError
+from semantic_digital_twin.adapters.exceptions import (
+    ConflictingMassDensities,
+    ScrewJointUnsupportedByMujocoError,
+)
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix,
     Point3,
@@ -64,6 +67,8 @@ from krrood_spatial_math.spatial_types import (
     RotationMatrix,
     Vector3,
 )
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.qualities.mixins import HasMassDensity
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -76,6 +81,7 @@ from semantic_digital_twin.world_description.connections import (
     WheeledDrive,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
+from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.derivatives import Derivatives
 from semantic_digital_twin.world_description.geometry import (
     Box,
@@ -532,7 +538,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         :return: A dictionary of body properties, including additional mass and inertia properties.
         """
         body_props = KinematicStructureEntityConverter._convert(self, entity=entity)
-        inertial = entity.inertial
+        inertial = self.inertial_of(body=entity)
         if inertial is not None:
             mass = inertial.mass
             inertia_pos = inertial.center_of_mass.to_np()[:3]
@@ -555,6 +561,36 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
                 }
             )
         return body_props
+
+    @staticmethod
+    def inertial_of(*, body: Body) -> Inertial | None:
+        """
+        :param body: A body to convert.
+        :return: Its own inertial; else that of its collision shapes filled with the
+            middle of the mass density the annotations rooted at it state; ``None`` if
+            it states neither.
+        :raises ConflictingMassDensities: If those annotations state different densities.
+        """
+        if body.inertial is not None:
+            return body.inertial
+        densities = sorted(
+            {
+                annotation.mass_density.value.center()
+                for annotation in body._world.get_semantic_annotations_by_type(
+                    HasMassDensity
+                )
+                if annotation.mass_density is not None
+                and isinstance(annotation, HasRootBody)
+                and annotation.root == body
+            }
+        )
+        if not densities or not body.has_collision():
+            return None
+        if len(densities) > 1:
+            raise ConflictingMassDensities(body_name=body.name, densities=densities)
+        return Inertial.from_uniform_density(
+            density=densities[0], shapes=body.collision
+        )
 
 
 @dataclass
