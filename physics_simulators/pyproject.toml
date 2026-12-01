@@ -38,3 +38,11 @@ version = {attr = "physics_simulators._version.__version__"}
 dev = [
     "pytest>=7.0.0,<8.0.0",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/physics_simulators/_version.py" },
+]

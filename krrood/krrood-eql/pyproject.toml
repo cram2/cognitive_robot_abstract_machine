@@ -62,3 +62,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.entity_query_language._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/entity_query_language/_version.py" },
+]

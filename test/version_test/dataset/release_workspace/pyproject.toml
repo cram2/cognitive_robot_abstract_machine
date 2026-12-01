@@ -13,6 +13,11 @@ include = ["release_root*"]
 [tool.setuptools.dynamic]
 version = {attr = "release_root._version.__version__"}
 
+[tool.uv]
+override-dependencies = [
+    "third-party>=2.0",
+]
+
 [tool.uv.workspace]
 members = [
     "alpha",

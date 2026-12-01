@@ -176,3 +176,11 @@ workspace = [
     "krrood-probabilistic",
     "krrood_compute_resources",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/probabilistic_models/_version.py" },
+]
