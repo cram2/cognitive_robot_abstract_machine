@@ -59,3 +59,11 @@ dependencies = [
     "krrood-core",
     "typing-extensions",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood_compute_resources/_version.py" },
+]

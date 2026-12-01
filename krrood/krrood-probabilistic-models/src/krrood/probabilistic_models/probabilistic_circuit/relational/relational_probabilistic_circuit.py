@@ -32,9 +32,7 @@ from krrood.patterns.field_metadata import JSONMetadata
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.query.match import Match
-from krrood.probabilistic_models.learning.structure.jpt.construction import (
-    build_joint_probability_tree,
-)
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
@@ -223,9 +221,7 @@ class RelationalProbabilisticCircuit:
     Must be a positive integer.
     """
 
-    learning_method: LearningMethod = field(
-        default_factory=build_joint_probability_tree
-    )
+    learning_method: LearningMethod = field(default_factory=JointProbabilityTree)
     """
     What the class-level circuit is fitted with.
     """

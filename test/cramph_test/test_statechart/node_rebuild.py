@@ -4,7 +4,15 @@ from dataclasses import dataclass, field
 
 from typing_extensions import Any
 
-from cramph.node import NodeRebuild, StatechartNode
+import krrood.symbolic_math.symbolic_math as sm
+
+from cramph.node import (
+    EndedByOwner,
+    NodeArtifacts,
+    NodeRebuild,
+    StatechartNode,
+    SucceedsOnObservingTrue,
+)
 
 # %% mimics
 
@@ -44,3 +52,21 @@ class RebuildLeavingNodesOut(NodeRebuild):
 
     def rebound(self, *, value: Any) -> Any:
         return value
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class NodeSucceedingOnObservingAnExpression(
+    SucceedsOnObservingTrue, EndedByOwner, StatechartNode
+):
+    """
+    A node that observes an expression it is constructed with and succeeds once that is
+    True.
+    """
+
+    observation: sm.Scalar
+    """
+    What this node observes on every tick.
+    """
+
+    def build_artifacts(self) -> NodeArtifacts:
+        return NodeArtifacts(observation=self.observation)
