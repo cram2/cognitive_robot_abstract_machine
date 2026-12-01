@@ -115,14 +115,13 @@ def test_a_column_of_unknown_type_is_refused():
         infer_variables_from_dataframe(pd.DataFrame({"time": [datetime.now()]}))
 
 
-def test_string_dtype_column_is_treated_as_symbolic(monkeypatch):
+def test_string_dtype_column_is_treated_as_symbolic():
     """
-    With pandas' ``future.infer_string`` option enabled, the default from pandas 3.0
-    onward, the dtype of a string column no longer equals ``object``.
+    A column of pandas' string dtype, the default for strings from pandas 3.0 onward,
+    whose dtype no longer equals ``object``.
     """
-    monkeypatch.setattr(pd.options.future, "infer_string", True)
     (annotated_variable,) = infer_variables_from_dataframe(
-        pd.DataFrame({"symbol": ["a", "b", "c"]})
+        pd.DataFrame({"symbol": pd.array(["a", "b", "c"], dtype=pd.StringDtype())})
     )
     assert annotated_variable.variable.name == "symbol"
     assert isinstance(annotated_variable.variable, Symbolic)
