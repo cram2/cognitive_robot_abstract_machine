@@ -102,7 +102,9 @@ jobs:
       - name: Test the random events of the installed wheel
         if: matrix.distribution == 'krrood-random-events'
         run: |
-          "$INTERPRETER" -m pip install --constraint constraints.txt "krrood-random-events[polytope]" pytest
+          # a constraint by URL cannot take an extra, so the extra comes from the wheel itself
+          wheel=$(ls wheels/krrood_random_events-*.whl)
+          "$INTERPRETER" -m pip install "${wheel}[polytope]" pytest
           "$INTERPRETER" -m pytest -p no:cacheprovider \
             --confcutdir=test/krrood_test/test_random_events \
             test/krrood_test/test_random_events
