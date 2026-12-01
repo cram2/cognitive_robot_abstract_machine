@@ -46,8 +46,8 @@ jobs:
           echo "Local version: $LOCAL_VERSION"
 
           PYPI_VERSION=$(pip index versions ${{ matrix.distribution }} 2>/dev/null \
-            | grep -oP '(?<=Available versions: )[^,]+' \
-            | tr -d ' ')
+            | sed -n 's/^Available versions: \([^,]*\).*/\1/p' \
+            | tr -d ' \r')
           PYPI_VERSION=${PYPI_VERSION:-0.0.0}
           echo "PyPI version: $PYPI_VERSION"
 

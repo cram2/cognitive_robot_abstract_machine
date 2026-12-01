@@ -64,6 +64,10 @@ dependencies = [
 where = ["src"]  # list of folders that contain the packages (["."] by default)
 include = ["krrood*"]
 
+[tool.setuptools.exclude-package-data]
+# the impurity's Cython source and the C++ generated from it are compiled into the extension
+"*" = ["*.pyx", "*.cpp"]
+
 [tool.setuptools.dynamic]
 version = {attr = "krrood.probabilistic_models._version.__version__"}
 

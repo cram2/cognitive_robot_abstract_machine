@@ -377,7 +377,7 @@ cdef class Impurity:
 
         self.min_improvements = minimum_impurity_improvements
 
-        cdef int idx_var
+        cdef SIZE_t idx_var
         cdef SIZE_t[::1] indices
         cdef SIZE_t n = self.n_vars_total
         cdef SIZE_t t = self.n_vars
@@ -405,7 +405,7 @@ cdef class Impurity:
         :return: Whether a numeric target still needs a split: one of its variances
             exceeds its maximum, or no target has a maximum at all.
         """
-        cdef int i
+        cdef SIZE_t i
         cdef int any_limit = 0
         for i in range(self.n_num_vars):
             if self.max_variances[i] > 0:
@@ -430,7 +430,8 @@ cdef class Impurity:
         """
         :return: The number of numeric targets, without ``except_var`` if it is one.
         """
-        cdef int offset = 0, i
+        cdef int offset = 0
+        cdef SIZE_t i
         if except_var >= 0:
             for i in range(self.n_num_vars):
                 if self.numeric_vars[i] == except_var:
@@ -504,7 +505,7 @@ cdef class Impurity:
         self.start = start
         self.end = end
 
-        cdef int n_samples = end - start
+        cdef SIZE_t n_samples = end - start
         cdef SIZE_t[::1] impurity_rows = self.indices[self.start:self.end]
 
         if self.has_numeric_vars():
@@ -524,7 +525,7 @@ cdef class Impurity:
 
         cdef int symbolic = 0
         cdef DTYPE_t impurity_improvement
-        cdef int variable
+        cdef SIZE_t variable
         cdef SIZE_t split_pos
 
         self.index_buffer[:n_samples] = self.indices[self.start:self.end]
@@ -578,7 +579,7 @@ cdef class Impurity:
         evaluated range, and point ``split_pos`` at the last of them.
         """
         cdef SIZE_t n_samples = self.end - self.start
-        cdef int j
+        cdef SIZE_t j
         cdef DTYPE_t v
         split_pos[0] = -1
         for j in range(n_samples):
@@ -591,7 +592,7 @@ cdef class Impurity:
 
     cdef DTYPE_t evaluate_variable(
             Impurity self,
-            int var_idx,
+            SIZE_t var_idx,
             int symbolic,
             DTYPE_t[::1] variances_total,
             SIZE_t[::1] index_buffer,
@@ -610,7 +611,7 @@ cdef class Impurity:
         cdef SIZE_t start = self.start, end = self.end
         cdef SIZE_t n_samples = end - start
 
-        cdef int i, j
+        cdef SIZE_t i, j
         for j in range(n_samples):
             f[j] = data[index_buffer[j], var_idx]
         sort(&f[0], &index_buffer[0], n_samples)
