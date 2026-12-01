@@ -25,10 +25,6 @@ ctypedef np.int64_t SIZE_t
 cdef DTYPE_t nan = np.nan
 cdef DTYPE_t ninf = -np.inf
 
-# positions in Impurity.num_samples of the sample counts left and right of a split
-cdef int LEFT = 0
-cdef int RIGHT = 1
-
 
 # %% sorting
 # Introsort taken from scikit-learn (BSD-3-Clause),
@@ -147,48 +143,6 @@ cdef inline void heapsort(DTYPE_t* Xf, SIZE_t* samples, SIZE_t n) noexcept nogil
 
 
 # %% statistics of a split
-
-
-cdef inline DTYPE_t compute_var_improvements(
-    DTYPE_t[::1] variances_total,
-    DTYPE_t[::1] variances_left,
-    DTYPE_t[::1] variances_right,
-    SIZE_t samples_left,
-    SIZE_t samples_right,
-    SIZE_t[::1] dependent_columns) noexcept nogil:
-    """
-    The mean relative variance reduction of a split over the dependent numeric targets,
-    in [0, 1] for non-empty inputs.
-
-    :param dependent_columns: Indices into the numeric target buffers, ended by ``-1``.
-    """
-    cdef SIZE_t j, i
-    cdef DTYPE_t variance_impr = 0
-    cdef DTYPE_t n_samples = <DTYPE_t> samples_left + samples_right
-    cdef DTYPE_t divisor = 0
-
-    for j in range(dependent_columns.shape[0]):
-        i = dependent_columns[j]
-        if i == -1:
-            break
-
-        # a target without parent variance has nothing to reduce, and dividing by it
-        # would blow up the ratio
-        if variances_total[i] <= 0:
-            continue
-
-        variance_impr = (
-            variance_impr * divisor + (
-                variances_total[i] -
-                (
-                    variances_left[i] * <DTYPE_t> samples_left
-                    + variances_right[i] * <DTYPE_t> samples_right
-                ) / n_samples
-            ) / variances_total[i]
-        ) / (divisor + 1)
-        divisor += 1
-
-    return variance_impr
 
 
 cdef inline DTYPE_t compute_gini_improvement(
@@ -319,32 +273,21 @@ cdef class Impurity:
     cdef SIZE_t n_num_vars, n_sym_vars, max_sym_domain, n_vars, n_num_vars_total, n_sym_vars_total, n_vars_total
 
     # histograms of the symbolic targets, indexed by value, then by target
-    cdef SIZE_t[:, ::1] symbols_left, symbols_right, symbols_total
+    cdef SIZE_t[:, ::1] symbols_left, symbols_total
 
-    cdef DTYPE_t[::1] gini_improvements, gini_impurities, gini_left, gini_right
+    cdef DTYPE_t[::1] gini_impurities
 
     # whether each symbolic target scores one minus its Gini reduction
     cdef SIZE_t[::1] invert_impurity
 
-    cdef DTYPE_t[::1] variances_left, \
-        variances_right, \
-        variances_total, \
-        variance_improvements, \
-        sums_left, \
-        sums_right, \
-        sq_sums_left, \
-        sq_sums_right, \
-        sums_total, \
-        sq_sums_total
+    # sums and square sums of the numeric targets, over all samples and left of the split
+    cdef DTYPE_t[::1] variances_total, sums_left, sq_sums_left, sums_total, sq_sums_total
 
     # the variance of each numeric target below which no split is needed; 0 for none
     cdef DTYPE_t[::1] max_variances
 
     # the least improvement of each feature, numeric features first, then symbolic ones
     cdef DTYPE_t[::1] min_improvements
-
-    # the number of samples left and right of the split
-    cdef SIZE_t[::1] num_samples
 
     # the columns of all features, numeric ones first
     cdef SIZE_t[::1] features
@@ -422,13 +365,7 @@ cdef class Impurity:
             histogram_shape = (self.max_sym_domain, self.n_sym_vars)
             self.symbols_total = np.ndarray(shape=histogram_shape, dtype=np.int64)
             self.symbols_left = np.ndarray(shape=histogram_shape, dtype=np.int64)
-            self.symbols_right = np.ndarray(shape=histogram_shape, dtype=np.int64)
-            self.gini_improvements = np.ndarray(shape=self.n_sym_vars, dtype=np.float64)
             self.gini_impurities = np.ndarray(shape=self.n_sym_vars, dtype=np.float64)
-            self.gini_left = np.ndarray(shape=self.n_sym_vars, dtype=np.float64)
-            self.gini_right = np.ndarray(shape=self.n_sym_vars, dtype=np.float64)
-
-        self.num_samples = np.ndarray(shape=2, dtype=np.int64)
 
         if self.n_num_vars:
             self.sums_total = np.ndarray(self.n_num_vars, dtype=np.float64)
@@ -436,12 +373,7 @@ cdef class Impurity:
             self.variances_total = np.ndarray(self.n_num_vars, dtype=np.float64)
             self.max_variances = maximum_variances
             self.sums_left = np.ndarray(self.n_num_vars, dtype=np.float64)
-            self.sums_right = np.ndarray(self.n_num_vars, dtype=np.float64)
             self.sq_sums_left = np.ndarray(self.n_num_vars, dtype=np.float64)
-            self.sq_sums_right = np.ndarray(self.n_num_vars, dtype=np.float64)
-            self.variances_left = np.ndarray(self.n_num_vars, dtype=np.float64)
-            self.variances_right = np.ndarray(self.n_num_vars, dtype=np.float64)
-            self.variance_improvements = np.ndarray(self.n_num_vars, dtype=np.float64)
 
         self.min_improvements = minimum_impurity_improvements
 
@@ -591,7 +523,6 @@ cdef class Impurity:
             self.gini_impurity(self.symbols_total, n_samples, self.gini_impurities)
 
         cdef int symbolic = 0
-        cdef int symbolic_idx = -1
         cdef DTYPE_t impurity_improvement
         cdef int variable
         cdef SIZE_t split_pos
@@ -599,18 +530,19 @@ cdef class Impurity:
         self.index_buffer[:n_samples] = self.indices[self.start:self.end]
         self.max_impurity_improvement = ninf
 
-        # the position of the variable in self.features
-        cdef SIZE_t feat_idx = 0
+        # the position of the variable in self.features, whose symbolic features follow the numeric ones
+        cdef SIZE_t feat_idx
+        cdef SIZE_t n_numeric_features = self.numeric_features.shape[0]
+        cdef int best_is_symbolic = 0
 
-        for variable in self.features:
-            symbolic = variable in self.symbolic_features
-            symbolic_idx += symbolic
+        for feat_idx in range(self.n_features):
+            variable = self.features[feat_idx]
+            symbolic = feat_idx >= n_numeric_features
             split_pos = -1
 
             impurity_improvement = self.evaluate_variable(
                 variable,
                 symbolic,
-                symbolic_idx,
                 self.variances_total if self.has_numeric_vars() else None,
                 self.index_buffer,
                 &split_pos,
@@ -622,12 +554,11 @@ cdef class Impurity:
             ):
                 self.max_impurity_improvement = impurity_improvement
                 self.best_var = variable
+                best_is_symbolic = symbolic
                 self.best_split_pos = split_pos
                 self.indices[self.start:self.end] = self.index_buffer[:n_samples]
 
-            feat_idx += 1
-
-        if not isinf(self.max_impurity_improvement) and self.best_var in self.symbolic_features:
+        if not isinf(self.max_impurity_improvement) and best_is_symbolic:
             self.move_best_values_to_front(
                 self.best_var,
                 self.data[self.indices[start + self.best_split_pos], self.best_var],
@@ -662,7 +593,6 @@ cdef class Impurity:
             Impurity self,
             int var_idx,
             int symbolic,
-            int symbolic_idx,
             DTYPE_t[::1] variances_total,
             SIZE_t[::1] index_buffer,
             SIZE_t* best_split_pos,
@@ -691,20 +621,20 @@ cdef class Impurity:
         if is_constant == 1 or is_constant == -1:
             return ninf
 
-        if self.has_numeric_vars(var_idx):
+        # whether the statistics of the numeric and of the symbolic targets are kept
+        cdef int numeric_statistics = self.has_numeric_vars(var_idx)
+        cdef int symbolic_statistics = self.has_symbolic_vars()
+
+        # the statistics right of the split are the totals minus those left of it
+        if numeric_statistics:
             self.sums_left[...] = 0
-            self.sums_right[...] = self.sums_total
             self.sq_sums_left[...] = 0
-            self.sq_sums_right[...] = self.sq_sums_total
 
-        if self.has_symbolic_vars():
+        if symbolic_statistics:
             self.symbols_left[...] = 0
-            self.symbols_right[...] = self.symbols_total[...]
-
-        self.num_samples[:] = 0
 
         # the samples left and right of the split since the statistics last started over
-        cdef SIZE_t samples_left, samples_right
+        cdef SIZE_t samples_left = 0, samples_right
 
         # the samples left and right of the split in the whole evaluated range
         cdef SIZE_t total_left = 0, total_right
@@ -719,6 +649,13 @@ cdef class Impurity:
         cdef SIZE_t n_num_active = 0
         cdef SIZE_t n_sym_active = 0
         cdef SIZE_t dep_idx
+
+        # the number of dependent numeric and symbolic targets, before the ending -1
+        cdef SIZE_t n_num_deps = 0, n_sym_deps = 0
+        while n_num_deps < num_dep_row.shape[0] and num_dep_row[n_num_deps] != -1:
+            n_num_deps += 1
+        while n_sym_deps < sym_dep_row.shape[0] and sym_dep_row[n_sym_deps] != -1:
+            n_sym_deps += 1
 
         if variances_total is not None:
             for j in range(num_dep_row.shape[0]):
@@ -743,8 +680,8 @@ cdef class Impurity:
         cdef DTYPE_t sym_score
         cdef DTYPE_t sym_sum
         cdef DTYPE_t imp_orig
-        cdef DTYPE_t g_p
-        cdef int subsequent_equal
+        cdef DTYPE_t g_p, g_l = 0, g_r = 0
+        cdef int subsequent_equal, admissible
 
         for split_pos in range(n_samples):
             sample_idx = index_buffer[split_pos]
@@ -755,66 +692,49 @@ cdef class Impurity:
             total_left += 1
             total_right = n_samples - total_left
 
-            self.num_samples[LEFT] += 1
-            self.num_samples[RIGHT] = n_samples - self.num_samples[LEFT]
-            samples_left = self.num_samples[LEFT]
+            samples_left += 1
 
-            if self.has_numeric_vars(var_idx):
-                self.update_numeric_stats_with_dependencies(
-                    sample_idx,
-                    self.numeric_dependency_matrix[var_idx, :]
-                )
+            if numeric_statistics:
+                self.update_numeric_stats_with_dependencies(sample_idx, &num_dep_row[0], n_num_deps)
 
-            if self.has_symbolic_vars():
-                self.update_symbolic_stats_with_dependencies(
-                    sample_idx,
-                    self.symbolic_dependency_matrix[var_idx, :]
-                )
+            if symbolic_statistics:
+                self.update_symbolic_stats_with_dependencies(sample_idx, &sym_dep_row[0], n_sym_deps)
 
-            # move on to the next distinct value before evaluating a split
+            # move on to the next distinct value before evaluating a split; f holds the
+            # values in the order of index_buffer
             if numeric or not last_iter and symbolic:
-                subsequent_equal = data[index_buffer[split_pos], var_idx] == data[index_buffer[split_pos + 1], var_idx]
+                subsequent_equal = f[split_pos] == f[split_pos + 1]
                 if subsequent_equal:
                     if numeric and last_iter:
                         break
                     if not last_iter:
                         continue
 
-            impurity_improvement = 0.
-            samples_right = self.num_samples[RIGHT]
+            impurity_improvement = ninf
+            samples_right = n_samples - samples_left
 
-            if n_num_active > 0:
-                variances(self.sq_sums_left, self.sums_left, samples_left, result=self.variances_left)
-                variances(self.sq_sums_right, self.sums_right, samples_right, result=self.variances_right)
-                impurity_improvement += compute_var_improvements(
-                    variances_total,
-                    self.variances_left,
-                    self.variances_right,
-                    samples_left,
-                    samples_right,
-                    num_dep_row
+            # a side with fewer than min_samples_leaf samples makes the split inadmissible
+            admissible = (
+                total_left >= self.min_samples_leaf and total_right >= self.min_samples_leaf
+            )
+            if admissible:
+                impurity_improvement = 0.
+
+            if admissible and n_num_active > 0:
+                impurity_improvement += self.variance_improvement(
+                    &num_dep_row[0], n_num_deps, samples_left, samples_right
                 ) * w_num_local
 
-            if n_sym_active > 0:
-                self.gini_impurity(self.symbols_left, samples_left, self.gini_left)
-                self.gini_impurity(self.symbols_right, samples_right, self.gini_right)
-
+            if admissible and n_sym_active > 0:
                 sym_sum = 0.
-                for j in range(sym_dep_row.shape[0]):
+                for j in range(n_sym_deps):
                     dep_idx = sym_dep_row[j]
-                    if dep_idx == -1:
-                        break
                     g_p = self.gini_impurities[dep_idx]
                     # a pure parent has nothing to reduce, whether inverted or not
                     if g_p == 0:
                         continue
-                    imp_orig = compute_gini_improvement(
-                        g_p,
-                        self.gini_left[dep_idx],
-                        self.gini_right[dep_idx],
-                        samples_left,
-                        samples_right,
-                    )
+                    self.split_gini_impurities(dep_idx, samples_left, samples_right, &g_l, &g_r)
+                    imp_orig = compute_gini_improvement(g_p, g_l, g_r, samples_left, samples_right)
                     if self.invert_impurity[dep_idx]:
                         sym_sum += 1.0 - imp_orig
                     else:
@@ -826,20 +746,13 @@ cdef class Impurity:
             # a symbolic split separates one value from all others, so the statistics
             # start over for the next value
             if symbolic:
-                if self.has_symbolic_vars():
+                if symbolic_statistics:
                     self.symbols_left[...] = 0
-                    self.symbols_right[...] = self.symbols_total[...]
-                    self.gini_improvements[...] = 0
-                    self.num_samples[...] = 0
+                    samples_left = 0
 
-                if self.has_numeric_vars(var_idx):
+                if numeric_statistics:
                     self.sums_left[...] = 0
-                    self.sums_right[...] = self.sums_total
                     self.sq_sums_left[...] = 0
-                    self.sq_sums_right[...] = self.sq_sums_total
-
-            if total_left < self.min_samples_leaf or total_right < self.min_samples_leaf:
-                impurity_improvement = ninf
 
             if impurity_improvement > max_impurity_improvement:
                 max_impurity_improvement = impurity_improvement
@@ -848,48 +761,137 @@ cdef class Impurity:
             if last_iter:
                 break
 
+            # the right side only shrinks, so no later split is admissible once it is too
+            # small; the last value of a symbolic variable leaves it empty
+            if total_right < self.min_samples_leaf:
+                break
+            if symbolic and self.min_samples_leaf > 0 and f[split_pos + 1] == f[n_samples - 1]:
+                break
+
         return max_impurity_improvement
+
+    cdef inline DTYPE_t variance_improvement(
+            Impurity self,
+            SIZE_t* dependent_columns,
+            SIZE_t n_dependent_columns,
+            SIZE_t samples_left,
+            SIZE_t samples_right,
+    ) noexcept nogil:
+        """
+        The mean relative variance reduction of the split over the
+        ``n_dependent_columns`` dependent numeric targets, in [0, 1] for non-empty sides.
+
+        The variances are biased, which coincides with the mean squared error, the actual
+        optimization target, as in scikit-learn's ``_criterion.pyx``. Fewer than two
+        samples have variance zero.
+        """
+        cdef SIZE_t j, i
+        cdef DTYPE_t variance_impr = 0
+        cdef DTYPE_t n_samples = <DTYPE_t> samples_left + samples_right
+        cdef DTYPE_t divisor = 0
+        cdef DTYPE_t variance_left, variance_right, sum_right
+
+        for j in range(n_dependent_columns):
+            i = dependent_columns[j]
+
+            # a target without parent variance has nothing to reduce, and dividing by it
+            # would blow up the ratio
+            if self.variances_total[i] <= 0:
+                continue
+
+            variance_left = 0
+            if samples_left > 1:
+                variance_left = (
+                    self.sq_sums_left[i]
+                    - self.sums_left[i] * self.sums_left[i] / <DTYPE_t> samples_left
+                ) / <DTYPE_t> samples_left
+
+            variance_right = 0
+            if samples_right > 1:
+                sum_right = self.sums_total[i] - self.sums_left[i]
+                variance_right = (
+                    (self.sq_sums_total[i] - self.sq_sums_left[i])
+                    - sum_right * sum_right / <DTYPE_t> samples_right
+                ) / <DTYPE_t> samples_right
+
+            variance_impr = (
+                variance_impr * divisor + (
+                    self.variances_total[i] -
+                    (
+                        variance_left * <DTYPE_t> samples_left
+                        + variance_right * <DTYPE_t> samples_right
+                    ) / n_samples
+                ) / self.variances_total[i]
+            ) / (divisor + 1)
+            divisor += 1
+
+        return variance_impr
+
+    cdef inline void split_gini_impurities(
+            Impurity self,
+            SIZE_t target,
+            SIZE_t samples_left,
+            SIZE_t samples_right,
+            DTYPE_t* gini_left,
+            DTYPE_t* gini_right,
+    ) noexcept nogil:
+        """
+        Write the raw ``ΣP(c)² − 1`` of symbolic target ``target`` left and right of the
+        split into ``gini_left`` and ``gini_right``, as :meth:`gini_impurity` does.
+        """
+        cdef SIZE_t value, count_left, count_right
+        cdef SIZE_t present_left = 0, present_right = 0
+        cdef DTYPE_t sum_sq_left = 0, sum_sq_right = 0
+
+        for value in range(self.symbols[target]):
+            count_left = self.symbols_left[value, target]
+            count_right = self.symbols_total[value, target] - count_left
+            if count_left > 0:
+                present_left += 1
+            if count_right > 0:
+                present_right += 1
+            sum_sq_left += <DTYPE_t> count_left * count_left
+            sum_sq_right += <DTYPE_t> count_right * count_right
+
+        gini_left[0] = 0
+        if self.symbols[target] != 1 and present_left > 1 and samples_left > 0:
+            gini_left[0] = sum_sq_left / <DTYPE_t> (samples_left * samples_left) - 1.0
+        gini_right[0] = 0
+        if self.symbols[target] != 1 and present_right > 1 and samples_right > 0:
+            gini_right[0] = sum_sq_right / <DTYPE_t> (samples_right * samples_right) - 1.0
 
     cdef inline void update_numeric_stats_with_dependencies(
             Impurity self,
             SIZE_t sample_idx,
-            SIZE_t[::1] dependent_columns
+            SIZE_t* dependent_columns,
+            SIZE_t n_dependent_columns
     ) noexcept nogil:
         """
         Move sample ``sample_idx`` to the left of the split in the statistics of the
-        dependent numeric targets, given as indices ended by ``-1``.
+        ``n_dependent_columns`` dependent numeric targets.
         """
         cdef SIZE_t i, dep_var
         cdef DTYPE_t y
 
-        for i in range(dependent_columns.shape[0]):
+        for i in range(n_dependent_columns):
             dep_var = dependent_columns[i]
-            if dep_var == -1:
-                return
 
             y = self.data[sample_idx, self.numeric_vars[dep_var]]
             self.sums_left[dep_var] += y
-            self.sums_right[dep_var] = self.sums_total[dep_var] - self.sums_left[dep_var]
             self.sq_sums_left[dep_var] += y * y
-            self.sq_sums_right[dep_var] = self.sq_sums_total[dep_var] - self.sq_sums_left[dep_var]
 
     cdef inline void update_symbolic_stats_with_dependencies(
             Impurity self,
             SIZE_t sample_idx,
-            SIZE_t[::1] dependent_columns
+            SIZE_t* dependent_columns,
+            SIZE_t n_dependent_columns
     ) noexcept nogil:
         """
         Move sample ``sample_idx`` to the left of the split in the histograms of the
-        dependent symbolic targets, given as indices ended by ``-1``.
+        ``n_dependent_columns`` dependent symbolic targets.
         """
         cdef SIZE_t i, validx, dep_var
-        for i in range(dependent_columns.shape[0]):
+        for i in range(n_dependent_columns):
             dep_var = dependent_columns[i]
-            if dep_var == -1:
-                return
             validx = <SIZE_t> self.data[sample_idx, self.symbolic_vars[dep_var]]
             self.symbols_left[validx, dep_var] += 1
-            self.symbols_right[validx, dep_var] = (
-                self.symbols_total[validx, dep_var] -
-                self.symbols_left[validx, dep_var]
-            )
