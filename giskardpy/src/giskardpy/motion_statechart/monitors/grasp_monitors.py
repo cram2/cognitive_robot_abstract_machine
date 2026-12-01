@@ -13,6 +13,7 @@ from cramph.node import (
     CancelStatechart,
     EndedByOwner,
     NodeArtifacts,
+    StatechartNode,
     SucceedsOnObservingTrue,
 )
 from giskardpy.motion_statechart.exceptions import ObjectDroppedError
@@ -31,8 +32,8 @@ class StillGrasping(
     HasTwoFingerGripperParameter,
 ):
     """
-    Watches a two-finger gripper whose fingertips were closed on an object: observes
-    ``False`` once they close past the object, which then is no longer between them, and
+    Watches a two-finger gripper once :attr:`closing_step` closed its fingertips on an
+    object: observes ``False`` once they close past it, so it left the gripper, and
     ``True``, which ends this monitor, once they open wider than it to let it go.
 
     Wire :meth:`cancel_motion` to abort a motion that dropped the object.
@@ -41,6 +42,11 @@ class StillGrasping(
     object_width: float
     """
     How wide the grasped object is between the fingertips, in metres.
+    """
+
+    closing_step: StatechartNode
+    """
+    The node closing the fingers on the object, whose success starts the watch.
     """
 
     @property
@@ -57,24 +63,28 @@ class StillGrasping(
 
     def build_artifacts(self) -> NodeArtifacts:
         """
-        :return: Artifacts observing ``False`` once the fingertips stand closer than
-            halfway between :attr:`object_width` and :attr:`empty_separation`, ``True``
-            once they stand that much wider than :attr:`object_width`, and unknown in
-            between.
+        :return: Artifacts observing, once :attr:`closing_step` succeeded, ``False``
+            while the fingertips stand closer than halfway between :attr:`object_width`
+            and :attr:`empty_separation`, ``True`` while they stand that much wider than
+            :attr:`object_width`, and unknown otherwise.
         """
         separation = self.two_finger_gripper.fingertips.separation_expression
         margin = (self.object_width - self.empty_separation) / 2
-        return NodeArtifacts(
-            observation=sm.if_less(
+        grasp_state = sm.if_less(
+            separation,
+            self.object_width - margin,
+            Scalar.const_false(),
+            sm.if_greater(
                 separation,
-                self.object_width - margin,
-                Scalar.const_false(),
-                sm.if_greater(
-                    separation,
-                    self.object_width + margin,
-                    Scalar.const_true(),
-                    Scalar.const_trinary_unknown(),
-                ),
+                self.object_width + margin,
+                Scalar.const_true(),
+                Scalar.const_trinary_unknown(),
+            ),
+        )
+        return NodeArtifacts(
+            observation=sm.trinary_if_cases(
+                cases=[(self.closing_step.is_succeeded, grasp_state)],
+                else_result=Scalar.const_trinary_unknown(),
             )
         )
 

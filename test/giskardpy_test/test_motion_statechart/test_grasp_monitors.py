@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pytest
 
+from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from cramph.executor import StatechartExecutor
@@ -43,17 +44,29 @@ def _executor(world: World) -> StatechartExecutor:
     )
 
 
-def _stand_fingertips_apart(gripper: HasTwoFingers, width: float) -> None:
+def _close_on_then_move(
+    gripper: HasTwoFingers, object_width: float, fingers: MoveFingers
+) -> StillGrasping:
     """
-    Close the fingertips of ``gripper`` onto an object ``width`` wide.
+    Close the fingertips of ``gripper`` on an object ``object_width`` wide, then run
+    ``fingers``, while a monitor watches the grasp from the closing on.
+
+    :return: The monitor, once the fingers reached their goal.
     """
     executor = _executor(gripper._world)
-    goal = MoveGripper(two_finger_gripper=gripper, width=width)
+    closing = MoveGripper(two_finger_gripper=gripper, width=object_width)
+    motion = Sequence(nodes=[closing, fingers])
+    still_grasping = StillGrasping(
+        two_finger_gripper=gripper, object_width=object_width, closing_step=closing
+    )
     statechart = Statechart(context=executor.context)
-    statechart.add_node(node=goal)
-    statechart.add_node(node=EndMotion.when_true(node=goal))
+    statechart.add_node(node=motion)
+    statechart.add_node(node=still_grasping)
+    statechart.add_node(node=still_grasping.cancel_motion())
+    statechart.add_node(node=EndMotion.when_true(node=motion))
     executor.compile(statechart=statechart)
-    executor.tick_until_end(timeout=500)
+    executor.tick_until_end(timeout=1000)
+    return still_grasping
 
 
 def _into_state(
@@ -65,29 +78,6 @@ def _into_state(
     return MoveFingersToJointState(
         goal_state=gripper.get_joint_state_by_type(state_type)
     )
-
-
-def _watch_while_moving_the_fingers(
-    gripper: HasTwoFingers, object_width: float, fingers: MoveFingers
-) -> StillGrasping:
-    """
-    Run ``fingers`` while a monitor watches ``gripper`` grasp an object ``object_width``
-    wide.
-
-    :return: The monitor, once the fingers reached their goal.
-    """
-    executor = _executor(gripper._world)
-    still_grasping = StillGrasping(
-        two_finger_gripper=gripper, object_width=object_width
-    )
-    statechart = Statechart(context=executor.context)
-    statechart.add_node(node=still_grasping)
-    statechart.add_node(node=still_grasping.cancel_motion())
-    statechart.add_node(node=fingers)
-    statechart.add_node(node=EndMotion.when_true(node=fingers))
-    executor.compile(statechart=statechart)
-    executor.tick_until_end(timeout=500)
-    return still_grasping
 
 
 # %% losing and releasing the object
@@ -102,10 +92,8 @@ def test_fingers_closing_past_the_object_cancel_the_motion_as_dropped(
     """
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
-    _stand_fingertips_apart(gripper, object_width)
-
     with pytest.raises(ObjectDroppedError):
-        _watch_while_moving_the_fingers(
+        _close_on_then_move(
             gripper, object_width, _into_state(gripper, GripperState.CLOSE)
         )
 
@@ -118,9 +106,7 @@ def test_fingers_opening_wider_than_the_object_end_the_watch_as_released(
     """
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
-    _stand_fingertips_apart(gripper, object_width)
-
-    still_grasping = _watch_while_moving_the_fingers(
+    still_grasping = _close_on_then_move(
         gripper, object_width, _into_state(gripper, GripperState.OPEN)
     )
 
@@ -135,9 +121,7 @@ def test_fingers_keeping_the_objects_width_raise_no_alarm(
     """
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
-    _stand_fingertips_apart(gripper, object_width)
-
-    still_grasping = _watch_while_moving_the_fingers(
+    still_grasping = _close_on_then_move(
         gripper,
         object_width,
         MoveGripper(two_finger_gripper=gripper, width=object_width),

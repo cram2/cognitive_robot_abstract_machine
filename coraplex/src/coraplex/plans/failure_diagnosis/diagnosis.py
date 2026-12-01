@@ -20,6 +20,7 @@ from coraplex.plans.failure_diagnosis.exceptions import (
     FailureDiagnosis,
     NodeFailedByACondition,
     NodeFailedOnItsOwn,
+    ObjectDroppedFromGrasp,
     StatementRanOutOfCandidates,
     TaskCollided,
     TaskStalled,
@@ -28,13 +29,20 @@ from coraplex.plans.failures import (
     EmptyUnderspecified,
     MotionMadeNoProgress,
     MotionViolatedCollisionAvoidance,
+    ObjectDropped,
 )
 from coraplex.plans.underspecified import (
     ActionTrial,
     FailedTrial,
     UnderspecifiedChildChooser,
 )
-from cramph.causal_edges import ConditionEdge, CausalEdge, WorldStateEdge
+from coraplex.robot_plans.actions.base import Action
+from cramph.causal_edges import (
+    CausalEdge,
+    ConditionEdge,
+    ObservationEdge,
+    WorldStateEdge,
+)
 from cramph.composites import ChildChooserAccess, StatementNode
 from cramph.data_types import TransitionKind
 from cramph.node import StatechartNode
@@ -99,8 +107,14 @@ class FailureDiagnoser:
     The position limits a motion failure reported as blocking the stalled nodes.
     """
 
+    dropping_monitors: list[StatechartNode] = field(default_factory=list, init=False)
+    """
+    The monitors a motion failure reported as having seen a grasp drop its object.
+    """
+
     diagnosis_kinds: list[type[FailureDiagnosis]] = field(
         default_factory=lambda: [
+            ObjectDroppedFromGrasp,
             TaskStalled,
             TaskCollided,
             StatementRanOutOfCandidates,
@@ -170,6 +184,7 @@ class FailureDiagnoser:
         self.colliding_nodes = []
         self.colliding_degrees_of_freedom = frozenset()
         self.blocked_position_limits = []
+        self.dropping_monitors = []
         return self.diagnose_reported_runs(failure)
 
     @singledispatchmethod
@@ -222,6 +237,18 @@ class FailureDiagnoser:
         return [
             self.diagnose_run(reported_run=self.runs.latest_run_of_node(node=node))
             for node in self.colliding_nodes
+        ]
+
+    @diagnose_reported_runs.register
+    @called_positionally
+    def _(self, failure: ObjectDropped) -> list[FailureDiagnosis]:
+        """
+        :return: The diagnosis of the monitor that saw the grasp drop its object.
+        """
+        monitor = failure.object_dropped.still_grasping
+        self.dropping_monitors = [monitor]
+        return [
+            self.diagnose_run(reported_run=self.runs.latest_run_of_node(node=monitor))
         ]
 
     @diagnose_reported_runs.register
@@ -423,6 +450,36 @@ class FailureDiagnoser:
         if counterfactual == StallCounterfactual.STILL_STALLED:
             return [], counterfactual
         return left_by_earlier, counterfactual
+
+    def find_causes_of_drop(self, *, watching: NodeRun) -> list[RootCause]:
+        """
+        :param watching: The run of a monitor that saw a grasp drop its object.
+        :return: The runs its observation read: the closing step that made the grasp it
+            watched.
+        """
+        return [
+            RootCause(causing_run=edge.cause, edges_to_origin=(edge,))
+            for edge in self.causal_graph.edges_into_run(run=watching)
+            if isinstance(edge, ObservationEdge)
+        ]
+
+    def innermost_action_run_at(
+        self, *, tick: float, excluding: NodeRun
+    ) -> NodeRun | None:
+        """
+        :param tick: A tick.
+        :param excluding: A run not to count.
+        :return: The run of the most deeply nested action running at `tick`; None if
+            no action was running.
+        """
+        running = [
+            run
+            for run in self.runs.all_runs
+            if run is not excluding
+            and isinstance(run.node, Action)
+            and run.start_tick <= tick <= run.last_tick
+        ]
+        return max(running, key=lambda run: len(run.node.path), default=None)
 
     def find_causes_of_collision(self, *, colliding: NodeRun) -> list[RootCause]:
         """

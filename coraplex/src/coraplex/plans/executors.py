@@ -302,10 +302,10 @@ class PlanExecutor(Executor, ABC):
                 still_grasping = StillGrasping(
                     two_finger_gripper=grasp.arm.end_effector,
                     object_width=grasp.grasp_candidate.width_along_closing_axis,
+                    closing_step=CloseFingersToObjectWidth.closing_step(
+                        plan_node=grasp
+                    ),
                 )
-                still_grasping.start_condition = CloseFingersToObjectWidth.closing_step(
-                    plan_node=grasp
-                ).is_succeeded
                 statechart.add_node(node=still_grasping)
                 statechart.add_node(node=still_grasping.cancel_motion())
 

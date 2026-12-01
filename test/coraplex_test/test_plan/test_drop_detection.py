@@ -11,6 +11,9 @@ import pytest
 
 from coraplex.datastructures.enums import GraspOutcome
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
+from coraplex.plans.failure_diagnosis.diagnosis import FailureDiagnoser
+from coraplex.plans.failure_diagnosis.exceptions import ObjectDroppedFromGrasp
+from coraplex.plans.failures import ObjectDropped
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.plan_transformations import CloseFingersToObjectWidth
@@ -19,7 +22,11 @@ from cramph.statechart import Statechart
 from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
 from krrood.parametrization.causal_relation import OutcomeEndpoint, PropertyEndpoint
 from krrood.patterns.classproperty import classproperty
-from krrood_spatial_math.spatial_types import Pose, RotationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix,
+    Pose,
+    RotationMatrix,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.hsrb import HSRB
@@ -71,6 +78,7 @@ def grasp_of_a_carton() -> tuple[GraspingAction, list]:
         root_specification=BodySpecification.box(
             "milk",
             Scale(0.07, 0.07, 0.2),
+            parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=0.5, z=0.6),
             connection_specification=Connection6DoFSpecification(),
         ),
     ).spawn(world)
@@ -126,13 +134,11 @@ def test_a_grasp_is_watched_from_its_closing_step_for_its_objects_width(
     assert (
         still_grasping.two_finger_gripper,
         still_grasping.object_width,
-        still_grasping.start_condition.statechart_node,
-        still_grasping.start_condition.predicate,
+        still_grasping.closing_step,
     ) == (
         grasp.arm.end_effector,
         grasp.grasp_candidate.width_along_closing_axis,
         closing_step,
-        closing_step.is_succeeded.predicate,
     )
 
 
@@ -188,3 +194,41 @@ def test_the_declared_computed_causes_read_the_grasped_objects_values(
             milk.root.sliding_friction
         ),
     }
+
+
+# %% diagnosing a dropped object
+
+
+def test_a_dropped_object_is_blamed_on_the_closing_step_with_its_declared_causes(
+    grasp_of_a_carton,
+) -> None:
+    """
+    Kinematic fingers close past the carton they grasp, which an executor whose fingers
+    stop at objects reads as the carton dropping out of them.
+    """
+    grasp, extensions = grasp_of_a_carton
+    executor = ExecutorWhoseFingersStopAtObjects(
+        context=StatechartContext.with_extensions(
+            world=grasp.grasp_candidate.graspable.root._world, extensions=extensions
+        )
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=grasp)
+    executor.compile(statechart=statechart)
+    outcome = executor.attempt()
+
+    [diagnosis] = FailureDiagnoser.from_statechart(
+        statechart=statechart
+    ).diagnose_failure(failure=outcome.failure)
+
+    assert (
+        type(outcome.failure),
+        type(diagnosis),
+        [root.causing_run.node for root in diagnosis.root_causes],
+        {cause.endpoint for cause in diagnosis.declared_causes},
+    ) == (
+        ObjectDropped,
+        ObjectDroppedFromGrasp,
+        [CloseFingersToObjectWidth.closing_step(plan_node=grasp)],
+        {relation.first for relation in GraspingAction.causal_relations},
+    )

@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
 
-from typing_extensions import TYPE_CHECKING, Self
+from typing_extensions import TYPE_CHECKING, Any, Self
 
 from coraplex.plans.failure_diagnosis.causal_graph import RootCause
 from coraplex.plans.failure_diagnosis.counterfactual import StallCounterfactual
@@ -18,6 +18,7 @@ from coraplex.robot_plans.actions.base import Action
 from cramph.composites import StatementNode
 from cramph.state_history import NodeRun
 from cramph.world_access import WorldAccess
+from krrood.parametrization.causal_relation import FieldChainEndpoint
 from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
 
@@ -145,6 +146,32 @@ class FailureDiagnosis(PlanFailure, ABC):
         if not self.root_causes:
             return ""
         return "Repair the node of the first cause before trying the failed one again."
+
+
+# %% a declared cause and its value
+
+
+@dataclass(kw_only=True, frozen=True)
+class CauseValue:
+    """
+    A cause an action declares for one of its outcomes, with the value it had in a run.
+    """
+
+    endpoint: FieldChainEndpoint
+    """
+    The declared cause.
+    """
+
+    value: Any
+    """
+    Its value for the action that ran.
+    """
+
+    def __str__(self) -> str:
+        """
+        :return: The cause's name and its value.
+        """
+        return f"{self.endpoint.name} = {self.value}"
 
 
 # %% the ways the origin of a failure can fail
@@ -289,3 +316,68 @@ class NodeFailedOnItsOwn(FailureDiagnosis):
     @classproperty
     def failure_description(cls) -> str:
         return "failed on what it observed itself"
+
+
+@dataclass(kw_only=True)
+class ObjectDroppedFromGrasp(FailureDiagnosis):
+    """
+    The origin watched a grasp whose fingers closed past the object they held, so the
+    object left the gripper.
+    """
+
+    dropping_step_run: NodeRun | None = None
+    """
+    The run of the innermost action that was running when the object left the gripper;
+    None if none was.
+    """
+
+    declared_causes: list[CauseValue]
+    """
+    The causes the grasp declares for its object staying grasped, with their values in
+    this run.
+    """
+
+    @classmethod
+    def diagnose_if_failed_this_way(
+        cls, *, reported_run: NodeRun, origin_run: NodeRun, diagnoser: FailureDiagnoser
+    ) -> Self | None:
+        if origin_run.node not in diagnoser.dropping_monitors:
+            return None
+        root_causes = diagnoser.find_causes_of_drop(watching=origin_run)
+        grasps = [
+            Action.enclosing_action_of(node=root.causing_run.node)
+            for root in root_causes
+        ]
+        return cls(
+            reported_run=reported_run,
+            origin_run=origin_run,
+            root_causes=root_causes,
+            dropping_step_run=diagnoser.innermost_action_run_at(
+                tick=origin_run.last_tick, excluding=origin_run
+            ),
+            declared_causes=[
+                CauseValue(
+                    endpoint=relation.first,
+                    value=relation.first.value_of(instance=grasp),
+                )
+                for grasp in grasps
+                if grasp is not None
+                for relation in type(grasp).causal_relations
+                if isinstance(relation.first, FieldChainEndpoint)
+            ],
+        )
+
+    @classproperty
+    def failure_description(cls) -> str:
+        return "saw the gripper's fingers close past the object they grasped"
+
+    def report_lines(self) -> list[str]:
+        """
+        Differs from :meth:`FailureDiagnosis.report_lines` in adding the action that was
+        running when the object left the gripper and each declared cause with its value.
+        """
+        lines = super().report_lines()
+        if self.dropping_step_run is not None:
+            lines.append(f"during   {self.describe_run(run=self.dropping_step_run)}")
+        lines.extend(f"declared {cause}" for cause in self.declared_causes)
+        return lines

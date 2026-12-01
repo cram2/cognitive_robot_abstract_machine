@@ -18,6 +18,7 @@ from cramph.causal_edges import (
     ContainmentEdges,
     ConditionEdges,
     CausalEdge,
+    ObservationEdges,
     WorldAccessOfNodes,
     WorldStateEdges,
 )
@@ -88,6 +89,7 @@ class RunCausalGraph:
             [
                 ContainmentEdges(),
                 ConditionEdges(),
+                ObservationEdges(),
                 WorldStateEdges(),
                 PlanConflictEdges(),
             ]

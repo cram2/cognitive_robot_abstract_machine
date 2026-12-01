@@ -49,19 +49,47 @@ class CausalEndpoint(ABC):
 
 
 @dataclass(kw_only=True, frozen=True)
-class AttributeEndpoint(CausalEndpoint):
+class FieldChainEndpoint(CausalEndpoint, ABC):
     """
-    An attribute reached from the class through a chain of fields.
+    A variable read from an instance of the class along a chain of fields.
+    """
+
+    fields: tuple[WrappedField, ...]
+    """
+    The fields from the class on, the first one declared by the class itself.
+    """
+
+    def reached_object(self, *, instance: Any) -> Any:
+        """
+        :param instance: An instance of the class.
+        :return: What :attr:`fields` reach from it.
+        """
+        reached = instance
+        for wrapped_field in self.fields:
+            # a field known only by its name can only be read with getattr
+            reached = getattr(reached, wrapped_field.name)
+        return reached
+
+    @abstractmethod
+    def value_of(self, *, instance: Any) -> Any:
+        """
+        :param instance: An instance of the class.
+        :return: The value of this variable for it.
+        """
+
+
+@dataclass(kw_only=True, frozen=True)
+class AttributeEndpoint(FieldChainEndpoint):
+    """
+    An attribute reached from the class through a chain of fields, the last one the
+    attribute itself.
 
     Through a field that holds a collection, it is that attribute of every part in the
     collection.
     """
 
-    fields: tuple[WrappedField, ...]
-    """
-    The fields from the class to the attribute, the first one declared by the class
-    itself.
-    """
+    def value_of(self, *, instance: Any) -> Any:
+        return self.reached_object(instance=instance)
 
     @classmethod
     def along(
@@ -122,7 +150,7 @@ class StatisticEndpoint(CausalEndpoint):
 
 
 @dataclass(kw_only=True, frozen=True)
-class PropertyEndpoint(CausalEndpoint):
+class PropertyEndpoint(FieldChainEndpoint):
     """
     A value a property computes rather than stores: of the class itself, or of the
     object a chain of fields reaches from it.
@@ -154,15 +182,10 @@ class PropertyEndpoint(CausalEndpoint):
 
     def value_of(self, *, instance: Any) -> Any:
         """
-        :param instance: An instance of the class.
-        :return: The value :attr:`computed` computes for the object :attr:`fields`
-            reach from it.
+        :return: What :attr:`computed` computes for the object :attr:`fields` reach
+            from `instance`.
         """
-        owner = instance
-        for wrapped_field in self.fields:
-            # a field known only by its name can only be read with getattr
-            owner = getattr(owner, wrapped_field.name)
-        return self.computed.fget(owner)
+        return self.computed.fget(self.reached_object(instance=instance))
 
 
 @dataclass(kw_only=True, frozen=True)

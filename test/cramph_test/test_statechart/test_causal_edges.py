@@ -10,6 +10,8 @@ from cramph.causal_edges import (
     ContainmentEdges,
     ConditionEdge,
     ConditionEdges,
+    ObservationEdge,
+    ObservationEdges,
     WorldAccessOfNodes,
 )
 from cramph.composites import Sequence
@@ -20,6 +22,8 @@ from cramph.node import EndStatechart
 from cramph.node_runs import StatechartRuns
 from cramph.state_history import NodeRun
 from cramph.statechart import Statechart
+
+from .node_rebuild import NodeSucceedingOnObservingAnExpression
 
 # %% running a statechart
 
@@ -111,6 +115,33 @@ def test_a_start_condition_reading_another_node_is_a_control_edge(
         )
         in edges
     )
+
+
+def test_an_observation_reading_another_node_is_an_observation_edge(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    """
+    A node whose observation reads whether a node inside a sequence succeeded is acted
+    on by the run of that node.
+    """
+    step = CountTicks(ticks=1)
+    sequence = Sequence(nodes=[step])
+    observer = NodeSucceedingOnObservingAnExpression(observation=step.is_succeeded)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_nodes(nodes=[sequence, observer])
+    statechart.add_node(node=EndStatechart.when_true(node=observer))
+
+    runs = ran_to_its_end(executor=statechart_executor, statechart=statechart)
+    edges = ObservationEdges().find_edges(
+        runs=runs, access=WorldAccessOfNodes(runs=runs)
+    )
+
+    assert edges == [
+        ObservationEdge(
+            cause=runs.latest_run_of_node(node=step),
+            effect=runs.latest_run_of_node(node=observer),
+        )
+    ]
 
 
 def interrupted_by_a_later_node(
