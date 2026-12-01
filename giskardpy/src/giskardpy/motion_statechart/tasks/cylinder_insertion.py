@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import (
     CompositeNode,
     EndedByOwner,
@@ -97,6 +98,7 @@ class StayOnLineTask(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class InsertCylinder(
+    GiskardTickedNode,
     EndedByOwner,
     CompositeNode,
     HasTipLinkParameter,

@@ -16,6 +16,7 @@ from semantic_digital_twin.world_description.connections import ActiveConnection
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import EndedByOwner
 from giskardpy.motion_statechart.weights import DefaultWeights
 from giskardpy.motion_statechart.mixins import HasTipLinkParameter
@@ -32,7 +33,9 @@ from semantic_digital_twin.world_description.kinematic_chain import KinematicCha
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ArticulateGraspedMechanism(EndedByOwner, CompositeNode, HasTipLinkParameter):
+class ArticulateGraspedMechanism(
+    GiskardTickedNode, EndedByOwner, CompositeNode, HasTipLinkParameter
+):
     """
     Drive the degree of freedom of a 1-dof mechanism in an environment to a position
     while keeping the end effector fixed relative to the grasped part. The mechanism
