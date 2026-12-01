@@ -1,3 +1,9 @@
+"""
+The entities a world is made of: kinematic structure entities such as bodies and
+regions, the connections between them, the actuators that drive them, and the semantic
+annotations that give groups of them a meaning.
+"""
+
 from __future__ import annotations
 
 import hashlib
@@ -802,6 +808,10 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         return hash(type(self))
 
     def __eq__(self, other: object) -> bool:
+        """
+        :return: Whether ``other`` is an annotation of the same type with the same
+            :meth:`identifying_entities`.
+        """
         if type(other) is not type(self):
             return NotImplemented
         return self.identifying_entities() == other.identifying_entities()
