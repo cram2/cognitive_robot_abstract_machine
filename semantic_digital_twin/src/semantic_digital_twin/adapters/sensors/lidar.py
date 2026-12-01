@@ -1,3 +1,7 @@
+"""
+Lidars a robot carries and the sources their readings come from.
+"""
+
 # %% Imports
 from __future__ import annotations
 
@@ -25,32 +29,48 @@ from semantic_digital_twin.world_description.world_entity import (
 if TYPE_CHECKING:
     from rclpy.node import Node
 
+    from semantic_digital_twin.datastructures.camera_rendering import RayIntersections
+
 
 # %% where readings come from
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LidarSource(InputSource, ABC):
     """
     Where the readings of a lidar come from, either the world or a real scanner.
     """
 
     @abstractmethod
-    def get_lidar_reading(self, lidar: Lidar) -> LidarReading:
+    def get_lidar_reading(self, *, lidar: Lidar) -> LidarReading:
         """
         :param lidar: The lidar whose beams are read.
         :return: The most recent sweep of that lidar.
         """
 
+    @property
+    @abstractmethod
+    def has_reading(self) -> bool:
+        """
+        :return: Whether :meth:`get_lidar_reading` has a sweep to hand back.
+        """
 
-@dataclass
+
+@dataclass(kw_only=True)
 class SimulatedLidarSource(LidarSource):
     """
     A source that measures the world's collision geometry by casting a ray along every
     beam of the lidar's scan pattern.
+
+    The robot carrying the lidar is invisible to it, as a real scanner filters out its
+    own robot.
     """
 
-    def get_lidar_reading(self, lidar: Lidar) -> LidarReading:
+    @property
+    def has_reading(self) -> bool:
+        return True
+
+    def get_lidar_reading(self, *, lidar: Lidar) -> LidarReading:
         world_T_lidar = lidar.root.global_transform.to_np()
         world_V_beams = lidar.scan_pattern.beam_directions @ world_T_lidar[:3, :3].T
         world_P_lidar = np.tile(
@@ -64,19 +84,44 @@ class SimulatedLidarSource(LidarSource):
             min_distance=lidar.scan_pattern.minimum_range,
             max_distance=lidar.scan_pattern.maximum_range,
         )
-        hit_points = ray_intersections.hit_points
-        ray_indices = ray_intersections.ray_indices
+        seen = self._hits_beside_carrying_robot(
+            lidar=lidar, ray_intersections=ray_intersections
+        )
 
         return LidarReading(
             reference_frame=lidar.root,
             scan_pattern=lidar.scan_pattern,
             ranges=self._nearest_hit_per_beam(
-                hit_points, ray_indices, world_P_lidar, lidar.scan_pattern.beam_count
+                points=ray_intersections.hit_points[seen],
+                index_ray=ray_intersections.ray_indices[seen],
+                world_P_lidar=world_P_lidar,
+                beam_count=lidar.scan_pattern.beam_count,
             ),
+        )
+
+    def _hits_beside_carrying_robot(
+        self, *, lidar: Lidar, ray_intersections: RayIntersections
+    ) -> npt.NDArray[np.bool_]:
+        """
+        :param lidar: The lidar whose beams were cast.
+        :param ray_intersections: Every surface the beams met.
+        :return: For every intersection, whether it lies on something other than the
+            robot carrying the lidar; all true for a lidar no robot carries.
+        """
+        robot = lidar._robot
+        if robot is None:
+            return np.ones(len(ray_intersections.bodies), dtype=bool)
+        robot_entities = set(
+            lidar.root._world.get_kinematic_structure_entities_of_branch(robot.root)
+        )
+        return np.array(
+            [body not in robot_entities for body in ray_intersections.bodies],
+            dtype=bool,
         )
 
     def _nearest_hit_per_beam(
         self,
+        *,
         points: npt.NDArray[np.float64],
         index_ray: npt.NDArray[np.int_],
         world_P_lidar: npt.NDArray[np.float64],
@@ -92,7 +137,7 @@ class SimulatedLidarSource(LidarSource):
         :return: The distance of the closest hit per beam, and ``numpy.inf`` for beams
             that hit nothing.
 
-        ..note:: A beam can meet several surfaces, and the ray test does not order its
+        .. note:: A beam can meet several surfaces, and the ray test does not order its
             hits, so the closest one is picked explicitly.
         """
         distances = np.full(beam_count, np.inf)
@@ -133,7 +178,7 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
         """
         if self.source is None:
             raise MissingInputSourceError(robot_part=self)
-        return self.source.get_lidar_reading(self)
+        return self.source.get_lidar_reading(lidar=self)
 
     def setup_hardware_interfaces(self):
         pass

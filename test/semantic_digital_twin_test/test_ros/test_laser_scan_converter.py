@@ -205,9 +205,26 @@ def test_a_subscribed_source_reports_a_scan_without_changing_the_lidar(
     lidar = subscribed_lidar(rclpy_node, world_with_laser_body)
     lidar.source.buffer_message(laser_scan())
 
-    lidar.source.get_lidar_reading(lidar)
+    lidar.source.get_lidar_reading(lidar=lidar)
 
     assert lidar.scan_pattern == DECLARED_PATTERN
+
+
+def test_a_subscribed_source_has_no_reading_before_a_scan_arrives(
+    rclpy_node, world_with_laser_body
+):
+    lidar = subscribed_lidar(rclpy_node, world_with_laser_body)
+
+    assert not lidar.source.has_reading
+
+
+def test_a_subscribed_source_has_a_reading_once_a_scan_arrives(
+    rclpy_node, world_with_laser_body
+):
+    lidar = subscribed_lidar(rclpy_node, world_with_laser_body)
+    lidar.source.buffer_message(laser_scan())
+
+    assert lidar.source.has_reading
 
 
 def test_subscribed_lidar_source_reads_laser_scan_messages():
