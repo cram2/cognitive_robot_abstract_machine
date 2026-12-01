@@ -226,6 +226,21 @@ class MassDensity(PhysicsQuality):
         """
         return cls(value=Quality.closed_range(lower=700.0, upper=700.0))
 
+    @classproperty
+    def bread_crumb(cls) -> MassDensity:
+        """
+        :return: The apparent mass density of the crumb of five commercial breads
+            :cite:`nussinovitch1990bread`.
+        """
+        return cls(value=Quality.closed_range(lower=130.0, upper=340.0))
+
+    @classproperty
+    def milk(cls) -> MassDensity:
+        """
+        :return: The mass density of milk at 20 °C :cite:`goff_milk_physical`.
+        """
+        return cls(value=Quality.closed_range(lower=1027.0, upper=1033.0))
+
 
 @dataclass(kw_only=True)
 class MaterialElasticity(PhysicsQuality):

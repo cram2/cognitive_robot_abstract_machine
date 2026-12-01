@@ -1150,16 +1150,13 @@ class Bread(Food):
     """
 
     mass_density: MassDensity | None = field(
-        default_factory=lambda: MassDensity(
-            value=Quality.closed_range(lower=130.0, upper=340.0)
-        ),
+        default_factory=lambda: MassDensity.bread_crumb,
         kw_only=True,
         hash=False,
         metadata=IsQualityRelationship().as_dict(),
     )
     """
-    The apparent density of the crumb of five commercial breads
-    :cite:`nussinovitch1990bread`.
+    The density of the bread's crumb.
     """
 
     _synonyms = {
@@ -1233,16 +1230,14 @@ class Milk(Food, IsPerceivable):
     """
 
     mass_density: MassDensity | None = field(
-        default_factory=lambda: MassDensity(
-            value=Quality.closed_range(lower=1027.0, upper=1033.0)
-        ),
+        default_factory=lambda: MassDensity.milk,
         kw_only=True,
         hash=False,
         metadata=IsQualityRelationship().as_dict(),
     )
     """
-    Milk at 20 °C, which dominates a full container of it; being liquid, it has no
-    elasticity :cite:`goff_milk_physical`.
+    The density of the milk, which dominates a full container of it; being liquid, it
+    has no elasticity.
     """
 
 
