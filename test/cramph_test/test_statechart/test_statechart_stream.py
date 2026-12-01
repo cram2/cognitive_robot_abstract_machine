@@ -7,7 +7,9 @@ same structure and states.
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
+from datetime import timedelta
 
 import pytest
 
@@ -196,6 +198,30 @@ def test_a_block_applied_from_another_statechart_was_received() -> None:
     assert [
         block.was_received for block in receiver.structure_change_recorder.change_blocks
     ] == [True] * len(receiver.structure_change_recorder.change_blocks)
+
+
+def test_a_block_marked_received_while_it_is_open_was_received() -> None:
+    """
+    Such as the block in which a statechart takes over a child another copy chose.
+    """
+    statechart = empty_statechart()
+
+    with statechart.modify():
+        statechart.add_node(node=node_arriving_at_once(name="chosen elsewhere"))
+        statechart.structure_change_recorder.mark_open_block_received()
+
+    assert statechart.structure_change_recorder.change_blocks[-1].was_received
+
+
+def test_the_block_after_one_marked_received_was_made_again() -> None:
+    statechart = empty_statechart()
+    with statechart.modify():
+        statechart.add_node(node=node_arriving_at_once(name="chosen elsewhere"))
+        statechart.structure_change_recorder.mark_open_block_received()
+
+    statechart.add_node(node=node_arriving_at_once(name="made here"))
+
+    assert not statechart.structure_change_recorder.change_blocks[-1].was_received
 
 
 # %% the statechart of an executor
@@ -464,3 +490,126 @@ def test_a_copy_caught_up_with_what_it_published_itself(
     deliver(publisher=server, receiver=client)
 
     assert client.has_caught_up_with(position=server.latest_published_position)
+
+
+# %% following one statechart after another
+
+
+def test_the_next_statechart_drops_the_updates_held_back_for_the_one_before(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    An update held back for a statechart that is no longer followed would keep every
+    later update waiting behind it.
+    """
+    world_never_catching_up = ParticipantOfAnotherStream(node_name="world")
+    unreachable = ParticipantOfAnotherStream(node_name="unreachable")
+    first = Statechart(context=statechart_context)
+    server = synchronizer_of(statechart=first, required_participants=[unreachable])
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=first),
+        node_name="client",
+        required_participants=[world_never_catching_up],
+    )
+    unreachable.publish_change()
+    first.add_node(node=node_arriving_at_once(name="held back"))
+    server.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    second = Statechart(context=statechart_context)
+    second_server = synchronizer_of(statechart=second)
+    client.start_synchronizing(statechart=copy_from_document(statechart=second))
+    second.add_node(node=node_arriving_at_once(name="added"))
+    second_server.publish_changes(tick_count=0)
+
+    deliver(publisher=second_server, receiver=client)
+
+    assert structure(statechart=client.statechart) == structure(statechart=second)
+
+
+# %% waiting for the updates of another copy
+
+
+def test_no_update_is_applied_while_the_updates_are_held_back(
+    followed_run: FollowedRun,
+) -> None:
+    """
+    The copy may be changed meanwhile, such as by a child the client chooses on it.
+    """
+    for _ in range(4):
+        followed_run.executor.tick()
+    published = followed_run.publisher.take_published()
+    structure_before = structure(statechart=followed_run.follower.statechart)
+    receiving = threading.Thread(
+        target=lambda: [
+            followed_run.follower.receive(
+                received=ReceivedMessage.from_json(content=content)
+            )
+            for content in published
+        ]
+    )
+
+    with followed_run.follower.holding_updates_back():
+        receiving.start()
+        receiving.join(timeout=0.2)
+        structure_while_held_back = structure(
+            statechart=followed_run.follower.statechart
+        )
+    receiving.join()
+
+    assert structure_while_held_back == structure_before
+    assert structure(statechart=followed_run.follower.statechart) == structure(
+        statechart=followed_run.statechart
+    )
+
+
+def test_a_copy_that_caught_up_with_a_position_says_so(
+    followed_run: FollowedRun,
+) -> None:
+    for _ in range(4):
+        followed_run.executor.tick()
+    deliver(publisher=followed_run.publisher, receiver=followed_run.follower)
+
+    assert followed_run.follower.wait_until_caught_up_with(
+        position=followed_run.publisher.latest_published_position,
+        timeout=timedelta(seconds=0),
+    )
+
+
+def test_a_copy_applies_what_it_held_back_while_it_waits_for_a_position(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    The world of the process may catch up without an update of the statechart arriving
+    that would release the ones held back.
+    """
+    server_world = ParticipantOfAnotherStream(node_name="server_world")
+    client_world = ParticipantOfAnotherStream(node_name="client_world")
+    statechart = Statechart(context=statechart_context)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart),
+        node_name="client",
+        required_participants=[client_world],
+    )
+    server = synchronizer_of(
+        statechart=statechart, required_participants=[server_world]
+    )
+    world_change = server_world.publish_change()
+    statechart.add_node(node=node_arriving_at_once(name="added"))
+    server.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    client_world.record_applied(position=world_change)
+
+    assert client.wait_until_caught_up_with(
+        position=server.latest_published_position, timeout=timedelta(seconds=0)
+    )
+
+
+def test_a_copy_that_does_not_catch_up_in_time_says_so(
+    followed_run: FollowedRun,
+) -> None:
+    followed_run.executor.tick()
+
+    assert not followed_run.follower.wait_until_caught_up_with(
+        position=followed_run.publisher.latest_published_position,
+        timeout=timedelta(seconds=0),
+    )

@@ -18,7 +18,13 @@ ROS.
   requires (`Message.required_positions`).
 - `krrood_synchronization.exceptions`: `DivergedFromPublisherError`, raised for a message
   that could not be applied.
-- `krrood_synchronization.ros.topic_synchronizer`: `TopicSynchronizer`, which carries the
-  stream of one copy of a model over a ROS 2 topic and hands the messages of the other
-  copies to its subclass. It needs `rclpy` and `std_msgs`, which come with a ROS 2
-  installation and are therefore not dependencies of this package.
+- `krrood_synchronization.ros.topic_connection`: `TopicConnection`, a process's connection
+  to one ROS 2 topic. It sends messages as JSON, waits until the topic reaches its
+  subscribers, and hands every arriving message to its subclass, warning about lost
+  messages and logging one that cannot be applied.
+- `krrood_synchronization.ros.topic_synchronizer`: `TopicSynchronizer`, a connection
+  that carries the stream of one copy of a model over a topic of its own and hands the
+  messages of the other copies to its subclass.
+
+`krrood_synchronization.ros` needs `rclpy` and `std_msgs`, which come with a ROS 2
+installation and are therefore not dependencies of this package.

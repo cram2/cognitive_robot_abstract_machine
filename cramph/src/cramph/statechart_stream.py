@@ -10,8 +10,13 @@ copy.
 from __future__ import annotations
 
 import threading
+import time
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import timedelta
+
+from typing_extensions import Iterator
 
 from cramph.exceptions import NoStatechartSynchronizedError
 from cramph.executor import Executor, StatechartExecutor, TickingExecutorExtension
@@ -115,6 +120,12 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     first are published.
     """
 
+    catch_up_poll_interval: timedelta = timedelta(seconds=0.01)
+    """
+    The time between two looks at whether the copy caught up, see
+    :meth:`wait_until_caught_up_with`.
+    """
+
     _held_back_messages: HeldBackMessages = field(init=False, repr=False)
     """
     The updates received and not applied yet.
@@ -129,8 +140,15 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
 
     def __post_init__(self) -> None:
         """
-        Holds the updates back until this copy and the :attr:`required_participants`
-        caught up with what they require.
+        Holds nothing back yet, see :meth:`_drop_held_back_messages`.
+        """
+        self._drop_held_back_messages()
+
+    def _drop_held_back_messages(self) -> None:
+        """
+        Hold the updates received from now on back until this copy and the
+        :attr:`required_participants` caught up with what they require, and drop those
+        held back so far.
         """
         self._held_back_messages = HeldBackMessages(
             participants=[self, *self.required_participants]
@@ -140,14 +158,17 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
         """
         Keep `statechart` in step from now on, in a stream of its own that starts after
         the blocks it holds now, which are left to the document it was handed over in.
+
+        The updates held back for the statechart kept in step before are dropped.
         """
-        with self._publication_lock:
+        with self._publication_lock, self._application_lock:
             self.statechart = statechart
             self.published_sequence_number = 0
             self.published_change_block_count = len(
                 statechart.structure_change_recorder.change_blocks
             )
             self.published_node_states = None
+            self._drop_held_back_messages()
 
     @property
     def origin(self) -> MessageOrigin:
@@ -271,6 +292,37 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
             return
         self._held_back_messages.hold(received=received)
         self.apply_ready_messages()
+
+    @contextmanager
+    def holding_updates_back(self) -> Iterator[None]:
+        """
+        Apply no update to the copy within this block, so that the copy can be changed
+        meanwhile; an update received meanwhile is applied once the block ends.
+        """
+        with self._application_lock:
+            yield
+
+    def wait_until_caught_up_with(
+        self, *, position: StreamPosition, timeout: timedelta
+    ) -> bool:
+        """
+        Wait until this copy holds the change published at `position`, applying the
+        updates held back as the process catches up with what they require.
+
+        :return: Whether the copy caught up before `timeout` passed and while no update
+            of the publisher of `position` failed to apply.
+        """
+        deadline = time.monotonic() + timeout.total_seconds()
+        while True:
+            self.apply_ready_messages()
+            if self.has_caught_up_with(position=position):
+                return True
+            if (
+                self.divergence_from(publisher=position.origin) is not None
+                or time.monotonic() >= deadline
+            ):
+                return False
+            time.sleep(self.catch_up_poll_interval.total_seconds())
 
     def apply_ready_messages(self) -> None:
         """

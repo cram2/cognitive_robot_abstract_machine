@@ -11,6 +11,7 @@ from giskardpy.exceptions import (
     GiskardException,
     SetupException,
 )
+from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.world_description.connections import WheeledDrive
 
@@ -338,6 +339,47 @@ class GiskardWorldUpdateNotReceivedError(InterruptedExecutionException):
 
     def suggest_correction(self) -> str:
         return "Check that this world is still connected to the world sync topic."
+
+
+@dataclass(kw_only=True)
+class GiskardStatechartUpdateNotReceivedError(InterruptedExecutionException):
+    """
+    Raised when the client's copy of the motion statechart of a goal did not catch up
+    with the updates Giskard published, so its states are not the final ones.
+    """
+
+    awaited_sequence_number: int
+    """
+    The position in the stream of Giskard's statechart that was waited for.
+    """
+
+    timeout: timedelta
+    """
+    The time that was spent waiting.
+    """
+
+    divergence: DivergedFromPublisherError | None = None
+    """
+    The update that could not be applied to the copy, or ``None`` if every update that
+    arrived was applied.
+    """
+
+    def error_message(self) -> str:
+        if self.divergence is not None:
+            return (
+                f"The statechart of the client stopped following Giskard before update "
+                f"#{self.awaited_sequence_number}: {self.divergence.error_message()}"
+            )
+        return (
+            f"Update #{self.awaited_sequence_number} of Giskard's statechart did not "
+            f"arrive within {self.timeout.total_seconds()}s."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Check that this client is still connected to the statechart update topic, "
+            "and that its statechart is the one it sent as the goal."
+        )
 
 
 @dataclass(kw_only=True)

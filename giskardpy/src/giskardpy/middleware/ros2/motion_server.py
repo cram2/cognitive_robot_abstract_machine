@@ -17,6 +17,7 @@ from json_msgs.action import JsonAction
 
 from cramph.executor import StatechartExecutor
 from cramph.executor import RealTimePacer
+from cramph.statechart_stream import StatechartSynchronizer
 from semantic_digital_twin.adapters.ros import background_node
 from giskardpy.middleware.ros2.action_server import ActionServerHandler
 from giskardpy.middleware.ros2.client_presence import ClientWatchdog
@@ -123,6 +124,12 @@ class MotionServer:
     """
     The extension of :attr:`executor` that records the trajectory of a goal that asks
     for its plot.
+    """
+
+    statechart_synchronizer: StatechartSynchronizer
+    """
+    The extension of :attr:`executor` that publishes the changes of the motion
+    statechart of every goal to its client.
     """
 
     plot_directory: RunPlotDirectory = field(
@@ -357,7 +364,8 @@ class MotionServer:
     ) -> None:
         """
         Stop the robot, write the trajectory plot the goal asked for, whatever its
-        outcome, clean up the motion statechart and answer the client.
+        outcome, clean up the motion statechart, publish its final changes and answer
+        the client.
 
         The client is answered even if cleaning up fails, so that a failure here cannot
         make it wait forever.
@@ -369,6 +377,9 @@ class MotionServer:
                 self.write_trajectory_plot()
             if self.executor.statechart is not None:
                 self.executor.statechart.cleanup_nodes()
+                self.statechart_synchronizer.publish_changes(
+                    tick_count=self.executor.tick_count
+                )
             self.feedback_publisher.publish()
         finally:
             self.action_server.result_message = self.create_result(error=error)
