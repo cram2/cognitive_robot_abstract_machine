@@ -71,7 +71,24 @@ from semantic_digital_twin.semantic_annotations.part_whole.fruit_parts import (
     HasSeeds,
     HasStem,
 )
-from semantic_digital_twin.semantic_annotations.qualities.mixins import HasRipeness
+from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
+    HasAlbumen,
+    HasShell,
+    HasYolk,
+)
+from semantic_digital_twin.semantic_annotations.qualities.quality import (
+    MassDensity,
+    MaterialElasticity,
+    Quality,
+    PhysicalThickness,
+)
+from semantic_digital_twin.semantic_annotations.qualities.relationship_marker import (
+    IsQualityRelationship,
+)
+from semantic_digital_twin.semantic_annotations.qualities.mixins import (
+    HasRipeness,
+    HasPhysicalThickness,
+)
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.grasping.grasp_strategies import (
     GraspABar,
@@ -283,6 +300,7 @@ class Aperture(HasRootRegion):
 
     def _mount_strategy(
         self,
+        *,
         main_has_root_body_annotation: HasRootBody,
         relationship: IsPartWholeRelationship,
     ) -> None:
@@ -295,7 +313,10 @@ class Aperture(HasRootRegion):
         """
         if relationship.removes_part_geometry_from_whole:
             self._remove_aperture_geometry_from_parent(main_has_root_body_annotation)
-        super()._mount_strategy(main_has_root_body_annotation, relationship)
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
 
     def _remove_aperture_geometry_from_parent(self, parent: HasRootBody):
         """
@@ -351,8 +372,8 @@ class EntryWay(Aperture):
     """
     The passage a door covers.
 
-    It is coextensive with the door leaf, so mounting it on its door leaves the door's
-    geometry intact; mounting it on a :class:`Wall` cuts the doorway out of the wall.
+    It is coextensive with the closed door leaf and stays in place while the door
+    swings; mounting it on a :class:`Wall` cuts the doorway out of the wall.
     """
 
     @classmethod
@@ -391,14 +412,40 @@ class Door(HasHandle, HasMovableJoint):
     """
 
     entry_way: EntryWay | None = field(
-        default=None, metadata=IsPartWholeRelationship().as_dict()
+        default=None,
+        metadata=IsPartWholeRelationship(mounts_part_on_parent_of_whole=True).as_dict(),
     )
     """
     The entry way of the door: the passage the door covers.
 
-    It is coextensive with the door leaf, so mounting it leaves the door's geometry
+    It hangs from what the door hangs from, where it covers the leaf as it stands when
+    mounted, so it stays in place while the door swings and leaves the door's geometry
     intact; mounting the same entry way on a :class:`Wall` cuts the doorway out of it.
     """
+
+    def _mount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Extends :meth:`HasRootBody._mount_strategy`: an :attr:`entry_way` that still
+        hangs from the door's previous parent moves with the door, while one already
+        mounted elsewhere, such as in a :class:`Wall`, stays.
+        """
+        previous_parent = self.root.parent_kinematic_structure_entity
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
+        if self.entry_way is None:
+            return
+        if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
+            return
+        self._world.move_branch(
+            self.entry_way.root, self.root.parent_kinematic_structure_entity, True
+        )
 
     @classproperty
     def default_scale(cls) -> Scale:
@@ -1007,6 +1054,26 @@ class WineBottle(Bottle):
     A wine bottle.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.glass,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the glass the bottle is made of.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.glass,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the glass the bottle is made of.
+    """
+
 
 @dataclass(eq=False)
 class MustardBottle(Bottle):
@@ -1116,6 +1183,16 @@ class Bread(Food):
     Bread.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.bread_crumb,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of the bread's crumb.
+    """
+
     _synonyms = {
         "bumpybread",
         "whitebread",
@@ -1186,6 +1263,17 @@ class Milk(Food, IsPerceivable):
     A container of milk.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.milk,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of the milk, which dominates a full container of it; being liquid, it
+    has no elasticity.
+    """
+
 
 @dataclass(eq=False)
 class SaltContainer(Container, IsPerceivable):
@@ -1226,7 +1314,7 @@ class FruitPart(HasRootBody):
 
 
 @dataclass(eq=False, kw_only=True)
-class Peel(FruitPart):
+class Peel(FruitPart, HasPhysicalThickness):
     """
     The outer layer of a fruit, its skin or rind (botanically the exocarp, Plant
     Ontology PO:0009085).
@@ -1303,10 +1391,68 @@ class Vegetable(Produce):
     """
 
 
-@dataclass(eq=False)
-class Tomato(Fruit):
+@dataclass(eq=False, kw_only=True)
+class TomatoPeel(Peel):
     """
-    A tomato.
+    The peel of a tomato, its exocarp.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.297e6, upper=9.59e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of tomato skin :cite:`li2012tomato,kunabroniowska2011tomato`; its
+    measured Poisson's ratio of 0.38 to 0.73 lies beyond the scale and is left out.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class TomatoFlesh(Flesh):
+    """
+    The flesh of a tomato, its mesocarp.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.726e6, upper=0.846e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tomato mesocarp in compression :cite:`li2012tomato`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class TomatoSeedChamber(SeedChamber):
+    """
+    The seed chamber of a tomato, its locular gel.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.048e6, upper=0.124e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The locular gel around tomato seeds in compression :cite:`li2012tomato`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Tomato(Fruit, HasPeel, HasFlesh, HasSeedChamber):
+    """
+    A tomato, whose seeds sit in a locular gel, its seed chamber.
     """
 
 
@@ -1316,6 +1462,18 @@ class Lettuce(Vegetable):
     Lettuce.
     """
 
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.23e6, upper=5.08e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of leaves of var. Crispa lettuce :cite:`xavier2022lettuce`.
+    """
+
 
 @dataclass(eq=False)
 class Carrot(Vegetable):
@@ -1323,11 +1481,146 @@ class Carrot(Vegetable):
     A carrot.
     """
 
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=3.0e6, upper=8.31e6),
+            poissons_ratio=Quality.closed_range(lower=0.35, upper=0.40),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Raw carrot root in compression: a Japanese carrot before boiling
+    :cite:`ogawa2015carrot`, and Chantenay and Nairobi along the root
+    :cite:`morrell2019carrot`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class ApplePeel(Peel):
+    """
+    The peel of an apple.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=17.79e6, upper=24.00e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of Fuji and Starkrimson apple peel in both directions
+    :cite:`wang2015apple`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=33.3e-6, upper=73.1e-6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The histological skin thickness of apples across cultivars
+    :cite:`homutova2006apple`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AppleFlesh(Flesh):
+    """
+    The flesh of an apple.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.7e6, upper=4.6e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Apple flesh in quasi-static compression; under impact it measures about 9 MPa
+    :cite:`stropek2022apple`.
+    """
+
 
 @dataclass(eq=False, kw_only=True)
 class Apple(Fruit, HasPeel, HasFlesh, HasCore, HasSeeds, HasStem):
     """
     An apple.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=929.0, upper=946.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of whole fruits of three early apple cultivars
+    :cite:`ozturk2011apple`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.63e6, upper=3.94e6),
+            poissons_ratio=Quality.closed_range(lower=0.173, upper=0.221),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elastic constants of whole Golden Delicious apples from acoustic and
+    puncture tests :cite:`grotte2002golden`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AvocadoPeel(Peel):
+    """
+    The peel of an avocado.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=1.6e-3, upper=1.6e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The skin of Hass avocados, from a plant-patent comparison of cultivars
+    :cite:`uspp14239avocado`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AvocadoFlesh(Flesh):
+    """
+    The flesh of an avocado.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.16e6, upper=2.29e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Slices of Hass avocado flesh, from 2.29 MPa unripe down to 0.16 MPa after five
+    days of ripening :cite:`farinas2021avocado`.
     """
 
 
@@ -1339,6 +1632,46 @@ class Avocado(Fruit, HasPeel, HasFlesh, HasPit):
 
 
 @dataclass(eq=False, kw_only=True)
+class BananaPeel(Peel):
+    """
+    The peel of a banana.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=2.95e-3, upper=3.65e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The peel of green Nendran and Dwarf Cavendish bananas, measured with calipers
+    :cite:`kachru1995banana`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class BananaFlesh(Flesh):
+    """
+    The flesh of a banana.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.09e6, upper=1.75e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Cylinders of banana pulp in compression, from day 1 to day 12 after harvest
+    :cite:`ciro2005banana`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Banana(Fruit, HasPeel, HasFlesh):
     """
     A banana.
@@ -1346,9 +1679,41 @@ class Banana(Fruit, HasPeel, HasFlesh):
 
 
 @dataclass(eq=False, kw_only=True)
+class CucumberFlesh(Flesh):
+    """
+    The flesh of a cucumber.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.844e6, upper=2.844e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Cucumber flesh in compression with skin and seeds removed, 29 kgf/cm²
+    :cite:`kojima1975cucumber`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Cucumber(Fruit, HasPeel, HasFlesh, HasSeedChamber):
     """
     A cucumber, a fruit in the botanical sense.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=980.0, upper=980.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The specific gravity of whole Kurume-H cucumbers :cite:`kojima1975cucumber`.
     """
 
 
@@ -1370,9 +1735,103 @@ class CitrusFruit(Fruit, HasPeel):
 
 
 @dataclass(eq=False, kw_only=True)
+class OrangePeel(Peel):
+    """
+    The peel of an orange.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=746.0, upper=746.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Orange peel, from its quasi-static compression study :cite:`jentzsch2022citrus`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.985e4, upper=1.985e4),
+            poissons_ratio=Quality.closed_range(lower=-0.09, upper=-0.03),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Orange peel in quasi-static compression with digital image correlation; the
+    Poisson's ratio is the median from 10 to 50 % axial strain
+    :cite:`jentzsch2022citrus`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=5.4e-3, upper=7.0e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mean thickness of orange peel, 6.2 mm, within one standard deviation
+    :cite:`jentzsch2022citrus`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Orange(CitrusFruit):
     """
     An orange.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=999.0, upper=1046.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of whole oranges, from large to small grades
+    :cite:`sharifi2007orange`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.584e6, upper=0.584e6),
+            poissons_ratio=Quality.closed_range(lower=0.24, upper=0.24),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elastic constants of whole oranges in compression, for a drop simulation
+    :cite:`namdari2018orange`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class PeachPeel(Peel):
+    """
+    The peel of a peach.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.08e6, upper=1.08e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of Red Haven peach skin; the strips include flesh, so their
+    thickness is no peel thickness :cite:`cermak2011peach`.
     """
 
 
@@ -1380,6 +1839,60 @@ class Orange(CitrusFruit):
 class Peach(Fruit, HasPeel, HasFlesh, HasPit, HasStem):
     """
     A peach.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.89e6, upper=0.89e6),
+            poissons_ratio=Quality.closed_range(lower=0.29, upper=0.29),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elastic constants of halved peaches in compression, for a drop simulation
+    :cite:`kabas2015peach`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class StrawberryFlesh(Flesh):
+    """
+    The flesh of a strawberry, its cortex.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.274e6, upper=0.614e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The cortex of strawberries in uniaxial compression from 35 °C down to 1 °C
+    :cite:`an2022strawberry`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class StrawberryPith(Pith):
+    """
+    The pith of a strawberry.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.333e6, upper=0.695e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The pith of strawberries in uniaxial compression from 35 °C down to 1 °C
+    :cite:`an2022strawberry`.
     """
 
 
@@ -1391,9 +1904,152 @@ class Strawberry(Fruit, HasPeel, HasFlesh, HasPith):
 
 
 @dataclass(eq=False, kw_only=True)
+class WatermelonPeel(Peel):
+    """
+    The rind of a watermelon.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=4.937e6, upper=5.357e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The green outer rind of Crimson Sweet and Charleston Gray watermelons
+    :cite:`sadrnia2008watermelon`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=12.11e-3, upper=20.28e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The thickness of the whole watermelon rind :cite:`khater2016watermelon`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class WatermelonFlesh(Flesh):
+    """
+    The flesh of a watermelon.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.396e6, upper=0.536e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Red watermelon flesh in compression :cite:`sadrnia2008watermelon`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Watermelon(Fruit, HasPeel, HasFlesh, HasSeeds):
     """
     A watermelon.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=927.84, upper=973.57)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of whole watermelons across storage conditions
+    :cite:`khater2016watermelon`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class EggPart(HasRootBody):
+    """
+    A part of an egg, such as its shell or its yolk.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Shell(HasRootBody, HasPhysicalThickness):
+    """
+    The hard outer covering of an object such as an egg or a nut.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Albumen(EggPart):
+    """
+    The white of an egg, the liquid around its yolk.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Yolk(EggPart):
+    """
+    The yellow centre of an egg.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class EggShell(Shell):
+    """
+    The shell of a hen's egg.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=19.0e9, upper=19.0e9)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Full rings of eggshell in compression, around the egg :cite:`lin1995eggshell`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=0.403e-3, upper=0.444e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The shell thickness of eggs of four hen genotypes :cite:`hammershoj2021egg`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Egg(Food, HasShell, HasAlbumen, HasYolk):
+    """
+    A hen's egg.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=1085.0, upper=1085.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Whole fresh hen's eggs, weighed in air and in water; the density falls as an egg
+    ages and loses mass :cite:`tsarenko2017egg`.
     """
 
 
@@ -1534,7 +2190,38 @@ class WallPanel(HasRootBody):
 
 
 @dataclass(eq=False)
-class Potato(Vegetable): ...
+class Potato(Vegetable):
+    """
+    A potato.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=1080.0, upper=1095.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The specific gravity targeted for processing potato cultivars, so table potatoes
+    can be lighter :cite:`wang2017potato`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.17e6, upper=5.18e6),
+            poissons_ratio=Quality.closed_range(lower=0.406, upper=0.441),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Cylinders of potato flesh in axial compression :cite:`solomon2006potato`, and a
+    Poisson's ratio back-calculated with a finite element model
+    :cite:`celik2026potato`.
+    """
 
 
 @dataclass(eq=False)
@@ -1579,7 +2266,20 @@ class Book(IsGraspable):
     A book.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.paper,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the paper the book is made of.
+    """
+
     book_front: BookFront | None = None
+    """
+    The front cover of the book.
+    """
 
 
 @dataclass(eq=False)
@@ -1597,6 +2297,26 @@ class SaltPepperShaker(SaltContainer):
 class Cutlery(HasHandle, Tableware):
     """
     A piece of cutlery, lying flat, grasped from above and across its length.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the steel the cutlery is made of.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the steel the cutlery is made of.
     """
 
     def default_grasp_candidates(self) -> list[GraspCandidate]:
@@ -1645,7 +2365,10 @@ class Knife(Cutlery):
 
 
 @dataclass(eq=False)
-class Spoon(Cutlery, IsPerceivable): ...
+class Spoon(Cutlery, IsPerceivable):
+    """
+    A spoon.
+    """
 
 
 @dataclass(eq=False)
@@ -1859,6 +2582,16 @@ class Human(Agent, IsPerceivable):
 class Parcel(IsGraspable):
     """
     A parcel, as handled in a warehouse.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.cardboard,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the cardboard the parcel is made of.
     """
 
 
@@ -2102,6 +2835,26 @@ class CuttingKnife(ToolWithHandle):
     A knife for cutting food objects.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the steel the knife is made of.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the steel the knife is made of.
+    """
+
     def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
         return [
             AlignmentPair(
@@ -2137,6 +2890,16 @@ class Sponge(Tool):
 
     .. note:: The sponge is grasped so its local Z axis points away from the gripper,
         which is why its alignments use negative Z normals unlike the other tools.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.polyurethane_foam,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the polyurethane foam the sponge is made of.
     """
 
     def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:

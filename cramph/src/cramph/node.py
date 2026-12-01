@@ -2364,7 +2364,51 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
             if name not in held_nodes and name not in held_node_lists
         }
         return type(self)(
-            **rebuild.rebound(value=other_arguments), **held_nodes, **held_node_lists
+            **rebuild.rebound(
+                value=self.replace_statechart_variables(value=other_arguments)
+            ),
+            **held_nodes,
+            **held_node_lists,
+        )
+
+    def replace_statechart_variables(self, *, value: Any) -> Any:
+        """
+        .. warning:: Every float variable of the statechart is replaced, including those
+            that change on every tick, such as the tick count or a forward kinematics
+            binding: a constructor argument over such a variable is frozen at its value
+            now instead of following it.
+
+        :param value: A constructor argument of this node, or a mapping or list of them.
+        :return: `value` with every float variable of this node's statechart replaced by
+            the value the statechart holds for it now; `value` itself if this node
+            belongs to no statechart.
+        """
+        if isinstance(value, dict):
+            return {
+                key: self.replace_statechart_variables(value=element)
+                for key, element in value.items()
+            }
+        if isinstance(value, list):
+            return [
+                self.replace_statechart_variables(value=element) for element in value
+            ]
+        if not (
+            isinstance(value, sm.SymbolicMathType) and self.belongs_to_statechart()
+        ):
+            return value
+        statechart_values = self.context.float_variable_data.mapping
+        statechart_variables = [
+            variable
+            for variable in value.free_variables()
+            if variable in statechart_values
+        ]
+        if not statechart_variables:
+            return value
+        return value.substitute(
+            old_variables=statechart_variables,
+            new_variables=[
+                statechart_values[variable] for variable in statechart_variables
+            ],
         )
 
     def __repr__(self) -> str:
@@ -2506,10 +2550,7 @@ class DeserializedNodeTracker(DeserializedObjectTracker[str, StatechartNode]):
         """
         if self._statechart is None:
             return None
-        for node in self._statechart.nodes:
-            if node._node_id == node_id:
-                return node
-        return None
+        return self._statechart.find_node_by_id(node_id=node_id)
 
 
 @dataclass(kw_only=True)
