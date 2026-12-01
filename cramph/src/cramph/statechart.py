@@ -8,6 +8,7 @@ import logging
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import rustworkx as rx
 from typing_extensions import (
@@ -188,6 +189,11 @@ class StatechartJSONKey(StrEnum):
     has chosen, in the order it chose them, by the index of the node.
     """
 
+    STATECHART_ID = "statechart_id"
+    """
+    The id of the statechart, see :attr:`Statechart.statechart_id`.
+    """
+
 
 # %% the statechart
 
@@ -207,6 +213,12 @@ class Statechart(SubclassJSONSerializer):
     context: StatechartContext = field(kw_only=True, repr=False)
     """
     The context the nodes of this statechart are expanded, built and ticked in.
+    """
+
+    statechart_id: UUID = field(default_factory=uuid4, kw_only=True)
+    """
+    The id that names this statechart and every copy of it, so that a process tells the
+    changes of its copy apart from those of other statecharts.
     """
 
     pass_limit: int = field(default=20, kw_only=True, repr=False)
@@ -352,7 +364,9 @@ class Statechart(SubclassJSONSerializer):
 
         :return: The structural copy.
         """
-        statechart_copy = Statechart(context=self.context)
+        statechart_copy = Statechart(
+            context=self.context, statechart_id=self.statechart_id
+        )
         with statechart_copy.modify():
             self._copy_structure_into(statechart_copy=statechart_copy)
         return statechart_copy
@@ -1095,6 +1109,7 @@ class Statechart(SubclassJSONSerializer):
         """
         return {
             **super().to_json(**kwargs),
+            StatechartJSONKey.STATECHART_ID: to_json(self.statechart_id),
             **self.nodes_from_to_json(first_node_index=0, **kwargs),
         }
 
@@ -1159,7 +1174,10 @@ class Statechart(SubclassJSONSerializer):
             for every node.
         :return: The deserialized statechart.
         """
-        statechart = cls(context=context)
+        statechart = cls(
+            context=context,
+            statechart_id=from_json(data[StatechartJSONKey.STATECHART_ID]),
+        )
         with statechart.modify():
             statechart._register_nodes_from_json(data=data, **kwargs)
         return statechart

@@ -622,6 +622,12 @@ class StatechartChangeBlock(SubclassJSONSerializer):
     order they were recorded in.
     """
 
+    was_received: bool = field(default=False, init=False)
+    """
+    Whether the statechart received these changes from another copy of it rather than
+    made them, so that only the copy that made them publishes them.
+    """
+
     _structure_counterparts: StructureCounterparts | None = field(
         default=None, init=False, repr=False
     )
@@ -636,12 +642,20 @@ class StatechartChangeBlock(SubclassJSONSerializer):
         Makes the same changes to `statechart`, in one
         :meth:`~cramph.statechart.Statechart.modify` block, without expanding any node.
 
+        The block the changes close into on `statechart` :attr:`was_received`, unless a
+        :meth:`~cramph.statechart.Statechart.modify` block open around this call takes
+        them in with changes of its own.
+
         :param statechart: A statechart holding the same nodes as the one the changes
             were made to, before they were made.
         """
+        change_blocks = statechart.structure_change_recorder.change_blocks
+        block_count = len(change_blocks)
         with statechart.modify():
             for change in self.changes:
                 change.apply(statechart=statechart)
+        for received_block in change_blocks[block_count:]:
+            received_block.was_received = True
 
     def create_structure_copy(self) -> StatechartChangeBlock:
         """

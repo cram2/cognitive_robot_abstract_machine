@@ -677,6 +677,22 @@ Before compiling again or letting a node choose its child, both of which block t
 statechart asks its recompile callbacks whether what they drive is at rest. Until all are,
 the statechart keeps ticking and asks again on the next tick.
 
+### Following a statechart in another process
+
+Every `modify()` block that changes the structure closes into a change block. A block the
+statechart made itself and a block it applied from another copy (`was_received`) are told
+apart, so that only the copy that made a block passes it on. Every statechart has a
+`statechart_id`, which its document and its structure copies keep.
+
+A `StatechartPublisher` (`cramph.statechart_stream`) is an executor extension that publishes,
+after the statechart compiled, after every tick and when a run stops, one `StatechartUpdate`
+per block the statechart made and the states of its nodes if they changed. A
+`StatechartFollower` applies these updates to a copy built from the statechart's document,
+each once and in order. An update names the positions of the other streams of its process,
+such as the changes of its world, that the follower's process has to hold first, since a
+block may refer to a body that world added. What carries the updates between processes is
+left to a subclass of the publisher.
+
 ## Handling failures
 
 A `FailureHandlingNode` is attached to the node it observes: it starts once that node failed and

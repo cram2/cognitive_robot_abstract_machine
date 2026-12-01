@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from krrood_synchronization.messages import Message, MessageOrigin, StreamPosition
-from krrood_synchronization.stream_participants import StreamPublisher, StreamReceiver
+from krrood_synchronization.stream_participants import StreamParticipant
 
 # %% messages
 
@@ -29,7 +29,7 @@ class CounterReading(Message):
 
 
 @dataclass(kw_only=True)
-class CounterPeer(StreamPublisher, StreamReceiver):
+class CounterPeer(StreamParticipant):
     """
     A process that publishes its counter readings and receives those of others.
     """
