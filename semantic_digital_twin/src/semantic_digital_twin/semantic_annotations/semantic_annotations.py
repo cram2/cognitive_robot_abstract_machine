@@ -76,14 +76,14 @@ from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
     MaterialElasticity,
     Quality,
-    SkinThickness,
+    PhysicalThickness,
 )
 from semantic_digital_twin.semantic_annotations.qualities.relationship_marker import (
     IsQualityRelationship,
 )
 from semantic_digital_twin.semantic_annotations.qualities.mixins import (
     HasRipeness,
-    HasSkinThickness,
+    HasPhysicalThickness,
 )
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.grasping.grasp_strategies import (
@@ -1285,7 +1285,7 @@ class FruitPart(HasRootBody):
 
 
 @dataclass(eq=False, kw_only=True)
-class Peel(FruitPart, HasSkinThickness):
+class Peel(FruitPart, HasPhysicalThickness):
     """
     The outer layer of a fruit, its skin or rind (botanically the exocarp, Plant
     Ontology PO:0009085).
@@ -1487,8 +1487,8 @@ class ApplePeel(Peel):
     :cite:`wang2015apple`.
     """
 
-    skin_thickness: SkinThickness | None = field(
-        default_factory=lambda: SkinThickness(
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
             value=Quality.closed_range(lower=33.3e-6, upper=73.1e-6)
         ),
         kw_only=True,
@@ -1561,8 +1561,8 @@ class AvocadoPeel(Peel):
     The peel of an avocado.
     """
 
-    skin_thickness: SkinThickness | None = field(
-        default_factory=lambda: SkinThickness(
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
             value=Quality.closed_range(lower=1.6e-3, upper=1.6e-3)
         ),
         kw_only=True,
@@ -1608,8 +1608,8 @@ class BananaPeel(Peel):
     The peel of a banana.
     """
 
-    skin_thickness: SkinThickness | None = field(
-        default_factory=lambda: SkinThickness(
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
             value=Quality.closed_range(lower=2.95e-3, upper=3.65e-3)
         ),
         kw_only=True,
@@ -1738,8 +1738,8 @@ class OrangePeel(Peel):
     :cite:`jentzsch2022citrus`.
     """
 
-    skin_thickness: SkinThickness | None = field(
-        default_factory=lambda: SkinThickness(
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
             value=Quality.closed_range(lower=5.4e-3, upper=7.0e-3)
         ),
         kw_only=True,
@@ -1893,8 +1893,8 @@ class WatermelonPeel(Peel):
     :cite:`sadrnia2008watermelon`.
     """
 
-    skin_thickness: SkinThickness | None = field(
-        default_factory=lambda: SkinThickness(
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
             value=Quality.closed_range(lower=12.11e-3, upper=20.28e-3)
         ),
         kw_only=True,
@@ -1953,7 +1953,7 @@ class EggPart(HasRootBody):
 
 
 @dataclass(eq=False, kw_only=True)
-class Shell(HasRootBody, HasSkinThickness):
+class Shell(HasRootBody, HasPhysicalThickness):
     """
     The hard outer covering of an object such as an egg or a nut.
     """
@@ -1991,8 +1991,8 @@ class EggShell(Shell):
     Full rings of eggshell in compression, around the egg :cite:`lin1995eggshell`.
     """
 
-    skin_thickness: SkinThickness | None = field(
-        default_factory=lambda: SkinThickness(
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
             value=Quality.closed_range(lower=0.403e-3, upper=0.444e-3)
         ),
         kw_only=True,

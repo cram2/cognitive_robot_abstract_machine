@@ -315,7 +315,7 @@ class MaterialElasticity(PhysicsQuality):
 
 
 @dataclass(kw_only=True)
-class SkinThickness(PhysicsQuality):
+class PhysicalThickness(PhysicsQuality):
     """
     How thick its bearer, the outer covering of an object such as the peel of a fruit or
     the shell of an egg, is across its surface, in metres.

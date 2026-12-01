@@ -18,7 +18,7 @@ from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
 from semantic_digital_twin.semantic_annotations.qualities.mixins import (
     HasMassDensity,
     HasMaterialElasticity,
-    HasSkinThickness,
+    HasPhysicalThickness,
 )
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
@@ -26,7 +26,7 @@ from semantic_digital_twin.semantic_annotations.qualities.quality import (
     PhysicsQuality,
     Quality,
     Ripeness,
-    SkinThickness,
+    PhysicalThickness,
 )
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -187,7 +187,7 @@ def test_an_elasticity_without_a_poissons_ratio_is_accepted() -> None:
     )
 
 
-# %% Skin thickness of a peel
+# %% Physical thickness of a peel
 
 
 def test_thickness_at_the_lower_end_of_its_scale_is_rejected() -> None:
@@ -195,7 +195,7 @@ def test_thickness_at_the_lower_end_of_its_scale_is_rejected() -> None:
     A thickness of zero, the open lower end of the thickness scale, is refused.
     """
     with pytest.raises(QualityOutsideScale):
-        SkinThickness(value=point(SkinThickness.scale.lower))
+        PhysicalThickness(value=point(PhysicalThickness.scale.lower))
 
 
 def test_a_peel_starts_without_a_thickness(world: World) -> None:
@@ -205,20 +205,20 @@ def test_a_peel_starts_without_a_thickness(world: World) -> None:
     with world.modify_world():
         peel = Peel.create_with_new_body_in_world(name="peel", world=world)
 
-    assert isinstance(peel, HasSkinThickness)
-    assert peel.skin_thickness is None
+    assert isinstance(peel, HasPhysicalThickness)
+    assert peel.physical_thickness is None
 
 
 def test_the_thickness_of_a_peel_is_its_quality(world: World) -> None:
     """
     Setting a thickness on a peel fills its field and lists it among its qualities.
     """
-    thickness = SkinThickness(value=point(50.0e-6))
+    thickness = PhysicalThickness(value=point(50.0e-6))
     with world.modify_world():
         peel = Peel.create_with_new_body_in_world(name="peel", world=world)
         peel.set_quality(quality=thickness)
 
-    assert peel.skin_thickness is thickness
+    assert peel.physical_thickness is thickness
     assert peel.qualities == [thickness]
 
 
@@ -229,7 +229,7 @@ def test_a_flesh_has_no_thickness(world: World) -> None:
     with world.modify_world():
         flesh = Flesh.create_with_new_body_in_world(name="flesh", world=world)
         with pytest.raises(NoFieldAcceptsEntity):
-            flesh.set_quality(quality=SkinThickness(value=point(50.0e-6)))
+            flesh.set_quality(quality=PhysicalThickness(value=point(50.0e-6)))
 
 
 # %% Material qualities of shells
@@ -254,8 +254,8 @@ def test_a_shell_starts_without_a_thickness(world: World) -> None:
     with world.modify_world():
         shell = Shell.create_with_new_body_in_world(name="shell", world=world)
 
-    assert isinstance(shell, HasSkinThickness)
-    assert shell.skin_thickness is None
+    assert isinstance(shell, HasPhysicalThickness)
+    assert shell.physical_thickness is None
 
 
 def test_a_yolk_has_no_thickness(world: World) -> None:
@@ -265,7 +265,7 @@ def test_a_yolk_has_no_thickness(world: World) -> None:
     with world.modify_world():
         yolk = Yolk.create_with_new_body_in_world(name="yolk", world=world)
         with pytest.raises(NoFieldAcceptsEntity):
-            yolk.set_quality(quality=SkinThickness(value=point(0.4e-3)))
+            yolk.set_quality(quality=PhysicalThickness(value=point(0.4e-3)))
 
 
 # %% Physics qualities
@@ -276,7 +276,7 @@ def test_a_yolk_has_no_thickness(world: World) -> None:
     [
         (MassDensity, True),
         (MaterialElasticity, True),
-        (SkinThickness, True),
+        (PhysicalThickness, True),
         (Ripeness, False),
     ],
 )
@@ -284,7 +284,7 @@ def test_only_qualities_physics_acts_on_are_physics_qualities(
     quality_type: type[Quality], is_physics_quality: bool
 ) -> None:
     """
-    Density, elasticity and skin thickness are what a physics simulation reads; the
+    Density, elasticity and physical thickness are what a physics simulation reads; the
     ripeness of a fruit is a quality, but not one physics acts on.
     """
     assert issubclass(quality_type, PhysicsQuality) == is_physics_quality

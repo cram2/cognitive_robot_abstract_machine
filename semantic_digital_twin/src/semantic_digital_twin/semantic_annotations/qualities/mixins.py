@@ -17,7 +17,7 @@ from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
     MaterialElasticity,
     Ripeness,
-    SkinThickness,
+    PhysicalThickness,
 )
 from semantic_digital_twin.semantic_annotations.qualities.relationship import (
     HasQualities,
@@ -83,13 +83,13 @@ class HasMaterialElasticity(HasMassDensity, Mixin):
 
 
 @dataclass(eq=False, kw_only=True)
-class HasSkinThickness(HasQualities, Mixin):
+class HasPhysicalThickness(HasQualities, Mixin):
     """
     A mixin class for semantic annotations that are the outer covering of an object,
     such as the peel of a fruit or the shell of an egg.
     """
 
-    skin_thickness: SkinThickness | None = field(
+    physical_thickness: PhysicalThickness | None = field(
         default=None,
         hash=False,
         metadata=IsQualityRelationship().as_dict(),
