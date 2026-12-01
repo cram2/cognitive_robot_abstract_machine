@@ -9,12 +9,15 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
+from coraplex.datastructures.enums import GraspOutcome
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
+from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.plan_transformations import CloseFingersToObjectWidth
 from cramph.context import StatechartContext
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
+from krrood.parametrization.causal_relation import OutcomeEndpoint, PropertyEndpoint
 from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types import Pose, RotationMatrix
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -144,3 +147,44 @@ def test_a_kinematic_executor_watches_no_grasp(grasp_of_a_carton) -> None:
     )
 
     assert not any(isinstance(node, StillGrasping) for node in statechart.nodes)
+
+
+# %% what decides whether a grasp keeps its object
+
+
+def test_an_action_declares_no_causal_relations_unless_it_knows_some() -> None:
+    assert NavigateAction.causal_relations == []
+
+
+def test_a_grasps_object_stays_grasped_depending_on_its_mass_friction_and_the_closing_speed() -> (
+    None
+):
+    assert {
+        (relation.first.name, relation.second)
+        for relation in GraspingAction.causal_relations
+    } == {
+        (cause, OutcomeEndpoint(outcome=GraspOutcome.OBJECT_STAYED_GRASPED))
+        for cause in (
+            "GraspingAction.grasp_candidate.graspable.mass",
+            "GraspingAction.grasp_candidate.graspable.root.sliding_friction",
+            "GraspingAction.max_grasp_closing_velocity",
+        )
+    }
+
+
+def test_the_declared_computed_causes_read_the_grasped_objects_values(
+    grasp_of_a_carton,
+) -> None:
+    grasp, _ = grasp_of_a_carton
+    milk = grasp.grasp_candidate.graspable
+
+    assert {
+        relation.first.name: relation.first.value_of(instance=grasp)
+        for relation in GraspingAction.causal_relations
+        if isinstance(relation.first, PropertyEndpoint)
+    } == {
+        "GraspingAction.grasp_candidate.graspable.mass": milk.mass,
+        "GraspingAction.grasp_candidate.graspable.root.sliding_friction": (
+            milk.root.sliding_friction
+        ),
+    }

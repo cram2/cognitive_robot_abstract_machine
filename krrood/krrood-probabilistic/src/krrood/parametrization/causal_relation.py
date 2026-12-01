@@ -6,6 +6,7 @@ relations between classes.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from enum import StrEnum
 from dataclasses import dataclass
 
 from krrood.probabilistic_models.causal_structure.exceptions import UnknownGraphNode
@@ -16,7 +17,7 @@ from krrood.probabilistic_models.causal_structure.graph import (
     GraphEdge,
     GraphNode,
 )
-from typing_extensions import Iterable
+from typing_extensions import Any, Iterable
 
 from krrood.class_diagrams.class_diagram import (
     ClassDiagram,
@@ -118,6 +119,67 @@ class StatisticEndpoint(CausalEndpoint):
         return ".".join(
             [self.collection.clazz.name, self.collection.name, self.statistic._name_]
         )
+
+
+@dataclass(kw_only=True, frozen=True)
+class PropertyEndpoint(CausalEndpoint):
+    """
+    A value a property computes rather than stores: of the class itself, or of the
+    object a chain of fields reaches from it.
+    """
+
+    fields: tuple[WrappedField, ...] = ()
+    """
+    The fields from the class to the object whose property computes the value, the first
+    one declared by the class itself; empty for a property of the class.
+    """
+
+    computed: property
+    """
+    The property computing the value.
+    """
+
+    @property
+    def name(self) -> str:
+        owner = (
+            self.fields[0].clazz.name
+            if self.fields
+            else self.computed.fget.__qualname__.split(".")[0]
+        )
+        return ".".join(
+            [owner]
+            + [wrapped_field.name for wrapped_field in self.fields]
+            + [self.computed.fget.__name__]
+        )
+
+    def value_of(self, *, instance: Any) -> Any:
+        """
+        :param instance: An instance of the class.
+        :return: The value :attr:`computed` computes for the object :attr:`fields`
+            reach from it.
+        """
+        owner = instance
+        for wrapped_field in self.fields:
+            # a field known only by its name can only be read with getattr
+            owner = getattr(owner, wrapped_field.name)
+        return self.computed.fget(owner)
+
+
+@dataclass(kw_only=True, frozen=True)
+class OutcomeEndpoint(CausalEndpoint):
+    """
+    An outcome of running the class, such as whether an action kept the object it
+    grasped.
+    """
+
+    outcome: StrEnum
+    """
+    The outcome, a member of the enumeration of the class's outcomes.
+    """
+
+    @property
+    def name(self) -> str:
+        return self.outcome.value
 
 
 # %% the relation

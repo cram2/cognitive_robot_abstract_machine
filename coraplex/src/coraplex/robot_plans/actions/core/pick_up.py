@@ -10,7 +10,17 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from coraplex.datastructures.enums import GraspOutcome
 from coraplex.robot_plans.actions.base import ParallelAction, SequentialAction
+from krrood.class_diagrams.class_diagram import ClassDiagram
+from krrood.parametrization.causal_relation import (
+    AttributeEndpoint,
+    CausalRelation,
+    OutcomeEndpoint,
+    PropertyEndpoint,
+)
+from krrood.patterns.classproperty import classproperty
+from krrood.probabilistic_models.causal_structure.graph import EdgeMark
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.mixins import (
@@ -40,7 +50,8 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 )
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
-from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody, IsGraspable
+from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
 from krrood_spatial_math.spatial_types import Pose
@@ -229,6 +240,45 @@ class GraspingAction(
     What a pick-up does before it lifts, and the whole of it when the object is meant to
     stay where it is -- a handle being pulled, say.
     """
+
+    @classproperty
+    def causal_relations(cls) -> list[CausalRelation]:
+        """
+        :return: That the grasped object's mass, the sliding friction of its surface and
+            :attr:`max_grasp_closing_velocity` each decide whether the object stays
+            grasped.
+        """
+        diagram = ClassDiagram(classes=[cls, GraspCandidate, IsGraspable])
+        grasping, candidate, graspable = (
+            diagram.get_wrapped_class(clazz=clazz)
+            for clazz in (cls, GraspCandidate, IsGraspable)
+        )
+        to_graspable = (
+            grasping.get_field(name="grasp_candidate"),
+            candidate.get_field(name="graspable"),
+        )
+        causes = [
+            PropertyEndpoint(fields=to_graspable, computed=HasRootBody.mass),
+            PropertyEndpoint(
+                fields=to_graspable + (graspable.get_field(name="root"),),
+                computed=Body.sliding_friction,
+            ),
+            AttributeEndpoint(
+                fields=(grasping.get_field(name="max_grasp_closing_velocity"),)
+            ),
+        ]
+        stayed_grasped = OutcomeEndpoint(outcome=GraspOutcome.OBJECT_STAYED_GRASPED)
+        return [
+            CausalRelation(
+                source=grasping,
+                target=grasping,
+                first=cause,
+                second=stayed_grasped,
+                mark_at_first=EdgeMark.TAIL,
+                mark_at_second=EdgeMark.ARROW,
+            )
+            for cause in causes
+        ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """

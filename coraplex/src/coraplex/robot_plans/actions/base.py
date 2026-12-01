@@ -13,6 +13,7 @@ from typing_extensions import TYPE_CHECKING, Any, Self
 
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.plan_transformation import PlanRewriting
+from krrood.parametrization.causal_relation import CausalRelation
 from krrood.patterns.classproperty import classproperty
 from cramph.node import SucceedsOnObservingTrue, FailsOnObservingFalse
 from cramph.composites import ControlStructureNode, Parallel, Sequence, TryAll
@@ -78,6 +79,15 @@ class Action(CompositeNode, ABC):
         cls,
     ) -> tuple[type[ContextExtension], ...]:
         return super().context_extensions_required_to_expand + (RobotAccess,)
+
+    @classproperty
+    def causal_relations(cls) -> list[CausalRelation]:
+        """
+        :return: The causal relations known to hold between the variables of this kind
+            of action, such as what decides one of its outcomes; none unless the kind
+            declares them.
+        """
+        return []
 
     @property
     def designator_parameter(self) -> dict[str, Any]:
