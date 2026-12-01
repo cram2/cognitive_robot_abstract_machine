@@ -240,7 +240,8 @@
 - The root of an annotation is the smallest part without which nothing is left to call by its name: a door's root is its door plane, never its handle. An annotation built on its root alone is valid, and every other part may be missing and added later
 - An annotation holds only behaviour that follows from what it means. Sampling, planning, collision geometry or simulation helpers are classes of their own that take the annotation, even when only one annotation needs them
 - A method that needs one optional part belongs on that part's annotation, not on the whole
-- Add an annotation only for a meaning no existing annotation or mixin expresses - never as a new name for an existing one, nor as a place for one caller's code. A `Has...` or `Is...` mixin stands for one capability and is added only once two annotations share it
+- Add an annotation only for a meaning no existing annotation or mixin expresses - never as a new name for an existing one, nor as a place for one caller's code
+- A capability of an annotation, such as having a handle, is a `Has...` or `Is...` mixin from the first annotation that has it, never a field declared on that annotation alone. Each mixin stands for one capability
 - Keep the contracts of an annotation:
   - its identity is its type and its root, or its type and its entities where it has no root; no annotation type overrides the `__hash__` or `__eq__` it inherits
   - a subclass keeps every meaning of its base: a `Fridge` is a `Cabinet` everywhere a `Cabinet` is expected

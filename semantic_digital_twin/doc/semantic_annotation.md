@@ -35,10 +35,7 @@ An annotation relates to the world the same way:
   objects it gives meaning to, the annotations it is made of, and qualities of what it describes,
   such as the ripeness of a fruit.
 - Removing it from the world leaves every body in place.
-- The same body can appear in several annotations: a handle is a
-  {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Handle`
-  and also a part of a
-  {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Door`.
+- The same body may appear in several annotations.
 
 State that a caller needs *next to* the annotation, such as a planner's cache or the result of
 some computation, is not something the annotation claims about the world, so it is not a field.
@@ -63,10 +60,14 @@ This has three consequences:
 
 1. An annotation built on its root alone is valid.
 2. Every other part may be missing, and may be added later without creating a new annotation.
-3. The root is never chosen for convenience: not the frame a planner happens to want, not a body
-   that already merges optional parts, and never an optional part itself. A handle without a
-   plane is a {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Handle`,
-   not a door.
+3. The root is never chosen for convenience: not the frame a planner happens to want, and never
+   an optional part itself. A handle without a plane is a
+   {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Handle`, not a
+   door.
+
+The root's geometry may still contain optional parts: the mesh of a mug often includes its
+handle. The [part finder](part_finding.md) splits such parts off into bodies and annotations
+of their own.
 
 Here is a door that starts as a bare plane and receives its handle later:
 
@@ -142,9 +143,11 @@ Add an annotation only for a meaning that no existing annotation or mixin expres
 
 - A new name for an existing structure is not a new meaning. Add a synonym instead.
 - A class whose only purpose is to give one caller's code a home is not an annotation.
-- A `Has...` or `Is...` mixin stands for *one* capability, such as
-  {py:class}`~semantic_digital_twin.semantic_annotations.part_whole.furniture_parts.HasHandle`.
-  Add one once two annotations share that capability, not in anticipation.
+- A capability, such as having a handle, is a `Has...` or `Is...` mixin like
+  {py:class}`~semantic_digital_twin.semantic_annotations.part_whole.furniture_parts.HasHandle`,
+  from the first annotation that has it. The mixin makes the capability an explicit class in
+  the class diagram, and whoever needs it next finds it by scanning the mixins instead of the
+  fields of every annotation. Each mixin stands for *one* capability.
 
 ## Contracts
 
@@ -171,5 +174,6 @@ Before you open a pull request that adds or changes an annotation, check:
 - Every method follows from the annotation's meaning; helpers that only need it as input
   live elsewhere.
 - No existing annotation or mixin already expresses this meaning.
+- Every capability the annotation has comes from a `Has...` or `Is...` mixin.
 - `__hash__` and `__eq__` are inherited unchanged, and the class uses `@dataclass(eq=False)`.
 - The subclass can stand in for its base everywhere.

@@ -169,8 +169,13 @@ class SemanticAnnotationsRules(Section):
     JUSTIFY_EVERY_NEW_ANNOTATION = (
         "Add an annotation only for a meaning no existing annotation or mixin "
         "expresses - never as a new name for an existing one, nor as a place for one "
-        "caller's code. A `Has...` or `Is...` mixin stands for one capability and is "
-        "added only once two annotations share it"
+        "caller's code"
+    )
+
+    DECLARE_EVERY_CAPABILITY_AS_A_MIXIN = (
+        "A capability of an annotation, such as having a handle, is a `Has...` or "
+        "`Is...` mixin from the first annotation that has it, never a field declared "
+        "on that annotation alone. Each mixin stands for one capability"
     )
 
     KEEP_THE_CONTRACTS = (
