@@ -19,8 +19,8 @@ whole, and how to declare such a field on your own annotation class.
 
 You will:
 - Build a dresser whose drawer has a handle and a slider, wired together with `add`
-- Declare a custom annotation that reuses the `HasHandle` mixin and adds its own part-whole
-  relationship field for a part kind no mixin covers, then verify `add` routes into both
+- Declare a custom annotation that reuses the `HasHandle` mixin and a new mixin of your own for
+  a part kind no built-in mixin covers, then verify `add` routes into both
 
 ## 0. Setup
 
@@ -31,7 +31,9 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from krrood_spatial_math.spatial_types import ScrewAxis
+from krrood.patterns.mixin import Mixin
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import HasParts
 from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import IsPartWholeRelationship
 from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import HasHandle
 from semantic_digital_twin.specifications.connections import ScrewAxisConnectionSpecification
@@ -100,18 +102,20 @@ if drawer not in dresser.drawers: raise ExerciseVerificationFailed("The drawer s
 if handle.root.parent_connection.parent is not drawer.root: raise ExerciseVerificationFailed("The handle should be a kinematic child of the drawer.")
 ```
 
-## 2. Reuse a mixin, declare a field only for a new part kind
+## 2. Reuse a mixin, add a mixin for a new part kind
 Part kinds the library already models come with ready-made mixins (`HasHandle`, `HasDrawers`,
 `HasDoors`, ...). Inheriting the mixin gives your annotation the field and its `add` routing for
-free — do not re-declare such a field yourself. Only a part kind no mixin covers needs its own
-field, marked with `IsPartWholeRelationship` metadata.
+free — do not re-declare such a field yourself. A part kind no mixin covers gets a mixin of its
+own, even while only one annotation has it, whose field is marked with `IsPartWholeRelationship`
+metadata.
 
 Your goal:
 - Declare a dataclass `SafetyLatch(HasRootBody)` — a part kind no built-in mixin covers
-- Declare a dataclass `ToolRack(HasHandle)` with two fields:
-  - `latch: Optional[SafetyLatch]`, defaulting to `None`, marked with
-    `metadata=IsPartWholeRelationship().as_dict()`
-  - `label: Optional[str]`, defaulting to `None`, as a plain field
+- Declare a mixin `HasSafetyLatch(HasParts, Mixin)` with a field
+  `latch: Optional[SafetyLatch]`, defaulting to `None`, marked with
+  `metadata=IsPartWholeRelationship().as_dict()`
+- Declare a dataclass `ToolRack(HasHandle, HasSafetyLatch)` with a plain field
+  `label: Optional[str]`, defaulting to `None`
 - Create a `ToolRack` named `rack` (scale `Scale(0.4, 0.1, 0.3)`), a `Handle` named
   `rack_handle`, and a `SafetyLatch` named `rack_latch` (scale `Scale(0.02, 0.02, 0.02)`) in
   `world`, then add the handle and the latch to the rack inside a modification block
@@ -123,9 +127,12 @@ Your goal:
 # class SafetyLatch(HasRootBody):
 #     ...
 #
-# @dataclass(eq=False)
-# class ToolRack(HasHandle):  # the handle field comes from the mixin
+# @dataclass(eq=False, kw_only=True)
+# class HasSafetyLatch(HasParts, Mixin):
 #     latch: Optional[SafetyLatch] = field(default=None, metadata=...)
+#
+# @dataclass(eq=False)
+# class ToolRack(HasHandle, HasSafetyLatch):  # both part fields come from mixins
 #     label: Optional[str] = field(default=None)
 #
 # with world.modify_world():
@@ -143,15 +150,20 @@ class SafetyLatch(HasRootBody):
     """A part kind none of the built-in mixins cover."""
 
 
-@dataclass(eq=False)
-class ToolRack(HasHandle):
-    """A rack with a handle and a safety latch as structural parts."""
+@dataclass(eq=False, kw_only=True)
+class HasSafetyLatch(HasParts, Mixin):
+    """A mixin for annotations that have a safety latch."""
 
     latch: Optional[SafetyLatch] = field(
         default=None,
         metadata=IsPartWholeRelationship().as_dict(),
     )
     """A part-whole relationship field: parts of type ``SafetyLatch`` are routed here by ``add``."""
+
+
+@dataclass(eq=False)
+class ToolRack(HasHandle, HasSafetyLatch):
+    """A rack with a handle and a safety latch as structural parts."""
 
     label: Optional[str] = field(default=None)
     """A plain field — *not* a part-whole relationship field, so ``add`` never touches it."""
@@ -172,6 +184,7 @@ with world.modify_world():
 ```{code-cell} ipython3
 :tags: [verify-solution, remove-input]
 if ToolRack.__dataclass_fields__["handle"] is not HasHandle.__dataclass_fields__["handle"]: raise ExerciseVerificationFailed("The handle field must come from the HasHandle mixin, not be re-declared.")
+if ToolRack.__dataclass_fields__["latch"] is not HasSafetyLatch.__dataclass_fields__["latch"]: raise ExerciseVerificationFailed("The latch field must come from the HasSafetyLatch mixin, not be declared on ToolRack.")
 if rack.handle is not rack_handle: raise ExerciseVerificationFailed("The handle should be routed to the inherited rack.handle field.")
 if rack.latch is not rack_latch: raise ExerciseVerificationFailed("The latch should be routed to rack.latch.")
 if rack.label is not None: raise ExerciseVerificationFailed("add must not touch plain fields.")
