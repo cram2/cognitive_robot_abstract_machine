@@ -283,6 +283,7 @@ class Aperture(HasRootRegion):
 
     def _mount_strategy(
         self,
+        *,
         main_has_root_body_annotation: HasRootBody,
         relationship: IsPartWholeRelationship,
     ) -> None:
@@ -295,7 +296,10 @@ class Aperture(HasRootRegion):
         """
         if relationship.removes_part_geometry_from_whole:
             self._remove_aperture_geometry_from_parent(main_has_root_body_annotation)
-        super()._mount_strategy(main_has_root_body_annotation, relationship)
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
 
     def _remove_aperture_geometry_from_parent(self, parent: HasRootBody):
         """
@@ -351,8 +355,8 @@ class EntryWay(Aperture):
     """
     The passage a door covers.
 
-    It is coextensive with the door leaf, so mounting it on its door leaves the door's
-    geometry intact; mounting it on a :class:`Wall` cuts the doorway out of the wall.
+    It is coextensive with the closed door leaf and stays in place while the door
+    swings; mounting it on a :class:`Wall` cuts the doorway out of the wall.
     """
 
     @classmethod
@@ -391,14 +395,40 @@ class Door(HasHandle, HasMovableJoint):
     """
 
     entry_way: EntryWay | None = field(
-        default=None, metadata=IsPartWholeRelationship().as_dict()
+        default=None,
+        metadata=IsPartWholeRelationship(mounts_part_on_parent_of_whole=True).as_dict(),
     )
     """
     The entry way of the door: the passage the door covers.
 
-    It is coextensive with the door leaf, so mounting it leaves the door's geometry
+    It hangs from what the door hangs from, where it covers the leaf as it stands when
+    mounted, so it stays in place while the door swings and leaves the door's geometry
     intact; mounting the same entry way on a :class:`Wall` cuts the doorway out of it.
     """
+
+    def _mount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Extends :meth:`HasRootBody._mount_strategy`: an :attr:`entry_way` that still
+        hangs from the door's previous parent moves with the door, while one already
+        mounted elsewhere, such as in a :class:`Wall`, stays.
+        """
+        previous_parent = self.root.parent_kinematic_structure_entity
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
+        if self.entry_way is None:
+            return
+        if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
+            return
+        self._world.move_branch(
+            self.entry_way.root, self.root.parent_kinematic_structure_entity, True
+        )
 
     @classproperty
     def default_scale(cls) -> Scale:
