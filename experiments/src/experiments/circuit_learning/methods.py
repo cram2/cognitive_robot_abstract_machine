@@ -64,6 +64,11 @@ from krrood.probabilistic_models.learning.structure.latent_variable_distillation
     LatentVariableDistillation,
     MaskedAutoencoderTraining,
 )
+from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
+    CircuitRelearning,
+    EdgeFlows,
+    PruningAndGrowing,
+)
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
@@ -115,6 +120,7 @@ class LearningMethod(StrEnum):
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
+    PRUNING_AND_GROWING = "pruning and growing"
 
 
 # %% learners
@@ -699,8 +705,29 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
         setting: ComputationSetting,
         context: TrainingContext,
     ) -> LearnedCircuit:
-        rows = dataset.encoded(frame=dataset.train)
-        host = self.initial_circuit(dataset=dataset, setting=setting)
+        return self.learned_by_phases(
+            host=self.initial_circuit(dataset=dataset, setting=setting),
+            rows=dataset.encoded(frame=dataset.train),
+            setting=setting,
+            context=context,
+        )
+
+    def learned_by_phases(
+        self,
+        *,
+        host: LayeredProbabilisticCircuit,
+        rows: npt.NDArray[np.float64],
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        """
+        :param host: The circuit to train, with numpy parameters.
+        :param rows: The encoded training rows.
+        :param setting: The setting that trains.
+        :param context: The limits of the training.
+        :return: The circuit placed as the setting says and trained by every phase in
+            order, each until the context's convergence stops it.
+        """
         circuit = setting.placed(circuit=host)
         histories = []
         for phase in self.phases:
@@ -911,6 +938,134 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
         return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
 
 
+# %% pruning and growing
+
+
+@dataclass(kw_only=True)
+class BenchmarkRelearning(CircuitRelearning):
+    """
+    Relearns a pruned and grown circuit by the expectation maximization phases of a
+    hidden Chow-Liu tree method, within the limits of the training context.
+    """
+
+    method: HiddenChowLiuTreeByExpectationMaximization
+    """
+    The method whose phases relearn the parameters.
+    """
+
+    rows: npt.NDArray[np.float64]
+    """
+    The encoded training rows.
+    """
+
+    validation_rows: npt.NDArray[np.float64]
+    """
+    The encoded validation rows.
+    """
+
+    setting: ComputationSetting
+    """
+    The setting that trains.
+    """
+
+    context: TrainingContext
+    """
+    The limits of the training.
+    """
+
+    histories: list[ConvergenceHistory] = field(default_factory=list)
+    """
+    The history of every relearning so far, in order.
+    """
+
+    def relearned_circuit(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> LayeredProbabilisticCircuit:
+        learned = self.method.learned_by_phases(
+            host=circuit, rows=self.rows, setting=self.setting, context=self.context
+        )
+        self.histories.append(learned.history)
+        return learned.circuit
+
+    def edge_flows(self, *, circuit: LayeredProbabilisticCircuit) -> EdgeFlows:
+        full_batch = ExpectationMaximizationPhase()
+        return EdgeFlows.from_rows(
+            learning=full_batch.learner(root=circuit.root, setting=self.setting),
+            data=self.setting.asarray(rows=circuit.encoded(self.rows)),
+            mini_batches=MiniBatches(
+                batch_size=self.context.rows_per_step(
+                    circuit=circuit.to_namespace(np),
+                    setting=self.setting,
+                    rows=self.rows,
+                    learner_builder=full_batch,
+                ),
+                seed=self.method.seed,
+            ),
+        )
+
+    def validation_log_likelihood(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> float:
+        return float(
+            ChunkedLogLikelihoodEvaluation(circuit=circuit)
+            .compute_log_likelihoods(rows=self.validation_rows)
+            .mean()
+        )
+
+
+@dataclass(kw_only=True)
+class PruningAndGrowingFromHiddenChowLiuTree(
+    HiddenChowLiuTreeByExpectationMaximization
+):
+    """
+    Sparse circuits by pruning and growing :cite:`dang2022sparse`, starting from a
+    hidden Chow-Liu tree trained like
+    :class:`HiddenChowLiuTreeByExpectationMaximization` and relearned by the same phases
+    after every iteration.
+    """
+
+    pruning_and_growing: PruningAndGrowing = field(default_factory=PruningAndGrowing)
+    """
+    The iterations of pruning, growing and relearning.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :return: The name of pruning and growing, see
+            :meth:`HiddenChowLiuTreeByExpectationMaximization.name`.
+        """
+        return LearningMethod.PRUNING_AND_GROWING
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        """
+        Prune and grow the trained hidden Chow-Liu tree, see
+        :meth:`HiddenChowLiuTreeByExpectationMaximization.learn`; the history holds the
+        training of the tree and every relearning, in order.
+        """
+        relearning = BenchmarkRelearning(
+            method=self,
+            rows=dataset.encoded(frame=dataset.train),
+            validation_rows=dataset.encoded(frame=dataset.validation),
+            setting=setting,
+            context=context,
+        )
+        trained = relearning.relearned_circuit(
+            circuit=self.initial_circuit(dataset=dataset, setting=setting)
+        )
+        run = self.pruning_and_growing.fit(circuit=trained, relearning=relearning)
+        return LearnedCircuit(
+            circuit=run.circuit,
+            history=ConvergenceHistory.from_consecutive(histories=relearning.histories),
+        )
+
+
 # %% all methods
 
 
@@ -929,6 +1084,7 @@ class BenchmarkMethods:
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
             LearnSumProductNetworkByValidation(),
+            PruningAndGrowingFromHiddenChowLiuTree(),
         ]
     )
     """
