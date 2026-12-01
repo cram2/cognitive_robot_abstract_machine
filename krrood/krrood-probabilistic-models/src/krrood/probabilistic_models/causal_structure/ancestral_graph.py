@@ -245,6 +245,58 @@ class AncestralGraph(EdgeMarkedGraph):
             order.append(picked)
         return order
 
+    # %% arrows the graph's own directed paths contradict
+
+    @cached_property
+    def directed_and_partially_directed_part(self) -> DirectedAcyclicGraph[GraphNode]:
+        """
+        :return: The graph's directed edges and its ``o→`` edges read as ``→``, over
+            all of its nodes, as :attr:`representative_maximal_ancestral_graph` reads
+            them.
+        """
+        return AncestralGraph.from_edges(
+            nodes=self.nodes(),
+            edges=[
+                self.definite_edge_of(edge=edge, position={})
+                for edge in self.edges()
+                if edge.is_directed or edge.is_partially_directed
+            ],
+        ).directed_part
+
+    def weaken_contradicted_arrows(self) -> AncestralGraph:
+        """
+        :return: The graph with a circle in place of every arrow of a bidirected edge
+            at a node from which a path in :attr:`directed_and_partially_directed_part`
+            leads to the edge's other end.
+        """
+        edges = [self.weakened_edge(edge=edge) for edge in self.edges()]
+        if edges == self.edges():
+            return self
+        return AncestralGraph.from_edges(nodes=self.nodes(), edges=edges)
+
+    def weakened_edge(self, *, edge: GraphEdge) -> GraphEdge:
+        """
+        :param edge: An edge of the graph.
+        :return: The edge as :meth:`weaken_contradicted_arrows` keeps it.
+        """
+        if not edge.is_bidirected:
+            return edge
+        reading = self.directed_and_partially_directed_part
+        return GraphEdge(
+            edge.first,
+            edge.second,
+            (
+                EdgeMark.CIRCLE
+                if edge.first in reading.ancestors(edge.second)
+                else EdgeMark.ARROW
+            ),
+            (
+                EdgeMark.CIRCLE
+                if edge.second in reading.ancestors(edge.first)
+                else EdgeMark.ARROW
+            ),
+        )
+
     # %% visible edges and the paths an adjustment set must leave alone
 
     def is_visible(self, *, edge: GraphEdge) -> bool:

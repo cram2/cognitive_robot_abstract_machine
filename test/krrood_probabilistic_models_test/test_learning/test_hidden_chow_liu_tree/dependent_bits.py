@@ -20,8 +20,8 @@ from sortedcontainers import SortedSet
 @dataclass(kw_only=True)
 class DependentBits:
     """
-    Rows of binary variables drawn from a mixture of three product distributions, in
-    which every odd variable copies its even neighbour with probability 0.9.
+    Rows of binary variables drawn from a mixture of product distributions, in which
+    every odd variable copies its even neighbour with probability 0.9.
     """
 
     number_of_variables: int = 6
@@ -37,6 +37,12 @@ class DependentBits:
     seed: int = 0
     """
     The seed of the rows.
+    """
+
+    component_probabilities: tuple[float, ...] = (0.15, 0.5, 0.85)
+    """
+    The probability of a one in every even variable under each equally likely component;
+    a single component makes the pairs independent of each other.
     """
 
     @property
@@ -66,10 +72,12 @@ class DependentBits:
         :return: The rows, as the hashes of their values.
         """
         generator = np.random.default_rng(self.seed)
-        component = generator.integers(0, 3, self.number_of_rows)
+        component = generator.integers(
+            0, len(self.component_probabilities), self.number_of_rows
+        )
         bits = (
             generator.random((self.number_of_rows, self.number_of_variables))
-            < np.array([0.15, 0.5, 0.85])[component][:, None]
+            < np.array(self.component_probabilities)[component][:, None]
         ).astype(int)
         copies = (
             generator.random((self.number_of_rows, self.number_of_variables // 2)) < 0.9

@@ -73,6 +73,12 @@ doc = [
 ]
 
 [tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "cognitive_robot_abstract_machine/_version.py" },
+]
 # make treon require docopt-ng instead of the unmaintained docopt
 override-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt-ng"] },
