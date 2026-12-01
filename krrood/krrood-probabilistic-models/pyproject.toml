@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=77", "Cython>=3.0", "numpy"]
 build-backend = "setuptools.build_meta"
 
 [tool.pyrefly]
@@ -76,9 +76,6 @@ jax = [
 torch = [
     "torch>=2.4",
 ]
-jpt = [
-    "pyjpt",
-]
 gui = [
     "PySide6",
     "qt-material",
@@ -93,13 +90,12 @@ dev = [
     "typing_extensions>=4.13.2",
     "pytest-qt",
     "pytest-xvfb",
-    "krrood-probabilistic-models[gui,jpt]",
+    "krrood-probabilistic-models[gui]",
 ]
 
 [tool.krrood.core-boundary]
 # The modules a plain `pip install krrood-probabilistic-models` must be able to load; training
-# with jax and with torch, joint probability trees and the GUI need the extras jax, torch, jpt
-# and gui.
+# with jax and with torch and the GUI need the extras jax, torch and gui.
 core = [
     "krrood.probabilistic_models._version",
     "krrood.probabilistic_models.adapters",
@@ -123,8 +119,8 @@ core = [
     "krrood.probabilistic_models.learning.parameters.training_schedule",
     "krrood.probabilistic_models.learning.structure.exceptions",
     "krrood.probabilistic_models.learning.structure.gaussian_mixture",
-    "krrood.probabilistic_models.learning.structure.jpt.construction",
-    "krrood.probabilistic_models.learning.structure.jpt.exceptions",
+    "krrood.probabilistic_models.learning.structure.jpt.impurity",
+    "krrood.probabilistic_models.learning.structure.jpt.jpt",
     "krrood.probabilistic_models.learning.structure.jpt.variables",
     "krrood.probabilistic_models.learning.structure.nyga_induction",
     "krrood.probabilistic_models.learning.structure.progressive",

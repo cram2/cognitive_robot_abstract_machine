@@ -29,7 +29,6 @@ jobs:
           - krrood-probabilistic
           - krrood-rdr
           - krrood-ontomatic
-          - krrood-probabilistic-models
           - krrood-development-tools
     steps:
       - name: Checkout
@@ -77,36 +76,18 @@ jobs:
           name: dist-${{ matrix.distribution }}--any
           path: dist/
 
-  check-random-events-version:
-    name: Check if ${{ matrix.distribution }}'s version is new
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        distribution:
-          - krrood-random-events
-    outputs:
-      should_publish: ${{ steps.check.outputs.should_publish }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Check version against PyPI
-        id: check
-        run: *check_version
-
-  build-random-events:
-    name: Build krrood-random-events on ${{ matrix.os }}
+  build-compiled:
+    name: Build ${{ matrix.distribution }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    needs: check-random-events-version
-    if: needs.check-random-events-version.outputs.should_publish == 'true'
     strategy:
       fail-fast: false
       matrix:
+        distribution:
+          - krrood-random-events
+          - krrood-probabilistic-models
+        os:
+          - ubuntu-latest
+          - windows-latest
         include:
           - os: ubuntu-latest
             wheel: cp312-manylinux_x86_64
@@ -115,7 +96,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: krrood/krrood-random-events
+        working-directory: krrood/${{ matrix.distribution }}
     steps:
       - name: Allow long paths on Windows
         if: runner.os == 'Windows'
@@ -130,7 +111,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check version against PyPI
+        id: check
+        working-directory: ${{ github.workspace }}
+        run: *check_version
+
       - name: Build wheels
+        if: steps.check.outputs.should_publish == 'true'
         env:
           CIBW_BUILD: ${{ matrix.wheel }}
           CIBW_MANYLINUX_X86_64_IMAGE: manylinux2014
@@ -139,21 +126,22 @@ jobs:
           python -m cibuildwheel --output-dir wheelhouse
 
       - name: Build the source distribution
-        if: runner.os == 'Linux'
+        if: steps.check.outputs.should_publish == 'true' && runner.os == 'Linux'
         run: |
           pip install build
           python -m build --sdist --outdir wheelhouse
 
       - name: Upload dist
+        if: steps.check.outputs.should_publish == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: dist-krrood-random-events--${{ matrix.os }}
-          path: krrood/krrood-random-events/wheelhouse/
+          name: dist-${{ matrix.distribution }}--${{ matrix.os }}
+          path: krrood/${{ matrix.distribution }}/wheelhouse/
 
   publish:
     name: Publish ${{ matrix.distribution }} to PyPI
     runs-on: ubuntu-latest
-    needs: [check-version, build-random-events]
+    needs: [check-version, build-compiled]
     if: ${{ !cancelled() && needs.check-version.result == 'success' }}
     strategy:
       fail-fast: false
@@ -161,6 +149,7 @@ jobs:
         distribution: *distributions
         include:
           - distribution: krrood-random-events
+          - distribution: krrood-probabilistic-models
         exclude:
           - distribution: krrood
     environment: &publish_environment
@@ -186,7 +175,7 @@ jobs:
   publish-krrood:
     name: Publish ${{ matrix.distribution }} to PyPI
     runs-on: ubuntu-latest
-    needs: [check-version, build-random-events, publish]
+    needs: [check-version, build-compiled, publish]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     strategy:
       matrix:

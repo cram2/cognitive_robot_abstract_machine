@@ -12,13 +12,13 @@ from typing_extensions import Self, Iterable, Any
 
 import numpy as np
 import pandas as pd
-from jpt.learning.impurity import Impurity
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from krrood.random_events.interval import closed, Bound, SimpleInterval
 from krrood.random_events.product_algebra import VariableMap
 from krrood.random_events.variable import Variable, Continuous, Integer, Symbolic
 
+from krrood.probabilistic_models.learning.structure.jpt.impurity import Impurity
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
@@ -539,18 +539,18 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
             dependency_indices[idx_var] = idc_dep
 
         return Impurity(
-            minimum_samples_leaf,
-            numeric_vars,
-            symbolic_vars,
-            invert_impurity,
-            n_sym_vars_total,
-            n_num_vars_total,
-            numeric_features,
-            symbolic_features,
-            symbols,
-            maximum_variances,
-            minimum_impurity_improvement,
-            dependency_indices,
+            minimum_samples_per_leaf=minimum_samples_leaf,
+            numeric_targets=numeric_vars,
+            symbolic_targets=symbolic_vars,
+            inverted_symbolic_targets=invert_impurity,
+            symbolic_variable_count=n_sym_vars_total,
+            numeric_variable_count=n_num_vars_total,
+            numeric_features=numeric_features,
+            symbolic_features=symbolic_features,
+            symbolic_domain_sizes=symbols,
+            maximum_variances=maximum_variances,
+            minimum_impurity_improvements=minimum_impurity_improvement,
+            dependencies=dependency_indices,
         )
 
     def _variable_dependencies_to_json(self) -> dict[str, list[str]]:

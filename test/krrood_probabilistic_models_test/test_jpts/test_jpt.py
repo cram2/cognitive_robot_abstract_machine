@@ -14,9 +14,6 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 import sklearn.datasets
-from jpt.learning.preprocessing import preprocess_data as old_preprocess_data
-from jpt.trees import JPT as OldJPT
-from jpt.variables import infer_from_dataframe as old_infer_from_dataframe
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
@@ -34,6 +31,9 @@ from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
 from krrood.probabilistic_models.learning.structure.nyga_induction import NygaInduction
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
+)
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
@@ -177,35 +177,6 @@ def test_fit_has_at_most_one_leaf_per_minimal_number_of_samples(tree, mixed_data
     )
     assert all(weight > -np.inf for weight, _ in circuit.root.log_weighted_subcircuits)
     assert np.all(circuit.likelihood(mixed_data.to_numpy()) > 0)
-
-
-def test_preprocessing_agrees_with_the_original_implementation(tree, mixed_data):
-    variables = old_infer_from_dataframe(
-        mixed_data, scale_numeric_types=False, precision=0.0
-    )
-    original_tree = OldJPT(
-        variables,
-        min_samples_leaf=tree.minimum_samples_leaf,
-        min_impurity_improvement=tree.minimum_impurity_improvement,
-    )
-    original = old_preprocess_data(original_tree, mixed_data).to_numpy()
-    # symbolic columns are not preprocessed in order in the original implementation
-    assert np.all(original[:, :-1] == tree.preprocess_data(mixed_data)[:, :-1])
-
-
-def test_fit_has_as_many_leaves_as_the_original_implementation(tree, mixed_data):
-    tree.minimum_samples_per_leaf = 10
-    tree.keep_sample_indices = True
-    tree.fit(mixed_data)
-    variables = old_infer_from_dataframe(
-        mixed_data, scale_numeric_types=False, precision=0.0
-    )
-    original_tree = OldJPT(
-        variables,
-        min_samples_leaf=tree.minimum_samples_leaf,
-        min_impurity_improvement=tree.minimum_impurity_improvement,
-    ).learn(mixed_data, keep_samples=True)
-    assert len(tree.root.subcircuits) == len(original_tree.leaves)
 
 
 @pytest.mark.parametrize("column", ["real", "integer", "symbol"])
@@ -424,3 +395,10 @@ def test_surface_plot_of_a_two_dimensional_circuit_has_traces(circuit_fixture, r
     circuit = request.getfixturevalue(circuit_fixture)
     figure = go.Figure(circuit.plot(500, surface=True), circuit.plotly_layout())
     assert len(figure.data) > 0
+
+
+# %% joint probability trees as the default learning method
+
+
+def test_the_default_part_learning_method_is_a_joint_probability_tree():
+    assert isinstance(PartLearningMethods().default, JointProbabilityTree)
