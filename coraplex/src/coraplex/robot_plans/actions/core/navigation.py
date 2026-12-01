@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from coraplex.exceptions import NoFloorBelowRobot, NotOnASingleLevelException
+from coraplex.robot_plans.actions.core.exceptions import NavigationGoalOutsideFreeSpace
 from cramph.node import StatechartNode
 from coraplex.robot_plans.actions.base import (
     Action,
@@ -275,10 +276,16 @@ class PathPlanningNavigateAction(
         :return: The path through the space the base keeps :attr:`obstacle_clearance`
             in, beginning at the free point of it nearest the robot's own position, which
             is that position where it is free, and ending at the target's.
+        :raises NavigationGoalOutsideFreeSpace: If the base cannot stand at the target.
         """
         navigable_space = self._floor.navigable_space(
             robot=self.robot, margin=self.obstacle_clearance
         )
+        goal_in_free_space = self.world.transform(
+            self.planar_goal_pose.position, navigable_space.search_space.reference_frame
+        )
+        if not navigable_space.is_free(point=goal_in_free_space):
+            raise NavigationGoalOutsideFreeSpace(goal=self.planar_goal_pose)
         return navigable_space.path_from_to(
             navigable_space.nearest_free_point(
                 point=Point2.from_pose(self.robot.root.global_pose)
