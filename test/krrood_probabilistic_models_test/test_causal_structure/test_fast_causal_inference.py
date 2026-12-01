@@ -30,7 +30,10 @@ from krrood.probabilistic_models.causal_structure.learning import (
     KnowledgeKind,
 )
 
+from krrood.probabilistic_models.causal_structure import learning
+
 from . import ancestral_graphs, structural_causal_models
+from .test_ancestral_graph import ancestral_graph_of, causal_learn_graph_of
 
 # %% learning from one table
 
@@ -123,6 +126,29 @@ def test_the_learner_learns_ancestral_graphs():
     The learner learns ancestral graphs.
     """
     assert FastCausalInferenceStructureLearner.graph_class is AncestralGraph
+
+
+def test_an_arrow_the_learned_directed_paths_contradict_is_learned_as_a_circle(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Fast causal inference that returns A → B → C with A ↔ C is learned with a circle at
+    A of the edge between A and C.
+    """
+    contradicting = ancestral_graph_of(
+        ("A", EdgeMark.TAIL, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+    returned, _ = causal_learn_graph_of(contradicting)
+    monkeypatch.setattr(
+        learning, "fast_causal_inference", lambda *args, **kwargs: (returned, [])
+    )
+    rows = pd.DataFrame({name: [0, 1] * 10 for name in "ABC"})
+
+    assert marks_of(learned_graph(rows)) == marks_of(
+        contradicting.weaken_contradicted_arrows()
+    )
 
 
 # %% domain causal knowledge

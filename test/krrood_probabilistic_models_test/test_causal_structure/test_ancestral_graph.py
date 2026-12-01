@@ -332,6 +332,71 @@ def test_a_nondirected_cycle_without_a_chord_has_no_representative():
     assert graph.representative_maximal_ancestral_graph is None
 
 
+# %% arrows the graph's own directed paths contradict
+
+
+def test_an_arrow_at_an_ancestor_of_the_other_end_becomes_a_circle():
+    """
+    A → B → C makes A an ancestor of C, which the arrow at A of A ↔ C denies.
+    """
+    graph = ancestral_graph_of(
+        ("A", EdgeMark.TAIL, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+    a, b, c = (graph.node(name) for name in "ABC")
+
+    assert set(graph.weaken_contradicted_arrows().edges()) == {
+        GraphEdge.directed_edge(a, b),
+        GraphEdge.directed_edge(b, c),
+        GraphEdge.partially_directed_edge(circle_end=a, arrow_end=c),
+    }
+
+
+def test_a_path_through_a_partially_directed_edge_contradicts_an_arrow():
+    """
+    A o→ B → C reads as A → B → C, as in the representative maximal ancestral graph.
+    """
+    graph = ancestral_graph_of(
+        ("A", EdgeMark.CIRCLE, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+    a, c = graph.node("A"), graph.node("C")
+
+    assert (
+        GraphEdge.partially_directed_edge(circle_end=a, arrow_end=c)
+        in graph.weaken_contradicted_arrows().edges()
+    )
+
+
+def test_weakening_the_contradicted_arrows_leaves_a_representative():
+    """
+    The contradicting graph has no representative maximal ancestral graph; with the
+    contradicted arrow as a circle, it has one.
+    """
+    graph = ancestral_graph_of(
+        ("A", EdgeMark.TAIL, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+
+    assert (
+        graph.representative_maximal_ancestral_graph is None,
+        graph.weaken_contradicted_arrows().representative_maximal_ancestral_graph
+        is not None,
+    ) == (True, True)
+
+
+def test_a_graph_without_contradicted_arrows_is_kept():
+    """
+    A graph without contradicted arrows is kept.
+    """
+    graph = declared_confounder_of_covariates()
+
+    assert graph.weaken_contradicted_arrows() == graph
+
+
 # %% m-separation
 
 
