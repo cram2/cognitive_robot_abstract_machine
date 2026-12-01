@@ -1018,10 +1018,13 @@ def test_gcs_navigation_plans_on_the_floor_a_robot_has_sunk_into(
     """
     A simulated base settles a little into the floor it stands on, which leaves it
     standing on that floor rather than on what lies below it.
+
+    The target lies a metre ahead of the robot, where even the widest base reaches on
+    the mat.
     """
     world, robot, extensions = multiple_robot_apartment_context
     action = PathPlanningNavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=5, y=1, reference_frame=world.root)
+        planar_goal_pose=Pose2D.from_xy_yaw(x=1.5, y=3, reference_frame=world.root)
     )
     mat = floor_sunk_into_by(
         world=world, robot=robot, depth=action.floor_top_tolerance / 2
@@ -1108,16 +1111,25 @@ def test_gcs_navigation_keeps_the_obstacle_clearance(
     """
     The base keeps the clearance beyond its radius, so a robot that stands within it but
     beyond its radius leaves from the edge of the clearance, not from where it stands.
+
+    With the clearance, the widest base reaches the table only from the far side of the
+    apartment, so the navigation is attached once the robot stands at the table, and
+    drives to a target on that side.
     """
     world, robot, extensions = multiple_robot_apartment_context
-    action = PathPlanningNavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=5, y=1, reference_frame=world.root),
+    placing = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2D.from_xy_yaw(x=1.5, y=3, reference_frame=world.root),
         obstacle_clearance=0.1,
     )
-    attach_to_statechart(action, extensions)
+    attach_to_statechart(placing, extensions)
     edge = place_robot_inside_an_obstacle_margin(
-        world=world, robot=robot, action=action
+        world=world, robot=robot, action=placing
     )
+    action = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2D.from_xy_yaw(x=4.5, y=2, reference_frame=world.root),
+        obstacle_clearance=placing.obstacle_clearance,
+    )
+    attach_to_statechart(action, extensions)
 
     first_waypoint = world.transform(action._waypoints()[0], world.root)
 
