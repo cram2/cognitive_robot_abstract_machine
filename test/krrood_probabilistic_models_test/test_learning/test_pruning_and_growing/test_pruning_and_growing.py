@@ -1,0 +1,462 @@
+"""
+Tests of sparse circuits learned by pruning and growing :cite:`dang2022sparse`.
+"""
+
+from __future__ import annotations
+
+# %% imports
+from dataclasses import dataclass, field
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from array_api_compat import array_namespace
+from scipy.special import logsumexp
+
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
+    JaxExpectationMaximization,
+)
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    MiniBatches,
+)
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+    HiddenChowLiuTree,
+)
+from krrood.probabilistic_models.learning.structure.pruning_and_growing.exceptions import (
+    RootIsNotOneSumUnitError,
+)
+from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
+    CircuitRelearning,
+    EdgeFlowPruning,
+    EdgeFlows,
+    Growing,
+    PruningAndGrowing,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
+)
+from ..test_hidden_chow_liu_tree.dependent_bits import DependentBits
+from .relearning import ExpectationMaximizationForEpochs
+
+
+# %% fixtures
+
+
+@pytest.fixture
+def bits() -> DependentBits:
+    """
+    Six binary variables in three pairs that copy each other.
+    """
+    return DependentBits()
+
+
+@pytest.fixture
+def double_precision() -> None:
+    """
+    Let jax compute in double precision during the test.
+    """
+    with jax.enable_x64(True):
+        yield
+
+
+@pytest.fixture
+def hidden_chow_liu_tree(bits: DependentBits) -> LayeredProbabilisticCircuit:
+    """
+    A hidden Chow-Liu tree circuit over the bits with three hidden states and random
+    numpy parameters.
+    """
+    return HiddenChowLiuTree(variables=bits.variables, hidden_states=3).build_circuit(
+        data=bits.rows()
+    )
+
+
+def total_probability(
+    *, circuit: LayeredProbabilisticCircuit, bits: DependentBits
+) -> float:
+    """
+    :param circuit: A circuit over the bits.
+    :param bits: The bits.
+    :return: The probability of every assignment of the bits, summed.
+    """
+    return float(
+        np.exp(logsumexp(circuit.log_likelihood(events=bits.every_assignment())))
+    )
+
+
+def sum_layers(*, circuit: LayeredProbabilisticCircuit) -> list[SumLayer]:
+    """
+    :param circuit: A circuit.
+    :return: Its sum layers, in the order of :meth:`Layer.all_layers`.
+    """
+    return [layer for layer in circuit.root.all_layers() if isinstance(layer, SumLayer)]
+
+
+def number_of_sum_edges(*, circuit: LayeredProbabilisticCircuit) -> int:
+    """
+    :param circuit: A circuit.
+    :return: The number of edges of all of its sum layers.
+    """
+    return sum(len(layer.inner_layer_edges) for layer in sum_layers(circuit=circuit))
+
+
+def circuit_with_root(
+    *, circuit: LayeredProbabilisticCircuit, root
+) -> LayeredProbabilisticCircuit:
+    """
+    :param circuit: A circuit.
+    :param root: Another root over its variables.
+    :return: The circuit of that root.
+    """
+    return LayeredProbabilisticCircuit(circuit.variables, root)
+
+
+# %% edge flows
+
+
+def test_edge_flows_of_the_root_add_up_to_the_number_of_rows(
+    bits, hidden_chow_liu_tree, double_precision
+):
+    """
+    Every row flows through the root once, so the flows of the root's edges add up to
+    the number of rows, and no flow is negative.
+    """
+    rows = bits.rows()
+    placed = hidden_chow_liu_tree.to_namespace(jnp)
+
+    flows = EdgeFlows.from_rows(
+        learning=JaxExpectationMaximization(layer=placed.root),
+        data=jnp.asarray(placed.encoded(rows)),
+        mini_batches=MiniBatches(batch_size=128),
+    )
+
+    [root_flows, *_] = flows.flows_of_sum_layers
+    assert len(flows.flows_of_sum_layers) == len(
+        sum_layers(circuit=hidden_chow_liu_tree)
+    )
+    assert root_flows.sum() == pytest.approx(len(rows))
+    assert all((layer_flows >= 0).all() for layer_flows in flows.flows_of_sum_layers)
+
+
+def test_edge_flows_are_the_same_with_torch_as_with_jax(
+    bits, hidden_chow_liu_tree, double_precision
+):
+    """
+    Torch accumulates the same edge flows as jax.
+    """
+    torch = pytest.importorskip("torch")
+    torch_expectation_maximization = pytest.importorskip(
+        "krrood.probabilistic_models.learning.parameters.expectation_maximization.torch_expectation_maximization"
+    )
+    rows = bits.rows()
+    on_jax = hidden_chow_liu_tree.to_namespace(jnp)
+    on_torch = hidden_chow_liu_tree.to_namespace(
+        array_namespace(torch.zeros(0)), floating_point_type=torch.float64
+    )
+
+    jax_flows = EdgeFlows.from_rows(
+        learning=JaxExpectationMaximization(layer=on_jax.root),
+        data=jnp.asarray(on_jax.encoded(rows)),
+        mini_batches=MiniBatches(batch_size=128),
+    )
+    torch_flows = EdgeFlows.from_rows(
+        learning=torch_expectation_maximization.TorchExpectationMaximization(
+            layer=on_torch.root
+        ),
+        data=torch.asarray(on_torch.encoded(rows), dtype=torch.float64),
+        mini_batches=MiniBatches(batch_size=128),
+    )
+
+    for jax_layer_flows, torch_layer_flows in zip(
+        jax_flows.flows_of_sum_layers, torch_flows.flows_of_sum_layers
+    ):
+        np.testing.assert_allclose(torch_layer_flows, jax_layer_flows)
+
+
+def test_edge_flows_into_a_sum_unit_add_up_to_the_flow_out_of_its_edges(
+    bits, hidden_chow_liu_tree, double_precision
+):
+    """
+    The flow into the units of a mixture equals the flow out of their edges: the flows
+    of the edges of each mixture below the root add up to the number of rows as well.
+    """
+    placed = hidden_chow_liu_tree.to_namespace(jnp)
+
+    flows = EdgeFlows.from_rows(
+        learning=JaxExpectationMaximization(layer=placed.root),
+        data=jnp.asarray(placed.encoded(bits.rows())),
+        mini_batches=MiniBatches(),
+    )
+
+    assert [
+        layer_flows.sum() for layer_flows in flows.flows_of_sum_layers
+    ] == pytest.approx([len(bits.rows())] * len(flows.flows_of_sum_layers))
+
+
+# %% pruning
+
+
+def random_edge_flows(*, circuit: LayeredProbabilisticCircuit, seed: int) -> EdgeFlows:
+    """
+    :param circuit: A circuit.
+    :param seed: The seed of the flows.
+    :return: A distinct random flow for every sum edge of the circuit.
+    """
+    generator = np.random.default_rng(seed)
+    return EdgeFlows(
+        flows_of_sum_layers=[
+            generator.random(len(layer.inner_layer_edges))
+            for layer in sum_layers(circuit=circuit)
+        ]
+    )
+
+
+def best_edges_of_units(*, layer: SumLayer, layer_flows: np.ndarray) -> np.ndarray:
+    """
+    :param layer: A sum layer.
+    :param layer_flows: The flow of every edge of the layer.
+    :return: Whether every edge has the largest flow among the edges of its unit.
+    """
+    nodes = layer.inner_layer_edges.nodes
+    best = np.full(layer.number_of_nodes, -np.inf)
+    np.maximum.at(best, nodes, layer_flows)
+    return layer_flows == best[nodes]
+
+
+def test_pruning_removes_the_edges_of_least_flow_and_keeps_every_units_best_edge(
+    hidden_chow_liu_tree,
+):
+    """
+    Pruning removes the given share of all sum edges, those of least flow ranked over
+    the whole circuit, except that every sum unit keeps its edge of largest flow.
+    """
+    pruning = EdgeFlowPruning(pruned_fraction=0.5)
+    flows = random_edge_flows(circuit=hidden_chow_liu_tree, seed=1)
+    all_flows = np.concatenate(flows.flows_of_sum_layers)
+    least_flows = np.argsort(all_flows)[: int(0.5 * len(all_flows))]
+    removed = np.zeros(len(all_flows), dtype=bool)
+    removed[least_flows] = True
+    best = np.concatenate(
+        [
+            best_edges_of_units(layer=layer, layer_flows=layer_flows)
+            for layer, layer_flows in zip(
+                sum_layers(circuit=hidden_chow_liu_tree), flows.flows_of_sum_layers
+            )
+        ]
+    )
+
+    kept = pruning.kept_edges(root=hidden_chow_liu_tree.root, edge_flows=flows)
+
+    np.testing.assert_array_equal(np.concatenate(kept), ~removed | best)
+
+
+def test_pruned_circuit_is_normalized(bits, hidden_chow_liu_tree):
+    """
+    Pruning leaves a circuit whose probabilities over every assignment add up to one.
+    """
+    pruned = circuit_with_root(
+        circuit=hidden_chow_liu_tree,
+        root=EdgeFlowPruning(pruned_fraction=0.75).pruned_root(
+            root=hidden_chow_liu_tree.root,
+            edge_flows=random_edge_flows(circuit=hidden_chow_liu_tree, seed=2),
+        ),
+    )
+
+    assert total_probability(circuit=pruned, bits=bits) == pytest.approx(1.0)
+
+
+def test_pruning_removes_the_units_that_lose_every_parent(hidden_chow_liu_tree):
+    """
+    A unit whose every incoming edge was pruned is removed with them.
+    """
+    flows = random_edge_flows(circuit=hidden_chow_liu_tree, seed=3)
+    [root_flows, *_] = flows.flows_of_sum_layers
+    root_flows[:] = [1.0, 0.0, 0.0]
+
+    pruned = EdgeFlowPruning(pruned_fraction=0.99).pruned_root(
+        root=hidden_chow_liu_tree.root, edge_flows=flows
+    )
+
+    [child_of_root] = pruned.child_layers
+    assert child_of_root.number_of_nodes == 1
+
+
+# %% growing
+
+
+def test_growing_without_noise_keeps_the_distribution(bits, hidden_chow_liu_tree):
+    """
+    Every copy of a unit computes the same function as the original, so growing without
+    noise leaves the distribution unchanged.
+    """
+    grown = circuit_with_root(
+        circuit=hidden_chow_liu_tree,
+        root=Growing(noise_variance=0.0).grown_root(root=hidden_chow_liu_tree.root),
+    )
+
+    np.testing.assert_allclose(
+        grown.log_likelihood(events=bits.every_assignment()),
+        hidden_chow_liu_tree.log_likelihood(events=bits.every_assignment()),
+    )
+
+
+def test_growing_doubles_every_unit_below_the_root_and_quadruples_their_sum_edges(
+    hidden_chow_liu_tree,
+):
+    """
+    Growing copies every unit below the root once; every sum edge between them is copied
+    into the four edges between the originals and the copies, and every edge of the root
+    into one to the original child and one to its copy.
+    """
+    original_layers = hidden_chow_liu_tree.root.all_layers()
+
+    grown_layers = (
+        Growing(noise_variance=0.1)
+        .grown_root(root=hidden_chow_liu_tree.root)
+        .all_layers()
+    )
+
+    [original_root, *original_below_root] = original_layers
+    [grown_root, *grown_below_root] = grown_layers
+    assert grown_root.number_of_nodes == 1
+    assert len(grown_root.inner_layer_edges) == 2 * len(original_root.inner_layer_edges)
+    assert [layer.number_of_nodes for layer in grown_below_root] == [
+        2 * layer.number_of_nodes for layer in original_below_root
+    ]
+    assert [
+        len(layer.inner_layer_edges)
+        for layer in grown_below_root
+        if isinstance(layer, SumLayer)
+    ] == [
+        4 * len(layer.inner_layer_edges)
+        for layer in original_below_root
+        if isinstance(layer, SumLayer)
+    ]
+
+
+def test_grown_circuit_with_noise_is_normalized(bits, hidden_chow_liu_tree):
+    """
+    The noisy weights of a grown circuit are normalized, so its probabilities over every
+    assignment add up to one.
+    """
+    grown = circuit_with_root(
+        circuit=hidden_chow_liu_tree,
+        root=Growing(noise_variance=0.5).grown_root(root=hidden_chow_liu_tree.root),
+    )
+
+    assert total_probability(circuit=grown, bits=bits) == pytest.approx(1.0)
+
+
+def test_growing_refuses_a_root_that_is_not_one_sum_unit(hidden_chow_liu_tree):
+    """
+    Growing keeps the root a single unit, which only a sum unit can be.
+    """
+    [units_of_root_variable] = hidden_chow_liu_tree.root.child_layers
+    assert isinstance(units_of_root_variable, ProductLayer)
+
+    with pytest.raises(RootIsNotOneSumUnitError):
+        Growing(noise_variance=0.1).grown_root(root=units_of_root_variable)
+
+
+# %% pruning and growing
+
+
+@dataclass(kw_only=True)
+class ScriptedValidationRelearning(CircuitRelearning):
+    """
+    Relearning that leaves the parameters unchanged and scores the circuits it is asked
+    about with a fixed sequence of validation log-likelihoods.
+    """
+
+    validation_log_likelihoods: list[float]
+    """
+    The score of every circuit asked about, in order, the starting circuit first.
+    """
+
+    scored_circuits: list[LayeredProbabilisticCircuit] = field(default_factory=list)
+    """
+    The circuits scored so far, in order.
+    """
+
+    def relearned_circuit(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> LayeredProbabilisticCircuit:
+        return circuit
+
+    def edge_flows(self, *, circuit: LayeredProbabilisticCircuit) -> EdgeFlows:
+        return random_edge_flows(circuit=circuit, seed=len(self.scored_circuits))
+
+    def validation_log_likelihood(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> float:
+        self.scored_circuits.append(circuit)
+        return self.validation_log_likelihoods[len(self.scored_circuits) - 1]
+
+
+def test_pruning_and_growing_keeps_the_circuit_before_the_first_worse_iteration(
+    hidden_chow_liu_tree,
+):
+    """
+    The iterations stop at the first one that does not raise the validation log-
+    likelihood, and the circuit before it is kept.
+    """
+    relearning = ScriptedValidationRelearning(
+        validation_log_likelihoods=[-5.0, -4.0, -4.5, -3.0]
+    )
+
+    run = PruningAndGrowing(most_iterations=5).fit(
+        circuit=hidden_chow_liu_tree, relearning=relearning
+    )
+
+    assert run.validation_log_likelihoods == [-5.0, -4.0, -4.5]
+    assert run.circuit is relearning.scored_circuits[1]
+
+
+def test_pruning_and_growing_stops_after_the_most_iterations(hidden_chow_liu_tree):
+    """
+    Without a worse iteration, pruning and growing stops after its most iterations and
+    keeps the last circuit.
+    """
+    relearning = ScriptedValidationRelearning(
+        validation_log_likelihoods=[-5.0, -4.0, -3.0, -2.0]
+    )
+
+    run = PruningAndGrowing(most_iterations=2).fit(
+        circuit=hidden_chow_liu_tree, relearning=relearning
+    )
+
+    assert run.validation_log_likelihoods == [-5.0, -4.0, -3.0]
+    assert run.circuit is relearning.scored_circuits[-1]
+
+
+def test_pruning_and_growing_a_trained_hidden_chow_liu_tree_gives_a_normalized_circuit(
+    bits, hidden_chow_liu_tree, double_precision
+):
+    """
+    Pruning and growing a trained hidden Chow-Liu tree with expectation maximization
+    gives a normalized circuit at least as good on the validation rows.
+    """
+    rows = bits.rows()
+    relearning = ExpectationMaximizationForEpochs(
+        rows=rows[:500], validation_rows=rows[500:]
+    )
+    trained = relearning.relearned_circuit(circuit=hidden_chow_liu_tree)
+
+    run = PruningAndGrowing(most_iterations=2).fit(
+        circuit=trained, relearning=relearning
+    )
+
+    host = run.circuit.to_namespace(np)
+    assert run.validation_log_likelihoods[0] == relearning.validation_log_likelihood(
+        circuit=trained
+    )
+    assert relearning.validation_log_likelihood(circuit=run.circuit) == max(
+        run.validation_log_likelihoods
+    )
+    assert total_probability(circuit=host, bits=bits) == pytest.approx(1.0)

@@ -295,6 +295,25 @@ class TensorizedExpectationMaximizationTraining(
         """
         raise NotImplementedError
 
+    @property
+    @abstractmethod
+    def accumulated_statistics(self) -> list[SufficientStatistics]:
+        """
+        :return: The sufficient statistics of every learned layer since the last update.
+        """
+        raise NotImplementedError
+
+    def statistics_of_every_row(self) -> list[SufficientStatistics]:
+        """
+        Accumulate the statistics of every batch of one epoch without updating the
+        parameters.
+
+        :return: The sufficient statistics of every learned layer on every row.
+        """
+        for batch in self.mini_batches.batches_of_epoch(arguments=self.arguments):
+            self.accumulate_statistics(batch=batch)
+        return self.accumulated_statistics
+
     def count_batch_toward_update(self) -> bool:
         """
         Count one more batch since the last update.
