@@ -5,7 +5,7 @@ that lower a kitchen's counters.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 import yaml
@@ -72,6 +72,54 @@ class RoboCasaLayoutKey(StrEnum):
     """
 
 
+# %% the size and position of a fixture
+
+
+@dataclass(kw_only=True)
+class RoboCasaLayoutVector:
+    """
+    The three components a layout file states for a fixture's size or position, along
+    the x-, y- and z-axis of its group. RoboCasa chooses a component the file leaves
+    out itself.
+    """
+
+    x: float | None = None
+    """
+    The component along the x-axis, along the wall; ``None`` if the file leaves it out.
+    """
+
+    y: float | None = None
+    """
+    The component along the y-axis, out from the wall; ``None`` if the file leaves it
+    out.
+    """
+
+    z: float | None = None
+    """
+    The component along the z-axis, up; ``None`` if the file leaves it out.
+    """
+
+    @classmethod
+    def from_json(
+        cls, *, components: list[float | None] | None
+    ) -> RoboCasaLayoutVector:
+        """
+        :param components: The entry a layout file states, or ``None`` if it states
+            none.
+        :return: The vector the entry states.
+        """
+        if components is None:
+            return cls()
+        x, y, z = components
+        return cls(x=x, y=y, z=z)
+
+    def to_json(self) -> list[float | None]:
+        """
+        :return: The vector as a layout file states it.
+        """
+        return [self.x, self.y, self.z]
+
+
 # %% a fixture of a layout
 
 
@@ -101,16 +149,14 @@ class RoboCasaLayoutFixture:
     The kind of fixture, such as a counter.
     """
 
-    size: list[float | None] | None = None
+    size: RoboCasaLayoutVector = field(default_factory=RoboCasaLayoutVector)
     """
-    The fixture's width, depth and height, where the file states them; an unstated one
-    is left to RoboCasa.
+    The fixture's width, depth and height.
     """
 
-    position: list[float | None] | None = None
+    position: RoboCasaLayoutVector = field(default_factory=RoboCasaLayoutVector)
     """
-    Where the fixture stands along the wall, out from it and up, where the file states
-    it; an unstated one is left to RoboCasa.
+    Where the fixture stands along the wall, out from it and up.
     """
 
     stack_height: float | None = None
@@ -133,8 +179,12 @@ class RoboCasaLayoutFixture:
             group=group,
             row=row,
             category=fixture[RoboCasaLayoutKey.TYPE],
-            size=fixture.get(RoboCasaLayoutKey.SIZE),
-            position=fixture.get(RoboCasaLayoutKey.POSITION),
+            size=RoboCasaLayoutVector.from_json(
+                components=fixture.get(RoboCasaLayoutKey.SIZE)
+            ),
+            position=RoboCasaLayoutVector.from_json(
+                components=fixture.get(RoboCasaLayoutKey.POSITION)
+            ),
             stack_height=fixture.get(RoboCasaLayoutKey.STACK_HEIGHT),
         )
 
@@ -155,12 +205,12 @@ class RoboCasaLayoutFixture:
             fixture's size, position and stack height that state a height.
         """
         update = {}
-        for key, value in (
+        for key, vector in (
             (RoboCasaLayoutKey.SIZE, self.size),
             (RoboCasaLayoutKey.POSITION, self.position),
         ):
-            if value is not None and value[2] is not None:
-                update[key] = [value[0], value[1], value[2] * factor]
+            if vector.z is not None:
+                update[key] = replace(vector, z=vector.z * factor).to_json()
         if self.stack_height is not None:
             update[RoboCasaLayoutKey.STACK_HEIGHT] = self.stack_height * factor
         return update
@@ -224,7 +274,7 @@ class RoboCasaLayout:
         an island may stand higher.
         """
         return min(
-            fixture.size[2]
+            fixture.size.z
             for fixture in self.floor_standing_fixtures
             if fixture.category == RoboCasaKitchenApplianceCategory.COUNTER
         )

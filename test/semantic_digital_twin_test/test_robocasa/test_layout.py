@@ -36,7 +36,7 @@ def test_the_counter_height_is_that_of_the_lowest_counters():
     """
     layout = RoboCasaLayout.from_layout_type(layout=LayoutType.LAYOUT011)
     counter_heights = {
-        fixture.size[2]
+        fixture.size.z
         for fixture in layout.floor_standing_fixtures
         if fixture.category == RoboCasaKitchenApplianceCategory.COUNTER
     }
@@ -98,8 +98,31 @@ def test_the_updates_scale_where_a_floor_standing_fixture_stands_by_the_same_fac
     ]
 
     assert update[RoboCasaLayoutKey.POSITION] == pytest.approx(
-        [*counter.position[:2], counter.position[2] * factor]
+        [counter.position.x, counter.position.y, counter.position.z * factor]
     )
+
+
+def test_the_updates_leave_a_height_the_layout_leaves_out_to_robocasa(
+    counter_height,
+):
+    """
+    A layout can leave a fixture's height for RoboCasa to choose, as it does for many
+    cabinets and microwaves; the fixture's size then stays as the layout states it.
+    """
+    layout, fixture = next(
+        (layout, fixture)
+        for layout in (
+            RoboCasaLayout.from_layout_type(layout=layout_type)
+            for layout_type in LayoutType
+            if layout_type >= 0
+        )
+        for fixture in layout.floor_standing_fixtures
+        if fixture.size.x is not None and fixture.size.z is None
+    )
+
+    updates = layout.fixture_updates_for_counter_height(counter_height=counter_height)
+
+    assert RoboCasaLayoutKey.SIZE not in updates.get(fixture.name, {})
 
 
 def test_the_updates_leave_the_room_and_the_wall_cabinets_as_they_are(
