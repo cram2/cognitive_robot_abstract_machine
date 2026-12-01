@@ -96,3 +96,13 @@ jobs:
           "$INTERPRETER" -m pytest -p no:cacheprovider \
             --confcutdir=test/krrood_probabilistic_models_test \
             test/krrood_probabilistic_models_test/test_jpts
+
+      # random_events_lib is compiled C++, so the tests of random events also run against
+      # the wheel built here, on Windows as on Linux.
+      - name: Test the random events of the installed wheel
+        if: matrix.distribution == 'krrood-random-events'
+        run: |
+          "$INTERPRETER" -m pip install --constraint constraints.txt "krrood-random-events[polytope]" pytest
+          "$INTERPRETER" -m pytest -p no:cacheprovider \
+            --confcutdir=test/krrood_test/test_random_events \
+            test/krrood_test/test_random_events
