@@ -1,6 +1,6 @@
 """
-The context extension that holds the perception frame the nodes of a RoboKudo statechart
-work on: the CAS of the latest capture.
+The context extension that holds the cameras the nodes of a RoboKudo statechart capture
+frames from and the perception frame they work on: the CAS of the latest capture.
 """
 
 from __future__ import annotations
@@ -10,8 +10,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from cramph.context import ContextExtension
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS
+from robokudo.statechart.exceptions import NoPerceptionFrameCaptured, UnknownCamera
+
+if TYPE_CHECKING:
+    from robokudo.io.camera_interface import CameraInterface
 
 # %% perception frame context
 
@@ -19,16 +24,22 @@ from robokudo.cas import CAS
 @dataclass(kw_only=True)
 class PerceptionFrameContext(ContextExtension):
     """
-    Holds the CAS of the current perception frame of a statechart, which the node that
-    captures a frame replaces.
+    Holds the cameras of a RoboKudo process and the current perception frame of a
+    statechart, which the node that captures a frame from one of them replaces.
 
-    .. note:: The CAS lives in the process that ticks the statechart and is never
-        serialized with it.
+    .. note:: The camera interfaces and the CAS live in the process that ticks the
+        statechart and are never serialized with it; a node only names its camera.
     """
 
-    cas: CAS = field(default_factory=CAS)
+    camera_interfaces: dict[str, CameraInterface]
     """
-    The CAS of the current perception frame; an empty one until the first capture.
+    The interface of every camera the statechart captures frames from, under the
+    camera's name.
+    """
+
+    _cas: CAS | None = field(default=None, init=False)
+    """
+    The CAS of the current perception frame; :obj:`None` until the first capture.
     """
 
     perception_frame_count: int = field(default=0, init=False)
@@ -36,6 +47,16 @@ class PerceptionFrameContext(ContextExtension):
     How many perception frames :meth:`replace_perception_frame` made current; the CAS of
     the latest one has this as its id.
     """
+
+    @property
+    def cas(self) -> CAS:
+        """
+        :return: The CAS of the current perception frame.
+        :raises NoPerceptionFrameCaptured: If no frame was captured yet.
+        """
+        if self._cas is None:
+            raise NoPerceptionFrameCaptured()
+        return self._cas
 
     def replace_perception_frame(self, *, cas: CAS) -> None:
         """
@@ -48,4 +69,17 @@ class PerceptionFrameContext(ContextExtension):
         """
         self.perception_frame_count += 1
         cas.cas_id = self.perception_frame_count
-        self.cas = cas
+        self._cas = cas
+
+    def find_camera_interface(self, *, camera_name: str) -> CameraInterface:
+        """
+        :param camera_name: The name the camera is held under.
+        :return: The interface of the camera named `camera_name`.
+        :raises UnknownCamera: If this context holds no camera of that name.
+        """
+        if camera_name not in self.camera_interfaces:
+            raise UnknownCamera(
+                camera_name=camera_name,
+                known_camera_names=tuple(self.camera_interfaces),
+            )
+        return self.camera_interfaces[camera_name]

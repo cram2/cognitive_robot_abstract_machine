@@ -1,7 +1,7 @@
 """
 Tests for :class:`.CameraReaderNode`, which reads a frame from the camera it names and
-makes it the current perception frame, and for :class:`.CameraContext`, which holds the
-cameras.
+makes it the current perception frame, and for finding that camera in the
+:class:`.PerceptionFrameContext`.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from cramph.composites import Sequence
 from cramph.data_types import LifeCycleValue
 from cramph.executor import StatechartExecutor
 
-from robokudo.statechart.camera_context import CameraContext
 from robokudo.statechart.exceptions import UnknownCamera
 from robokudo.statechart.nodes import CameraReaderNode
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
@@ -155,28 +154,24 @@ def test_an_annotator_after_a_camera_reader_annotates_the_frame_it_read(
     assert annotator.annotated_cas_instances == camera_of_the_test.filled_cas_instances
 
 
-def test_a_camera_reader_requires_the_camera_context() -> None:
-    assert CameraContext in CameraReaderNode.required_context_extensions
+# %% the cameras of the perception frame context
 
 
-# %% the camera context
-
-
-def test_a_camera_context_finds_the_camera_it_holds_under_its_name() -> None:
+def test_a_perception_frame_context_finds_the_camera_it_holds_under_its_name() -> None:
     camera = CameraDeliveringFramesOfTheTest()
-    camera_context = CameraContext(
+    perception_frame_context = PerceptionFrameContext(
         camera_interfaces={CameraName.CAMERA_OF_THE_TEST: camera}
     )
 
-    found_camera = camera_context.find_camera_interface(
+    found_camera = perception_frame_context.find_camera_interface(
         camera_name=CameraName.CAMERA_OF_THE_TEST
     )
 
     assert found_camera is camera
 
 
-def test_a_camera_context_raises_for_a_camera_it_does_not_hold() -> None:
+def test_a_perception_frame_context_raises_for_a_camera_it_does_not_hold() -> None:
     with pytest.raises(UnknownCamera):
-        CameraContext().find_camera_interface(
+        PerceptionFrameContext(camera_interfaces={}).find_camera_interface(
             camera_name=CameraName.CAMERA_NOBODY_ADDED
         )

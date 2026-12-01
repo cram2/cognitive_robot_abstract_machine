@@ -19,7 +19,6 @@ from krrood.patterns.classproperty import classproperty
 
 from robokudo.cas import CAS
 from robokudo.io.camera_frame_reader import CameraFrameReader
-from robokudo.statechart.camera_context import CameraContext
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 # %% perception nodes
@@ -52,6 +51,7 @@ class PerceptionStatechartNode(StatechartNode):
     def cas(self) -> CAS:
         """
         :return: The CAS of the perception frame this node's statechart works on now.
+        :raises NoPerceptionFrameCaptured: If no frame was captured yet.
         """
         return self.perception_frame_context.cas
 
@@ -70,29 +70,20 @@ class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
 
     camera_name: str
     """
-    The name of the camera to read, as :class:`.CameraContext` holds it.
+    The name of the camera to read, as :class:`.PerceptionFrameContext` holds it.
     """
-
-    @classproperty
-    def required_context_extensions(cls) -> tuple[type[ContextExtension], ...]:
-        """
-        Differs from
-        :meth:`PerceptionStatechartNode.required_context_extensions` in also
-        requiring :class:`.CameraContext`.
-        """
-        return super().required_context_extensions + (CameraContext,)
 
     def on_tick(self) -> ObservationStateValue:
         """
         Read a new frame from the camera and make it the current perception frame once
         there is one.
 
-        :raises UnknownCamera: If the camera context holds no camera named
+        :raises UnknownCamera: If the perception frame context holds no camera named
             :attr:`camera_name`.
         """
-        camera_interface = self.context.require_extension(
-            extension_type=CameraContext
-        ).find_camera_interface(camera_name=self.camera_name)
+        camera_interface = self.perception_frame_context.find_camera_interface(
+            camera_name=self.camera_name
+        )
         cas = CameraFrameReader(camera_interface=camera_interface).read_new_frame(
             world=self.context.world
         )

@@ -8,12 +8,16 @@ from __future__ import annotations
 
 # %% Imports
 
+import pytest
 from cramph.composites import Sequence
+from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
+from semantic_digital_twin.world import World
 
 from robokudo.cas import CAS
+from robokudo.statechart.exceptions import NoPerceptionFrameCaptured
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 from ._annotator_mimics import (
@@ -22,6 +26,7 @@ from ._annotator_mimics import (
     NodeCapturingAPerceptionFrame,
     SwitchSetByTheTest,
     ThreadedAnnotatorReleasedByTheTest,
+    compile_statechart_holding,
     run_sequence_until_ended,
     tick_until,
 )
@@ -30,7 +35,7 @@ from ._annotator_mimics import (
 
 
 def test_a_new_perception_frame_makes_its_cas_current() -> None:
-    perception_frame_context = PerceptionFrameContext()
+    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
     cas = CAS()
 
     perception_frame_context.replace_perception_frame(cas=cas)
@@ -39,7 +44,7 @@ def test_a_new_perception_frame_makes_its_cas_current() -> None:
 
 
 def test_every_new_perception_frame_takes_the_next_id() -> None:
-    perception_frame_context = PerceptionFrameContext()
+    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
     first_cas = CAS()
     second_cas = CAS()
 
@@ -47,6 +52,27 @@ def test_every_new_perception_frame_takes_the_next_id() -> None:
     perception_frame_context.replace_perception_frame(cas=second_cas)
 
     assert second_cas.cas_id == first_cas.cas_id + 1
+
+
+def test_no_perception_frame_is_current_before_the_first_capture() -> None:
+    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
+
+    with pytest.raises(NoPerceptionFrameCaptured):
+        perception_frame_context.cas
+
+
+def test_an_annotator_before_any_capture_raises_that_no_perception_frame_was_captured() -> (
+    None
+):
+    context = StatechartContext(world=World())
+    context.add_extension(extension=PerceptionFrameContext(camera_interfaces={}))
+    statechart_executor = StatechartExecutor(context=context)
+    compile_statechart_holding(
+        statechart_executor=statechart_executor, node=AnnotatorRecordingItsCAS()
+    )
+
+    with pytest.raises(NoPerceptionFrameCaptured):
+        statechart_executor.tick()
 
 
 # %% annotating captured perception frames

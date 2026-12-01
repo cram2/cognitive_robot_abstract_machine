@@ -1,6 +1,7 @@
 """
-Fixtures of the tests of RoboKudo's statechart nodes: an executor running perception
-nodes, and the perception frame context and the camera its context holds.
+Fixtures of the tests of RoboKudo's statechart nodes: a camera whose frames the test
+delivers, and an executor running perception nodes with the perception frame context its
+context holds.
 """
 
 from __future__ import annotations
@@ -12,22 +13,41 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from semantic_digital_twin.world import World
 
-from robokudo.statechart.camera_context import CameraContext
+from robokudo.cas import CAS
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 from ._camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
+
+# %% camera
+
+
+@pytest.fixture()
+def camera_of_the_test() -> CameraDeliveringFramesOfTheTest:
+    """
+    :return: A camera without an unread frame, which :func:`statechart_executor`'s
+        context holds under :attr:`.CameraName.CAMERA_OF_THE_TEST`.
+    """
+    return CameraDeliveringFramesOfTheTest()
+
 
 # %% executor and perception frame context
 
 
 @pytest.fixture()
-def statechart_executor() -> StatechartExecutor:
+def statechart_executor(
+    camera_of_the_test: CameraDeliveringFramesOfTheTest,
+) -> StatechartExecutor:
     """
     :return: An executor ticking statecharts in a context on an empty world that holds
-        a :class:`.PerceptionFrameContext`.
+        a :class:`.PerceptionFrameContext` with :func:`camera_of_the_test` and a
+        perception frame captured before any statechart runs.
     """
+    perception_frame_context = PerceptionFrameContext(
+        camera_interfaces={CameraName.CAMERA_OF_THE_TEST: camera_of_the_test}
+    )
+    perception_frame_context.replace_perception_frame(cas=CAS())
     context = StatechartContext(world=World())
-    context.add_extension(extension=PerceptionFrameContext())
+    context.add_extension(extension=perception_frame_context)
     return StatechartExecutor(context=context)
 
 
@@ -41,23 +61,3 @@ def perception_frame_context(
     return statechart_executor.context.require_extension(
         extension_type=PerceptionFrameContext
     )
-
-
-# %% cameras
-
-
-@pytest.fixture()
-def camera_of_the_test(
-    statechart_executor: StatechartExecutor,
-) -> CameraDeliveringFramesOfTheTest:
-    """
-    :return: A camera that :func:`statechart_executor`'s context holds in a
-        :class:`.CameraContext` under :attr:`.CameraName.CAMERA_OF_THE_TEST`.
-    """
-    camera = CameraDeliveringFramesOfTheTest()
-    statechart_executor.context.add_extension(
-        extension=CameraContext(
-            camera_interfaces={CameraName.CAMERA_OF_THE_TEST: camera}
-        )
-    )
-    return camera

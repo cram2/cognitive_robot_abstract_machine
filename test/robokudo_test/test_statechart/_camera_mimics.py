@@ -20,7 +20,7 @@ from robokudo.io.camera_interface import CameraInterface
 
 class CameraName(StrEnum):
     """
-    The names the tests give their cameras in a :class:`.CameraContext`.
+    The names the tests give their cameras in a :class:`.PerceptionFrameContext`.
     """
 
     CAMERA_OF_THE_TEST = "camera of the test"
@@ -30,7 +30,7 @@ class CameraName(StrEnum):
 
     CAMERA_NOBODY_ADDED = "camera nobody added"
     """
-    A camera no :class:`.CameraContext` of the tests holds.
+    A camera no :class:`.PerceptionFrameContext` of the tests holds.
     """
 
 
