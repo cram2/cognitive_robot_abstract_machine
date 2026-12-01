@@ -2373,6 +2373,11 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
 
     def replace_statechart_variables(self, *, value: Any) -> Any:
         """
+        .. warning:: Every float variable of the statechart is replaced, including those
+            that change on every tick, such as the tick count or a forward kinematics
+            binding: a constructor argument over such a variable is frozen at its value
+            now instead of following it.
+
         :param value: A constructor argument of this node, or a mapping or list of them.
         :return: `value` with every float variable of this node's statechart replaced by
             the value the statechart holds for it now; `value` itself if this node
