@@ -67,7 +67,7 @@ class HasMassDensity(HasQualities, Mixin):
     The mass density of the semantic annotation's material, or ``None`` when that is unknown.
     """
 
-    def filled_shapes_inertial(self, *, shapes: ShapeCollection) -> Inertial | None:
+    def inertial_when_filling(self, *, shapes: ShapeCollection) -> Inertial | None:
         """
         :param shapes: Shapes in the frame of a body.
         :return: The inertial of the shapes filled with this annotation's material at the

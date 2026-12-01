@@ -538,7 +538,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         :return: A dictionary of body properties, including additional mass and inertia properties.
         """
         body_props = KinematicStructureEntityConverter._convert(self, entity=entity)
-        inertial = self.inertial_of(body=entity)
+        inertial = self.simulated_inertial(body=entity)
         if inertial is not None:
             mass = inertial.mass
             inertia_pos = inertial.center_of_mass.to_np()[:3]
@@ -563,7 +563,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         return body_props
 
     @staticmethod
-    def inertial_of(*, body: Body) -> Inertial | None:
+    def simulated_inertial(*, body: Body) -> Inertial | None:
         """
         :param body: A body to convert.
         :return: Its own inertial; else that of its collision shapes filled with the
@@ -589,7 +589,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         )
         if len(densities) > 1:
             raise ConflictingMassDensities(body_name=body.name, densities=densities)
-        return materials[0].filled_shapes_inertial(shapes=body.collision)
+        return materials[0].inertial_when_filling(shapes=body.collision)
 
 
 @dataclass

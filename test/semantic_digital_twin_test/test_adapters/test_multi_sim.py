@@ -788,7 +788,7 @@ def test_a_body_whose_annotations_state_different_densities_is_refused():
         world.add_semantic_annotation(Bread(root=loaf))
 
     with pytest.raises(ConflictingMassDensities):
-        BodyConverter.inertial_of(body=loaf)
+        BodyConverter.simulated_inertial(body=loaf)
 
 
 def test_builder_keeps_a_visual_only_geom_contactless_despite_its_bitmasks(tmp_path):
