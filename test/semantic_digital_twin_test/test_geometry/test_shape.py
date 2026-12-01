@@ -474,6 +474,48 @@ def test_a_file_of_several_meshes_reads_as_all_of_them_in_place(tmp_path):
     np.testing.assert_allclose(mesh.unscaled_mesh.bounds, scene.bounds)
 
 
+def textured_triangle(*, texture_file_path: Path) -> Mesh:
+    """
+    :return: A triangle painted with the texture, written to a file of its own.
+    """
+    return Mesh.from_trimesh(
+        mesh=trimesh.Trimesh(
+            vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+        ),
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        texture_file_path=str(texture_file_path),
+    )
+
+
+def test_meshes_painted_with_one_texture_share_its_decoded_image(tmp_path):
+    """
+    A scene of thousands of meshes painted with a few textures holds each texture in
+    memory once, not once per mesh.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    first = textured_triangle(texture_file_path=texture_file_path)
+    second = textured_triangle(texture_file_path=texture_file_path)
+
+    assert (
+        first.mesh.visual.material.baseColorTexture
+        is second.mesh.visual.material.baseColorTexture
+    )
+
+
+def test_meshes_painted_with_different_textures_keep_their_own_images(tmp_path):
+    wood_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(wood_file_path)
+    stone_file_path = tmp_path / "stone.png"
+    Image.new("RGB", (4, 4), color=(90, 90, 90)).save(stone_file_path)
+
+    wood = textured_triangle(texture_file_path=wood_file_path)
+    stone = textured_triangle(texture_file_path=stone_file_path)
+
+    assert wood.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == (120, 80, 40)
+    assert stone.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == (90, 90, 90)
+
+
 # %% the units a mesh file declares
 
 
