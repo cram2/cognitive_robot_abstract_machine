@@ -86,3 +86,13 @@ jobs:
       - name: Import every module of ${{ matrix.distribution }}
         run: |
           "$INTERPRETER" scripts/import_distribution_modules.py "krrood/${{ matrix.distribution }}/src"
+
+      # The impurity of joint probability trees is compiled, so their tests also run
+      # against the wheel built here, on Windows as on Linux.
+      - name: Test the joint probability trees of the installed wheel
+        if: matrix.distribution == 'krrood-probabilistic-models'
+        run: |
+          "$INTERPRETER" -m pip install pytest
+          "$INTERPRETER" -m pytest -p no:cacheprovider \
+            --confcutdir=test/krrood_probabilistic_models_test \
+            test/krrood_probabilistic_models_test/test_jpts
