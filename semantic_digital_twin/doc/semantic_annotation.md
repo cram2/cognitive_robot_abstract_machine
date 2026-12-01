@@ -165,11 +165,11 @@ them:
 
 Before you open a pull request that adds or changes an annotation, check:
 
-- [ ] Every field is an entity, an annotation it is made of, or a quality of what it describes.
-- [ ] The root is the smallest part without which the name no longer applies.
-- [ ] The annotation is valid with its root alone; optional parts default to `None` or empty.
-- [ ] Every method follows from the annotation's meaning; helpers that only need it as input
+- Every field is an entity, an annotation it is made of, or a quality of what it describes.
+- The root is the smallest part without which the name no longer applies.
+- The annotation is valid with its root alone; optional parts default to `None` or empty.
+- Every method follows from the annotation's meaning; helpers that only need it as input
   live elsewhere.
-- [ ] No existing annotation or mixin already expresses this meaning.
-- [ ] `__hash__` and `__eq__` are inherited unchanged, and the class uses `@dataclass(eq=False)`.
-- [ ] The subclass can stand in for its base everywhere.
+- No existing annotation or mixin already expresses this meaning.
+- `__hash__` and `__eq__` are inherited unchanged, and the class uses `@dataclass(eq=False)`.
+- The subclass can stand in for its base everywhere.
