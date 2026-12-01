@@ -1,0 +1,113 @@
+"""
+Monitors watching a two-finger gripper keep an object between its fingertips.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import krrood.symbolic_math.symbolic_math as sm
+from krrood.symbolic_math.symbolic_math import Scalar
+
+from cramph.node import (
+    CancelStatechart,
+    EndedByOwner,
+    NodeArtifacts,
+    SucceedsOnObservingTrue,
+)
+from giskardpy.motion_statechart.exceptions import ObjectDroppedError
+from giskardpy.motion_statechart.graph_node import MotionStatechartNode
+from giskardpy.motion_statechart.mixins import HasTwoFingerGripperParameter
+from semantic_digital_twin.datastructures.definitions import GripperState
+
+# %% watching a grasp
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class StillGrasping(
+    SucceedsOnObservingTrue,
+    EndedByOwner,
+    MotionStatechartNode,
+    HasTwoFingerGripperParameter,
+):
+    """
+    Watches a two-finger gripper whose fingertips were closed on an object: observes
+    ``False`` once they close past the object, which then is no longer between them, and
+    ``True``, which ends this monitor, once they open wider than it to let it go.
+
+    Wire :meth:`cancel_motion` to abort a motion that dropped the object.
+    """
+
+    object_width: float
+    """
+    How wide the grasped object is between the fingertips, in metres.
+    """
+
+    @property
+    def empty_separation(self) -> float:
+        """
+        :return: How wide the fingertips stand once closed without the object: as far
+            past it as the gripper squeezes, but never narrower than fully closed.
+        """
+        gripper = self.two_finger_gripper
+        return max(
+            self.object_width - 2 * gripper.squeeze,
+            gripper.separation_in(GripperState.CLOSE),
+        )
+
+    def build_artifacts(self) -> NodeArtifacts:
+        """
+        :return: Artifacts observing ``False`` once the fingertips stand closer than
+            halfway between :attr:`object_width` and :attr:`empty_separation`, ``True``
+            once they stand that much wider than :attr:`object_width`, and unknown in
+            between.
+        """
+        separation = self.two_finger_gripper.fingertips.separation_expression
+        margin = (self.object_width - self.empty_separation) / 2
+        return NodeArtifacts(
+            observation=sm.if_less(
+                separation,
+                self.object_width - margin,
+                Scalar.const_false(),
+                sm.if_greater(
+                    separation,
+                    self.object_width + margin,
+                    Scalar.const_true(),
+                    Scalar.const_trinary_unknown(),
+                ),
+            )
+        )
+
+    def cancel_motion(self) -> CancelStatechart:
+        """
+        :return: A node that aborts the motion with an
+            :class:`~giskardpy.motion_statechart.exceptions.ObjectDroppedError` once
+            this monitor observes ``False``.
+        """
+        cancel = _CancelBecauseObjectDropped(still_grasping=self)
+        cancel.start_condition = self.observes_false
+        return cancel
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class _CancelBecauseObjectDropped(CancelStatechart):
+    """
+    Cancels the motion by raising an error naming the gripper that dropped its object.
+    """
+
+    still_grasping: StillGrasping
+    """
+    The monitor that saw the object leave the fingers.
+    """
+
+    exception: Exception = field(init=False, default=Exception)
+    """
+    Set to ``init=False``, because this class creates its own exception.
+    """
+
+    def create_exception(self) -> ObjectDroppedError:
+        """
+        :return: An error naming :attr:`still_grasping`, see
+            :meth:`~cramph.node.CancelStatechart.create_exception`.
+        """
+        return ObjectDroppedError(still_grasping=self.still_grasping)

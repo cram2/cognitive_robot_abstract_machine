@@ -86,6 +86,10 @@ from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
     SetOdometry,
     SetSeedConfiguration,
 )
+from giskardpy.motion_statechart.monitors.grasp_monitors import (
+    StillGrasping,
+    _CancelBecauseObjectDropped,
+)
 from giskardpy.motion_statechart.monitors.progress_monitors import (
     AnyMonitoredTaskShortOfItsGoal,
     NoMonitoredTaskApproachingItsGoal,
@@ -237,6 +241,13 @@ def _still_progressing_cancelling_the_motion(world: World) -> list[StatechartNod
     task = _joint_goal(world)
     still_progressing = StillProgressing(monitored_node=task)
     return [task, still_progressing, still_progressing.cancel_motion()]
+
+
+def _still_grasping_cancelling_the_motion(world: World) -> list[StatechartNode]:
+    still_grasping = StillGrasping(
+        two_finger_gripper=_robot(world).right_arm.end_effector, object_width=0.05
+    )
+    return [still_grasping, still_grasping.cancel_motion()]
 
 
 def _external_collision_avoidance(world: World) -> list[StatechartNode]:
@@ -744,6 +755,16 @@ def _monitor_cases() -> list[NodeRoundTripCase]:
         NodeRoundTripCase(
             _CancelBecauseNoProgress,
             _still_progressing_cancelling_the_motion,
+            WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            StillGrasping,
+            _still_grasping_cancelling_the_motion,
+            WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            _CancelBecauseObjectDropped,
+            _still_grasping_cancelling_the_motion,
             WorldFixture.PR2_WORLD,
         ),
     ]

@@ -16,6 +16,7 @@ from semantic_digital_twin.collision_checking.collision_variable_managers import
 
 if TYPE_CHECKING:
     from giskardpy.motion_statechart.graph_node import ConvergingTask
+    from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
     from giskardpy.motion_statechart.monitors.progress_monitors import (
         BlockedPositionLimit,
         StillProgressing,
@@ -217,6 +218,32 @@ class NoProgressError(MotionStatechartError):
         return (
             "Check whether the goal is reachable, whether another task of equal or higher "
             "weight is opposing it, or whether the robot is at a joint limit."
+        )
+
+
+@dataclass(kw_only=True)
+class ObjectDroppedError(MotionStatechartError):
+    """
+    Raised when a gripper's fingers closed past the object they were grasping, so it is
+    no longer between them.
+    """
+
+    still_grasping: StillGrasping
+    """
+    The monitor that saw the fingers close past the object.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The fingers of {self.still_grasping.two_finger_gripper.name} closed past "
+            f"the object {self.still_grasping.object_width:.3f} m wide they were "
+            f"grasping."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Check whether the object is too heavy or too slippery for the grasp, or "
+            "whether the grasp was too weak."
         )
 
 

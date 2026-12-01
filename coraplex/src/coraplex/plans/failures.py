@@ -12,6 +12,7 @@ from typing_extensions import TYPE_CHECKING, Self
 from giskardpy.motion_statechart.exceptions import (
     CollisionViolatedError,
     NoProgressError,
+    ObjectDroppedError,
 )
 from cramph.exceptions import ExecutionFailure
 from giskardpy.qp.exceptions import InfeasibleException
@@ -65,6 +66,31 @@ class MotionMadeNoProgress(PlanFailure):
 
     def suggest_correction(self) -> str:
         return self.no_progress.suggest_correction()
+
+
+@dataclass(kw_only=True)
+class ObjectDropped(PlanFailure):
+    """
+    Raised when a gripper's fingers closed past the object it was grasping, so the
+    object left the gripper.
+    """
+
+    object_dropped: ObjectDroppedError
+    """
+    The drop the motion reported, which names the gripper and the object's width.
+    """
+
+    def error_message(self) -> str:
+        """
+        :return: The message of :attr:`object_dropped`.
+        """
+        return self.object_dropped.error_message()
+
+    def suggest_correction(self) -> str:
+        """
+        :return: The correction :attr:`object_dropped` suggests.
+        """
+        return self.object_dropped.suggest_correction()
 
 
 @dataclass(kw_only=True)
