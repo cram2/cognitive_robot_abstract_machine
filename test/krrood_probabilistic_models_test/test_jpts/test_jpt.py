@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
@@ -14,10 +15,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 import sklearn.datasets
+from typing_extensions import Any, Self
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
-from krrood.random_events.variable import Continuous, Integer, Symbolic
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
+from krrood.random_events.variable import Continuous, Integer, Symbolic, Variable
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.probabilistic_models.distributions.distributions import (
@@ -25,6 +28,9 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
@@ -136,13 +142,45 @@ def tree(mixed_data) -> JointProbabilityTree:
 
 
 def test_leaf_node_has_a_distribution_per_variable(tree, mixed_data):
-    leaf_node = tree.create_leaf_node(tree.preprocess_data(mixed_data))
+    leaf_node = tree.create_leaf_node(data=tree.preprocess_data(mixed_data))
     assert len(leaf_node.subcircuits) == 3
     assert isinstance(leaf_node.subcircuits[2].distribution, IntegerDistribution)
     assert isinstance(leaf_node.subcircuits[1], SumUnit)
     assert isinstance(leaf_node.subcircuits[0].distribution, SymbolicDistribution)
     likelihood = leaf_node.probabilistic_circuit.likelihood(mixed_data.to_numpy())
     assert np.all(likelihood > 0)
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class VariableWithoutLeafDistribution(Variable):
+    """
+    A variable of a kind that no leaf distribution is fitted for.
+    """
+
+    @property
+    def is_numeric(self) -> bool:
+        return True
+
+    @classmethod
+    def _from_cpp(cls, *, cpp_object: Any) -> Self:
+        raise NotImplementedError
+
+    def make_value(self, *, value: Any) -> AbstractCompositeSet:
+        raise NotImplementedError
+
+
+def test_leaf_node_of_a_variable_without_leaf_distribution_is_refused():
+    """
+    A leaf is fitted only for continuous, symbolic and integer variables.
+    """
+    tree = JointProbabilityTree(
+        annotated_variables=[
+            AnnotatedVariable(variable=VariableWithoutLeafDistribution(name="x"))
+        ]
+    )
+
+    with pytest.raises(UnsupportedStructureVariableError):
+        tree.create_leaf_node(data=np.zeros((3, 1)))
 
 
 def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_data):
@@ -152,7 +190,7 @@ def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_da
     )
     tree = JointProbabilityTree(annotated_variables=[annotated_variable])
     data = tree.preprocess_data(real)
-    leaf_node = tree.create_leaf_node(data)
+    leaf_node = tree.create_leaf_node(data=data)
     expected = NygaInduction(
         annotated_variable.variable,
         split_penalty_factor=annotated_variable.split_penalty_factor,
@@ -182,7 +220,9 @@ def test_fit_has_at_most_one_leaf_per_minimal_number_of_samples(tree, mixed_data
 @pytest.mark.parametrize("column", ["real", "integer", "symbol"])
 def test_a_tree_over_one_variable_is_one_leaf(mixed_data, column):
     data = mixed_data[[column]]
-    circuit = JointProbabilityTree(infer_variables_from_dataframe(data)).fit(data)
+    circuit = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data)
+    ).fit(data)
     assert len(circuit.root.subcircuits) == 1
 
 
@@ -221,8 +261,12 @@ def test_leaves_stay_deterministic_when_data_is_denser_than_tolerance():
     left_rows, right_rows = preprocessed[:50], preprocessed[50:]
 
     model.root = SumUnit(probabilistic_circuit=model.probabilistic_circuit)
-    model.root.add_subcircuit(model.create_leaf_node(left_rows, right_rows), 0.0)
-    model.root.add_subcircuit(model.create_leaf_node(right_rows, left_rows), 0.0)
+    model.root.add_subcircuit(
+        model.create_leaf_node(data=left_rows, other_data=right_rows), 0.0
+    )
+    model.root.add_subcircuit(
+        model.create_leaf_node(data=right_rows, other_data=left_rows), 0.0
+    )
     assert model.probabilistic_circuit.is_deterministic()
 
 
@@ -385,7 +429,9 @@ def tree_of_gaussian_samples(product_of_gaussians) -> ProbabilisticCircuit:
         columns=[variable.name for variable in product_of_gaussians.variables],
     )
     variables = infer_variables_from_dataframe(data, minimum_samples_per_quantile=20)
-    return JointProbabilityTree(variables, minimum_samples_per_leaf=0.9).fit(data)
+    return JointProbabilityTree(
+        annotated_variables=variables, minimum_samples_per_leaf=0.9
+    ).fit(data)
 
 
 @pytest.mark.parametrize(

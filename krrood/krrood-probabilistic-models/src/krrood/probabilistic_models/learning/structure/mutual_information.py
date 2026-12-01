@@ -87,7 +87,19 @@ class BinnedMutualInformation(MutualInformationEstimator):
     def estimate(
         self, *, variables: SortedSet, data: npt.NDArray[np.float64]
     ) -> npt.NDArray[np.float64]:
-        levels = self.discretize_rows(variables=variables, data=data)
+        return self.estimate_from_levels(
+            levels=self.discretize_rows(variables=variables, data=data)
+        )
+
+    def estimate_from_levels(
+        self, *, levels: npt.NDArray[np.int64]
+    ) -> npt.NDArray[np.float64]:
+        """
+        :param levels: The level of every value, counted from zero per column, as
+            :meth:`discretize_rows` gives them.
+        :return: The symmetric matrix of the mutual information of the empirical
+            distribution of the levels, zero on the diagonal.
+        """
         number_of_rows, number_of_variables = levels.shape
         number_of_levels = levels.max(axis=0) + 1
         offsets = np.concatenate([[0], np.cumsum(number_of_levels)])

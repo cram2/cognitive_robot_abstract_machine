@@ -454,6 +454,11 @@ class FastCausalInferenceStructureLearner(
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:
+        """
+        Unlike :meth:`DiscretizedTableStructureLearner.learn_edges`, an arrow that the
+        learned edges' own directed paths contradict is learned as a circle, see
+        :meth:`AncestralGraph.weaken_contradicted_arrows`.
+        """
         with contextlib.redirect_stdout(io.StringIO()):
             graph, _ = fast_causal_inference(
                 levels,
@@ -467,7 +472,13 @@ class FastCausalInferenceStructureLearner(
                 node_names=[node.name for node in nodes],
                 background_knowledge=domain_knowledge,
             )
-        return self.read_adjacency_matrix(graph.graph, nodes)
+        return (
+            AncestralGraph.from_edges(
+                nodes=nodes, edges=self.read_adjacency_matrix(graph.graph, nodes)
+            )
+            .weaken_contradicted_arrows()
+            .edges()
+        )
 
     def limit_of(self, *, maximum: int | None) -> int:
         """
