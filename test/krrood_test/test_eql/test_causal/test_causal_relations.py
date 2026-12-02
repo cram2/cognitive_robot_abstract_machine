@@ -132,3 +132,59 @@ def test_a_computed_cause_of_an_outcome_is_an_edge_between_their_nodes(
     )
 
     assert str(relation) == f"causal(CartonLift.carton.mass, {outcome.name})"
+
+
+def test_a_directed_relation_points_from_its_cause_to_its_effect(
+    lift_diagram, mass_of_the_lifted_carton
+):
+    lift = lift_diagram.get_wrapped_class(clazz=CartonLift)
+    outcome = OutcomeEndpoint(outcome=CartonLiftOutcome.CARTON_STAYED_HELD)
+
+    relation = CausalRelation.directed(
+        owner=lift, cause=mass_of_the_lifted_carton, effect=outcome
+    )
+
+    assert (
+        relation.source,
+        relation.target,
+        relation.first,
+        relation.second,
+        relation.mark_at_first,
+        relation.mark_at_second,
+    ) == (
+        lift,
+        lift,
+        mass_of_the_lifted_carton,
+        outcome,
+        EdgeMark.TAIL,
+        EdgeMark.ARROW,
+    )
+
+
+# %% the object a variable belongs to
+
+
+def test_a_computed_value_belongs_to_the_object_whose_property_computes_it(
+    mass_of_the_lifted_carton,
+):
+    lift = CartonLift(carton=Carton(volume=0.001, density=1000.0), speed=0.1)
+
+    assert (
+        mass_of_the_lifted_carton.variable_name,
+        mass_of_the_lifted_carton.bearer(instance=lift),
+    ) == ("mass", lift.carton)
+
+
+def test_an_attribute_belongs_to_the_object_holding_it(lift_diagram):
+    lift = CartonLift(carton=Carton(volume=0.001, density=1000.0), speed=0.1)
+    density = AttributeEndpoint(
+        fields=(
+            lift_diagram.get_wrapped_class(clazz=CartonLift).get_field(name="carton"),
+            lift_diagram.get_wrapped_class(clazz=Carton).get_field(name="density"),
+        )
+    )
+
+    assert (density.variable_name, density.bearer(instance=lift)) == (
+        "density",
+        lift.carton,
+    )

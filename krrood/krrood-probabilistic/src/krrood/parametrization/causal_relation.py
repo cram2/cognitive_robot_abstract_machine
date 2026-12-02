@@ -59,22 +59,46 @@ class FieldChainEndpoint(CausalEndpoint, ABC):
     The fields from the class on, the first one declared by the class itself.
     """
 
+    @staticmethod
+    def follow(*, instance: Any, fields: tuple[WrappedField, ...]) -> Any:
+        """
+        :param instance: An object.
+        :param fields: A chain of fields, the first one declared by the class of
+            ``instance``.
+        :return: What the fields reach from ``instance``.
+        """
+        reached = instance
+        for wrapped_field in fields:
+            # a field known only by its name can only be read with getattr
+            reached = getattr(reached, wrapped_field.name)
+        return reached
+
     def reached_object(self, *, instance: Any) -> Any:
         """
         :param instance: An instance of the class.
         :return: What :attr:`fields` reach from it.
         """
-        reached = instance
-        for wrapped_field in self.fields:
-            # a field known only by its name can only be read with getattr
-            reached = getattr(reached, wrapped_field.name)
-        return reached
+        return self.follow(instance=instance, fields=self.fields)
 
     @abstractmethod
     def value_of(self, *, instance: Any) -> Any:
         """
         :param instance: An instance of the class.
         :return: The value of this variable for it.
+        """
+
+    @property
+    @abstractmethod
+    def variable_name(self) -> str:
+        """
+        :return: The name of the variable on the object that bears it.
+        """
+
+    @abstractmethod
+    def bearer(self, *, instance: Any) -> Any:
+        """
+        :param instance: An instance of the class.
+        :return: The object whose variable this is, reached from ``instance``.
         """
 
 
@@ -90,6 +114,13 @@ class AttributeEndpoint(FieldChainEndpoint):
 
     def value_of(self, *, instance: Any) -> Any:
         return self.reached_object(instance=instance)
+
+    @property
+    def variable_name(self) -> str:
+        return self.fields[-1].name
+
+    def bearer(self, *, instance: Any) -> Any:
+        return self.follow(instance=instance, fields=self.fields[:-1])
 
     @classmethod
     def along(
@@ -187,6 +218,13 @@ class PropertyEndpoint(FieldChainEndpoint):
         """
         return self.computed.fget(self.reached_object(instance=instance))
 
+    @property
+    def variable_name(self) -> str:
+        return self.computed.fget.__name__
+
+    def bearer(self, *, instance: Any) -> Any:
+        return self.reached_object(instance=instance)
+
 
 @dataclass(kw_only=True, frozen=True)
 class OutcomeEndpoint(CausalEndpoint):
@@ -240,6 +278,25 @@ class CausalRelation(ClassRelation):
     The name of the collection whose table the relation was learned from, for a
     structure learned one graph per collection; ``None`` for the class table.
     """
+
+    @classmethod
+    def directed(
+        cls, *, owner: WrappedClass, cause: CausalEndpoint, effect: CausalEndpoint
+    ) -> CausalRelation:
+        """
+        :param owner: The class whose variables the relation connects.
+        :param cause: The variable that acts on ``effect``.
+        :param effect: The variable it acts on.
+        :return: The relation that ``cause`` causes ``effect``.
+        """
+        return cls(
+            source=owner,
+            target=owner,
+            first=cause,
+            second=effect,
+            mark_at_first=EdgeMark.TAIL,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     def edge_among(self, *, node_of: dict[str, GraphNode]) -> GraphEdge:
         """
