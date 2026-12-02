@@ -121,6 +121,7 @@ core = [
     "krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent",
     "krrood.probabilistic_models.learning.parameters.step_memory",
     "krrood.probabilistic_models.learning.parameters.training_schedule",
+    "krrood.probabilistic_models.learning.parameters.tractable_regularization",
     "krrood.probabilistic_models.learning.structure.exceptions",
     "krrood.probabilistic_models.learning.structure.gaussian_mixture",
     "krrood.probabilistic_models.learning.structure.jpt.impurity",
