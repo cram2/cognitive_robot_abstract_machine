@@ -39,7 +39,7 @@ def test_structural_queries_are_measured_off_the_host(
     dataset: BenchmarkDataset,
     tree_circuit: LayeredProbabilisticCircuit,
     array_library: ArrayLibrary,
-):
+) -> None:
     """
     In a setting of another array library than numpy, the speed of sampling,
     conditioning and truncation is measured as well as that of the likelihood.

@@ -393,21 +393,23 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         Store the parameters as numpy arrays while the block runs, which the structural
         queries change the circuit with, and in their former backend, device and
-        floating point type after it, the new parameters the block created included.
+        floating point type after it, the new parameters the block created included,
+        also when the block raises.
         """
         array_storage = self.array_storage
         self.root = self.copy_on_host().root
-        yield
-        if array_storage is None or all(
-            array_storage.holds(array=parameter) for parameter in self.parameters
-        ):
-            return
-        self.root = self.copy_with_parameters(
-            parameters=[
-                array_storage.stored_copy(array=parameter)
-                for parameter in self.parameters
-            ]
-        ).root
+        try:
+            yield
+        finally:
+            if array_storage is not None and not all(
+                array_storage.holds(array=parameter) for parameter in self.parameters
+            ):
+                self.root = self.copy_with_parameters(
+                    parameters=[
+                        array_storage.stored_copy(array=parameter)
+                        for parameter in self.parameters
+                    ]
+                ).root
 
     def fit(
         self,

@@ -155,14 +155,14 @@ class ArrayStorage:
     The floating point type.
     """
 
-    @classmethod
-    def from_array(cls, *, array: Any) -> Self:
+    @staticmethod
+    def from_array(*, array: Any) -> ArrayStorage:
         """
         :param array: An array.
         :return: The storage of the array.
         """
         array_library = ArrayLibrary.from_array(array=array)
-        return cls(
+        return ArrayStorage(
             array_library=array_library,
             device=array_library.kind_of_device(array=array),
             floating_point_type=FloatingPointType.from_array(array=array),

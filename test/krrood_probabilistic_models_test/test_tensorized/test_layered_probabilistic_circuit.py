@@ -1869,3 +1869,24 @@ def test_a_structural_query_keeps_the_floating_point_type(
     ).distribution
     for parameter in truncated.parameters:
         assert parameter.dtype == array_backend.float32
+
+
+class InterruptedStructuralQuery(RuntimeError):
+    """
+    Raised inside a structural query to interrupt it.
+    """
+
+
+def test_an_interrupted_structural_query_keeps_the_backend(
+    gaussian_circuit, array_backend
+) -> None:
+    """
+    A circuit whose structural query raises keeps its parameters in its backend.
+    """
+    circuit = layered_on_backend(gaussian_circuit, array_backend)
+
+    with pytest.raises(InterruptedStructuralQuery):
+        with circuit.parameters_moved_to_host():
+            raise InterruptedStructuralQuery()
+
+    assert_parameters_belong_to(circuit, array_backend)
