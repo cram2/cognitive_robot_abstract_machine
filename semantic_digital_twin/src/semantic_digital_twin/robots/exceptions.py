@@ -1,3 +1,8 @@
+"""
+The errors raised when a robot or one of its parts is described, set up or asked for
+something it cannot do.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -338,3 +343,28 @@ class StartPoseWithoutMobileBaseError(UsageError):
 
     def suggest_correction(self) -> str:
         return "Place the robot with its localization pose instead."
+
+
+# %% a pose an arm does not reach
+
+
+@dataclass(kw_only=True)
+class HSRBToolFrameHeightUnreachableError(UsageError):
+    """
+    Raised when the HSR's arm is asked to put its tool frame at a height that no
+    position of its arm lift and flex puts it at, tilted as asked.
+    """
+
+    tool_height: float
+    """
+    The height above the HSR's root the tool frame was to be at.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The HSR's arm puts its tool frame {self.tool_height:.3f} m above its "
+            f"root at no position of its arm lift and flex, tilted as asked."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Ask for a height between the arm lift's lowest and highest reach."
