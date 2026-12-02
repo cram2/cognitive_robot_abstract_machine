@@ -32,7 +32,6 @@ from giskardpy.motion_statechart.monitors.grasp_monitors import (
 )
 from giskardpy.motion_statechart.tasks.gripper import MovesGripperToConfiguration
 from krrood.parametrization.causal_relation import OutcomeEndpoint
-from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Pose3Dimensional,
@@ -72,9 +71,10 @@ class ExecutorWhoseFingersStopAtObjects(KinematicallySimulatedPlanExecutor):
     physically simulated or a real robot's executor does.
     """
 
-    @classproperty
-    def grasped_objects_stop_fingers(cls) -> bool:
-        return True
+    grasped_objects_stop_fingers: bool = True
+    """
+    True, as a physically simulated or a real robot's executor reads it.
+    """
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

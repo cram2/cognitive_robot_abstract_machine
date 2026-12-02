@@ -76,7 +76,6 @@ from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecu
 from giskardpy.motion_statechart.ros_context import RosNodeAccess
 from giskardpy.qp.exceptions import InfeasibleException
 from giskardpy.qp.qp_controller_config import QPControllerConfig
-from krrood.patterns.classproperty import classproperty
 from krrood.symbolic_math.symbolic_math import logic_or
 from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
 
@@ -158,6 +157,13 @@ class PlanExecutor(Executor, ABC):
     collision_avoidance: bool = field(default=False, kw_only=True)
     """
     Whether the robot avoids colliding with its surroundings and with itself.
+    """
+
+    grasped_objects_stop_fingers: bool = field(default=True, kw_only=True)
+    """
+    Whether an object a gripper closes on stops its fingers, so fingers closing past it
+    mean they do not hold it; false where the fingers follow their commands through
+    objects, as in a kinematic simulation.
     """
 
     debug: bool = field(default=False, kw_only=True)
@@ -273,14 +279,6 @@ class PlanExecutor(Executor, ABC):
         self._add_stall_detection(statechart=statechart)
         if self.grasped_objects_stop_fingers:
             self._watch_grasps(statechart=statechart)
-
-    @classproperty
-    def grasped_objects_stop_fingers(cls) -> bool:
-        """
-        :return: Whether an object a gripper closes on stops its fingers, so fingers
-            closing past it mean they do not hold it.
-        """
-        return True
 
     def _watch_grasps(self, *, statechart: Statechart) -> None:
         """
@@ -614,13 +612,11 @@ class KinematicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     def create_qp_controller_config(self) -> QPControllerConfig:
         return QPControllerConfig.create_with_fast_simulation_defaults()
 
-    @classproperty
-    def grasped_objects_stop_fingers(cls) -> bool:
-        """
-        :return: False, unlike :meth:`PlanExecutor.grasped_objects_stop_fingers`: the
-            fingers follow their commands, which close them past what they grasp.
-        """
-        return False
+    grasped_objects_stop_fingers: bool = field(default=False, kw_only=True)
+    """
+    False by default, unlike :attr:`PlanExecutor.grasped_objects_stop_fingers`: the
+    fingers follow their commands, which close them past what they grasp.
+    """
 
 
 @dataclass(kw_only=True)

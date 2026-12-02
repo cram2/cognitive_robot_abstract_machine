@@ -10,6 +10,8 @@ state -- and the only one that notices when the demonstration's own spatial para
 stop being feasible.
 """
 
+from dataclasses import dataclass
+
 import numpy as np
 import pytest
 
@@ -36,6 +38,19 @@ bedside table it is carried to in between, so a cereal left there fails this.
 """
 
 
+@dataclass(kw_only=True)
+class RobotExecutorAgainstAKinematicController(RealRobotPlanExecutor):
+    """
+    Drives a controller that only simulates the robot kinematically, whose fingers close
+    through what they grasp.
+    """
+
+    grasped_objects_stop_fingers: bool = False
+    """
+    False, since nothing stops the simulated fingers.
+    """
+
+
 def test_demonstration_runs_against_a_controller_in_another_process(
     stretch_controller_process, cereal_perception_process
 ):
@@ -53,7 +68,7 @@ def test_demonstration_runs_against_a_controller_in_another_process(
     gripper.
     """
     StretchApartmentDemonstration(
-        executor_type=RealRobotPlanExecutor, used_robot=Stretch
+        executor_type=RobotExecutorAgainstAKinematicController, used_robot=Stretch
     ).run()
 
     controller_world = stretch_controller_process.session.fetch_world(
