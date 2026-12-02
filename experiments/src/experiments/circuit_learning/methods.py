@@ -27,8 +27,10 @@ from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluati
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
 )
 from krrood.probabilistic_models.seed_sequence import (
     ComparableSeedSequence,

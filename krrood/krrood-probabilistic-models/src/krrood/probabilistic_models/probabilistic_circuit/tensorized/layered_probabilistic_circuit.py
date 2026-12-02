@@ -38,8 +38,10 @@ from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_d
     AverageNegativeLogLikelihood,
     Loss,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayStorage,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
-    ArrayPlacement,
     HasParameterArrays,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.forward_sample_assignment import (
@@ -335,14 +337,18 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             the numeric queries then compute in; float64 if ``None``.
         :return: A copy of this circuit whose parameters are arrays of that namespace.
         """
-        placement = ArrayPlacement(
-            namespace=namespace,
-            device=device,
-            floating_point_type=floating_point_type,
-        )
         return self.copy_with_parameters(
             parameters=[
-                placement.placed(array=parameter) for parameter in self.parameters
+                namespace.asarray(
+                    HasParameterArrays.host_copy(parameter),
+                    dtype=(
+                        namespace.float64
+                        if floating_point_type is None
+                        else floating_point_type
+                    ),
+                    device=device,
+                )
+                for parameter in self.parameters
             ]
         )
 
@@ -354,7 +360,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         return all(is_numpy_array(parameter) for parameter in self.parameters)
 
     @property
-    def placement(self) -> ArrayPlacement | None:
+    def array_storage(self) -> ArrayStorage | None:
         """
         :return: The backend, device and floating point type of the parameters, or
             ``None`` for a circuit without parameter arrays. Sparse probability tables
@@ -364,10 +370,10 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         parameters = self.parameters
         for parameter in parameters:
             if not is_numpy_array(parameter):
-                return ArrayPlacement.from_array(array=parameter)
+                return ArrayStorage.from_array(array=parameter)
         if not parameters:
             return None
-        return ArrayPlacement.from_array(array=parameters[0])
+        return ArrayStorage.from_array(array=parameters[0])
 
     def copy_on_host(self) -> Self:
         """
@@ -389,15 +395,18 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         queries change the circuit with, and in their former backend, device and
         floating point type after it, the new parameters the block created included.
         """
-        placement = self.placement
+        array_storage = self.array_storage
         self.root = self.copy_on_host().root
         yield
-        if placement is None or all(
-            placement.holds(array=parameter) for parameter in self.parameters
+        if array_storage is None or all(
+            array_storage.holds(array=parameter) for parameter in self.parameters
         ):
             return
-        self.root = self.to_namespace(
-            placement.namespace, placement.device, placement.floating_point_type
+        self.root = self.copy_with_parameters(
+            parameters=[
+                array_storage.stored_copy(array=parameter)
+                for parameter in self.parameters
+            ]
         ).root
 
     def fit(
@@ -495,10 +504,10 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             layer.sample_forward(assignment, samples, self.variables)
         samples = self.decoded(samples)
 
-        placement = self.placement
-        if placement is None or self.symbolic_encodings:
+        array_storage = self.array_storage
+        if array_storage is None or self.symbolic_encodings:
             return samples
-        return placement.placed(array=samples)
+        return array_storage.stored_copy(array=samples)
 
     def moment(self, order: OrderType, center: CenterType) -> MomentType:
         result = self.root.moment_of_nodes(

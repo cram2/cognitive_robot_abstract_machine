@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from typing_extensions import TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Any
 
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
@@ -214,3 +214,40 @@ class RootIsNotOneSumUnitError(ProbabilisticModelException, ValueError):
 
     def suggest_correction(self) -> str:
         return "Grow a circuit whose root is a sum layer with one unit."
+
+
+@dataclass(kw_only=True)
+class UnsupportedArrayLibraryError(ProbabilisticModelException, TypeError):
+    """
+    Exception raised when an array belongs to none of the array libraries circuits
+    compute with.
+    """
+
+    array_type: type
+    """
+    The type of the array.
+    """
+
+    def error_message(self) -> str:
+        return f"Arrays of type {self.array_type.__name__} are not supported."
+
+    def suggest_correction(self) -> str:
+        return "Use numpy, jax or torch arrays."
+
+
+@dataclass(kw_only=True)
+class UnsupportedFloatingPointTypeError(ProbabilisticModelException, TypeError):
+    """
+    Exception raised when an array has a floating point type circuits do not compute in.
+    """
+
+    floating_point_type: Any
+    """
+    The floating point type of the array, as its array library names it.
+    """
+
+    def error_message(self) -> str:
+        return f"The floating point type {self.floating_point_type} is not supported."
+
+    def suggest_correction(self) -> str:
+        return "Use float32 or float64 arrays."

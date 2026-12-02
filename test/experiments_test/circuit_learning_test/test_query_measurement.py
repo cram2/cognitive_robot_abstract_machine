@@ -20,7 +20,12 @@ from experiments.circuit_learning.rows import (
     SamplingSpeedResult,
     TruncationSpeedResult,
 )
-from experiments.circuit_learning.settings import ArrayLibrary, ComputationSetting
+from experiments.circuit_learning.settings import (
+    ComputationSetting,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
