@@ -66,9 +66,10 @@ class GraspOutcome(StrEnum):
     The outcomes of a grasp that its causal relations name.
     """
 
-    OBJECT_STAYED_GRASPED = "object_stayed_grasped"
+    OBJECT_HELD = "object_held"
     """
-    The grasped object stayed between the fingers until the gripper let it go.
+    The fingers held the object between them from closing on it until the gripper let
+    it go.
     """
 
 

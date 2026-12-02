@@ -18,9 +18,9 @@ from coraplex.plans.failure_diagnosis.counterfactual import (
 )
 from coraplex.plans.failure_diagnosis.exceptions import (
     FailureDiagnosis,
+    GraspDidNotHoldObject,
     NodeFailedByACondition,
     NodeFailedOnItsOwn,
-    ObjectDroppedFromGrasp,
     StatementRanOutOfCandidates,
     TaskCollided,
     TaskStalled,
@@ -29,7 +29,7 @@ from coraplex.plans.failures import (
     EmptyUnderspecified,
     MotionMadeNoProgress,
     MotionViolatedCollisionAvoidance,
-    ObjectDropped,
+    ObjectNotHeld,
 )
 from coraplex.plans.underspecified import (
     ActionTrial,
@@ -51,7 +51,10 @@ from cramph.run_start_positions import RunStartPositions
 from cramph.state_history import NodeRun
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.conflict_edges import ConflictEdge
-from giskardpy.motion_statechart.exceptions import PositionLimitBlockedError
+from giskardpy.motion_statechart.exceptions import (
+    ObjectNotHeldError,
+    PositionLimitBlockedError,
+)
 from giskardpy.motion_statechart.monitors.progress_monitors import BlockedPositionLimit
 from krrood.patterns.called_positionally import called_positionally
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
@@ -107,14 +110,14 @@ class FailureDiagnoser:
     The position limits a motion failure reported as blocking the stalled nodes.
     """
 
-    dropping_monitors: list[StatechartNode] = field(default_factory=list, init=False)
+    objects_not_held: list[ObjectNotHeldError] = field(default_factory=list, init=False)
     """
-    The monitors a motion failure reported as having seen a grasp drop its object.
+    What a motion failure reported about fingers that did not hold their object.
     """
 
     diagnosis_kinds: list[type[FailureDiagnosis]] = field(
         default_factory=lambda: [
-            ObjectDroppedFromGrasp,
+            GraspDidNotHoldObject,
             TaskStalled,
             TaskCollided,
             StatementRanOutOfCandidates,
@@ -184,7 +187,7 @@ class FailureDiagnoser:
         self.colliding_nodes = []
         self.colliding_degrees_of_freedom = frozenset()
         self.blocked_position_limits = []
-        self.dropping_monitors = []
+        self.objects_not_held = []
         return self.diagnose_reported_runs(failure)
 
     @singledispatchmethod
@@ -241,14 +244,17 @@ class FailureDiagnoser:
 
     @diagnose_reported_runs.register
     @called_positionally
-    def _(self, failure: ObjectDropped) -> list[FailureDiagnosis]:
+    def _(self, failure: ObjectNotHeld) -> list[FailureDiagnosis]:
         """
-        :return: The diagnosis of the monitor that saw the grasp drop its object.
+        :return: The diagnosis of the monitor that saw the fingers not hold their object.
         """
-        monitor = failure.object_dropped.still_grasping
-        self.dropping_monitors = [monitor]
+        self.objects_not_held = [failure.not_held]
         return [
-            self.diagnose_run(reported_run=self.runs.latest_run_of_node(node=monitor))
+            self.diagnose_run(
+                reported_run=self.runs.latest_run_of_node(
+                    node=failure.not_held.still_grasping
+                )
+            )
         ]
 
     @diagnose_reported_runs.register
@@ -451,18 +457,6 @@ class FailureDiagnoser:
             return [], counterfactual
         return left_by_earlier, counterfactual
 
-    def find_causes_of_drop(self, *, watching: NodeRun) -> list[RootCause]:
-        """
-        :param watching: The run of a monitor that saw a grasp drop its object.
-        :return: The runs its observation read: the closing step that made the grasp it
-            watched.
-        """
-        return [
-            RootCause(causing_run=edge.cause, edges_to_origin=(edge,))
-            for edge in self.causal_graph.edges_into_run(run=watching)
-            if isinstance(edge, ObservationEdge)
-        ]
-
     def innermost_action_run_at(
         self, *, tick: float, excluding: NodeRun
     ) -> NodeRun | None:
@@ -498,14 +492,15 @@ class FailureDiagnoser:
     def find_causes_of_observation(self, *, run: NodeRun) -> list[RootCause]:
         """
         :param run: A run that failed on what it observed or aimed for.
-        :return: The runs that left what it read where it was, the latest first.
+        :return: The runs that left what it read where it was, or whose state its
+            observation read, the latest first.
         """
         return [
             RootCause(causing_run=edge.cause, edges_to_origin=(edge,))
             for edge in self.sorted_by_latest_cause(
                 edges=self.causal_graph.edges_into_run(run=run)
             )
-            if isinstance(edge, WorldStateEdge)
+            if isinstance(edge, (WorldStateEdge, ObservationEdge))
         ]
 
     def find_causes_of_failing_condition(self, *, run: NodeRun) -> list[RootCause]:

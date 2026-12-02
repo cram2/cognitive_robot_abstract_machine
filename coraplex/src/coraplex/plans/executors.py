@@ -25,7 +25,7 @@ from coraplex.plans.failures import (
     MotionMadeNoProgress,
     MotionViolatedCollisionAvoidance,
     MotionWasInfeasible,
-    ObjectDropped,
+    ObjectNotHeld,
     PlanFailure,
 )
 from coraplex.plans.plan_transformation import PlanRewriting, PlanTransformation
@@ -63,7 +63,7 @@ from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import (
     CollisionViolatedError,
     NoProgressError,
-    ObjectDroppedError,
+    ObjectNotHeldError,
 )
 from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
 from giskardpy.motion_statechart.tasks.collision_avoidance import (
@@ -272,21 +272,21 @@ class PlanExecutor(Executor, ABC):
         self._add_end_of_plan(statechart=statechart)
         self._add_stall_detection(statechart=statechart)
         if self.grasped_objects_stop_fingers:
-            self._add_drop_detection(statechart=statechart)
+            self._watch_grasps(statechart=statechart)
 
     @classproperty
     def grasped_objects_stop_fingers(cls) -> bool:
         """
         :return: Whether an object a gripper closes on stops its fingers, so fingers
-            closing past it mean it left the gripper.
+            closing past it mean they do not hold it.
         """
         return True
 
-    def _add_drop_detection(self, *, statechart: Statechart) -> None:
+    def _watch_grasps(self, *, statechart: Statechart) -> None:
         """
-        Cancel the statechart once a grasp drops its object: each grasp of a two-finger
-        gripper is watched by a :class:`StillGrasping` from when its closing step
-        succeeded until the gripper lets the object go.
+        Cancel the statechart once a grasp does not hold its object: each grasp of a
+        two-finger gripper is watched by a :class:`StillGrasping` from when its closing
+        step succeeded until the gripper lets the object go.
 
         Only the grasps a plan node holds when it is compiled are watched.
 
@@ -395,9 +395,9 @@ class PlanExecutor(Executor, ABC):
                 ),
                 cause=violation,
             )
-        except ObjectDroppedError as dropped:
+        except ObjectNotHeldError as not_held:
             return PlanOutcome.failed_by(
-                failure=ObjectDropped(object_dropped=dropped), cause=dropped
+                failure=ObjectNotHeld(not_held=not_held), cause=not_held
             )
         except InfeasibleException as infeasibility:
             return PlanOutcome.failed_by(

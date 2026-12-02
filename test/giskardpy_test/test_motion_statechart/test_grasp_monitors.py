@@ -12,7 +12,7 @@ from cramph.data_types import LifeCycleValue
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
-from giskardpy.motion_statechart.exceptions import ObjectDroppedError
+from giskardpy.motion_statechart.exceptions import ObjectNotHeldError
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
 from giskardpy.motion_statechart.tasks.gripper import (
@@ -80,22 +80,39 @@ def _into_state(
     )
 
 
-# %% losing and releasing the object
+# %% not holding and releasing the object
 
 
-def test_fingers_closing_past_the_object_cancel_the_motion_as_dropped(
+def test_fingers_closing_past_the_object_cancel_the_motion_as_not_held(
     pr2_world_state_reset,
 ) -> None:
     """
     The fingers close on an object, then close fully, which they could not with the
-    object between them: it has left the gripper.
+    object between them: they do not hold it.
     """
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
-    with pytest.raises(ObjectDroppedError):
+    with pytest.raises(ObjectNotHeldError):
         _close_on_then_move(
             gripper, object_width, _into_state(gripper, GripperState.CLOSE)
         )
+
+
+def test_not_holding_the_object_reports_the_fingertips_near_where_they_stop_empty(
+    pr2_world_state_reset,
+) -> None:
+    gripper = _left_gripper(pr2_world_state_reset)
+    object_width = gripper.separation_when_open / 2
+    with pytest.raises(ObjectNotHeldError) as raised:
+        _close_on_then_move(
+            gripper, object_width, _into_state(gripper, GripperState.CLOSE)
+        )
+
+    monitor = raised.value.still_grasping
+    margin = monitor.separation_margin_fraction * (
+        object_width - monitor.empty_separation
+    )
+    assert raised.value.fingertip_separation < monitor.empty_separation + margin
 
 
 def test_fingers_opening_wider_than_the_object_end_the_watch_as_released(

@@ -222,28 +222,37 @@ class NoProgressError(MotionStatechartError):
 
 
 @dataclass(kw_only=True)
-class ObjectDroppedError(MotionStatechartError):
+class ObjectNotHeldError(MotionStatechartError):
     """
-    Raised when a gripper's fingers closed past the object they were grasping, so it is
-    no longer between them.
+    Raised when a gripper's fingertips closed nearly as far as they do with nothing
+    between them, so the object they were to grasp is not between them: they missed it
+    or it slipped out.
     """
 
     still_grasping: StillGrasping
     """
-    The monitor that saw the fingers close past the object.
+    The monitor that saw the fingertips close without the object.
+    """
+
+    fingertip_separation: float
+    """
+    How far apart the fingertips stood when the monitor saw it, in metres.
     """
 
     def error_message(self) -> str:
+        monitor = self.still_grasping
         return (
-            f"The fingers of {self.still_grasping.two_finger_gripper.name} closed past "
-            f"the object {self.still_grasping.object_width:.3f} m wide they were "
-            f"grasping."
+            f"The fingertips of {monitor.two_finger_gripper.name} closed to "
+            f"{self.fingertip_separation * 100:.1f} cm on an object "
+            f"{monitor.object_width * 100:.1f} cm wide, near the "
+            f"{monitor.empty_separation * 100:.1f} cm they close to with nothing "
+            f"between them: they do not hold the object."
         )
 
     def suggest_correction(self) -> str:
         return (
-            "Check whether the object is too heavy or too slippery for the grasp, or "
-            "whether the grasp was too weak."
+            "Check whether the grasp missed the object, or whether the object is too "
+            "heavy or too slippery for how hard the fingers squeeze it."
         )
 
 

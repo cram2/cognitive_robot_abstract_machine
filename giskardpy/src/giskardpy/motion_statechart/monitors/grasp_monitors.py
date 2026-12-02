@@ -16,7 +16,7 @@ from cramph.node import (
     StatechartNode,
     SucceedsOnObservingTrue,
 )
-from giskardpy.motion_statechart.exceptions import ObjectDroppedError
+from giskardpy.motion_statechart.exceptions import ObjectNotHeldError
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
 from giskardpy.motion_statechart.mixins import HasTwoFingerGripperParameter
 from semantic_digital_twin.datastructures.definitions import GripperState
@@ -33,10 +33,13 @@ class StillGrasping(
 ):
     """
     Watches a two-finger gripper once :attr:`closing_step` closed its fingertips on an
-    object: observes ``False`` once they close past it, so it left the gripper, and
-    ``True``, which ends this monitor, once they open wider than it to let it go.
+    object: observes ``False`` once they close nearly as far as they do with nothing
+    between them, so they do not hold the object, whether they missed it or it slipped
+    out, and ``True``, which ends this monitor, once they open wider than it to let it
+    go.
 
-    Wire :meth:`cancel_motion` to abort a motion that dropped the object.
+    Wire :meth:`cancel_motion` to abort a motion whose gripper does not hold the
+    object.
     """
 
     object_width: float
@@ -49,10 +52,10 @@ class StillGrasping(
     The node closing the fingers on the object, whose success starts the watch.
     """
 
-    drop_threshold_fraction: float = 0.25
+    separation_margin_fraction: float = 0.25
     """
     How close to :attr:`empty_separation` the fingertips must come for the object to
-    count as dropped, and how far past :attr:`object_width` they must open for it to
+    count as not held, and how far past :attr:`object_width` they must open for it to
     count as let go, as a fraction of the gap between the two.
     """
 
@@ -71,12 +74,12 @@ class StillGrasping(
     def build_artifacts(self) -> NodeArtifacts:
         """
         :return: Artifacts observing, once :attr:`closing_step` succeeded, ``False``
-            while the fingertips stand within :attr:`drop_threshold_fraction` of the gap
+            while the fingertips stand within :attr:`separation_margin_fraction` of the gap
             above :attr:`empty_separation`, ``True`` while they stand that much wider
             than :attr:`object_width`, and unknown otherwise.
         """
         separation = self.two_finger_gripper.fingertips.separation_expression
-        margin = self.drop_threshold_fraction * (
+        margin = self.separation_margin_fraction * (
             self.object_width - self.empty_separation
         )
         grasp_state = sm.if_less(
@@ -100,23 +103,24 @@ class StillGrasping(
     def cancel_motion(self) -> CancelStatechart:
         """
         :return: A node that aborts the motion with an
-            :class:`~giskardpy.motion_statechart.exceptions.ObjectDroppedError` once
+            :class:`~giskardpy.motion_statechart.exceptions.ObjectNotHeldError` once
             this monitor observes ``False``.
         """
-        cancel = _CancelBecauseObjectDropped(still_grasping=self)
+        cancel = _CancelBecauseObjectNotHeld(still_grasping=self)
         cancel.start_condition = self.observes_false
         return cancel
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class _CancelBecauseObjectDropped(CancelStatechart):
+class _CancelBecauseObjectNotHeld(CancelStatechart):
     """
-    Cancels the motion by raising an error naming the gripper that dropped its object.
+    Cancels the motion by raising an error naming the gripper that does not hold its
+    object.
     """
 
     still_grasping: StillGrasping
     """
-    The monitor that saw the object leave the fingers.
+    The monitor that saw the fingertips close without the object between them.
     """
 
     exception: Exception = field(init=False, default=Exception)
@@ -124,9 +128,12 @@ class _CancelBecauseObjectDropped(CancelStatechart):
     Set to ``init=False``, because this class creates its own exception.
     """
 
-    def create_exception(self) -> ObjectDroppedError:
+    def create_exception(self) -> ObjectNotHeldError:
         """
-        :return: An error naming :attr:`still_grasping`, see
-            :meth:`~cramph.node.CancelStatechart.create_exception`.
+        :return: An error naming :attr:`still_grasping` and how far apart the fingertips
+            stand now, see :meth:`~cramph.node.CancelStatechart.create_exception`.
         """
-        return ObjectDroppedError(still_grasping=self.still_grasping)
+        return ObjectNotHeldError(
+            still_grasping=self.still_grasping,
+            fingertip_separation=self.still_grasping.two_finger_gripper.fingertips.separation,
+        )

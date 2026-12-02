@@ -20,7 +20,6 @@ from krrood.parametrization.causal_relation import (
     PropertyEndpoint,
 )
 from krrood.patterns.classproperty import classproperty
-from krrood.probabilistic_models.causal_structure.graph import EdgeMark
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.mixins import (
@@ -244,9 +243,10 @@ class GraspingAction(
     @classproperty
     def causal_relations(cls) -> list[CausalRelation]:
         """
-        :return: That the grasped object's mass, the sliding friction of its surface and
-            :attr:`max_grasp_closing_velocity` each decide whether the object stays
-            grasped.
+        :return: That where the fingers close on the grasped object, its mass, the
+            elasticity of its material, the sliding friction of its surface and
+            :attr:`max_grasp_closing_velocity` each decide whether the fingers hold the
+            object, and that the mass density of its material decides its mass.
         """
         diagram = ClassDiagram(classes=[cls, GraspCandidate, IsGraspable])
         grasping, candidate, graspable = (
@@ -257,8 +257,21 @@ class GraspingAction(
             grasping.get_field(name="grasp_candidate"),
             candidate.get_field(name="graspable"),
         )
-        causes = [
-            PropertyEndpoint(fields=to_graspable, computed=HasRootBody.mass),
+        mass = PropertyEndpoint(fields=to_graspable, computed=HasRootBody.mass)
+        held = OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD)
+        mass_density = AttributeEndpoint(
+            fields=to_graspable + (graspable.get_field(name="mass_density"),)
+        )
+        other_causes_of_holding = [
+            AttributeEndpoint(
+                fields=(
+                    grasping.get_field(name="grasp_candidate"),
+                    candidate.get_field(name="grasp_pose"),
+                )
+            ),
+            AttributeEndpoint(
+                fields=to_graspable + (graspable.get_field(name="material_elasticity"),)
+            ),
             PropertyEndpoint(
                 fields=to_graspable + (graspable.get_field(name="root"),),
                 computed=Body.sliding_friction,
@@ -267,17 +280,12 @@ class GraspingAction(
                 fields=(grasping.get_field(name="max_grasp_closing_velocity"),)
             ),
         ]
-        stayed_grasped = OutcomeEndpoint(outcome=GraspOutcome.OBJECT_STAYED_GRASPED)
         return [
-            CausalRelation(
-                source=grasping,
-                target=grasping,
-                first=cause,
-                second=stayed_grasped,
-                mark_at_first=EdgeMark.TAIL,
-                mark_at_second=EdgeMark.ARROW,
-            )
-            for cause in causes
+            CausalRelation.directed(owner=grasping, cause=mass, effect=held),
+            CausalRelation.directed(owner=grasping, cause=mass_density, effect=mass),
+        ] + [
+            CausalRelation.directed(owner=grasping, cause=cause, effect=held)
+            for cause in other_causes_of_holding
         ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
