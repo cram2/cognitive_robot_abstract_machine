@@ -51,7 +51,13 @@ from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from krrood_spatial_math.spatial_types import Pose, Pose2D
 from semantic_digital_twin.world import World
-from ...plan_running import robot_executor, run_plan, simulated_executor, statechart_of
+from ...plan_running import (
+    robot_executor,
+    robot_executor_moving_fingers_with_goals,
+    run_plan,
+    simulated_executor,
+    statechart_of,
+)
 from ...statechart_json_round_trip import StatechartSentThroughJSON
 
 # %% helpers
@@ -297,7 +303,7 @@ def test_a_sent_plan_compiles_without_what_its_actions_read_to_expand(
     """
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(Milk)[0]
-    client = robot_executor(extensions)
+    client = robot_executor_moving_fingers_with_goals(extensions)
     sent = statechart_of(
         client,
         Sequence(

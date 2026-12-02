@@ -98,6 +98,7 @@ from ..test_transporting import pick_and_place_of_the_milk
 from ...plan_running import (
     context_of,
     robot_executor,
+    robot_executor_moving_fingers_with_goals,
     simulated_executor,
     statechart_of,
 )
@@ -1640,7 +1641,8 @@ def grasp_of(milk: Milk) -> GraspCandidate:
 
 
 @pytest.mark.parametrize(
-    "executor_for", [physically_simulated_executor, robot_executor]
+    "executor_for",
+    [physically_simulated_executor, robot_executor_moving_fingers_with_goals],
 )
 def test_a_grasp_closes_to_the_objects_width_where_objects_push_back(
     pr2_apartment_context, executor_for
