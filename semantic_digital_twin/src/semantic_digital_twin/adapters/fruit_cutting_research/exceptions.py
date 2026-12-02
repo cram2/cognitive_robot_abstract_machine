@@ -14,6 +14,7 @@ from krrood.exceptions import DataclassException
 
 if TYPE_CHECKING:
     from semantic_digital_twin.adapters.fruit_cutting_research.schema import (
+        FruitCuttingFruit,
         FruitCuttingSample,
         FruitCuttingTissue,
     )
@@ -82,6 +83,55 @@ class PrimWithoutSinglePart(DataclassException):
 
     def suggest_correction(self) -> str:
         return (
-            "Give the tissue a part type in FruitCuttingTissue.choose_part_type, or "
-            "check that the prim holds a single part."
+            "Give the tissue a part type in the part_types of the sample's "
+            "FruitCuttingFruit, or check that the prim holds a single part."
+        )
+
+
+@dataclass(kw_only=True)
+class UnknownFruitCuttingFruit(DataclassException):
+    """
+    Raised when a sample's record names a fruit that no :class:`FruitCuttingFruit` has
+    as its generator name.
+    """
+
+    generator_name: str
+    """
+    The name the record gives the fruit.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"No fruit of the fruit-cutting generator is named {self.generator_name!r}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Add a subclass of FruitCuttingFruit for the generator's template of that "
+            "fruit."
+        )
+
+
+@dataclass(kw_only=True)
+class StageUnknownToFruit(DataclassException):
+    """
+    Raised when a fruit is drawn at a ripening stage its template does not have, such as
+    a banana at an avocado's ``firm`` stage.
+    """
+
+    fruit: FruitCuttingFruit
+    """
+    The fruit at the stage it does not have.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The {self.fruit.generator_name} has no stage {str(self.fruit.stage)!r}, "
+            f"only {[str(stage) for stage in self.fruit.ripeness_stages]}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Add the stage to the ripeness_stages of the fruit's FruitCuttingFruit, with "
+            "the ripeness stage it leaves the fruit at."
         )

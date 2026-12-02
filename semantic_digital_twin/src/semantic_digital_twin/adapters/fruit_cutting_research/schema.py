@@ -7,14 +7,19 @@ from __future__ import annotations
 
 # %% Imports
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
 
 from krrood.random_events.interval import Bound, SimpleInterval
-from typing_extensions import Any, Self
+from typing_extensions import TYPE_CHECKING, Any, Generic, Self, TypeVar
 
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.utils import recursive_subclasses
 from semantic_digital_twin.adapters.fruit_cutting_research.exceptions import (
+    StageUnknownToFruit,
+    UnknownFruitCuttingFruit,
     UnknownTissueId,
 )
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
@@ -27,7 +32,6 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Apple,
     Avocado,
     Banana,
-    CitrusFruit,
     CitrusSegment,
     Core,
     Cucumber,
@@ -45,6 +49,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Strawberry,
     Watermelon,
 )
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.world_entity import Body
 
 # %% Files and keys
 
@@ -72,7 +79,8 @@ class FruitCuttingRecordKey(StrEnum):
 
     FRUIT = "fruit"
     """
-    The fruit the sample is, a :class:`FruitCuttingFruit`.
+    The generator's name of the fruit the sample is, a
+    :attr:`FruitCuttingFruit.generator_name`.
     """
 
     SEED = "seed"
@@ -132,74 +140,14 @@ class FruitCuttingRecordKey(StrEnum):
     """
 
 
-# %% Fruits, stages and tissues
-
-
-class FruitCuttingFruit(StrEnum):
-    """
-    The fruits the generator has templates for.
-    """
-
-    APPLE = "apple"
-    """
-    An apple: peel, flesh, a soft core, movable seeds and a stem.
-    """
-
-    AVOCADO = "avocado"
-    """
-    An avocado: peel, flesh and a fixed pit.
-    """
-
-    BANANA = "banana"
-    """
-    A banana: peel, its stalk included, and flesh.
-    """
-
-    CUCUMBER = "cucumber"
-    """
-    A cucumber: peel, flesh and a soft seed chamber.
-    """
-
-    MELON = "melon"
-    """
-    A watermelon: a rind of two layers, flesh and movable seeds.
-    """
-
-    ORANGE = "orange"
-    """
-    An orange: peel and pulp in segments, each wrapped in a membrane.
-    """
-
-    PEACH = "peach"
-    """
-    A peach: peel, flesh, a fixed stone and a stem.
-    """
-
-    STRAWBERRY = "strawberry"
-    """
-    A strawberry: an outer layer, flesh and a central pith.
-    """
-
-    @property
-    def fruit_type(self) -> type[Fruit]:
-        """
-        :return: The semantic annotation type of the fruit.
-        """
-        return {
-            FruitCuttingFruit.APPLE: Apple,
-            FruitCuttingFruit.AVOCADO: Avocado,
-            FruitCuttingFruit.BANANA: Banana,
-            FruitCuttingFruit.CUCUMBER: Cucumber,
-            FruitCuttingFruit.MELON: Watermelon,
-            FruitCuttingFruit.ORANGE: Orange,
-            FruitCuttingFruit.PEACH: Peach,
-            FruitCuttingFruit.STRAWBERRY: Strawberry,
-        }[self]
+# %% Stages and tissues
 
 
 class FruitCuttingStage(StrEnum):
     """
-    The ripening stages the templates name, each with its own material ranges.
+    The ripening stages the templates name, each with its own material ranges. Which
+    fruit has which stage, and how ripe each leaves it, is up to that fruit's
+    :class:`FruitCuttingFruit`.
     """
 
     REFERENCE = "reference"
@@ -226,22 +174,6 @@ class FruitCuttingStage(StrEnum):
     """
     A ripe avocado.
     """
-
-    @property
-    def ripeness(self) -> Ripeness | None:
-        """
-        :return: The ripeness of a fruit at this stage, ``None`` for
-            :attr:`REFERENCE`, which says nothing about ripening.
-        """
-        ripeness_stages = {
-            FruitCuttingStage.GREEN: RipenessStage.UNRIPE,
-            FruitCuttingStage.YELLOW: RipenessStage.RIPE,
-            FruitCuttingStage.FIRM: RipenessStage.UNRIPE,
-            FruitCuttingStage.RIPE: RipenessStage.RIPE,
-        }
-        if self not in ripeness_stages:
-            return None
-        return Ripeness.from_stage(stage=ripeness_stages[self])
 
 
 class FruitCuttingTissue(StrEnum):
@@ -281,12 +213,14 @@ class FruitCuttingTissue(StrEnum):
 
     SEEDS = "Seeds"
     """
-    The movable seeds of an apple, each a rigid body.
+    The movable seeds of an apple, each a rigid body; the apple's template names them in
+    the plural.
     """
 
     SEED = "Seed"
     """
-    The movable seeds of a watermelon, each a rigid body.
+    The movable seeds of a watermelon, each a rigid body; the melon's template names them
+    in the singular.
     """
 
     STEM = "Stem"
@@ -314,28 +248,293 @@ class FruitCuttingTissue(StrEnum):
     The central pith of a strawberry.
     """
 
-    def choose_part_type(self, *, fruit_type: type[Fruit]) -> type[FruitPart] | None:
+
+# %% Fruits
+
+FruitT = TypeVar("FruitT", bound=Fruit)
+
+
+@dataclass(kw_only=True)
+class FruitCuttingFruit(Generic[FruitT], SubClassSafeGeneric, ABC):
+    """
+    A fruit the generator has a template for, at the stage a sample was drawn at. Each
+    subclass binds the semantic annotation the fruit becomes.
+    """
+
+    stage: FruitCuttingStage
+    """
+    The ripening stage the sample was drawn at.
+    """
+
+    def __post_init__(self) -> None:
         """
-        :param fruit_type: The type of the fruit the tissue belongs to.
-        :return: The type of part the tissue makes up in that fruit, ``None`` for a
-            tissue that is no part of its own. A citrus fruit's pulp is divided into
-            segments.
+        :raises StageUnknownToFruit: If the fruit's template has no :attr:`stage`.
         """
-        if self is FruitCuttingTissue.PULP and issubclass(fruit_type, CitrusFruit):
-            return CitrusSegment
+        if self.stage not in self.ripeness_stages:
+            raise StageUnknownToFruit(fruit=self)
+
+    @classproperty
+    @abstractmethod
+    def generator_name(cls) -> str:
+        """
+        :return: The name the generator's templates and records give the fruit.
+        """
+
+    @classproperty
+    @abstractmethod
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        """
+        :return: The stages the fruit's template has, each with the ripeness stage a
+            fruit drawn at it has, ``None`` for a stage that says nothing about ripening.
+
+        .. note:: The templates name stages by colour or firmness and never say how ripe
+            each is; the ripeness stages are our reading of those names.
+        """
+
+    @classproperty
+    @abstractmethod
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        """
+        :return: The tissues of the fruit's template that make up a part, each with the
+            type of that part. A tissue not listed is no part of its own.
+        """
+
+    @classproperty
+    def fruit_type(cls) -> type[FruitT]:
+        """
+        :return: The type of semantic annotation the fruit becomes.
+        """
+        return cls.get_type_of_generic_parameter(parameter=FruitT)
+
+    @classmethod
+    def from_json(cls, *, data: dict[str, Any]) -> FruitCuttingFruit:
+        """
+        :param data: A sample's record as JSON data.
+        :return: The fruit the record names, at the record's stage.
+        :raises UnknownFruitCuttingFruit: If no fruit has the record's generator name.
+        :raises StageUnknownToFruit: If the fruit has no stage of that name.
+        """
+        generator_name = data[FruitCuttingRecordKey.FRUIT]
+        fruit_classes = [
+            fruit_class
+            for fruit_class in recursive_subclasses(FruitCuttingFruit)
+            if fruit_class.generator_name == generator_name
+        ]
+        if len(fruit_classes) != 1:
+            raise UnknownFruitCuttingFruit(generator_name=generator_name)
+        [fruit_class] = fruit_classes
+        return fruit_class(stage=FruitCuttingStage(data[FruitCuttingRecordKey.STAGE]))
+
+    @property
+    def ripeness(self) -> Ripeness | None:
+        """
+        :return: The ripeness of the fruit at :attr:`stage`, ``None`` if the stage says
+            nothing about ripening.
+        """
+        ripeness_stage = self.ripeness_stages[self.stage]
+        if ripeness_stage is None:
+            return None
+        return Ripeness.from_stage(stage=ripeness_stage)
+
+    def to_semantic_annotation(self, *, root: Body) -> FruitT:
+        """
+        :param root: The body of the fruit.
+        :return: The fruit as a semantic annotation, with its ripeness.
+        """
+        return self.fruit_type(root=root, ripeness=self.ripeness)
+
+
+@dataclass(kw_only=True)
+class FruitCuttingApple(FruitCuttingFruit[Apple]):
+    """
+    An apple: peel, flesh, a soft core, movable seeds and a stem.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "apple"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {FruitCuttingStage.REFERENCE: None}
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
         return {
             FruitCuttingTissue.PEEL: Peel,
-            FruitCuttingTissue.RIND: Peel,
             FruitCuttingTissue.PULP: Flesh,
             FruitCuttingTissue.CORE: Core,
             FruitCuttingTissue.SEEDS: Seed,
-            FruitCuttingTissue.SEED: Seed,
             FruitCuttingTissue.STEM: Stem,
+        }
+
+
+@dataclass(kw_only=True)
+class FruitCuttingAvocado(FruitCuttingFruit[Avocado]):
+    """
+    An avocado: peel, flesh and a fixed pit. We read its ``firm`` stage as unripe and
+    its ``ripe`` stage as ripe; the template calls both only the endpoints of a Hass
+    avocado's flesh.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "avocado"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {
+            FruitCuttingStage.FIRM: RipenessStage.UNRIPE,
+            FruitCuttingStage.RIPE: RipenessStage.RIPE,
+        }
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {
+            FruitCuttingTissue.PEEL: Peel,
+            FruitCuttingTissue.PULP: Flesh,
             FruitCuttingTissue.PIT: Pit,
-            FruitCuttingTissue.STONE: Pit,
+        }
+
+
+@dataclass(kw_only=True)
+class FruitCuttingBanana(FruitCuttingFruit[Banana]):
+    """
+    A banana: peel, its stalk included, and flesh. The template names its stages by the
+    peel's colour; we read ``green`` as unripe and ``yellow`` as ripe.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "banana"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {
+            FruitCuttingStage.GREEN: RipenessStage.UNRIPE,
+            FruitCuttingStage.YELLOW: RipenessStage.RIPE,
+        }
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {FruitCuttingTissue.PEEL: Peel, FruitCuttingTissue.PULP: Flesh}
+
+
+@dataclass(kw_only=True)
+class FruitCuttingCucumber(FruitCuttingFruit[Cucumber]):
+    """
+    A cucumber: peel, flesh and a soft seed chamber.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "cucumber"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {FruitCuttingStage.REFERENCE: None}
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {
+            FruitCuttingTissue.PEEL: Peel,
+            FruitCuttingTissue.PULP: Flesh,
             FruitCuttingTissue.SEED_CHAMBER: SeedChamber,
+        }
+
+
+@dataclass(kw_only=True)
+class FruitCuttingMelon(FruitCuttingFruit[Watermelon]):
+    """
+    A watermelon: a rind of two layers, whose outer green layer is no part of its own,
+    flesh and movable seeds.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "melon"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {FruitCuttingStage.REFERENCE: None}
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {
+            FruitCuttingTissue.RIND: Peel,
+            FruitCuttingTissue.PULP: Flesh,
+            FruitCuttingTissue.SEED: Seed,
+        }
+
+
+@dataclass(kw_only=True)
+class FruitCuttingOrange(FruitCuttingFruit[Orange]):
+    """
+    An orange: peel and pulp in segments, each wrapped in a membrane that is no part of
+    its own.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "orange"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {FruitCuttingStage.REFERENCE: None}
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {
+            FruitCuttingTissue.RIND: Peel,
+            FruitCuttingTissue.PULP: CitrusSegment,
+        }
+
+
+@dataclass(kw_only=True)
+class FruitCuttingPeach(FruitCuttingFruit[Peach]):
+    """
+    A peach: peel, flesh, a fixed stone and a stem.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "peach"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {FruitCuttingStage.REFERENCE: None}
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {
+            FruitCuttingTissue.PEEL: Peel,
+            FruitCuttingTissue.PULP: Flesh,
+            FruitCuttingTissue.STONE: Pit,
+            FruitCuttingTissue.STEM: Stem,
+        }
+
+
+@dataclass(kw_only=True)
+class FruitCuttingStrawberry(FruitCuttingFruit[Strawberry]):
+    """
+    A strawberry: an outer layer, flesh and a central pith.
+    """
+
+    @classproperty
+    def generator_name(cls) -> str:
+        return "strawberry"
+
+    @classproperty
+    def ripeness_stages(cls) -> dict[FruitCuttingStage, RipenessStage | None]:
+        return {FruitCuttingStage.REFERENCE: None}
+
+    @classproperty
+    def part_types(cls) -> dict[FruitCuttingTissue, type[FruitPart]]:
+        return {
+            FruitCuttingTissue.PEEL: Peel,
+            FruitCuttingTissue.PULP: Flesh,
             FruitCuttingTissue.PITH: Pith,
-        }.get(self)
+        }
 
 
 # %% Record
@@ -460,7 +659,7 @@ class FruitCuttingSample:
 
     fruit: FruitCuttingFruit
     """
-    The fruit the sample is.
+    The fruit the sample is, at the stage it was drawn at.
     """
 
     seed: int
@@ -471,11 +670,6 @@ class FruitCuttingSample:
     index: int
     """
     The index of the sample among those drawn with :attr:`seed`.
-    """
-
-    stage: FruitCuttingStage
-    """
-    The ripening stage the sample was drawn at.
     """
 
     materials: list[FruitCuttingMaterial]
@@ -497,10 +691,9 @@ class FruitCuttingSample:
         """
         materials = data[FruitCuttingRecordKey.MATERIALS]
         return cls(
-            fruit=FruitCuttingFruit(data[FruitCuttingRecordKey.FRUIT]),
+            fruit=FruitCuttingFruit.from_json(data=data),
             seed=data[FruitCuttingRecordKey.SEED],
             index=data[FruitCuttingRecordKey.INDEX],
-            stage=FruitCuttingStage(data[FruitCuttingRecordKey.STAGE]),
             materials=[
                 FruitCuttingMaterial.from_json(
                     tissue=FruitCuttingTissue(name), data=materials[name]
@@ -519,7 +712,7 @@ class FruitCuttingSample:
         :return: The name of the sample, such as ``apple_2026_0000``: its fruit, its
             seed and its index.
         """
-        return f"{self.fruit}_{self.seed}_{self.index:04d}"
+        return f"{self.fruit.generator_name}_{self.seed}_{self.index:04d}"
 
     def material_with_tissue_id(self, *, tissue_id: int) -> FruitCuttingMaterial:
         """

@@ -145,10 +145,9 @@ class FruitCuttingSampleParser(USDStageParser):
             made of tissues that do not make up exactly one part.
         :raises UnknownTissueId: If a mesh uses a tissue id the record has no tissue for.
         """
-        fruit_type = self.sample.fruit.fruit_type
         # Every body is built before the world is modified: a World left partway
         # through a failed modification is unusable.
-        part_prims = self._part_prims(fruit_type=fruit_type)
+        part_prims = self._part_prims()
         fruit_prim = self.stage.GetPrimAtPath(FruitCuttingPrimPath.FRUIT)
         fruit_body = self._create_free_body(
             prim=fruit_prim,
@@ -166,20 +165,16 @@ class FruitCuttingSampleParser(USDStageParser):
         world = self._create_world_with_root_body()
         with world.modify_world():
             self._add_free_body(world=world, prim=fruit_prim, body=fruit_body)
-            fruit = fruit_type(root=fruit_body)
+            fruit = self.sample.fruit.to_semantic_annotation(root=fruit_body)
             world.add_semantic_annotation(fruit)
             for part_prim, part_body in zip(part_prims, part_bodies):
                 self._add_part(
                     world=world, fruit=fruit, part_prim=part_prim, body=part_body
                 )
-            ripeness = self.sample.stage.ripeness
-            if ripeness is not None:
-                fruit.set_quality(quality=ripeness)
         return world
 
-    def _part_prims(self, *, fruit_type: type[Fruit]) -> list[FruitCuttingPartPrim]:
+    def _part_prims(self) -> list[FruitCuttingPartPrim]:
         """
-        :param fruit_type: The type of the sample's fruit.
         :return: The rigid bodies of the record, then the tissue meshes of the fruit
             that are not rigid bodies, each as the part it becomes.
         :raises PrimWithoutSinglePart: If a prim's tissues do not make up one part.
@@ -192,7 +187,6 @@ class FruitCuttingSampleParser(USDStageParser):
             self._part_prim(
                 prim=self.stage.GetPrimAtPath(rigid_body.prim_path),
                 materials=[self.sample.tissue_material(tissue=rigid_body.tissue)],
-                fruit_type=fruit_type,
             )
             for rigid_body in self.sample.rigid_bodies
         ]
@@ -207,7 +201,6 @@ class FruitCuttingSampleParser(USDStageParser):
                         )
                     )
                 ],
-                fruit_type=fruit_type,
             )
             for prim in Usd.PrimRange(
                 self.stage.GetPrimAtPath(FruitCuttingPrimPath.FRUIT)
@@ -222,21 +215,21 @@ class FruitCuttingSampleParser(USDStageParser):
         *,
         prim: Usd.Prim,
         materials: list[FruitCuttingMaterial],
-        fruit_type: type[Fruit],
     ) -> FruitCuttingPartPrim:
         """
         :param prim: A tissue mesh or rigid body of the model.
         :param materials: The materials of the tissues the prim is made of.
-        :param fruit_type: The type of the sample's fruit.
         :return: The prim as the part its one tissue with a part type makes up; the
             other tissues, such as an orange's membranes, are no parts of their own.
         :raises PrimWithoutSinglePart: If not exactly one of the tissues makes up a part.
         """
+        part_types = self.sample.fruit.part_types
         parts = [
-            FruitCuttingPartPrim(prim=prim, part_type=part_type, material=material)
+            FruitCuttingPartPrim(
+                prim=prim, part_type=part_types[material.tissue], material=material
+            )
             for material in materials
-            if (part_type := material.tissue.choose_part_type(fruit_type=fruit_type))
-            is not None
+            if material.tissue in part_types
         ]
         if len(parts) != 1:
             raise PrimWithoutSinglePart(

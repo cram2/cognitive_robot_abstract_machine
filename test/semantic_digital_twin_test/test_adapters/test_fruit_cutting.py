@@ -16,10 +16,17 @@ from pathlib import Path
 import pytest
 from krrood.random_events.interval import Bound, SimpleInterval
 
+from semantic_digital_twin.adapters.fruit_cutting_research.exceptions import (
+    StageUnknownToFruit,
+    UnknownFruitCuttingFruit,
+)
 from semantic_digital_twin.adapters.fruit_cutting_research.parser import (
     FruitCuttingSampleParser,
 )
 from semantic_digital_twin.adapters.fruit_cutting_research.schema import (
+    FruitCuttingApple,
+    FruitCuttingAvocado,
+    FruitCuttingBanana,
     FruitCuttingFruit,
     FruitCuttingMaterial,
     FruitCuttingSample,
@@ -207,8 +214,8 @@ def test_record_names_the_fruit_stage_and_tissues_of_the_sample() -> None:
 
     sample = FruitCuttingSample.from_json(data=record)
 
-    assert sample.fruit == FruitCuttingFruit(record["fruit"])
-    assert sample.stage == FruitCuttingStage(record["stage"])
+    assert sample.fruit.generator_name == record["fruit"]
+    assert sample.fruit.stage == FruitCuttingStage(record["stage"])
     assert [material.tissue for material in sample.materials] == [
         FruitCuttingTissue(name) for name in record["material_order"]
     ]
@@ -217,30 +224,62 @@ def test_record_names_the_fruit_stage_and_tissues_of_the_sample() -> None:
     ]
 
 
+# %% Fruits and their stages
+
+
 @pytest.mark.parametrize(
-    "stage, ripeness_stage",
+    "fruit, ripeness_stage",
     [
-        (FruitCuttingStage.GREEN, RipenessStage.UNRIPE),
-        (FruitCuttingStage.YELLOW, RipenessStage.RIPE),
-        (FruitCuttingStage.FIRM, RipenessStage.UNRIPE),
-        (FruitCuttingStage.RIPE, RipenessStage.RIPE),
+        (FruitCuttingBanana(stage=FruitCuttingStage.GREEN), RipenessStage.UNRIPE),
+        (FruitCuttingBanana(stage=FruitCuttingStage.YELLOW), RipenessStage.RIPE),
+        (FruitCuttingAvocado(stage=FruitCuttingStage.FIRM), RipenessStage.UNRIPE),
+        (FruitCuttingAvocado(stage=FruitCuttingStage.RIPE), RipenessStage.RIPE),
     ],
 )
-def test_named_stages_are_ripeness_stages(
-    stage: FruitCuttingStage, ripeness_stage: RipenessStage
+def test_a_fruits_named_stages_are_ripeness_stages(
+    fruit: FruitCuttingFruit, ripeness_stage: RipenessStage
 ) -> None:
     """
     A green banana and a firm avocado are unripe; a yellow banana and a ripe avocado are
     ripe.
     """
-    assert stage.ripeness.stage == ripeness_stage
+    assert fruit.ripeness.stage == ripeness_stage
 
 
 def test_reference_stage_leaves_the_ripeness_unknown() -> None:
     """
     The ``reference`` stage infers no ripening, so it gives no ripeness.
     """
-    assert FruitCuttingStage.REFERENCE.ripeness is None
+    assert FruitCuttingApple(stage=FruitCuttingStage.REFERENCE).ripeness is None
+
+
+def test_a_stage_of_another_fruit_is_rejected() -> None:
+    """
+    A banana has no ``firm`` stage; that is an avocado's.
+    """
+    with pytest.raises(StageUnknownToFruit):
+        FruitCuttingBanana(stage=FruitCuttingStage.FIRM)
+
+
+def test_record_fruit_is_found_by_its_generator_name() -> None:
+    """
+    The fruit a record names is the fruit class with that generator name.
+    """
+    record = FixtureSample.AVOCADO.record
+
+    fruit = FruitCuttingFruit.from_json(data=record)
+
+    assert fruit == FruitCuttingAvocado(stage=FruitCuttingStage(record["stage"]))
+
+
+def test_a_fruit_the_generator_has_no_class_for_is_rejected() -> None:
+    """
+    A record naming a fruit no class stands for cannot be parsed.
+    """
+    record = FixtureSample.APPLE.record | {"fruit": "durian"}
+
+    with pytest.raises(UnknownFruitCuttingFruit):
+        FruitCuttingFruit.from_json(data=record)
 
 
 # %% Parts
@@ -313,25 +352,43 @@ def test_tissue_values_become_the_qualities_of_their_part(apple: Apple) -> None:
     assert apple.peel.material_elasticity == material_elasticity
 
 
-def test_rigid_seed_has_a_density_and_no_elasticity(apple: Apple) -> None:
+def recorded_material(
+    *, sample: FixtureSample, tissue: FruitCuttingTissue
+) -> FruitCuttingMaterial:
     """
-    A rigid seed's record gives it a mass density but no elastic constants.
+    :param sample: A hand-made sample.
+    :param tissue: One of its tissues.
+    :return: The material values the sample's record gives that tissue.
     """
-    seed_material = FixtureSample.APPLE.record["materials"][FruitCuttingTissue.SEEDS]
+    return FruitCuttingMaterial.from_json(
+        tissue=tissue, data=sample.record["materials"][tissue]
+    )
+
+
+def test_rigid_seed_has_the_values_its_record_gives(apple: Apple) -> None:
+    """
+    A rigid seed has the mass density and elasticity its record gives, whichever those
+    are.
+    """
+    seed_material = recorded_material(
+        sample=FixtureSample.APPLE, tissue=FruitCuttingTissue.SEEDS
+    )
 
     for seed in apple.seeds:
-        assert seed.mass_density == MassDensity(
-            value=point(seed_material["density_kg_m3"])
-        )
-        assert seed.material_elasticity is None
+        assert seed.mass_density == seed_material.to_mass_density()
+        assert seed.material_elasticity == seed_material.to_material_elasticity()
 
 
-def test_fixed_pit_has_no_material_values(avocado: Avocado) -> None:
+def test_fixed_pit_has_the_values_its_record_gives(avocado: Avocado) -> None:
     """
-    The record gives the fixed rigid pit no material values, so they stay unknown.
+    The fixed rigid pit has the material values its record gives, whichever those are.
     """
-    assert avocado.pit.mass_density is None
-    assert avocado.pit.material_elasticity is None
+    pit_material = recorded_material(
+        sample=FixtureSample.AVOCADO, tissue=FruitCuttingTissue.PIT
+    )
+
+    assert avocado.pit.mass_density == pit_material.to_mass_density()
+    assert avocado.pit.material_elasticity == pit_material.to_material_elasticity()
 
 
 def test_peel_takes_the_values_of_the_tissue_its_mesh_is_made_of(
@@ -364,11 +421,13 @@ def test_segments_take_the_values_of_their_pulp_not_their_membrane(
         assert segment.material_elasticity == material_elasticity
 
 
-def test_reference_apple_has_no_ripeness(apple: Apple) -> None:
+def test_apple_has_the_ripeness_of_its_stage(apple: Apple) -> None:
     """
-    An apple at the ``reference`` stage has an unknown ripeness.
+    The apple has the ripeness its record's stage gives an apple.
     """
-    assert apple.ripeness is None
+    record = FixtureSample.APPLE.record
+
+    assert apple.ripeness == FruitCuttingFruit.from_json(data=record).ripeness
 
 
 def test_ripe_avocado_is_ripe(avocado: Avocado) -> None:
@@ -417,7 +476,7 @@ def test_released_model_becomes_its_fruit_with_qualities(folder: Path) -> None:
     world = FruitCuttingSampleParser.from_file(file_path=str(folder)).create_world()
 
     fruit = the_fruit(world, sample.fruit.fruit_type)
-    assert fruit.ripeness == sample.stage.ripeness
+    assert fruit.ripeness == sample.fruit.ripeness
     assert {id(part) for part in world.get_semantic_annotations_by_type(FruitPart)} == {
         id(part) for part in fruit.parts
     }
