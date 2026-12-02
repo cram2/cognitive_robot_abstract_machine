@@ -24,6 +24,9 @@ from semantic_digital_twin.exceptions import (
     MismatchingWorld,
 )
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.part_whole.exceptions import (
+    PartNotInWhole,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
     HasParts,
 )
@@ -47,6 +50,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Drawer,
     Wall,
     Fridge,
+    Bottle,
     BottleCap,
     DoorWithType,
     Aperture,
@@ -64,7 +68,10 @@ from krrood_spatial_math.spatial_types import (
 )
 from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.connections import (
+    Connection6DoF,
+    FixedConnection,
+)
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
@@ -1545,6 +1552,152 @@ def test_containment_only_annotation_has_no_add():
     """
     assert not hasattr(Table, "add")
     assert hasattr(Table, "add_object")
+
+
+# %% removing parts
+
+
+def test_remove_hangs_bottle_cap_from_world_root_on_free_joint() -> None:
+    """
+    Removing a cap screwed onto a bottle leaves the bottle open and hangs the cap from
+    the world root on a free joint, where it was.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        bottle = Bottle.create_with_new_body_in_world(
+            name="bottle",
+            world=world,
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1, y=2
+            ),
+            scale=Scale(x=0.08, y=0.08, z=0.25),
+        )
+        cap = BottleCap.create_with_new_body_in_world(
+            name="bottle_cap",
+            world=world,
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1, y=2, z=0.135
+            ),
+            scale=Scale(x=0.03, y=0.03, z=0.02),
+            parent_connection_specification=ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_helical_screw_axis(
+                    axis=Vector3Dimensional.Z(), pitch=0.005
+                ),
+            ),
+        )
+        bottle.add(part=cap)
+    world_T_cap = cap.root.global_transform.to_np()
+
+    with world.modify_world():
+        bottle.remove(part=cap)
+
+    assert bottle.bottle_cap is None
+    assert cap.root.parent_kinematic_structure_entity == world.root
+    assert isinstance(cap.root.parent_connection, Connection6DoF)
+    np.testing.assert_allclose(cap.root.global_transform.to_np(), world_T_cap)
+
+
+def test_remove_takes_drawer_out_of_list_field() -> None:
+    """
+    Removing a drawer from a fridge takes it out of the fridge's drawers, while the
+    fridge keeps its door.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        fridge = Fridge.create_with_new_body_in_world(
+            name="fridge", world=world, scale=Scale(x=1, y=1, z=2.0)
+        )
+        drawer = Drawer.create_with_new_body_in_world(name="drawer", world=world)
+        door = Door.create_with_new_body_in_world(
+            name="door", scale=Scale(x=0.03, y=1, z=2), world=world
+        )
+        fridge.add(part=drawer)
+        fridge.add(part=door)
+
+    with world.modify_world():
+        fridge.remove(part=drawer)
+
+    assert fridge.drawers == []
+    assert fridge.doors == [door]
+
+
+def test_remove_raises_for_annotation_that_is_not_a_part() -> None:
+    """
+    Removing an annotation that is not a part of the whole raises PartNotInWhole and
+    leaves the annotation on the connection it hangs from.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        bottle = Bottle.create_with_new_body_in_world(
+            name="bottle", world=world, scale=Scale(x=0.08, y=0.08, z=0.25)
+        )
+        cap = BottleCap.create_with_new_body_in_world(name="bottle_cap", world=world)
+    parent_connection = cap.root.parent_connection
+
+    with world.modify_world():
+        with pytest.raises(PartNotInWhole):
+            bottle.remove(part=cap)
+
+    assert cap.root.parent_connection is parent_connection
+
+
+def test_remove_takes_part_out_of_the_field_that_holds_it() -> None:
+    """
+    Removing a part that more than one part-whole relationship field accepts takes it
+    out of the field it was added to.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        whole = _AnnotationWithOverlappingPartWholeRelationshipFields.create_with_new_body_in_world(
+            name="whole", world=world
+        )
+        typed_door = DoorWithType.create_with_new_body_in_world(
+            name="typed_door", scale=Scale(x=0.03, y=1, z=2), world=world
+        )
+        whole.add(part=typed_door, field_name="door")
+
+    with world.modify_world():
+        whole.remove(part=typed_door)
+
+    assert whole.door is None
+    assert whole.parts == []
+
+
+def test_remove_aperture_restores_the_geometry_of_the_wall() -> None:
+    """
+    Removing an aperture that was cut out of a wall fills the hole back in and hangs the
+    aperture from the world root.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        wall = Wall.create_with_new_body_in_world(
+            name="wall", scale=Scale(x=0.1, y=4, z=2), world=world
+        )
+        door = Door.create_with_new_body_in_world(
+            name="door", scale=Scale(x=0.03, y=1, z=2), world=world
+        )
+        aperture = Aperture.create_with_new_region_in_world_from_body(
+            name="aperture", world=world, body=door.root
+        )
+    uncut_wall_event = wall.root.collision.bounding_box_collection_in_frame(
+        reference_frame=wall.root
+    ).event
+    with world.modify_world():
+        wall.add(part=aperture)
+    cut_wall_event = wall.root.collision.bounding_box_collection_in_frame(
+        reference_frame=wall.root
+    ).event
+    assert not (uncut_wall_event - cut_wall_event).is_empty()
+
+    with world.modify_world():
+        wall.remove(part=aperture)
+
+    restored_wall_event = wall.root.collision.bounding_box_collection_in_frame(
+        reference_frame=wall.root
+    ).event
+    assert (restored_wall_event - uncut_wall_event).is_empty()
+    assert (uncut_wall_event - restored_wall_event).is_empty()
+    assert aperture.root.parent_kinematic_structure_entity == world.root
 
 
 # %% movable joints
