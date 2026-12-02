@@ -6,7 +6,6 @@ from __future__ import annotations, absolute_import
 
 # %% Imports
 from dataclasses import dataclass, field
-from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
 from uuid import UUID
@@ -49,7 +48,8 @@ if TYPE_CHECKING:
         WorldEntityWithID,
         KinematicStructureEntity,
     )
-    from krrood_spatial_math.spatial_types import Vector3, Point
+    from krrood_spatial_math.point import Point
+    from krrood_spatial_math.spatial_types import Vector3Dimensional
     from semantic_digital_twin.world_description.degree_of_freedom import (
         DegreeOfFreedomLimits,
         DegreeOfFreedom,
@@ -1368,7 +1368,7 @@ class InvalidHingeActiveAxis(UsageError):
     Raised when an invalid axis is provided.
     """
 
-    axis: Vector3
+    axis: Vector3Dimensional
     """
     The invalid axis.
     """
@@ -1525,33 +1525,6 @@ class WorldHasNoSynchronizerError(UsageError):
 
     def suggest_correction(self) -> str:
         return "Create a WorldSynchronizer for this world."
-
-
-@dataclass
-class SynchronizerNotConnectedError(UsageError):
-    """
-    Raised when a synchronizer was created but its topic never became usable, so that
-    whatever it publishes would be dropped.
-    """
-
-    topic_name: str
-    """
-    The topic the synchronizer publishes on and listens to.
-    """
-
-    timeout: timedelta
-    """
-    The time that was spent waiting for the topic.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"The synchronizer of '{self.topic_name}' did not reach a single subscriber "
-            f"within {self.timeout.total_seconds()}s, not even its own."
-        )
-
-    def suggest_correction(self) -> str:
-        return "Check that the ros node of the synchronizer is alive and its middleware is running."
 
 
 @dataclass

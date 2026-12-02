@@ -24,7 +24,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ExternalCollisionDistanceMonitor(EndedByOwner, MotionStatechartNode):
+class ExternalCollisionDistanceMonitor(MotionStatechartNode, EndedByOwner):
     """
     Monitors the distance to the closest external object for a specific collision group
     of a body. Turns True if the distance falls below :attr:`distance_threshold`.
@@ -81,7 +81,7 @@ class ExternalCollisionDistanceMonitor(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SelfCollisionDistanceMonitor(EndedByOwner, MotionStatechartNode):
+class SelfCollisionDistanceMonitor(MotionStatechartNode, EndedByOwner):
     """
     Monitors the distance between the collision groups of two robot bodies.
 

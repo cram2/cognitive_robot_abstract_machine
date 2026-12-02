@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
+
 from experiments.circuit_learning.datasets import DatasetName
 from experiments.circuit_learning.methods import LearningMethod
 from experiments.circuit_learning.settings import (
@@ -78,9 +80,9 @@ class BenchmarkConfiguration(ExperimentResult):
     How the circuit stored its edges during the measured computation.
     """
 
-    seed: int
+    seed_sequence: ComparableSeedSequence
     """
-    The seed of the structure, of the initial parameters and of the row order.
+    The seed sequence of the structure, of the initial parameters and of the row order.
     """
 
     @classmethod
@@ -90,7 +92,7 @@ class BenchmarkConfiguration(ExperimentResult):
         learning_method: LearningMethod,
         dataset: DatasetName,
         setting: ComputationSetting,
-        seed: int,
+        seed_sequence: ComparableSeedSequence,
     ) -> BenchmarkConfiguration:
         """
         :return: The configuration of a method and dataset in a setting.
@@ -102,7 +104,7 @@ class BenchmarkConfiguration(ExperimentResult):
             device=setting.device,
             floating_point_type=setting.floating_point_type,
             edge_representation=setting.edge_representation,
-            seed=seed,
+            seed_sequence=seed_sequence,
         )
 
 

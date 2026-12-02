@@ -64,7 +64,10 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from ..conftest import nodes_of_type
 from ..test_designator.test_multi_robot_action_designator import _handle_annotation
 from ...plan_running import (
@@ -715,7 +718,9 @@ def test_a_place_lets_the_gripper_holding_its_object_touch(
     place = PlaceAction(
         arm=robot.left_arm,
         graspable=milk,
-        goal_pose=Pose.from_xyz_rpy(0.8, -1.9, 0.7, reference_frame=world.root),
+        goal_pose=Pose3Dimensional.from_xyz_rpy(
+            0.8, -1.9, 0.7, reference_frame=world.root
+        ),
     )
 
     statechart_of(simulated_executor(extensions), Sequence(nodes=[pick_up, place]))
@@ -836,9 +841,9 @@ def test_a_pick_up_lifts_from_where_the_hand_closed_however_the_object_turned_in
     world_T_lift_goal = world.transform(lift_goal, world.root).to_np()
 
     milk_connection = milk.root.parent_connection
-    milk_connection.origin = HomogeneousTransformationMatrix(
+    milk_connection.origin = HomogeneousTransformationMatrix3Dimensional(
         milk_connection.origin.to_np()
-        @ HomogeneousTransformationMatrix.from_xyz_rpy(yaw=0.3).to_np(),
+        @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(yaw=0.3).to_np(),
         reference_frame=milk_connection.parent,
     )
 
@@ -861,7 +866,9 @@ def test_a_place_reattaches_and_retracts_as_its_own_steps(
     place = PlaceAction(
         arm=robot.left_arm,
         graspable=milk,
-        goal_pose=Pose.from_xyz_rpy(0.8, -1.9, 0.7, reference_frame=world.root),
+        goal_pose=Pose3Dimensional.from_xyz_rpy(
+            0.8, -1.9, 0.7, reference_frame=world.root
+        ),
     )
 
     statechart_of(simulated_executor(extensions), Sequence(nodes=[pick_up, place]))

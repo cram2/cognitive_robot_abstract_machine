@@ -73,15 +73,15 @@ class TestExternalCollisionExpressionManager:
         first, second = external_collisions.avoided_contacts_of(group)
 
         # test point on a
-        point1 = external_collisions.get_group_a_P_point_on_a_symbol(first)
+        point1 = external_collisions.get_group_a_P_point_on_a_symbol(contact=first)
         assert np.allclose(
             point1.evaluate(), np.array([0.0, 0.05, 0.249, 1.0]), atol=1e-3
         )
-        point2 = external_collisions.get_group_a_P_point_on_a_symbol(second)
+        point2 = external_collisions.get_group_a_P_point_on_a_symbol(contact=second)
         assert np.allclose(
             point2.evaluate(), np.array([0.05, 0.0, 0.249, 1.0]), atol=1e-3
         )
-        point2 = external_collisions.get_group_a_P_point_on_a_symbol(second)
+        point2 = external_collisions.get_group_a_P_point_on_a_symbol(contact=second)
         assert np.allclose(
             point2.evaluate(), np.array([0.05, 0.0, 0.249, 1.0]), atol=1e-3
         )
@@ -124,7 +124,7 @@ class TestExternalCollisionExpressionManager:
 
         # test specific expression
         group_a_P_point_on_a = external_collisions.get_group_a_P_point_on_a_symbol(
-            first
+            contact=first
         )
         root_b_V_contact_normal = external_collisions.get_root_V_contact_normal_symbol(
             first
@@ -136,7 +136,9 @@ class TestExternalCollisionExpressionManager:
         result = compiled_expression(external_collisions.float_variable_data.data)
         expected = (
             external_collisions.get_root_V_contact_normal_symbol(first).evaluate()
-            @ external_collisions.get_group_a_P_point_on_a_symbol(first).evaluate()
+            @ external_collisions.get_group_a_P_point_on_a_symbol(
+                contact=first
+            ).evaluate()
         )
         assert np.allclose(result, expected)
 
@@ -189,9 +191,13 @@ class TestSelfCollisionExpressionManager:
             expected_body_b_point = expected_r_tip_point
 
         # test point on a
-        point1 = self_collisions.get_group_a_P_point_on_a_symbol(first).evaluate()
+        point1 = self_collisions.get_group_a_P_point_on_a_symbol(
+            contact=first
+        ).evaluate()
         assert np.allclose(point1, expected_body_a_point)
-        point2 = self_collisions.get_group_b_P_point_on_b_symbol(first).evaluate()
+        point2 = self_collisions.get_group_b_P_point_on_b_symbol(
+            contact=first
+        ).evaluate()
         assert np.allclose(point2, expected_body_b_point)
 
         # test contact normal
@@ -221,7 +227,9 @@ class TestSelfCollisionExpressionManager:
         assert np.allclose(result, self_collisions.float_variable_data.data)
 
         # test specific expression
-        group_b_P_point_on_b = self_collisions.get_group_b_P_point_on_b_symbol(first)
+        group_b_P_point_on_b = self_collisions.get_group_b_P_point_on_b_symbol(
+            contact=first
+        )
         group_b_V_contact_normal = self_collisions.get_group_b_V_contact_normal_symbol(
             first
         )

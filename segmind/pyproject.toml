@@ -46,3 +46,11 @@ workspace = [
 
 [project.urls]
 Homepage = "https://github.com/cram2/cognitive_robot_abstract_machine"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/segmind/_version.py" },
+]

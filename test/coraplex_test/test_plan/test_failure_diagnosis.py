@@ -35,10 +35,11 @@ from coraplex.plans.plan_transformation import (
     RecoveryByInsertion,
     SequentialInsertion,
 )
-from coraplex.robot_plans.actions.base import Action
+from coraplex.robot_plans.actions.base import Action, SequentialAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import PickUpAction
 from coraplex.robot_plans.actions.core.placing import PlaceAction
+from coraplex.robot_plans.mixins import HasVariablePoses
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveManipulatorAction,
     ParkArmsAction,
@@ -61,7 +62,8 @@ from giskardpy.motion_statechart.tasks.cartesian_tasks import (
 )
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList
 from krrood.entity_query_language.factories import a, variable_from
-from krrood_spatial_math.spatial_types import Pose, Pose2D, Vector3
+from krrood_spatial_math.spatial_types import Pose3Dimensional, Vector3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.robots.robot_parts import EndEffector
@@ -71,6 +73,9 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import PositionLimitSide
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
+from semantic_digital_twin.world_description.world_entity import (
+    KinematicStructureEntity,
+)
 from .test_failure_recovery import GraspFailingItsFirstRuns
 from coraplex.plans.executors import (
     KinematicallySimulatedPlanExecutor,
@@ -252,7 +257,7 @@ def test_a_stalled_reach_is_blamed_on_the_navigation_that_placed_the_base(
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(Milk)[0]
     navigate = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
             x=1.5, y=2.4, yaw=math.pi, reference_frame=world.root
         )
     )
@@ -437,7 +442,7 @@ def test_a_step_failing_on_its_own_inside_a_handled_pick_up_is_its_own_origin(
         nodes=[
             ParkArmsAction(arms=robot.all_arms),
             NavigateAction(
-                planar_goal_pose=Pose2D.from_xy_yaw(
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
                     x=1.5, y=2.4, reference_frame=world.root
                 )
             ),
@@ -522,13 +527,15 @@ def test_a_goal_out_of_reach_from_anywhere_is_blamed_on_no_other_node(
         nodes=[
             ParkArmsAction(arms=robot.all_arms),
             NavigateAction(
-                planar_goal_pose=Pose2D.from_xy_yaw(
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
                     x=1.5, y=2.4, reference_frame=world.root
                 )
             ),
             MoveManipulatorAction(
                 arm=robot.right_arm,
-                goal_pose=Pose.from_xyz_rpy(2.0, 2.4, 3.0, reference_frame=world.root),
+                goal_pose=Pose3Dimensional.from_xyz_rpy(
+                    2.0, 2.4, 3.0, reference_frame=world.root
+                ),
             ),
         ]
     )
@@ -570,7 +577,7 @@ def test_a_pick_up_out_of_candidates_is_blamed_on_the_navigation_they_share(
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(Milk)[0]
     navigate = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
             x=1.5, y=2.4, yaw=math.pi, reference_frame=world.root
         )
     )
@@ -611,13 +618,15 @@ def test_a_place_depends_on_the_pick_up_that_attached_its_object(
     place = PlaceAction(
         arm=robot.right_arm,
         graspable=milk,
-        goal_pose=Pose.from_xyz_rpy(2.4, 2.2, 1.0, reference_frame=world.root),
+        goal_pose=Pose3Dimensional.from_xyz_rpy(
+            2.4, 2.2, 1.0, reference_frame=world.root
+        ),
     )
     plan = Sequence(
         nodes=[
             ParkArmsAction(arms=robot.all_arms),
             NavigateAction(
-                planar_goal_pose=Pose2D.from_xy_yaw(
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
                     x=1.5, y=2.4, reference_frame=world.root
                 )
             ),
@@ -666,8 +675,8 @@ def tracy_turning_its_tool(
     turn = CartesianPose(
         kinematic_chain=KinematicChain(root=world.root, tip=tip),
         goal_pose=world.transform(
-            Pose.from_xyz_axis_angle(
-                axis=Vector3(z=1), angle=angle, reference_frame=tip
+            Pose3Dimensional.from_xyz_axis_angle(
+                axis=Vector3Dimensional(z=1), angle=angle, reference_frame=tip
             ),
             world.root,
         ),
@@ -998,6 +1007,87 @@ def test_only_a_revolute_joint_whose_range_spans_a_full_turn_is_unwound(
         )
         == []
     )
+
+
+# %% a task retried without its action keeps the goal the action set
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class TurnToAGoalSetOnStart(HasVariablePoses, SequentialAction):
+    """
+    Turns a tool to a goal it is given only when it starts, the way a place learns where
+    to release its object.
+    """
+
+    tip: KinematicStructureEntity
+    """
+    The tool frame turned.
+    """
+
+    goal: Pose
+    """
+    The goal the action sets its variable goal to when it starts.
+    """
+
+    _variable_goal: Pose | None = field(default=None, init=False, repr=False)
+    """
+    The goal over float variables of the statechart, set when the action starts.
+    """
+
+    def create_steps(self) -> list[StatechartNode]:
+        self._variable_goal = self.create_variable_pose(
+            name="goal", reference_frame=self.goal.reference_frame
+        )
+        return [
+            CartesianPose(
+                kinematic_chain=KinematicChain(root=self.world.root, tip=self.tip),
+                goal_pose=self._variable_goal,
+            )
+        ]
+
+    @property
+    def variable_poses(self) -> list[Pose]:
+        return [self._variable_goal]
+
+    def on_start(self) -> None:
+        """
+        Differs from :meth:`~coraplex.robot_plans.actions.base.Action.on_start` in also
+        setting the variable goal to :attr:`goal`.
+        """
+        super().on_start()
+        self.set_variable_pose(variable_pose=self._variable_goal, value=self.goal)
+
+
+def test_a_task_rebuilt_without_its_action_reaches_the_goal_the_action_set(
+    tracy_world_copy: World, tracy_arm_pose: dict[TracyJoint, float]
+) -> None:
+    """
+    A task whose goal its action set when it started is rebuilt alone, as retrying a
+    stalled task rebuilds it, and run again: it reaches that goal.
+    """
+    extensions, turn = tracy_turning_its_tool(
+        world=tracy_world_copy,
+        wrist_position=WristWinding.UNWOUND.value,
+        arm_pose=tracy_arm_pose,
+    )
+    action = TurnToAGoalSetOnStart(tip=turn.kinematic_chain.tip, goal=turn.goal_pose)
+    executor = simulated_executor(extensions)
+    executor.compile(statechart=statechart_of(executor, action))
+    executor.execute()
+    [task] = [node for node in action.nodes if isinstance(node, CartesianPose)]
+
+    retried = Sequence(
+        nodes=[
+            SubtreeRebuild(root=task, candidates={}).build_for_trial(
+                world=tracy_world_copy
+            )
+        ]
+    )
+    retrying = simulated_executor(extensions)
+    retrying.compile(statechart=statechart_of(retrying, retried))
+    retrying.execute()
+
+    assert retried.life_cycle_state == LifeCycleValue.SUCCEEDED
 
 
 # %% the same diagnoses in physics

@@ -10,12 +10,13 @@ from dataclasses import dataclass
 import numpy as np
 
 from krrood.symbolic_math.symbolic_math import trinary_logic_and
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import EndedByOwner
 from giskardpy.motion_statechart.weights import DefaultWeights
 from giskardpy.motion_statechart.mixins import HasTipLinkParameter
@@ -32,7 +33,9 @@ from semantic_digital_twin.world_description.kinematic_chain import KinematicCha
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ArticulateGraspedMechanism(EndedByOwner, CompositeNode, HasTipLinkParameter):
+class ArticulateGraspedMechanism(
+    GiskardTickedNode, EndedByOwner, CompositeNode, HasTipLinkParameter
+):
     """
     Drive the degree of freedom of a 1-dof mechanism in an environment to a position
     while keeping the end effector fixed relative to the grasped part. The mechanism
@@ -119,7 +122,7 @@ class ArticulateGraspedMechanism(EndedByOwner, CompositeNode, HasTipLinkParamete
                     kinematic_chain=KinematicChain(
                         root=self.environment_link, tip=self.tip_link
                     ),
-                    goal_pose=Pose(reference_frame=self.tip_link),
+                    goal_pose=Pose3Dimensional(reference_frame=self.tip_link),
                     weight=self.grasp_weight,
                 ),
                 RigidCoupling(
