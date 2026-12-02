@@ -43,6 +43,12 @@ class PairedTest(ExperimentResult):
     How many datasets every learner finished on.
     """
 
+    mean_difference: float | None
+    """
+    The first learner's mean measurement minus the second's, over those datasets;
+    ``None`` for more than two learners.
+    """
+
     statistic: float
     """
     The test's statistic.

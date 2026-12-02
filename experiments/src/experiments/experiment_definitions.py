@@ -469,6 +469,11 @@ class MarkdownRenderer:
     The experiments to render.
     """
 
+    reported_decimals: int = 2
+    """
+    Number of decimals a measured quantity is reported to.
+    """
+
     def render_table(self) -> str:
         """
         :return: The table's header row, its separator and one line per row.
@@ -476,7 +481,9 @@ class MarkdownRenderer:
         row_class = self.experiments_table.row_class
         if not row_class:
             return ""
-        cells = TypstRenderer(self.experiments_table)
+        cells = TypstRenderer(
+            self.experiments_table, reported_decimals=self.reported_decimals
+        )
         headers = [name.replace("_", " ") for name in row_class.get_column_names()]
         lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
         for row in self.experiments_table.experiments:

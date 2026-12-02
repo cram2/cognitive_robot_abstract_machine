@@ -89,7 +89,7 @@ def test_the_report_writes_one_graph_row_per_learner(tmp_path: Path):
     results = tmp_path / "results"
     for learner, adjacency_f1 in zip(BenchmarkLearner, (0.5, 0.75)):
         results_of(learner, adjacency_f1).write(
-            path=results / f"{learner.name.lower()}.json"
+            path=results / f"{learner.name.lower()}{ResultFile.LEARNER_SUFFIX}"
         )
 
     BenchmarkReport(runs=tmp_path / OutputDirectory.RUNS, results=results).write()

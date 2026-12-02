@@ -6,6 +6,7 @@ whether the learners' assumptions hold, with paired tests between the learners.
 
 from __future__ import annotations
 
+import gzip
 import itertools
 import json
 from dataclasses import dataclass, field
@@ -423,17 +424,21 @@ class LearnerResults:
 
     def write(self, *, path: Path) -> None:
         """
-        Write the results as JSON.
+        Write the results as gzip-compressed JSON.
         """
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(to_json(self), indent=1))
+        path.write_bytes(
+            gzip.compress(
+                json.dumps(to_json(self), separators=(",", ":")).encode(), mtime=0
+            )
+        )
 
     @staticmethod
     def read(*, path: Path) -> LearnerResults:
         """
         :return: The results written to the path.
         """
-        return from_json(json.loads(path.read_text()))
+        return from_json(json.loads(gzip.decompress(path.read_bytes())))
 
 
 # %% the rows of the reported tables
@@ -745,6 +750,11 @@ class ReportSection:
     The table.
     """
 
+    reported_decimals: int = 2
+    """
+    How many decimals its measured quantities are reported to.
+    """
+
 
 class ReportText(StrEnum):
     """
@@ -763,11 +773,12 @@ class ReportText(StrEnum):
 
 class ResultFile(StrEnum):
     """
-    The files of the committed results that are not one learner's.
+    The files of the committed results, and how each learner's file ends.
     """
 
     RESULTS = "results.md"
     TABLES = "tables.typ"
+    LEARNER_SUFFIX = ".json.gz"
 
 
 @dataclass(kw_only=True)
@@ -808,7 +819,7 @@ class BenchmarkReport:
         for name, learner_runs in runs.groupby("learner"):
             learner = BenchmarkLearner[name]
             LearnerResults.from_runs(learner=learner, runs=learner_runs).write(
-                path=self.results / f"{learner.name.lower()}.json"
+                path=self.results / f"{learner.name.lower()}{ResultFile.LEARNER_SUFFIX}"
             )
 
     def learner_results(self) -> list[LearnerResults]:
@@ -819,7 +830,7 @@ class BenchmarkReport:
             results.learner: results
             for results in (
                 LearnerResults.read(path=path)
-                for path in sorted(self.results.glob("*.json"))
+                for path in sorted(self.results.glob(f"*{ResultFile.LEARNER_SUFFIX}"))
             )
         }
         return [found[learner] for learner in BenchmarkLearner if learner in found]
@@ -929,6 +940,11 @@ class BenchmarkReport:
                     learners=", ".join(learner.value for learner in values),
                     test=name,
                     dataset_count=len(datasets),
+                    mean_difference=(
+                        float(np.mean(matrix[0] - matrix[1]))
+                        if len(values) == 2
+                        else None
+                    ),
                     statistic=result.statistic,
                     p_value=result.p_value,
                     holm_adjusted_p_value=result.p_value,
@@ -1010,6 +1026,7 @@ class BenchmarkReport:
                 ReportSection(
                     heading="Paired tests, assumptions hold",
                     table=ExperimentsTable(tests),
+                    reported_decimals=4,
                 )
             )
         sortability = self.sortability_rows(results=results)
@@ -1035,7 +1052,12 @@ class BenchmarkReport:
                     ReportText.INTRODUCTION.path.read_text().strip(),
                     *(
                         f"## {section.heading}\n\n"
-                        f"{MarkdownRenderer(experiments_table=section.table).render_table()}"
+                        f"{
+                            MarkdownRenderer(
+                                experiments_table=section.table,
+                                reported_decimals=section.reported_decimals,
+                            ).render_table()
+                        }"
                         for section in sections
                     ),
                 ]
@@ -1044,7 +1066,9 @@ class BenchmarkReport:
         )
         (self.results / ResultFile.TABLES).write_text(
             "\n\n".join(
-                TypstRenderer(section.table).render_figure(caption=section.heading)
+                TypstRenderer(
+                    section.table, reported_decimals=section.reported_decimals
+                ).render_figure(caption=section.heading)
                 for section in sections
             )
             + "\n"
