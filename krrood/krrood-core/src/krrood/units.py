@@ -10,7 +10,7 @@ from numbers import Integral
 
 from typing_extensions import Generic, Self, TypeVar
 
-from krrood.exceptions import DifferentQuantities
+from krrood.exceptions import MathOperationOnDifferentQuantityTypes
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
@@ -57,7 +57,8 @@ class Quantity(Generic[MagnitudeType], SubClassSafeGeneric):
         """
         :param other: An amount of the same quantity.
         :return: The two amounts together.
-        :raises DifferentQuantities: If the other amount is of another quantity.
+        :raises MathOperationOnDifferentQuantityTypes: If the other amount is of another
+            quantity.
         """
         self.ensure_same_quantity(other=other)
         return type(self)(magnitude=self.magnitude + other.magnitude)
@@ -66,7 +67,8 @@ class Quantity(Generic[MagnitudeType], SubClassSafeGeneric):
         """
         :param other: An amount of the same quantity.
         :return: What is left of this amount once the other is taken away.
-        :raises DifferentQuantities: If the other amount is of another quantity.
+        :raises MathOperationOnDifferentQuantityTypes: If the other amount is of another
+            quantity.
         """
         self.ensure_same_quantity(other=other)
         return type(self)(magnitude=self.magnitude - other.magnitude)
@@ -75,7 +77,8 @@ class Quantity(Generic[MagnitudeType], SubClassSafeGeneric):
         """
         :param other: An amount of the same quantity.
         :return: How many times the other amount fits into this one.
-        :raises DifferentQuantities: If the other amount is of another quantity.
+        :raises MathOperationOnDifferentQuantityTypes: If the other amount is of another
+            quantity.
         """
         self.ensure_same_quantity(other=other)
         return self.magnitude / other.magnitude
@@ -83,10 +86,11 @@ class Quantity(Generic[MagnitudeType], SubClassSafeGeneric):
     def ensure_same_quantity(self, *, other: Quantity) -> None:
         """
         :param other: Another amount.
-        :raises DifferentQuantities: If it is of another quantity than this one.
+        :raises MathOperationOnDifferentQuantityTypes: If it is of another quantity than
+            this one.
         """
         if type(other) is not type(self):
-            raise DifferentQuantities(first=self, second=other)
+            raise MathOperationOnDifferentQuantityTypes(first=self, second=other)
 
 
 @dataclass(kw_only=True, order=True)
@@ -132,7 +136,7 @@ class Rate(Generic[QuantityType], SubClassSafeGeneric):
     How much of a quantity flows in each second.
     """
 
-    per_second: QuantityType
+    amount_per_second: QuantityType
     """
     The amount that flows in one second.
     """
@@ -144,21 +148,23 @@ class Rate(Generic[QuantityType], SubClassSafeGeneric):
         :param duration: How long it may take to flow.
         :return: The rate at which exactly that amount flows in that time.
         """
-        return cls(per_second=amount.scaled(factor=1 / duration.total_seconds()))
+        return cls(amount_per_second=amount.scaled(factor=1 / duration.total_seconds()))
 
     def accumulated_amount(self, *, duration: timedelta) -> QuantityType:
         """
         :param duration: How long it flows.
         :return: The amount that flows in that time.
         """
-        return self.per_second.scaled(factor=duration.total_seconds())
+        return self.amount_per_second.scaled(factor=duration.total_seconds())
 
     def scaled(self, *, factor: float) -> Self:
         """
         :param factor: What to multiply the rate by.
         :return: The rate that many times over.
         """
-        return type(self)(per_second=self.per_second.scaled(factor=factor))
+        return type(self)(
+            amount_per_second=self.amount_per_second.scaled(factor=factor)
+        )
 
 
 @dataclass(kw_only=True)

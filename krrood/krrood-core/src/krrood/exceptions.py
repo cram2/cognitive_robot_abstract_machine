@@ -406,7 +406,7 @@ class SourceDataNotProvided(InputError):
 
 
 @dataclass(kw_only=True)
-class DifferentQuantities(DataclassException):
+class MathOperationOnDifferentQuantityTypes(DataclassException):
     """
     Raised when amounts of two different quantities are added, subtracted or divided,
     such as an amount of data and a length.

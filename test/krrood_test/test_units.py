@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 
-from krrood.exceptions import DifferentQuantities
+from krrood.exceptions import MathOperationOnDifferentQuantityTypes
 from krrood.units import BitRate, DataSize, Quantity
 
 # %% a quantity counted in fractions
@@ -66,17 +66,17 @@ def test_a_fractional_quantity_scales_without_rounding() -> None:
 
 
 def test_amounts_of_different_quantities_do_not_add() -> None:
-    with pytest.raises(DifferentQuantities):
+    with pytest.raises(MathOperationOnDifferentQuantityTypes):
         DataSize(magnitude=1) + FractionalQuantity(magnitude=1.0)
 
 
 def test_amounts_of_different_quantities_do_not_subtract() -> None:
-    with pytest.raises(DifferentQuantities):
+    with pytest.raises(MathOperationOnDifferentQuantityTypes):
         DataSize(magnitude=1) - FractionalQuantity(magnitude=1.0)
 
 
 def test_amounts_of_different_quantities_do_not_divide() -> None:
-    with pytest.raises(DifferentQuantities):
+    with pytest.raises(MathOperationOnDifferentQuantityTypes):
         DataSize(magnitude=1) / FractionalQuantity(magnitude=1.0)
 
 
@@ -90,7 +90,7 @@ def test_amounts_of_different_quantities_are_not_equal() -> None:
 def test_a_bit_rate_over_a_duration_accumulates_the_data_that_flows_in_it(
     ten_seconds: timedelta,
 ) -> None:
-    rate = BitRate(per_second=DataSize(magnitude=8_000))
+    rate = BitRate(amount_per_second=DataSize(magnitude=8_000))
     assert rate.accumulated_amount(duration=ten_seconds) == DataSize(magnitude=80_000)
 
 
@@ -103,6 +103,6 @@ def test_the_rate_filling_an_amount_in_a_duration_flows_that_amount_in_it(
 
 
 def test_a_scaled_rate_is_still_a_bit_rate() -> None:
-    scaled = BitRate(per_second=DataSize(magnitude=1_000)).scaled(factor=1.5)
-    assert scaled == BitRate(per_second=DataSize(magnitude=1_500))
+    scaled = BitRate(amount_per_second=DataSize(magnitude=1_000)).scaled(factor=1.5)
+    assert scaled == BitRate(amount_per_second=DataSize(magnitude=1_500))
     assert isinstance(scaled, BitRate)
