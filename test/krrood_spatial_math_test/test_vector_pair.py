@@ -8,11 +8,12 @@ from __future__ import annotations
 import pytest
 
 from krrood.adapters.json_serializer import to_json
+from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
 from krrood_spatial_math.spatial_types import (
     Displacement,
     ScrewAxis,
     Twist,
-    Vector3,
+    Vector3Dimensional,
     VectorPair,
 )
 
@@ -33,8 +34,8 @@ def test_a_vector_pair_stores_its_vectors_under_their_names(
     translational_name = vector_pair_type._translational_part_name
     vector_pair = vector_pair_type(
         **{
-            rotational_name: Vector3(1.0, 2.0, 3.0),
-            translational_name: Vector3(4.0, 5.0, 6.0),
+            rotational_name: Vector3Dimensional(1.0, 2.0, 3.0),
+            translational_name: Vector3Dimensional(4.0, 5.0, 6.0),
         }
     )
 
@@ -52,4 +53,20 @@ def test_a_vector_pair_takes_its_vectors_only_by_name(
     Passing the vectors positionally is refused, so they cannot be swapped unnoticed.
     """
     with pytest.raises(TypeError):
-        vector_pair_type(Vector3(1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0))
+        vector_pair_type(
+            Vector3Dimensional(1.0, 0.0, 0.0), Vector3Dimensional(0.0, 1.0, 0.0)
+        )
+
+
+@pytest.mark.parametrize("vector_pair_type", VECTOR_PAIR_TYPES)
+def test_a_vector_pair_refuses_parts_given_in_different_frames(
+    vector_pair_type: type[VectorPair], table_frame, camera_frame
+):
+    """
+    Both parts are along the axes of one frame, so parts of different frames are refused.
+    """
+    with pytest.raises(ReferenceFrameMismatchError):
+        vector_pair_type.from_parts(
+            rotational_part=Vector3Dimensional(reference_frame=table_frame),
+            translational_part=Vector3Dimensional(reference_frame=camera_frame),
+        )

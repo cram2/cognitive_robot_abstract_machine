@@ -41,7 +41,10 @@ from semantic_digital_twin.robots.robot_parts import (
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -372,6 +375,10 @@ class ICub3LeftHand(
         ICub3LeftLittleFinger,
     ],
 ):
+    """
+    The left hand of the iCub 3, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -416,12 +423,12 @@ class ICub3LeftHand(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -446,6 +453,10 @@ class ICub3RightHand(
         ICub3RightLittleFinger,
     ],
 ):
+    """
+    The right hand of the iCub 3, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -490,12 +501,12 @@ class ICub3RightHand(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -561,6 +572,10 @@ class ICub3RightArm(Arm[ICub3RightHand]):
 
 @dataclass(eq=False)
 class ICub3Camera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The camera in the iCub 3's head.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -568,7 +583,7 @@ class ICub3Camera(RobotCamera[FieldOfViewCameraModel]):
         return cls(
             root=cls.create_optical_body(
                 robot_root._world.get_body_in_branch_by_name(robot_root, "head"),
-                HomogeneousTransformationMatrix(),
+                HomogeneousTransformationMatrix3Dimensional(),
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
@@ -627,9 +642,13 @@ class ICub3Torso(
 
 @dataclass(eq=False)
 class ICub3MobileBase(MobileBase[OmniDrive]):
+    """
+    The base of the iCub 3, moved as an omnidirectional drive.
+    """
+
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.X()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.X()
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(

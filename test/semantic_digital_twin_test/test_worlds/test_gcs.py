@@ -28,8 +28,14 @@ from semantic_digital_twin.robots.exceptions import MissingMobileBaseError
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
-from krrood_spatial_math.spatial_types import Point2, Point3, Pose
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import (
@@ -118,15 +124,15 @@ def test_reachability(
     """
     Verify if a path can be found around the unit box.
     """
-    start_point = Point3(
+    start_point = Point3Dimensional(
         -1, -1, 0.5, reference_frame=graph_of_convex_sets_unit_box.world.root
     )
-    target_point = Point3(
+    target_point = Point3Dimensional(
         2, 2, 0.5, reference_frame=graph_of_convex_sets_unit_box.world.root
     )
 
     path = graph_of_convex_sets_unit_box.graph_of_convex_sets.path_from_to(
-        start_point, target_point
+        start=start_point, goal=target_point
     )
     # Shortcutting collapses the two waypoints hugging the box's corner into one,
     # since a straight line from start_point to (0, 2, 0.5) already clears the box.
@@ -160,7 +166,7 @@ def test_from_world(table_world: World):
                 max_y=2,
                 min_z=0,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=table_world.root
                 ),
             )
@@ -174,18 +180,24 @@ def test_from_world(table_world: World):
     assert len(graph_of_convex_sets.graph.nodes()) > 0
     assert len(graph_of_convex_sets.graph.edges()) > 0
 
-    start = Point3(-4.5, -0.5, 0.4, reference_frame=table_world.root)
-    target = Point3(-2.5, 1.5, 0.9, reference_frame=table_world.root)
+    start = Point3Dimensional(-4.5, -0.5, 0.4, reference_frame=table_world.root)
+    target = Point3Dimensional(-2.5, 1.5, 0.9, reference_frame=table_world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, target)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=target)
 
     assert path is not None
     assert len(path) > 1
 
     with pytest.raises(PointOutsideSearchSpaceError):
-        start_unsearched = Point3(-10, -10, -10, reference_frame=table_world.root)
-        target_unsearched = Point3(10, 10, 10, reference_frame=table_world.root)
-        graph_of_convex_sets.path_from_to(start_unsearched, target_unsearched)
+        start_unsearched = Point3Dimensional(
+            -10, -10, -10, reference_frame=table_world.root
+        )
+        target_unsearched = Point3Dimensional(
+            10, 10, 10, reference_frame=table_world.root
+        )
+        graph_of_convex_sets.path_from_to(
+            start=start_unsearched, goal=target_unsearched
+        )
 
 
 def test_a_body_left_out_of_the_obstacles_leaves_its_space_free(table_world: World):
@@ -202,7 +214,7 @@ def test_a_body_left_out_of_the_obstacles_leaves_its_space_free(table_world: Wor
                 max_y=2,
                 min_z=0,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=table_world.root
                 ),
             )
@@ -211,7 +223,7 @@ def test_a_body_left_out_of_the_obstacles_leaves_its_space_free(table_world: Wor
     )
     top = table_world.get_body_by_name("top")
     inside_the_top = (
-        top.collision.as_bounding_box_collection_in_frame(table_world.root)
+        top.collision.bounding_box_collection_in_frame(reference_frame=table_world.root)
         .bounding_box()
         .center
     )
@@ -243,7 +255,9 @@ def test_constrain_to_free_space_requires_floatlike_fields(table_world: World):
                 1,
                 1,
                 1,
-                HomogeneousTransformationMatrix(reference_frame=table_world.root),
+                HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=table_world.root
+                ),
             )
         ],
         table_world.root,
@@ -275,7 +289,9 @@ def test_constrain_to_free_space_adds_a_where_condition(table_world: World):
                 1,
                 1,
                 1,
-                HomogeneousTransformationMatrix(reference_frame=table_world.root),
+                HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=table_world.root
+                ),
             )
         ],
         table_world.root,
@@ -284,7 +300,7 @@ def test_constrain_to_free_space_adds_a_where_condition(table_world: World):
         world=table_world, search_space=search_space
     )
 
-    query = a(Point3)(x=..., y=..., z=..., reference_frame=None)
+    query = a(Point3Dimensional)(x=..., y=..., z=..., reference_frame=None)
 
     condition = graph_of_convex_sets.constrain_to_free_space(query._get_expression_())
 
@@ -309,7 +325,9 @@ def test_constrain_to_free_space_rejects_a_query_selecting_multiple_variables(
                 1,
                 1,
                 1,
-                HomogeneousTransformationMatrix(reference_frame=table_world.root),
+                HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=table_world.root
+                ),
             )
         ],
         table_world.root,
@@ -318,7 +336,7 @@ def test_constrain_to_free_space_rejects_a_query_selecting_multiple_variables(
         world=table_world, search_space=search_space
     )
 
-    query = set_of(variable(Point3), variable(Point3))
+    query = set_of(variable(Point3Dimensional), variable(Point3Dimensional))
 
     with pytest.raises(AmbiguousSelectedVariableError):
         graph_of_convex_sets.constrain_to_free_space(query)
@@ -337,7 +355,7 @@ def test_navigation_map_from_world(table_world: World):
                 max_y=2,
                 min_z=0,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=table_world.root
                 ),
             )
@@ -363,10 +381,13 @@ def test_navigation_map_from_world(table_world: World):
     )
 
 
-def test_navigation_map_path_returns_point2_waypoints(table_world: World):
+def test_navigation_map_path_returns_point_2_dimensional_waypoints(
+    table_world: World,
+):
     """
-    A planar GCS's path is expressed in Point2, not Point3: there is no z to report, and
-    interior waypoints (portals between boxes) carry no meaningful orientation.
+    A planar GCS's path is expressed in Point2Dimensional, not
+    Point3Dimensional: there is no z to report, and interior waypoints (portals
+    between boxes) carry no meaningful orientation.
     """
     search_space = BoundingBoxCollection(
         [
@@ -377,7 +398,7 @@ def test_navigation_map_path_returns_point2_waypoints(table_world: World):
                 max_y=2,
                 min_z=0,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=table_world.root
                 ),
             )
@@ -388,14 +409,14 @@ def test_navigation_map_path_returns_point2_waypoints(table_world: World):
         table_world, search_space=search_space
     )
 
-    start = Point2(-4.5, -0.5, reference_frame=table_world.root)
-    goal = Point2(-2.5, 1.5, reference_frame=table_world.root)
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    start = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
+    goal = Point2Dimensional(-2.5, 1.5, reference_frame=table_world.root)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     assert path is not None
     assert len(path) > 1
     for waypoint in path:
-        assert isinstance(waypoint, Point2)
+        assert isinstance(waypoint, Point2Dimensional)
 
 
 def test_from_world_with_rotated_box():
@@ -420,8 +441,10 @@ def test_from_world_with_rotated_box():
 
         # Box 2: at (2, 0, 0) rotated 45 deg around Z
         rotated_box_body = Body(name=PrefixedName("box_two"))
-        rotated_box_body_pose = HomogeneousTransformationMatrix.from_xyz_rpy(
-            2, 0, 0, 0, np.pi / 4, np.pi / 4, reference_frame=root_body
+        rotated_box_body_pose = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                2, 0, 0, 0, np.pi / 4, np.pi / 4, reference_frame=root_body
+            )
         )
         world.add_connection(
             FixedConnection.create_with_dofs(
@@ -447,7 +470,7 @@ def test_from_world_with_rotated_box():
                 max_y=5,
                 min_z=0,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=vertical_stabilized_base
                 ),
             )
@@ -461,15 +484,15 @@ def test_from_world_with_rotated_box():
 
     assert len(graph_of_convex_sets.graph.nodes()) > 0
 
-    start = Point3(-1, 0, 0.5, reference_frame=world.root)
-    target = Point3(4, 0, 0.5, reference_frame=world.root)
+    start = Point3Dimensional(-1, 0, 0.5, reference_frame=world.root)
+    target = Point3Dimensional(4, 0, 0.5, reference_frame=world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, target)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=target)
     assert path is not None
 
     for bounding_box in graph_of_convex_sets.graph.nodes():
-        bounding_box_T_world: Pose = world.transform(
-            bounding_box.as_shape().origin, world.root
+        bounding_box_T_world: Pose3Dimensional = world.transform(
+            bounding_box.to_box().origin, world.root
         ).pose
 
         assert bounding_box_T_world.roll == 0
@@ -518,10 +541,10 @@ def test_path_from_to_prefers_shorter_distance_over_fewer_hops():
         graph_of_convex_sets.add_node(box)
     graph_of_convex_sets.calculate_connectivity()
 
-    start = Point3(0.5, 0.5, 0.5, reference_frame=world.root)
-    goal = Point3(10.5, 0.5, 0.5, reference_frame=world.root)
+    start = Point3Dimensional(0.5, 0.5, 0.5, reference_frame=world.root)
+    goal = Point3Dimensional(10.5, 0.5, 0.5, reference_frame=world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     total_length = sum(
         float(np.linalg.norm(a.to_np()[:3] - b.to_np()[:3]))
@@ -554,10 +577,10 @@ def test_path_from_to_shortcuts_redundant_waypoints():
         graph_of_convex_sets.add_node(box)
     graph_of_convex_sets.calculate_connectivity()
 
-    start = Point3(0.5, 0.5, 0.5, reference_frame=world.root)
-    goal = Point3(10.5, 0.5, 0.5, reference_frame=world.root)
+    start = Point3Dimensional(0.5, 0.5, 0.5, reference_frame=world.root)
+    goal = Point3Dimensional(10.5, 0.5, 0.5, reference_frame=world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     # Every intermediate waypoint is redundant: the straight line from start to goal
     # never leaves the corridor, so it should be shortcut down to just the endpoints.
@@ -584,7 +607,9 @@ def test_path_from_to_scales_to_a_real_apartment_scene():
                 max_y=2.4,
                 min_z=0.0,
                 max_z=1.2,
-                origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=world.root
+                ),
             )
         ],
         world.root,
@@ -595,9 +620,9 @@ def test_path_from_to_scales_to_a_real_apartment_scene():
     # Confirms this is a genuinely large graph, not an accidentally-trivial one.
     assert len(graph_of_convex_sets.graph.nodes()) > 1000
 
-    start = Point3(0.8, 1.0, 0.6, reference_frame=world.root)
-    goal = Point3(0.8, 2.3, 0.6, reference_frame=world.root)
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    start = Point3Dimensional(0.8, 1.0, 0.6, reference_frame=world.root)
+    goal = Point3Dimensional(0.8, 2.3, 0.6, reference_frame=world.root)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     assert path is not None
     assert len(path) > 1
@@ -626,7 +651,7 @@ def _floor_with_an_obstacle_standing_on_it() -> Floor:
                 world=world,
                 parent=world.root,
                 child=obstacle,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     0.0, 0.0, 0.5, reference_frame=world.root
                 ),
             )
@@ -653,10 +678,10 @@ def test_a_robot_navigates_only_where_its_base_keeps_its_margin_from_obstacles(
     navigable_space = floor.navigable_space(robot=robot, margin=margin)
 
     assert not navigable_space.is_free(
-        point=Point2(clearance - 0.05, 0.0, reference_frame=world.root)
+        point=Point2Dimensional(clearance - 0.05, 0.0, reference_frame=world.root)
     )
     assert navigable_space.is_free(
-        point=Point2(clearance + 0.05, 0.0, reference_frame=world.root)
+        point=Point2Dimensional(clearance + 0.05, 0.0, reference_frame=world.root)
     )
 
 
@@ -712,8 +737,8 @@ def test_planar_free_space_computes_a_missing_supporting_surface():
 
     graph = floor.planar_free_space(max_height=2.0)
 
-    surface_box = floor.supporting_surface.area.as_bounding_box_collection_at_origin(
-        HomogeneousTransformationMatrix(reference_frame=floor.root)
+    surface_box = floor.supporting_surface.area.bounding_box_collection_at_origin(
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=floor.root)
     ).bounding_box()
     search_box = graph.search_space.bounding_box()
     assert search_box.min_x == pytest.approx(surface_box.min_x)
@@ -731,19 +756,23 @@ def test_planar_free_space_lays_its_path_on_the_surface_top():
     floor = _floor_with_an_obstacle_standing_on_it()
     world = floor._world
     floor_top = (
-        floor.root.collision.as_bounding_box_collection_in_frame(world.root)
+        floor.root.collision.bounding_box_collection_in_frame(
+            reference_frame=world.root
+        )
         .bounding_box()
         .max_z
     )
 
     graph = floor.planar_free_space(max_height=2.0)
     path = graph.path_from_to(
-        Point2(-1.5, 0.0, reference_frame=world.root),
-        Point2(1.5, 0.0, reference_frame=world.root),
+        start=Point2Dimensional(-1.5, 0.0, reference_frame=world.root),
+        goal=Point2Dimensional(1.5, 0.0, reference_frame=world.root),
     )
 
     for waypoint in path:
-        world_P_waypoint = world.transform(waypoint.to_point3(), world.root)
+        world_P_waypoint = world.transform(
+            waypoint.to_point_3_dimensional(), world.root
+        )
         assert float(world_P_waypoint.z) == pytest.approx(float(floor_top))
 
 
@@ -780,7 +809,7 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
             name="floor",
             world=world,
             scale=Scale(6, 6, 0.01),
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 10.0, 0.0, 0.0, reference_frame=world.root
             ),
         )
@@ -790,7 +819,7 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
                 world=world,
                 parent=world.root,
                 child=wall,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     10.0, 0.0, 0.5, reference_frame=world.root
                 ),
             )
@@ -799,9 +828,10 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
 
     graph = floor.planar_free_space(max_height=1.0)
 
-    world_P_start = Point2(8.0, 0.0, reference_frame=world.root)
+    world_P_start = Point2Dimensional(8.0, 0.0, reference_frame=world.root)
     path = graph.path_from_to(
-        world_P_start, Point2(12.0, 0.0, reference_frame=world.root)
+        start=world_P_start,
+        goal=Point2Dimensional(12.0, 0.0, reference_frame=world.root),
     )
 
     # The wall forces a detour, so the path carries waypoints beyond its two endpoints.
@@ -810,9 +840,23 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
         waypoint.reference_frame == graph.search_space.reference_frame
         for waypoint in path
     )
-    world_P_first = world.transform(path[0], world.root)
+    world_P_first = _footprint_in_frame(world=world, point=path[0], frame=world.root)
     assert float(world_P_first.x) == pytest.approx(float(world_P_start.x))
     assert float(world_P_first.y) == pytest.approx(float(world_P_start.y))
+
+
+def _footprint_in_frame(
+    *, world: World, point: Point2Dimensional, frame: Body
+) -> Point2Dimensional:
+    """
+    :param world: The world both frames belong to.
+    :param point: A point on the plane of its reference frame.
+    :param frame: A frame whose plane may lie at another height.
+    :return: The projection of ``point`` onto the plane of ``frame``.
+    """
+    return Point2Dimensional.from_point_3_dimensional(
+        point=world.transform(point.to_point_3_dimensional(), frame)
+    )
 
 
 def _navigation_map_around_the_table(
@@ -833,7 +877,7 @@ def _navigation_map_around_the_table(
                 max_y=2,
                 min_z=0,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=table_world.root
                 ),
             )
@@ -852,11 +896,11 @@ def test_path_from_to_rejects_a_point_outside_the_search_space(table_world: Worl
     """
     navigation_map = _navigation_map_around_the_table(table_world)
 
-    free = Point2(-4.5, -0.5, reference_frame=table_world.root)
-    unsearched = Point2(10, 10, reference_frame=table_world.root)
+    free = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
+    unsearched = Point2Dimensional(10, 10, reference_frame=table_world.root)
 
     with pytest.raises(PointOutsideSearchSpaceError) as raised:
-        navigation_map.path_from_to(free, unsearched)
+        navigation_map.path_from_to(start=free, goal=unsearched)
 
     assert raised.value.point is unsearched
     assert raised.value.search_space == navigation_map.search_space.bounding_box()
@@ -868,11 +912,11 @@ def test_path_from_to_rejects_a_point_inside_an_obstacle(table_world: World):
     """
     navigation_map = _navigation_map_around_the_table(table_world)
 
-    free = Point2(-4.5, -0.5, reference_frame=table_world.root)
-    under_the_table = Point2(-3.5, 0.5, reference_frame=table_world.root)
+    free = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
+    under_the_table = Point2Dimensional(-3.5, 0.5, reference_frame=table_world.root)
 
     with pytest.raises(PointOccupiedError):
-        navigation_map.path_from_to(free, under_the_table)
+        navigation_map.path_from_to(start=free, goal=under_the_table)
 
 
 def test_path_from_to_accepts_points_in_another_reference_frame(table_world: World):
@@ -883,12 +927,16 @@ def test_path_from_to_accepts_points_in_another_reference_frame(table_world: Wor
     navigation_map = _navigation_map_around_the_table(table_world)
     table_top = table_world.get_body_by_name("top")
 
-    world_P_start = Point2(-4.5, -0.5, reference_frame=table_world.root)
-    world_P_goal = Point2(-2.5, 1.5, reference_frame=table_world.root)
+    world_P_start = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
+    world_P_goal = Point2Dimensional(-2.5, 1.5, reference_frame=table_world.root)
 
     path = navigation_map.path_from_to(
-        table_world.transform(world_P_start, table_top),
-        table_world.transform(world_P_goal, table_top),
+        start=_footprint_in_frame(
+            world=table_world, point=world_P_start, frame=table_top
+        ),
+        goal=_footprint_in_frame(
+            world=table_world, point=world_P_goal, frame=table_top
+        ),
     )
 
     assert all(
@@ -914,9 +962,9 @@ def test_node_of_point_answers_with_the_free_box_a_point_falls_into(
     """
     navigation_map = _navigation_map_around_the_table(table_world)
 
-    free = Point2(-4.5, -0.5, reference_frame=table_world.root)
+    free = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
 
-    assert navigation_map.node_of_point(free).contains(free)
+    assert navigation_map.node_of_point(free).contains(point=free)
 
 
 def test_node_of_point_rejects_a_point_no_free_box_covers(table_world: World):
@@ -926,7 +974,7 @@ def test_node_of_point_rejects_a_point_no_free_box_covers(table_world: World):
     """
     navigation_map = _navigation_map_around_the_table(table_world)
 
-    under_the_table = Point2(-3.5, 0.5, reference_frame=table_world.root)
+    under_the_table = Point2Dimensional(-3.5, 0.5, reference_frame=table_world.root)
 
     with pytest.raises(PointOccupiedError):
         navigation_map.node_of_point(under_the_table)
@@ -939,7 +987,7 @@ def test_node_of_point_rejects_a_point_outside_the_search_space(table_world: Wor
     """
     navigation_map = _navigation_map_around_the_table(table_world)
 
-    unsearched = Point2(10, 10, reference_frame=table_world.root)
+    unsearched = Point2Dimensional(10, 10, reference_frame=table_world.root)
 
     with pytest.raises(PointOutsideSearchSpaceError):
         navigation_map.node_of_point(unsearched)
@@ -954,7 +1002,7 @@ def test_the_unchecked_lookup_answers_with_nothing_for_an_occupied_point(
     """
     navigation_map = _navigation_map_around_the_table(table_world)
 
-    under_the_table = Point2(-3.5, 0.5, reference_frame=table_world.root)
+    under_the_table = Point2Dimensional(-3.5, 0.5, reference_frame=table_world.root)
 
     assert navigation_map._node_of_point(under_the_table) is None
 
@@ -969,7 +1017,7 @@ def test_a_point_in_a_free_box_is_free(table_world: World):
     navigation_map = _navigation_map_around_the_table(table_world)
 
     assert navigation_map.is_free(
-        point=Point2(-4.5, -0.5, reference_frame=table_world.root)
+        point=Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
     )
 
 
@@ -980,7 +1028,7 @@ def test_a_point_no_free_box_covers_is_not_free(table_world: World):
     navigation_map = _navigation_map_around_the_table(table_world)
 
     assert not navigation_map.is_free(
-        point=Point2(-3.5, 0.5, reference_frame=table_world.root)
+        point=Point2Dimensional(-3.5, 0.5, reference_frame=table_world.root)
     )
 
 
@@ -992,7 +1040,7 @@ def test_a_point_outside_the_search_space_is_not_free(table_world: World):
     navigation_map = _navigation_map_around_the_table(table_world)
 
     assert not navigation_map.is_free(
-        point=Point2(10, 10, reference_frame=table_world.root)
+        point=Point2Dimensional(10, 10, reference_frame=table_world.root)
     )
 
 
@@ -1002,9 +1050,11 @@ def test_whether_a_point_is_free_does_not_depend_on_its_frame(table_world: World
     """
     navigation_map = _navigation_map_around_the_table(table_world)
     table_top = table_world.get_body_by_name("top")
-    free = Point2(-4.5, -0.5, reference_frame=table_world.root)
+    free = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
 
-    assert navigation_map.is_free(point=table_world.transform(free, table_top))
+    assert navigation_map.is_free(
+        point=_footprint_in_frame(world=table_world, point=free, frame=table_top)
+    )
 
 
 # %% the free point nearest a point
@@ -1015,7 +1065,7 @@ def test_the_nearest_free_point_of_a_free_point_is_the_point_itself(table_world:
     A point that is free already is its own nearest free point.
     """
     navigation_map = _navigation_map_around_the_table(table_world)
-    free = Point2(-4.5, -0.5, reference_frame=table_world.root)
+    free = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
 
     nearest = table_world.transform(
         navigation_map.nearest_free_point(point=free), table_world.root
@@ -1031,7 +1081,7 @@ def test_the_nearest_free_point_of_an_occupied_point_is_free_and_nearer_than_oth
     Of all free points, the one answered lies nearest: no free box comes closer.
     """
     navigation_map = _navigation_map_around_the_table(table_world)
-    under_the_table = Point2(-3.5, 0.5, reference_frame=table_world.root)
+    under_the_table = Point2Dimensional(-3.5, 0.5, reference_frame=table_world.root)
 
     nearest = navigation_map.nearest_free_point(point=under_the_table)
 
@@ -1062,7 +1112,7 @@ def test_a_graph_without_free_space_has_no_nearest_free_point(table_world: World
 
     with pytest.raises(NoFreeSpaceError):
         empty.nearest_free_point(
-            point=Point2(-4.5, -0.5, reference_frame=table_world.root)
+            point=Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
         )
 
 
@@ -1093,7 +1143,9 @@ def test_free_space_from_world_keeps_the_given_height_clearance_off_obstacles():
                 max_y=2,
                 min_z=-1,
                 max_z=2,
-                origin=HomogeneousTransformationMatrix(reference_frame=root_body),
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=root_body
+                ),
             )
         ],
         reference_frame=root_body,
@@ -1107,14 +1159,14 @@ def test_free_space_from_world_keeps_the_given_height_clearance_off_obstacles():
     )
 
     box_top = 0.5
-    within_the_clearance = Point3(
+    within_the_clearance = Point3Dimensional(
         0, 0, box_top + height_clearance / 2, reference_frame=root_body
     )
-    above_the_clearance = Point3(
+    above_the_clearance = Point3Dimensional(
         0, 0, box_top + 2 * height_clearance, reference_frame=root_body
     )
     with pytest.raises(PointOccupiedError):
         graph_of_convex_sets.node_of_point(within_the_clearance)
     assert graph_of_convex_sets.node_of_point(above_the_clearance).contains(
-        above_the_clearance
+        point=above_the_clearance
     )

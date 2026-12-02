@@ -25,7 +25,9 @@ from typing_extensions import TYPE_CHECKING, Sequence
 
 from experiments.experiment_definitions import VolumeBound
 from semantic_digital_twin.pipeline.mesh_decomposition.vhacd import VHACDMeshDecomposer
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
     Shape,
@@ -81,8 +83,9 @@ class ObstacleContainmentChecker:
     """
 
     @classmethod
-    def for_shape(
+    def from_shape(
         cls,
+        *,
         shape: Shape,
         target_frame: KinematicStructureEntity,
         mesh_decomposer: MeshDecomposer | None = None,
@@ -97,7 +100,7 @@ class ObstacleContainmentChecker:
             watertight; defaults to a VHACD decomposer tuned for speed.
         """
         world_bounding_box = shape.local_frame_bounding_box.transform_to_origin(
-            HomogeneousTransformationMatrix(reference_frame=target_frame)
+            HomogeneousTransformationMatrix3Dimensional(reference_frame=target_frame)
         )
         world_mesh = shape.mesh_in_frame(target_frame)
         if world_mesh.is_watertight:
@@ -173,8 +176,9 @@ class MonteCarloFreeSpaceSampler:
     """
 
     @classmethod
-    def for_obstacle_shapes(
+    def from_obstacle_shapes(
         cls,
+        *,
         search_space_bounding_box: VolumetricBoundingBox,
         obstacle_shapes: Sequence[Shape],
         target_frame: KinematicStructureEntity,
@@ -198,7 +202,9 @@ class MonteCarloFreeSpaceSampler:
         return cls(
             search_space_bounding_box=search_space_bounding_box,
             obstacle_containment_checkers=[
-                ObstacleContainmentChecker.for_shape(shape, target_frame)
+                ObstacleContainmentChecker.from_shape(
+                    shape=shape, target_frame=target_frame
+                )
                 for shape in obstacle_shapes
             ],
             sample_count=sample_count,
