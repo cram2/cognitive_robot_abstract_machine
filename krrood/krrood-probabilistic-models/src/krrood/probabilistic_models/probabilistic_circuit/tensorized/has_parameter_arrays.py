@@ -155,17 +155,39 @@ class ArrayPlacement:
             and array_api_compat.device(array) == self.device
         )
 
-    def placed(self, *, array: Any) -> Any:
+    @functools.cached_property
+    def empty_array(self) -> Any:
         """
-        :param array: An array of any backend, on any device.
-        :return: A copy of its values stored in this placement.
+        :return: An array without elements stored in this placement, on the default
+            device of the backend if :attr:`device` is ``None``.
         """
-        return self.namespace.asarray(
-            HasParameterArrays.host_copy(array),
+        return self.namespace.empty(
+            0,
             dtype=(
                 self.namespace.float64
                 if self.floating_point_type is None
                 else self.floating_point_type
             ),
             device=self.device,
+        )
+
+    @functools.cached_property
+    def host_floating_point_type(self) -> np.dtype:
+        """
+        :return: The numpy type of the floating point type of this placement.
+        """
+        return HasParameterArrays.host_copy(self.empty_array).dtype
+
+    def placed(self, *, array: Any) -> Any:
+        """
+        :param array: An array of any backend, on any device.
+        :return: A copy of its values stored in this placement.
+        """
+        # converted on the host and moved through DLPack: jax.numpy.asarray compiles a
+        # conversion for every new shape, which takes milliseconds
+        host = np.ascontiguousarray(
+            HasParameterArrays.host_copy(array), dtype=self.host_floating_point_type
+        )
+        return self.namespace.from_dlpack(
+            host, device=array_api_compat.device(self.empty_array), copy=True
         )
