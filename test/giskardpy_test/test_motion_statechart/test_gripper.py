@@ -1,3 +1,11 @@
+"""
+Tests of the nodes that open and close a gripper and move its fingers.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
 import numpy as np
 import pytest
 
@@ -6,13 +14,14 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
-from giskardpy.motion_statechart.goals.gripper import (
+from giskardpy.motion_statechart.tasks.gripper import (
     MoveFingers,
     MoveFingersToJointState,
     MoveGripper,
 )
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.monitors.monitors import LocalMinimumReached
+from giskardpy.motion_statechart.monitors.progress_monitors import Stalled
 from giskardpy.motion_statechart.tasks.cartesian_tasks import DistanceAlongAxis
 from giskardpy.motion_statechart.tasks.joint_tasks import (
     JointPositionList,
@@ -39,7 +48,7 @@ def _expanded_nodes(goal: MoveFingers, world: World):
     """
     :return: The children the goal is made of, once it joined a statechart.
     """
-    Statechart(context=create_context_with_motion_control(world)).add_node(goal)
+    Statechart(context=create_context_with_motion_control(world)).add_node(node=goal)
     return goal.nodes
 
 
@@ -48,7 +57,7 @@ def _half_open(gripper: HasTwoFingers, **parameters) -> MoveGripper:
     :return: A goal standing the fingertips of `gripper` half as wide apart as it opens.
     """
     return MoveGripper(
-        gripper=gripper, width=gripper.separation_when_open / 2, **parameters
+        two_finger_gripper=gripper, width=gripper.separation_when_open / 2, **parameters
     )
 
 
@@ -119,14 +128,14 @@ def test_gripper_without_stall_tolerance_only_ends_on_the_finger_task(
     pr2_world_copy,
 ) -> None:
     """
-    Stall tolerance is off unless asked for, so nothing watches the fingers for standing
-    still.
+    Stall tolerance is off unless asked for, so nothing watches the fingers for having
+    stopped.
     """
     goal = _half_open(_left_gripper(pr2_world_copy))
 
     nodes = _descendants(_expanded_nodes(goal, pr2_world_copy))
 
-    assert not any(isinstance(node, LocalMinimumReached) for node in nodes)
+    assert not any(isinstance(node, Stalled) for node in nodes)
 
 
 def test_gripper_tolerating_stall_settles_for_either_outcome(pr2_world_copy) -> None:
@@ -135,33 +144,27 @@ def test_gripper_tolerating_stall_settles_for_either_outcome(pr2_world_copy) -> 
     the finger task and the stall monitor sit under one goal that either of them can
     satisfy.
     """
-    goal = _half_open(_left_gripper(pr2_world_copy), tolerate_stall=True)
+    goal = _half_open(_left_gripper(pr2_world_copy), tolerate_finger_stall=True)
 
     nodes = _expanded_nodes(goal, pr2_world_copy)
 
     alternative = next(node for node in nodes if isinstance(node, Parallel))
     assert alternative.minimum_success == 1
-    assert {type(node) for node in alternative.nodes} == {
-        DistanceAlongAxis,
-        LocalMinimumReached,
-    }
+    assert {type(node) for node in alternative.nodes} == {DistanceAlongAxis, Stalled}
 
 
 def test_gripper_watches_only_the_fingers_for_stalling(pr2_world_copy) -> None:
     """
-    The stall monitor judges the fingers, not the whole robot, so the rest of the body
-    moving cannot keep it from reporting settled fingers.
+    The stall monitor judges the finger task, not the whole robot, so the rest of the
+    body moving cannot keep it from reporting settled fingers.
     """
-    gripper = _left_gripper(pr2_world_copy)
-    goal = _half_open(gripper, tolerate_stall=True)
+    goal = _half_open(_left_gripper(pr2_world_copy), tolerate_finger_stall=True)
 
     nodes = _descendants(_expanded_nodes(goal, pr2_world_copy))
 
-    monitor = next(node for node in nodes if isinstance(node, LocalMinimumReached))
-    assert monitor.degrees_of_freedom == [
-        connection.raw_dof for connection in gripper.finger_connections
-    ]
-    assert monitor.measure_from_own_start
+    monitor = next(node for node in nodes if isinstance(node, Stalled))
+    finger_task = next(node for node in nodes if isinstance(node, DistanceAlongAxis))
+    assert monitor.monitored_node is finger_task
 
 
 def test_gripper_keeps_the_monitors_dwell_time_when_none_is_given(
@@ -171,29 +174,31 @@ def test_gripper_keeps_the_monitors_dwell_time_when_none_is_given(
     Leaving the dwell time unset keeps whatever the monitor itself defaults to, so the
     default lives in one place.
     """
-    goal = _half_open(_left_gripper(pr2_world_copy), tolerate_stall=True)
+    goal = _half_open(_left_gripper(pr2_world_copy), tolerate_finger_stall=True)
 
     nodes = _descendants(_expanded_nodes(goal, pr2_world_copy))
 
-    monitor = next(node for node in nodes if isinstance(node, LocalMinimumReached))
-    assert monitor.minimum_time == LocalMinimumReached.minimum_time
+    monitor = next(node for node in nodes if isinstance(node, Stalled))
+    assert monitor.timeout == timedelta(seconds=LocalMinimumReached.minimum_time)
 
 
 def test_gripper_dwells_as_long_as_asked_before_accepting_a_stall(
     pr2_world_copy,
 ) -> None:
     """
-    A caller that wants the fingers to stand still longer before the stall counts gets
-    that time on the monitor.
+    A caller that wants the fingers to have stopped for longer before the stall counts
+    gets that time on the monitor.
     """
     goal = _half_open(
-        _left_gripper(pr2_world_copy), tolerate_stall=True, stall_minimum_time=2.5
+        _left_gripper(pr2_world_copy),
+        tolerate_finger_stall=True,
+        finger_stall_minimum_time=2.5,
     )
 
     nodes = _descendants(_expanded_nodes(goal, pr2_world_copy))
 
-    monitor = next(node for node in nodes if isinstance(node, LocalMinimumReached))
-    assert monitor.minimum_time == goal.stall_minimum_time
+    monitor = next(node for node in nodes if isinstance(node, Stalled))
+    assert monitor.timeout == timedelta(seconds=goal.finger_stall_minimum_time)
 
 
 # %% capping the finger speed
@@ -204,12 +209,12 @@ def test_gripper_speed_cap_limits_the_finger_joints(pr2_world_copy) -> None:
     A finger speed applies to the joints that move the fingers, and to no others.
     """
     gripper = _left_gripper(pr2_world_copy)
-    goal = _half_open(gripper, finger_velocity=0.01)
+    goal = _half_open(gripper, max_joint_velocity=0.01)
 
     nodes = _descendants(_expanded_nodes(goal, pr2_world_copy))
 
     limit = next(node for node in nodes if isinstance(node, JointVelocityLimit))
-    assert limit.max_velocity == goal.finger_velocity
+    assert limit.max_joint_velocity == goal.max_joint_velocity
     assert limit.connections == gripper.finger_connections
 
 
@@ -220,7 +225,9 @@ def test_gripper_speed_cap_holds_whichever_way_the_goal_ends(pr2_world_copy) -> 
     while the fingers move.
     """
     goal = _half_open(
-        _left_gripper(pr2_world_copy), tolerate_stall=True, finger_velocity=0.01
+        _left_gripper(pr2_world_copy),
+        tolerate_finger_stall=True,
+        max_joint_velocity=0.01,
     )
 
     nodes = _expanded_nodes(goal, pr2_world_copy)
@@ -241,10 +248,10 @@ def _run(goal: MoveFingers, world: World) -> None:
         context=StatechartContext(world=world), extensions=[MotionControl()]
     )
     statechart = Statechart(context=executor.context)
-    statechart.add_node(goal)
-    statechart.add_node(EndMotion.when_true(goal))
+    statechart.add_node(node=goal)
+    statechart.add_node(node=EndMotion.when_true(node=goal))
 
-    executor.compile(statechart)
+    executor.compile(statechart=statechart)
     executor.tick_until_end(timeout=500)
 
 

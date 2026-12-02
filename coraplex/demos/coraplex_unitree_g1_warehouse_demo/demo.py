@@ -30,7 +30,8 @@ from semantic_digital_twin.specifications.worlds import WorldSpecification
 from semantic_digital_twin.robots.unitree_g1 import UnitreeG1
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Parcel
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Color, Scale
 from coraplex.plans.context_extensions import RobotAccess
@@ -58,7 +59,7 @@ The pelvis is the robot's root, so its ``odom`` has to be lifted by this much fo
 robot's feet to rest on the floor rather than sink through it.
 """
 
-ROBOT_START_POSE = Pose.from_xyz_rpy(1.9, 9.1, PELVIS_HEIGHT_ABOVE_FLOOR)
+ROBOT_START_POSE = Pose3Dimensional.from_xyz_rpy(1.9, 9.1, PELVIS_HEIGHT_ABOVE_FLOOR)
 """
 Where the robot starts, in the aisle south of the two pallet stacks.
 """
@@ -68,14 +69,14 @@ PARCEL_SCALE = Scale(0.08, 0.08, 0.14)
 The extents of the transported parcel.
 """
 
-PICK_POSE = Pose.from_xyz_rpy(2.75, 9.3, 0.793)
+PICK_POSE = Pose3Dimensional.from_xyz_rpy(2.75, 9.3, 0.793)
 """
 Where the parcel starts.
 
 Rotated 90 degrees so a FRONT grasp approach can reach it.
 """
 
-PLACE_POSE = Pose.from_xyz_rpy(2.6, 7.7, 0.8)
+PLACE_POSE = Pose3Dimensional.from_xyz_rpy(2.6, 7.7, 0.8)
 """
 Where the parcel ends up.
 """
@@ -99,7 +100,7 @@ def build_world() -> World:
         robots=[
             RobotSpecification(
                 semantic_annotation_type=UnitreeG1,
-                world_T_odom=ROBOT_START_POSE.homogeneous_matrix,
+                localization_pose=ROBOT_START_POSE.to_coordinate_change(),
             )
         ],
         objects=[
@@ -107,7 +108,7 @@ def build_world() -> World:
                 "parcel",
                 PARCEL_SCALE,
                 color=Color.from_rgba(red=0.85, green=0.45, blue=0.1),
-                parent_T_self=PICK_POSE.homogeneous_matrix,
+                parent_T_self=PICK_POSE.to_coordinate_change(),
             )
         ],
     ).create_world()
@@ -131,24 +132,27 @@ def straighten_torso(robot: AbstractRobot) -> JointPositionList:
     )
 
 
-def standing_pose_in_front_of(pose: Pose, world: World) -> Pose:
+def standing_pose_in_front_of(pose: Pose3Dimensional, world: World) -> Pose2Dimensional:
     """
     :param pose: The pose the robot should approach from its FRONT-facing side.
     :param world: The world the pose is expressed in.
-    :return: The pose the robot stands in to reach that pose with a FRONT grasp.
+    :return: The spot on the floor the robot stands at to reach that pose with a FRONT
+        grasp.
     """
     yaw = float(pose.yaw)
-    return Pose.from_xyz_rpy(
-        pose.x - STANDING_DISTANCE * np.cos(yaw),
-        pose.y - STANDING_DISTANCE * np.sin(yaw),
-        PELVIS_HEIGHT_ABOVE_FLOOR,
+    return Pose2Dimensional.from_xy_yaw(
+        x=pose.x - STANDING_DISTANCE * np.cos(yaw),
+        y=pose.y - STANDING_DISTANCE * np.sin(yaw),
         yaw=yaw,
         reference_frame=world.root,
     )
 
 
 def build_statechart(
-    context: StatechartContext, source: Pose, destination: Pose, turn: float
+    context: StatechartContext,
+    source: Pose3Dimensional,
+    destination: Pose3Dimensional,
+    turn: float,
 ) -> Statechart:
     """
     :param context: The context the plan runs in, holding the robot carrying it out.
@@ -160,33 +164,34 @@ def build_statechart(
     :return: The statechart carrying the parcel from one pallet stack to the other.
     """
     world = context.world
-    robot = context.require_extension(RobotAccess).robot
+    robot = context.require_extension(extension_type=RobotAccess).robot
     parcel = world.get_semantic_annotations_by_type(Parcel)[0]
     statechart = Statechart(context=context)
     statechart.add_node(
-        Sequence(
+        node=Sequence(
             nodes=[
                 ParkArmsAction(arms=robot.all_arms),
                 NavigateAction(
-                    target_location=standing_pose_in_front_of(source, world)
+                    planar_goal_pose=standing_pose_in_front_of(source, world)
                 ),
                 PickUpAction(
-                    grasp=GraspCandidate.from_body_origin(parcel),
+                    grasp_candidate=GraspCandidate.from_body_origin(graspable=parcel),
                     arm=robot.torso.left_arm,
                 ),
                 ParkArmsAction(arms=robot.all_arms),
                 straighten_torso(robot),
                 NavigateAction(
-                    target_location=Pose.from_xyz_rpy(
+                    planar_goal_pose=Pose2Dimensional.from_xy_yaw(
                         yaw=turn, reference_frame=robot.root
                     )
                 ),
                 NavigateAction(
-                    target_location=standing_pose_in_front_of(destination, world)
+                    planar_goal_pose=standing_pose_in_front_of(destination, world)
                 ),
                 PlaceAction(
-                    object_designator=parcel,
-                    target_location=Pose(
+                    arm=robot.torso.left_arm,
+                    graspable=parcel,
+                    goal_pose=Pose3Dimensional(
                         destination.position,
                         destination.quaternion,
                         reference_frame=world.root,
@@ -207,7 +212,7 @@ def lowest_collision_point_of(robot: UnitreeG1, world: World) -> float:
     :return: The height of the robot's lowest collision geometry above the world's floor.
     """
     return min(
-        body.collision.as_bounding_box_collection_in_frame(world.root)
+        body.collision.bounding_box_collection_in_frame(reference_frame=world.root)
         .bounding_box()
         .min_z
         for body in world.get_kinematic_structure_entities_of_branch(robot.root)
@@ -219,8 +224,8 @@ def lowest_collision_point_of(robot: UnitreeG1, world: World) -> float:
 
 
 def run(
-    source: Pose,
-    destination: Pose,
+    source: Pose3Dimensional,
+    destination: Pose3Dimensional,
     turn: float,
     world: World,
     robot: UnitreeG1,
@@ -232,11 +237,15 @@ def run(
     see :func:`build_statechart`, showing it with `visualizations`.
     """
     executor = KinematicallySimulatedPlanExecutor(
-        StatechartContext.with_extensions(world, [RobotAccess(robot)]),
+        context=StatechartContext.with_extensions(
+            world=world, extensions=[RobotAccess(robot=robot)]
+        ),
         ros_node=ros_node,
         extensions=visualizations,
     )
-    executor.compile(build_statechart(executor.context, source, destination, turn))
+    executor.compile(
+        statechart=build_statechart(executor.context, source, destination, turn)
+    )
     executor.execute()
 
 
@@ -247,7 +256,7 @@ robot = world.get_semantic_annotations_by_type(UnitreeG1)[0]
 # sink into it or hover above it.
 assert abs(lowest_collision_point_of(robot, world)) < 1e-3
 
-with RobotDemonstrationRosSession.start("warehouse_demo") as ros_session:
+with RobotDemonstrationRosSession.start(node_name="warehouse_demo") as ros_session:
     visualizations = selected_visualizations(ros_session.node)
     for _ in range(10):
         run(

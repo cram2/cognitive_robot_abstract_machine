@@ -1,7 +1,11 @@
+"""
+Tests of the tasks that move joints to goal positions or limit their velocity.
+"""
+
 import numpy as np
 import pytest
 
-from cramph.data_types import LifeCycleValues, ObservationStateValues
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.composites import Parallel, Sequence
 from giskardpy.motion_statechart.graph_node import (
     EndMotion,
@@ -19,6 +23,7 @@ from giskardpy.motion_statechart.tasks.joint_tasks import (
     JointVelocityLimit,
 )
 from cramph.nodes_for_testing import ConstTrueNode
+from giskardpy.motion_statechart.weights import VelocityScale
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from krrood.symbolic_math.symbolic_math import (
     shortest_angular_distance,
@@ -26,10 +31,13 @@ from krrood.symbolic_math.symbolic_math import (
 )
 from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
-    RevoluteConnection,
+    ScrewAxisConnection,
     ActiveConnection1DOF,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -62,17 +70,17 @@ def test_set_seed_configuration(pr2_world_state_reset):
         seed_configuration=JointState.from_mapping({connection: goal})
     )
     end = EndMotion()
-    statechart.add_node(node1)
-    statechart.add_node(end)
+    statechart.add_node(node=node1)
+    statechart.add_node(node=end)
     node1.success_condition = node1.observes_true
     end.start_condition = node1.observes_true
 
     executor.compile(statechart=statechart)
 
     executor.tick_until_end()
-    assert node1.life_cycle_state == LifeCycleValues.SUCCEEDED
-    assert end.observation_state == ObservationStateValues.TRUE
-    assert end.life_cycle_state == LifeCycleValues.RUNNING
+    assert node1.life_cycle_state == LifeCycleValue.SUCCEEDED
+    assert end.observation_state == ObservationStateValue.TRUE
+    assert end.life_cycle_state == LifeCycleValue.RUNNING
 
     assert np.isclose(connection.position, goal)
 
@@ -84,7 +92,7 @@ def test_set_seed_odometry(pr2_world_state_reset):
     )
     statechart = Statechart(context=executor.context)
 
-    goal = HomogeneousTransformationMatrix.from_xyz_rpy(
+    goal = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=1,
         y=-1,
         z=1,
@@ -93,7 +101,7 @@ def test_set_seed_odometry(pr2_world_state_reset):
         yaw=1,
         reference_frame=pr2_world_state_reset.root,
     )
-    expected = HomogeneousTransformationMatrix.from_xyz_rpy(
+    expected = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=1, y=-1, yaw=1, reference_frame=pr2_world_state_reset.root
     )
 
@@ -101,17 +109,17 @@ def test_set_seed_odometry(pr2_world_state_reset):
         base_pose=goal,
     )
     end = EndMotion()
-    statechart.add_node(node1)
-    statechart.add_node(end)
+    statechart.add_node(node=node1)
+    statechart.add_node(node=end)
     node1.success_condition = node1.observes_true
     end.start_condition = node1.observes_true
 
     executor.compile(statechart=statechart)
 
     executor.tick_until_end()
-    assert node1.life_cycle_state == LifeCycleValues.SUCCEEDED
-    assert end.observation_state == ObservationStateValues.TRUE
-    assert end.life_cycle_state == LifeCycleValues.RUNNING
+    assert node1.life_cycle_state == LifeCycleValue.SUCCEEDED
+    assert end.observation_state == ObservationStateValue.TRUE
+    assert end.life_cycle_state == LifeCycleValue.RUNNING
 
     assert np.allclose(
         expected.to_np(),
@@ -122,6 +130,10 @@ def test_set_seed_odometry(pr2_world_state_reset):
 
 
 def test_joint_goal(tmp_path):
+    """
+    A joint position task moves a revolute joint to its goal, after which the motion
+    ends.
+    """
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName("root"))
@@ -133,8 +145,13 @@ def test_joint_goal(tmp_path):
             limits=limits,
         )
         world.add_degree_of_freedom(dof)
-        root_C_tip = RevoluteConnection(
-            parent=root, child=tip, axis=Vector3.Z(), raw_dof=dof
+        root_C_tip = ScrewAxisConnection(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            parent=root,
+            child=tip,
+            raw_dof=dof,
         )
         world.add_connection(root_C_tip)
 
@@ -143,8 +160,13 @@ def test_joint_goal(tmp_path):
             limits=limits,
         )
         world.add_degree_of_freedom(dof)
-        root_C_tip2 = RevoluteConnection(
-            parent=root, child=tip2, axis=Vector3.Z(), raw_dof=dof
+        root_C_tip2 = ScrewAxisConnection(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            parent=root,
+            child=tip2,
+            raw_dof=dof,
         )
         world.add_connection(root_C_tip2)
 
@@ -163,41 +185,41 @@ def test_joint_goal(tmp_path):
 
     task1 = JointPositionList(goal_state=JointState.from_mapping({root_C_tip: 1}))
     always_true = ConstTrueNode()
-    statechart.add_node(always_true)
-    statechart.add_node(task1)
+    statechart.add_node(node=always_true)
+    statechart.add_node(node=task1)
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
 
     task1.start_condition = always_true.observes_true
     end.start_condition = logic_and(task1.observes_true, always_true.observes_true)
 
     executor.compile(statechart=statechart)
 
-    assert task1.observation_state == ObservationStateValues.UNKNOWN
-    assert end.observation_state == ObservationStateValues.UNKNOWN
-    assert task1.life_cycle_state == LifeCycleValues.NOT_STARTED
-    assert end.life_cycle_state == LifeCycleValues.NOT_STARTED
-    statechart.draw(str(tmp_path / "muh.pdf"))
+    assert task1.observation_state == ObservationStateValue.UNKNOWN
+    assert end.observation_state == ObservationStateValue.UNKNOWN
+    assert task1.life_cycle_state == LifeCycleValue.NOT_STARTED
+    assert end.life_cycle_state == LifeCycleValue.NOT_STARTED
+    statechart.draw(file_name=tmp_path / "muh.pdf")
     executor.tick_until_end()
-    statechart.draw(str(tmp_path / "muh.pdf"))
+    statechart.draw(file_name=tmp_path / "muh.pdf")
     # +1 compared to the tick count without a moving dof: EndMotion now waits for the
     # dof's velocity to settle below its convergence threshold before observing True.
     assert len(statechart.state_history) == 7
     assert (
-        statechart.state_history.get_observation_history_of_node(task1)[-1]
-        == ObservationStateValues.TRUE
+        statechart.state_history.get_observation_history_of_node(node=task1)[-1]
+        == ObservationStateValue.TRUE
     )
     assert (
-        statechart.state_history.get_observation_history_of_node(end)[-1]
-        == ObservationStateValues.TRUE
+        statechart.state_history.get_observation_history_of_node(node=end)[-1]
+        == ObservationStateValue.TRUE
     )
     assert (
-        statechart.state_history.get_life_cycle_history_of_node(task1)[-1]
-        == LifeCycleValues.RUNNING
+        statechart.state_history.get_life_cycle_history_of_node(node=task1)[-1]
+        == LifeCycleValue.RUNNING
     )
     assert (
-        statechart.state_history.get_life_cycle_history_of_node(end)[-1]
-        == LifeCycleValues.RUNNING
+        statechart.state_history.get_life_cycle_history_of_node(node=end)[-1]
+        == LifeCycleValue.RUNNING
     )
 
 
@@ -221,9 +243,9 @@ def test_continuous_joint(pr2_world_state_reset):
             },
         ),
     )
-    statechart.add_node(joint_goal)
+    statechart.add_node(node=joint_goal)
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     end.start_condition = joint_goal.observes_true
 
     executor.compile(statechart=statechart)
@@ -256,9 +278,9 @@ def test_revolute_joint(pr2_world_state_reset):
             },
         ),
     )
-    statechart.add_node(joint_goal)
+    statechart.add_node(node=joint_goal)
     end = EndMotion()
-    statechart.add_node(end)
+    statechart.add_node(node=end)
     end.start_condition = joint_goal.observes_true
 
     executor.compile(statechart=statechart)
@@ -270,7 +292,7 @@ def test_revolute_joint(pr2_world_state_reset):
 def test_joint_velocity_limit_caps_a_fast_goal(pr2_world_state_reset):
     """
     JointVelocityLimit must genuinely slow down a joint's approach towards a distant
-    target, unlike a reference/normalization velocity which is only a QP-optimization
+    target, unlike a cruise velocity, which is only a QP-optimization
     hint -- the joint's velocity must stay within max_velocity on every single tick,
     all the way until the goal is actually reached.
     """
@@ -283,11 +305,13 @@ def test_joint_velocity_limit_caps_a_fast_goal(pr2_world_state_reset):
     )
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
-        [
+        nodes=[
             joint_goal := JointPositionList(
                 goal_state=JointState.from_mapping({head_pan_joint: 0.5}),
             ),
-            JointVelocityLimit(connections=[head_pan_joint], max_velocity=max_velocity),
+            JointVelocityLimit(
+                connections=[head_pan_joint], max_joint_velocity=max_velocity
+            ),
         ]
     )
 
@@ -300,7 +324,7 @@ def test_joint_velocity_limit_caps_a_fast_goal(pr2_world_state_reset):
             f"head_pan_joint's velocity {observed_velocity} exceeded the "
             f"{max_velocity} rad/s cap on tick {i}"
         )
-        if statechart.observation_state[joint_goal] == ObservationStateValues.TRUE:
+        if statechart.observation_state[joint_goal] == ObservationStateValue.TRUE:
             break
     else:
         raise TimeoutError(
@@ -317,22 +341,24 @@ def test_joint_sequence(pr2_world_state_reset):
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(
-        sequence := Sequence(
-            nodes=[
-                JointPositionList(
-                    goal_state=JointState.from_str_dict(
-                        {PR2Joint.TORSO_LIFT: 0.1}, world=pr2_world_state_reset
-                    )
-                ),
-                JointPositionList(
-                    goal_state=JointState.from_str_dict(
-                        {PR2Joint.TORSO_LIFT: 0.2}, world=pr2_world_state_reset
-                    )
-                ),
-            ]
+        node=(
+            sequence := Sequence(
+                nodes=[
+                    JointPositionList(
+                        goal_state=JointState.from_str_dict(
+                            {PR2Joint.TORSO_LIFT: 0.1}, world=pr2_world_state_reset
+                        )
+                    ),
+                    JointPositionList(
+                        goal_state=JointState.from_str_dict(
+                            {PR2Joint.TORSO_LIFT: 0.2}, world=pr2_world_state_reset
+                        )
+                    ),
+                ]
+            )
         )
     )
-    statechart.add_node(EndMotion.when_true(sequence))
+    statechart.add_node(node=EndMotion.when_true(node=sequence))
 
     executor.compile(statechart=statechart)
     executor.tick_until_end()
@@ -355,10 +381,123 @@ def test_daisy_arm_reaches_its_park_state(
         extensions=[MotionControl()],
     )
     statechart = Statechart(context=executor.context)
-    statechart.add_node(joint_goal := JointPositionList(goal_state=park_state))
-    statechart.add_node(EndMotion.when_true(joint_goal))
+    statechart.add_node(node=(joint_goal := JointPositionList(goal_state=park_state)))
+    statechart.add_node(node=EndMotion.when_true(node=joint_goal))
 
     executor.compile(statechart=statechart)
     executor.tick_until_end()
 
     assert park_state.is_achieved()
+
+
+# %% velocity scales of joint velocity limits
+
+
+def test_joint_velocity_limit_measures_its_violation_in_the_velocity_limit_of_the_joint(
+    pr2_world_state_reset,
+):
+    """
+    A joint velocity limit scales its constraint by the velocity limit of the joint.
+    """
+    head_pan_joint = pr2_world_state_reset.get_connection_by_name(PR2Joint.HEAD_PAN)
+    limit = JointVelocityLimit(connections=[head_pan_joint], max_joint_velocity=0.05)
+    executor = StatechartExecutor(
+        context=StatechartContext(world=pr2_world_state_reset),
+        extensions=[MotionControl()],
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=limit)
+    executor.compile(statechart=statechart)
+
+    assert [
+        constraint.velocity_scale
+        for constraint in limit.constraint_collection.inequality_constraints
+    ] == [head_pan_joint.dof.limits.upper.velocity]
+
+
+def test_a_joint_velocity_limit_of_zero_holds_the_joint_still(
+    pr2_world_state_reset,
+):
+    """
+    A joint velocity limit of zero keeps the joint where it is, although a joint goal
+    pulls it away.
+    """
+    head_pan_joint = pr2_world_state_reset.get_connection_by_name(PR2Joint.HEAD_PAN)
+    start_position = head_pan_joint.position
+    executor = StatechartExecutor(
+        context=StatechartContext(world=pr2_world_state_reset),
+        extensions=[MotionControl()],
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_nodes(
+        nodes=[
+            joint_goal := JointPositionList(
+                goal_state=JointState.from_mapping({head_pan_joint: 0.5})
+            ),
+            JointVelocityLimit(connections=[head_pan_joint], max_joint_velocity=0.0),
+        ]
+    )
+    executor.compile(statechart=statechart)
+
+    for _ in range(100):
+        executor.tick()
+
+    assert abs(head_pan_joint.position - start_position) < joint_goal.threshold
+
+
+# %% velocity scales of joint goals
+
+
+def world_with_revolute_joints(
+    maximum_speeds: list[float],
+) -> tuple[World, list[ScrewAxisConnection]]:
+    """
+    :return: A world with one revolute joint per maximum speed, all children of one root,
+        and those joints.
+    """
+    world = World()
+    joints = []
+    with world.modify_world():
+        root = Body(name=PrefixedName("root"))
+        for index, maximum_speed in enumerate(maximum_speeds):
+            dof = DegreeOfFreedom(
+                name=PrefixedName(f"dof_{index}"),
+                limits=DegreeOfFreedomLimits.from_position_range_and_speed(
+                    maximum_speed=maximum_speed
+                ),
+            )
+            world.add_degree_of_freedom(dof)
+            joint = ScrewAxisConnection(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
+                parent=root,
+                child=Body(name=PrefixedName(f"tip_{index}")),
+                raw_dof=dof,
+            )
+            world.add_connection(joint)
+            joints.append(joint)
+    return world, joints
+
+
+def test_a_joint_goal_measures_each_joint_in_the_lower_of_its_velocity_limit_and_the_joint_velocity_scale():
+    fast_speed = 2 * VelocityScale.JOINT
+    slow_speed = VelocityScale.JOINT / 2
+    world, joints = world_with_revolute_joints([fast_speed, slow_speed])
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world), extensions=[MotionControl()]
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(
+        node=(
+            goal := JointPositionList(
+                goal_state=JointState.from_mapping({joint: 1.0 for joint in joints})
+            )
+        )
+    )
+    executor.compile(statechart=statechart)
+
+    assert [
+        constraint.velocity_scale
+        for constraint in goal.constraint_collection.equality_constraints
+    ] == [VelocityScale.JOINT, slow_speed]

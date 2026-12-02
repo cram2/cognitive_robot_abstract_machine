@@ -1,3 +1,11 @@
+"""
+Tests of the actions that use a tool, such as mixing, cutting, wiping and pouring.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
@@ -8,6 +16,7 @@ from coraplex.datastructures.enums import (
     WipingTechnique,
 )
 from coraplex.exceptions import WipingTargetMissing
+from coraplex.plans.failures import MotionMadeNoProgress
 from coraplex.robot_plans.actions.base import ParallelAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.composite.tool_based import (
@@ -16,13 +25,16 @@ from coraplex.robot_plans.actions.composite.tool_based import (
     PouringAction,
     WipingAction,
 )
+from giskardpy.motion_statechart.graph_node import ConvergingTask, MotionNodeArtifacts
 from giskardpy.motion_statechart.monitors.cartesian_monitors import PositionReached
 from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
     CartesianPositionTrajectory,
 )
 from cramph.composites import PausedUntilTrue, Sequence
-from cramph.data_types import LifeCycleValues
+from cramph.data_types import LifeCycleValue
+from cramph.node import StatechartNode
+import krrood.symbolic_math.symbolic_math as sm
 from krrood.ormatic.data_access_objects.helper import to_dao
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -31,8 +43,11 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Sponge,
     Whisk,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
@@ -43,6 +58,8 @@ from coraplex.robot_plans.robot_specific_plan_transformations import (
 )
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.robots.justin import Justin
+from semantic_digital_twin.robots.pr2 import PR2
+from semantic_digital_twin.world import World
 
 from .conftest import expand
 from ..plan_running import (
@@ -64,7 +81,7 @@ def _add_box_body(world, name, size, position):
             FixedConnection(
                 parent=world.root,
                 child=body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     *position, reference_frame=world.root
                 ),
             )
@@ -113,6 +130,10 @@ def _alignments_of(goal):
 
 
 def test_mixing_action_expands_to_aligned_motion(tool_action_world):
+    """
+    Mixing expands to one tool path goal, which moves the whisk's tool frame along its
+    waypoints while keeping it aligned.
+    """
     world, robot, extensions, container, tool_body = tool_action_world
     whisk = Whisk(root=tool_body)
 
@@ -123,7 +144,7 @@ def test_mixing_action_expands_to_aligned_motion(tool_action_world):
     trajectory = _trajectory_of(goals[0])
     assert len(trajectory.goal_points) > 0
     assert len(_alignments_of(goals[0])) == 1
-    assert trajectory.tip_link == whisk.get_tool_frame()
+    assert trajectory.kinematic_chain.tip == whisk.get_tool_frame()
 
 
 def test_cutting_action_pointer_stride_reduces_waypoints(tool_action_world):
@@ -184,7 +205,9 @@ def test_wiping_action_around_target_pose(tool_action_world):
     action = WipingAction(
         arm=robot.right_arm,
         tool=sponge,
-        target_pose=Pose.from_xyz_rpy(x=2.4, y=2.2, z=1.0, reference_frame=world.root),
+        target_pose=Pose3Dimensional.from_xyz_rpy(
+            x=2.4, y=2.2, z=1.0, reference_frame=world.root
+        ),
     )
     goals = _tool_path_goals(action, extensions)
 
@@ -275,7 +298,7 @@ def _attach_box_to_gripper(world, robot, name, size, mount_z):
             FixedConnection(
                 parent=tool_frame,
                 child=body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=mount_z, reference_frame=tool_frame
                 ),
             )
@@ -301,7 +324,7 @@ def test_pouring_action_pour_point_lands_on_target_container_center(
     tool_frame = robot.right_arm.end_effector.tool_frame
     tool_frame_T_source = world.compute_forward_kinematics_np(tool_frame, held_source)
     mouth_in_tool_frame = tool_frame_T_source @ np.array([0.0, 0.0, 0.1, 1.0])
-    mouth_in_world = pour_pose.homogeneous_matrix.to_np() @ mouth_in_tool_frame
+    mouth_in_world = pour_pose.to_coordinate_change().to_np() @ mouth_in_tool_frame
 
     assert mouth_in_world[0] == pytest.approx(float(container.global_pose.x), abs=1e-6)
     assert mouth_in_world[1] == pytest.approx(float(container.global_pose.y), abs=1e-6)
@@ -337,7 +360,7 @@ def test_a_tool_motion_moves_the_tool_relative_to_the_world(tool_action_world) -
 
     goal = _tool_path_goals(action, extensions)[0]
 
-    assert _trajectory_of(goal).root_link is world.root
+    assert _trajectory_of(goal).kinematic_chain.root is world.root
     assert robot.mobile_base.full_body_controlled == full_body_controlled
 
 
@@ -367,12 +390,18 @@ def test_a_tool_path_is_followed_within_the_position_threshold_of_its_action(
 def test_a_wipe_counts_as_done_once_the_tool_reached_its_final_waypoint(
     tool_action_world,
 ) -> None:
+    """
+    A wipe is done once the tool reaches its final waypoint within the action's
+    threshold.
+    """
     world, robot, extensions, container, tool_body = tool_action_world
     sponge = Sponge(root=tool_body)
     action = WipingAction(
         arm=robot.right_arm,
         tool=sponge,
-        target_pose=Pose.from_xyz_rpy(x=2.4, y=2.2, z=1.0, reference_frame=world.root),
+        target_pose=Pose3Dimensional.from_xyz_rpy(
+            x=2.4, y=2.2, z=1.0, reference_frame=world.root
+        ),
     )
 
     expand(action, extensions)
@@ -382,9 +411,9 @@ def test_a_wipe_counts_as_done_once_the_tool_reached_its_final_waypoint(
         for node in [action, *action.descendants]
         if isinstance(node, PositionReached)
     ]
-    assert final_waypoint_reached.tip_link is tool_body
+    assert final_waypoint_reached.kinematic_chain.tip is tool_body
     assert final_waypoint_reached.goal_point is action._waypoints[-1]
-    assert final_waypoint_reached.threshold == action.final_waypoint_success_tolerance
+    assert final_waypoint_reached.threshold == action.final_waypoint_threshold
 
 
 def test_a_spread_wipe_is_done_only_once_the_tool_followed_its_path(
@@ -402,12 +431,14 @@ def test_a_spread_wipe_is_done_only_once_the_tool_followed_its_path(
         arm=robot.right_arm,
         tool=Sponge(root=held_sponge),
         technique=WipingTechnique.SPREAD,
-        target_pose=Pose.from_xyz_rpy(x=2.4, y=2.2, z=1.1, reference_frame=world.root),
+        target_pose=Pose3Dimensional.from_xyz_rpy(
+            x=2.4, y=2.2, z=1.1, reference_frame=world.root
+        ),
     )
     plan = Sequence(
         nodes=[
             NavigateAction(
-                target_location=Pose.from_xyz_rpy(
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
                     x=1.85, y=2.2, reference_frame=world.root
                 )
             ),
@@ -418,44 +449,99 @@ def test_a_spread_wipe_is_done_only_once_the_tool_followed_its_path(
     run_plan(plan, extensions)
 
     [tool_path] = [node for node in wiping.nodes if _trajectory_of(node) is not None]
-    assert tool_path.life_cycle_state == LifeCycleValues.SUCCEEDED
+    assert tool_path.life_cycle_state == LifeCycleValue.SUCCEEDED
 
 
-def test_a_wipe_stalled_close_to_its_final_waypoint_is_done(
-    tool_action_world,
-) -> None:
+# %% accepting a stalled wipe
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class ToolPathStuckInPlace(ConvergingTask):
     """
-    A wipe whose tool gets stuck within the success tolerance of its final waypoint is
-    accepted once the motion stalled.
+    A tool path that never moves the tool and never gets closer to its goal.
     """
-    world, robot, extensions, container, tool_body = tool_action_world
+
+    def build_artifacts(self) -> MotionNodeArtifacts:
+        artifacts = MotionNodeArtifacts()
+        artifacts.error = sm.Scalar(data=1.0)
+        return artifacts
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class WipeWhoseToolGetsStuck(WipingAction):
+    """
+    A wipe whose tool stays where it starts instead of following its path.
+    """
+
+    def _tool_path_steps(self) -> list[StatechartNode]:
+        """
+        :return: A tool path that never moves the tool, in place of the one of
+            :meth:`WipingAction._tool_path_steps`.
+        """
+        return [ToolPathStuckInPlace()]
+
+
+def wipe_stuck_away_from_its_final_waypoint(
+    world: World, robot: PR2, distance: float
+) -> WipeWhoseToolGetsStuck:
+    """
+    :param world: The world of `robot`.
+    :param robot: The robot holding the sponge.
+    :param distance: How far the held sponge is from the final waypoint of the wipe.
+    :return: A spread wipe with a sponge held by `robot`, whose sponge gets stuck where
+        it starts.
+    """
     held_sponge = _attach_box_to_gripper(
         world, robot, "held_sponge", (0.05, 0.05, 0.05), 0.0
     )
-    # the sponge reaches up to about 1.58 m here, so it gets stuck 5 cm below the patch
-    wiping = WipingAction(
+    sponge_position = held_sponge.global_pose.position.to_np()
+    # a spread sweep ends at the center of its patch
+    return WipeWhoseToolGetsStuck(
         arm=robot.right_arm,
         tool=Sponge(root=held_sponge),
         technique=WipingTechnique.SPREAD,
-        target_pose=Pose.from_xyz_rpy(x=2.4, y=2.2, z=1.63, reference_frame=world.root),
-    )
-    plan = Sequence(
-        nodes=[
-            NavigateAction(
-                target_location=Pose.from_xyz_rpy(
-                    x=1.85, y=2.2, reference_frame=world.root
-                )
-            ),
-            wiping,
-        ]
+        target_pose=Pose3Dimensional.from_xyz_rpy(
+            x=sponge_position[0],
+            y=sponge_position[1] + distance,
+            z=sponge_position[2],
+            reference_frame=world.root,
+        ),
     )
 
-    run_plan(plan, extensions)
+
+def test_a_wipe_stalled_within_its_tolerance_of_the_final_waypoint_is_done(
+    tool_action_world,
+) -> None:
+    """
+    A wipe whose tool stalls within the threshold of its final waypoint succeeds.
+    """
+    world, robot, extensions, container, tool_body = tool_action_world
+    wiping = wipe_stuck_away_from_its_final_waypoint(
+        world, robot, WipingAction.final_waypoint_threshold / 2
+    )
+
+    run_plan(wiping, extensions)
 
     [final_waypoint_check] = [
         node for node in wiping.nodes if isinstance(node, PausedUntilTrue)
     ]
-    assert final_waypoint_check.life_cycle_state == LifeCycleValues.SUCCEEDED
+    assert final_waypoint_check.life_cycle_state == LifeCycleValue.SUCCEEDED
+
+
+def test_a_wipe_stalled_beyond_its_tolerance_of_the_final_waypoint_is_not_done(
+    tool_action_world,
+) -> None:
+    """
+    A wipe whose tool stalls beyond the threshold of its final waypoint fails, having
+    made no progress.
+    """
+    world, robot, extensions, container, tool_body = tool_action_world
+    wiping = wipe_stuck_away_from_its_final_waypoint(
+        world, robot, 2 * WipingAction.final_waypoint_threshold
+    )
+
+    with pytest.raises(MotionMadeNoProgress):
+        run_plan(wiping, extensions)
 
 
 # %% keeping the torso upright
@@ -479,11 +565,14 @@ def _rewritten_mixing(world, robot):
         container=container, arm=robot.all_arms[0], tool=Whisk(root=tool_body)
     )
     executor = simulated_executor(robot_extensions(robot))
-    executor.prepare(statechart_of(executor, action))
+    executor.prepare(statechart=statechart_of(executor, action))
     return action
 
 
 def test_justin_keeps_its_torso_upright_while_it_uses_a_tool(justin_world) -> None:
+    """
+    Justin keeps its torso upright with one alignment while it mixes.
+    """
     robot = justin_world.get_semantic_annotations_by_type(Justin)[0]
 
     action = _rewritten_mixing(justin_world, robot)
@@ -492,7 +581,7 @@ def test_justin_keeps_its_torso_upright_while_it_uses_a_tool(justin_world) -> No
     torso_alignments = [
         alignment
         for alignment in _alignments_of(action)
-        if alignment.tip_link is torso_tip
+        if alignment.kinematic_chain.tip is torso_tip
     ]
     assert len(torso_alignments) == 1
 
@@ -504,4 +593,4 @@ def test_a_robot_other_than_justin_keeps_its_torso_as_it_is(tool_action_world) -
     )
     expand(action, extensions)
 
-    assert not KeepTheTorsoUprightWhileUsingATool().is_applicable(action)
+    assert not KeepTheTorsoUprightWhileUsingATool().is_applicable(plan_node=action)

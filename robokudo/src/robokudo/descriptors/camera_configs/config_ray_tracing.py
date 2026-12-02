@@ -1,6 +1,11 @@
+"""
+The camera configuration that renders images by ray tracing a world, and the sources that
+world can come from.
+"""
+
 from __future__ import annotations
 
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from dataclasses import dataclass, field
 
 from typing_extensions import TYPE_CHECKING
@@ -15,13 +20,15 @@ if TYPE_CHECKING:
     from semantic_digital_twin.datastructures.camera_rendering import ColorRenderingMode
 
     from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-    from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+    from krrood_spatial_math.spatial_types import (
+        HomogeneousTransformationMatrix3Dimensional,
+    )
 
 
 # %% World sources
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class WorldDescriptorSource:
     """
     Load a standalone semantic world and camera from a world descriptor.
@@ -42,13 +49,13 @@ class WorldDescriptorSource:
     Exact semantic camera name, or ``None`` for the descriptor's sole camera.
     """
 
-    camera_pose: HomogeneousTransformationMatrix | None = None
+    camera_pose: HomogeneousTransformationMatrix3Dimensional | None = None
     """
     Optional initial pose for the selected camera root.
     """
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class RuntimeRobotWorldSource:
     """
     Select a robot camera from RoboKudo's runtime semantic world.
@@ -67,7 +74,7 @@ class RuntimeRobotWorldSource:
 # %% Semantic Digital Twin ray-tracer configuration
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class RayTracingCameraConfiguration(BaseCameraConfig):
     """
     Configuration for a simulated RGB-D camera backed by SemDT's RayTracer.

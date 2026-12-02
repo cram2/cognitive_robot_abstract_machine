@@ -10,7 +10,10 @@ from pydrake.geometry.optimization import HPolyhedron, VPolytope
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import PointOccupiedError
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import (
@@ -42,7 +45,9 @@ def unit_box_world() -> World:
         root = Body(name=PrefixedName("map"))
         world.add_kinematic_structure_entity(root)
         obstacle = Body(name=PrefixedName("unit_cube"))
-        world.add_connection(FixedConnection.create_with_dofs(world, root, obstacle))
+        world.add_connection(
+            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+        )
         obstacle.collision.append(Box(scale=Scale(1.0, 1.0, 1.0)))
     return world
 
@@ -58,7 +63,7 @@ def unit_box_search_space(unit_box_world: World) -> BoundingBoxCollection:
                 max_y=3,
                 min_z=-0.5,
                 max_z=0.5,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=unit_box_world.root
                 ),
             )
@@ -87,7 +92,9 @@ def non_convex_ring_world(tmp_path) -> World:
         root = Body(name=PrefixedName("map"))
         world.add_kinematic_structure_entity(root)
         obstacle = Body(name=PrefixedName("ring"))
-        world.add_connection(FixedConnection.create_with_dofs(world, root, obstacle))
+        world.add_connection(
+            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+        )
         ring_mesh = trimesh.creation.annulus(r_min=0.3, r_max=0.5, height=0.2)
         assert not ring_mesh.is_convex
         obstacle.collision.append(
@@ -107,7 +114,7 @@ def non_convex_ring_search_space(non_convex_ring_world: World) -> BoundingBoxCol
                 max_y=3,
                 min_z=-0.5,
                 max_z=0.5,
-                origin=HomogeneousTransformationMatrix(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=non_convex_ring_world.root
                 ),
             )
@@ -142,10 +149,10 @@ class TestGraphOfConvexPolygons:
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
-        start = Point3(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
-        goal = Point3(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
+        start = Point3Dimensional(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
+        goal = Point3Dimensional(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
 
-        path = unit_box_graph_of_convex_polygons.path_from_to(start, goal)
+        path = unit_box_graph_of_convex_polygons.path_from_to(start=start, goal=goal)
 
         assert path is not None
         assert path[0] is start
@@ -157,31 +164,33 @@ class TestGraphOfConvexPolygons:
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
-        occupied = Point3(0.0, 0.0, 0.0, reference_frame=unit_box_world.root)
-        free = Point3(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
+        occupied = Point3Dimensional(0.0, 0.0, 0.0, reference_frame=unit_box_world.root)
+        free = Point3Dimensional(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
         with pytest.raises(PointOccupiedError):
-            unit_box_graph_of_convex_polygons.path_from_to(occupied, free)
+            unit_box_graph_of_convex_polygons.path_from_to(start=occupied, goal=free)
 
     def test_path_from_to_raises_for_an_occupied_goal(
         self,
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
-        occupied = Point3(0.0, 0.0, 0.0, reference_frame=unit_box_world.root)
-        free = Point3(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
+        occupied = Point3Dimensional(0.0, 0.0, 0.0, reference_frame=unit_box_world.root)
+        free = Point3Dimensional(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
         with pytest.raises(PointOccupiedError):
-            unit_box_graph_of_convex_polygons.path_from_to(free, occupied)
+            unit_box_graph_of_convex_polygons.path_from_to(start=free, goal=occupied)
 
     def test_repeated_queries_reuse_the_persistent_region_subgraph(
         self,
         unit_box_world: World,
         unit_box_graph_of_convex_polygons: GraphOfConvexPolygons,
     ):
-        start = Point3(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
-        goal = Point3(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
+        start = Point3Dimensional(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
+        goal = Point3Dimensional(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
 
         for start, goal in [(start, goal), (goal, start), (start, goal)]:
-            path = unit_box_graph_of_convex_polygons.path_from_to(start, goal)
+            path = unit_box_graph_of_convex_polygons.path_from_to(
+                start=start, goal=goal
+            )
             assert path is not None
             # region subgraph + one source + one target subgraph, regardless of how
             # many queries have already been solved.
@@ -199,7 +208,9 @@ class TestGraphOfConvexPolygons:
             GraphOfConvexPolygons.from_world(unit_box_world, None)
 
     def test_from_world_rejects_a_multi_box_search_space(self, unit_box_world: World):
-        origin = HomogeneousTransformationMatrix(reference_frame=unit_box_world.root)
+        origin = HomogeneousTransformationMatrix3Dimensional(
+            reference_frame=unit_box_world.root
+        )
         two_boxes = BoundingBoxCollection(
             [
                 VolumetricBoundingBox(-2, -2, -0.5, -1, -1, 0.5, origin),
@@ -213,7 +224,9 @@ class TestGraphOfConvexPolygons:
     def test_extra_seed_points_are_seeded_before_the_coverage_grid(
         self, unit_box_world: World, unit_box_search_space: BoundingBoxCollection
     ):
-        far_corner = Point3(-1.9, -1.9, 0.0, reference_frame=unit_box_world.root)
+        far_corner = Point3Dimensional(
+            -1.9, -1.9, 0.0, reference_frame=unit_box_world.root
+        )
         graph_of_convex_polygons = GraphOfConvexPolygons.from_world(
             unit_box_world,
             unit_box_search_space,
@@ -244,9 +257,13 @@ class TestGraphOfConvexPolygons:
         # The ring's bounding box spans roughly [-0.5, 0.5] in x/y; its own hole at the
         # center is not carved out by the bounding-box fallback, so the center must
         # still be treated as occupied.
-        center = Point3(0.0, 0.0, 0.0, reference_frame=non_convex_ring_world.root)
+        center = Point3Dimensional(
+            0.0, 0.0, 0.0, reference_frame=non_convex_ring_world.root
+        )
         with pytest.raises(PointOccupiedError):
             graph_of_convex_polygons.path_from_to(
-                center,
-                Point3(2.5, 2.5, 0.0, reference_frame=non_convex_ring_world.root),
+                start=center,
+                goal=Point3Dimensional(
+                    2.5, 2.5, 0.0, reference_frame=non_convex_ring_world.root
+                ),
             )

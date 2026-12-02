@@ -1,3 +1,7 @@
+"""
+A task that inserts a held object by wiggling it into place.
+"""
+
 from __future__ import annotations
 
 import random
@@ -7,42 +11,42 @@ import numpy as np
 
 import krrood.symbolic_math.symbolic_math as symbolic_math
 from giskardpy.motion_statechart.context import MotionControlContext
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from cramph.context import ContextExtension
 from giskardpy.motion_statechart.weights import DefaultWeights
-from cramph.data_types import ObservationStateValues
+from cramph.data_types import ObservationStateValue
 from giskardpy.motion_statechart.graph_node import (
     ConvergingTask,
     DebugExpression,
     MotionNodeArtifacts,
 )
-from krrood_spatial_math.spatial_types import AxisAngle, Point3, Vector3, RotationMatrix
-from semantic_digital_twin.world_description.world_entity import Body
+from giskardpy.motion_statechart.mixins import (
+    HasCruiseVelocityParameter,
+    HasHoleNormalParameter,
+    HasHolePointParameter,
+    HasKinematicChainParameter,
+)
+from krrood_spatial_math.spatial_types import (
+    AxisAngle,
+    Vector3Dimensional,
+    RotationMatrix,
+)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class WiggleInsert(ConvergingTask):
+class WiggleInsert(
+    ConvergingTask,
+    HasKinematicChainParameter,
+    HasHolePointParameter,
+    HasHoleNormalParameter,
+    HasCruiseVelocityParameter,
+):
     """
     Presses the tip link down towards a hole while wiggling it with random translational
-    and angular noise.
+    and angular noise. Its error is the distance to the hole, in meters.
 
     The wiggle is driven per control cycle through auxiliary variables that are updated
     in :meth:`on_tick`.
-    """
-
-    root_link: Body
-    """
-    Root link of the kinematic chain.
-    """
-
-    tip_link: Body
-    """
-    Tip link that is pressed into the hole.
-    """
-
-    hole_point: Point3
-    """
-    Center point of the hole.
     """
 
     noise_translation: float = 0.5
@@ -57,25 +61,6 @@ class WiggleInsert(ConvergingTask):
     Strength of the angular wiggle.
 
     Default is an untuned preset, not a calibrated value.
-    """
-
-    down_velocity: float = 0.2
-    """
-    Reference velocity for pressing down in m/s.
-
-    Default is an untuned preset, not a calibrated value.
-    """
-
-    hole_normal: Vector3 | None = None
-    """
-    Vector perpendicular to the hole.
-
-    Defaults to the root z-axis.
-    """
-
-    threshold: float = 0.01
-    """
-    Distance to the hole point below which the task is achieved.
     """
 
     random_walk: bool = True
@@ -145,7 +130,9 @@ class WiggleInsert(ConvergingTask):
     Current translational momentum of the random walk.
     """
 
-    _random_translation: Vector3 = field(default=None, init=False, repr=False)
+    _random_translation: Vector3Dimensional = field(
+        default=None, init=False, repr=False
+    )
     """
     Auxiliary variable holding the current translational noise in the root frame.
     """
@@ -167,7 +154,7 @@ class WiggleInsert(ConvergingTask):
         """
         super().set_up()
         control_time_step = self.context.require_extension(
-            MotionControlContext
+            extension_type=MotionControlContext
         ).qp_controller_config.control_time_step
         self._control_frequency = 1 / control_time_step.total_seconds()
 
@@ -176,14 +163,18 @@ class WiggleInsert(ConvergingTask):
         self._current_vector = np.zeros(3)
         self._vector_momentum = np.zeros(3)
 
-        self._random_translation = Vector3.create_with_variables(
-            f"{self.name}_rand_translation"
+        self._random_translation = Vector3Dimensional.create_with_variables(
+            name=f"{self.name}_rand_translation"
         )
-        self._random_translation.reference_frame = self.root_link
-        self.context.float_variable_data.register_expression(self._random_translation)
+        self._random_translation.reference_frame = self.kinematic_chain.root
+        self.context.float_variable_data.register_expression(
+            expression=self._random_translation
+        )
 
         self._random_angle = symbolic_math.FloatVariable(f"{self.name}_rand_angle")
-        self.context.float_variable_data.register_expression(self._random_angle)
+        self.context.float_variable_data.register_expression(
+            expression=self._random_angle
+        )
 
     def build_artifacts(self) -> MotionNodeArtifacts:
         """
@@ -193,66 +184,61 @@ class WiggleInsert(ConvergingTask):
             and the hole.
         """
         artifacts = MotionNodeArtifacts()
-        # The previous default was a zero vector, which has no well-defined perpendicular plane;
-        # the root z-axis is used instead so the default is usable.
         hole_normal = self.context.world.transform(
-            target_frame=self.root_link,
-            spatial_object=(
-                self.hole_normal
-                if self.hole_normal is not None
-                else Vector3.Z(reference_frame=self.root_link)
-            ),
+            target_frame=self.kinematic_chain.root, spatial_object=self.hole_normal
         )
 
         self._perpendicular_basis_first, self._perpendicular_basis_second = (
-            self._calculate_perpendicular_basis(hole_normal.to_np()[:3])
+            self._calculate_perpendicular_basis(normal=hole_normal.to_np()[:3])
         )
 
         root_P_current = self.context.world.compose_forward_kinematics_expression(
-            self.root_link, self.tip_link
+            self.kinematic_chain.root, self.kinematic_chain.tip
         ).position
         root_P_hole = self.context.world.transform(
-            target_frame=self.root_link, spatial_object=self.hole_point
+            target_frame=self.kinematic_chain.root, spatial_object=self.hole_point
         )
 
         root_P_hole_wiggled = root_P_hole + self._random_translation
         artifacts.geometry.add_point_goal_constraints(
             frame_P_current=root_P_current,
             frame_P_goal=root_P_hole_wiggled,
-            reference_velocity=self.down_velocity,
+            cruise_velocity=self.cruise_velocity,
             quadratic_weight=self.weight,
             name=f"{self.name}_point_goal",
         )
 
         tip_V_hole_normal = self.context.world.transform(
-            target_frame=self.tip_link, spatial_object=hole_normal
+            target_frame=self.kinematic_chain.tip, spatial_object=hole_normal
         )
         tip_R_hole_normal = RotationMatrix.from_axis_angle(
             AxisAngle(angle=self._random_angle, axis=tip_V_hole_normal)
         )
         root_R_current = self.context.world.compose_forward_kinematics_expression(
-            self.root_link, self.tip_link
+            self.kinematic_chain.root, self.kinematic_chain.tip
         ).rotation_matrix
-        root_R_goal = root_R_current.dot(tip_R_hole_normal)
+        root_R_goal = root_R_current.to_coordinate_change() @ tip_R_hole_normal
 
         artifacts.geometry.add_rotation_goal_constraints(
             frame_R_current=root_R_current,
             frame_R_goal=root_R_goal,
-            reference_velocity=self.down_velocity,
+            cruise_velocity=self.cruise_velocity,
             quadratic_weight=self.weight + 1,
         )
 
         artifacts.debug_expressions.append(
-            DebugExpression(f"{self.name}/root_P_hole", root_P_hole)
+            DebugExpression(name=f"{self.name}/root_P_hole", expression=root_P_hole)
         )
         artifacts.debug_expressions.append(
-            DebugExpression(f"{self.name}/root_P_hole_wiggled", root_P_hole_wiggled)
+            DebugExpression(
+                name=f"{self.name}/root_P_hole_wiggled", expression=root_P_hole_wiggled
+            )
         )
 
-        artifacts.error = root_P_current.euclidean_distance(root_P_hole)
+        artifacts.error = root_P_current.euclidean_distance(other=root_P_hole)
         return artifacts
 
-    def on_tick(self) -> ObservationStateValues | None:
+    def on_tick(self) -> ObservationStateValue | None:
         if self.random_walk:
             translation = self._random_walk_translation()
             angle = self._random_walk_angle()
@@ -260,9 +246,11 @@ class WiggleInsert(ConvergingTask):
             translation = self._random_sample_translation()
             angle = self._random_sample_angle()
         self.context.float_variable_data.set_value(
-            self._random_translation, translation
+            expression=self._random_translation, value=translation
         )
-        self.context.float_variable_data.set_value(self._random_angle, angle)
+        self.context.float_variable_data.set_value(
+            expression=self._random_angle, value=angle
+        )
         return None
 
     def _random_sample_angle(self) -> float:
@@ -342,6 +330,7 @@ class WiggleInsert(ConvergingTask):
 
     @staticmethod
     def _calculate_perpendicular_basis(
+        *,
         normal: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray]:
         """

@@ -1,3 +1,9 @@
+"""
+Tests of the locations that say where a robot can stand to reach or see a target.
+"""
+
+from __future__ import annotations
+
 from copy import deepcopy
 from dataclasses import dataclass, field
 from itertools import islice
@@ -16,8 +22,10 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale
@@ -29,13 +37,13 @@ from ..sampling import SAMPLING_SEED
 # %% test doubles
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RecordsHowItWasSampled(Location):
     """
     Yields one candidate and records how many samples it was asked for.
     """
 
-    pose: Pose
+    pose: Pose3Dimensional
     """
     The single candidate to yield.
     """
@@ -45,7 +53,7 @@ class RecordsHowItWasSampled(Location):
     One entry per call: the number of samples it was asked for.
     """
 
-    def candidates(self) -> Iterator[Pose]:
+    def candidates(self) -> Iterator[Pose3Dimensional]:
         self.sampled_with.append(self.number_of_samples)
         return iter([self.pose])
 
@@ -54,11 +62,13 @@ class RecordsHowItWasSampled(Location):
 
 # The drive is an OmniDrive, which represents x, y and yaw only, so the odom offset stays
 # in that plane.
-_ODOM = HomogeneousTransformationMatrix.from_xyz_rpy(0.5, 0.5, 0, yaw=np.pi / 2)
+_ODOM = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+    0.5, 0.5, 0, yaw=np.pi / 2
+)
 
 
 def _world_with_a_robot_behind_a_displaced_odom(
-    world_T_odom: HomogeneousTransformationMatrix,
+    world_T_odometry: HomogeneousTransformationMatrix3Dimensional,
 ) -> World:
     """
     A world holding nothing but a PR2, reached through a displaced odom.
@@ -66,7 +76,9 @@ def _world_with_a_robot_behind_a_displaced_odom(
     specification = WorldSpecification(
         world_source=None,
         robots=[
-            RobotSpecification(semantic_annotation_type=PR2, world_T_odom=world_T_odom)
+            RobotSpecification(
+                semantic_annotation_type=PR2, localization_pose=world_T_odometry
+            )
         ],
     )
     try:
@@ -87,8 +99,10 @@ def single_robot_world(_single_robot_world_setup):
     return world, robot, robot_extensions(robot)
 
 
-def _candidate(world: World) -> Pose:
-    return Pose.from_xyz_rpy(1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root)
+def _candidate(world: World) -> Pose3Dimensional:
+    return Pose3Dimensional.from_xyz_rpy(
+        1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root
+    )
 
 
 # %% a location samples its candidates on its own terms
@@ -131,7 +145,7 @@ def test_a_location_that_does_not_say_how_it_samples_cannot_be_built():
     is refused where it is defined rather than silently offering nothing at runtime.
     """
 
-    @dataclass
+    @dataclass(kw_only=True)
     class SaysNothingAboutTheTerms(Location):
         pass
 
@@ -161,7 +175,7 @@ def test_a_ring_from_the_arm_reach_distance_stands_off_by_the_reach_fraction(
     The standing distance follows the reach fraction, so tuning it moves the robot.
     """
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
     # approximate_length returns a symbolic scalar, and so does the distance derived
@@ -169,11 +183,13 @@ def test_a_ring_from_the_arm_reach_distance_stands_off_by_the_reach_fraction(
     # tolerance.
     arm = robot.right_arm
     expected_distance = float(arm.approximate_length()) * REACH_FRACTION
-    location = ReachabilityLocation(target, arm, context=context_of(extensions))
+    location = ReachabilityLocation(
+        target_pose=target, arm=arm, context=context_of(extensions)
+    )
 
     ring = RingCostmap.from_arm_reach_distance(
-        arm,
-        target,
+        arm=arm,
+        origin=target,
         reach_fraction=REACH_FRACTION,
         resolution=location.map_resolution,
         cells=location.map_cells,
@@ -189,7 +205,7 @@ How many of the standing poses a reachability location offers are checked.
 """
 
 
-def _horizontal_distance(pose: Pose, target: Pose) -> float:
+def _horizontal_distance(pose: Pose3Dimensional, target: Pose3Dimensional) -> float:
     """
     :return: How far `pose` stands from `target` along the floor.
     """
@@ -206,19 +222,19 @@ def test_a_reachability_location_stands_around_the_reach_fraction_of_the_arm(
     the poses offered stand that far off on the whole.
     """
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
     arm = robot.right_arm
     location = ReachabilityLocation(
-        target,
-        arm,
+        target_pose=target,
+        arm=arm,
         context=context_of(extensions),
         reach_fraction=REACH_FRACTION,
     )
     ring = RingCostmap.from_arm_reach_distance(
-        arm,
-        target,
+        arm=arm,
+        origin=target,
         reach_fraction=REACH_FRACTION,
         resolution=location.map_resolution,
         cells=location.map_cells,
@@ -243,13 +259,17 @@ def test_a_reachability_location_offers_no_standing_pose_farther_than_the_arm_is
     from there, so such a standing pose is not worth trying.
     """
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
     arm = robot.right_arm
-    location = ReachabilityLocation(target, arm, context=context_of(extensions))
+    location = ReachabilityLocation(
+        target_pose=target, arm=arm, context=context_of(extensions)
+    )
     sampled = islice(
-        location.costmap().sample(location.number_of_samples, location.sampling_seed),
+        location.costmap().sample(
+            number_of_samples=location.number_of_samples, seed=location.sampling_seed
+        ),
         POSES_CHECKED,
     )
     assert any(
@@ -272,16 +292,19 @@ def test_a_reachability_location_offers_the_poses_in_reach_in_the_order_sampled(
     first, so a plan that found a standing pose before still finds the same one.
     """
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
     arm = robot.right_arm
-    location = ReachabilityLocation(target, arm, context=context_of(extensions))
+    location = ReachabilityLocation(
+        target_pose=target, arm=arm, context=context_of(extensions)
+    )
     in_reach = [
         pose.position.to_np()[:2]
         for pose in islice(
             location.costmap().sample(
-                location.number_of_samples, location.sampling_seed
+                number_of_samples=location.number_of_samples,
+                seed=location.sampling_seed,
             ),
             POSES_CHECKED,
         )
@@ -313,7 +336,7 @@ def _box_in(world: World) -> Milk:
             FixedConnection(
                 parent=world.root,
                 child=body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=-1.0, y=-1.0, z=0.9
                 ),
             )
@@ -324,12 +347,12 @@ def _box_in(world: World) -> Milk:
 
 def test_a_reachability_location_is_sampled_around_its_target(single_robot_world):
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
 
     location = ReachabilityLocation(
-        target, robot.right_arm, context=context_of(extensions)
+        target_pose=target, arm=robot.right_arm, context=context_of(extensions)
     )
 
     np.testing.assert_allclose(
@@ -346,8 +369,8 @@ def test_a_reachability_location_samples_afresh_without_one(single_robot_world):
     world, robot, extensions = single_robot_world
 
     location = ReachabilityLocation(
-        _box_in(world).root.global_pose,
-        robot.right_arm,
+        target_pose=_box_in(world).root.global_pose,
+        arm=robot.right_arm,
         context=context_of(with_grounding(extensions, sampling_seed=None)),
     )
 
@@ -366,8 +389,8 @@ def test_a_costmap_location_builds_its_costmap_only_when_sampled_from(
     """
     world, robot, extensions = single_robot_world
     location = ReachabilityLocation(
-        _box_in(world).root.global_pose,
-        robot.right_arm,
+        target_pose=_box_in(world).root.global_pose,
+        arm=robot.right_arm,
         context=context_of(extensions),
     )
     built = []
@@ -393,13 +416,15 @@ def test_a_target_given_in_a_body_frame_follows_the_body(single_robot_world):
     world, robot, extensions = single_robot_world
     box = _box_in(world).root
     location = ReachabilityLocation(
-        Pose(reference_frame=box),
-        robot.right_arm,
+        target_pose=Pose3Dimensional(reference_frame=box),
+        arm=robot.right_arm,
         context=context_of(extensions),
     )
     with world.modify_world():
-        box.parent_connection.parent_T_connection_expression = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(*REACHABILITY_TARGET_POSITION)
+        box.parent_connection.update_parent_T_connection(
+            parent_T_connection=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                *REACHABILITY_TARGET_POSITION
+            )
         )
 
     np.testing.assert_allclose(
@@ -416,10 +441,10 @@ def test_a_visibility_location_offers_poses_facing_its_target(single_robot_world
     A pose to see a target from is only any use looking at it.
     """
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
-    location = VisibilityLocation(target, context=context_of(extensions))
+    location = VisibilityLocation(target_pose=target, context=context_of(extensions))
 
     for pose in islice(location.candidates(), POSES_CHECKED):
         heading = pose.rotation_matrix.to_np()[:2, 0]
@@ -437,11 +462,11 @@ def test_a_costmap_location_samples_with_the_seed_of_its_plan(single_robot_world
     """
     world, robot, extensions = single_robot_world
     sampling_seed = SAMPLING_SEED + 1
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
     location = VisibilityLocation(
-        target,
+        target_pose=target,
         context=context_of(with_grounding(extensions, sampling_seed=sampling_seed)),
         number_of_samples=5,
     )
@@ -450,7 +475,9 @@ def test_a_costmap_location_samples_with_the_seed_of_its_plan(single_robot_world
 
     expected = [
         pose.position.to_np()
-        for pose in location.costmap().sample(location.number_of_samples, sampling_seed)
+        for pose in location.costmap().sample(
+            number_of_samples=location.number_of_samples, seed=sampling_seed
+        )
     ]
     np.testing.assert_array_equal(sampled, expected)
 
@@ -463,16 +490,16 @@ def test_a_plan_without_a_seed_of_its_own_samples_the_same_candidates_every_run(
     finds it again.
     """
     world, robot, extensions = single_robot_world
-    target = Pose.from_xyz_rpy(
+    target = Pose3Dimensional.from_xyz_rpy(
         *REACHABILITY_TARGET_POSITION, reference_frame=world.root
     )
-    context = context_of([RobotAccess(robot), StatementGrounding()])
+    context = context_of([RobotAccess(robot=robot), StatementGrounding()])
 
     runs = [
         [
             pose.position.to_np()
             for pose in VisibilityLocation(
-                target, context=context, number_of_samples=5
+                target_pose=target, context=context, number_of_samples=5
             ).candidates()
         ]
         for _ in range(2)

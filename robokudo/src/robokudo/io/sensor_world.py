@@ -13,7 +13,9 @@ from robokudo.exceptions import InvalidCameraObservation
 from robokudo.types.camera import CameraObservation
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
@@ -21,7 +23,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 # %% Camera definitions
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RecordedCameraWorld:
     """
     Restore the recorded camera and its pose for reprocessing sensor data.
@@ -43,8 +45,8 @@ class RecordedCameraWorld:
         :raises InvalidCameraObservation: If sampled pose frames are inconsistent.
         """
         observation = self._copy_observation()
-        sensor_world = self._create_world(observation)
-        self.apply_pose(sensor_world, observation)
+        sensor_world = self._create_world(observation=observation)
+        self.apply_pose(world=sensor_world, observation=observation)
         return sensor_world
 
     def _copy_observation(self) -> CameraObservation:
@@ -87,13 +89,13 @@ class RecordedCameraWorld:
             if source_reference is source_root
             else Body(name=deepcopy(source_reference.name), id=source_reference.id)
         )
-        pose = HomogeneousTransformationMatrix(
+        pose = HomogeneousTransformationMatrix3Dimensional(
             data=source_pose, reference_frame=reference, child_frame=pose_child
         )
         return replace(self.observation, camera=camera, world_T_camera=pose)
 
     @staticmethod
-    def _create_world(observation: CameraObservation) -> World:
+    def _create_world(*, observation: CameraObservation) -> World:
         """
         Attach the observation's camera and direct pose frames to a new world.
 
@@ -128,7 +130,7 @@ class RecordedCameraWorld:
             sensor_world.add_semantic_annotation(camera)
         return sensor_world
 
-    def install(self, reasoning_world: World) -> Camera:
+    def install(self, *, reasoning_world: World) -> Camera:
         """
         Merge the sensor context and bind the camera to its merged root body.
 
@@ -153,7 +155,7 @@ class RecordedCameraWorld:
         return camera
 
     @staticmethod
-    def apply_pose(world: World, observation: CameraObservation) -> None:
+    def apply_pose(*, world: World, observation: CameraObservation) -> None:
         """
         Apply the sampled optical pose directly to the camera root.
 
@@ -175,7 +177,7 @@ class RecordedCameraWorld:
                 reason="camera pose is not connected to its reference frame"
             )
         with world.modify_world():
-            connection.origin = HomogeneousTransformationMatrix(
+            connection.origin = HomogeneousTransformationMatrix3Dimensional(
                 data=observation.world_T_camera,
                 reference_frame=pose.reference_frame,
                 child_frame=pose_child,

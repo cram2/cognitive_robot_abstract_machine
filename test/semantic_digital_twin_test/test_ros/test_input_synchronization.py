@@ -11,6 +11,9 @@ import pytest
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
 from numpy.testing import assert_allclose
+from rclpy._rclpy_pybind11 import RCLError
+from rclpy.node import Node
+from rclpy.subscription import Subscription
 from sensor_msgs.msg import JointState
 
 from semantic_digital_twin.adapters.ros.input_synchronization import (
@@ -29,14 +32,17 @@ from semantic_digital_twin.exceptions import (
     ConnectionCannotBeTrackedByTfFrameError,
     UnboundMessageTypeError,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
     Connection6DoF,
     FixedConnection,
     OmniDrive,
-    RevoluteConnection,
+    ScrewAxisConnection,
 )
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -68,6 +74,17 @@ class RecordedTransformLookup:
         return self.parent_T_child
 
 
+def subscriptions_on_topic(node: Node, topic_name: str) -> list[Subscription]:
+    """
+    The subscriptions a node holds on the given fully qualified topic.
+    """
+    return [
+        subscription
+        for subscription in node.subscriptions
+        if subscription.topic_name == topic_name
+    ]
+
+
 def latest_message_field_type(synchronizer_type: type) -> Any:
     """
     The declared type of the buffered message of a synchronizer class.
@@ -88,7 +105,7 @@ def joint_state_message(joint_name: str, position: float) -> JointState:
     return message
 
 
-def odometry_message(pose: HomogeneousTransformationMatrix) -> Odometry:
+def odometry_message(pose: HomogeneousTransformationMatrix3Dimensional) -> Odometry:
     """
     An odometry message that reports the given pose.
     """
@@ -147,15 +164,49 @@ def world_with_two_connections() -> tuple[
         root = Body(name=PrefixedName("root"))
         part_body = Body(name=PrefixedName("part_body"))
         other_body = Body(name=PrefixedName("other_body"))
-        part_connection = RevoluteConnection.create_with_dofs(
-            world=world, parent=root, child=part_body, axis=Vector3.Z()
+        part_connection = ScrewAxisConnection.create_with_dofs(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            world=world,
+            parent=root,
+            child=part_body,
         )
-        other_connection = RevoluteConnection.create_with_dofs(
-            world=world, parent=root, child=other_body, axis=Vector3.Z()
+        other_connection = ScrewAxisConnection.create_with_dofs(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            world=world,
+            parent=root,
+            child=other_body,
         )
         world.add_connection(part_connection)
         world.add_connection(other_connection)
     return world, part_connection, other_connection
+
+
+@pytest.fixture()
+def two_part_sources_of_one_topic(
+    rclpy_node, world_with_two_connections
+) -> tuple[PendingJointPositionSource, PendingJointPositionSource]:
+    """
+    The sources of two robot parts whose joints a robot publishes on the same topic.
+    """
+    world, part_connection, other_connection = world_with_two_connections
+    return (
+        PendingJointPositionSource(
+            world=world,
+            node=rclpy_node,
+            topic_name="joint_states",
+            connections=[part_connection],
+        ),
+        PendingJointPositionSource(
+            world=world,
+            node=rclpy_node,
+            topic_name="joint_states",
+            connections=[other_connection],
+        ),
+    )
 
 
 @pytest.fixture()
@@ -165,9 +216,48 @@ def tracked_connection(world_with_two_bodies):
     """
     world, parent, child = world_with_two_bodies
     with world.modify_world():
-        connection = Connection6DoF.create_with_dofs(world, parent, child)
+        connection = Connection6DoF.create_with_dofs(
+            world=world, parent=parent, child=child
+        )
         world.add_connection(connection)
     return world, connection
+
+
+@pytest.fixture()
+def world_with_mimic_joint() -> tuple[
+    World, ActiveConnection1DOF, ActiveConnection1DOF
+]:
+    """
+    A world whose root drives a joint and a mimic joint that moves twice as far, shifted
+    by 0.1, both driven by the degree of freedom of the first.
+    """
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName("root"))
+        driving_body = Body(name=PrefixedName("driving_body"))
+        mimicking_body = Body(name=PrefixedName("mimicking_body"))
+        driving_connection = ScrewAxisConnection.create_with_dofs(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            world=world,
+            parent=root,
+            child=driving_body,
+        )
+        mimic_connection = ScrewAxisConnection(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            name=PrefixedName("mimic_connection"),
+            parent=root,
+            child=mimicking_body,
+            multiplier=2.0,
+            offset=0.1,
+            raw_dof=driving_connection.raw_dof,
+        )
+        world.add_connection(driving_connection)
+        world.add_connection(mimic_connection)
+    return world, driving_connection, mimic_connection
 
 
 # %% message type resolution
@@ -238,6 +328,23 @@ def test_latest_joint_state_synchronizer_rewrites_its_message_every_cycle(
     mini_world.state[connection.raw_dof.id].position = 1.0
     assert synchronizer.apply() is True
     assert mini_world.state[connection.raw_dof.id].position == 0.42
+
+
+def test_a_mimic_joint_reported_with_its_driving_joint_leaves_it_where_reported(
+    rclpy_node, world_with_mimic_joint
+):
+    world, driving_connection, mimic_connection = world_with_mimic_joint
+    synchronizer = PendingJointStateSynchronizer(
+        world=world, node=rclpy_node, topic_name="joint_states"
+    )
+    message = JointState()
+    message.name = [driving_connection.name.name, mimic_connection.name.name]
+    message.position = [0.2, 0.5]
+    synchronizer.latest_message = message
+
+    assert synchronizer.apply() is True
+    assert driving_connection.position == pytest.approx(0.2)
+    assert mimic_connection.position == pytest.approx(0.5)
 
 
 def test_synchronizer_writes_nothing_without_a_message(rclpy_node, mini_world: World):
@@ -378,6 +485,160 @@ def test_closing_the_source_of_a_base_destroys_its_subscription(
     assert subscription not in rclpy_node.subscriptions
 
 
+# %% sharing one subscription between the readers of a topic
+
+
+def test_readers_of_one_topic_share_one_subscription(
+    rclpy_node, two_part_sources_of_one_topic
+):
+    source, other_source = two_part_sources_of_one_topic
+
+    assert subscriptions_on_topic(rclpy_node, source.topic_name) == [
+        source.subscription
+    ]
+    assert other_source.subscription is source.subscription
+
+
+def test_a_rewriting_reader_shares_the_subscription_of_its_source(
+    two_part_sources_of_one_topic,
+):
+    source, _ = two_part_sources_of_one_topic
+
+    rewriting_source = source.rewriting_every_cycle()
+
+    assert rewriting_source.subscription is source.subscription
+
+
+def test_one_message_reaches_every_reader_of_a_topic(two_part_sources_of_one_topic):
+    source, other_source = two_part_sources_of_one_topic
+    message = joint_state_message("joint", 0.42)
+
+    source.subscription.callback(message)
+
+    assert source.latest_message is message
+    assert other_source.latest_message is message
+
+
+def test_a_reader_consuming_a_message_leaves_it_to_the_other_readers(
+    two_part_sources_of_one_topic,
+):
+    source, other_source = two_part_sources_of_one_topic
+    message = joint_state_message(source.connections[0].name.name, 0.42)
+    source.subscription.callback(message)
+
+    source.apply()
+
+    assert source.latest_message is None
+    assert other_source.latest_message is message
+
+
+def test_closing_one_reader_keeps_the_subscription_for_the_others(
+    rclpy_node, two_part_sources_of_one_topic
+):
+    source, other_source = two_part_sources_of_one_topic
+    message = joint_state_message("joint", 0.42)
+
+    source.close()
+    source.subscription.callback(message)
+
+    assert other_source.subscription in rclpy_node.subscriptions
+    assert other_source.latest_message is message
+    assert source.latest_message is None
+
+
+def test_closing_the_last_reader_destroys_the_subscription(
+    rclpy_node, two_part_sources_of_one_topic
+):
+    source, other_source = two_part_sources_of_one_topic
+
+    source.close()
+    other_source.close()
+
+    assert subscriptions_on_topic(rclpy_node, source.topic_name) == []
+
+
+def test_closing_a_reader_twice_keeps_the_subscription_for_the_others(
+    rclpy_node, two_part_sources_of_one_topic
+):
+    source, other_source = two_part_sources_of_one_topic
+
+    source.close()
+    source.close()
+
+    assert other_source.subscription in rclpy_node.subscriptions
+
+
+def test_a_reader_after_the_last_one_closed_receives_on_a_new_subscription(
+    rclpy_node, two_part_sources_of_one_topic
+):
+    source, other_source = two_part_sources_of_one_topic
+    source.close()
+    other_source.close()
+
+    new_source = PendingJointStateSynchronizer(
+        world=source.world, node=rclpy_node, topic_name=source.topic_name
+    )
+
+    assert subscriptions_on_topic(rclpy_node, source.topic_name) == [
+        new_source.subscription
+    ]
+    assert new_source.subscription is not source.subscription
+
+
+def test_readers_of_different_topics_have_separate_subscriptions(
+    rclpy_node, mini_world: World
+):
+    source = PendingJointStateSynchronizer(
+        world=mini_world, node=rclpy_node, topic_name="joint_states"
+    )
+    other_source = PendingJointStateSynchronizer(
+        world=mini_world, node=rclpy_node, topic_name="other_joint_states"
+    )
+
+    assert source.subscription is not other_source.subscription
+
+
+def test_a_reader_of_another_message_type_does_not_join_the_subscription(
+    rclpy_node, omni_drive_world: World
+):
+    """
+    Joining would hand the reader messages of the wrong type, so the attempt is left to
+    ROS, which rejects a second type on a topic of the same node.
+    """
+    joint_state_reader = PendingJointStateSynchronizer(
+        world=omni_drive_world, node=rclpy_node, topic_name="shared_name"
+    )
+
+    with pytest.raises(RCLError):
+        OdometrySynchronizer(
+            world=omni_drive_world,
+            node=rclpy_node,
+            topic_name="shared_name",
+            connection=omni_drive_world.get_connection_by_name("root_T_base"),
+        )
+
+    assert joint_state_reader.subscription.callback.receivers == [
+        joint_state_reader.buffer_message
+    ]
+
+
+def test_a_reader_leaves_a_subscription_it_did_not_create_alone(
+    rclpy_node, mini_world: World
+):
+    received_messages = []
+    foreign_subscription = rclpy_node.create_subscription(
+        JointState, "/joint_states", received_messages.append, 1
+    )
+
+    source = PendingJointStateSynchronizer(
+        world=mini_world, node=rclpy_node, topic_name="joint_states"
+    )
+    source.close()
+
+    assert source.subscription is not foreign_subscription
+    assert foreign_subscription in rclpy_node.subscriptions
+
+
 # %% writing the base pose
 
 
@@ -385,7 +646,9 @@ def test_the_source_of_a_base_writes_the_reported_pose_into_the_drive(
     rclpy_node, omni_drive_world: World
 ):
     connection = omni_drive_world.get_connection_by_name("root_T_base")
-    expected_pose = HomogeneousTransformationMatrix.from_xyz_rpy(x=0.5, yaw=-0.25)
+    expected_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=0.5, yaw=-0.25
+    )
     source = SubscribedBasePoseSource(
         world=omni_drive_world,
         node=rclpy_node,
@@ -406,7 +669,7 @@ def test_odometry_synchronizer_writes_the_pose_into_the_drive(
     rclpy_node, omni_drive_world: World
 ):
     connection = omni_drive_world.get_connection_by_name("root_T_base")
-    expected_pose = HomogeneousTransformationMatrix.from_xyz_rpy(
+    expected_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=1.5, y=-2.5, yaw=0.75
     )
     synchronizer = OdometrySynchronizer(
@@ -448,7 +711,7 @@ def test_apply_writes_the_looked_up_transform_into_the_connection(
     assert wrote_something
     assert_allclose(
         connection.origin,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1.0, y=-2.0, z=0.5, reference_frame=connection.parent
         ),
         atol=1e-9,

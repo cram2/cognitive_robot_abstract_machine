@@ -13,7 +13,7 @@ authors = [
 ]
 description = "Cognitive robot perception framework"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "LGPL-3.0-only"
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -33,12 +33,15 @@ dependencies = [
     "opencv-python>=4.11.0.86",
     "matplotlib>=3.0",
     "setuptools",
-    "krrood>=26.10.0",
-    "semantic_digital_twin>=26.10.0",
-    "krrood_spatial_math[casadi]>=26.10.0",
+    "cramph>=26.11.0",
+    "krrood-core>=26.11.0",
+    "krrood-serialization>=26.11.0",
+    "semantic_digital_twin>=26.11.0",
+    "krrood_spatial_math[casadi]>=26.11.0",
     "transformers",
     "faiss-cpu",
-    "ultralytics"
+    "ultralytics",
+    "trimesh"
 ]
 
 [project.urls]
@@ -54,6 +57,7 @@ version = {attr = "robokudo._version.__version__"}
 
 [dependency-groups]
 workspace = [
+    "cramph",
     "krrood",
     "krrood_spatial_math",
     "semantic_digital_twin",
@@ -64,4 +68,12 @@ dev = [
     "pytest>=7.0.0,<8.0.0",
     "torch",
     "ultralytics",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/robokudo/_version.py" },
 ]

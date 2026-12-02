@@ -16,7 +16,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "mujoco==3.11.0",
+    "mujoco==4.0.1",
 ]
 
 [project.urls]
@@ -37,4 +37,12 @@ version = {attr = "physics_simulators._version.__version__"}
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0,<8.0.0",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/physics_simulators/_version.py" },
 ]

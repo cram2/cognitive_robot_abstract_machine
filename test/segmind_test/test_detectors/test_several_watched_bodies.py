@@ -32,7 +32,9 @@ from segmind.detectors.spatial_relation_detector_nodes import (
 )
 from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -56,7 +58,7 @@ def _ticked_while_nothing_moves(
         context=StatechartContext(world=world), extensions=[EpisodeSegmentation()]
     )
     executor.compile(
-        DetectorStatechartBuilder(
+        statechart=DetectorStatechartBuilder(
             [
                 detector_type(tracked_object=body)
                 for body in watched
@@ -66,7 +68,7 @@ def _ticked_while_nothing_moves(
     )
     for _ in range(TICKS_WITHOUT_ANYTHING_MOVING):
         executor.tick()
-    return executor.context.require_extension(SegmindContext)
+    return executor.context.require_extension(extension_type=SegmindContext)
 
 
 def _events_of(
@@ -80,8 +82,10 @@ def _events_of(
 
 
 def _place(body: Body, x: float, y: float, z: float) -> None:
-    body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z, reference_frame=body.parent_connection.parent
+    body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x, y, z, reference_frame=body.parent_connection.parent
+        )
     )
 
 
@@ -135,7 +139,7 @@ def test_a_containment_that_lasts_is_not_reported_lost_by_another_bodys_detector
 def test_a_detector_needs_the_segmind_context(milk_in_the_apartment) -> None:
     world, milk, box = milk_in_the_apartment
     statechart = Statechart(context=StatechartContext(world=world))
-    statechart.add_node(detector := ContactDetector(tracked_object=milk))
+    statechart.add_node(node=(detector := ContactDetector(tracked_object=milk)))
 
     with pytest.raises(NodesMissingContextExtensionsError) as raised:
         statechart.compiler.compile()
@@ -148,8 +152,8 @@ def test_episode_segmentation_keeps_the_segmind_context_already_there(
 ) -> None:
     world, milk, box = milk_in_the_apartment
     context = StatechartContext(world=world)
-    context.add_extension(segmind_context := SegmindContext())
+    context.add_extension(extension=(segmind_context := SegmindContext()))
 
-    EpisodeSegmentation().extend_context(context)
+    EpisodeSegmentation().extend_context(context=context)
 
-    assert context.require_extension(SegmindContext) is segmind_context
+    assert context.require_extension(extension_type=SegmindContext) is segmind_context

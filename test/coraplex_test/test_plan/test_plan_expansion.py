@@ -21,12 +21,12 @@ from cramph.composites import (
     TryAll,
     TryInOrder,
 )
-from cramph.data_types import LifeCycleValues
+from cramph.data_types import LifeCycleValue
 from cramph.node import CancelStatechart, StatechartNode
 from cramph.nodes_for_testing import ConstFalseNode
 from cramph.statechart import Statechart
 from cramph.world_modification_nodes import MoveBranch
-from giskardpy.motion_statechart.goals.gripper import MoveGripper
+from giskardpy.motion_statechart.tasks.gripper import MoveGripper
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
     CartesianPose,
     CartesianPosition,
@@ -35,8 +35,13 @@ from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Point3, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 
 from ..conftest import expand, motion_nodes_of, tool_center_point_goal
@@ -62,7 +67,7 @@ def _compile(plan: StatechartNode, extensions: list[ContextExtension]) -> Statec
     """
     executor = simulated_executor(extensions)
     statechart = statechart_of(executor, plan)
-    executor.prepare(statechart)
+    executor.prepare(statechart=statechart)
     statechart.compiler.compile()
     return statechart
 
@@ -239,29 +244,32 @@ def test_monitored_subtree_nested_in_a_sequence_compiles(
     )
     statechart = _compile(plan, extensions)
 
-    assert len(statechart.get_nodes_by_type(CancelledWhenTrue)) == 1
+    assert len(statechart.get_nodes_by_type(node_type=CancelledWhenTrue)) == 1
 
 
 # %% running actions
 
 
 def test_a_reach_runs_to_its_target(pr2_apartment_context, rclpy_node) -> None:
+    """
+    A reach of the PR2's right arm towards the milk runs until it succeeds.
+    """
     world, view, extensions = pr2_apartment_context
 
     milk_connection = world.get_body_by_name("milk.stl").parent_connection
-    milk_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+    milk_connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         2, 1.5, 0.7, 0, 0, 0, reference_frame=milk_connection.parent
     )
     reach = ReachAction(
-        grasp=GraspCandidate.from_body_origin(
-            world.get_semantic_annotations_by_type(Milk)[0]
+        grasp_candidate=GraspCandidate.from_body_origin(
+            graspable=world.get_semantic_annotations_by_type(Milk)[0]
         ),
         arm=view.right_arm,
     )
 
     run_plan(reach, extensions)
 
-    assert reach.life_cycle_state == LifeCycleValues.SUCCEEDED
+    assert reach.life_cycle_state == LifeCycleValue.SUCCEEDED
 
 
 def test_a_pick_up_moves_the_object_to_the_gripper_between_closing_and_lifting(
@@ -275,7 +283,9 @@ def test_a_pick_up_moves_the_object_to_the_gripper_between_closing_and_lifting(
 
     root = expand(
         PickUpAction(
-            grasp=world.get_semantic_annotations_by_type(Milk)[0].grasp_candidates()[0],
+            grasp_candidate=world.get_semantic_annotations_by_type(Milk)[
+                0
+            ].grasp_candidates()[0],
             arm=view.right_arm,
         ),
         extensions,
@@ -309,17 +319,19 @@ def test_a_transport_runs_with_its_underspecified_steps(
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             ParkArmsAction(arms=view.all_arms),
             TransportAction.from_graspable_by_closest_grasps(
-                world.get_semantic_annotations_by_type(Milk)[0],
-                Pose.from_xyz_rpy(2.37, 2.5, 1.05, reference_frame=world.root),
-                view.right_arm,
-                context_of(extensions),
+                graspable=world.get_semantic_annotations_by_type(Milk)[0],
+                goal_pose=Pose3Dimensional.from_xyz_rpy(
+                    2.37, 2.5, 1.05, reference_frame=world.root
+                ),
+                arm=view.right_arm,
+                context=context_of(extensions),
             ),
         ]
     )
 
     run_plan(plan, extensions)
 
-    assert plan.life_cycle_state == LifeCycleValues.SUCCEEDED
+    assert plan.life_cycle_state == LifeCycleValue.SUCCEEDED
 
 
 # %% perception
@@ -332,9 +344,11 @@ def test_perceiving_runs_between_the_motions_around_it(pr2_apartment_context) ->
     """
     world, view, extensions = pr2_apartment_context
     query = PerceptionQuery(
-        Milk,
-        VolumetricBoundingBox(
-            origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+        semantic_annotation=Milk,
+        region=VolumetricBoundingBox(
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=world.root
+            ),
             min_x=-10,
             min_y=-10,
             min_z=-10,
@@ -342,8 +356,8 @@ def test_perceiving_runs_between_the_motions_around_it(pr2_apartment_context) ->
             max_y=10,
             max_z=10,
         ),
-        view,
-        world,
+        robot=view,
+        world=world,
     )
 
     root = expand(
@@ -403,7 +417,10 @@ def reach_action(milk: Milk, view) -> ReachAction:
     :param view: The robot reaching for it.
     :return: A reach at the object's own frame.
     """
-    return ReachAction(grasp=GraspCandidate.from_body_origin(milk), arm=view.right_arm)
+    return ReachAction(
+        grasp_candidate=GraspCandidate.from_body_origin(graspable=milk),
+        arm=view.right_arm,
+    )
 
 
 def test_a_reach_does_not_perceive_by_default(pr2_apartment_context) -> None:
@@ -436,7 +453,7 @@ def test_pick_up_motions_follow_the_object_moved_after_expansion(
     milk = world.get_semantic_annotations_by_type(Milk)[0]
     milk_body = milk.root
 
-    plan = PickUpAction(grasp=milk.grasp_candidates()[0], arm=view.right_arm)
+    plan = PickUpAction(grasp_candidate=milk.grasp_candidates()[0], arm=view.right_arm)
     targets = [
         node.goal_pose
         for node in motion_nodes_of(plan, extensions)
@@ -448,9 +465,11 @@ def test_pick_up_motions_follow_the_object_moved_after_expansion(
     ]
 
     displacement = np.array([0.25, -0.4, 0.1])
-    milk_body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        *(milk_body.global_pose.position.to_np().flatten()[:3] + displacement),
-        reference_frame=world.root,
+    milk_body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            *(milk_body.global_pose.position.to_np().flatten()[:3] + displacement),
+            reference_frame=world.root,
+        )
     )
 
     assert targets

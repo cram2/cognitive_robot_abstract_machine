@@ -1,22 +1,28 @@
+"""
+The SAGE-10k door-opening demo.
+"""
+
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from copy import deepcopy
 
 import numpy as np
 import pytest
 
-import experiments.orm.ormatic_interface  # type: ignore
 from experiments.sage_10k.sage10k_actions import Sage10kOpenDoor
-from krrood.entity_query_language.backends import ProbabilisticBackend
+from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from semantic_digital_twin.specifications.connections import (
-    RevoluteConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Wall,
     Door,
     Handle,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
@@ -30,6 +36,9 @@ from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
 @pytest.fixture
 def wall_door_handle_world():
+    """
+    A world with a wall whose entry way holds a door with a handle.
+    """
     world = World.create_with_root_body("map")
 
     with world.modify_world():
@@ -44,18 +53,20 @@ def wall_door_handle_world():
             name="door",
             world=world,
             scale=Scale(0.11, 1, 2),
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(z=1.0),
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                z=1.0
+            ),
         )
         door.root.visual.dye_shapes(Color.from_rgba(red=0.55, green=0.27, blue=0.07))
 
     with world.modify_world():
-        wall.add(door.entry_way)
+        wall.add(part=door.entry_way)
 
     with world.modify_world():
         handle = Handle.create_with_new_body_in_world(
             name="handle",
             world=world,
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=0.6,
                 y=0.25,
                 x=0.06,
@@ -64,11 +75,13 @@ def wall_door_handle_world():
             scale=Scale(0.05, 0.02, 0.2),
         )
         handle.root.visual.dye_shapes(Color.from_rgba(red=0.8, green=0.8, blue=0.1))
-        door.add(handle)
+        door.add(part=handle)
 
     door.mount_on_movable_joint(
-        RevoluteConnectionSpecification(
-            axis=Vector3.Z(),
+        ScrewAxisConnectionSpecification(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
             dof_limits=DegreeOfFreedomLimits(
                 lower=DerivativeMap(position=0.0, velocity=0.0),
                 upper=DerivativeMap(position=np.pi / 2, velocity=1.0),
@@ -85,7 +98,7 @@ def test_door_opening(wall_door_handle_world, _hsr_world_setup, rclpy_node):
     world.merge_world(hsr_copy)
     odom_combined = world.get_body_by_name("odom_combined")
     odom_combined.parent_connection.origin = (
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1, reference_frame=odom_combined.parent_kinematic_structure_entity
         )
     )
@@ -95,7 +108,7 @@ def test_door_opening(wall_door_handle_world, _hsr_world_setup, rclpy_node):
     run_plan(
         Sage10kOpenDoor(door=door),
         [
-            RobotAccess(robot),
+            RobotAccess(robot=robot),
             StatementGrounding(query_backend=ProbabilisticBackend()),
         ],
     )

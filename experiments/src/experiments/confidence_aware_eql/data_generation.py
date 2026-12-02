@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from krrood.entity_query_language.backends import ProbabilisticBackend
+from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, an
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from probabilistic_model.probabilistic_circuit.rx.helper import fully_factorized
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import fully_factorized
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import Any
@@ -54,8 +54,8 @@ class MassDistribution:
         :return: The generated objects.
         """
         query = a(self.object_class)(root=a(Body)(inertial=an(Inertial)(mass=...)))
-        query.limit(self.number_of_samples)
-        parameters = UnderspecifiedParameters(query)
+        query.limit(n=self.number_of_samples)
+        parameters = UnderspecifiedParameters(statement=query)
         [mass_variable] = parameters.variables.values()
 
         circuit = fully_factorized(
@@ -63,9 +63,9 @@ class MassDistribution:
             means={mass_variable: self.mean},
             variances={mass_variable: self.standard_deviation},
         )
-        registry = DictRegistry({self.object_class: circuit})
-        backend = ProbabilisticBackend(registry)
-        return list(backend.evaluate(query))
+        registry = DictRegistry(models={self.object_class: circuit})
+        backend = ProbabilisticBackend(model_registry=registry)
+        return list(backend.evaluate(expression=query))
 
 
 def generate_familiar_objects(mass_distributions: list[MassDistribution]) -> list[Any]:

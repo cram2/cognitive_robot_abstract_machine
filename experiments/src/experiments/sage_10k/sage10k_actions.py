@@ -1,3 +1,9 @@
+"""
+Actions the Sage10k demonstrations need on top of those coraplex provides.
+"""
+
+from __future__ import annotations
+
 from cramph.composites import StatementNode
 from dataclasses import dataclass
 
@@ -9,9 +15,13 @@ from coraplex.robot_plans.actions.base import SequentialAction
 from cramph.node import StatechartNode
 from coraplex.robot_plans.actions.core.container import OpenAction
 from coraplex.robot_plans.actions.core.misc import MoveToReach
-from semantic_digital_twin.robots.robot_parts import EndEffector
+from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Door
-from krrood_spatial_math.spatial_types import Point2, Pose2D, Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
+)
 from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import (
     PlanarGraphOfBoundingBoxes,
 )
@@ -49,13 +59,15 @@ class Sage10kOpenDoor(SequentialAction):
         y = (min_p.y + max_p.y) / 2
         z = (min_p.z + max_p.z) / 2
 
-        pre_grasp_pose = Pose.from_xyz_rpy(
+        pre_grasp_pose = Pose3Dimensional.from_xyz_rpy(
             x=x, y=y, z=z, reference_frame=self.door.handle.root
         )
 
         # Find a node in free space that is near the pre-grasp pose. gcs is planar, so
         # the query point is its floor-plane projection, not the full 3D position.
-        target_node = gcs.node_of_point(Point2.from_pose(pre_grasp_pose))
+        target_node = gcs.node_of_point(
+            Point2Dimensional.from_pose(pose=pre_grasp_pose)
+        )
 
         gcs = gcs.create_subgraph(
             list(
@@ -66,14 +78,14 @@ class Sage10kOpenDoor(SequentialAction):
         )
 
         reach_query = a(MoveToReach)(
-            target_pose_offset_robot=a(Pose2D)(
-                position=a(Point2)(x=..., y=..., reference_frame=None),
+            target_pose_offset_robot=a(Pose2Dimensional)(
+                position=a(Point2Dimensional)(x=..., y=..., reference_frame=None),
                 yaw=...,
                 reference_frame=None,
             ),
             hip_rotation=0.0,
             reference_T_grasp=pre_grasp_pose,
-            end_effector=variable(EndEffector, self.world.semantic_annotations),
+            arm=variable(Arm, self.world.semantic_annotations),
         )
 
         # constrain_to_free_space attaches the condition to the underlying Entity,
@@ -88,6 +100,6 @@ class Sage10kOpenDoor(SequentialAction):
         reach_query._where_conditions_.append(free_space_condition)
         reach_action = StatementNode(statement=reach_query)
 
-        open_action = OpenAction.from_handle(self.door.handle, arm)
+        open_action = OpenAction.from_handle(handle=self.door.handle, arm=arm)
 
         return [reach_action, open_action]

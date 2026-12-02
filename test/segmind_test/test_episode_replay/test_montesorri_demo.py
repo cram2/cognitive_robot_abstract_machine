@@ -10,7 +10,7 @@ from cramph.context import StatechartContext
 from segmind.players.csv_player import CSVEpisodePlayer
 from semantic_digital_twin.adapters.package_resolver import FileUriResolver
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
@@ -29,7 +29,7 @@ def test_context():
         file_path=f"{multiverse_episodes_dir}/icub_montessori_no_hands/data.csv",
         world=world,
         time_between_frames=datetime.timedelta(milliseconds=0.1),
-        position_shift=Vector3(0, 0, 0),
+        position_shift=Vector3Dimensional(0, 0, 0),
     )
     episode_executor = StatechartExecutor(
         context=context, extensions=[EpisodeSegmentation(player=file_player)]
@@ -42,7 +42,7 @@ def test_context():
     )
     return {
         "world": world,
-        "logger": context.require_extension(SegmindContext).logger,
+        "logger": context.require_extension(extension_type=SegmindContext).logger,
         "context": context,
         "file_player": file_player,
         "episode_executor": episode_executor,
@@ -54,11 +54,15 @@ def test_replay_episode(test_context):
     context = test_context["context"]
     logger = test_context["logger"]
     executor = test_context["episode_executor"]
-    executor.compile(DetectorStatechartBuilder().build(executor.context))
-    assert executor.require_extension(EpisodeSegmentation).player.is_alive()
+    executor.compile(statechart=DetectorStatechartBuilder().build(executor.context))
+    assert executor.require_extension(
+        extension_type=EpisodeSegmentation
+    ).player.is_alive()
     executor.tick_until_end()
     try:
-        while executor.require_extension(EpisodeSegmentation).player.is_alive():
+        while executor.require_extension(
+            extension_type=EpisodeSegmentation
+        ).player.is_alive():
             pass
     finally:
         assert len(logger.get_events()) > 0

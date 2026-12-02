@@ -8,6 +8,7 @@ sends the nodes it chose instead.
 
 from __future__ import annotations
 
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from dataclasses import dataclass, replace
 
 import pytest
@@ -49,6 +50,7 @@ from coraplex.robot_plans.actions.core.navigation import (
     PathPlanningNavigateAction,
 )
 from coraplex.robot_plans.actions.core.pick_up import (
+    FixateObjectAction,
     GraspingAction,
     PickUpAction,
     ReachAction,
@@ -80,12 +82,13 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Tool,
     Whisk,
 )
-from krrood_spatial_math.spatial_types import Pose, Pose2D
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.specifications.connections import (
-    PrismaticConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
 )
@@ -93,7 +96,9 @@ from semantic_digital_twin.world_description.geometry import (
     Scale,
     VolumetricBoundingBox,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.world_entity import Body
 
 from ..test_designator.test_multi_robot_action_designator import _handle_annotation
@@ -110,7 +115,7 @@ from ...statechart_json_round_trip import (
 # %% the executor a case is performed by
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ActionRoundTripCase(NodeRoundTripCase):
     """
     The nodes that send one action or perception node class through JSON, sent from and
@@ -138,8 +143,10 @@ def _milk(world: World) -> Milk:
     return world.get_semantic_annotations_by_type(Milk)[0]
 
 
-def _pose(world: World) -> Pose:
-    return Pose.from_xyz_rpy(x=1.5, y=2.0, z=0.9, reference_frame=world.root)
+def _pose(world: World) -> Pose3Dimensional:
+    return Pose3Dimensional.from_xyz_rpy(
+        x=1.5, y=2.0, z=0.9, reference_frame=world.root
+    )
 
 
 def _handle(world: World) -> Handle:
@@ -169,7 +176,7 @@ def _tool(world: World, tool_type: type[Tool]) -> Tool:
 
 def _whole_scene(world: World) -> VolumetricBoundingBox:
     return VolumetricBoundingBox(
-        origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root),
         min_x=-10,
         min_y=-10,
         min_z=-10,
@@ -183,22 +190,42 @@ def _whole_scene(world: World) -> VolumetricBoundingBox:
 
 
 def _navigate(world: World) -> NavigateAction:
-    return NavigateAction(target_location=_pose(world))
+    """
+    :param world: The world the goal is taken from.
+    :return: A navigation to the shared test pose.
+    """
+    return NavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_pose(pose=_pose(world))
+    )
 
 
 def _face_and_look_at(world: World) -> FaceAndLookAtAction:
+    """
+    :param world: The world the target is taken from.
+    :return: Facing and looking at the shared test pose.
+    """
     return FaceAndLookAtAction(
-        face_at=FaceAtAction(target=_pose(world)),
-        look_at=LookAtAction(target=_pose(world)),
+        face_at=FaceAtAction(look_target=_pose(world)),
+        look_at=LookAtAction(look_target=_pose(world)),
     )
 
 
 def _pick_up(world: World) -> PickUpAction:
-    return PickUpAction(grasp=_milk(world).grasp_candidates()[0], arm=_arm(world))
+    """
+    :param world: The world the milk is taken from.
+    :return: A pick-up of the milk with its first grasp.
+    """
+    return PickUpAction(
+        grasp_candidate=_milk(world).grasp_candidates()[0], arm=_arm(world)
+    )
 
 
 def _place(world: World) -> PlaceAction:
-    return PlaceAction(object_designator=_milk(world), target_location=_pose(world))
+    """
+    :return: A place of the milk with the arm of `world`, which has to follow
+        :func:`_pick_up`.
+    """
+    return PlaceAction(arm=_arm(world), graspable=_milk(world), goal_pose=_pose(world))
 
 
 def _move_and_pick_up(world: World) -> MoveAndPickUpAction:
@@ -210,21 +237,29 @@ def _move_and_pick_up(world: World) -> MoveAndPickUpAction:
 
 
 def _move_and_place(world: World) -> MoveAndPlaceAction:
+    """
+    :return: A placing whose carry names the arm that picked the object up.
+    """
     return MoveAndPlaceAction(
-        carry=CarryAction(navigate=_navigate(world)),
+        carry=CarryAction(navigate=_navigate(world), holding_arms=[_arm(world)]),
         face_and_look_at=_face_and_look_at(world),
         place=_place(world),
     )
 
 
 def _elevator_navigation(world: World) -> list[StatechartNode]:
+    """
+    :return: The statechart nodes of navigating an elevator with an opening door to a floor.
+    """
     with world.modify_world():
         elevator = Elevator.create_with_new_body_in_world(
             name="elevator",
             world=world,
             scale=Scale(2, 2, 2),
-            parent_connection_specification=PrismaticConnectionSpecification(
-                axis=Vector3.Z(),
+            parent_connection_specification=ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                     maximum_speed=1.0
                 ),
@@ -234,14 +269,16 @@ def _elevator_navigation(world: World) -> list[StatechartNode]:
             name="door",
             world=world,
             scale=Scale(0.05, 1, 2),
-            parent_connection_specification=PrismaticConnectionSpecification(
-                axis=Vector3.Y(),
+            parent_connection_specification=ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                    axis=Vector3Dimensional.Y()
+                ),
                 dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                     lower_position=0.0, upper_position=1.0
                 ),
             ),
         )
-        elevator.add(door)
+        elevator.add(part=door)
         ground_floor = GroundFloor.create_with_new_region_in_world(
             name="ground_floor", world=world, scale=Scale(40, 40, 6)
         )
@@ -249,58 +286,66 @@ def _elevator_navigation(world: World) -> list[StatechartNode]:
 
 
 def _robot_body_cases() -> list[ActionRoundTripCase]:
+    """
+    :return: The round trip cases of the actions moving the torso, the grippers and the arms of the robot.
+    """
     return [
         ActionRoundTripCase(
-            MoveTorsoAction,
-            lambda world: [MoveTorsoAction(torso_state=TorsoState.HIGH)],
+            node_type=MoveTorsoAction,
+            build_nodes=lambda world: [MoveTorsoAction(torso_state=TorsoState.HIGH)],
         ),
         ActionRoundTripCase(
-            SetGripperAction,
-            lambda world: [
+            node_type=SetGripperAction,
+            build_nodes=lambda world: [
                 SetGripperAction(
-                    configuration=_arm(world).end_effector.default_configuration(
-                        GripperState.OPEN
-                    )
+                    gripper_configuration=_arm(
+                        world
+                    ).end_effector.default_configuration(GripperState.OPEN)
                 )
             ],
         ),
         ActionRoundTripCase(
-            MoveFingersToWidthAction,
-            lambda world: [
-                MoveFingersToWidthAction(gripper=_arm(world).end_effector, width=0.04)
+            node_type=MoveFingersToWidthAction,
+            build_nodes=lambda world: [
+                MoveFingersToWidthAction(
+                    two_finger_gripper=_arm(world).end_effector, width=0.04
+                )
             ],
             executor_for=physically_simulated_executor,
         ),
         ActionRoundTripCase(
-            ParkArmsAction, lambda world: [ParkArmsAction(arms=_robot(world).all_arms)]
+            node_type=ParkArmsAction,
+            build_nodes=lambda world: [ParkArmsAction(arms=_robot(world).all_arms)],
         ),
         ActionRoundTripCase(
-            FollowToolCenterPointPathAction,
-            lambda world: [
+            node_type=FollowToolCenterPointPathAction,
+            build_nodes=lambda world: [
                 FollowToolCenterPointPathAction(
                     arm=_arm(world),
-                    target_locations=PoseTrajectory([_pose(world), _pose(world)]),
+                    target_locations=PoseTrajectory(poses=[_pose(world), _pose(world)]),
                 )
             ],
         ),
         ActionRoundTripCase(
-            MoveManipulatorAction,
-            lambda world: [
+            node_type=MoveManipulatorAction,
+            build_nodes=lambda world: [
                 MoveManipulatorAction(
-                    target_pose=_pose(world),
-                    end_effector=_arm(world).end_effector,
+                    goal_pose=_pose(world),
+                    arm=_arm(world),
                     allow_gripper_collision=False,
                 )
             ],
         ),
         ActionRoundTripCase(
-            MoveToReach,
-            lambda world: [
+            node_type=MoveToReach,
+            build_nodes=lambda world: [
                 MoveToReach(
-                    target_pose_offset_robot=Pose2D.from_xy_yaw(0.2, -0.55),
+                    target_pose_offset_robot=Pose2Dimensional.from_xy_yaw(
+                        x=0.2, y=-0.55
+                    ),
                     reference_T_grasp=_pose(world),
                     hip_rotation=0.0,
-                    end_effector=_arm(world).end_effector,
+                    arm=_arm(world),
                 )
             ],
         ),
@@ -308,39 +353,59 @@ def _robot_body_cases() -> list[ActionRoundTripCase]:
 
 
 def _navigation_and_perception_cases() -> list[ActionRoundTripCase]:
+    """
+    :return: The cases of the actions that drive, look and perceive.
+    """
     return [
-        ActionRoundTripCase(NavigateAction, lambda world: [_navigate(world)]),
         ActionRoundTripCase(
-            CarryAction, lambda world: [CarryAction(navigate=_navigate(world))]
+            node_type=NavigateAction, build_nodes=lambda world: [_navigate(world)]
         ),
         ActionRoundTripCase(
-            PathPlanningNavigateAction,
-            lambda world: [PathPlanningNavigateAction(target=_pose(world))],
+            node_type=CarryAction,
+            build_nodes=lambda world: [
+                CarryAction(navigate=_navigate(world), holding_arms=[_arm(world)])
+            ],
         ),
         ActionRoundTripCase(
-            LookAtAction, lambda world: [LookAtAction(target=_pose(world))]
+            node_type=PathPlanningNavigateAction,
+            build_nodes=lambda world: [
+                PathPlanningNavigateAction(
+                    planar_goal_pose=Pose2Dimensional.from_pose(pose=_pose(world))
+                )
+            ],
         ),
         ActionRoundTripCase(
-            FaceAtAction, lambda world: [FaceAtAction(target=_pose(world))]
+            node_type=LookAtAction,
+            build_nodes=lambda world: [LookAtAction(look_target=_pose(world))],
         ),
         ActionRoundTripCase(
-            FaceAndLookAtAction, lambda world: [_face_and_look_at(world)]
+            node_type=FaceAtAction,
+            build_nodes=lambda world: [FaceAtAction(look_target=_pose(world))],
         ),
-        ActionRoundTripCase(ElevatorNavigation, _elevator_navigation),
         ActionRoundTripCase(
-            DetectAction,
-            lambda world: [
+            node_type=FaceAndLookAtAction,
+            build_nodes=lambda world: [_face_and_look_at(world)],
+        ),
+        ActionRoundTripCase(
+            node_type=ElevatorNavigation, build_nodes=_elevator_navigation
+        ),
+        ActionRoundTripCase(
+            node_type=DetectAction,
+            build_nodes=lambda world: [
                 DetectAction(
                     technique=DetectionTechnique.TYPES, object_sem_annotation=Milk
                 )
             ],
         ),
         ActionRoundTripCase(
-            PerceptionTask,
-            lambda world: [
+            node_type=PerceptionTask,
+            build_nodes=lambda world: [
                 PerceptionTask(
                     query=PerceptionQuery(
-                        Milk, _whole_scene(world), _robot(world), world
+                        semantic_annotation=Milk,
+                        region=_whole_scene(world),
+                        robot=_robot(world),
+                        world=world,
                     ),
                     answered_by=PerceptionSource.WORLD_MODEL,
                 )
@@ -350,65 +415,87 @@ def _navigation_and_perception_cases() -> list[ActionRoundTripCase]:
 
 
 def _manipulation_cases() -> list[ActionRoundTripCase]:
+    """
+    :return: The manipulation actions whose JSON round trip is tested.
+    """
     return [
         ActionRoundTripCase(
-            ReachAction,
-            lambda world: [
-                ReachAction(grasp=_milk(world).grasp_candidates()[0], arm=_arm(world))
-            ],
-        ),
-        ActionRoundTripCase(
-            GraspingAction,
-            lambda world: [
-                GraspingAction(
-                    grasp=_milk(world).grasp_candidates()[0], arm=_arm(world)
+            node_type=ReachAction,
+            build_nodes=lambda world: [
+                ReachAction(
+                    grasp_candidate=_milk(world).grasp_candidates()[0], arm=_arm(world)
                 )
             ],
         ),
-        ActionRoundTripCase(PickUpAction, lambda world: [_pick_up(world)]),
         ActionRoundTripCase(
-            PlaceAction, lambda world: [_pick_up(world), _place(world)]
-        ),
-        ActionRoundTripCase(
-            OpenAction,
-            lambda world: [
-                OpenAction(grasp=_handle(world).grasp_candidates()[0], arm=_arm(world))
+            node_type=GraspingAction,
+            build_nodes=lambda world: [
+                GraspingAction(
+                    grasp_candidate=_milk(world).grasp_candidates()[0], arm=_arm(world)
+                )
             ],
         ),
         ActionRoundTripCase(
-            CloseAction,
-            lambda world: [
-                CloseAction(grasp=_handle(world).grasp_candidates()[0], arm=_arm(world))
+            node_type=PickUpAction, build_nodes=lambda world: [_pick_up(world)]
+        ),
+        ActionRoundTripCase(
+            node_type=PlaceAction,
+            build_nodes=lambda world: [_pick_up(world), _place(world)],
+        ),
+        ActionRoundTripCase(
+            node_type=OpenAction,
+            build_nodes=lambda world: [
+                OpenAction(
+                    grasp_candidate=_handle(world).grasp_candidates()[0],
+                    arm=_arm(world),
+                )
             ],
         ),
         ActionRoundTripCase(
-            MoveAndPickUpAction, lambda world: [_move_and_pick_up(world)]
+            node_type=CloseAction,
+            build_nodes=lambda world: [
+                CloseAction(
+                    grasp_candidate=_handle(world).grasp_candidates()[0],
+                    arm=_arm(world),
+                )
+            ],
         ),
         ActionRoundTripCase(
-            MoveAndPlaceAction,
-            lambda world: [_pick_up(world), _move_and_place(world)],
+            node_type=FixateObjectAction,
+            build_nodes=lambda world: [
+                FixateObjectAction(end_effector=_arm(world).end_effector)
+            ],
         ),
         ActionRoundTripCase(
-            MoveAndOpenAction,
-            lambda world: [
+            node_type=MoveAndPickUpAction,
+            build_nodes=lambda world: [_move_and_pick_up(world)],
+        ),
+        ActionRoundTripCase(
+            node_type=MoveAndPlaceAction,
+            build_nodes=lambda world: [_pick_up(world), _move_and_place(world)],
+        ),
+        ActionRoundTripCase(
+            node_type=MoveAndOpenAction,
+            build_nodes=lambda world: [
                 MoveAndOpenAction(
                     navigate=_navigate(world),
                     face_and_look_at=_face_and_look_at(world),
                     open_container=OpenAction(
-                        grasp=_handle(world).grasp_candidates()[0], arm=_arm(world)
+                        grasp_candidate=_handle(world).grasp_candidates()[0],
+                        arm=_arm(world),
                     ),
                 )
             ],
         ),
         ActionRoundTripCase(
-            PickAndPlaceAction,
-            lambda world: [
+            node_type=PickAndPlaceAction,
+            build_nodes=lambda world: [
                 PickAndPlaceAction(pick_up=_pick_up(world), place=_place(world))
             ],
         ),
         ActionRoundTripCase(
-            TransportAction,
-            lambda world: [
+            node_type=TransportAction,
+            build_nodes=lambda world: [
                 TransportAction(
                     pick_up=_move_and_pick_up(world), place=_move_and_place(world)
                 )
@@ -420,8 +507,8 @@ def _manipulation_cases() -> list[ActionRoundTripCase]:
 def _tool_cases() -> list[ActionRoundTripCase]:
     return [
         ActionRoundTripCase(
-            MixingAction,
-            lambda world: [
+            node_type=MixingAction,
+            build_nodes=lambda world: [
                 MixingAction(
                     container=_container(world),
                     arm=_arm(world),
@@ -430,8 +517,8 @@ def _tool_cases() -> list[ActionRoundTripCase]:
             ],
         ),
         ActionRoundTripCase(
-            CuttingAction,
-            lambda world: [
+            node_type=CuttingAction,
+            build_nodes=lambda world: [
                 CuttingAction(
                     object_to_cut=_container(world),
                     arm=_arm(world),
@@ -440,8 +527,8 @@ def _tool_cases() -> list[ActionRoundTripCase]:
             ],
         ),
         ActionRoundTripCase(
-            WipingAction,
-            lambda world: [
+            node_type=WipingAction,
+            build_nodes=lambda world: [
                 WipingAction(
                     arm=_arm(world),
                     tool=_tool(world, Sponge),
@@ -450,8 +537,8 @@ def _tool_cases() -> list[ActionRoundTripCase]:
             ],
         ),
         ActionRoundTripCase(
-            PouringAction,
-            lambda world: [
+            node_type=PouringAction,
+            build_nodes=lambda world: [
                 PouringAction(
                     target_container=_container(world),
                     source_container=_tool(world, PouringCup),

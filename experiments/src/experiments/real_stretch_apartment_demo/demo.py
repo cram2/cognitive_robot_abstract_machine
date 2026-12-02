@@ -66,8 +66,11 @@ from semantic_digital_twin.predefined_maps.apartment_environment import (
 )
 from semantic_digital_twin.robots.stretch import Stretch
 from semantic_digital_twin.semantic_annotations.semantic_annotations import CheezeIt
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from cramph.composites import Sequence, StatementNode
 
@@ -81,7 +84,7 @@ CEREAL_SHELF_LAYER_NAME = "shelf_layer2"
 Name of the shelf layer the cereal starts on.
 """
 
-CEREAL_SHELF_LAYER_T_CEREAL = HomogeneousTransformationMatrix.from_xyz_rpy(
+CEREAL_SHELF_LAYER_T_CEREAL = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
     x=-0.1, y=0.0, z=0.115
 )
 """
@@ -96,7 +99,7 @@ How often running this module as a script transports the cereal there and back a
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StretchApartmentDemonstration(RobotDemonstration):
     """
     Stretch transports a cereal box between a shelf and a bedside table in the apartment.
@@ -118,13 +121,15 @@ class StretchApartmentDemonstration(RobotDemonstration):
         """
         return RobotSpecification(
             semantic_annotation_type=self.used_robot,
-            odom_T_robot_start=HomogeneousTransformationMatrix.from_xyz_rpy(1, 1),
+            odometry_T_robot_start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                1, 1
+            ),
         )
 
-    def is_scene_populated(self, world: World) -> bool:
+    def is_scene_populated(self, *, world: World) -> bool:
         return world.is_kinematic_structure_entity_in_world_by_name(CEREAL_NAME)
 
-    def populate_scene(self, world: World) -> None:
+    def populate_scene(self, *, world: World) -> None:
         """
         Spawn the cereal box on its shelf.
         """
@@ -141,21 +146,23 @@ class StretchApartmentDemonstration(RobotDemonstration):
             parent_connection_specification=Connection6DoFSpecification(),
         ).spawn(world, parent=world.get_body_by_name(CEREAL_SHELF_LAYER_NAME))
 
-    def build_context_extensions(self, world: World) -> list[ContextExtension]:
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         """
         Give the plan the Stretch in ``world``, detecting an object before grasping it.
         """
         return [
-            RobotAccess(world.get_semantic_annotations_by_type(self.used_robot)[0]),
+            RobotAccess(
+                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+            ),
             PlanRewriting(transformations=[DetectBeforeGrasp()]),
         ]
 
-    def build_statechart(self, context: StatechartContext) -> Statechart:
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         Carry the cereal box from its shelf to the bedside table and back again.
         """
         world = context.world
-        robot = context.require_extension(RobotAccess).robot
+        robot = context.require_extension(extension_type=RobotAccess).robot
 
         cereal = world.get_semantic_annotations_by_type(CheezeIt)[0]
         arm = robot.all_arms[0]
@@ -167,27 +174,31 @@ class StretchApartmentDemonstration(RobotDemonstration):
             nodes=[
                 ParkArmsAction(arms=robot.all_arms),
                 SetGripperAction(
-                    configuration=arm.end_effector.default_configuration(
+                    gripper_configuration=arm.end_effector.default_configuration(
                         GripperState.CLOSE
                     )
                 ),
                 NavigateAction(
-                    target_location=Pose.from_xyz_rpy(
-                        1.2, 1.2, 0, yaw=np.pi, reference_frame=world.root
+                    planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                        x=1.2, y=1.2, yaw=np.pi, reference_frame=world.root
                     )
                 ),
                 LookAtAction(
-                    target=Pose.from_xyz_rpy(reference_frame=shelf_layer_body)
+                    look_target=Pose3Dimensional.from_xyz_rpy(
+                        reference_frame=shelf_layer_body
+                    )
                 ),
                 StatementNode(
                     statement=a(NavigateAction)(
-                        target_location=Pose.from_xyz_rpy(
-                            0.8, 0.6, 0, yaw=-np.pi / 2, reference_frame=world.root
+                        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                            x=0.8, y=0.6, yaw=-np.pi / 2, reference_frame=world.root
                         )
                     )
                 ),
                 LookAtAction(
-                    target=Pose.from_xyz_rpy(reference_frame=shelf_layer_body)
+                    look_target=Pose3Dimensional.from_xyz_rpy(
+                        reference_frame=shelf_layer_body
+                    )
                 ),
                 DetectAction(
                     technique=DetectionTechnique.TYPES,
@@ -196,18 +207,19 @@ class StretchApartmentDemonstration(RobotDemonstration):
                     accept_first_if_multiple=True,
                 ),
                 PickUpAction(
-                    grasp=cereal.grasp_candidates()[0],
+                    grasp_candidate=cereal.grasp_candidates()[0],
                     arm=arm,
                 ),
                 ParkArmsAction(arms=robot.all_arms),
                 NavigateAction(
-                    target_location=Pose.from_xyz_rpy(
-                        0.8, 0, 0, yaw=np.pi, reference_frame=bedside_table_body
+                    planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                        x=0.8, y=0, yaw=np.pi, reference_frame=bedside_table_body
                     )
                 ),
                 PlaceAction(
-                    object_designator=cereal,
-                    target_location=Pose.from_xyz_rpy(
+                    arm=arm,
+                    graspable=cereal,
+                    goal_pose=Pose3Dimensional.from_xyz_rpy(
                         x=0.1,
                         z=0.56,
                         yaw=np.pi,
@@ -216,27 +228,31 @@ class StretchApartmentDemonstration(RobotDemonstration):
                 ),
                 ParkArmsAction(arms=robot.all_arms),
                 SetGripperAction(
-                    configuration=arm.end_effector.default_configuration(
+                    gripper_configuration=arm.end_effector.default_configuration(
                         GripperState.CLOSE
                     )
                 ),
                 NavigateAction(
-                    target_location=Pose.from_xyz_rpy(
-                        1.2, 1.2, 0, yaw=np.pi, reference_frame=world.root
+                    planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                        x=1.2, y=1.2, yaw=np.pi, reference_frame=world.root
                     )
                 ),
                 LookAtAction(
-                    target=Pose.from_xyz_rpy(reference_frame=shelf_layer_body)
+                    look_target=Pose3Dimensional.from_xyz_rpy(
+                        reference_frame=shelf_layer_body
+                    )
                 ),
                 StatementNode(
                     statement=a(NavigateAction)(
-                        target_location=Pose.from_xyz_rpy(
-                            0.8, 0, 0, yaw=np.pi, reference_frame=bedside_table_body
+                        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                            x=0.8, y=0, yaw=np.pi, reference_frame=bedside_table_body
                         )
                     )
                 ),
                 LookAtAction(
-                    target=Pose.from_xyz_rpy(reference_frame=bedside_table_body)
+                    look_target=Pose3Dimensional.from_xyz_rpy(
+                        reference_frame=bedside_table_body
+                    )
                 ),
                 DetectAction(
                     technique=DetectionTechnique.TYPES,
@@ -246,25 +262,26 @@ class StretchApartmentDemonstration(RobotDemonstration):
                 ),
                 StatementNode(
                     statement=a(PickUpAction)(
-                        grasp=cereal.grasp_candidates()[0],
+                        grasp_candidate=cereal.grasp_candidates()[0],
                         arm=arm,
                     )
                 ),
                 ParkArmsAction(arms=robot.all_arms),
                 NavigateAction(
-                    target_location=Pose.from_xyz_rpy(
-                        0.8, 0.6, 0, yaw=-np.pi / 2, reference_frame=world.root
+                    planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                        x=0.8, y=0.6, yaw=-np.pi / 2, reference_frame=world.root
                     )
                 ),
                 StatementNode(
                     statement=a(PlaceAction)(
-                        object_designator=cereal,
-                        target_location=CEREAL_SHELF_LAYER_T_CEREAL.pose,
+                        arm=arm,
+                        graspable=cereal,
+                        goal_pose=CEREAL_SHELF_LAYER_T_CEREAL.pose,
                     )
                 ),
                 ParkArmsAction(arms=robot.all_arms),
                 SetGripperAction(
-                    configuration=arm.end_effector.default_configuration(
+                    gripper_configuration=arm.end_effector.default_configuration(
                         GripperState.CLOSE
                     )
                 ),
@@ -272,7 +289,7 @@ class StretchApartmentDemonstration(RobotDemonstration):
         )
 
         statechart = Statechart(context=context)
-        statechart.add_node(plan)
+        statechart.add_node(node=plan)
         return statechart
 
 

@@ -29,13 +29,14 @@ from coraplex.robot_plans.actions.core.robot_body import MoveTorsoAction, ParkAr
 from krrood.patterns.path_enumeration import PathEnumeration
 from cramph.composites import Sequence
 from cramph.statechart import Statechart
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Cereal, Milk
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
 )
 
 from semantic_digital_twin.specifications.kinematic_structure_entities import (
@@ -76,19 +77,31 @@ class ExecutionMode(StrEnum):
 
 class DemonstrationResource(PathEnumeration):
     """
-    Scene files relative to the CoraPlex resource directory.
+    Scene files relative to an optional custom resource directory.
     """
 
-    DIRECTORY = "resources"
     APARTMENT = "worlds/apartment.urdf"
     CEREAL = "objects/breakfast_cereal.stl"
     MILK = "objects/milk.stl"
+
+    def locate(self, *, resource_directory: Path | None) -> str:
+        """
+        :return: The scene file from the custom directory or the ROS asset package.
+        """
+        if resource_directory is not None:
+            return str(resource_directory / self)
+        uri = (
+            f"package://iai_apartment/urdf/{self.name}"
+            if self is DemonstrationResource.APARTMENT
+            else f"package://iai_objects/objects/{self.name}"
+        )
+        return PackageUriResolver().resolve(uri)
 
 
 # %% demonstration
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PR2Demonstration(RobotDemonstration):
     """
     Perform a PR2 manipulation sequence against a local or synchronized world.
@@ -129,27 +142,28 @@ class PR2Demonstration(RobotDemonstration):
     Torso configuration for approaching and placing the cereal.
     """
 
-    resource_directory: Path = field(
-        default_factory=lambda: (
-            Path(__file__).resolve().parents[2] / DemonstrationResource.DIRECTORY
-        )
-    )
+    resource_directory: Path | None = None
     """
-    Directory holding the demo's apartment and object meshes.
+    Custom resource directory for the apartment and object meshes, or None to use the
+    ROS asset packages.
     """
 
-    cereal_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            2.37, 1.8, 1.0487
+    cereal_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=2.37, y=1.8, z=1.0487
+            )
         )
     )
     """
     Initial cereal pose relative to the apartment root, in metres.
     """
 
-    milk_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            2.37, 2, 1.0345
+    milk_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=2.37, y=2, z=1.0345
+            )
         )
     )
     """
@@ -160,14 +174,18 @@ class PR2Demonstration(RobotDemonstration):
         if self.task is not DemonstrationTask.PICK_AND_PLACE:
             return WorldSpecification()
         return WorldSpecification.from_urdf(
-            str(self.resource_directory / DemonstrationResource.APARTMENT),
+            DemonstrationResource.APARTMENT.locate(
+                resource_directory=self.resource_directory
+            ),
             objects=[
                 SemanticAnnotationWithRootSpecification(
                     name=self.cereal_body_name,
                     semantic_annotation_type=Cereal,
                     root_specification=BodySpecification.mesh(
                         self.cereal_body_name,
-                        str(self.resource_directory / DemonstrationResource.CEREAL),
+                        DemonstrationResource.CEREAL.locate(
+                            resource_directory=self.resource_directory
+                        ),
                         parent_T_self=self.cereal_start,
                     ),
                 ),
@@ -176,7 +194,9 @@ class PR2Demonstration(RobotDemonstration):
                     semantic_annotation_type=Milk,
                     root_specification=BodySpecification.mesh(
                         DemonstrationResource.MILK.name,
-                        str(self.resource_directory / DemonstrationResource.MILK),
+                        DemonstrationResource.MILK.locate(
+                            resource_directory=self.resource_directory
+                        ),
                         parent_T_self=self.milk_start,
                     ),
                 ),
@@ -185,19 +205,18 @@ class PR2Demonstration(RobotDemonstration):
 
     def robot_specification(self) -> RobotSpecification:
         if self.task is not DemonstrationTask.PICK_AND_PLACE:
-            return RobotSpecification(self.used_robot)
+            return RobotSpecification(semantic_annotation_type=self.used_robot)
         return RobotSpecification(
-            self.used_robot,
-            world_T_odom=HomogeneousTransformationMatrix.from_xyz_rpy(
-                float(self.cereal_start.position.x) - self.simulated_base_distance,
-                float(self.cereal_start.position.y),
+            semantic_annotation_type=self.used_robot,
+            localization_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=float(self.cereal_start.position.x) - self.simulated_base_distance,
+                y=float(self.cereal_start.position.y),
             ),
         )
 
-    def is_scene_populated(self, world: World) -> bool:
+    def is_scene_populated(self, *, world: World) -> bool:
         """
-        Require the measured cereal body for real manipulation; missing bodies raise the
-        world's lookup error instead of requesting a synthetic controller scene.
+        Require a measured cereal body before starting a real pick-and-place run.
 
         See :meth:`RobotDemonstration.is_scene_populated`.
         """
@@ -208,7 +227,7 @@ class PR2Demonstration(RobotDemonstration):
             return True
         return any(body.name.name == self.cereal_body_name for body in world.bodies)
 
-    def populate_scene(self, world: World) -> None:
+    def populate_scene(self, *, world: World) -> None:
         """
         Annotate the existing cereal body without changing its pose or geometry.
         """
@@ -223,18 +242,18 @@ class PR2Demonstration(RobotDemonstration):
         with world.modify_world():
             world.add_semantic_annotation(Cereal(root=cereal_body))
 
-    def build_context_extensions(self, world: World) -> list[ContextExtension]:
-        self.populate_scene(world)
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
+        self.populate_scene(world=world)
         robots = world.get_semantic_annotations_by_type(self.used_robot)
         robot = robots[0] if robots else self.used_robot.from_world(world)
-        return [RobotAccess(robot), StatementGrounding()]
+        return [RobotAccess(robot=robot), StatementGrounding()]
 
-    def build_statechart(self, context: StatechartContext) -> Statechart:
-        robot = context.require_extension(RobotAccess).robot
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
+        robot = context.require_extension(extension_type=RobotAccess).robot
         statechart = Statechart(context=context)
         if self.task is DemonstrationTask.TORSO:
             statechart.add_node(
-                Sequence(
+                node=Sequence(
                     nodes=[
                         MoveTorsoAction(torso_state=TorsoState.HIGH),
                         MoveTorsoAction(torso_state=TorsoState.LOW),
@@ -244,10 +263,11 @@ class PR2Demonstration(RobotDemonstration):
             return statechart
         if self.task is DemonstrationTask.ARMS:
             statechart.add_node(
-                Sequence(nodes=[ParkArmsAction(arms=list(robot.all_arms))])
+                node=Sequence(nodes=[ParkArmsAction(arms=list(robot.all_arms))])
             )
             return statechart
 
+        arm = robot.get_right_arm_if_specified()
         cereal_body = context.world.get_body_by_name(self.cereal_body_name)
         cereal = next(
             annotation
@@ -255,25 +275,29 @@ class PR2Demonstration(RobotDemonstration):
             if annotation.root is cereal_body
         )
         cereal_pose = cereal_body.global_pose
-        place_pose = Pose(
-            position=Point3(
-                float(cereal_pose.position.x),
-                float(cereal_pose.position.y) + self.placement_offset,
-                float(cereal_pose.position.z),
+        place_pose = Pose3Dimensional(
+            position=Point3Dimensional(
+                x=float(cereal_pose.position.x),
+                y=float(cereal_pose.position.y) + self.placement_offset,
+                z=float(cereal_pose.position.z),
             ),
             orientation=cereal_pose.orientation,
             reference_frame=context.world.root,
         )
         statechart.add_node(
-            Sequence(
+            node=Sequence(
                 nodes=[
                     ParkArmsAction(arms=list(robot.all_arms)),
                     MoveTorsoAction(torso_state=self.pick_and_place_torso_state),
                     PickUpAction(
-                        grasp=cereal.grasp_candidates()[0],
-                        arm=robot.get_right_arm_if_specified(),
+                        grasp_candidate=cereal.grasp_candidates()[0],
+                        arm=arm,
                     ),
-                    PlaceAction(object_designator=cereal, target_location=place_pose),
+                    PlaceAction(
+                        arm=arm,
+                        graspable=cereal,
+                        goal_pose=place_pose,
+                    ),
                     ParkArmsAction(arms=list(robot.all_arms)),
                 ],
             )

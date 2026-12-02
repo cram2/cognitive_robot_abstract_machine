@@ -1,362 +1,103 @@
+"""
+Keeping worlds in several processes in step over ROS: each world publishes its model and
+state changes, and applies the changes the other worlds publish.
+"""
+
 from __future__ import annotations
 
-import json
-import os
 import threading
-import time
-from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
-from functools import cached_property
-from typing_extensions import ClassVar
+from numbers import Real
 from uuid import UUID
 
 import numpy as np
-import rclpy  # type: ignore
-import std_msgs.msg
-from rclpy.node import Node as RosNode
-from rclpy.publisher import Publisher
-from rclpy.subscription import Subscription
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from typing_extensions import Any, Iterator
 
-from krrood.adapters.json_serializer import from_json, to_json
+from krrood.adapters.json_serializer import from_json
 from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood_synchronization.messages import Message, ReceivedMessage, StreamPosition
+from krrood_synchronization.ros.topic_synchronizer import TopicSynchronizer
+from semantic_digital_twin.adapters.ros.exceptions import (
+    WorldUpdateReferencesUnknownEntityError,
+)
 from semantic_digital_twin.adapters.ros.messages import (
-    MessageField,
-    MetaData,
-    WorldStateUpdate,
-    Message,
-    ModificationBlock,
     LoadModel,
-    StreamPosition,
+    ModificationBlock,
+    WorldStateUpdate,
     WorldUpdate,
 )
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
 from semantic_digital_twin.callbacks.callback import (
-    StateChangeCallback,
     ModelChangeCallback,
+    StateChangeCallback,
 )
 from semantic_digital_twin.exceptions import (
-    SynchronizerNotConnectedError,
-    WorldEntityWithIDNotInKwargs,
-    WorldUpdateReferencesUnknownEntityError,
-    MissingPublishChangesKWARG,
     ApplyMissedMessagesWhileWorldIsBeingModifiedError,
+    MissingPublishChangesKWARG,
+    StateUpdateContainsNonNumericValuesError,
     StateUpdateContainsUnknownDegreesOfFreedomError,
+    WorldEntityWithIDNotInKwargs,
     WorldHasMultipleSynchronizersError,
     WorldHasNoSynchronizerError,
 )
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_modification import (
+    AddDegreeOfFreedomModification,
+    RemoveDegreeOfFreedomModification,
+)
 from semantic_digital_twin.world_description.world_entity import (
     WorldEntityWithClassBasedID,
 )
 
 
-class PublicationProgress(ABC):
+@dataclass(kw_only=True)
+class Synchronizer(TopicSynchronizer, WorldEntityWithClassBasedID):
     """
-    Reports how far its own changes were published to the other processes.
-
-    Whoever hands out a :class:`StreamPosition` of its own stream tells others what they
-    have to catch up with before they may read the world it publishes.
-    """
-
-    @property
-    @abstractmethod
-    def published_sequence_number(self) -> int:
-        """
-        Position of the message that was published last.
-        """
-        raise NotImplementedError
-
-    @property
-    @abstractmethod
-    def latest_published_position(self) -> StreamPosition:
-        """
-        The position of the last published message, together with its publisher.
-        """
-        raise NotImplementedError
-
-
-@dataclass
-class Synchronizer(WorldEntityWithClassBasedID, PublicationProgress):
-    """
-    Abstract synchronizer to manage world synchronizations between processes running
-    semantic digital twin.
-
-    It manages publishers and subscribers, ensuring proper cleanup after use. The
-    communication is JSON string based.
+    Keeps a world in step with its copies in other processes over a ROS topic.
 
     Every published message carries its position in this synchronizer's stream, and
     every applied message is remembered per publisher, so that two processes can tell
     each other what to catch up with without comparing world models they cannot compare.
-    A message that does not follow the one received from its publisher before reveals
-    that messages in between were lost, which is logged.
     """
 
-    node: RosNode = field(kw_only=True)
-    """
-    The rclpy node used to create the publishers and subscribers.
-    """
+    @property
+    def model_id(self) -> UUID:
+        return self._world._id
 
-    topic_name: str | None = None
-    """
-    The topic name of the publisher and subscriber.
-    """
-
-    connection_timeout: timedelta = timedelta(seconds=5)
-    """
-    How long to wait for the topic of this synchronizer to become usable.
-    """
-
-    discovery_settle_time: timedelta = timedelta(seconds=0.2)
-    """
-    How long no subscriber may appear before the topic counts as connected.
-    """
-
-    discovery_poll_interval: timedelta = timedelta(seconds=0.02)
-    """
-    How long to wait between two looks at the subscribers of the topic while connecting.
-    """
-
-    message_queue_depth: int = 1000
-    """
-    How many messages the publisher and the subscriber keep for a receiver that has not
-    taken them yet; once more are waiting, the oldest are lost.
-    """
-
-    publisher: Publisher | None = field(init=False, default=None)
-    """
-    The publisher used to publish the world state.
-    """
-
-    subscriber: Subscription | None = field(default=None, init=False)
-    """
-    The subscriber to the world state.
-    """
-
-    message_type: ClassVar[type[Message] | None] = None
-    """
-    The type of the message that is sent and received.
-    """
-
-    _published_sequence_number: int = field(default=0, init=False, repr=False)
-    """
-    Position of the message this synchronizer published last.
-    """
-
-    _applied_sequence_numbers: dict[MetaData, int] = field(
-        default_factory=dict, init=False, repr=False
-    )
-    """
-    The highest position applied so far, per publisher.
-    """
-
-    _received_sequence_numbers: dict[MetaData, int] = field(
-        default_factory=dict, init=False, repr=False
-    )
-    """
-    The position of the message received last, per publisher.
-    """
-
-    _sequence_number_lock: threading.Lock = field(
-        default_factory=threading.Lock, init=False, repr=False
-    )
-    """
-    Guards the published and applied positions.
-
-    Messages are published and applied on different threads, and both positions are read
-    by whoever waits for one of them.
-    """
-
-    def __post_init__(self):
-        self.subscriber = self.node.create_subscription(
-            std_msgs.msg.String,
-            topic=self.topic_name,
-            callback=self.subscription_callback,
-            qos_profile=self.message_queue_depth,
-        )
-        self.publisher = self.node.create_publisher(
-            std_msgs.msg.String,
-            topic=self.topic_name,
-            qos_profile=self.message_queue_depth,
-        )
-        self.wait_until_connected()
-
-    def wait_until_connected(self) -> None:
+    @contextmanager
+    def publishing_in_order(self) -> Iterator[None]:
         """
-        Block until what this synchronizer publishes reaches the processes that already
-        listen on its topic.
-
-        A publisher drops what it sends to subscribers it has not discovered yet, so a
-        world that is modified right after its synchronizer was created would keep those
-        changes to itself. Ros names no moment at which every process is known, so this
-        waits for the subscribers it can see to be matched and for no further one to
-        turn up.
-
-        :raises SynchronizerNotConnectedError: If not even the subscriber of this
-            synchronizer itself was matched in time.
+        :meth:`TopicSynchronizer.publishing_in_order`, but in the stream of publications
+        of the whole world, which every synchronizer of the world shares.
         """
-        deadline = time.monotonic() + self.connection_timeout.total_seconds()
-        subscriber_count = self.publisher.get_subscription_count()
-        settled_since = time.monotonic()
-        while time.monotonic() < deadline:
-            current_count = self.publisher.get_subscription_count()
-            if current_count != subscriber_count:
-                subscriber_count = current_count
-                settled_since = time.monotonic()
-            elif (
-                current_count > 0
-                and time.monotonic() - settled_since
-                >= self.discovery_settle_time.total_seconds()
-            ):
-                return
-            time.sleep(self.discovery_poll_interval.total_seconds())
-        raise SynchronizerNotConnectedError(
-            topic_name=self.topic_name, timeout=self.connection_timeout
-        )
+        with self._world.get_world_model_manager().publishing_in_order():
+            yield
 
-    @cached_property
-    def meta_data(self) -> MetaData:
+    def build_message(self, *, received: ReceivedMessage) -> Message:
         """
-        The metadata of the synchronizer which can be used to compare origins of
-        messages.
+        :param received: A message of another synchronizer.
+        :return: The message built against the world as it is now.
+        :raises WorldUpdateReferencesUnknownEntityError: If the message refers to an
+            entity the world does not have.
         """
-        return MetaData(
-            world_id=self._world._id,
-            node_name=self.node.get_name(),
-            process_id=os.getpid(),
-        )
-
-    def subscription_callback(self, message: std_msgs.msg.String):
-        """
-        Wrap the origin subscription callback by self-skipping and disabling the next
-        world callback. Holds the world lock while deserializing to ensure no changes
-        happen while building the tracker and running from_json.
-
-        :param message: The incoming ROS string message containing a serialized
-            synchronization message.
-        """
-        content = json.loads(message.data)
         with self._world._world_lock:
             tracker = WorldEntityWithIDKwargsTracker.from_world(self._world)
             try:
-                deserialized_message = from_json(content, **tracker.create_kwargs())
+                return from_json(received.content, **tracker.create_kwargs())
             except WorldEntityWithIDNotInKwargs as unknown_entity:
-                # More concrete exception for synchronizer
                 raise WorldUpdateReferencesUnknownEntityError(
-                    publisher=from_json(content[MessageField.META_DATA]),
+                    sender=received.position.origin.sender,
                     entity_id=unknown_entity.key,
                     entity_name=unknown_entity.world_entity_name,
                 ) from unknown_entity
 
-            if deserialized_message.meta_data == self.meta_data:
-                return
 
-            self._notice_lost_messages(deserialized_message)
-            self._subscription_callback(deserialized_message)
-
-    def _notice_lost_messages(
-        self, message: Message, warning_throttle_period: float = 1.0
-    ) -> None:
-        """
-        Warn that messages of the publisher of `message` were lost if `message` does not
-        follow the one received from it before.
-
-        Only what changed is published, so the world may differ from the publisher's in
-        what the lost messages carried.
-
-        :param message: A message just received from another synchronizer.
-        :param warning_throttle_period: The fewest seconds between two warnings.
-        """
-        publisher = message.meta_data
-        with self._sequence_number_lock:
-            last_received = self._received_sequence_numbers.get(publisher)
-            self._received_sequence_numbers[publisher] = message.sequence_number
-        if last_received is None or message.sequence_number == last_received + 1:
-            return
-        self.node.get_logger().warning(
-            f"Updates #{last_received + 1} to #{message.sequence_number - 1} of "
-            f"'{publisher.node_name}' were lost, so this world may differ from the one "
-            f"of the publisher.",
-            throttle_duration_sec=warning_throttle_period,
-        )
-
-    @property
-    def published_sequence_number(self) -> int:
-        with self._sequence_number_lock:
-            return self._published_sequence_number
-
-    @property
-    def latest_published_position(self) -> StreamPosition:
-        return StreamPosition(
-            origin=self.meta_data, sequence_number=self.published_sequence_number
-        )
-
-    def has_applied(self, position: StreamPosition) -> bool:
-        """
-        Whether everything up to ``position`` was applied to this world.
-
-        A publisher this world never heard from is treated as being at the start of its
-        stream, so its first message is still awaited.
-        """
-        with self._sequence_number_lock:
-            applied = self._applied_sequence_numbers.get(position.origin, 0)
-        return applied >= position.sequence_number
-
-    def record_applied(self, message: Message):
-        """
-        Remember how far this world caught up with the publisher of ``message``.
-
-        Called when a message is applied rather than when it is received, so that a
-        buffered message does not count as caught up with.
-        """
-        position = message.position
-        with self._sequence_number_lock:
-            self._applied_sequence_numbers[position.origin] = max(
-                self._applied_sequence_numbers.get(position.origin, 0),
-                position.sequence_number,
-            )
-
-    @abstractmethod
-    def _subscription_callback(self, msg: message_type):
-        """
-        Callback function called when receiving new messages from other publishers.
-        """
-        raise NotImplementedError
-
-    def publish(self, msg: Message):
-        """
-        Publish a message to the synchronization topic, stamped with its position in
-        this synchronizer's stream.
-
-        Waits for its turn in the stream of publications of the world, so that a message
-        cannot overtake the changes that were published before the one it describes.
-
-        :param msg: The message to publish.
-        """
-        with self._world.get_world_model_manager().publishing_in_order():
-            with self._sequence_number_lock:
-                self._published_sequence_number += 1
-                msg.sequence_number = self._published_sequence_number
-            self.publisher.publish(std_msgs.msg.String(data=json.dumps(to_json(msg))))
-
-    def close(self):
-        """
-        Clean up publishers and subscribers.
-        """
-        if self.subscriber is not None:
-            self.node.destroy_subscription(self.subscriber)
-            self.subscriber = None
-
-        if self.publisher is not None:
-            self.node.destroy_publisher(self.publisher)
-            self.publisher = None
-
-
-@dataclass
+@dataclass(kw_only=True)
 class ModelReloadSynchronizer(Synchronizer):
     """
     Synchronizes the model reloading process across different systems using ROS
@@ -367,8 +108,6 @@ class ModelReloadSynchronizer(Synchronizer):
     ModelSynchronizer and hence need to force all processes to load your world model.
     Note that this may take a couple of seconds.
     """
-
-    message_type: ClassVar[type[Message]] = LoadModel
 
     session: Session = None
     """
@@ -416,14 +155,17 @@ class ModelReloadSynchronizer(Synchronizer):
         dao = to_dao(self._world)
         self.session.add(dao)
         self.session.commit()
-        message = LoadModel(primary_key=dao.database_id, meta_data=self.meta_data)
-        self.publish(message)
+        message = LoadModel(
+            primary_key=dao.database_id, position=StreamPosition(origin=self.origin)
+        )
+        self.publish(message=message)
 
-    def _subscription_callback(self, msg: LoadModel):
+    def _handle_received_message(self, *, received: ReceivedMessage) -> None:
+        reload = self.build_message(received=received)
         if self.defer_incoming_reloads:
-            self.pending_reload = msg
+            self.pending_reload = reload
             return
-        self.apply_reload(msg)
+        self.apply_reload(reload)
 
     def apply_pending_reload(self):
         """
@@ -448,10 +190,17 @@ class ModelReloadSynchronizer(Synchronizer):
         )
         new_world = self.session.scalars(query).one().from_dao()
         self._world._replace_with(new_world)
-        self.record_applied(msg)
+        self.record_applied(position=msg.position)
+        for synchronizer in [
+            self,
+            *WorldSynchronizer.all_callbacks_of_this_type_from_world(self._world),
+        ]:
+            synchronizer.forget_divergences_from_same_model(
+                publisher=msg.position.origin
+            )
 
 
-@dataclass(eq=False)
+@dataclass(kw_only=True, eq=False)
 class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
     """
     Single ``/world_sync`` topic synchronizer for ordered model + state delivery.
@@ -461,8 +210,6 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
     received first, eliminating the cross-topic race that causes ``KeyError`` when state
     messages arrive before the model update that introduced the referenced DOF UUIDs.
     """
-
-    message_type: ClassVar[type[Message] | None] = WorldUpdate
 
     topic_name: str = "/semantic_digital_twin/world_sync"
 
@@ -476,11 +223,12 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
     example a controller that must not have the world changed under a running motion.
     """
 
-    missed_messages: list[WorldUpdate] = field(
+    missed_messages: list[ReceivedMessage] = field(
         default_factory=list, init=False, repr=False
     )
     """
-    Buffer for messages that were received but not applied yet.
+    Buffer for messages that were received but not applied yet, each built against the
+    world only when it is applied, so it may refer to what an earlier one introduces.
 
     These messages can be applied later by calling ``apply_missed_messages()`` or, up to
     the next model modification, ``apply_missed_state_updates()``.
@@ -514,16 +262,22 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             )
         return synchronizers[0]
 
-    def __post_init__(self):
-        # Called explicitly instead of via super(): Synchronizer does not chain to its own
-        # base, so only naming both branches of the MRO runs the ros setup and the callback
-        # registration.
+    def __post_init__(self) -> None:
+        """
+        Connect to the topic and start listening to the changes of the world.
+        """
+        # Called explicitly instead of via super(): TopicSynchronizer does not chain to its
+        # own base, so only naming both branches of the MRO runs the ros setup and the
+        # callback registration.
         Synchronizer.__post_init__(self)
         ModelChangeCallback.__post_init__(self)
 
-    def on_model_change(self, publish_changes: bool | None = None, **kwargs):
+    def on_model_change(
+        self, *, publish_changes: bool | None = None, **kwargs: Any
+    ) -> None:
         """
-        Send the modification block the world just recorded to the other synchronizers.
+        Send the modification block the world just recorded to the other synchronizers,
+        together with every position, including those written inside the block.
 
         Implements
         :meth:`~semantic_digital_twin.callbacks.callback.ModelChangeCallback.on_model_change`.
@@ -538,30 +292,35 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             return
 
         model_block = ModificationBlock(
-            meta_data=self.meta_data,
+            position=StreamPosition(origin=self.origin),
             modifications=self._world.get_world_model_manager().model_modification_blocks[
                 -1
             ],
         )
-        update = WorldUpdate(meta_data=self.meta_data, modification_block=model_block)
+        positions = self._world.state.to_uuid_position_dict()
+        state_message = WorldStateUpdate(
+            position=StreamPosition(origin=self.origin),
+            ids=list(positions.keys()),
+            states=list(positions.values()),
+        )
+        update = WorldUpdate(
+            position=StreamPosition(origin=self.origin),
+            modification_block=model_block,
+            state_update=state_message,
+        )
         self._publish_or_defer(update)
+        self.update_previous_world_state()
 
     def on_state_change(
-        self,
-        publish_changes: bool | None = None,
-        force_republish: bool = False,
-        **kwargs,
-    ):
+        self, *, publish_changes: bool | None = None, **kwargs: Any
+    ) -> None:
         """
-        Send the positions of the degrees of freedom to the other synchronizers.
+        Send the positions that moved since the last message to the other synchronizers.
 
         Implements
         :meth:`~semantic_digital_twin.callbacks.callback.StateChangeCallback.on_state_change`.
 
         :param publish_changes: Whether this state change may leave the world.
-        :param force_republish: Whether to send every degree of freedom instead of only
-            the ones that moved since the last message, so a receiver that has just
-            applied a model modification is given the whole state.
         :raises MissingPublishChangesKWARG: If the notification did not say whether to
             publish.
         """
@@ -570,40 +329,32 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
         if not publish_changes:
             return
 
-        changes = (
-            self._world.state.to_uuid_position_dict()
-            if force_republish
-            else self.compute_state_changes()
-        )
+        changes = self.compute_state_changes()
         if not changes:
             return
 
         state_message = WorldStateUpdate(
-            meta_data=self.meta_data,
+            position=StreamPosition(origin=self.origin),
             ids=list(changes.keys()),
             states=list(changes.values()),
         )
-        update = WorldUpdate(meta_data=self.meta_data, state_update=state_message)
+        update = WorldUpdate(
+            position=StreamPosition(origin=self.origin), state_update=state_message
+        )
         self._publish_or_defer(update)
         self.update_previous_world_state()
 
     def _publish_or_defer(self, update: WorldUpdate) -> None:
         """
-        Publishes ``update`` now, or defers it until the world lock is released.
-
-        A modification that is still running has not produced its model block yet, so
-        publishing a state change from inside it would send degrees of freedom that the
-        receivers cannot know yet. Deferring to the world's ``pending_publications``,
-        which are flushed after the lock is released, keeps a state update behind the
-        model update that introduces what it refers to. Outside a modification (usually
-        just during state changes) no lock is held, so we publish directly.
+        Publish ``update`` now, or, while a modification of the world is ending, once
+        that modification has released the world lock, in the order the updates came.
         """
         if self._world.world_is_being_modified:
             self._world.get_world_model_manager().pending_publications.append(
-                lambda: self.publish(update)
+                lambda: self.publish(message=update)
             )
         else:
-            self.publish(update)
+            self.publish(message=update)
 
     def compute_state_changes(self) -> dict[UUID, float]:
         """
@@ -633,12 +384,24 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             for index in changed_indices
         }
 
-    def _subscription_callback(self, message: WorldUpdate):
-        if self._is_paused or self.defer_incoming_updates:
-            with self._missed_message_lock:
-                self.missed_messages.append(message)
+    def _handle_received_message(self, *, received: ReceivedMessage) -> None:
+        with self._missed_message_lock:
+            is_buffered = self._is_paused or self.defer_incoming_updates
+            if is_buffered:
+                self.missed_messages.append(received)
+        if is_buffered:
             return
-        self.apply_message(message)
+        self.apply_message(self.build_message(received=received))
+
+    def stop_deferring_incoming_updates(self) -> None:
+        """
+        Apply the buffered messages, and every later message as it arrives, in the order
+        they were published.
+        """
+        with self._world._world_lock:
+            with self._missed_message_lock:
+                self.defer_incoming_updates = False
+            self.apply_missed_messages()
 
     @property
     def has_buffered_model_modification(self) -> bool:
@@ -651,23 +414,29 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
         """
         with self._missed_message_lock:
             return any(
-                message.modification_block is not None
+                WorldUpdate.carries_model_modification(received=message)
                 for message in self.missed_messages
             )
 
-    def apply_message(self, message: WorldUpdate):
+    def apply_message(self, message: WorldUpdate) -> None:
         """
-        Apply model first, then state — preserves the ordering invariant.
+        Apply the model change of ``message`` and then its state, as one modification.
 
-        Both are applied under a single hold of ``_world_lock`` so a combined update is
-        atomic: no other thread can observe the new model structure without its accompanying state.
+        No other thread and no callback of the world sees the new model without the
+        state that came with it. A state that cannot be applied leaves the model
+        untouched too.
         """
-        with self._world._world_lock:
+        with self._world.modify_world(publish_changes=False):
+            if message.state_update is not None:
+                self._check_state_update(
+                    state_update=message.state_update,
+                    modification_block=message.modification_block,
+                )
             if message.modification_block is not None:
                 self._apply_model(message.modification_block)
             if message.state_update is not None:
                 self._apply_state(message.state_update)
-        self.record_applied(message)
+            self.record_applied(position=message.position)
 
     def _apply_model(self, modification_block_message: ModificationBlock):
         """
@@ -675,34 +444,65 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
         state.
         """
         with self._world.modify_world(publish_changes=False):
-            modification_block_message.modifications.apply(self._world)
+            modification_block_message.modifications.apply(world=self._world)
 
-    def _apply_state(self, state_update_message: WorldStateUpdate):
+    def _check_state_update(
+        self,
+        *,
+        state_update: WorldStateUpdate,
+        modification_block: ModificationBlock | None = None,
+    ) -> None:
         """
-        Applies the state, and raises a StateUpdateContainsUnknownDegreesOfFreedomError
-        if we receive unknown degree of freedom.
+        :param state_update: A received state.
+        :param modification_block: The model modification received with it, whose
+            degrees of freedom the state may already refer to.
+        :raises StateUpdateContainsUnknownDegreesOfFreedomError: If the state refers to
+            a degree of freedom the world will not hold.
+        :raises StateUpdateContainsNonNumericValuesError: If a value is not a number.
         """
-        identifier_index_state_triples = [
-            (identifier, self._world.state._index.get(identifier), state_value)
-            for identifier, state_value in zip(
-                state_update_message.ids, state_update_message.states
-            )
-        ]
+        known_identifiers = set(self._world.state.keys())
+        if modification_block is not None:
+            for modification in modification_block.modifications:
+                match modification:
+                    case AddDegreeOfFreedomModification():
+                        known_identifiers.add(modification.degree_of_freedom.id)
+                    case RemoveDegreeOfFreedomModification():
+                        known_identifiers.discard(modification.degree_of_freedom_id)
         unknown_identifiers = [
             identifier
-            for identifier, index, _ in identifier_index_state_triples
-            if index is None
+            for identifier in state_update.ids
+            if identifier not in known_identifiers
         ]
         if unknown_identifiers:
             raise StateUpdateContainsUnknownDegreesOfFreedomError(
                 unknown_identifiers=unknown_identifiers
             )
-        indices = [index for _, index, _ in identifier_index_state_triples]
-        state_values = [
-            state_value for _, _, state_value in identifier_index_state_triples
+        non_numeric_states = [
+            state for state in state_update.states if not isinstance(state, Real)
         ]
+        if non_numeric_states:
+            raise StateUpdateContainsNonNumericValuesError(
+                non_numeric_states=non_numeric_states
+            )
+
+    def _apply_state(self, state_update_message: WorldStateUpdate) -> None:
+        """
+        Write the received positions to the degrees of freedom they name and announce
+        them to the state change callbacks of the world.
+
+        :raises StateUpdateContainsUnknownDegreesOfFreedomError: If the state refers to
+            a degree of freedom the world does not hold.
+        :raises StateUpdateContainsNonNumericValuesError: If a value is not a number.
+        """
         with self._world._world_lock:
-            self._world.state._data[0, indices] = np.asarray(state_values, dtype=float)
+            self._check_state_update(state_update=state_update_message)
+            indices = [
+                self._world.state._index[identifier]
+                for identifier in state_update_message.ids
+            ]
+            self._world.state._data[0, indices] = np.asarray(
+                state_update_message.states, dtype=float
+            )
             self.update_previous_world_state()
         self._world.notify_state_change(publish_changes=False)
 
@@ -734,7 +534,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
         """
         with self._missed_message_lock:
             for position, message in enumerate(self.missed_messages):
-                if message.modification_block is not None:
+                if WorldUpdate.carries_model_modification(received=message):
                     return position
             return len(self.missed_messages)
 
@@ -746,6 +546,9 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
         between messages, which is required for state messages that follow model
         messages (``compiled_all_fks`` must exist before ``notify_state_change`` is
         called).
+
+        A message that cannot be applied is reported as in :meth:`subscription_callback`
+        and does not keep the messages after it from being applied.
 
         :raises ApplyMissedMessagesWhileWorldIsBeingModifiedError: If called while a
             ``modify_world`` context is active on this synchronizer's world.
@@ -763,7 +566,12 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
         # concurrent modify_world on another thread serializes behind it instead of interleaving.
         with self._world._world_lock:
             for message in pending_messages:
-                self.apply_message(message)
+                self._handle_reporting_divergence(
+                    received=message,
+                    handle=lambda *, received: self.apply_message(
+                        self.build_message(received=received)
+                    ),
+                )
 
     def resume(self):
         """

@@ -177,3 +177,13 @@ CLAUDE.local.md
 
 # Some robokudo annotators have default models downloaded
 robokudo/src/robokudo/models/
+
+# The collision matrix test writes its SRDF into the directory pytest runs from
+/test.srdf
+/test/test.srdf
+
+# temporary files a file is written to before it replaces its destination
+.pending_writes/
+
+# C++ that Cython generates from the impurity of joint probability trees
+krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/learning/structure/jpt/impurity.cpp

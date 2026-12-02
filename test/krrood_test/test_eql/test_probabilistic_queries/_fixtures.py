@@ -1,23 +1,23 @@
 from dataclasses import dataclass
 
-from probabilistic_model.distributions.uniform import UniformDistribution
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     leaf,
 )
-from random_events.interval import closed
-from random_events.variable import Continuous
+from krrood.random_events.interval import closed
+from krrood.random_events.variable import Continuous
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Coin:
     a: float
     b: float
     c: float
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OtherClass:
     d: float
 
@@ -34,13 +34,28 @@ def build_three_independent_variables_circuit() -> tuple:
     on `c`, and vice versa -- used throughout test_probabilistic_queries/ to check EQL
     results against the same operation called directly on the circuit.
     """
-    var_a = Continuous("Coin.a")
-    var_b = Continuous("Coin.b")
-    var_c = Continuous("Coin.c")
+    var_a = Continuous(name="Coin.a")
+    var_b = Continuous(name="Coin.b")
+    var_c = Continuous(name="Coin.c")
 
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(leaf(UniformDistribution(variable=var_a, interval=closed(0, 1).simple_sets[0]), circuit))
-    root.add_subcircuit(leaf(UniformDistribution(variable=var_b, interval=closed(0, 2).simple_sets[0]), circuit))
-    root.add_subcircuit(leaf(UniformDistribution(variable=var_c, interval=closed(0, 3).simple_sets[0]), circuit))
+    root.add_subcircuit(
+        leaf(
+            UniformDistribution(variable=var_a, interval=closed(0, 1).simple_sets[0]),
+            circuit,
+        )
+    )
+    root.add_subcircuit(
+        leaf(
+            UniformDistribution(variable=var_b, interval=closed(0, 2).simple_sets[0]),
+            circuit,
+        )
+    )
+    root.add_subcircuit(
+        leaf(
+            UniformDistribution(variable=var_c, interval=closed(0, 3).simple_sets[0]),
+            circuit,
+        )
+    )
     return circuit, var_a, var_b, var_c

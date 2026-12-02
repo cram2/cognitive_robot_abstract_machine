@@ -1,3 +1,7 @@
+"""
+The Rollin' Justin robot: its joints and robot parts.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -5,7 +9,7 @@ from abc import ABC
 from dataclasses import dataclass
 from typing_extensions import Self
 
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     GripperState,
@@ -35,7 +39,10 @@ from semantic_digital_twin.robots.robot_parts import (
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -281,6 +288,10 @@ class JustinLeftHand(
         JustinLeftRingFinger,
     ],
 ):
+    """
+    The left hand of Justin, with four fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -302,12 +313,12 @@ class JustinLeftHand(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.NEGATIVE_X(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -331,6 +342,10 @@ class JustinRightHand(
         JustinRightMiddleFinger,
     ],
 ):
+    """
+    The right hand of Justin, with four fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -352,12 +367,12 @@ class JustinRightHand(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -423,6 +438,10 @@ class JustinRightArm(Arm[JustinRightHand]):
 
 @dataclass(eq=False)
 class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The camera in Justin's head.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -430,7 +449,7 @@ class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
         return cls(
             root=cls.create_optical_body(
                 robot_root._world.get_body_in_branch_by_name(robot_root, "head2"),
-                HomogeneousTransformationMatrix(),
+                HomogeneousTransformationMatrix3Dimensional(),
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
@@ -489,9 +508,13 @@ class JustinTorso(
 
 @dataclass(eq=False)
 class JustinMobileBase(MobileBase[OmniDrive], HasTorso[JustinTorso]):
+    """
+    The omnidirectional base of Justin, with its torso.
+    """
+
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.X()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.X()
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(

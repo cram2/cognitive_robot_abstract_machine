@@ -14,7 +14,9 @@ The default apartment scene completes with the model’s MID torso configuration
 
 ## Local simulation
 
-Activate the workspace Python environment and source ROS 2 and the ROS workspace overlay. The PR2 model comes from `iai_pr2_description`; the pick-and-place scene uses the apartment and object resources supplied with CoraPlex.
+Activate the workspace Python environment and source ROS 2 and the ROS workspace
+overlay. `iai_pr2_description` supplies the PR2 model. Pick-and-place uses
+`iai_apartment` and `iai_objects` from the Jazzy maps overlay.
 
 From the repository root:
 
@@ -28,7 +30,10 @@ python coraplex/demos/pr2_ros_bridge_demo/pr2_demo.py --task pick-place --mode s
 
 ## Controller execution through the bridge
 
-`real` selects `RealRobotPlanExecutor`. The demo fetches the world from an already running ROS 2 Giskard server, synchronizes it, and sends the plan's statechart through the standard Giskard client. The shared demonstration framework passes its ROS node to the executor. The configured `ros_node_name` is consumed by `RobotDemonstration.acquire_world()` when starting that session.
+`real` selects `RealRobotPlanExecutor`. The demo joins the controller's shared
+ROS 2 world and sends the plan's statechart through the standard Giskard client.
+The demonstration framework passes its ROS node to the world connection and
+the executor.
 
 ### Where the ROS 1/2 bridge belongs
 
@@ -84,10 +89,10 @@ tests does not establish that the full CI matrix passes.
 The command-line options above are unchanged. Python callers now pass
 `executor_type=KinematicallySimulatedPlanExecutor` or
 `executor_type=RealRobotPlanExecutor`, rather than `execution_type=ExecutionType...`.
-The demo implements `build_context_extensions()` and `build_statechart()` for the
-shared framework, using `RobotAccess`, `StatementGrounding`, and a `Sequence` of
-standard actions. World construction uses the framework's current specification
-API. A controller pick-and-place still requires the measured cereal body before
+The demo implements `build_context_extensions(world=...)` and
+`build_statechart(context=...)` for the shared framework. The simulation sets
+the robot's start through `RobotSpecification.localization_pose`.
+A controller pick-and-place still requires the measured cereal body before
 scene population; it never inserts the simulated apartment into that world.
 
 These checks do not establish successful motion or physical grasping on the PR2. Hardware and bridge integration require a separate run with the configured controller.

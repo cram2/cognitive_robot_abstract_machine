@@ -52,7 +52,9 @@ from krrood.entity_query_language.verbalization.morphology import present_partic
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.robots.daisy import DAiSy
 from semantic_digital_twin.robots.robot_parts import EndEffector
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.specifications.worlds import WorldSpecification
 from semantic_digital_twin.world import World
@@ -98,7 +100,7 @@ class ExecutionChoice(StrEnum):
 # %% demonstration
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DAiSyGripperDemonstration(RobotDemonstration):
     """
     DAiSy opens and closes its grippers through the full preset/flex and alone/together
@@ -125,24 +127,30 @@ class DAiSyGripperDemonstration(RobotDemonstration):
         """
         return RobotSpecification(
             semantic_annotation_type=self.used_robot,
-            odom_T_robot_start=HomogeneousTransformationMatrix.from_xyz_rpy(1, 1),
+            localization_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                1, 1
+            ),
         )
 
-    def is_scene_populated(self, world: World) -> bool:
+    def is_scene_populated(self, *, world: World) -> bool:
         return True
 
-    def build_context_extensions(self, world: World) -> list[ContextExtension]:
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         """
         Give the plan the DAiSy in ``world``.
         """
-        return [RobotAccess(world.get_semantic_annotations_by_type(self.used_robot)[0])]
+        return [
+            RobotAccess(
+                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+            )
+        ]
 
-    def build_statechart(self, context: StatechartContext) -> Statechart:
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         Open and close both grippers: each one alone, then both together, with the
         preset states first and the flex states afterwards.
         """
-        daisy = context.require_extension(RobotAccess).robot
+        daisy = context.require_extension(extension_type=RobotAccess).robot
         left_gripper = daisy.left_arm.end_effector
         right_gripper = daisy.right_arm.end_effector
         steps = [ParkArmsAction(arms=daisy.all_arms)]
@@ -163,7 +171,7 @@ class DAiSyGripperDemonstration(RobotDemonstration):
                     )
                 )
         statechart = Statechart(context=context)
-        statechart.add_node(Sequence(nodes=steps))
+        statechart.add_node(node=Sequence(nodes=steps))
         return statechart
 
     def create_steps_moving(
@@ -177,7 +185,7 @@ class DAiSyGripperDemonstration(RobotDemonstration):
             configuration of `state`, and waiting :attr:`pause_after_motion` after it.
         """
         moves = [
-            SetGripperAction(configuration=gripper.default_configuration(state))
+            SetGripperAction(gripper_configuration=gripper.default_configuration(state))
             for gripper in grippers
         ]
         return [

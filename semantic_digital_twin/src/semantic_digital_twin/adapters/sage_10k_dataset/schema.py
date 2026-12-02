@@ -1,5 +1,11 @@
+"""
+The scenes of the SAGE-10k dataset as its JSON files describe them, and building worlds
+from them.
+"""
+
 from __future__ import annotations
 
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,9 +30,12 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     DoorWithType,
 )
 from semantic_digital_twin.specifications.connections import (
-    RevoluteConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
@@ -111,7 +120,7 @@ class HasXYZ(Sage10kBase):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         return cls(x=data["x"], y=data["y"], z=data["z"])
 
 
@@ -183,7 +192,7 @@ class Sage10kSize(Sage10kBase):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         return cls(height=data["height"], length=data["length"], width=data["width"])
 
 
@@ -209,7 +218,7 @@ class Sage10kPhysicallyBasedRendering(SubclassJSONSerializer):
 
     @classmethod
     def _from_json(
-        cls, data: dict[str, Any], **kwargs
+        cls, *, data: dict[str, Any], **kwargs
     ) -> Sage10kPhysicallyBasedRendering:
         return cls(metallic=data["metallic"], roughness=data["roughness"])
 
@@ -261,11 +270,11 @@ class Sage10kWall(Sage10kWithID):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Sage10kWall:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Sage10kWall:
         return cls(
             id=data["id"],
-            start_point=Sage10kPosition._from_json(data["start_point"], **kwargs),
-            end_point=Sage10kPosition._from_json(data["end_point"], **kwargs),
+            start_point=Sage10kPosition._from_json(data=data["start_point"], **kwargs),
+            end_point=Sage10kPosition._from_json(data=data["end_point"], **kwargs),
             material=data["material"],
             height=data["height"],
             thickness=data["thickness"],
@@ -290,6 +299,11 @@ class Sage10kWall(Sage10kWithID):
         return wall_length, yaw
 
     def create_in_world(self, world: World, directory: Path, parent: Body) -> Wall:
+        """
+        Adds the wall as a box between its two end points, below ``parent``.
+
+        :return: The annotation of the wall.
+        """
         wall_length, yaw = self.wall_length_and_yaw
 
         wall_scale = Scale(x=self.thickness, y=wall_length, z=self.height)
@@ -297,7 +311,7 @@ class Sage10kWall(Sage10kWithID):
         center_x = (self.end_point.x + self.start_point.x) / 2
         center_y = (self.end_point.y + self.start_point.y) / 2
 
-        parent_T_wall = HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_wall = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=center_x,
             y=center_y,
             z=0.0,
@@ -328,7 +342,9 @@ class Sage10kWall(Sage10kWithID):
         geometry_with_texture = ShapeCollection(
             [
                 Mesh.from_trimesh(
-                    origin=HomogeneousTransformationMatrix(reference_frame=body),
+                    origin=HomogeneousTransformationMatrix3Dimensional(
+                        reference_frame=body
+                    ),
                     mesh=wall_mesh,
                     texture_file_path=str(
                         directory / "materials" / f"{self.material}.png"
@@ -420,13 +436,18 @@ class Sage10kObject(Sage10kWithID):
         parent: KinematicStructureEntity,
         **kwargs,
     ) -> Body:
+        """
+        Adds the object, with its textured mesh, at its position below ``parent``.
+
+        :return: The body of the object.
+        """
         ply_file = directory / "objects" / f"{self.source_id}.ply"
         texture_file = directory / "objects" / f"{self.source_id}_texture.png"
         body = Body()
         body.name = PrefixedName(name=str(body.id), prefix=self.id)
 
         # Define the pose for the object in the world
-        root_T_body = HomogeneousTransformationMatrix.from_xyz_rpy(
+        root_T_body = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             self.position.x,
             self.position.y,
             self.position.z,
@@ -439,7 +460,9 @@ class Sage10kObject(Sage10kWithID):
         mesh = Mesh.from_ply_file(
             ply_file_path=str(ply_file),
             texture_file_path=str(texture_file),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=body),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=body
+            ),
         )
 
         # Create a Body with the loaded mesh as both visual and collision geometry
@@ -493,7 +516,7 @@ class Sage10kObject(Sage10kWithID):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Sage10kObject:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Sage10kObject:
         place_guidance = data["place_guidance"]
         if isinstance(place_guidance, dict):
             import json
@@ -510,11 +533,11 @@ class Sage10kObject(Sage10kWithID):
             place_id=data["place_id"],
             place_guidance=place_guidance,
             mass=data["mass"],
-            position=Sage10kPosition._from_json(data["position"], **kwargs),
-            rotation=Sage10kRotation._from_json(data["rotation"], **kwargs),
-            dimensions=Sage10kSize._from_json(data["dimensions"], **kwargs),
+            position=Sage10kPosition._from_json(data=data["position"], **kwargs),
+            rotation=Sage10kRotation._from_json(data=data["rotation"], **kwargs),
+            dimensions=Sage10kSize._from_json(data=data["dimensions"], **kwargs),
             pbr_parameters=Sage10kPhysicallyBasedRendering._from_json(
-                data["pbr_parameters"], **kwargs
+                data=data["pbr_parameters"], **kwargs
             ),
         )
 
@@ -582,7 +605,7 @@ class Sage10kDoor(Sage10kWithID):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Sage10kDoor:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Sage10kDoor:
         return cls(
             id=data["id"],
             wall_id=data["wall_id"],
@@ -614,7 +637,7 @@ class Sage10kDoor(Sage10kWithID):
 
         wall_length, _ = sage_10k_wall.wall_length_and_yaw
 
-        parent_T_body = HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_body = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             y=-wall_length / 2 + (self.position_on_wall * wall_length),
             z=self.height / 2,
             reference_frame=parent,
@@ -642,7 +665,9 @@ class Sage10kDoor(Sage10kWithID):
         geometry_with_texture = ShapeCollection(
             [
                 Mesh.from_trimesh(
-                    origin=HomogeneousTransformationMatrix(reference_frame=body),
+                    origin=HomogeneousTransformationMatrix3Dimensional(
+                        reference_frame=body
+                    ),
                     mesh=door_mesh,
                     texture_file_path=str(
                         directory / "materials" / f"{self.door_material}_texture.png"
@@ -655,7 +680,7 @@ class Sage10kDoor(Sage10kWithID):
         body.visual = geometry_with_texture
 
         with world.modify_world():
-            wall_annotation.add(annotation.entry_way)
+            wall_annotation.add(part=annotation.entry_way)
 
         self._create_handle_in_world(world, annotation)
         self._create_hinge_in_world(annotation)
@@ -671,22 +696,22 @@ class Sage10kDoor(Sage10kWithID):
         """
         floor = world.get_semantic_annotations_by_type(Floor)[0]
 
-        door_T_handle = HomogeneousTransformationMatrix.from_xyz_rpy(
+        door_T_handle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             y=0.1,
             x=door.root.collision.min_point.x,
             reference_frame=door.root,
         )
 
         door_T_world = world.transform(door_T_handle, world.root)
-        floor_bounding_box = floor.root.collision.as_bounding_box_collection_at_origin(
-            world.root.global_pose
+        floor_bounding_box = floor.root.collision.bounding_box_collection_at_origin(
+            origin=world.root.global_pose
         )
         is_handle_in_room = floor_bounding_box.event.marginal(
-            SpatialVariables.xy
-        ).contains((door_T_world.x, door_T_world.y))
+            variables=SpatialVariables.xy
+        ).contains(item=(door_T_world.x, door_T_world.y))
 
         if is_handle_in_room and self.opens_inward:
-            door_T_handle = HomogeneousTransformationMatrix.from_xyz_rpy(
+            door_T_handle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 y=0.1,
                 x=door.root.collision.max_point.x,
                 reference_frame=door.root,
@@ -702,7 +727,7 @@ class Sage10kDoor(Sage10kWithID):
                 world_root_T_self=world_root_T_handle,
                 scale=Scale(0.05, 0.02, 0.2),
             )
-            door.add(handle)
+            door.add(part=handle)
         return handle
 
     def _create_hinge_in_world(self, door: Door) -> ActiveConnection1DOF:
@@ -722,8 +747,10 @@ class Sage10kDoor(Sage10kWithID):
             )
 
         return door.mount_on_movable_joint(
-            RevoluteConnectionSpecification(
-                axis=Vector3.Z(),
+            ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 dof_limits=limits,
             )
         )
@@ -798,7 +825,7 @@ class Sage10kRoom(Sage10kWithID):
         x_center = self.position.x + (self.dimensions.x / 2)
         y_center = self.position.y + (self.dimensions.y / 2)
 
-        parent_T_floor = HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_floor = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=x_center,
             y=y_center,
             z=self.position.z,
@@ -818,7 +845,9 @@ class Sage10kRoom(Sage10kWithID):
         floor_geometry_with_texture = ShapeCollection(
             [
                 Mesh.from_trimesh(
-                    origin=HomogeneousTransformationMatrix(reference_frame=floor_body),
+                    origin=HomogeneousTransformationMatrix3Dimensional(
+                        reference_frame=floor_body
+                    ),
                     mesh=floor_mesh,
                     texture_file_path=str(
                         directory / "materials" / f"{self.floor_material}.png"
@@ -839,6 +868,11 @@ class Sage10kRoom(Sage10kWithID):
         parent: KinematicStructureEntity,
         **kwargs,
     ) -> Body:
+        """
+        Adds the room's floor, walls, doors and objects below ``parent``.
+
+        :return: The body of the room's floor.
+        """
         floor_annotation = self._create_floor(world, directory, parent)
 
         walls_of_room = []
@@ -873,7 +907,9 @@ class Sage10kRoom(Sage10kWithID):
             geometry_with_texture = ShapeCollection(
                 [
                     Mesh.from_trimesh(
-                        origin=HomogeneousTransformationMatrix(reference_frame=body),
+                        origin=HomogeneousTransformationMatrix3Dimensional(
+                            reference_frame=body
+                        ),
                         mesh=wall_mesh,
                         texture_file_path=str(
                             directory / "materials" / f"{wall.material}.png"
@@ -915,16 +951,18 @@ class Sage10kRoom(Sage10kWithID):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Sage10kRoom:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Sage10kRoom:
         return cls(
             id=data["id"],
             room_type=data["room_type"],
-            dimensions=Sage10kSize._from_json(data["dimensions"], **kwargs),
-            position=Sage10kPosition._from_json(data["position"], **kwargs),
+            dimensions=Sage10kSize._from_json(data=data["dimensions"], **kwargs),
+            position=Sage10kPosition._from_json(data=data["position"], **kwargs),
             floor_material=data["floor_material"],
-            objects=[Sage10kObject._from_json(d, **kwargs) for d in data["objects"]],
-            walls=[Sage10kWall._from_json(w, **kwargs) for w in data["walls"]],
-            doors=[Sage10kDoor._from_json(d, **kwargs) for d in data["doors"]],
+            objects=[
+                Sage10kObject._from_json(data=d, **kwargs) for d in data["objects"]
+            ],
+            walls=[Sage10kWall._from_json(data=w, **kwargs) for w in data["walls"]],
+            doors=[Sage10kDoor._from_json(data=d, **kwargs) for d in data["doors"]],
         )
 
 
@@ -980,14 +1018,14 @@ class Sage10kScene(Sage10kWithID):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Sage10kScene:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Sage10kScene:
         return cls(
             id=data["id"],
             building_style=data["building_style"],
             description=data["description"],
             created_from_text=data["created_from_text"],
             total_area=data["total_area"],
-            rooms=[Sage10kRoom._from_json(r, **kwargs) for r in data["rooms"]],
+            rooms=[Sage10kRoom._from_json(data=r, **kwargs) for r in data["rooms"]],
         )
 
     def create_world(self) -> World:

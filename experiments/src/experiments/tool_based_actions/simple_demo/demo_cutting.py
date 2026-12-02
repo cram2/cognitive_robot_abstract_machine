@@ -18,8 +18,10 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Bread,
     CuttingKnife,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
 from coraplex.datastructures.enums import CuttingTechnique
 from coraplex.robot_plans.actions.composite.tool_based import CuttingAction
@@ -50,7 +52,7 @@ def main() -> None:
     with world.modify_world():
         world.merge_world_at_pose(
             bread_world,
-            HomogeneousTransformationMatrix.from_xyz_quaternion(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 *TARGET_POSITION_XYZ, reference_frame=world.root
             ),
         )
@@ -69,15 +71,17 @@ def main() -> None:
     plan = Sequence(
         nodes=[
             SetGripperAction(
-                configuration=pr2.right_arm.end_effector.default_configuration(
+                gripper_configuration=pr2.right_arm.end_effector.default_configuration(
                     GripperState.CLOSE
                 )
             ),
             ParkArmsAction(arms=pr2.all_arms),
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             NavigateAction(
-                target_location=Pose.from_xyz_rpy(
-                    *BASE_POSITION_XYZ, reference_frame=world.root
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                    x=BASE_POSITION_XYZ[0],
+                    y=BASE_POSITION_XYZ[1],
+                    reference_frame=world.root,
                 )
             ),
             CuttingAction(
@@ -91,15 +95,17 @@ def main() -> None:
         ]
     )
 
-    with RobotDemonstrationRosSession.start("cutting_demo") as ros_session:
+    with RobotDemonstrationRosSession.start(node_name="cutting_demo") as ros_session:
         executor = KinematicallySimulatedPlanExecutor(
-            StatechartContext.with_extensions(world, [RobotAccess(pr2)]),
+            context=StatechartContext.with_extensions(
+                world=world, extensions=[RobotAccess(robot=pr2)]
+            ),
             ros_node=ros_session.node,
             extensions=selected_visualizations(ros_session.node),
         )
         statechart = Statechart(context=executor.context)
-        statechart.add_node(plan)
-        executor.compile(statechart)
+        statechart.add_node(node=plan)
+        executor.compile(statechart=statechart)
         executor.execute()
 
 

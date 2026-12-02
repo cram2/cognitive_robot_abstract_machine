@@ -32,7 +32,9 @@ from semantic_digital_twin.datastructures.definitions import (
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.pr2 import PR2, PR2Joint
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connection_properties import (
@@ -43,7 +45,7 @@ from semantic_digital_twin.world_description.connection_properties import (
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
     FixedConnection,
-    RevoluteConnection,
+    ScrewAxisConnection,
 )
 from semantic_digital_twin.world_description.world_entity import (
     Body,
@@ -53,16 +55,20 @@ from semantic_digital_twin.world_description.world_entity import (
 )
 
 
-def _spawn_pr2(odom_T_robot_start: HomogeneousTransformationMatrix | None) -> PR2:
+def _spawn_pr2(
+    odometry_T_robot_start: HomogeneousTransformationMatrix3Dimensional | None,
+) -> PR2:
     world = World()
     with world.modify_world():
         world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
-    return RobotSpecification(PR2, odom_T_robot_start=odom_T_robot_start).spawn(world)
+    return RobotSpecification(PR2, odometry_T_robot_start=odometry_T_robot_start).spawn(
+        world
+    )
 
 
 @pytest.fixture
 def pr2() -> PR2:
-    return _spawn_pr2(odom_T_robot_start=None)
+    return _spawn_pr2(odometry_T_robot_start=None)
 
 
 def _drive_joints(builder: MujocoBuilder, pr2: PR2) -> list[mujoco.MjsJoint]:
@@ -204,7 +210,10 @@ def test_each_connection_is_built_by_the_realisation_for_its_type(pr2):
     revolute = next(
         connection
         for connection in world.connections
-        if type(connection) is RevoluteConnection
+        if (
+            isinstance(connection, ScrewAxisConnection)
+            and connection.behaves_like_a_revolute_connection
+        )
     )
     fixed = next(
         connection
@@ -397,7 +406,9 @@ def test_the_drive_is_commanded_in_the_frame_of_the_base():
     A base facing along the ``odom``'s y-axis drives along it when commanded forward.
     """
     pr2 = _spawn_pr2(
-        odom_T_robot_start=HomogeneousTransformationMatrix.from_xyz_rpy(yaw=np.pi / 2)
+        odometry_T_robot_start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            yaw=np.pi / 2
+        )
     )
 
     simulation = MujocoSim(world=pr2._world, headless=True)
@@ -485,14 +496,16 @@ def test_a_base_too_weak_to_move_does_not_report_the_pose_it_was_commanded_to(pr
 
 
 def _spawn_localized_pr2(
-    world_T_odom: HomogeneousTransformationMatrix,
-    odom_T_robot_start: HomogeneousTransformationMatrix | None = None,
+    world_T_odometry: HomogeneousTransformationMatrix3Dimensional,
+    odometry_T_robot_start: HomogeneousTransformationMatrix3Dimensional | None = None,
 ) -> PR2:
     world = World()
     with world.modify_world():
         world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
     return RobotSpecification(
-        PR2, world_T_odom=world_T_odom, odom_T_robot_start=odom_T_robot_start
+        PR2,
+        localization_pose=world_T_odometry,
+        odometry_T_robot_start=odometry_T_robot_start,
     ).spawn(world)
 
 
@@ -500,13 +513,13 @@ def _spawn_localized_pr2(
     not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
 )
 def test_a_localized_base_starts_where_the_world_has_it():
-    world_T_odom = HomogeneousTransformationMatrix.from_xyz_rpy(
+    world_T_odometry = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=1.0, y=-0.5, yaw=np.pi / 2
     )
-    odom_T_robot_start = HomogeneousTransformationMatrix.from_xyz_rpy(
+    odometry_T_robot_start = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=0.5, y=0.2, yaw=0.3
     )
-    pr2 = _spawn_localized_pr2(world_T_odom, odom_T_robot_start)
+    pr2 = _spawn_localized_pr2(world_T_odometry, odometry_T_robot_start)
 
     simulation = MujocoSim(world=pr2._world, headless=True)
     simulation.start_stepped_simulation()
@@ -528,10 +541,10 @@ def test_a_localized_base_drives_along_its_odom_and_reports_odometry_in_it():
     The odom is turned by a quarter against the world's root, so driving forward moves
     the base along the root's y-axis, while its odometry counts along the odom's x-axis.
     """
-    world_T_odom = HomogeneousTransformationMatrix.from_xyz_rpy(
+    world_T_odometry = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=1.0, y=-0.5, yaw=np.pi / 2
     )
-    pr2 = _spawn_localized_pr2(world_T_odom)
+    pr2 = _spawn_localized_pr2(world_T_odometry)
     world = pr2._world
     drive = pr2.drive
 
@@ -557,8 +570,10 @@ def test_a_localized_base_drives_along_its_odom_and_reports_odometry_in_it():
     not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
 )
 def test_the_base_starts_where_the_world_has_it():
-    start = HomogeneousTransformationMatrix.from_xyz_rpy(x=1.0, y=2.0, yaw=0.5)
-    pr2 = _spawn_pr2(odom_T_robot_start=start)
+    start = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=1.0, y=2.0, yaw=0.5
+    )
+    pr2 = _spawn_pr2(odometry_T_robot_start=start)
 
     simulation = MujocoSim(world=pr2._world, headless=True)
     simulation.start_stepped_simulation()

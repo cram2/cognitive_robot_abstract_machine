@@ -1,8 +1,11 @@
+"""
+The exceptions raised across the semantic digital twin.
+"""
+
 from __future__ import annotations, absolute_import
 
 # %% Imports
-from dataclasses import dataclass, field, Field
-from datetime import timedelta
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
 from uuid import UUID
@@ -12,19 +15,24 @@ from typing_extensions import TYPE_CHECKING, Callable, Any
 
 from krrood.adapters.exceptions import UntrackedObjectError
 from krrood.exceptions import DataclassException
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.datastructures.definitions import JointStateType
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 
 if TYPE_CHECKING:
-    from semantic_digital_twin.adapters.ros.messages import MetaData
+    from krrood_spatial_math.spatial_types import ScrewAxis
+    from semantic_digital_twin.semantic_annotations.semantic_relationship import (
+        IsSemanticRelationship,
+    )
     from semantic_digital_twin.input_synchronization import InputSynchronizer
     from semantic_digital_twin.semantic_annotations.mixins import (
         HasRootBody,
         HasSupportingSurface,
     )
-    from semantic_digital_twin.semantic_annotations.mixins import HasGraspCandidates
-    from semantic_digital_twin.grasping.surface_grasp import SurfaceGrasp
+    from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
+    from semantic_digital_twin.grasping.object_relative_grasp import (
+        ObjectRelativeGrasp,
+    )
     from semantic_digital_twin.robots.robot_parts import (
         AbstractRobot,
         AbstractRobotPart,
@@ -40,7 +48,8 @@ if TYPE_CHECKING:
         WorldEntityWithID,
         KinematicStructureEntity,
     )
-    from krrood_spatial_math.spatial_types import Vector3, Point
+    from krrood_spatial_math.point import Point
+    from krrood_spatial_math.spatial_types import Vector3Dimensional
     from semantic_digital_twin.world_description.degree_of_freedom import (
         DegreeOfFreedomLimits,
         DegreeOfFreedom,
@@ -543,6 +552,52 @@ class InvalidRollbackVersionError(WorldValidationError):
         return "pass a version between 0 and the world's current version."
 
 
+@dataclass(kw_only=True)
+class RollbackBeforeClearError(WorldValidationError):
+    """
+    Raised when attempting to roll back to a version from before the world's history was
+    last cleared, which the history no longer holds the modifications to restore.
+    """
+
+    target_version: int
+    """
+    The version that was requested.
+    """
+
+    version_at_last_clear: int
+    """
+    The version the world was at when its history was last cleared.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Cannot roll back to version {self.target_version}: the world's history "
+            f"was cleared at version {self.version_at_last_clear}, so no version up to "
+            f"it can be restored."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"pass a version after {self.version_at_last_clear}."
+
+
+@dataclass(kw_only=True)
+class WorldMergedWithItselfError(UsageError):
+    """
+    Raised when a world is asked to merge itself into itself.
+    """
+
+    world: World
+    """
+    The world that was to be merged with itself.
+    """
+
+    def error_message(self) -> str:
+        return f"Cannot merge the world {self.world} with itself."
+
+    def suggest_correction(self) -> str:
+        return "merge another world, or a copy of this one."
+
+
 @dataclass
 class WorldContainsOrphanedDegreeOfFreedom(WorldValidationError):
     """
@@ -764,22 +819,53 @@ class MissingConnectionParentError(UsageError):
         )
 
 
-@dataclass
-class MissingConnectionAxisError(UsageError):
+@dataclass(kw_only=True)
+class UnnormalizedScrewAxisError(UsageError):
     """
-    Raised when an active connection is created without a movement axis.
+    Raised when the screw axis of a screw axis connection is not normalized: one that
+    rotates must rotate one radian per unit of position, and one that does not rotate
+    must translate one meter per unit of position.
     """
 
-    connection_type_name: str
+    screw_axis: ScrewAxis
     """
-    The name of the active connection type that was created without an axis.
+    The screw axis the connection was given.
     """
 
     def error_message(self) -> str:
-        return f"'{self.connection_type_name}' is an active connection and requires an axis."
+        return (
+            f"the screw axis (ω, v) = {self.screw_axis.to_np().tolist()} is not "
+            f"normalized."
+        )
 
     def suggest_correction(self) -> str:
-        return "pass a movement axis via the 'axis' keyword argument."
+        return (
+            "give a rotating screw axis a unit rotation per unit of position, and one "
+            "that only translates a unit translation; use the multiplier to scale the "
+            "position."
+        )
+
+
+@dataclass(kw_only=True)
+class ScrewAxisWithoutTranslationError(UsageError):
+    """
+    Raised when a translation is asked of a screw axis connection that only rotates its
+    child, so that no position advances the child along the axis.
+    """
+
+    screw_axis: ScrewAxis
+    """
+    The screw axis of the connection.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"the screw axis (ω, v) = {self.screw_axis.to_np().tolist()} has no "
+            f"translation, so the child never translates along it."
+        )
+
+    def suggest_correction(self) -> str:
+        return "give the rotation as a position in radians instead."
 
 
 @dataclass
@@ -876,105 +962,120 @@ class MismatchingWorld(UsageError):
         )
 
 
-@dataclass
-class CannotBeAPartOf(UsageError):
+@dataclass(kw_only=True)
+class UnknownSemanticRelationshipField(UsageError):
     """
-    Raised when ``add`` is called with a part that no part-whole relationship field of
-    the annotation accepts.
-    """
-
-    annotation: SemanticAnnotation
-    """
-    The annotation the part was being added to.
+    Raised when a field name is given that is not a field of the annotation for the kind
+    of semantic relationship asked about.
     """
 
-    part: SemanticAnnotation
+    annotation: type[SemanticAnnotation]
     """
-    The part that could not be added.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{type(self.part).__name__} cannot be added as a part of "
-            f"{type(self.annotation).__name__}: no part-whole relationship field accepts it."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            f"Check out the superclasses of {type(self.annotation).__name__}, to find the currently valid part-whole "
-            f"relationships, and if you think its currently incomplete, feel free to adjust it and make a PR for it"
-        )
-
-
-@dataclass
-class AmbiguousPart(UsageError):
-    """
-    Raised when ``add`` is called with a part whose type matches more than one part-
-    whole relationship field of the annotation, so the target field is ambiguous.
-    """
-
-    annotation: SemanticAnnotation
-    """
-    The annotation the part was being added to.
-    """
-
-    part: SemanticAnnotation
-    """
-    The part that could not be unambiguously added.
-    """
-
-    fields: list[Field]
-    """
-    The names of the part-whole relationship fields whose element type accepts the part.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{type(self.part).__name__} cannot be unambiguously added as a part of "
-            f"{type(self.annotation).__name__}: it matches multiple part-whole relationship fields "
-            f"({', '.join([field_.name for field_ in self.fields])})."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "consider if its practical to use the 'field_name' keyword argument for the `add` method to"
-            " disambiguate the matching cases."
-        )
-
-
-@dataclass
-class UnknownPartWholeRelationshipField(UsageError):
-    """
-    Raised when ``add`` is called with a ``field_name`` that is not a part-whole
-    relationship field of the annotation.
-    """
-
-    annotation: type[HasRootBody]
-    """
-    The annotation type the part was being added to.
+    The annotation type whose field was asked for.
     """
 
     field_name: str
     """
-    The field name that was requested but does not exist as a part-whole relationship
-    field.
+    The field name that is not a field of the kind of relationship.
+    """
+
+    relationship_type: type[IsSemanticRelationship]
+    """
+    The kind of semantic relationship the field was asked for.
     """
 
     available_fields: list[str]
     """
-    The names of the annotation's part-whole relationship fields.
+    The names of the annotation's fields of that kind of relationship.
     """
 
     def error_message(self) -> str:
         return (
-            f"{self.annotation.__name__} has no part-whole relationship field "
-            f"'{self.field_name}."
+            f"{self.annotation.__name__} has no field '{self.field_name}' marked "
+            f"{self.relationship_type.__name__}."
         )
 
     def suggest_correction(self) -> str:
         return (
-            f"the available fields are: {', '.join(self.available_fields) or '(none)'}"
+            f"The fields marked {self.relationship_type.__name__} are: "
+            f"{', '.join(self.available_fields) or '(none)'}."
         )
+
+
+@dataclass(kw_only=True)
+class NoFieldAcceptsEntity(UsageError):
+    """
+    Raised when an entity is to be related to an annotation, but no field of the
+    annotation for that kind of semantic relationship accepts its type.
+    """
+
+    annotation: SemanticAnnotation
+    """
+    The annotation the entity was to be related to.
+    """
+
+    entity: Any
+    """
+    The entity no field accepts.
+    """
+
+    relationship_type: type[IsSemanticRelationship]
+    """
+    The kind of semantic relationship the entity was to be related by.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{type(self.entity).__name__} cannot be related to "
+            f"{type(self.annotation).__name__}: none of its fields marked "
+            f"{self.relationship_type.__name__} accepts it."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Check the mixins of {type(self.annotation).__name__} for its fields marked "
+            f"{self.relationship_type.__name__}, and add a mixin for "
+            f"{type(self.entity).__name__} where it belongs."
+        )
+
+
+@dataclass(kw_only=True)
+class SeveralFieldsAcceptEntity(UsageError):
+    """
+    Raised when an entity is to be related to an annotation, but several fields of the
+    annotation for that kind of semantic relationship accept its type.
+    """
+
+    annotation: SemanticAnnotation
+    """
+    The annotation the entity was to be related to.
+    """
+
+    entity: Any
+    """
+    The entity several fields accept.
+    """
+
+    relationship_type: type[IsSemanticRelationship]
+    """
+    The kind of semantic relationship the entity was to be related by.
+    """
+
+    field_names: list[str]
+    """
+    The names of the fields that accept the entity.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{type(self.entity).__name__} cannot be related to "
+            f"{type(self.annotation).__name__} unambiguously: its fields "
+            f"{', '.join(self.field_names)}, marked {self.relationship_type.__name__}, "
+            f"all accept it."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"Pass field_name to choose one of {', '.join(self.field_names)}."
 
 
 @dataclass
@@ -1267,7 +1368,7 @@ class InvalidHingeActiveAxis(UsageError):
     Raised when an invalid axis is provided.
     """
 
-    axis: Vector3
+    axis: Vector3Dimensional
     """
     The invalid axis.
     """
@@ -1386,6 +1487,28 @@ class StateUpdateContainsUnknownDegreesOfFreedomError(UsageError):
 
 
 @dataclass
+class StateUpdateContainsNonNumericValuesError(UsageError):
+    """
+    Raised when a received WorldStateUpdate gives a degree of freedom a value that is
+    not a number.
+    """
+
+    non_numeric_states: list[Any]
+    """
+    The values that are not numbers.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Received a WorldStateUpdate whose states {self.non_numeric_states} are "
+            f"not numbers."
+        )
+
+    def suggest_correction(self) -> str:
+        return "publish the positions of degrees of freedom as numbers."
+
+
+@dataclass
 class WorldHasNoSynchronizerError(UsageError):
     """
     Raised when the synchronizer of a world is asked for, but the world publishes its
@@ -1402,76 +1525,6 @@ class WorldHasNoSynchronizerError(UsageError):
 
     def suggest_correction(self) -> str:
         return "Create a WorldSynchronizer for this world."
-
-
-@dataclass
-class SynchronizerNotConnectedError(UsageError):
-    """
-    Raised when a synchronizer was created but its topic never became usable, so that
-    whatever it publishes would be dropped.
-    """
-
-    topic_name: str
-    """
-    The topic the synchronizer publishes on and listens to.
-    """
-
-    timeout: timedelta
-    """
-    The time that was spent waiting for the topic.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"The synchronizer of '{self.topic_name}' did not reach a single subscriber "
-            f"within {self.timeout.total_seconds()}s, not even its own."
-        )
-
-    def suggest_correction(self) -> str:
-        return "Check that the ros node of the synchronizer is alive and its middleware is running."
-
-
-@dataclass
-class WorldUpdateReferencesUnknownEntityError(UsageError):
-    """
-    Raised when an update refers to an entity this world never received, which leaves
-    everything the missing update carried out of reach.
-    """
-
-    publisher: MetaData
-    """
-    The synchronizer whose update could not be applied.
-    """
-
-    entity_id: UUID
-    """
-    The entity the update refers to.
-
-    Only its id is known, because the update that created it never arrived.
-    """
-
-    entity_name: PrefixedName | None
-    """
-    The name the update calls that entity, or ``None`` where it carries none.
-    """
-
-    def error_message(self) -> str:
-        named_entity = (
-            f"'{self.entity_name}' ({self.entity_id})"
-            if self.entity_name is not None
-            else f"'{self.entity_id}'"
-        )
-        return (
-            f"The update of '{self.publisher.node_name}' refers to the entity "
-            f"{named_entity}, which this world never received."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Create the synchronizer of a world before modifying that world: changes made "
-            "before it exists reach nobody, and every later change that builds on them "
-            "cannot be applied."
-        )
 
 
 @dataclass
@@ -2392,36 +2445,6 @@ class ExerciseVerificationFailed(UsageError):
 
 
 @dataclass
-class DriveVelocityLimitsOnUndrivenRobot(UsageError):
-    """
-    Raised when drive velocity limits are given for a robot that is attached to its
-    localization frame rigidly rather than by a drive.
-    """
-
-    robot_type_name: str
-    """
-    The name of the robot type the limits were given for.
-    """
-
-    connection_type_name: str
-    """
-    The name of the connection type that robot attaches to its localization frame with.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"'{self.robot_type_name}' attaches to its localization frame with a "
-            f"'{self.connection_type_name}', which carries no velocity limits."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "leave the drive velocity limits unset, or give the robot a mobile base "
-            "whose drive can carry them."
-        )
-
-
-@dataclass
 class NothingHeld(UsageError):
     """
     Raised when the grasp of a gripper that holds nothing is asked for.
@@ -2449,7 +2472,7 @@ class NoGraspGeometry(UsageError):
     shape to derive them from.
     """
 
-    graspable: HasGraspCandidates
+    graspable: IsGraspable
     """
     The annotation whose grasps were asked for.
     """
@@ -2468,32 +2491,28 @@ class NoGraspGeometry(UsageError):
 
 
 @dataclass
-class SurfaceGraspNotOnSurfaceError(UsageError):
+class GraspNotOnObjectError(UsageError):
     """
-    Raised when a surface grasp names a point the object's grasp surface does not reach.
+    Raised when a grasp names a place that does not reach the surface of the object.
     """
 
-    surface_grasp: SurfaceGrasp
+    grasp: ObjectRelativeGrasp
     """
     The grasp that missed.
     """
 
-    graspable: HasGraspCandidates
+    graspable: IsGraspable
     """
     The object it was meant for.
     """
 
     def error_message(self) -> str:
-        return (
-            f"No surface of '{self.graspable.name}' lies at azimuth "
-            f"{self.surface_grasp.azimuth:.3f} rad and height "
-            f"{self.surface_grasp.height:.3f} of its bounding box."
-        )
+        return f"{self.grasp} does not reach the surface of '{self.graspable.name}'."
 
     def suggest_correction(self) -> str:
         return (
-            "keep the height of a surface grasp between 0 and 1, and check with "
-            "SurfaceGrasp.reaches_surface_of before asking for its grasp candidate."
+            "keep the parameters of the grasp within the bounds its strategy states, and "
+            "check with reaches_surface_of before asking for its grasp candidate."
         )
 
 
@@ -2644,6 +2663,31 @@ class SimulationAlreadyRunningError(UsageError):
 
     def suggest_correction(self) -> str:
         return "Stop the simulation before starting it again."
+
+
+@dataclass(kw_only=True)
+class SnapshotDoesNotFitSimulationError(UsageError):
+    """
+    Raised when a simulation is restored from a snapshot of a simulation that was built
+    from a different world.
+    """
+
+    world_name: str
+    """
+    Name of the root of the world whose simulation the snapshot was restored into.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The snapshot was not taken of the simulation of the world rooted at "
+            f"{self.world_name}: its physics or world state has a different size."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Restore only snapshots taken of this simulation, after the last change to "
+            "its world's model."
+        )
 
 
 @dataclass

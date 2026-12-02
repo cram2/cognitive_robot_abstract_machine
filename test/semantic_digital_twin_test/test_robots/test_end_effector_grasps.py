@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,8 +21,14 @@ from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
 from semantic_digital_twin.robots.robot_parts import Camera, EndEffector
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Point3, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Vector3Dimensional,
+)
+from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
     FixedConnection,
@@ -40,10 +47,37 @@ POSITION_TOLERANCE = 0.005
 How close two distances have to be, in meters, to count as the same distance here.
 """
 
-HELD_BODY_OFFSET = HomogeneousTransformationMatrix.from_xyz_rpy(0.01, 0.02, 0.03)
+HELD_BODY_OFFSET = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+    0.01, 0.02, 0.03
+)
 """
 Where the body a gripper holds sits relative to the tool frame.
 """
+
+
+@pytest.fixture(scope="module")
+def _worlds_of_supported_robots_setup(supported_abstract_robots) -> list[World]:
+    """
+    One world per supported robot, parsed from its description and annotated once for
+    the module and only ever copied.
+    """
+    worlds = []
+    for abstract_robot in supported_abstract_robots:
+        world = URDFParser.from_file(abstract_robot.get_ros_file_path()).create_world()
+        abstract_robot.from_world(world)
+        worlds.append(world)
+    return worlds
+
+
+@pytest.fixture
+def worlds_of_supported_robots(
+    _worlds_of_supported_robots_setup: list[World],
+) -> list[World]:
+    """
+    Copies of the worlds of the supported robots whose annotations are in the symbol
+    graph of the test that uses them.
+    """
+    return [deepcopy(world) for world in _worlds_of_supported_robots_setup]
 
 
 @pytest.fixture
@@ -70,7 +104,7 @@ def graspable_box(pr2_world_copy) -> Milk:
             FixedConnection(
                 parent=pr2_world_copy.root,
                 child=body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.6, z=0.9
                 ),
             )
@@ -110,12 +144,12 @@ class EndEffectorWithSkewedAxes(EndEffector):
     """
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3(x=1, y=1, z=0, reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional(x=1, y=1, z=0, reference_frame=self.tool_frame)
 
     def setup_hardware_interfaces(self):
         pass
@@ -132,7 +166,9 @@ class EndEffectorWithSkewedAxes(EndEffector):
 
 def test_the_approach_axis_is_the_grasp_frames_x_axis(pr2_gripper) -> None:
     np.testing.assert_allclose(
-        (pr2_gripper.tool_R_grasp @ Vector3.X()).to_np()[:3],
+        (
+            pr2_gripper.tool_R_grasp.to_coordinate_change() @ Vector3Dimensional.X()
+        ).to_np()[:3],
         pr2_gripper.approach_axis.to_np()[:3],
         atol=1e-9,
     )
@@ -140,7 +176,9 @@ def test_the_approach_axis_is_the_grasp_frames_x_axis(pr2_gripper) -> None:
 
 def test_the_closing_axis_is_the_grasp_frames_y_axis(pr2_gripper) -> None:
     np.testing.assert_allclose(
-        (pr2_gripper.tool_R_grasp @ Vector3.Y()).to_np()[:3],
+        (
+            pr2_gripper.tool_R_grasp.to_coordinate_change() @ Vector3Dimensional.Y()
+        ).to_np()[:3],
         pr2_gripper.closing_axis.to_np()[:3],
         atol=1e-9,
     )
@@ -158,10 +196,14 @@ def test_the_approach_axis_follows_the_grippers_own_convention(
     ].left_arm.end_effector
 
     np.testing.assert_allclose(
-        pr2_gripper.approach_axis.to_np()[:3], Vector3.X().to_np()[:3], atol=1e-9
+        pr2_gripper.approach_axis.to_np()[:3],
+        Vector3Dimensional.X().to_np()[:3],
+        atol=1e-9,
     )
     np.testing.assert_allclose(
-        tracy_gripper.approach_axis.to_np()[:3], Vector3.Z().to_np()[:3], atol=1e-9
+        tracy_gripper.approach_axis.to_np()[:3],
+        Vector3Dimensional.Z().to_np()[:3],
+        atol=1e-9,
     )
 
 
@@ -175,16 +217,13 @@ def test_a_gripper_whose_axes_are_not_perpendicular_is_refused(pr2_gripper) -> N
 
 
 def test_every_robot_states_its_axes_in_the_frame_they_belong_to(
-    supported_abstract_robots,
+    worlds_of_supported_robots: list[World],
 ) -> None:
     """
     A gripper's axes are read in its tool frame and a camera's in its root, for every
     robot there is.
     """
-    for abstract_robot in supported_abstract_robots:
-        world = URDFParser.from_file(abstract_robot.get_ros_file_path()).create_world()
-        abstract_robot.from_world(world)
-
+    for world in worlds_of_supported_robots:
         for end_effector in world.get_semantic_annotations_by_type(EndEffector):
             assert end_effector.approach_axis.reference_frame is end_effector.tool_frame
             assert end_effector.closing_axis.reference_frame is end_effector.tool_frame
@@ -198,7 +237,7 @@ def test_every_robot_states_its_axes_in_the_frame_they_belong_to(
 def test_tool_frame_goal_keeps_the_grasp_position(pr2_gripper, graspable_box) -> None:
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
-    goal = pr2_gripper.tool_frame_goal(grasp)
+    goal = pr2_gripper.tool_frame_goal(grasp_pose=grasp)
 
     np.testing.assert_allclose(goal.to_np()[:3, 3], grasp.to_np()[:3, 3], atol=1e-9)
 
@@ -212,9 +251,12 @@ def test_tool_frame_goal_applies_the_end_effectors_own_orientation(
     """
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
-    goal = pr2_gripper.tool_frame_goal(grasp)
+    goal = pr2_gripper.tool_frame_goal(grasp_pose=grasp)
 
-    expected = grasp.rotation_matrix @ pr2_gripper.tool_R_grasp.inverse()
+    expected = (
+        grasp.rotation_matrix.to_coordinate_change()
+        @ pr2_gripper.tool_R_grasp.inverse()
+    )
     np.testing.assert_allclose(
         goal.rotation_matrix.to_np(), expected.to_np(), atol=1e-9
     )
@@ -263,7 +305,7 @@ def test_the_held_grasp_is_turned_the_way_the_gripper_faces(pr2_gripper) -> None
         pr2_gripper.tool_frame.global_transform, body
     )
     np.testing.assert_allclose(
-        (body_R_grasp @ grasp_R_tool).to_np(),
+        (body_R_grasp.to_coordinate_change() @ grasp_R_tool).to_np(),
         body_T_tool.rotation_matrix.to_np(),
         atol=1e-9,
     )
@@ -292,11 +334,46 @@ def test_the_held_grasp_can_be_read_at_any_point_of_the_gripper(pr2_gripper):
     hold_body(pr2_gripper)
 
     body_T_grasp = pr2_gripper.held_body_T_grasp_at(
-        Point3(0.0, 0.0, 0.0, reference_frame=pr2_gripper.tool_frame)
+        tool_P_point=Point3Dimensional(
+            0.0, 0.0, 0.0, reference_frame=pr2_gripper.tool_frame
+        )
     )
 
     np.testing.assert_allclose(
         body_T_grasp.to_np()[:3, 3], -HELD_BODY_OFFSET.to_np()[:3, 3], atol=1e-9
+    )
+
+
+def test_the_grasp_on_a_body_not_below_the_tool_frame_is_read_the_same(pr2_gripper):
+    """
+    Where contact carries a body, it never hangs off the tool frame, yet the gripper
+    holds it all the same.
+    """
+    world = pr2_gripper._world
+    carried = Body(name=PrefixedName("carried_body"))
+    with world.modify_world():
+        world.add_connection(
+            FixedConnection(
+                parent=world.root,
+                child=carried,
+                parent_T_connection_expression=world.transform(
+                    pr2_gripper.tool_frame.global_transform @ HELD_BODY_OFFSET,
+                    world.root,
+                ),
+            )
+        )
+    held = hold_body(pr2_gripper)
+    tool_P_grasp = pr2_gripper.tool_P_grasp_when_closed
+
+    np.testing.assert_allclose(
+        pr2_gripper.body_T_grasp(body=carried, tool_P_grasp=tool_P_grasp).to_np(),
+        pr2_gripper.body_T_grasp(body=held, tool_P_grasp=tool_P_grasp).to_np(),
+        atol=1e-9,
+    )
+    np.testing.assert_allclose(
+        pr2_gripper.body_T_grasp(body=held, tool_P_grasp=tool_P_grasp).to_np(),
+        pr2_gripper.held_body_T_grasp.to_np(),
+        atol=1e-9,
     )
 
 
@@ -328,16 +405,13 @@ def test_the_grasp_point_is_read_in_the_frame_it_belongs_to(pr2_gripper):
 
 
 def test_every_two_finger_gripper_can_measure_where_its_fingers_meet(
-    supported_abstract_robots,
+    worlds_of_supported_robots: list[World],
 ):
     """
     The measurements are read off the robot's own description, so every two-finger
     gripper there is answers them rather than only the one they were written against.
     """
-    for abstract_robot in supported_abstract_robots:
-        world = URDFParser.from_file(abstract_robot.get_ros_file_path()).create_world()
-        abstract_robot.from_world(world)
-
+    for world in worlds_of_supported_robots:
         for gripper in world.get_semantic_annotations_by_type(EndEffector):
             if not isinstance(gripper, HasTwoFingers):
                 continue
@@ -360,9 +434,9 @@ def test_the_tool_frame_goal_for_a_grasp_puts_the_grasp_point_on_it(
     """
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
-    goal = pr2_gripper.tool_frame_goal_for_grasp(grasp)
+    goal = pr2_gripper.tool_frame_goal_for_grasp(grasp_pose=grasp)
 
-    reached = goal.homogeneous_matrix.to_np()
+    reached = goal.to_coordinate_change().to_np()
     grasp_point_once_reached = (
         reached[:3, :3] @ pr2_gripper.fingertips.tool_P_grasp.to_np()[:3].ravel()
         + reached[:3, 3]
@@ -378,8 +452,8 @@ def test_the_goal_for_a_grasp_turns_the_gripper_the_same_way_as_the_tool_frame_g
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
     np.testing.assert_allclose(
-        pr2_gripper.tool_frame_goal_for_grasp(grasp).rotation_matrix.to_np(),
-        pr2_gripper.tool_frame_goal(grasp).rotation_matrix.to_np(),
+        pr2_gripper.tool_frame_goal_for_grasp(grasp_pose=grasp).rotation_matrix.to_np(),
+        pr2_gripper.tool_frame_goal(grasp_pose=grasp).rotation_matrix.to_np(),
         atol=1e-9,
     )
 
@@ -393,7 +467,7 @@ def test_the_finger_to_thumb_axis_points_from_the_finger_to_the_thumb(
     fingertips = pr2_gripper.fingertips
     thumb, finger = (
         fingertips._bounding_box(tip).center.vector3.dot(
-            fingertips.tool_V_finger_to_thumb
+            other=fingertips.tool_V_finger_to_thumb
         )
         for tip in fingertips.both
     )
@@ -469,7 +543,7 @@ def test_the_travel_is_read_between_the_grippers_own_open_and_closed_states(
             pr2_gripper.get_joint_state_by_type(state_type).apply_to(world)
             reached.append(pr2_gripper.fingertips.tool_P_grasp)
     open_P_grasp, closed_P_grasp = reached
-    expected = (closed_P_grasp - open_P_grasp).dot(pr2_gripper.approach_axis)
+    expected = (closed_P_grasp - open_P_grasp).dot(other=pr2_gripper.approach_axis)
 
     assert pr2_gripper.travel_when_closing == pytest.approx(float(expected))
 
@@ -534,16 +608,13 @@ def test_the_finger_connections_are_those_the_grippers_states_drive(
 
 
 def test_every_two_finger_gripper_drives_every_joint_up_to_its_fingertips(
-    supported_abstract_robots,
+    worlds_of_supported_robots: list[World],
 ) -> None:
     """
     A gripper's states decide alone where its fingertips stand, for every robot there
     is, so a goal on the fingertips moves only joints the gripper's states drive.
     """
-    for abstract_robot in supported_abstract_robots:
-        world = URDFParser.from_file(abstract_robot.get_ros_file_path()).create_world()
-        abstract_robot.from_world(world)
-
+    for world in worlds_of_supported_robots:
         for gripper in world.get_semantic_annotations_by_type(EndEffector):
             if not isinstance(gripper, HasTwoFingers):
                 continue
@@ -580,16 +651,13 @@ def test_an_hsr_opens_with_its_motor_and_springs_at_their_upper_limits(
 
 
 def test_every_two_finger_gripper_stands_narrower_closed_than_open(
-    supported_abstract_robots,
+    worlds_of_supported_robots: list[World],
 ) -> None:
     """
     A gripper's closed state brings its fingertips closer together than its open state,
     for every robot there is.
     """
-    for abstract_robot in supported_abstract_robots:
-        world = URDFParser.from_file(abstract_robot.get_ros_file_path()).create_world()
-        abstract_robot.from_world(world)
-
+    for world in worlds_of_supported_robots:
         for gripper in world.get_semantic_annotations_by_type(EndEffector):
             if not isinstance(gripper, HasTwoFingers):
                 continue

@@ -1,8 +1,14 @@
+"""
+Collision avoidance keeps bodies apart, and reports the contacts it could not keep
+apart.
+"""
+
 import time
 from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import timedelta
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,22 +19,30 @@ from giskardpy.motion_statechart.weights import (
 )
 from giskardpy.motion_statechart.exceptions import CollisionViolatedError
 from giskardpy.motion_statechart.context import MotionControlContext
-from giskardpy.motion_statechart.goals.collision_avoidance import (
+from giskardpy.motion_statechart.monitors.collision_monitors import (
+    ExternalCollisionDistanceMonitor,
+    SelfCollisionDistanceMonitor,
+)
+from giskardpy.motion_statechart.tasks.collision_avoidance import (
     _CancelBecauseExternalCollisionViolated,
     _CancelBecauseSelfCollisionViolated,
     _ExternalCollisionAvoidanceTask,
     _SelfCollisionAvoidanceTask,
     ExternalCollisionAvoidance,
+    LinearBufferZoneScaling,
     SelfCollisionAvoidance,
-    ExternalCollisionDistanceMonitor,
-    SelfCollisionDistanceMonitor,
     UpdateTemporaryCollisionRules,
 )
 from cramph.composites import Sequence, Parallel
-from cramph.data_types import LifeCycleValues, ObservationStateValues
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.nodes_for_testing import ConstFalseNode
 from giskardpy.motion_statechart.graph_node import EndMotion, Task
 from cramph.node import CancelStatechart, StatechartNode
+from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.patterns.called_positionally import called_positionally
+from krrood.ormatic.utils import create_engine
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from giskardpy.motion_statechart.monitors.monitors import LocalMinimumReached
 from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
     SetSeedConfiguration,
@@ -75,12 +89,12 @@ from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.robots.daisy import DAiSy
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
 )
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
@@ -106,6 +120,7 @@ from ..motion_control_context import (
     SentThroughJSON,
     StatechartOrigin,
 )
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 
 @pytest.fixture(
@@ -122,6 +137,10 @@ def statechart_origin(request: pytest.FixtureRequest) -> StatechartOrigin:
 def test_external_collision_avoidance(
     cylinder_bot_world: World, statechart_origin: StatechartOrigin
 ) -> None:
+    """
+    A goal behind an obstacle leaves the cylinder bot outside the buffer zone of the one
+    contact, and the motion leaves no collision consumer behind.
+    """
     robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
     tip = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
     env1 = cylinder_bot_world.get_kinematic_structure_entity_by_name("environment")
@@ -132,9 +151,11 @@ def test_external_collision_avoidance(
         pacer=SimulationPacer(real_time_factor=2),
         extensions=[MotionControl()],
     )
-    statechart = Statechart(context=statechart_origin.create_building_context(executor))
+    statechart = Statechart(
+        context=statechart_origin.create_building_context(executor=executor)
+    )
     statechart.add_nodes(
-        [
+        nodes=[
             UpdateTemporaryCollisionRules(
                 temporary_rules=[
                     AvoidCollisionBetweenGroups(
@@ -146,12 +167,11 @@ def test_external_collision_avoidance(
                 ]
             ),
             distance_violated := ExternalCollisionDistanceMonitor(
-                body=robot.root, threshold=0.049
+                body=robot.root, distance_threshold=0.049
             ),
             CartesianPose(
-                root_link=cylinder_bot_world.root,
-                tip_link=tip,
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=tip),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=cylinder_bot_world.root
                 ),
             ),
@@ -159,12 +179,14 @@ def test_external_collision_avoidance(
             local_min := LocalMinimumReached(),
         ]
     )
-    statechart.add_node(EndMotion.when_true(local_min))
-    statechart.add_node(CancelStatechart.when_true(distance_violated))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    statechart.add_node(node=CancelStatechart.when_true(node=distance_violated))
 
-    executor.compile(statechart=statechart_origin.hand_over(statechart, executor))
+    executor.compile(
+        statechart=statechart_origin.hand_over(statechart=statechart, executor=executor)
+    )
 
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
     collisions = executor.context.world.collision_manager.compute_collisions()
     assert len(collisions.contacts) == 1
     assert collisions.contacts[0].distance > 0.049
@@ -172,6 +194,11 @@ def test_external_collision_avoidance(
 
 
 def test_external_collision_avoidance_battle():
+    """
+    Two bots driven at a wall with avoidance weights of different strength: the strong
+    one ends within the buffer zone without passing through the wall, the weak one stays
+    outside the buffer zone.
+    """
     strong_robot_world = World()
     with strong_robot_world.modify_world():
         strong = Body(
@@ -218,7 +245,7 @@ def test_external_collision_avoidance_battle():
             FixedConnection(
                 parent=map,
                 child=wall,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.5
                 ),
             )
@@ -228,7 +255,7 @@ def test_external_collision_avoidance_battle():
             FixedConnection(
                 parent=map,
                 child=strong_odom,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     y=0.5
                 ),
             )
@@ -238,7 +265,7 @@ def test_external_collision_avoidance_battle():
             FixedConnection(
                 parent=map,
                 child=weak_odom,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     y=-0.5
                 ),
             )
@@ -266,8 +293,9 @@ def test_external_collision_avoidance_battle():
         weak = world.get_kinematic_structure_entity_by_id(weak.id)
         weak_robot_sa = world.get_semantic_annotation_by_id(weak_robot_sa.id)
 
-        omni1.has_hardware_interface = True
-        omni2.has_hardware_interface = True
+        world.set_dofs_has_hardware_interface(
+            omni1.active_dofs + omni2.active_dofs, True
+        )
 
     executor = StatechartExecutor(
         context=StatechartContext(world=world),
@@ -276,7 +304,7 @@ def test_external_collision_avoidance_battle():
     )
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
-        [
+        nodes=[
             UpdateTemporaryCollisionRules(
                 temporary_rules=[
                     AvoidCollisionBetweenGroups(
@@ -294,17 +322,15 @@ def test_external_collision_avoidance_battle():
                 ]
             ),
             CartesianPose(
-                root_link=map,
-                tip_link=strong,
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                kinematic_chain=KinematicChain(root=map, tip=strong),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=strong
                 ),
                 weight=DefaultWeights.WEIGHT_COLLISION_AVOIDANCE,
             ),
             CartesianPose(
-                root_link=map,
-                tip_link=weak,
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                kinematic_chain=KinematicChain(root=map, tip=weak),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=weak
                 ),
                 weight=DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE,
@@ -314,12 +340,12 @@ def test_external_collision_avoidance_battle():
             local_min := LocalMinimumReached(),
         ]
     )
-    statechart.add_node(EndMotion.when_true(local_min))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
     # statechart.add_node(CancelStatechart.when_true(distance_violated))
 
     executor.compile(statechart=statechart)
 
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
 
     assert (
         0.05
@@ -340,6 +366,10 @@ def test_external_collision_avoidance_battle():
 def test_external_collision_avoidance_with_weight_above_ca(
     cylinder_bot_world: World, statechart_origin: StatechartOrigin
 ) -> None:
+    """
+    A goal weighted above collision avoidance pushes the bot into the buffer zone of the
+    obstacle, but not into it.
+    """
     robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
     tip = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
     env1 = cylinder_bot_world.get_kinematic_structure_entity_by_name("environment")
@@ -350,9 +380,11 @@ def test_external_collision_avoidance_with_weight_above_ca(
         pacer=SimulationPacer(real_time_factor=1),
         extensions=[MotionControl()],
     )
-    statechart = Statechart(context=statechart_origin.create_building_context(executor))
+    statechart = Statechart(
+        context=statechart_origin.create_building_context(executor=executor)
+    )
     statechart.add_nodes(
-        [
+        nodes=[
             UpdateTemporaryCollisionRules(
                 temporary_rules=[
                     AvoidCollisionBetweenGroups(
@@ -364,12 +396,11 @@ def test_external_collision_avoidance_with_weight_above_ca(
                 ]
             ),
             distance_violated := ExternalCollisionDistanceMonitor(
-                body=robot.root, threshold=0.0
+                body=robot.root, distance_threshold=0.0
             ),
             CartesianPose(
-                root_link=cylinder_bot_world.root,
-                tip_link=tip,
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=tip),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=cylinder_bot_world.root
                 ),
                 weight=DefaultWeights.WEIGHT_COLLISION_AVOIDANCE,
@@ -378,12 +409,14 @@ def test_external_collision_avoidance_with_weight_above_ca(
             local_min := LocalMinimumReached(),
         ]
     )
-    statechart.add_node(EndMotion.when_true(local_min))
-    statechart.add_node(CancelStatechart.when_true(distance_violated))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    statechart.add_node(node=CancelStatechart.when_true(node=distance_violated))
 
-    executor.compile(statechart=statechart_origin.hand_over(statechart, executor))
+    executor.compile(
+        statechart=statechart_origin.hand_over(statechart=statechart, executor=executor)
+    )
 
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
     collisions = executor.context.world.collision_manager.compute_collisions()
     assert len(collisions.contacts) == 1
     assert collisions.contacts[0].distance < 0.049
@@ -392,6 +425,11 @@ def test_external_collision_avoidance_with_weight_above_ca(
 
 
 def test_update_collision_matrix_later(cylinder_bot_world: World):
+    """
+    Once a statechart that changed the temporary collision rules has ended, the
+    collision matrix is rebuilt from new rules, and none of its collision consumers stay
+    registered.
+    """
     robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
     tip = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
     env1 = cylinder_bot_world.get_kinematic_structure_entity_by_name("environment")
@@ -403,12 +441,11 @@ def test_update_collision_matrix_later(cylinder_bot_world: World):
     )
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
-        [
+        nodes=[
             ExternalCollisionAvoidance(robot=robot),
             cart_goal_reached := CartesianPose(
-                root_link=cylinder_bot_world.root,
-                tip_link=tip,
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=tip),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=cylinder_bot_world.root
                 ),
             ),
@@ -443,12 +480,12 @@ def test_update_collision_matrix_later(cylinder_bot_world: World):
             ),
         ]
     )
-    statechart.add_node(EndMotion.when_true(cart_goal_reached))
+    statechart.add_node(node=EndMotion.when_true(node=cart_goal_reached))
 
     executor.compile(statechart=statechart)
 
-    executor.tick_until_end(500)
-    statechart.draw("muh.pdf")
+    executor.tick_until_end(timeout=500)
+    statechart.draw(file_name=Path("muh.pdf"))
     cylinder_bot_world.collision_manager.clear_temporary_rules()
     cylinder_bot_world.collision_manager.add_temporary_rule(AvoidAllCollisions())
     cylinder_bot_world.collision_manager.update_collision_matrix()
@@ -459,6 +496,9 @@ def test_update_collision_matrix_later(cylinder_bot_world: World):
 
 
 def test_consumer_cleanup_after_cancel(cylinder_bot_world: World):
+    """
+    A motion cancelled at its local minimum still leaves no collision consumer behind.
+    """
     robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
     tip = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
     env1 = cylinder_bot_world.get_kinematic_structure_entity_by_name("environment")
@@ -470,7 +510,7 @@ def test_consumer_cleanup_after_cancel(cylinder_bot_world: World):
     )
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
-        [
+        nodes=[
             UpdateTemporaryCollisionRules(
                 temporary_rules=[
                     AvoidCollisionBetweenGroups(
@@ -482,9 +522,8 @@ def test_consumer_cleanup_after_cancel(cylinder_bot_world: World):
                 ]
             ),
             CartesianPose(
-                root_link=cylinder_bot_world.root,
-                tip_link=tip,
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=tip),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=cylinder_bot_world.root
                 ),
             ),
@@ -493,35 +532,45 @@ def test_consumer_cleanup_after_cancel(cylinder_bot_world: World):
         ]
     )
     statechart.add_node(
-        Sequence(
+        node=Sequence(
             nodes=[
                 CountTicks(ticks=5),
                 CancelStatechart(exception=Exception("muh")),
             ]
         )
     )
-    statechart.add_node(EndMotion.when_true(local_min))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
 
     executor.compile(statechart=statechart)
 
     with pytest.raises(Exception, match="muh"):
-        executor.tick_until_end(500)
+        executor.tick_until_end(timeout=500)
     assert len(cylinder_bot_world.collision_manager.collision_consumers) == 0
 
 
 def test_multiple_external_collision_avoidance_motions(cylinder_bot_world: World):
+    """
+    Two motions run one after another each leave no collision consumer behind.
+    """
     robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
     tip = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
     env1 = cylinder_bot_world.get_kinematic_structure_entity_by_name("environment")
 
     def run_motion(goal_x):
+        """
+        Drive the bot to ``goal_x`` while avoiding external collisions, until it reaches
+        a local minimum.
+
+        :param goal_x: Where along x the bot is sent.
+        :return: The executor the motion ran in.
+        """
         executor = StatechartExecutor(
             context=StatechartContext(world=cylinder_bot_world),
             extensions=[MotionControl()],
         )
         statechart = Statechart(context=executor.context)
         statechart.add_nodes(
-            [
+            nodes=[
                 UpdateTemporaryCollisionRules(
                     temporary_rules=[
                         AvoidCollisionBetweenGroups(
@@ -533,9 +582,10 @@ def test_multiple_external_collision_avoidance_motions(cylinder_bot_world: World
                     ]
                 ),
                 CartesianPose(
-                    root_link=cylinder_bot_world.root,
-                    tip_link=tip,
-                    goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    kinematic_chain=KinematicChain(
+                        root=cylinder_bot_world.root, tip=tip
+                    ),
+                    goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=goal_x, reference_frame=cylinder_bot_world.root
                     ),
                 ),
@@ -543,10 +593,10 @@ def test_multiple_external_collision_avoidance_motions(cylinder_bot_world: World
                 local_min := LocalMinimumReached(),
             ]
         )
-        statechart.add_node(EndMotion.when_true(local_min))
+        statechart.add_node(node=EndMotion.when_true(node=local_min))
 
         executor.compile(statechart=statechart)
-        executor.tick_until_end(500)
+        executor.tick_until_end(timeout=500)
         return executor
 
     # First motion
@@ -561,7 +611,7 @@ def test_multiple_external_collision_avoidance_motions(cylinder_bot_world: World
 def test_cancel_node_without_tasks_never_starts():
     statechart = Statechart(context=StatechartContext(world=World()))
     statechart.add_node(
-        cancel := _CancelBecauseSelfCollisionViolated(name="cancel", tasks=[])
+        node=(cancel := _CancelBecauseSelfCollisionViolated(name="cancel", tasks=[]))
     )
 
     cancel.build()
@@ -580,19 +630,19 @@ def test_self_collision_avoidance_without_checked_body_combinations(
     )
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
-        [
+        nodes=[
             goal := SelfCollisionAvoidance(robot=robot),
             local_min := LocalMinimumReached(),
         ]
     )
-    statechart.add_node(EndMotion.when_true(local_min))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
 
     executor.compile(statechart=statechart)
 
     task, cancel = goal.nodes
     assert task.checked_combinations == []
     assert task.constraint_collection.inequality_constraints == []
-    assert [cancel] == statechart.get_nodes_by_type(CancelStatechart)
+    assert [cancel] == statechart.get_nodes_by_type(node_type=CancelStatechart)
 
 
 def test_self_collision_avoidance(
@@ -609,9 +659,11 @@ def test_self_collision_avoidance(
         context=StatechartContext(world=self_collision_bot_world),
         extensions=[MotionControl()],
     )
-    statechart = Statechart(context=statechart_origin.create_building_context(executor))
+    statechart = Statechart(
+        context=statechart_origin.create_building_context(executor=executor)
+    )
     statechart.add_nodes(
-        [
+        nodes=[
             UpdateTemporaryCollisionRules(
                 temporary_rules=[
                     AvoidCollisionBetweenGroups(
@@ -626,15 +678,17 @@ def test_self_collision_avoidance(
             local_min := LocalMinimumReached(),
         ]
     )
-    statechart.add_node(EndMotion.when_true(local_min))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
 
-    executed_statechart = statechart_origin.hand_over(statechart, executor)
+    executed_statechart = statechart_origin.hand_over(
+        statechart=statechart, executor=executor
+    )
     executor.compile(statechart=executed_statechart)
 
     # 4 because of the base nodes + 1 task avoiding every self collision + 1 for CancelStatechart
     assert len(executed_statechart.nodes) == 4 + 1 + 1
 
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
     collisions = executor.context.world.collision_manager.compute_collisions()
     assert len(collisions.contacts) == 1
     for contact in collisions.contacts:
@@ -643,6 +697,10 @@ def test_self_collision_avoidance(
 
 
 def test_avoid_collision_go_around_corner(pr2_with_box):
+    """
+    The PR2's right gripper reaches around the corner of a box without coming closer to
+    it than the violated distance, which would cancel the motion.
+    """
     r_tip = pr2_with_box.get_kinematic_structure_entity_by_name("r_gripper_tool_frame")
     robot = pr2_with_box.get_semantic_annotations_by_type(AbstractRobot)[0]
 
@@ -651,7 +709,7 @@ def test_avoid_collision_go_around_corner(pr2_with_box):
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(
-        UpdateTemporaryCollisionRules(
+        node=UpdateTemporaryCollisionRules(
             temporary_rules=[
                 AvoidExternalCollisions(
                     buffer_zone_distance=0.1, violated_distance=0.0, robot=robot
@@ -660,7 +718,7 @@ def test_avoid_collision_go_around_corner(pr2_with_box):
         )
     )
     statechart.add_node(
-        Sequence(
+        node=Sequence(
             nodes=[
                 SetSeedConfiguration(
                     seed_configuration=JointState.from_str_dict(
@@ -691,13 +749,14 @@ def test_avoid_collision_go_around_corner(pr2_with_box):
                 Parallel(
                     nodes=[
                         CartesianPose(
-                            root_link=pr2_with_box.root,
-                            tip_link=r_tip,
-                            goal_pose=Pose.from_xyz_axis_angle(
+                            kinematic_chain=KinematicChain(
+                                root=pr2_with_box.root, tip=r_tip
+                            ),
+                            goal_pose=Pose3Dimensional.from_xyz_axis_angle(
                                 x=0.8,
                                 y=-0.38,
                                 z=0.84,
-                                axis=Vector3.Y(),
+                                axis=Vector3Dimensional.Y(),
                                 angle=np.pi / 2.0,
                                 reference_frame=pr2_with_box.root,
                             ),
@@ -710,23 +769,29 @@ def test_avoid_collision_go_around_corner(pr2_with_box):
         )
     )
     statechart.add_node(
-        distance_violated := ExternalCollisionDistanceMonitor(
-            body=pr2_with_box.get_kinematic_structure_entity_by_name(
-                "r_gripper_palm_link"
-            ),
-            threshold=0.0,
+        node=(
+            distance_violated := ExternalCollisionDistanceMonitor(
+                body=pr2_with_box.get_kinematic_structure_entity_by_name(
+                    "r_gripper_palm_link"
+                ),
+                distance_threshold=0.0,
+            )
         ),
     )
-    statechart.add_node(local_min := LocalMinimumReached())
-    statechart.add_node(EndMotion.when_true(local_min))
-    statechart.add_node(CancelStatechart.when_true(distance_violated))
+    statechart.add_node(node=(local_min := LocalMinimumReached()))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    statechart.add_node(node=CancelStatechart.when_true(node=distance_violated))
 
     executor.compile(statechart=statechart)
 
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
 
 
 def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
+    """
+    The PR2's right arm moves past its left arm without the two touching, which would
+    cancel the motion.
+    """
     VizMarkerPublisher(
         _world=pr2_with_box, node=rclpy_node
     ).with_collision_visualization()
@@ -755,7 +820,7 @@ def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(
-        Sequence(
+        node=Sequence(
             nodes=[
                 SetSeedConfiguration(
                     seed_configuration=JointState.from_str_dict(
@@ -781,9 +846,10 @@ def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
                 Parallel(
                     nodes=[
                         CartesianPose(
-                            root_link=base_footprint,
-                            tip_link=r_tip,
-                            goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                            kinematic_chain=KinematicChain(
+                                root=base_footprint, tip=r_tip
+                            ),
+                            goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                                 0.2, reference_frame=r_tip
                             ),
                             weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
@@ -795,19 +861,21 @@ def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
         ),
     )
     statechart.add_node(
-        contact := SelfCollisionDistanceMonitor(
-            body_a=r_palm_link, body_b=l_forearm_link, threshold=0.01
+        node=(
+            contact := SelfCollisionDistanceMonitor(
+                body_a=r_palm_link, body_b=l_forearm_link, distance_threshold=0.01
+            )
         )
     )
-    statechart.add_node(local_min := LocalMinimumReached())
-    statechart.add_node(EndMotion.when_true(local_min))
-    statechart.add_node(CancelStatechart.when_true(contact))
+    statechart.add_node(node=(local_min := LocalMinimumReached()))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    statechart.add_node(node=CancelStatechart.when_true(node=contact))
 
     executor.compile(statechart=statechart)
 
     assert len(statechart.nodes) == 13
 
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
 
 
 # %% one task avoiding every collision
@@ -826,8 +894,8 @@ def _compile_collision_avoidance(
         context=StatechartContext(world=world), extensions=[MotionControl()]
     )
     statechart = Statechart(context=executor.context)
-    statechart.add_nodes([goal, *nodes, local_min := LocalMinimumReached()])
-    statechart.add_node(EndMotion.when_true(local_min))
+    statechart.add_nodes(nodes=[goal, *nodes, local_min := LocalMinimumReached()])
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
     executor.compile(statechart=statechart)
     return executor
 
@@ -855,7 +923,7 @@ def test_self_collision_avoidance_avoids_every_checked_combination_in_one_task(
     assert isinstance(task, _SelfCollisionAvoidanceTask)
     assert isinstance(cancel, _CancelBecauseSelfCollisionViolated)
     manager = executor.context.require_extension(
-        MotionControlContext
+        extension_type=MotionControlContext
     ).self_collision_manager
     assert task.checked_combinations == list(manager.registered_group_combinations)
     assert task.avoided_contacts == [
@@ -910,7 +978,7 @@ def test_self_collision_avoidance_avoids_the_closest_contacts_of_a_combination(
 
     task = goal.nodes[0]
     manager = executor.context.require_extension(
-        MotionControlContext
+        extension_type=MotionControlContext
     ).self_collision_manager
     (hands,) = [
         combination
@@ -941,7 +1009,7 @@ def test_external_collision_avoidance_avoids_every_closest_object_in_one_task(
     assert isinstance(task, _ExternalCollisionAvoidanceTask)
     assert isinstance(cancel, _CancelBecauseExternalCollisionViolated)
     manager = executor.context.require_extension(
-        MotionControlContext
+        extension_type=MotionControlContext
     ).external_collision_manager
     assert task.avoided_contacts == [
         contact
@@ -979,7 +1047,7 @@ def test_only_self_collision_combinations_with_collision_data_weigh_anything(
 
     task = goal.nodes[0]
     manager = executor.context.require_extension(
-        MotionControlContext
+        extension_type=MotionControlContext
     ).self_collision_manager
     with_data = [
         combination in manager.last_closest_contacts
@@ -1020,7 +1088,7 @@ def test_only_closest_objects_with_collision_data_weigh_anything(
 
     task = goal.nodes[0]
     manager = executor.context.require_extension(
-        MotionControlContext
+        extension_type=MotionControlContext
     ).external_collision_manager
     with_data = [
         contact.rank < len(manager.last_closest_contacts[contact.group])
@@ -1033,10 +1101,299 @@ def test_only_closest_objects_with_collision_data_weigh_anything(
     ]
 
 
+# %% buffer zones scaled by the distance to a goal
+
+
+def _linear_scaling_at_goal(
+    world: World, *, x: float = 0.0, y: float = 0.0, full_scale_goal_distance: float
+) -> LinearBufferZoneScaling:
+    """
+    :param world: The world the goal point is in.
+    :param x: The x coordinate of the goal point, relative to the root of `world`.
+    :param y: The y coordinate of the goal point, relative to the root of `world`.
+    :param full_scale_goal_distance: The goal distance from which on the factor is
+        maximal.
+    :return: A linear scaling towards that goal point.
+    """
+    return LinearBufferZoneScaling(
+        goal_point=Point3Dimensional(x=x, y=y, reference_frame=world.root),
+        full_scale_goal_distance=full_scale_goal_distance,
+    )
+
+
+def _scale_factor_at_root(scaling: LinearBufferZoneScaling, world: World) -> float:
+    """
+    :param scaling: The scaling to evaluate.
+    :param world: The world its goal point is in.
+    :return: The factor of a contact point at the root of `world`.
+    """
+    return scaling.scale_factor(
+        world=world, root_P_contact_point=Point3Dimensional(reference_frame=world.root)
+    ).evaluate()[0]
+
+
+def test_linear_buffer_zone_scaling_is_proportional_to_the_goal_distance(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    A contact point a quarter of the full scale goal distance away from the goal gets a
+    factor of a quarter.
+    """
+    scaling = _linear_scaling_at_goal(
+        cylinder_bot_world, x=0.25, full_scale_goal_distance=1.0
+    )
+
+    assert _scale_factor_at_root(scaling, cylinder_bot_world) == pytest.approx(0.25)
+
+
+def test_linear_buffer_zone_scaling_stops_at_its_minimum_close_to_the_goal(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    A contact point at the goal gets the minimum factor, not zero.
+    """
+    scaling = _linear_scaling_at_goal(cylinder_bot_world, full_scale_goal_distance=1.0)
+
+    assert _scale_factor_at_root(scaling, cylinder_bot_world) == pytest.approx(
+        scaling.minimum_scale_factor
+    )
+
+
+def test_linear_buffer_zone_scaling_stops_at_its_maximum_far_from_the_goal(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    A contact point beyond the full scale goal distance gets the maximum factor.
+    """
+    scaling = _linear_scaling_at_goal(
+        cylinder_bot_world, x=2.0, full_scale_goal_distance=1.0
+    )
+
+    assert _scale_factor_at_root(scaling, cylinder_bot_world) == pytest.approx(
+        scaling.maximum_scale_factor
+    )
+
+
+@dataclass(kw_only=True)
+class ContactWithData:
+    """
+    The collision data one constraint of an external collision avoidance task read.
+    """
+
+    lower_error: float
+    """
+    The lower error of the constraint.
+    """
+
+    distance: float
+    """
+    The distance of the contact.
+    """
+
+    root_P_point_on_robot: Point3Dimensional
+    """
+    The closest point of the contact on the robot, relative to the root of the world.
+    """
+
+
+def _contacts_with_data(
+    *, executor: StatechartExecutor, task: _ExternalCollisionAvoidanceTask
+) -> list[ContactWithData]:
+    """
+    :param executor: The executor that ticked `task`.
+    :param task: A built external collision avoidance task.
+    :return: The collision data of every constraint whose contact has any.
+    """
+    manager = executor.context.require_extension(
+        extension_type=MotionControlContext
+    ).external_collision_manager
+    return [
+        ContactWithData(
+            lower_error=float(constraint.lower_bound.evaluate()[0]),
+            distance=float(manager.get_contact_distance_symbol(contact).evaluate()[0]),
+            root_P_point_on_robot=Point3Dimensional.from_iterable(
+                data=manager.closest_points_of(contact).root_P_point_on_body_a[:3],
+                reference_frame=executor.context.world.root,
+            ),
+        )
+        for contact, constraint in zip(
+            task.avoided_contacts, task.constraint_collection.inequality_constraints
+        )
+        if contact.rank < len(manager.last_closest_contacts[contact.group])
+    ]
+
+
+def _avoid_bot_and_environments(
+    world: World,
+    *,
+    buffer_zone_distance: float,
+    violated_distance: float,
+    environment_names: tuple[str, ...] = ("environment",),
+) -> UpdateTemporaryCollisionRules:
+    """
+    :param world: The cylinder bot world.
+    :param buffer_zone_distance: The configured buffer zone between bot and environment.
+    :param violated_distance: The configured violated distance between them.
+    :param environment_names: The names of the environment bodies the bot avoids.
+    :return: A node avoiding collisions between the bot and those environment bodies.
+    """
+    return UpdateTemporaryCollisionRules(
+        temporary_rules=[
+            AvoidCollisionBetweenGroups(
+                buffer_zone_distance=buffer_zone_distance,
+                violated_distance=violated_distance,
+                body_group_a=[world.get_kinematic_structure_entity_by_name("bot")],
+                body_group_b=[
+                    world.get_kinematic_structure_entity_by_name(name)
+                    for name in environment_names
+                ],
+            )
+        ]
+    )
+
+
+def test_each_external_contact_is_scaled_by_its_own_distance_to_the_goal(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    The goal lies between the bot and the second environment body, so the contacts with
+    both bodies get different factors.
+
+    Every scaled buffer zone stays below the gap of its contact, so the bot stands still
+    and the collision data stays where the constraints read it.
+    """
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
+    scaling = _linear_scaling_at_goal(
+        cylinder_bot_world, y=0.3, full_scale_goal_distance=2.0
+    )
+    goal = ExternalCollisionAvoidance(robot=robot, buffer_zone_scaling=scaling)
+    buffer_zone_distance = 1.0
+    executor = _compile_collision_avoidance(
+        cylinder_bot_world,
+        goal,
+        _avoid_bot_and_environments(
+            cylinder_bot_world,
+            buffer_zone_distance=buffer_zone_distance,
+            violated_distance=0.0,
+            environment_names=("environment", "environment2"),
+        ),
+    )
+
+    executor.tick()
+
+    contacts = _contacts_with_data(executor=executor, task=goal.nodes[0])
+    factors = [
+        scaling.scale_factor(
+            world=cylinder_bot_world,
+            root_P_contact_point=contact.root_P_point_on_robot,
+        ).evaluate()[0]
+        for contact in contacts
+    ]
+    assert len(contacts) == 2
+    assert factors[0] != pytest.approx(factors[1])
+    assert [contact.lower_error for contact in contacts] == pytest.approx(
+        [
+            factor * buffer_zone_distance - contact.distance
+            for factor, contact in zip(factors, contacts)
+        ],
+        abs=1e-5,
+    )
+
+
+def test_scaled_buffer_zone_never_drops_below_the_violated_distance(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    A contact whose scaled buffer zone would be smaller than its violated distance is
+    kept outside its violated distance instead.
+    """
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
+    scaling = _linear_scaling_at_goal(
+        cylinder_bot_world, full_scale_goal_distance=100.0
+    )
+    goal = ExternalCollisionAvoidance(robot=robot, buffer_zone_scaling=scaling)
+    violated_distance = 0.2
+    executor = _compile_collision_avoidance(
+        cylinder_bot_world,
+        goal,
+        _avoid_bot_and_environments(
+            cylinder_bot_world,
+            buffer_zone_distance=1.0,
+            violated_distance=violated_distance,
+        ),
+    )
+
+    executor.tick()
+
+    contacts = _contacts_with_data(executor=executor, task=goal.nodes[0])
+    assert len(contacts) == 1
+    assert contacts[0].lower_error == pytest.approx(
+        violated_distance - contacts[0].distance
+    )
+
+
+def test_scaled_buffer_zone_lets_the_bot_come_closer_to_an_obstacle_at_its_goal(
+    cylinder_bot_world: World, statechart_origin: StatechartOrigin
+) -> None:
+    """
+    The goal is the center of the obstacle, so the bot stops where its gap to the
+    obstacle equals the buffer zone scaled at its contact point, well inside the
+    configured buffer zone.
+    """
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(AbstractRobot)[0]
+    tip = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+    scaling = _linear_scaling_at_goal(
+        cylinder_bot_world, x=1.0, full_scale_goal_distance=1.0
+    )
+    buffer_zone_distance = 0.05
+    executor = StatechartExecutor(
+        context=StatechartContext(world=cylinder_bot_world),
+        pacer=SimulationPacer(real_time_factor=2),
+        extensions=[MotionControl()],
+    )
+    statechart = Statechart(
+        context=statechart_origin.create_building_context(executor=executor)
+    )
+    statechart.add_nodes(
+        nodes=[
+            _avoid_bot_and_environments(
+                cylinder_bot_world,
+                buffer_zone_distance=buffer_zone_distance,
+                violated_distance=0.0,
+            ),
+            CartesianPosition(
+                kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=tip),
+                goal_point=scaling.goal_point,
+            ),
+            ExternalCollisionAvoidance(robot=robot, buffer_zone_scaling=scaling),
+            local_min := LocalMinimumReached(),
+        ]
+    )
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    executor.compile(
+        statechart=statechart_origin.hand_over(statechart=statechart, executor=executor)
+    )
+
+    executor.tick_until_end(timeout=500)
+
+    world = executor.context.world
+    collisions = world.collision_manager.compute_collisions()
+    assert len(collisions.contacts) == 1
+    (contact,) = collisions.contacts
+    factor = scaling.scale_factor(
+        world=world,
+        root_P_contact_point=Point3Dimensional.from_iterable(
+            data=contact.root_P_point_on_body_a[:3], reference_frame=world.root
+        ),
+    ).evaluate()[0]
+    assert factor < 0.5
+    assert contact.distance == pytest.approx(factor * buffer_zone_distance, abs=2e-3)
+
+
 # %% collision check counting
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CollisionCheckCountingObserver(CollisionConsumer):
     """
     Passive collision consumer that records how often collisions were computed.
@@ -1050,9 +1407,11 @@ class CollisionCheckCountingObserver(CollisionConsumer):
     Number of collision computations observed while registered.
     """
 
+    @called_positionally
     def on_compute_collisions(self, collision_results: CollisionCheckingResult):
         self.collision_check_count += 1
 
+    @called_positionally
     def on_world_model_update(self, world: World):
         pass
 
@@ -1094,42 +1453,45 @@ def _build_arms_crossing_statechart(
 
     statechart = Statechart(context=executor.context)
     statechart.add_node(
-        goal := Sequence(
-            nodes=[
-                SetSeedConfiguration(
-                    seed_configuration=JointState.from_str_dict(
-                        {
-                            PR2Joint.RIGHT_ELBOW_FLEX: -1.43286344265,
-                            PR2Joint.RIGHT_FOREARM_ROLL: -1.26465060073,
-                            PR2Joint.RIGHT_SHOULDER_LIFT: 0.47990329056,
-                            PR2Joint.RIGHT_SHOULDER_PAN: -0.281272240139,
-                            PR2Joint.RIGHT_UPPER_ARM_ROLL: -0.528415402668,
-                            PR2Joint.RIGHT_WRIST_FLEX: -1.18811419869,
-                            PR2Joint.RIGHT_WRIST_ROLL: 2.26884630124,
-                            PR2Joint.LEFT_ELBOW_FLEX: 0.0,
-                            PR2Joint.LEFT_FOREARM_ROLL: 0.0,
-                            PR2Joint.LEFT_SHOULDER_LIFT: 0.0,
-                            PR2Joint.LEFT_SHOULDER_PAN: 0.0,
-                            PR2Joint.LEFT_UPPER_ARM_ROLL: 0.0,
-                            PR2Joint.LEFT_WRIST_FLEX: 0.0,
-                            PR2Joint.LEFT_WRIST_ROLL: 0.0,
-                        },
-                        world=world,
-                    )
-                ),
-                CartesianPose(
-                    root_link=base_footprint,
-                    tip_link=r_tip,
-                    goal_pose=Pose.from_xyz_rpy(0.2, reference_frame=r_tip),
-                    weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
-                ),
-            ],
+        node=(
+            goal := Sequence(
+                nodes=[
+                    SetSeedConfiguration(
+                        seed_configuration=JointState.from_str_dict(
+                            {
+                                PR2Joint.RIGHT_ELBOW_FLEX: -1.43286344265,
+                                PR2Joint.RIGHT_FOREARM_ROLL: -1.26465060073,
+                                PR2Joint.RIGHT_SHOULDER_LIFT: 0.47990329056,
+                                PR2Joint.RIGHT_SHOULDER_PAN: -0.281272240139,
+                                PR2Joint.RIGHT_UPPER_ARM_ROLL: -0.528415402668,
+                                PR2Joint.RIGHT_WRIST_FLEX: -1.18811419869,
+                                PR2Joint.RIGHT_WRIST_ROLL: 2.26884630124,
+                                PR2Joint.LEFT_ELBOW_FLEX: 0.0,
+                                PR2Joint.LEFT_FOREARM_ROLL: 0.0,
+                                PR2Joint.LEFT_SHOULDER_LIFT: 0.0,
+                                PR2Joint.LEFT_SHOULDER_PAN: 0.0,
+                                PR2Joint.LEFT_UPPER_ARM_ROLL: 0.0,
+                                PR2Joint.LEFT_WRIST_FLEX: 0.0,
+                                PR2Joint.LEFT_WRIST_ROLL: 0.0,
+                            },
+                            world=world,
+                        )
+                    ),
+                    CartesianPose(
+                        kinematic_chain=KinematicChain(root=base_footprint, tip=r_tip),
+                        goal_pose=Pose3Dimensional.from_xyz_rpy(
+                            0.2, reference_frame=r_tip
+                        ),
+                        weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
+                    ),
+                ],
+            )
         ),
     )
-    statechart.add_node(EndMotion.when_true(goal))
+    statechart.add_node(node=EndMotion.when_true(node=goal))
     if collision_avoidance:
         robot = world.get_semantic_annotations_by_type(AbstractRobot)[0]
-        statechart.add_node(SelfCollisionAvoidance(robot=robot))
+        statechart.add_node(node=SelfCollisionAvoidance(robot=robot))
     return statechart
 
 
@@ -1143,7 +1505,7 @@ def _run_and_count_collision_checks(
     observer = CollisionCheckCountingObserver()
     world.collision_manager.add_collision_consumer(observer)
     executor.compile(statechart=statechart)
-    executor.tick_until_end(500)
+    executor.tick_until_end(timeout=500)
     world.collision_manager.remove_collision_consumer(observer)
     return observer
 
@@ -1169,14 +1531,17 @@ def test_collisions_are_computed_with_collision_avoidance_node(pr2_with_box):
 
 
 def test_collisions_are_computed_for_a_distance_monitor_alone(pr2_with_box):
+    """
+    A distance monitor without collision avoidance still has collisions computed for it.
+    """
     executor = _create_counting_executor(pr2_with_box)
     statechart = _build_arms_crossing_statechart(executor, collision_avoidance=False)
     statechart.add_node(
-        ExternalCollisionDistanceMonitor(
+        node=ExternalCollisionDistanceMonitor(
             body=pr2_with_box.get_kinematic_structure_entity_by_name(
                 "r_gripper_palm_link"
             ),
-            threshold=0.0,
+            distance_threshold=0.0,
         )
     )
 
@@ -1184,9 +1549,14 @@ def test_collisions_are_computed_for_a_distance_monitor_alone(pr2_with_box):
     assert observer.collision_check_count > 0
 
 
-def test_hard_constraints_violated(
+@pytest.fixture
+def executor_driving_into_obstacles(
     cylinder_bot_world: World, statechart_origin: StatechartOrigin
-) -> None:
+) -> StatechartExecutor:
+    """
+    :return: An executor compiled with a motion that drives the bot between obstacles
+        closer than collision avoidance allows.
+    """
     root = cylinder_bot_world.root
     with cylinder_bot_world.modify_world():
         env2 = Body(
@@ -1196,7 +1566,7 @@ def test_hard_constraints_violated(
         env_connection = FixedConnection(
             parent=root,
             child=env2,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 0.75
             ),
         )
@@ -1209,7 +1579,7 @@ def test_hard_constraints_violated(
         env_connection = FixedConnection(
             parent=root,
             child=env3,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 1.25
             ),
         )
@@ -1221,7 +1591,7 @@ def test_hard_constraints_violated(
         env_connection = FixedConnection(
             parent=root,
             child=env4,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=-0.25
             ),
         )
@@ -1233,7 +1603,7 @@ def test_hard_constraints_violated(
         env_connection = FixedConnection(
             parent=root,
             child=env5,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=0.25
             ),
         )
@@ -1245,10 +1615,12 @@ def test_hard_constraints_violated(
         context=StatechartContext(world=cylinder_bot_world),
         extensions=[MotionControl()],
     )
-    statechart = Statechart(context=statechart_origin.create_building_context(executor))
+    statechart = Statechart(
+        context=statechart_origin.create_building_context(executor=executor)
+    )
     # In force for the whole motion, next to the steps below.
     statechart.add_node(
-        UpdateTemporaryCollisionRules(
+        node=UpdateTemporaryCollisionRules(
             temporary_rules=[
                 AvoidAllCollisions(
                     buffer_zone_distance=0.05,
@@ -1258,19 +1630,20 @@ def test_hard_constraints_violated(
         )
     )
     statechart.add_node(
-        Sequence(
+        node=Sequence(
             nodes=[
                 SetOdometry(
-                    base_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    base_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=1, reference_frame=cylinder_bot_world.root
                     )
                 ),
                 Parallel(
                     nodes=[
                         CartesianPose(
-                            root_link=cylinder_bot_world.root,
-                            tip_link=tip,
-                            goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                            kinematic_chain=KinematicChain(
+                                root=cylinder_bot_world.root, tip=tip
+                            ),
+                            goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                                 x=1, reference_frame=cylinder_bot_world.root
                             ),
                         ),
@@ -1280,14 +1653,57 @@ def test_hard_constraints_violated(
             ]
         )
     )
-    statechart.add_node(local_min := LocalMinimumReached())
-    statechart.add_node(EndMotion.when_true(local_min))
+    statechart.add_node(node=(local_min := LocalMinimumReached()))
+    statechart.add_node(node=EndMotion.when_true(node=local_min))
 
-    executor.compile(statechart=statechart_origin.hand_over(statechart, executor))
+    executor.compile(
+        statechart=statechart_origin.hand_over(statechart=statechart, executor=executor)
+    )
+    return executor
+
+
+def test_hard_constraints_violated(
+    executor_driving_into_obstacles: StatechartExecutor,
+) -> None:
+    """
+    A motion that brings bodies closer than allowed is cancelled, naming each of them.
+    """
+    with pytest.raises(CollisionViolatedError) as exc_info:
+        executor_driving_into_obstacles.tick_until_end()
+    assert len(exc_info.value.violated_collisions) == 2
+
+
+def test_violated_body_pairs_survive_storing_the_history(
+    executor_driving_into_obstacles: StatechartExecutor,
+) -> None:
+    """
+    The body pairs that came too close are still known once the state history is stored
+    and read back.
+    """
+    from cramph.orm.ormatic_interface import StatechartMappingDAO
+    from giskardpy.orm.ormatic_interface import Base
 
     with pytest.raises(CollisionViolatedError) as exc_info:
-        executor.tick_until_end()
-    assert len(exc_info.value.violated_collisions) == 2
+        executor_driving_into_obstacles.tick_until_end()
+    statechart = executor_driving_into_obstacles.statechart
+
+    session = Session(create_engine("sqlite:///:memory:"))
+    Base.metadata.create_all(bind=session.bind)
+    session.add(to_dao(statechart))
+    session.commit()
+    session.expunge_all()
+    statechart_read_back = (
+        session.scalars(select(StatechartMappingDAO)).one().from_dao()
+    )
+    read_back = statechart_read_back.state_history.latest_item.cancellation_error
+
+    assert [
+        (violation.closest_points.body_a, violation.closest_points.body_b)
+        for violation in read_back.violated_collisions
+    ] == [
+        (violation.closest_points.body_a, violation.closest_points.body_b)
+        for violation in exc_info.value.violated_collisions
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1300,6 +1716,10 @@ def test_hard_constraints_violated(
 def test_collision_for_robot_with_static_base(
     fix_name, tool_frame_id, robot_type, request, rclpy_node
 ):
+    """
+    A robot with a fixed base reaches towards an obstacle without its gripper
+    penetrating it.
+    """
     world = request.getfixturevalue(fix_name)
     robot = world.get_semantic_annotations_by_type(robot_type)[0]
 
@@ -1315,7 +1735,7 @@ def test_collision_for_robot_with_static_base(
                 parent=world.root,
                 child=obstacle,
                 name=PrefixedName("obstacle_conn"),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     0.5, 0.5, 1, reference_frame=world.root
                 ),
             )
@@ -1328,27 +1748,30 @@ def test_collision_for_robot_with_static_base(
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(
-        goal := Parallel(
-            nodes=[
-                CartesianPosition(
-                    root_link=world.root,
-                    tip_link=tool_frame,
-                    goal_point=Point3(0.5, 0.5, 1, reference_frame=world.root),
-                ),
-                ExternalCollisionAvoidance(robot=robot),
-                SelfCollisionAvoidance(robot=robot),
-            ],
-            minimum_success=1,
+        node=(
+            goal := Parallel(
+                nodes=[
+                    CartesianPosition(
+                        kinematic_chain=KinematicChain(root=world.root, tip=tool_frame),
+                        goal_point=Point3Dimensional(
+                            0.5, 0.5, 1, reference_frame=world.root
+                        ),
+                    ),
+                    ExternalCollisionAvoidance(robot=robot),
+                    SelfCollisionAvoidance(robot=robot),
+                ],
+                minimum_success=1,
+            )
         )
     )
-    statechart.add_node(local_min := LocalMinimumReached())
-    statechart.add_node(CancelStatechart.when_true(local_min))
-    statechart.add_node(EndMotion.when_true(goal))
+    statechart.add_node(node=(local_min := LocalMinimumReached()))
+    statechart.add_node(node=CancelStatechart.when_true(node=local_min))
+    statechart.add_node(node=EndMotion.when_true(node=goal))
 
     executor.compile(statechart=statechart)
     with pytest.raises(Exception):
         # Either Timeout or CancelStatechart Execption
-        executor.tick_until_end(500)
+        executor.tick_until_end(timeout=500)
 
     # Verify no contact between the gripper and the obstacle
     collisions = executor.context.world.collision_manager.compute_collisions()
@@ -1364,6 +1787,10 @@ def test_collision_for_robot_with_static_base(
 def test_repeated_collision_pr2_apartment_does_not_increase_execution_time(
     pr2_apartment_world,
 ):
+    """
+    Moving the PR2 into collision in the apartment again and again does not make the
+    later motions slower than the first.
+    """
     world = deepcopy(pr2_apartment_world)
 
     tool_frame = world.get_body_by_name("r_gripper_tool_frame")
@@ -1383,7 +1810,7 @@ def test_repeated_collision_pr2_apartment_does_not_increase_execution_time(
         )
         statechart = Statechart(context=executor.context)
         statechart.add_nodes(
-            [
+            nodes=[
                 UpdateTemporaryCollisionRules(
                     temporary_rules=[
                         AvoidExternalCollisions(robot=robot),
@@ -1402,20 +1829,19 @@ def test_repeated_collision_pr2_apartment_does_not_increase_execution_time(
                     ]
                 ),
                 CartesianPose(
-                    root_link=world.root,
-                    tip_link=tool_frame,
+                    kinematic_chain=KinematicChain(root=world.root, tip=tool_frame),
                     goal_pose=body.global_pose,
                 ),
                 ExternalCollisionAvoidance(robot=robot),
                 SelfCollisionAvoidance(robot=robot),
             ]
         )
-        statechart.add_node(EndMotion.when_true(statechart.nodes[1]))
+        statechart.add_node(node=EndMotion.when_true(node=statechart.nodes[1]))
 
         executor.compile(statechart=statechart)
         with world.reset_state_context():
             start_time = time.time()
-            executor.tick_until_end(500)
+            executor.tick_until_end(timeout=500)
             end_time = time.time()
             execution_times.append(end_time - start_time)
 
@@ -1430,6 +1856,25 @@ def test_repeated_collision_pr2_apartment_does_not_increase_execution_time(
         f"Execution time is increasing: first half median {first_half_median:.4f}s, "
         f"second half median {second_half_median:.4f}s"
     )
+
+
+# %% rules for a single end effector
+
+
+def test_end_effector_rules_free_only_that_end_effector(pr2_world_copy) -> None:
+    """
+    The rules built for an end effector allow collisions for that end effector and
+    nothing else.
+    """
+    robot = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
+    end_effector = robot.left_arm.end_effector
+
+    node = UpdateTemporaryCollisionRules.for_end_effector(end_effector=end_effector)
+
+    assert [type(rule) for rule in node.temporary_rules] == [
+        AllowCollisionForEndEffector
+    ]
+    assert node.temporary_rules[0].end_effector is end_effector
 
 
 # %% rules in force while a rules node is built
@@ -1447,11 +1892,11 @@ def test_building_a_rules_node_keeps_the_temporary_rules_in_force(
     )
     statechart = Statechart(context=executor.context)
     rules_node = UpdateTemporaryCollisionRules(temporary_rules=[AvoidAllCollisions()])
-    statechart.add_node(Sequence(nodes=[ConstFalseNode(), rules_node]))
+    statechart.add_node(node=Sequence(nodes=[ConstFalseNode(), rules_node]))
 
-    executor.compile(statechart)
+    executor.compile(statechart=statechart)
 
-    assert rules_node.life_cycle_state == LifeCycleValues.NOT_STARTED
+    assert rules_node.life_cycle_state == LifeCycleValue.NOT_STARTED
     assert collision_manager.temporary_rules == [rule_in_force]
 
 
@@ -1483,9 +1928,9 @@ def test_rules_nodes_running_at_once_keep_the_rules_of_each_other_in_force(
     )
     executor = _executor_of(pr2_world_copy)
     statechart = Statechart(context=executor.context)
-    statechart.add_nodes([left, right])
+    statechart.add_nodes(nodes=[left, right])
 
-    executor.compile(statechart)
+    executor.compile(statechart=statechart)
     executor.tick()
 
     assert pr2_world_copy.collision_manager.temporary_rules == [
@@ -1503,9 +1948,9 @@ def test_the_rules_of_a_rules_node_are_out_of_force_once_it_ended(
     executor = _executor_of(cylinder_bot_world)
     statechart = Statechart(context=executor.context)
     rules_node = UpdateTemporaryCollisionRules(temporary_rules=[AllowAllCollisions()])
-    statechart.add_node(Sequence(nodes=[rules_node, ConstFalseNode()]))
+    statechart.add_node(node=Sequence(nodes=[rules_node, ConstFalseNode()]))
 
-    executor.compile(statechart)
+    executor.compile(statechart=statechart)
     executor.tick()
     executor.tick()
 
@@ -1519,14 +1964,14 @@ def test_rules_nodes_whose_order_changes_what_is_checked_do_not_run_at_once(
     executor = _executor_of(cylinder_bot_world)
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
-        [
+        nodes=[
             UpdateTemporaryCollisionRules(temporary_rules=[AvoidAllCollisions()]),
             UpdateTemporaryCollisionRules(temporary_rules=[AllowAllCollisions()]),
         ]
     )
 
     with pytest.raises(TemporaryCollisionRulesDependOnOrder):
-        executor.compile(statechart)
+        executor.compile(statechart=statechart)
         executor.tick()
 
 
@@ -1538,7 +1983,7 @@ def attach_box(
     name: str,
     size: tuple[float, float, float],
     parent: KinematicStructureEntity,
-    pose: HomogeneousTransformationMatrix,
+    pose: HomogeneousTransformationMatrix3Dimensional,
 ) -> Body:
     """
     Adds a box rigidly attached to ``parent`` at ``pose``.
@@ -1592,8 +2037,8 @@ def run_to_end(
         context=StatechartContext(world=world), extensions=[MotionControl()]
     )
     statechart = Statechart(context=executor.context)
-    statechart.add_nodes(nodes)
-    statechart.add_node(EndMotion.when_true(end_when))
+    statechart.add_nodes(nodes=nodes)
+    statechart.add_node(node=EndMotion.when_true(node=end_when))
     executor.compile(statechart=statechart)
     executor.tick_until_end()
 
@@ -1619,7 +2064,7 @@ def test_cable_guide_collision(
         end_when=local_min,
     )
 
-    assert joint_goal.observation_state == ObservationStateValues.FALSE
+    assert joint_goal.observation_state == ObservationStateValue.FALSE
 
 
 def test_attached_self_collision_avoid_stick(
@@ -1650,14 +2095,13 @@ def test_attached_self_collision_avoid_stick(
         name="stick",
         size=(0.16, 0.04, 0.04),
         parent=left_tip,
-        pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.04, reference_frame=left_tip
         ),
     )
     cart_goal = CartesianPose(
-        root_link=pr2_world_copy.root,
-        tip_link=left_tip,
-        goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=left_tip),
+        goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             z=0.2, reference_frame=left_tip
         ),
     )
@@ -1692,14 +2136,13 @@ def test_box_overlapping_with_gripper(
         name="box",
         size=(0.2, 0.1, 0.1),
         parent=right_tip,
-        pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.05, reference_frame=right_tip
         ),
     )
     cart_goal = CartesianPose(
-        root_link=pr2_world_copy.root,
-        tip_link=box,
-        goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=box),
+        goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=-0.5, reference_frame=box
         ),
     )
@@ -1710,7 +2153,7 @@ def test_box_overlapping_with_gripper(
         end_when=cart_goal,
     )
 
-    assert cart_goal.observation_state == ObservationStateValues.TRUE
+    assert cart_goal.observation_state == ObservationStateValue.TRUE
 
 
 def test_avoid_self_collision_specific_link(
@@ -1738,11 +2181,13 @@ def test_avoid_self_collision_specific_link(
     )
     right_gripper = robot.right_arm.end_effector.bodies_with_collision
     cart_goal = CartesianPose(
-        root_link=pr2_world_copy.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+        kinematic_chain=KinematicChain(
+            root=pr2_world_copy.get_kinematic_structure_entity_by_name(
+                "base_footprint"
+            ),
+            tip=right_tip,
         ),
-        tip_link=right_tip,
-        goal_pose=Pose.from_xyz_rpy(0.2, reference_frame=right_tip),
+        goal_pose=Pose3Dimensional.from_xyz_rpy(0.2, reference_frame=right_tip),
     )
 
     run_to_end(
@@ -1794,11 +2239,13 @@ def test_get_out_of_self_collision(
         "l_gripper_tool_frame"
     )
     into_collision = CartesianPose(
-        root_link=pr2_world_copy.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+        kinematic_chain=KinematicChain(
+            root=pr2_world_copy.get_kinematic_structure_entity_by_name(
+                "base_footprint"
+            ),
+            tip=left_tip,
         ),
-        tip_link=left_tip,
-        goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             0.15, reference_frame=left_tip
         ),
     )
@@ -1840,14 +2287,16 @@ def test_attached_two_items(
         "l_gripper_tool_frame"
     )
     grippers_facing = CartesianPose(
-        root_link=pr2_world_copy.get_kinematic_structure_entity_by_name(
-            "torso_lift_link"
+        kinematic_chain=KinematicChain(
+            root=pr2_world_copy.get_kinematic_structure_entity_by_name(
+                "torso_lift_link"
+            ),
+            tip=left_tip,
         ),
-        tip_link=left_tip,
         # The boxes reach 0.2 m out of each gripper, so grippers 0.4 m apart would leave
         # them touching, which violates the collision before avoidance can act.
-        goal_pose=HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            point=Point3(x=0.42),
+        goal_pose=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+            point=Point3Dimensional(x=0.42),
             rotation_matrix=RotationMatrix(
                 [[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1.0]]
             ),
@@ -1861,7 +2310,7 @@ def test_attached_two_items(
             name=name,
             size=(0.2, 0.04, 0.04),
             parent=tip,
-            pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.1, reference_frame=tip
             ),
         )
@@ -1898,7 +2347,7 @@ def test_avoid_collision_box_between_3_boxes(
         name="box",
         size=(0.2, 0.05, 0.05),
         parent=right_tip,
-        pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.08, reference_frame=right_tip
         ),
     )
@@ -1912,7 +2361,7 @@ def test_avoid_collision_box_between_3_boxes(
             name,
             size,
             parent=pr2_world_copy.root,
-            pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=x, y=y, reference_frame=right_tip
             ),
         )
@@ -1922,16 +2371,18 @@ def test_avoid_collision_box_between_3_boxes(
         pr2_world_copy,
         [
             AlignPlanes(
-                root_link=pr2_world_copy.root,
-                tip_link=box,
-                tip_normal=Vector3.X(reference_frame=box),
-                goal_normal=Vector3.X(reference_frame=pr2_world_copy.root),
+                kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=box),
+                tip_normal=Vector3Dimensional.X(reference_frame=box),
+                reference_normal=Vector3Dimensional.X(
+                    reference_frame=pr2_world_copy.root
+                ),
             ),
             AlignPlanes(
-                root_link=pr2_world_copy.root,
-                tip_link=box,
-                tip_normal=Vector3.Y(reference_frame=box),
-                goal_normal=Vector3.Y(reference_frame=pr2_world_copy.root),
+                kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=box),
+                tip_normal=Vector3Dimensional.Y(reference_frame=box),
+                reference_normal=Vector3Dimensional.Y(
+                    reference_frame=pr2_world_copy.root
+                ),
             ),
             ExternalCollisionAvoidance(robot=robot),
             local_min,
@@ -1968,11 +2419,13 @@ def test_hsr_self_collision_avoidance(
     ).apply_to(hsr_world_copy)
     robot = hsr_world_copy.get_semantic_annotations_by_type(HSRB)[0]
     cart_goal = CartesianPose(
-        root_link=hsr_world_copy.root,
-        tip_link=hsr_world_copy.get_kinematic_structure_entity_by_name(
-            "hand_gripper_tool_frame"
+        kinematic_chain=KinematicChain(
+            root=hsr_world_copy.root,
+            tip=hsr_world_copy.get_kinematic_structure_entity_by_name(
+                "hand_gripper_tool_frame"
+            ),
         ),
-        goal_pose=Pose.from_xyz_axis_angle(
+        goal_pose=Pose3Dimensional.from_xyz_axis_angle(
             x=0.5,
             reference_frame=hsr_world_copy.get_kinematic_structure_entity_by_name(
                 "hand_palm_link"
@@ -1986,4 +2439,4 @@ def test_hsr_self_collision_avoidance(
         end_when=cart_goal,
     )
 
-    assert cart_goal.observation_state == ObservationStateValues.TRUE
+    assert cart_goal.observation_state == ObservationStateValue.TRUE

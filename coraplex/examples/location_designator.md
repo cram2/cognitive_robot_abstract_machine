@@ -43,9 +43,9 @@ from cramph.context import StatechartContext
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from cramph.statechart import Statechart
 
-extensions = [RobotAccess(pr2_view), StatementGrounding()]
+extensions = [RobotAccess(robot=pr2_view), StatementGrounding()]
 context = KinematicallySimulatedPlanExecutor(
-    StatechartContext.with_extensions(world, extensions)
+    context=StatechartContext.with_extensions(world=world, extensions=extensions)
 ).context
 
 
@@ -54,11 +54,11 @@ def run(plan):
     Run `plan` simulated in `world`, with the robot and settings in `extensions`.
     """
     executor = KinematicallySimulatedPlanExecutor(
-        StatechartContext.with_extensions(world, extensions)
+        context=StatechartContext.with_extensions(world=world, extensions=extensions)
     )
     statechart = Statechart(context=executor.context)
-    statechart.add_node(plan)
-    executor.compile(statechart)
+    statechart.add_node(node=plan)
+    executor.compile(statechart=statechart)
     executor.execute()
     return executor
 
@@ -87,17 +87,18 @@ run(Sequence(nodes=[ParkArmsAction(arms=pr2_view.all_arms),
 ```python
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.locations.locations import ReachabilityLocation
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
 location = ReachabilityLocation(
-    Pose(reference_frame=world.get_body_by_name("milk.stl")),
-    pr2_view.left_arm,
+    target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")),
+    arm=pr2_view.left_arm,
     context=context,
 )
 
-run(NavigateAction(target_location=location.ground()))
+run(NavigateAction(planar_goal_pose=location.ground()))
 
-pr2_view.root.parent_connection.origin = origin_pose.homogeneous_matrix
+pr2_view.root.parent_connection.origin = origin_pose.to_coordinate_change()
 ```
 
 {meth}`~coraplex.locations.base.Location.ground` returns the first candidate. It is a pose near the countertop where
@@ -127,9 +128,9 @@ with world.modify_world():
     )
 
 location = ReachabilityLocation(
-    Pose(reference_frame=drawer.handle.root),
-    pr2_view.left_arm,
-    ReachFraction.ACCESSING,
+    target_pose=Pose3Dimensional(reference_frame=drawer.handle.root),
+    arm=pr2_view.left_arm,
+    reach_fraction=ReachFraction.ACCESSING,
     context=context,
 )
 
@@ -145,12 +146,12 @@ with its default camera. It only needs the target.
 from coraplex.locations.locations import VisibilityLocation
 
 location = VisibilityLocation(
-    Pose(reference_frame=world.get_body_by_name("milk.stl")), context=context
+    target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")), context=context
 )
 
-run(NavigateAction(target_location=location.ground()))
+run(NavigateAction(planar_goal_pose=location.ground()))
 
-pr2_view.root.parent_connection.origin = origin_pose.homogeneous_matrix
+pr2_view.root.parent_connection.origin = origin_pose.to_coordinate_change()
 ```
 
 ## Iterating the Candidates
@@ -160,10 +161,10 @@ location samples at most `number_of_samples` candidates. It draws them with the 
 `StatementGrounding` in its context, which is 0 unless set; a seed of `None` draws different candidates each time.
 
 ```python
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
 location = VisibilityLocation(
-    Pose(Point3.from_iterable([-1, 0, 1.2]), reference_frame=world.root),
+    target_pose=Pose3Dimensional(Point3Dimensional.from_iterable(data=[-1, 0, 1.2]), reference_frame=world.root),
     context=context,
     number_of_samples=5,
 )
@@ -183,11 +184,11 @@ from cramph.composites import StatementNode
 from krrood.entity_query_language.factories import a, variable
 
 navigate = a(NavigateAction)(
-    target_location=variable(
-        Pose,
+    planar_goal_pose=variable(
+        Pose2Dimensional,
         domain=ReachabilityLocation(
-            Pose(reference_frame=world.get_body_by_name("milk.stl")),
-            pr2_view.left_arm,
+            target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")),
+            arm=pr2_view.left_arm,
             context=context,
         ),
     )
@@ -195,7 +196,7 @@ navigate = a(NavigateAction)(
 
 run(StatementNode(statement=navigate))
 
-pr2_view.root.parent_connection.origin = origin_pose.homogeneous_matrix
+pr2_view.root.parent_connection.origin = origin_pose.to_coordinate_change()
 ```
 
 ## Tuning the Costmaps
@@ -206,8 +207,8 @@ how far, in cells, its candidates spread around the stand-off distance.
 
 ```python
 location = ReachabilityLocation(
-    Pose(reference_frame=world.get_body_by_name("milk.stl")),
-    pr2_view.left_arm,
+    target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")),
+    arm=pr2_view.left_arm,
     context=context,
     map_resolution=0.04,
     map_cells=100,

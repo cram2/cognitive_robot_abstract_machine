@@ -1,10 +1,14 @@
+"""
+The ARMAR-7 robot: its joints and robot parts.
+"""
+
 from __future__ import annotations
 
 # %% Imports
 from dataclasses import dataclass
 from typing_extensions import Self
 
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     GripperState,
@@ -32,7 +36,10 @@ from semantic_digital_twin.robots.robot_parts import (
     MobileBase,
     EndEffector,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.connections import OmniDrive
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
@@ -316,6 +323,10 @@ class Armar7LeftGripper(
         Armar7LeftIndexFinger,
     ],
 ):
+    """
+    The left hand of the ARMAR-7, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -337,12 +348,12 @@ class Armar7LeftGripper(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.NEGATIVE_X(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -369,6 +380,10 @@ class Armar7RightGripper(
         Armar7RightIndexFinger,
     ],
 ):
+    """
+    The right hand of the ARMAR-7, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -390,12 +405,12 @@ class Armar7RightGripper(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.NEGATIVE_X(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -469,6 +484,10 @@ class Armar7RightArm(Arm[Armar7RightGripper]):
 
 @dataclass(eq=False)
 class AzureKinectRGB(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The RGB camera of the ARMAR-7's Azure Kinect.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -478,7 +497,7 @@ class AzureKinectRGB(RobotCamera[FieldOfViewCameraModel]):
                 robot_root._world.get_body_in_branch_by_name(
                     robot_root, "AzureKinect_RGB_link"
                 ),
-                HomogeneousTransformationMatrix(),
+                HomogeneousTransformationMatrix3Dimensional(),
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
@@ -561,9 +580,13 @@ class Armar7Torso(
 
 @dataclass(eq=False)
 class Armar7MobileBase(MobileBase[OmniDrive], HasTorso[Armar7Torso]):
+    """
+    The omnidirectional base of the ARMAR-7, driving forward along its y-axis.
+    """
+
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.Y()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.Y()
 
     def setup_hardware_interfaces(self) -> None:
         pass

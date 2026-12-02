@@ -165,14 +165,14 @@ def _peak_acceleration_of_a_joint_goal(
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(
-        JointPositionList(goal_state=JointState.from_mapping({connection: 1.5}))
+        node=JointPositionList(goal_state=JointState.from_mapping({connection: 1.5}))
     )
     executor.compile(statechart=statechart)
     accelerations = []
     for _ in range(int(3 * config.target_frequency)):
         executor.tick()
         accelerations.append(world.state[connection.dof.id].acceleration)
-    MotionControl.set_velocity_acceleration_jerk_to_zero(world)
+    MotionControl.set_velocity_acceleration_jerk_to_zero(world=world)
     return float(np.max(np.abs(accelerations)))
 
 
@@ -204,3 +204,19 @@ def test_peak_acceleration_follows_the_braking_time_at_every_control_frequency(
         2 * connection.dof.limits.upper.velocity / config.braking_time.total_seconds(),
         rel=COARSEST_GRID_TOLERANCE,
     )
+
+
+# %% front-loading of the executed velocity
+
+
+def test_without_a_weight_ramp_the_executed_velocity_is_the_mean_velocity():
+    config = QPControllerConfig(target_frequency=20, horizon_weight_gain_scalar=1)
+
+    assert config.executed_to_mean_velocity_ratio == pytest.approx(1)
+
+
+def test_a_steeper_weight_ramp_front_loads_the_executed_velocity_more():
+    flat = QPControllerConfig(target_frequency=20, horizon_weight_gain_scalar=0.5)
+    steep = QPControllerConfig(target_frequency=20, horizon_weight_gain_scalar=0.1)
+
+    assert steep.executed_to_mean_velocity_ratio > flat.executed_to_mean_velocity_ratio

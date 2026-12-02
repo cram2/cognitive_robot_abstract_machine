@@ -1,3 +1,7 @@
+"""
+Graphs of convex sets whose nodes are convex polytopes grown by IRIS around seed points.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -11,7 +15,10 @@ from semantic_digital_twin.exceptions import PointOccupiedError
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     SemanticEnvironmentAnnotation,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
     Shape,
@@ -178,7 +185,9 @@ class IrisSeedingSettings:
     Options forwarded to every :func:`pydrake.geometry.optimization.Iris` call.
     """
 
-    def coverage_grid_seeds(self, lower: Point3, upper: Point3) -> list[Point3]:
+    def coverage_grid_seeds(
+        self, *, lower: Point3Dimensional, upper: Point3Dimensional
+    ) -> list[Point3Dimensional]:
         """
         Build a regular grid of candidate seed points strictly inside the axis-aligned
         box spanned by ``lower`` and ``upper``.
@@ -199,13 +208,13 @@ class IrisSeedingSettings:
         ]
         grid = np.meshgrid(*axes, indexing="ij")
         return [
-            Point3(*point, reference_frame=reference_frame)
+            Point3Dimensional(*point, reference_frame=reference_frame)
             for point in np.stack(grid, axis=-1).reshape(-1, 3)
         ]
 
 
 def _validate_and_convert_domain(
-    search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+    search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
 ) -> HPolyhedron:
     """
     Convert a search space into the single, finite ``HPolyhedron`` domain IRIS grows
@@ -273,7 +282,7 @@ def _shape_to_convex_set(
         return VPolytope(vertices.T)
 
     bounding_box = shape.local_frame_bounding_box.transform_to_origin(
-        HomogeneousTransformationMatrix(reference_frame=target_frame)
+        HomogeneousTransformationMatrix3Dimensional(reference_frame=target_frame)
     ).bloat(bloat_x, bloat_y, 0.01)
     bounds = bounding_box.to_array_bounds()
     return HPolyhedron.MakeBox(bounds.lower, bounds.upper)
@@ -281,7 +290,10 @@ def _shape_to_convex_set(
 
 @dataclass
 class GraphOfConvexPolygons(
-    GraphOfConvexSets[Point3, BoundingBoxCollection[VolumetricBoundingBox, Point3]]
+    GraphOfConvexSets[
+        Point3Dimensional,
+        BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
+    ]
 ):
     """
     A graph of convex sets whose regions are grown by Drake's IRIS algorithm and solved
@@ -345,10 +357,10 @@ class GraphOfConvexPolygons(
     def from_world(
         cls,
         world: World,
-        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         bloat_obstacles: float = 0.0,
         seeding_settings: IrisSeedingSettings | None = None,
-        extra_seed_points: Sequence[Point3] = (),
+        extra_seed_points: Sequence[Point3Dimensional] = (),
     ) -> GraphOfConvexPolygons:
         """
         Grow IRIS regions covering the free space of *world* within *search_space*.
@@ -373,7 +385,9 @@ class GraphOfConvexPolygons(
         semantic_annotation = SemanticEnvironmentAnnotation(
             root=world.root, _world=world
         )
-        obstacle_entities = semantic_annotation.obstacle_entities(result.search_space)
+        obstacle_entities = semantic_annotation.obstacle_entities(
+            search_space=result.search_space
+        )
         result.obstacles = [
             _shape_to_convex_set(shape, world.root, bloat_obstacles, bloat_obstacles)
             for entity in obstacle_entities
@@ -382,7 +396,7 @@ class GraphOfConvexPolygons(
 
         search_box = result.search_space.bounding_boxes[0]
         seeds = list(extra_seed_points) + settings.coverage_grid_seeds(
-            search_box.lower, search_box.upper
+            lower=search_box.lower, upper=search_box.upper
         )
 
         regions: list[HPolyhedron] = []
@@ -403,7 +417,9 @@ class GraphOfConvexPolygons(
         result._trajectory_optimization.AddPathLengthCost()
         return result
 
-    def path_from_to(self, start: Point3, goal: Point3) -> list[Point3] | None:
+    def path_from_to(
+        self, *, start: Point3Dimensional, goal: Point3Dimensional
+    ) -> list[Point3Dimensional] | None:
         """
         Calculate a connected path from a start pose to a goal pose.
 
@@ -440,7 +456,9 @@ class GraphOfConvexPolygons(
 
         breakpoints = trajectory.get_segment_times()
         interior_waypoints = [
-            Point3(*trajectory.value(t).flatten(), reference_frame=self.world.root)
+            Point3Dimensional(
+                *trajectory.value(t).flatten(), reference_frame=self.world.root
+            )
             for t in breakpoints[1:-1]
         ]
         return [start] + interior_waypoints + [goal]

@@ -1,3 +1,9 @@
+"""
+Fixtures, options and hooks shared by the test suites of every package.
+"""
+
+from __future__ import annotations
+
 import os
 import threading
 import time
@@ -10,7 +16,7 @@ import pytest
 from semantic_digital_twin.specifications.connections import (
     ConnectionSpecification,
     ActiveConnection1DOFSpecification,
-    PrismaticConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
 from semantic_digital_twin.predefined_maps.building_floor import BuildingFloor
 from semantic_digital_twin.callbacks.callback import Callback
@@ -44,10 +50,10 @@ except ModuleNotFoundError:
     robot_extensions = None
 
 try:
-    from semantic_digital_twin.adapters.ros import rospy
+    from semantic_digital_twin.adapters.ros import background_node
 except ModuleNotFoundError:
     # ROS dependencies.
-    rospy = None
+    background_node = None
 from semantic_digital_twin.adapters.package_resolver import PathResolver
 from semantic_digital_twin.collision_checking.collision_matrix import (
     MaxAvoidedCollisionsOverride,
@@ -71,13 +77,17 @@ from semantic_digital_twin.exceptions import ParsingError
 from semantic_digital_twin.predefined_maps.apartment_environment import (
     ApartmentEnvironment,
 )
+from semantic_digital_twin.robots.robot_part_mixins import (
+    HasMobileBase,
+    TGenericMobileBase,
+)
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.stretch import Stretch
 from semantic_digital_twin.robots.tiago import Tiago
-from semantic_digital_twin.robots.tracy import Tracy
+from semantic_digital_twin.robots.tracy import Tracy, TracyJoint
 from semantic_digital_twin.robots.armar7 import Armar7
 from semantic_digital_twin.robots.icub3 import ICub3
 from semantic_digital_twin.robots.justin import Justin
@@ -103,22 +113,18 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     SemanticEnvironmentAnnotation,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+    Point3Dimensional,
 )
-from semantic_digital_twin.utils import (
-    rclpy_installed,
-    tracy_installed,
-    daisy_installed,
-)
+from semantic_digital_twin.utils import rclpy_installed
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     OmniDrive,
     DifferentialDrive,
     FixedConnection,
     Connection6DoF,
-    RevoluteConnection,
+    ScrewAxisConnection,
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
@@ -231,7 +237,7 @@ def _session_class_diagram() -> ClassDiagram:
     # SymbolGraph singleton reset below only needs to drop per-test instance state, not
     # this class-level graph.
     return ClassDiagram(
-        recursive_subclasses(Symbol) + [World],
+        classes=recursive_subclasses(Symbol) + [World],
         introspector=DescriptorAwareIntrospector(),
     )
 
@@ -270,8 +276,13 @@ def mini_world() -> World:
     with world.modify_world():
         body = Body(name=PrefixedName("root"))
         body2 = Body(name=PrefixedName("tip"))
-        connection = RevoluteConnection.create_with_dofs(
-            world=world, parent=body, child=body2, axis=Vector3.Z()
+        connection = ScrewAxisConnection.create_with_dofs(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
+            world=world,
+            parent=body,
+            child=body2,
         )
         world.add_connection(connection)
     return world
@@ -311,7 +322,7 @@ def cylinder_bot_world():
         env_connection = FixedConnection(
             parent=body,
             child=environment,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 1
             ),
         )
@@ -324,7 +335,7 @@ def cylinder_bot_world():
         env_connection2 = FixedConnection(
             parent=body,
             child=environment2,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 y=0.5
             ),
         )
@@ -334,7 +345,7 @@ def cylinder_bot_world():
             world=world, parent=body, child=robot_world.root
         )
         world.merge_world(robot_world, connection)
-        connection.has_hardware_interface = True
+        world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
         world.collision_manager.max_avoided_bodies_rules.append(
             MaxAvoidedCollisionsOverride(2, {robot})
@@ -384,22 +395,26 @@ def self_collision_bot_world():
         )
 
         world.add_connection(
-            RevoluteConnection.create_with_dofs(
+            ScrewAxisConnection.create_with_dofs(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 parent=robot,
                 child=l_shoulder,
-                axis=Vector3.Z(),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.2, y=0.2
                 ),
                 world=world,
             )
         )
         world.add_connection(
-            RevoluteConnection.create_with_dofs(
+            ScrewAxisConnection.create_with_dofs(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 parent=l_shoulder,
                 child=l_tip,
-                axis=Vector3.Z(),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.2
                 ),
                 world=world,
@@ -409,18 +424,20 @@ def self_collision_bot_world():
             FixedConnection(
                 parent=l_tip,
                 child=l_thumb,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     y=-0.05, z=0.1
                 ),
             )
         )
 
         world.add_connection(
-            RevoluteConnection.create_with_dofs(
+            ScrewAxisConnection.create_with_dofs(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 parent=robot,
                 child=r_shoulder,
-                axis=Vector3.Z(),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.2,
                     y=-0.2,
                 ),
@@ -428,11 +445,13 @@ def self_collision_bot_world():
             )
         )
         world.add_connection(
-            RevoluteConnection.create_with_dofs(
+            ScrewAxisConnection.create_with_dofs(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 parent=r_shoulder,
                 child=r_tip,
-                axis=Vector3.Z(),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.2
                 ),
                 world=world,
@@ -442,7 +461,7 @@ def self_collision_bot_world():
             FixedConnection(
                 parent=r_tip,
                 child=r_thumb,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     y=0.05, z=0.1
                 ),
             )
@@ -452,7 +471,7 @@ def self_collision_bot_world():
     return world
 
 
-@pytest.fixture()
+@pytest.fixture(scope="session")
 def supported_abstract_robots():
     return [
         PR2,
@@ -492,7 +511,7 @@ def cylinder_bot_diff_world():
         env_connection = FixedConnection(
             parent=body,
             child=environment,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 1
             ),
         )
@@ -502,22 +521,24 @@ def cylinder_bot_diff_world():
             world=world, parent=body, child=robot_world.root
         )
         world.merge_world(robot_world, connection)
-        connection.has_hardware_interface = True
+        world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     return world
 
 
 def world_with_urdf_factory(
-    robot_semantic_annotation: type[AbstractRobot],
-    robot_starting_pose: HomogeneousTransformationMatrix | None = None,
+    robot_semantic_annotation: type[HasMobileBase],
+    robot_starting_pose: HomogeneousTransformationMatrix3Dimensional | None = None,
     urdf_path_resolver: PathResolver | None = None,
-    robot_localization_pose: HomogeneousTransformationMatrix | None = None,
+    robot_localization_pose: HomogeneousTransformationMatrix3Dimensional | None = None,
 ):
     """
     Builds this tree:
     map -> odom_combined -> "urdf tree"
     """
-    drive_connection_type = robot_semantic_annotation.get_drive_connection_type()
+    drive_connection_type = robot_semantic_annotation.get_type_of_generic_parameter(
+        parameter=TGenericMobileBase
+    ).get_drive_connection_type()
     urdf_parser = URDFParser.from_file(
         file_path=robot_semantic_annotation.get_ros_file_path(),
         path_resolver=urdf_path_resolver,
@@ -535,7 +556,7 @@ def world_with_urdf_factory(
         localization_body = Body(name=PrefixedName("odom_combined"))
 
         map_C_localization = Connection6DoF.create_with_dofs(
-            world_with_urdf, map, localization_body
+            world=world_with_urdf, parent=map, child=localization_body
         )
         world_with_urdf.add_connection(map_C_localization)
 
@@ -545,7 +566,7 @@ def world_with_urdf_factory(
             world=world_with_urdf,
         )
         world_with_urdf.add_connection(c_root_bf)
-        c_root_bf.has_hardware_interface = True
+        world_with_urdf.set_dofs_has_hardware_interface(c_root_bf.active_dofs, True)
     if robot_localization_pose is not None:
         map_C_localization.origin = robot_localization_pose
 
@@ -588,7 +609,7 @@ def _garmi_world_setup():
 
 @pytest.fixture(scope="session")
 def tracy_world():
-    if not tracy_installed():
+    if not Tracy.is_description_installed():
         pytest.skip("Tracy not installed")
     tracy_parser = URDFParser.from_file(file_path=Tracy.get_ros_file_path())
     world_with_tracy = tracy_parser.create_world()
@@ -596,13 +617,35 @@ def tracy_world():
     return world_with_tracy
 
 
+@pytest.fixture()
+def tracy_arm_pose() -> dict[TracyJoint, float]:
+    """
+    :return: An elbow-up pose of Tracy's right arm, away from its singularities.
+    """
+    return {
+        TracyJoint.RIGHT_SHOULDER_PAN: 0.0,
+        TracyJoint.RIGHT_SHOULDER_LIFT: -np.pi / 2,
+        TracyJoint.RIGHT_ELBOW: np.pi / 2,
+        TracyJoint.RIGHT_WRIST_1: -np.pi / 2,
+        TracyJoint.RIGHT_WRIST_2: -np.pi / 2,
+        TracyJoint.RIGHT_WRIST_3: 0.0,
+    }
+
+
+@pytest.fixture()
+def tracy_world_copy(tracy_world: World) -> World:
+    """
+    :return: A copy of Tracy's world that a test may move the robot in.
+    """
+    return deepcopy(tracy_world)
+
+
 @pytest.fixture(scope="session")
 def daisy_world():
-    if not daisy_installed():
+    if not DAiSy.is_description_installed():
         pytest.skip("DAiSy not installed")
-    daisy = "package://iai_daisy_description/robots/daisy.urdf.xacro"
     try:
-        daisy_parser = URDFParser.from_file(file_path=daisy)
+        daisy_parser = URDFParser.from_file(file_path=DAiSy.get_ros_file_path())
         world_with_daisy = daisy_parser.create_world()
         DAiSy.from_world(world_with_daisy)
     except Exception:
@@ -634,56 +677,27 @@ def _tiago_world_setup():
 
 @pytest.fixture(scope="session")
 def _apartment_world_setup():
+    """
+    :return: The apartment with a floor, a milk carton, a cereal box and a spoon in a drawer.
+    """
     apartment_world = URDFParser.from_file(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "coraplex",
-            "resources",
-            "worlds",
-            "apartment.urdf",
-        )
+        "package://iai_apartment/urdf/apartment.urdf"
     ).create_world()
-    milk_world = STLParser(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "coraplex",
-            "resources",
-            "objects",
-            "milk.stl",
-        )
-    ).create_world()
+    milk_world = STLParser("package://iai_objects/objects/milk.stl").create_world()
     cereal_world = STLParser(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "coraplex",
-            "resources",
-            "objects",
-            "breakfast_cereal.stl",
-        )
+        "package://iai_objects/objects/breakfast_cereal.stl"
     ).create_world()
-    spoon_world = STLParser(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "coraplex",
-            "resources",
-            "objects",
-            "spoon.stl",
-        )
-    ).create_world()
+    spoon_world = STLParser("package://iai_objects/objects/spoon.stl").create_world()
 
     apartment_world.merge_world_at_pose(
         milk_world,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             2.37, 2, 1.05, reference_frame=apartment_world.root
         ),
     )
     apartment_world.merge_world_at_pose(
         cereal_world,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             2.37, 2.5, 1.05, reference_frame=apartment_world.root
         ),
     )
@@ -692,7 +706,7 @@ def _apartment_world_setup():
         FixedConnection(
             parent=apartment_world.get_body_by_name("cabinet10_drawer_top"),
             child=spoon_world.root,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 -0.05, -0.05, -0.02
             ),
         ),
@@ -703,8 +717,10 @@ def _apartment_world_setup():
             SemanticEnvironmentAnnotation(
                 root=apartment_world.root, _world=apartment_world
             )
-            .as_bounding_box_collection_at_origin(
-                HomogeneousTransformationMatrix(reference_frame=apartment_world.root)
+            .bounding_box_collection_at_origin(
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=apartment_world.root
+                )
             )
             .bounding_box()
         )
@@ -712,7 +728,7 @@ def _apartment_world_setup():
             name="apartment_floor",
             world=apartment_world,
             scale=Scale(footprint.depth, footprint.width, 0.01),
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 float(footprint.center.x),
                 float(footprint.center.y),
                 -0.01 / 2,
@@ -738,7 +754,10 @@ def _apartment_world_setup():
 
 @pytest.fixture(scope="session")
 def _elevator_world_setup():
-
+    """
+    Build, once per session, a world with an elevator and its door, which other fixtures
+    copy before use.
+    """
     world = World()
 
     with world.modify_world():
@@ -752,8 +771,10 @@ def _elevator_world_setup():
             Elevator.get_default_root_kinematic_structure_entity_specification(
                 scale=Scale(2, 2, 2), wall_thickness=0.05
             ),
-            parent_connection_specification=PrismaticConnectionSpecification(
-                axis=Vector3.Z(),
+            parent_connection_specification=ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                     maximum_speed=1.0
                 ),
@@ -766,19 +787,21 @@ def _elevator_world_setup():
             door = Door.create_with_new_body_in_world(
                 name=f"{name.name}_door{i}",
                 world=world,
-                world_root_T_self=HomogeneousTransformationMatrix.from_point_rotation_matrix(
-                    Point3(-scale.x / 2, door_y, 0),
+                world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                    Point3Dimensional(-scale.x / 2, door_y, 0),
                     reference_frame=world.root,
                 ),
-                parent_connection_specification=PrismaticConnectionSpecification(
-                    axis=(Vector3.Y() * ((-1) ** (i + 1))),
+                parent_connection_specification=ScrewAxisConnectionSpecification(
+                    screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                        axis=Vector3Dimensional.Y() * ((-1) ** (i + 1))
+                    ),
                     dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                         lower_position=0.0, upper_position=door_travel
                     ),
                 ),
                 scale=door_scale,
             )
-            elevator.add(door)
+            elevator.add(part=door)
 
         world.add_semantic_annotation(elevator)
     return world
@@ -804,6 +827,9 @@ def apartment_world_pr2_copy_with_context(_apartment_world_setup, _pr2_world_set
 
 @pytest.fixture(scope="session")
 def _simple_apartment_setup():
+    """
+    :return: A world of two boxes surrounded by four walls.
+    """
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName("root"))
@@ -824,14 +850,14 @@ def _simple_apartment_setup():
         box_1_connection = FixedConnection(
             parent=world.root,
             child=box,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 2, 0, 0.375, reference_frame=world.root
             ),
         )
         box_2_connection = FixedConnection(
             parent=root,
             child=box_2,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 -2, 0, 0.375
             ),
         )
@@ -860,28 +886,28 @@ def _simple_apartment_setup():
         wall_1_connection = FixedConnection(
             parent=root,
             child=wall1,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 0, -4, 1
             ),
         )
         wall_2_connection = FixedConnection(
             parent=root,
             child=wall2,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 0, 4, 1
             ),
         )
         wall_3_connection = FixedConnection(
             parent=root,
             child=wall3,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 -4, 0, 1, yaw=np.pi / 2
             ),
         )
         wall_4_connection = FixedConnection(
             parent=root,
             child=wall4,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 4, 0, 1, yaw=np.pi / 2
             ),
         )
@@ -893,33 +919,22 @@ def _simple_apartment_setup():
         world.add_connection(wall_3_connection)
         world.add_connection(wall_4_connection)
 
-    milk_world = STLParser(
-        os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "coraplex",
-            "resources",
-            "objects",
-            "milk.stl",
-        )
-    ).create_world()
+    milk_world = STLParser("package://iai_objects/objects/milk.stl").create_world()
     world.merge_world_at_pose(
         milk_world,
-        HomogeneousTransformationMatrix.from_xyz_rpy(-1.7, 0, 1.02, yaw=np.pi),
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            -1.7, 0, 1.02, yaw=np.pi
+        ),
     )
     return world
 
 
 @pytest.fixture(scope="session")
 def kitchen_world():
-    path = os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "semantic_digital_twin",
-        "resources",
-        "urdf",
-        "kitchen-small.urdf",
-    )
+    """
+    :return: The small IAI kitchen.
+    """
+    path = "package://iai_kitchen/urdf_obj/kitchen-small.urdf"
     parser = URDFParser.from_file(file_path=path)
     world = parser.create_world()
     world.validate()
@@ -941,14 +956,14 @@ def multi_story_building(_elevator_world_setup):
     BuildingFloor().spawn(
         world,
         "floor_2",
-        parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(0, 0, 3),
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, 0, 3),
     )
     world.merge_world(
         elevator_copy,
         FixedConnection(
             parent=world.root,
             child=elevator_copy.root,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 -5, 0, 1, yaw=np.pi
             ),
         ),
@@ -970,7 +985,7 @@ def multi_story_building(_elevator_world_setup):
             FixedConnection(
                 parent=world.root,
                 child=region,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     0, 0, center_height
                 ),
             )
@@ -1017,7 +1032,9 @@ def pr2_apartment_world(_pr2_world_setup, _apartment_world_setup):
     pr2_copy.merge_world(apartment_copy)
     pr2_copy.get_body_by_name(
         "base_footprint"
-    ).parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(1.3, 2, 0)
+    ).parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.3, 2, 0)
+    )
     return pr2_copy
 
 
@@ -1041,7 +1058,7 @@ def hsr_apartment_world(_hsr_world_setup, _apartment_world_setup):
     robot_view = hsr_copy.get_semantic_annotations_by_type(HSRB)[0]
 
     apartment_copy.merge_world_at_pose(
-        hsr_copy, HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+        hsr_copy, HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
     )
 
     return (
@@ -1057,7 +1074,8 @@ def stretch_apartment_world(_stretch_world_setup, _apartment_world_setup):
     stretch_copy = deepcopy(_stretch_world_setup)
 
     apartment_copy.merge_world_at_pose(
-        stretch_copy, HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+        stretch_copy,
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0),
     )
 
     return apartment_copy
@@ -1141,7 +1159,7 @@ def ros_publishers():
 
 
 @pytest.fixture(scope="function")
-def init_rospy():
+def init_background_node():
     """
     Gives a test the global Giskard ros node.
 
@@ -1149,16 +1167,16 @@ def init_rospy():
         This fixture drives the same global ros context as :func:`rclpy_node`, so the
         two cannot be used together.
     """
-    if rospy is None:
+    if background_node is None:
         pytest.skip("ROS not installed")
 
-    rospy.init_node("giskard")
+    background_node.init_node("giskard")
 
     try:
         yield None
     finally:
         # Cleanly reset TF and shutdown ROS2 node/executor
-        rospy.shutdown()
+        background_node.shutdown()
 
 
 @pytest.fixture(scope="function")
@@ -1211,7 +1229,7 @@ def kitchen_environment_fixture():
         fruit_table = Table.create_with_new_body_in_world(
             world=world,
             name="fruit_table",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1, z=0
             ),
             scale=Scale(2, 2, 1),
@@ -1220,7 +1238,7 @@ def kitchen_environment_fixture():
         vegetable_table = Table.create_with_new_body_in_world(
             world=world,
             name="vegetable_table",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1, z=2
             ),
             scale=Scale(2, 2, 1),
@@ -1229,7 +1247,7 @@ def kitchen_environment_fixture():
         empty_table = Table.create_with_new_body_in_world(
             world=world,
             name="empty_table",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1, z=4
             ),
             scale=Scale(2, 2, 1),
@@ -1238,7 +1256,7 @@ def kitchen_environment_fixture():
         empty_table2 = Table.create_with_new_body_in_world(
             world=world,
             name="empty_table2",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1, z=6
             ),
             scale=Scale(2, 2, 1),
@@ -1247,7 +1265,7 @@ def kitchen_environment_fixture():
         apple = Apple.create_with_new_body_in_world(
             world=world,
             name="apple",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1, z=0.55
             ),
             scale=Scale(0.10, 0.10, 0.10),
@@ -1258,7 +1276,7 @@ def kitchen_environment_fixture():
         orange = Orange.create_with_new_body_in_world(
             world=world,
             name="orange",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=0.5, z=0.55
             ),
             scale=Scale(0.10, 0.10, 0.10),
@@ -1269,7 +1287,7 @@ def kitchen_environment_fixture():
         banana1 = Banana.create_with_new_body_in_world(
             world=world,
             name="banana1",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=0.6, z=0.75
             ),
             scale=Scale(0.10, 0.10, 0.60),
@@ -1280,7 +1298,7 @@ def kitchen_environment_fixture():
         carrot = Carrot.create_with_new_body_in_world(
             world=world,
             name="carrot",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1, z=2.6
             ),
             scale=Scale(0.05, 0.05, 0.20),
@@ -1291,7 +1309,7 @@ def kitchen_environment_fixture():
         lettuce = Lettuce.create_with_new_body_in_world(
             world=world,
             name="lettuce",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1, y=1.5, z=2.55
             ),
             scale=Scale(0.15, 0.15, 0.10),
@@ -1302,7 +1320,7 @@ def kitchen_environment_fixture():
         banana = Banana.create_with_new_body_in_world(
             world=world,
             name="banana",
-            world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=10, y=10, z=10
             ),
             scale=Scale(0.20, 0.05, 0.05),
@@ -1321,7 +1339,7 @@ def kitchen_environment_fixture():
     root_C_fake_robot = FixedConnection(
         parent=root,
         child=fake_robot_body,
-        parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(),
+        parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
     )
     all_elements_connections.append(root_C_fake_robot)
 

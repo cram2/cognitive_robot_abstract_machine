@@ -1,3 +1,7 @@
+"""
+Predicates about a robot: what it holds, sees and collides with.
+"""
+
 # %% Imports
 from __future__ import annotations
 
@@ -10,9 +14,7 @@ import trimesh.sample
 from krrood.entity_query_language.factories import (
     entity,
     variable,
-    contains,
     an,
-    the,
 )
 from krrood.entity_query_language.predicate import (
     RenderedFields,
@@ -49,8 +51,7 @@ from semantic_digital_twin.robots.robot_parts import (
 from semantic_digital_twin.semantic_annotations.mixins import TKinematicStructureEntity
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import (
@@ -119,40 +120,6 @@ def robot_holds_body(robot: AbstractRobot, body: Body) -> bool:
     return any(
         [is_body_in_gripper(body, gripper) > 0.0 for gripper in grippers.evaluate()]
     )
-
-
-@symbolic_function
-def blocking(
-    pose: HomogeneousTransformationMatrix,
-    root: Body,
-    tip: Body,
-) -> list[ClosestPoints]:
-    """
-    Get the bodies that are blocking the robot from reaching a given position.
-
-    The blocking are all bodies that are in collision with the robot when reaching for
-    the pose.
-
-    :param pose: The pose to reach
-    :param root: The root of the kinematic chain.
-    :param tip: The threshold between the end effector and the position.
-    :return: A list of bodies the robot is in collision with when reaching for the
-        specified object or None if the pose or object is not reachable.
-    """
-    result = root._world.compute_inverse_kinematics(
-        root=root, tip=tip, target=pose, max_iterations=1000
-    )
-    with root._world.modify_world():
-        for dof, state in result.items():
-            root._world.state[dof.id].position = state
-
-    r = variable(AbstractRobot, root._world.semantic_annotations)
-    robot = the(
-        entity(r).where(
-            contains(r.bodies, tip),
-        )
-    )
-    return robot_in_collision(robot.first(), [])
 
 
 @symbolic_function
@@ -234,12 +201,16 @@ def is_gripper_holding_something(gripper: EndEffector) -> bool:
 
 
 @symbolic_function
-def is_pose_free_for_robot(robot: AbstractRobot, pose: Pose) -> bool:
+def is_pose_free_for_robot(robot: AbstractRobot, pose: Pose3Dimensional) -> bool:
+    """
+    :return: Whether the robot's base, placed at ``pose``, collides with no body other
+        than the robot's own and the floor.
+    """
     return not PlaceIsOccupied(
-        robot.mobile_base.bounding_box,
-        pose,
-        robot._world,
-        robot.bodies_with_collision
+        box=robot.mobile_base.bounding_box,
+        pose=pose,
+        world=robot._world,
+        allowed_bodies=robot.bodies_with_collision
         + [
             kse
             for annotation in robot._world.get_semantic_annotations_by_type(Floor)
@@ -298,18 +269,20 @@ class VisibleTo(Triple[TKinematicStructureEntity, TCamera]):
         return self.camera
 
     @classmethod
-    def _verbalization_fragment_(cls, fields: RenderedFields) -> VerbalizationFragment:
+    def _verbalization_fragment_(
+        cls, *, fields: RenderedFields
+    ) -> VerbalizationFragment:
         """
         Reads as *"the entity is visible to the camera"*.
 
         :param fields: The rendered fragment for each field, keyed by field name.
         """
         return clause(
-            Noun(fields["entity"]),
+            Noun(content=fields["entity"]),
             Copula(),
-            Adjective("visible"),
+            Adjective(word="visible"),
             Prepositions.TO,
-            Noun(fields["camera"]),
+            Noun(content=fields["camera"]),
         )
 
     def __call__(self) -> bool:
@@ -334,7 +307,7 @@ def occluding_bodies(camera: Camera, body: Body) -> list[Body]:
     # create a world only containing the target body
     world_without_occlusion = deepcopy(body._world)
     root = Body(name=PrefixedName("root"))
-    copied_body = Body.from_json(body.to_json())
+    copied_body = Body.from_json(data=body.to_json())
     root_T_body = body.global_transform
     root_T_body.reference_frame = root
     root_to_copied_body = FixedConnection(

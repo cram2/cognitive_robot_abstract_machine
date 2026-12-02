@@ -1,3 +1,7 @@
+"""
+The TIAGo robot: its joints, grippers and other robot parts.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -10,7 +14,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing_extensions import Self
 
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.adapters.mjcf import MJCFParser
 from semantic_digital_twin.adapters.sensors.lidar import Lidar, LidarSource
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -36,6 +40,9 @@ from semantic_digital_twin.robots.robot_part_mixins import (
     HasTorso,
     HasTwoFingers,
 )
+from semantic_digital_twin.robots.robotiq_85_gripper import (
+    HasParallelGripperCommandServer,
+)
 from semantic_digital_twin.robots.robot_parts import (
     AbstractRobot,
     ServoedRobotPart,
@@ -48,7 +55,10 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.connection_properties import (
     DriveServos,
     JointDrive,
@@ -64,7 +74,32 @@ from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 
+# %% Tiago Odometry topic
+
+
+class TiagoOdomTopic(StrEnum):
+    """
+    Names of the topics the Tiago publishes odometry, where it does not
+    follow conventional names.
+    """
+
+    ODOMETRY = "mobile_base_controller/odom"
+    """
+    The name of the topic the Tiago publishes its odometry on.
+    """
+
+
 # %% Robot parts
+
+
+class TiagoParallelGripperCommandTopic(StrEnum):
+    """
+    The names the drivers of the Tiago's grippers serve their parallel gripper command
+    actions under, one driver per gripper.
+    """
+
+    LEFT_GRIPPER = "gripper_left_controller/gripper_cmd"
+    RIGHT_GRIPPER = "gripper_right_controller/gripper_cmd"
 
 
 class TiagoJoint(JointName):
@@ -190,9 +225,10 @@ class TiagoRightIndexFinger(Finger):
 
 
 @dataclass(eq=False)
-class TiagoGripper(EndEffector, ABC):
+class TiagoGripper(EndEffector, HasParallelGripperCommandServer, ABC):
     """
-    A gripper of a Tiago, whose joints all follow the one joint its controller commands.
+    A Robotiq gripper of a Tiago, whose joints all follow the one joint its controller
+    commands.
     """
 
     @classproperty
@@ -203,11 +239,15 @@ class TiagoGripper(EndEffector, ABC):
         mimics.
         """
 
+    @property
+    def commanded_connection(self) -> ActiveConnection1DOF:
+        return self._world.get_connection_by_name(self.finger_joint)
+
     def setup_hardware_interfaces(self):
         connection: ActiveConnection = self._world.get_connection_by_name(
             self.finger_joint
         )
-        connection.has_hardware_interface = True
+        self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         """
@@ -234,12 +274,12 @@ class TiagoGripper(EndEffector, ABC):
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
 
 @dataclass(eq=False)
@@ -249,6 +289,10 @@ class TiagoLeftGripper(
     @classproperty
     def finger_joint(cls) -> TiagoJoint:
         return TiagoJoint.LEFT_GRIPPER_FINGER
+
+    @classproperty
+    def parallel_gripper_command_topic(cls) -> str:
+        return TiagoParallelGripperCommandTopic.LEFT_GRIPPER
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -271,6 +315,10 @@ class TiagoRightGripper(
     @classproperty
     def finger_joint(cls) -> TiagoJoint:
         return TiagoJoint.RIGHT_GRIPPER_FINGER
+
+    @classproperty
+    def parallel_gripper_command_topic(cls) -> str:
+        return TiagoParallelGripperCommandTopic.RIGHT_GRIPPER
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -302,7 +350,7 @@ class TiagoLeftArm(Arm[TiagoLeftGripper]):
             connection: ActiveConnection = self._world.get_connection_by_name(
                 joint_name
             )
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
@@ -347,7 +395,7 @@ class TiagoRightArm(Arm[TiagoRightGripper]):
             connection: ActiveConnection = self._world.get_connection_by_name(
                 joint_name
             )
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
@@ -424,7 +472,7 @@ class TiagoNeck(Neck[TiagoCamera]):
             connection: ActiveConnection = self._world.get_connection_by_name(
                 joint_name
             )
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         return []
@@ -453,7 +501,7 @@ class TiagoTorso(
             connection: ActiveConnection = self._world.get_connection_by_name(
                 joint_name
             )
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         torso_joint = self.active_connections
@@ -525,9 +573,18 @@ class TiagoMobileBase(
     HasTorso[TiagoTorso],
     HasLidar[TiagoBaseLidar],
 ):
+    """Differential-drive mobile base of the Tiago robot carrying its torso"""
+
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.X()
+    def topic_name(cls) -> str:
+        """
+        The topic the Tiago publishes its odometry on.
+        """
+        return TiagoOdomTopic.ODOMETRY
+
+    @classproperty
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.X()
 
     full_body_controlled: bool = field(default=True, kw_only=True)
 
@@ -818,6 +875,10 @@ class TiagoMujocoLeftGripper(
     HasTwoFingers[TiagoMujocoLeftThumb, TiagoMujocoLeftIndexFinger],
     ServoedByItsMujocoModel,
 ):
+    """
+    The left gripper of the TIAGo MuJoCo model, actuated by the model itself.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -845,12 +906,12 @@ class TiagoMujocoLeftGripper(
         return [gripper_close, gripper_open]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -872,6 +933,10 @@ class TiagoMujocoRightGripper(
     HasTwoFingers[TiagoMujocoRightThumb, TiagoMujocoRightIndexFinger],
     ServoedByItsMujocoModel,
 ):
+    """
+    The right gripper of the TIAGo MuJoCo model, actuated by the model itself.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -899,12 +964,12 @@ class TiagoMujocoRightGripper(
         return [gripper_close, gripper_open]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -1008,7 +1073,7 @@ class TiagoMujocoCamera(RobotCamera[FieldOfViewCameraModel]):
                 robot_root._world.get_body_in_branch_by_name(
                     robot_root, TiagoMujocoBody.HEAD
                 ),
-                HomogeneousTransformationMatrix(
+                HomogeneousTransformationMatrix3Dimensional(
                     data=[[0, 0, 1, 0], [-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 0, 1]]
                 ),
             ),
@@ -1096,9 +1161,13 @@ class TiagoMujocoTorso(
 
 @dataclass(eq=False)
 class TiagoMujocoMobileBase(MobileBase[DifferentialDrive], HasTorso[TiagoMujocoTorso]):
+    """
+    The differential drive base of the TIAGo MuJoCo model, with its torso.
+    """
+
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.X()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.X()
 
     def setup_hardware_interfaces(self):
         pass

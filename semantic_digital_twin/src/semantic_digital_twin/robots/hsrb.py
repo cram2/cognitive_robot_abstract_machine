@@ -1,3 +1,7 @@
+"""
+The Toyota HSR B robot: its topics, joints, gripper, cameras and other robot parts.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -9,7 +13,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing_extensions import Self
 
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.adapters.sensors.lidar import Lidar, LidarSource
 from semantic_digital_twin.collision_checking.collision_matrix import (
     MaxAvoidedCollisionsOverride,
@@ -50,7 +54,7 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
     ServoedRobotPart,
 )
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world_description.connection_properties import (
     DriveServos,
     JointDrive,
@@ -157,12 +161,16 @@ class HSRBRightFinger(Finger):
 class HSRBGripper(
     EndEffector, HasTwoFingers[HSRBLeftFinger, HSRBRightFinger], ServoedRobotPart
 ):
+    """
+    The HSR B's two-fingered hand.
+    """
+
     @classproperty
     def squeeze(cls) -> float:
         """
-        Half the hand's widest opening of 13.7 cm, so the fingers are sent shut: the hand
-        grips with as much force as its motor builds up from how far it is sent past
-        what it holds, and its finger springs give way on top of that.
+        Half the hand's widest opening of 13.7 cm, so the fingers are sent shut: the
+        hand grips with as much force as its motor builds up from how far it is sent
+        past what it holds, and its finger springs give way on top of that.
         """
         return 0.07
 
@@ -220,12 +228,12 @@ class HSRBGripper(
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.Z(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.NEGATIVE_Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_Y(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -295,7 +303,7 @@ class HSRBArm(Arm[HSRBGripper], HasSensors[HSRBHandCamera], ServoedRobotPart):
         ]
         for joint_name in controlled_joints:
             connection = self._world.get_connection_by_name(joint_name)
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
@@ -453,7 +461,7 @@ class HSRBNeck(
         controlled_joints = [HSRBJoint.HEAD_PAN, HSRBJoint.HEAD_TILT]
         for joint_name in controlled_joints:
             connection = self._world.get_connection_by_name(joint_name)
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         return []
@@ -552,6 +560,10 @@ class HSRBBaseLidar(Lidar):
 class HSRBMobileBase(
     MobileBase[OmniDrive], HasTorso[HSRBTorso], HasLidar[HSRBBaseLidar]
 ):
+    """
+    The omnidirectional base of the HSR, with its torso and base lidar.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -560,8 +572,8 @@ class HSRBMobileBase(
         return HSRBTopic.ODOMETRY
 
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.X()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.X()
 
     full_body_controlled: bool = field(default=True, kw_only=True)
 

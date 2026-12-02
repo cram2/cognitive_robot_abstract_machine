@@ -22,7 +22,9 @@ from semantic_digital_twin.adapters.multi_sim import (
     SimulatorModelNames,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connection_properties import (
     VelocityServoGains,
@@ -52,7 +54,7 @@ def _servoed_rover(start_yaw: float = 0.0) -> DifferentialDrive:
         world.add_kinematic_structure_entity(odom)
         world.add_kinematic_structure_entity(base)
         drive = DifferentialDrive.create_with_dofs(
-            world, odom, base, name=PrefixedName("drive", "rover")
+            world=world, parent=odom, child=base, name=PrefixedName("drive", "rover")
         )
         world.add_connection(drive)
         for degree_of_freedom in drive.active_dofs:

@@ -55,7 +55,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Apple,
     CounterTop,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import OmniDrive
 from coraplex.plans.context_extensions import RobotAccess
@@ -252,8 +254,8 @@ def _counter_top_surface(world: World, counter: CounterTop) -> CounterSurface:
     """
     surface_boxes = [
         box
-        for box in counter.as_bounding_box_collection_in_frame(
-            world.root
+        for box in counter.bounding_box_collection_in_frame(
+            reference_frame=world.root
         ).bounding_boxes
         if box.max_z < 2.0
     ]
@@ -289,8 +291,8 @@ def _largest_counter_top(world: World) -> CounterTop:
         :param counter: The counter to measure.
         :return: The counter's footprint area.
         """
-        bounding_box = counter.as_bounding_box_collection_in_frame(
-            world.root
+        bounding_box = counter.bounding_box_collection_in_frame(
+            reference_frame=world.root
         ).bounding_box()
         return bounding_box.width * bounding_box.depth
 
@@ -329,7 +331,9 @@ def _spawn_robot_and_prepare_pick_up(
     apple_body = apple_world.bodies_with_collision[0]
     apple_name = apple_body.name
     apple_half_height = (
-        apple_body.collision.as_bounding_box_collection_in_frame(apple_world.root)
+        apple_body.collision.bounding_box_collection_in_frame(
+            reference_frame=apple_world.root
+        )
         .bounding_box()
         .height
         / 2
@@ -349,12 +353,12 @@ def _spawn_robot_and_prepare_pick_up(
             parent=world.root, child=pr2_world.root, world=world
         )
         world.merge_world(pr2_world, drive)
-        drive.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             place_x, robot_y, 0.0, 0.0, 0.0, robot_yaw
         )
         world.merge_world_at_pose(
             apple_world,
-            HomogeneousTransformationMatrix.from_xyz_quaternion(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 place_x,
                 apple_y,
                 apple_z,
@@ -373,7 +377,7 @@ def _spawn_robot_and_prepare_pick_up(
             ParkArmsAction(arms=pr2.all_arms),
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             PickUpAction(
-                grasp=apple_annotation.grasp_candidates()[0],
+                grasp_candidate=apple_annotation.grasp_candidates()[0],
                 arm=pr2.right_arm,
             ),
         ]
@@ -386,11 +390,13 @@ def _spawn_robot_and_prepare_pick_up(
         logger.info("Spawned PR2; parking arms, raising torso, picking up an apple ...")
         try:
             executor = KinematicallySimulatedPlanExecutor(
-                StatechartContext.with_extensions(world, [RobotAccess(pr2)])
+                context=StatechartContext.with_extensions(
+                    world=world, extensions=[RobotAccess(robot=pr2)]
+                )
             )
             statechart = Statechart(context=executor.context)
-            statechart.add_node(plan)
-            executor.compile(statechart)
+            statechart.add_node(node=plan)
+            executor.compile(statechart=statechart)
             executor.execute()
         except PlanFailure as failure:
             logger.warning("Robot could not complete the pick-up: %s", failure)

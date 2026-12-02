@@ -1,3 +1,7 @@
+"""
+Tests of inserting a held cylinder into a hole.
+"""
+
 from __future__ import annotations
 
 from copy import deepcopy
@@ -9,16 +13,16 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
-from giskardpy.motion_statechart.goals.cylinder_insertion import InsertCylinder
+from giskardpy.motion_statechart.tasks.cylinder_insertion import InsertCylinder
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.tracy import Tracy
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -32,10 +36,14 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 
 def test_insert_cylinder_with_tracy(tracy_world: World) -> None:
+    """
+    Tracy inserts the cylinder it holds into a hole: the cylinder's bottom ends at the
+    hole, its axis pointing straight down.
+    """
     world = deepcopy(tracy_world)
     robot = world.get_semantic_annotations_by_type(Tracy)[0]
     tool_frame = world.get_body_by_name("r_gripper_tool_frame")
-    hole_point = Point3(0.8, -0.3, 0.88, reference_frame=world.root)
+    hole_point = Point3Dimensional(0.8, -0.3, 0.88, reference_frame=world.root)
     cylinder_height = 0.1
 
     with world.modify_world():
@@ -48,7 +56,7 @@ def test_insert_cylinder_with_tracy(tracy_world: World) -> None:
                 world=world,
                 parent=tool_frame,
                 child=cylinder,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     0.0, 0.0, 0.02, reference_frame=tool_frame
                 ),
             )
@@ -62,7 +70,7 @@ def test_insert_cylinder_with_tracy(tracy_world: World) -> None:
                 world=world,
                 parent=world.root,
                 child=hole,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_point_rotation_matrix(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                     point=hole_point, reference_frame=world.root
                 ),
             )
@@ -74,9 +82,11 @@ def test_insert_cylinder_with_tracy(tracy_world: World) -> None:
     statechart = Statechart(context=executor.context)
     goal = InsertCylinder(
         tip_link=cylinder,
-        tip_P_tool=Point3(0.0, 0.0, cylinder_height / 2, reference_frame=cylinder),
-        tip_V_axis=Vector3(0.0, 0.0, -1.0, reference_frame=cylinder),
-        up_axis=Vector3(0.0, 0.0, 1.0, reference_frame=world.root),
+        tip_P_tool=Point3Dimensional(
+            0.0, 0.0, cylinder_height / 2, reference_frame=cylinder
+        ),
+        tip_V_axis=Vector3Dimensional(0.0, 0.0, -1.0, reference_frame=cylinder),
+        hole_normal=Vector3Dimensional(0.0, 0.0, 1.0, reference_frame=world.root),
         hole_point=hole_point,
         pre_grasp_height=0.1,
     )
@@ -85,14 +95,14 @@ def test_insert_cylinder_with_tracy(tracy_world: World) -> None:
             GripperState.CLOSE
         )
     )
-    statechart.add_node(sequence := Sequence(nodes=[close_gripper, goal]))
-    statechart.add_node(EndMotion.when_true(sequence))
+    statechart.add_node(node=(sequence := Sequence(nodes=[close_gripper, goal])))
+    statechart.add_node(node=EndMotion.when_true(node=sequence))
 
     executor.compile(statechart=statechart)
-    executor.tick_until_end(3000)
+    executor.tick_until_end(timeout=3000)
 
     root_T_cylinder = world.compute_forward_kinematics(world.root, cylinder)
     root_V_axis = root_T_cylinder.rotation_matrix.z_vector()
     root_P_bottom = root_T_cylinder.position + root_V_axis * (cylinder_height / 2)
     assert np.allclose(root_P_bottom, hole_point, atol=0.02)
-    assert np.allclose(root_V_axis, Vector3(0.0, 0.0, -1.0), atol=0.02)
+    assert np.allclose(root_V_axis, Vector3Dimensional(0.0, 0.0, -1.0), atol=0.02)

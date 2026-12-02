@@ -5,6 +5,9 @@ after the rules krrood ships.
 
 from __future__ import annotations
 
+from cognitive_robot_abstract_machine.orm_interface_imports import (
+    ModuleLevelOrmInterfaceImportChecker,
+)
 from cognitive_robot_abstract_machine.pull_request_labels import ChangeKindLabel
 from cognitive_robot_abstract_machine.repository_files import RepositoryFile
 from krrood.development_tools.agents.rule import Section
@@ -35,8 +38,10 @@ class GeneratedORMInterfacesRules(Section):
     )
 
     NEVER_BUILD_IN_TEST_RUNS = (
-        "Pass `--orm-build never` to the test runs you start, and regenerate them "
-        "with `scripts/regenerate_all_orm.py` when a change needs it"
+        "Set `CRAM_ORM_BUILD=never` in the environment of the test runs you start, "
+        "and regenerate them with `scripts/regenerate_all_orm.py` when a change needs "
+        "it; the `--orm-build` option is rejected when `--confcutdir` excludes "
+        "`test/conftest.py`, which registers it"
     )
 
     ASK_ABOUT_PERSISTENT_ORM_PROBLEMS = (
@@ -44,9 +49,13 @@ class GeneratedORMInterfacesRules(Section):
         "developer"
     )
 
-    ASK_ABOUT_ORM_IMPORT_CYCLES = (
-        "If an ORM import creates an import cycle, ask the user if a local import "
-        "is fine"
+    IMPORT_INTERFACES_INSIDE_FUNCTIONS = (
+        "Import an ORM interface only inside the functions that need it or under "
+        "`TYPE_CHECKING`, never when the module is loaded. This is an exception to "
+        "importing at the top of the module. A `generate_orm.py` is exempt: its "
+        "module-level imports declare the interfaces it builds on",
+        (),
+        ModuleLevelOrmInterfaceImportChecker(),
     )
 
 
@@ -62,8 +71,8 @@ class KrroodIsolationRules(Section):
         "`krrood`, including its tests under `test/krrood_test`, never imports "
         "another workspace package - in particular not `coraplex`, "
         "`semantic_digital_twin`, `giskardpy`, `physics_simulators`, `robokudo` or "
-        "`experiments`. The only exceptions are `random_events` and "
-        "`probabilistic_model`, which `krrood`'s source already depends on"
+        "`experiments`. The only exception is `krrood_compute_resources`, which "
+        "`krrood`'s source already depends on"
     )
 
     MIMIC_OTHER_PACKAGES_IN_KRROOD_TESTS = (
@@ -74,8 +83,7 @@ class KrroodIsolationRules(Section):
     )
 
     MIMICS_IMPORT_ONLY_KRROOD_DEPENDENCIES = (
-        "Those mimic classes import only `krrood`, `random_events` and "
-        "`probabilistic_model`"
+        "Those mimic classes import only `krrood` and `krrood_compute_resources`"
     )
 
 
@@ -98,9 +106,10 @@ class CramphIsolationRules(Section):
     The rules keeping cramph independent of the motion and plan packages built on it.
     """
 
-    CRAMPH_IMPORTS_ONLY_KRROOD_AND_SEMANTIC_DIGITAL_TWIN = (
+    CRAMPH_IMPORTS_ONLY_KRROOD_SYNCHRONIZATION_AND_SEMANTIC_DIGITAL_TWIN = (
         "`cramph`, including its tests under `test/cramph_test`, imports only "
-        "`krrood` and `semantic_digital_twin` among the workspace packages - in "
+        "`krrood`, `krrood_synchronization` and `semantic_digital_twin` among the "
+        "workspace packages - in "
         "particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, "
         "`robokudo` or `experiments`"
     )

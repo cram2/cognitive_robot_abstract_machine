@@ -1,4 +1,7 @@
-# Rerun visualization adapter. Requires the rerun-sdk dependency; does not require ROS.
+"""
+An adapter that visualizes a world in Rerun, without ROS.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,7 +19,9 @@ from semantic_digital_twin.callbacks.callback import (
     ModelChangeCallback,
     StateChangeCallback,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 
 
 class RerunMode(StrEnum):
@@ -82,7 +87,7 @@ class RerunModelCallback(ModelChangeCallback):
             return
         body_fks = [
             (
-                HomogeneousTransformationMatrix()
+                HomogeneousTransformationMatrix3Dimensional()
                 if body == self._world.root
                 else self._world.compose_forward_kinematics_expression(
                     self._world.root, body
@@ -90,7 +95,7 @@ class RerunModelCallback(ModelChangeCallback):
             )
             for body in bodies
         ]
-        stacked_body_fks = Matrix.vstack(body_fks)
+        stacked_body_fks = Matrix.vstack(list_of_matrices=body_fks)
         self.compiled_body_fks = stacked_body_fks.compile(
             parameters=VariableParameters.from_lists(
                 self._world.state.position_float_variables
@@ -98,7 +103,7 @@ class RerunModelCallback(ModelChangeCallback):
         )
         if not stacked_body_fks.is_constant():
             self.compiled_body_fks.bind_args_to_memory_view(
-                0, self._world.state.positions
+                arg_idx=0, numpy_array=self._world.state.positions
             )
 
     def compute(self) -> np.ndarray:

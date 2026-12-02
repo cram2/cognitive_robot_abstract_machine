@@ -35,7 +35,9 @@ from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import EndEffector
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -82,7 +84,9 @@ def _bottom_of(body: Body) -> float:
     """
     :return: How low the bottom of ``body``'s collision geometry hangs in the world.
     """
-    boxes = body.collision.as_bounding_box_collection_in_frame(body._world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(
+        reference_frame=body._world.root
+    )
     return min(box.min_z for box in boxes)
 
 
@@ -110,8 +114,10 @@ def _move_to(box: Body, position: tuple[float, float, float]) -> None:
     """
     Stand ``box`` at ``position``, in the world's own frame.
     """
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        *position, reference_frame=box.parent_connection.parent
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            *position, reference_frame=box.parent_connection.parent
+        )
     )
 
 
@@ -131,7 +137,9 @@ def _executor_for(
     executor = StatechartExecutor(
         context=StatechartContext(world=world), extensions=[EpisodeSegmentation()]
     )
-    executor.compile(DetectorStatechartBuilder(detectors).build(executor.context))
+    executor.compile(
+        statechart=DetectorStatechartBuilder(detectors).build(executor.context)
+    )
     return executor
 
 
@@ -148,7 +156,7 @@ def _events_of(
     events = [
         event
         for event in executor.context.require_extension(
-            SegmindContext
+            extension_type=SegmindContext
         ).logger.get_events()
         if type(event) is event_type and event.tracked_object is body
     ]
@@ -217,7 +225,9 @@ def test_a_grasp_is_read_from_the_contacts_found_with_the_hand(pr2_world_copy):
     gripper = _left_gripper(pr2_world_copy)
     box = _box_at(pr2_world_copy, (CARRIED_AWAY, CARRIED_AWAY, CARRIED_AWAY))
     executor = _executor_for(pr2_world_copy, [GraspDetector(tracked_object=box)])
-    executor.context.require_extension(SegmindContext).latest_contact_bodies[box] = {
+    executor.context.require_extension(
+        extension_type=SegmindContext
+    ).latest_contact_bodies[box] = {
         gripper.thumb.tip,
         gripper.finger.tip,
     }
@@ -239,9 +249,9 @@ def test_a_hand_touching_a_body_is_recorded_as_touching_it(pr2_world_copy):
 
     executor.tick()
 
-    touching = executor.context.require_extension(SegmindContext).latest_contact_bodies[
-        box
-    ]
+    touching = executor.context.require_extension(
+        extension_type=SegmindContext
+    ).latest_contact_bodies[box]
     assert touching & set(gripper.thumb.bodies) and touching & set(
         gripper.finger.bodies
     )
@@ -256,8 +266,13 @@ def test_a_body_the_gripper_no_longer_holds_is_let_go_of(pr2_world_copy):
     )
     executor.tick()
 
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        CARRIED_AWAY, CARRIED_AWAY, CARRIED_AWAY, reference_frame=pr2_world_copy.root
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            CARRIED_AWAY,
+            CARRIED_AWAY,
+            CARRIED_AWAY,
+            reference_frame=pr2_world_copy.root,
+        )
     )
     executor.tick()
 
@@ -310,7 +325,7 @@ def _surface_under(world: World, box: Body, aside: float = 0.0) -> Body:
             FixedConnection(
                 parent=world.root,
                 child=surface,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x, y, bottom - TABLE_SIZE / 2, reference_frame=world.root
                 ),
             )
@@ -323,8 +338,10 @@ def _raise_by(box: Body, height: float) -> None:
     Move ``box`` straight up by ``height``.
     """
     x, y, z = box.global_pose.position.to_np()[:3]
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z + height, reference_frame=box.parent_connection.parent
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x, y, z + height, reference_frame=box.parent_connection.parent
+        )
     )
 
 
@@ -381,8 +398,10 @@ def test_an_object_is_placed_where_the_agent_let_go_of_it(pr2_world_copy):
     assert _events_of(executor, PlacingEvent, box) == []
 
     x, y, z = box.global_pose.position.to_np()[:3]
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x + MOVED_ASIDE, y, z, reference_frame=pr2_world_copy.root
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x + MOVED_ASIDE, y, z, reference_frame=pr2_world_copy.root
+        )
     )
     executor.tick()
 

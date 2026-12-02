@@ -1,3 +1,7 @@
+"""
+Tests of the annotator helper utilities.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -28,10 +32,11 @@ from robokudo.utils.annotator_helper import (
     get_color_image,
     scale_camera_intrinsics,
     resize_mask,
-    generate_source_name,
 )
-from krrood_spatial_math.spatial_types import Point2
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -42,17 +47,17 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 
 def _camera_observation(
-    world_T_camera: HomogeneousTransformationMatrix,
+    world_T_camera: HomogeneousTransformationMatrix3Dimensional,
 ) -> CameraObservation:
     model = PinholeCameraModel(
         image_resolution=CameraResolution(width=1024, height=1280),
         focal_length_x=1050.0,
         focal_length_y=1050.0,
-        principal_point=Point2(x=639.5, y=479.5),
+        principal_point=Point2Dimensional(x=639.5, y=479.5),
     )
     camera_body = Body(name=PrefixedName(name="camera"))
     world_frame = Body(name=PrefixedName(name="world"))
-    world_T_camera = HomogeneousTransformationMatrix(
+    world_T_camera = HomogeneousTransformationMatrix3Dimensional(
         data=world_T_camera,
         reference_frame=world_frame,
         child_frame=camera_body,
@@ -70,6 +75,11 @@ def _camera_observation(
 
 
 class TestUtilsAnnotatorHelper(object):
+    """
+    Tests of transforming poses and clouds between camera and world, and of the image
+    helpers.
+    """
+
     @pytest.fixture()
     def annotator_in_pipeline(self) -> BaseAnnotator:
         root = Pipeline("Sequence")
@@ -93,7 +103,7 @@ class TestUtilsAnnotatorHelper(object):
         cas = CAS()
 
         cas.camera_observation = _camera_observation(
-            HomogeneousTransformationMatrix.from_xyz_quaternion(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 pos_x=0.0,
                 pos_y=0.0,
                 pos_z=0.0,
@@ -113,7 +123,7 @@ class TestUtilsAnnotatorHelper(object):
         cas = CAS()
 
         cas.camera_observation = _camera_observation(
-            HomogeneousTransformationMatrix.from_xyz_quaternion(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 pos_x=2.6818742474793744,
                 pos_y=1.9778799779168073,
                 pos_z=0.9607137539544703,
@@ -411,8 +421,8 @@ class TestUtilsAnnotatorHelper(object):
         cas = annotator_in_pipeline.get_cas()
         cas.camera_observation = identity_cas.require_camera_observation()
         cas.set(
-            robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
-            ColorToDepthRatio(horizontal=scalex, vertical=scaley),
+            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(horizontal=scalex, vertical=scaley),
         )
         annotator_in_pipeline.camera_intrinsics = copy.deepcopy(kinect_intrinsics)
 
@@ -453,12 +463,12 @@ class TestUtilsAnnotatorHelper(object):
         scalex, scaley = scale_factor
 
         cas.set(
-            CASViews.COLOR_IMAGE,
-            np.zeros((height, width, 3), dtype=np.uint8),
+            view_name=CASViews.COLOR_IMAGE,
+            value=np.zeros((height, width, 3), dtype=np.uint8),
         )
         cas.set(
-            robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
-            ColorToDepthRatio(horizontal=scalex, vertical=scaley),
+            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(horizontal=scalex, vertical=scaley),
         )
 
         annotator_in_pipeline.camera_intrinsics = copy.deepcopy(kinect_intrinsics)
@@ -479,7 +489,7 @@ class TestUtilsAnnotatorHelper(object):
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         image = np.zeros((height, width, 3), dtype=np.uint8)
 
-        cas.set(CASViews.COLOR_IMAGE, image)
+        cas.set(view_name=CASViews.COLOR_IMAGE, value=image)
 
         resized_image = get_color_image(annotator_in_pipeline)
 
@@ -495,8 +505,8 @@ class TestUtilsAnnotatorHelper(object):
         width, height = kinect_intrinsics.width, kinect_intrinsics.height
         image = np.zeros((height, width, 3), dtype=np.uint8)
 
-        cas.set(robokudo.cas.CASViews.COLOR_IMAGE, image)
-        cas.set(robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, None)
+        cas.set(view_name=robokudo.cas.CASViews.COLOR_IMAGE, value=image)
+        cas.set(view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, value=None)
 
         assert get_color_image(annotator_in_pipeline) is None
 
@@ -522,8 +532,8 @@ class TestUtilsAnnotatorHelper(object):
         scalex, scaley = scale_factor
 
         cas.set(
-            robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
-            ColorToDepthRatio(horizontal=scalex, vertical=scaley),
+            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(horizontal=scalex, vertical=scaley),
         )
         mask = np.zeros((int(height * scaley), int(width * scalex), 3), dtype=np.uint8)
         mask = resize_mask(annotator_in_pipeline, mask)
@@ -538,7 +548,7 @@ class TestUtilsAnnotatorHelper(object):
         annotator_in_pipeline.descriptor.parameters.global_with_depth = True
 
         cas = annotator_in_pipeline.get_cas()
-        cas.set(robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, None)
+        cas.set(view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, value=None)
 
         mask = np.zeros((640, 480, 3), dtype=np.uint8)
         assert pytest.raises(RuntimeError, resize_mask, annotator_in_pipeline, mask)
@@ -555,7 +565,3 @@ class TestUtilsAnnotatorHelper(object):
         resized_mask = resize_mask(annotator_in_pipeline, mask)
 
         assert np.array_equal(mask, resized_mask)
-
-    def test_generate_source_name(self, annotator_in_pipeline: BaseAnnotator) -> None:
-        name = generate_source_name(annotator_in_pipeline)
-        assert name == type(annotator_in_pipeline).__name__

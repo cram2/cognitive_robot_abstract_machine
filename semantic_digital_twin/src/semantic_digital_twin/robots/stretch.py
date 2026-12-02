@@ -1,3 +1,8 @@
+"""
+The Hello Robot Stretch: its topics, joints, gripper, arm, cameras and other robot
+parts.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -11,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from typing_extensions import Self
 
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.adapters.sensors.lidar import Lidar, LidarSource
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
@@ -46,7 +51,7 @@ from semantic_digital_twin.robots.robot_parts import (
     MobileBase,
     EndEffector,
 )
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection,
     DifferentialDrive,
@@ -146,6 +151,10 @@ class StretchRightFinger(Finger):
 
 @dataclass(eq=False)
 class StretchGripper(EndEffector, HasTwoFingers[StretchLeftFinger, StretchRightFinger]):
+    """
+    The two-fingered gripper at the end of the Stretch's arm.
+    """
+
     @classproperty
     def fingers_are_modelled_like_the_real_ones(cls) -> bool:
         return False
@@ -171,12 +180,12 @@ class StretchGripper(EndEffector, HasTwoFingers[StretchLeftFinger, StretchRightF
         return [gripper_open, gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
@@ -465,6 +474,10 @@ class StretchMobileBase(
     HasTorso[StretchTorso],
     HasLidar[StretchBaseLidar],
 ):
+    """
+    The differential drive base of the Stretch, with its torso and base lidar.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -475,15 +488,15 @@ class StretchMobileBase(
     full_body_controlled: bool = field(default=True, kw_only=True)
 
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_Y()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_Y()
 
     def setup_hardware_interfaces(self):
         for joint_name in (StretchJoint.RIGHT_WHEEL, StretchJoint.LEFT_WHEEL):
             connection: ActiveConnection = self._world.get_connection_by_name(
                 joint_name
             )
-            connection.has_hardware_interface = True
+            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
 
     def setup_joint_states(self) -> list[JointState]:
         return []

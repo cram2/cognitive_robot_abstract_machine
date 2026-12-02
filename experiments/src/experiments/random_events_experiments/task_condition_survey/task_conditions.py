@@ -1,21 +1,8 @@
 """
-This module states what a task's success condition says, in the Entity Query Language.
-
-A condition is an EQL expression and nothing else: EQL's own conjunction, disjunction,
-negation and quantifiers compose it, and what a task suite brings of its own -- the
-relations it states of the objects a scene provides, and the values it measures over them
--- enters as subclasses of :class:`~krrood.entity_query_language.predicate.Predicate` and
-:class:`~krrood.entity_query_language.predicate.SymbolicFunction`. So a survey supplies a
-vocabulary to EQL rather than a formula language of its own.
-
-Each relation and each measured value states either a condition over a finite domain or
-one on a continuous quantity, since the two pose different questions for a
-:mod:`random_events` representation: the discrete ones are always exactly representable
-and the open question is what a formula over them costs, whereas the continuous ones are
-exactly representable only when they bound a variable per axis.
-
-Nothing here is specific to one task suite. Which names a suite states its conditions
-under is supplied by the suite's own :class:`PredicateVocabulary`.
+States a task's success condition as an Entity Query Language expression. A task suite
+brings its relations and measured values as subclasses of
+:class:`~krrood.entity_query_language.predicate.Predicate` and
+:class:`~krrood.entity_query_language.predicate.SymbolicFunction`, named by its :class:`PredicateVocabulary`.
 """
 
 from __future__ import annotations
@@ -137,7 +124,7 @@ class SceneObject:
 class PredicateKind(enum.Enum):
     """
     What kind of condition a name is stated under, and therefore which question a
-    :mod:`random_events` representation of it has to answer.
+    :mod:`krrood.random_events` representation of it has to answer.
     """
 
     DISCRETE = "a condition over a finite domain of states or relations"
@@ -220,13 +207,17 @@ class StatedRelation(Predicate, ABC):
         raise ConditionIsNotObservable(stated_under=self.stated_under)
 
     @classmethod
-    def _verbalization_fragment_(cls, fields: RenderedFields) -> VerbalizationFragment:
+    def _verbalization_fragment_(
+        cls, *, fields: RenderedFields
+    ) -> VerbalizationFragment:
         """
         :return: The clause *"<objects> satisfies <relation>"*, which is all a relation read
             from source says: the suite names the requirement and the objects meet it.
         """
         return clause(
-            Noun(fields["objects"]), Verb("satisfy"), Noun(fields["stated_under"])
+            Noun(content=fields["objects"]),
+            Verb(lemma="satisfy"),
+            Noun(content=fields["stated_under"]),
         )
 
 
@@ -302,13 +293,15 @@ class MeasuredValue(SymbolicFunction, ABC):
         raise ConditionIsNotObservable(stated_under=self.stated_under)
 
     @classmethod
-    def _verbalization_fragment_(cls, fields: RenderedFields) -> VerbalizationFragment:
+    def _verbalization_fragment_(
+        cls, *, fields: RenderedFields
+    ) -> VerbalizationFragment:
         """
         :return: The noun phrase naming the value, as *"the <kind> value of <measure> and
             <objects>"*.
         """
         return FunctionVerbalizationTemplates.possessive(
-            cls, fields["stated_under"], fields["objects"]
+            fields["stated_under"], fields["objects"], function_class=cls
         )
 
 
@@ -379,11 +372,17 @@ class UnreadCondition(Predicate):
         raise ConditionIsNotObservable(stated_under=self.description._value_)
 
     @classmethod
-    def _verbalization_fragment_(cls, fields: RenderedFields) -> VerbalizationFragment:
+    def _verbalization_fragment_(
+        cls, *, fields: RenderedFields
+    ) -> VerbalizationFragment:
         """
         :return: The clause *"<description> stays unread"*.
         """
-        return clause(Noun(fields["description"]), Verb("stay"), Noun.bare("unread"))
+        return clause(
+            Noun(content=fields["description"]),
+            Verb(lemma="stay"),
+            Noun.bare(head="unread"),
+        )
 
 
 # %% a condition that holds always or never
@@ -464,9 +463,9 @@ class StatedProposition(ABC):
     ) -> bool:
         """
         EQL represents a predicate or a symbolic function applied to variables as an
-        :class:`~krrood.entity_query_language.core.variable.InstantiatedVariable` naming the
-        class rather than as an instance of it, so what a node applies is read off that
-        name.
+        :class:`~krrood.entity_query_language.core.variable.InstantiatedVariable` whose
+        factory is the class rather than as an instance of it, so what a node applies is
+        read off that factory.
 
         :param expression: A node of an EQL condition.
         :param applied: The predicate or symbolic function the node may apply.
@@ -474,8 +473,8 @@ class StatedProposition(ABC):
         """
         return (
             isinstance(expression, InstantiatedVariable)
-            and isinstance(expression._type_, type)
-            and issubclass(expression._type_, applied)
+            and isinstance(expression._factory_, type)
+            and issubclass(expression._factory_, applied)
         )
 
     @property
@@ -516,7 +515,7 @@ class AssertedRelation(StatedProposition):
 
     @property
     def kind(self) -> PredicateKind:
-        return self.expression._type_.kind
+        return self.expression._factory_.kind
 
     @property
     def stated_under(self) -> str:
@@ -573,7 +572,7 @@ class MeasuredComparison(StatedProposition):
 
     @property
     def kind(self) -> PredicateKind:
-        return self.measure._type_.kind
+        return self.measure._factory_.kind
 
     @property
     def stated_under(self) -> str:
