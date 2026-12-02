@@ -74,6 +74,23 @@ class TestSemanticAnnotation(SemanticAnnotation):
     public_annotation_list: list[SemanticAnnotation] = field(default_factory=list)
 
 
+@dataclass(eq=False, kw_only=True)
+class AnnotationThatGainsEntities(SemanticAnnotation):
+    """
+    An annotation created over one body that gains more bodies afterwards.
+    """
+
+    body: KinematicStructureEntity
+    """
+    The body the annotation is created over.
+    """
+
+    gained_bodies: list[KinematicStructureEntity] = field(default_factory=list)
+    """
+    The bodies the annotation gains after it is created.
+    """
+
+
 def test_aggregate_bodies(kitchen_world):
     """
     Tests that SemanticAnnotation.kinematic_structure_entities aggregates:
@@ -758,15 +775,14 @@ def test_human_is_found_among_the_perceivable_objects_with_its_class_label():
 
 def test_annotations_over_different_annotations_are_not_equal():
     """
-    An annotation is identified by the annotations its fields hold as well as by the
-    bodies they hold.
+    An annotation is identified by the annotations its required fields hold as well as
+    by the bodies they hold.
     """
-    first_handle = Handle(root=Body(name=PrefixedName("first_handle")))
-    second_handle = Handle(root=Body(name=PrefixedName("second_handle")))
+    doors = [Door(root=Body(name=PrefixedName(f"door_{index}"))) for index in range(3)]
 
-    assert TestSemanticAnnotation(
-        public_annotation=first_handle
-    ) != TestSemanticAnnotation(public_annotation=second_handle)
+    assert DoubleDoor(door_0=doors[0], door_1=doors[1]) != DoubleDoor(
+        door_0=doors[0], door_1=doors[2]
+    )
 
 
 def test_the_world_finds_the_double_door_over_the_same_doors():
@@ -793,18 +809,26 @@ def test_the_world_finds_the_double_door_over_the_same_doors():
     )
 
 
-def test_an_annotation_is_identified_by_what_its_fields_hold_after_they_change():
+def test_an_annotation_stays_the_same_annotation_when_it_gains_entities():
     """
-    Changing what an annotation's fields hold changes which annotations it equals.
+    Entities an annotation gains in a field with a default change neither what it equals
+    nor its hash.
     """
-    first_body = Body(name=PrefixedName("first_body"))
-    second_body = Body(name=PrefixedName("second_body"))
-    annotation = TestSemanticAnnotation(public_entity_list=[first_body])
-    assert annotation == TestSemanticAnnotation(public_entity_list=[first_body])
+    body = Body(name=PrefixedName("body"))
+    annotation = AnnotationThatGainsEntities(body=body)
+    hash_before = hash(annotation)
 
-    annotation.public_entity_list.append(second_body)
+    annotation.gained_bodies.append(Body(name=PrefixedName("gained_body")))
 
-    assert annotation == TestSemanticAnnotation(
-        public_entity_list=[first_body, second_body]
-    )
-    assert annotation != TestSemanticAnnotation(public_entity_list=[first_body])
+    assert annotation == AnnotationThatGainsEntities(body=body)
+    assert hash(annotation) == hash_before
+
+
+def test_an_annotation_that_no_required_field_identifies_equals_only_itself():
+    """
+    Two beds, which have no required fields, are different beds.
+    """
+    bed = Bed()
+
+    assert bed == bed
+    assert bed != Bed()

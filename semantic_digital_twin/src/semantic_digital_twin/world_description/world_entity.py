@@ -12,7 +12,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from copy import deepcopy
-from dataclasses import dataclass, field, Field, replace
+from dataclasses import MISSING, dataclass, field, Field, replace
 from dataclasses import fields
 from functools import cached_property
 from uuid import UUID, uuid4
@@ -741,12 +741,12 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
 
     .. warning::
 
-        Equality of semantic annotations is derived from their type and
-        :meth:`identifying_entities`, so an annotation built separately over the same
-        entities equals one that already exists. Decorate subclasses with
-        ``@dataclass(eq=False)`` to keep it, and override :meth:`identifying_entities`
-        instead of ``__eq__``. Override ``__hash__`` only with entities that never
-        change, as :class:`HasRootKinematicStructureEntity` does with its root.
+        Equality and the hash of semantic annotations are derived from their type and
+        :meth:`identifying_entities`, the entities in their required fields, so an
+        annotation built separately over the same entities equals one that already
+        exists. Never reassign a required field: what an annotation gains later goes
+        into fields with a default. Decorate subclasses with ``@dataclass(eq=False)``
+        and override :meth:`identifying_entities` instead of ``__eq__``.
     """
 
     _synonyms: ClassVar[set[str]] = set()
@@ -771,13 +771,16 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
 
     @classmethod
     @memoize
-    def _public_field_names(cls) -> tuple[str, ...]:
+    def _required_field_names(cls) -> tuple[str, ...]:
         """
-        :return: The names of the public dataclass fields of this class.
+        :return: The names of the public dataclass fields of this class that have no
+            default, so that every annotation is given them when it is created.
         """
         return tuple(
             attribute.public_name
             for attribute in DataclassOnlyIntrospector().discover(owner_cls=cls)
+            if attribute.field.default is MISSING
+            and attribute.field.default_factory is MISSING
         )
 
     def identifying_entities(self) -> tuple[WorldEntity, ...]:
@@ -786,11 +789,11 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         it is: equality and the hash are derived from them.
 
         :return: Every kinematic structure entity and semantic annotation held in the
-            public fields of this annotation, the elements of list and set fields one
+            required fields of this annotation, the elements of list and set fields one
             by one.
         """
         entities = []
-        for field_name in self._public_field_names():
+        for field_name in self._required_field_names():
             value = getattr(self, field_name)
             values = value if isinstance(value, (list, set)) else [value]
             entities.extend(
@@ -802,19 +805,22 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
 
     def __hash__(self) -> int:
         """
-        :return: The hash of the type only, so it stays the same while the fields of
-            this annotation change and it can be found where it was registered.
+        :return: The hash of the type and the :meth:`identifying_entities`.
         """
-        return hash(type(self))
+        return hash((type(self), self.identifying_entities()))
 
     def __eq__(self, other: object) -> bool:
         """
         :return: Whether ``other`` is an annotation of the same type with the same
-            :meth:`identifying_entities`.
+            :meth:`identifying_entities`; an annotation without any is equal only to
+            itself.
         """
         if type(other) is not type(self):
             return NotImplemented
-        return self.identifying_entities() == other.identifying_entities()
+        identifying_entities = self.identifying_entities()
+        if not identifying_entities:
+            return self is other
+        return identifying_entities == other.identifying_entities()
 
     @property
     def kinematic_structure_entities(self) -> list[KinematicStructureEntity]:

@@ -193,13 +193,6 @@ class HasRootKinematicStructureEntity(
         """
         return (self.root,)
 
-    def __hash__(self) -> int:
-        """
-        Unlike :meth:`SemanticAnnotation.__hash__`, also covers the root, which never
-        changes.
-        """
-        return hash((type(self), self.root))
-
     @classmethod
     @abstractmethod
     def get_default_root_kinematic_structure_entity_specification(
