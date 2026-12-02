@@ -4,13 +4,10 @@ Robot interface configurations for the PR2 in ROS 2.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 
-from giskardpy.middleware.ros2.command_publishing import (
-    DriveDeadBand,
-    MultiDOFCommandFormat,
-)
+from giskardpy.middleware.ros2.command_publishing import MultiDOFCommandFormat
 from giskardpy.middleware.ros2.robot_interface_config import (
     ClosedLoopRobotInterfaceConfig,
 )
@@ -80,12 +77,6 @@ class PR2VelocityInterface(ClosedLoopRobotInterfaceConfig):
     .. note:: The grippers are not commanded; Giskard only reads their joints.
     """
 
-    base_dead_band: DriveDeadBand = field(default_factory=DriveDeadBand)
-    """
-    Base commands too small to send. The base controller steers its casters after the
-    direction of any commanded velocity, so tiny commands make them wiggle.
-    """
-
     @staticmethod
     def right_arm_velocity_joint_names() -> list[PR2Joint]:
         """
@@ -148,7 +139,6 @@ class PR2VelocityInterface(ClosedLoopRobotInterfaceConfig):
         self.add_drive_velocity_command_topic(
             command_topic=PR2CommandTopic.BASE,
             drive=self.world.get_connections_by_type(OmniDrive)[0],
-            dead_band=self.base_dead_band,
         )
 
         for command_topic, joint_names in (

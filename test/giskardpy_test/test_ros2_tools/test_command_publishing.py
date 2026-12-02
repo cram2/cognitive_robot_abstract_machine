@@ -11,7 +11,6 @@ from geometry_msgs.msg import Twist, TwistStamped
 from std_msgs.msg import Float64MultiArray
 
 from giskardpy.middleware.ros2.command_publishing import (
-    DriveDeadBand,
     DriveVelocityCommandPublisher,
     Float64MultiArrayFormat,
     GroupCommandFormat,
@@ -568,7 +567,6 @@ def build_drive_publisher(
     minimum_linear_velocity: float = 0.0,
     minimum_angular_velocity: float = 0.0,
     command_format: DriveCommandFormat | None = None,
-    dead_band: DriveDeadBand | None = None,
 ) -> DriveVelocityCommandPublisher:
     """
     Build a drive publisher for the only drive of the world.
@@ -580,7 +578,6 @@ def build_drive_publisher(
         minimum_linear_velocity=MinimumVelocity(magnitude=minimum_linear_velocity),
         minimum_angular_velocity=MinimumVelocity(magnitude=minimum_angular_velocity),
         command_format=command_format or TwistFormat(),
-        dead_band=dead_band or DriveDeadBand(),
     )
 
 
@@ -636,62 +633,6 @@ def test_drive_without_minimums_publishes_unchanged_velocities(init_background_n
 
     assert command.linear.x == pytest.approx(0.001)
     assert command.angular.z == pytest.approx(0.002)
-
-
-# %% drive dead band
-
-
-def drive_command_with_dead_band(
-    *, x_velocity: float, y_velocity: float, yaw_velocity: float
-) -> Twist:
-    """
-    :return: The twist an omnidirectional drive publishes for the given velocities,
-        with a dead band of 5 mm/s and 10 mrad/s.
-    """
-    world = build_drive_world(OmniDrive)
-    drive = world.get_connection_by_name("brumbrum")
-    world.state[drive.x_velocity.id].velocity = x_velocity
-    world.state[drive.y_velocity.id].velocity = y_velocity
-    world.state[drive.yaw.id].velocity = yaw_velocity
-    publisher = build_drive_publisher(
-        world,
-        dead_band=DriveDeadBand(linear_velocity=0.005, angular_velocity=0.01),
-    )
-    return publish_drive(publisher).published_message
-
-
-def test_a_drive_command_inside_the_dead_band_is_sent_as_standing_still(
-    init_background_node,
-):
-    command = drive_command_with_dead_band(
-        x_velocity=0.002, y_velocity=-0.003, yaw_velocity=0.001
-    )
-
-    assert (command.linear.x, command.linear.y, command.angular.z) == (0.0, 0.0, 0.0)
-
-
-def test_a_slow_translation_with_a_turn_outside_the_dead_band_is_sent_unchanged(
-    init_background_node,
-):
-    command = drive_command_with_dead_band(
-        x_velocity=0.002, y_velocity=-0.003, yaw_velocity=0.2
-    )
-
-    assert (command.linear.x, command.linear.y, command.angular.z) == pytest.approx(
-        (0.002, -0.003, 0.2)
-    )
-
-
-def test_a_slow_turn_with_a_translation_outside_the_dead_band_is_sent_unchanged(
-    init_background_node,
-):
-    command = drive_command_with_dead_band(
-        x_velocity=0.02, y_velocity=0.0, yaw_velocity=0.001
-    )
-
-    assert (command.linear.x, command.linear.y, command.angular.z) == pytest.approx(
-        (0.02, 0.0, 0.001)
-    )
 
 
 # %% drive command message formats
