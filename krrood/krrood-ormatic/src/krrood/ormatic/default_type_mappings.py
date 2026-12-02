@@ -1,3 +1,8 @@
+"""
+The column types the ORM stores a field in, per field type, unless a mapping of the user
+overrides them.
+"""
+
 from __future__ import annotations
 
 import datetime
@@ -40,6 +45,7 @@ from krrood.ormatic.custom_types import (
     NumpyUInt8Type,
     PathType,
     PolymorphicEnumType,
+    SeedSequenceType,
     TypeType,
     ZoneInfoType,
 )
@@ -119,3 +125,4 @@ class DefaultTypeMapping(TypeMapping, enum.Enum):
     NUMPY_UINT32 = np.uint32, NumpyUInt32Type
     NUMPY_BOOL = np.bool_, NumpyBoolType
     NUMPY_DATETIME64 = np.datetime64, Datetime64Type
+    NUMPY_SEED_SEQUENCE = np.random.SeedSequence, SeedSequenceType

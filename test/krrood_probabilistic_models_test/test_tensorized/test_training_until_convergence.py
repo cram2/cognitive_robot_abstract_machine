@@ -18,6 +18,7 @@ from pathlib import Path
 import jax
 import jax.numpy as jnp
 import numpy as np
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 import numpy.typing as npt
 import optax
 import pytest
@@ -433,7 +434,9 @@ def test_the_batches_of_an_epoch_hold_every_row_once():
     rows = np.arange(10.0)
 
     batches = list(
-        MiniBatches(batch_size=4, seed=0).batches_of_epoch(arguments=(rows,))
+        MiniBatches(batch_size=4).batches_of_epoch(
+            arguments=(rows,), random_number_generator=np.random.default_rng(0)
+        )
     )
 
     assert [len(batch) for (batch,) in batches] == [4, 4, 2]
@@ -447,8 +450,8 @@ def test_the_batches_keep_the_rows_of_all_arguments_together():
     data = np.arange(10.0)
     labels = np.arange(10.0) * 2
 
-    for batch_data, batch_labels in MiniBatches(batch_size=3, seed=0).batches_of_epoch(
-        arguments=(data, labels)
+    for batch_data, batch_labels in MiniBatches(batch_size=3).batches_of_epoch(
+        arguments=(data, labels), random_number_generator=np.random.default_rng(0)
     ):
         np.testing.assert_array_equal(batch_labels, batch_data * 2)
 
@@ -460,7 +463,9 @@ def test_without_a_batch_size_an_epoch_is_one_batch_of_every_row():
     rows = np.arange(10.0)
 
     batches = list(
-        MiniBatches(batch_size=None, seed=0).batches_of_epoch(arguments=(rows,))
+        MiniBatches(batch_size=None).batches_of_epoch(
+            arguments=(rows,), random_number_generator=np.random.default_rng(0)
+        )
     )
 
     assert len(batches) == 1
@@ -470,16 +475,19 @@ def test_without_a_batch_size_an_epoch_is_one_batch_of_every_row():
 def test_the_row_indices_of_an_epoch_select_the_rows_of_its_batches():
     """
     The row indices of an epoch pick out the rows of the batches of an epoch shuffled by
-    the same seed, batch by batch.
+    a new generator of the same seed sequence, batch by batch.
     """
     data = np.arange(10.0)
     labels = np.arange(10.0) * 2
+    mini_batches = MiniBatches(batch_size=4)
 
-    row_indices = MiniBatches(batch_size=4, seed=0).row_indices_of_epoch(
-        number_of_rows=10
+    row_indices = mini_batches.row_indices_of_epoch(
+        number_of_rows=10,
+        random_number_generator=mini_batches.random_number_generator(),
     )
-    batches = MiniBatches(batch_size=4, seed=0).batches_of_epoch(
-        arguments=(data, labels)
+    batches = mini_batches.batches_of_epoch(
+        arguments=(data, labels),
+        random_number_generator=mini_batches.random_number_generator(),
     )
 
     for rows, (batch_data, batch_labels) in zip(row_indices, batches, strict=True):
@@ -657,12 +665,16 @@ def torch_parameters_after_training(
     )
     training = trainer.start_training(
         arguments=(data,),
-        mini_batches=MiniBatches(batch_size=100, seed=0),
+        mini_batches=MiniBatches(
+            batch_size=100, seed_sequence=ComparableSeedSequence(0)
+        ),
     )
     for epoch in range(4):
         if epoch == 3:
             training.scale_learning_rate(scale=0.1)
-        for batch in training.mini_batches.batches_of_epoch(arguments=(data,)):
+        for batch in training.mini_batches.batches_of_epoch(
+            arguments=(data,), random_number_generator=training.row_order_generator
+        ):
             if takes_steps_one_by_one:
                 trainer.step(optimizer=training.optimizer, arguments=batch)
             else:
@@ -735,7 +747,10 @@ def circuit_with_symbolic_leaves() -> LayeredProbabilisticCircuit:
         + [Continuous(name=f"x_{index}") for index in range(4)]
     )
     region_graph = RegionGraph(
-        variables=variables, depth=2, repetitions=2, seed=0
+        variables=variables,
+        depth=2,
+        repetitions=2,
+        seed_sequence=ComparableSeedSequence(0),
     ).create_random_region_graph()
     np.random.seed(0)
     return region_graph.to_probabilistic_circuit(input_units=4, sum_units=4)

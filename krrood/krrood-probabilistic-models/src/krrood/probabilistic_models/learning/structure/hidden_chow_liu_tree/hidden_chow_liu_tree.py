@@ -7,16 +7,20 @@ latent variable with a fixed number of states that the observed variable hangs b
 from __future__ import annotations
 
 # %% imports
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 import numpy as np
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 import numpy.typing as npt
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
 from sortedcontainers import SortedSet
 
-from krrood.probabilistic_models.has_seed import HasSeed
+from krrood.probabilistic_models.depends_on_seed_sequence import (
+    DependsOnSeedSequence,
+)
 from krrood.probabilistic_models.learning.structure.exceptions import (
     LatentStatesMismatchError,
     UnsupportedStructureVariableError,
@@ -223,16 +227,16 @@ class InitialParameters(ABC):
 
 
 @dataclass(kw_only=True)
-class RandomInitialParameters(InitialParameters, HasSeed):
+class RandomInitialParameters(InitialParameters, DependsOnSeedSequence):
     """
     Random initial parameters: categorical probabilities and transition weights drawn
     from :attr:`weight_range` and normalized, Gaussians centered at random values of
     their column with the column's standard deviation.
     """
 
-    seed: int
+    seed_sequence: ComparableSeedSequence
     """
-    The seed of the parameters.
+    The seed sequence of the parameters.
     """
 
     weight_range: UniformWeightRange = field(default_factory=UniformWeightRange)
@@ -240,9 +244,17 @@ class RandomInitialParameters(InitialParameters, HasSeed):
     The interval the categorical probabilities and transition weights are drawn from.
     """
 
+    @functools.cached_property
+    def parameter_generator(self) -> np.random.Generator:
+        """
+        :return: The generator that every parameter of these initial parameters is
+            drawn from, in the order they are asked for.
+        """
+        return self.random_number_generator()
+
     def symbolic_probabilities(self, *, variable_index: int) -> npt.NDArray[np.float64]:
         probabilities = self.weight_range.sample(
-            random_number_generator=self.random_number_generator,
+            random_number_generator=self.parameter_generator,
             shape=(
                 self.hidden_states,
                 len(self.variables[variable_index].domain.simple_sets),
@@ -253,9 +265,7 @@ class RandomInitialParameters(InitialParameters, HasSeed):
     def gaussian_parameters(self, *, variable_index: int) -> GaussianParameters:
         column = self.data[:, variable_index]
         return GaussianParameters(
-            location=self.random_number_generator.choice(
-                column, size=self.hidden_states
-            ),
+            location=self.parameter_generator.choice(column, size=self.hidden_states),
             scale=np.full(
                 self.hidden_states,
                 max(float(column.std()), GaussianLayer.minimum_scale),
@@ -265,7 +275,7 @@ class RandomInitialParameters(InitialParameters, HasSeed):
     def transition_weights(self, *, parent: int | None, child: int) -> DenseEdgeValues:
         rows = 1 if parent is None else self.hidden_states
         return self.weight_range.sample(
-            random_number_generator=self.random_number_generator,
+            random_number_generator=self.parameter_generator,
             shape=(rows, self.hidden_states),
         )
 
@@ -358,7 +368,7 @@ class CountedParameters(InitialParameters):
 
 
 @dataclass(kw_only=True)
-class HiddenChowLiuTree:
+class HiddenChowLiuTree(DependsOnSeedSequence):
     """
     Builds a hidden Chow-Liu tree circuit from data.
 
@@ -381,11 +391,6 @@ class HiddenChowLiuTree:
     )
     """
     The estimator of the mutual information the tree is spanned over.
-    """
-
-    seed: int = 0
-    """
-    The seed of the random initial parameters.
     """
 
     initial_weight_range: UniformWeightRange = field(default_factory=UniformWeightRange)
@@ -423,7 +428,7 @@ class HiddenChowLiuTree:
                 variables=self.variables,
                 data=data,
                 hidden_states=self.hidden_states,
-                seed=self.seed,
+                seed_sequence=self.seed_sequence,
                 weight_range=self.initial_weight_range,
             )
             if latent_states is None

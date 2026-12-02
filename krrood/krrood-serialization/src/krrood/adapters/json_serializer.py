@@ -960,6 +960,86 @@ class NumpyNDarrayJSONSerializer(ExternalClassJSONSerializer[np.ndarray]):
         ).reshape(data[NumpyArrayJSONKey.SHAPE])
 
 
+class SeedSequenceJSONKey(enum.StrEnum):
+    """
+    The keys of the JSON a numpy seed sequence is serialized to, named as the attributes
+    of :class:`numpy.random.SeedSequence` they hold.
+    """
+
+    ENTROPY = "entropy"
+    """
+    The entropy the sequence was created with, an integer or a list of integers.
+    """
+
+    SPAWN_KEY = "spawn_key"
+    """
+    The position of the sequence among the descendants of the one created from the
+    entropy.
+    """
+
+    POOL_SIZE = "pool_size"
+    """
+    The number of 32 bit words the entropy is mixed into.
+    """
+
+    NUMBER_OF_CHILDREN_SPAWNED = "n_children_spawned"
+    """
+    The number of children :meth:`numpy.random.SeedSequence.spawn` has made so far.
+    """
+
+
+@dataclass(kw_only=True)
+class SeedSequenceJSONSerializer(ExternalClassJSONSerializer[np.random.SeedSequence]):
+    """
+    External JSON serializer for numpy seed sequences, which keeps everything their
+    numbers and their children depend on.
+    """
+
+    @classmethod
+    def to_json(
+        cls, *, instance: np.random.SeedSequence, **kwargs: Any
+    ) -> dict[str, Any]:
+        """
+        :param instance: The seed sequence.
+        :return: The class, entropy, spawn key, pool size and number of spawned children
+            of the seed sequence.
+        """
+        entropy = instance.entropy
+        return {
+            JSONField.TYPE: get_full_class_name(type(instance)),
+            SeedSequenceJSONKey.ENTROPY: (
+                int(entropy)
+                if np.ndim(entropy) == 0
+                else [int(word) for word in entropy]
+            ),
+            SeedSequenceJSONKey.SPAWN_KEY: [int(index) for index in instance.spawn_key],
+            SeedSequenceJSONKey.POOL_SIZE: int(instance.pool_size),
+            SeedSequenceJSONKey.NUMBER_OF_CHILDREN_SPAWNED: int(
+                instance.n_children_spawned
+            ),
+        }
+
+    @classmethod
+    def from_json(
+        cls,
+        *,
+        data: dict[str, Any],
+        clazz: type[np.random.SeedSequence],
+        **kwargs: Any,
+    ) -> np.random.SeedSequence:
+        """
+        :param data: The JSON of :meth:`to_json`.
+        :param clazz: The seed sequence class the JSON names.
+        :return: A seed sequence of that class in the state the JSON holds.
+        """
+        return clazz(
+            entropy=data[SeedSequenceJSONKey.ENTROPY],
+            spawn_key=tuple(data[SeedSequenceJSONKey.SPAWN_KEY]),
+            pool_size=data[SeedSequenceJSONKey.POOL_SIZE],
+            n_children_spawned=data[SeedSequenceJSONKey.NUMBER_OF_CHILDREN_SPAWNED],
+        )
+
+
 @dataclass(kw_only=True)
 class DataclassJSONSerializer(ExternalClassJSONSerializer[None]):
     """

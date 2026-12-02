@@ -345,7 +345,8 @@ def test_growing_without_noise_keeps_the_distribution(bits, hidden_chow_liu_tree
     grown = circuit_with_root(
         circuit=hidden_chow_liu_tree,
         root=UnitDuplication(noise_variance=0.0).grown_root(
-            root=hidden_chow_liu_tree.root
+            root=hidden_chow_liu_tree.root,
+            random_number_generator=np.random.default_rng(0),
         ),
     )
 
@@ -367,7 +368,10 @@ def test_growing_doubles_every_unit_below_the_root_and_quadruples_their_sum_edge
 
     grown_layers = (
         UnitDuplication(noise_variance=0.1)
-        .grown_root(root=hidden_chow_liu_tree.root)
+        .grown_root(
+            root=hidden_chow_liu_tree.root,
+            random_number_generator=np.random.default_rng(0),
+        )
         .all_layers()
     )
 
@@ -397,25 +401,35 @@ def test_grown_circuit_with_noise_is_normalized(bits, hidden_chow_liu_tree):
     grown = circuit_with_root(
         circuit=hidden_chow_liu_tree,
         root=UnitDuplication(noise_variance=0.5).grown_root(
-            root=hidden_chow_liu_tree.root
+            root=hidden_chow_liu_tree.root,
+            random_number_generator=np.random.default_rng(0),
         ),
     )
 
     assert total_probability(circuit=grown, bits=bits) == pytest.approx(1.0)
 
 
-def test_growing_twice_draws_new_noise(hidden_chow_liu_tree):
+def test_growing_twice_from_one_generator_draws_new_noise(hidden_chow_liu_tree):
     """
-    Every growing continues the generator of its seed, so a second growing of the same
-    circuit gets other noisy weights than the first.
+    A second growing continues the generator of the first, so it gets other noisy
+    weights; a new generator from the same seed repeats the first.
     """
     unit_duplication = UnitDuplication(noise_variance=0.1)
+    random_number_generator = np.random.default_rng(0)
 
     [first, second] = [
-        unit_duplication.grown_root(root=hidden_chow_liu_tree.root) for _ in range(2)
+        unit_duplication.grown_root(
+            root=hidden_chow_liu_tree.root,
+            random_number_generator=random_number_generator,
+        )
+        for _ in range(2)
     ]
+    repeated = unit_duplication.grown_root(
+        root=hidden_chow_liu_tree.root, random_number_generator=np.random.default_rng(0)
+    )
 
     assert not np.allclose(first.edge_log_weights, second.edge_log_weights)
+    np.testing.assert_array_equal(first.edge_log_weights, repeated.edge_log_weights)
 
 
 def test_growing_refuses_a_root_that_is_not_one_sum_unit(hidden_chow_liu_tree):
@@ -426,7 +440,10 @@ def test_growing_refuses_a_root_that_is_not_one_sum_unit(hidden_chow_liu_tree):
     assert isinstance(units_of_root_variable, ProductLayer)
 
     with pytest.raises(RootIsNotOneSumUnitError):
-        UnitDuplication(noise_variance=0.1).grown_root(root=units_of_root_variable)
+        UnitDuplication(noise_variance=0.1).grown_root(
+            root=units_of_root_variable,
+            random_number_generator=np.random.default_rng(0),
+        )
 
 
 # %% pruning and growing
@@ -520,6 +537,28 @@ def test_pruning_and_growing_stops_after_the_most_iterations(hidden_chow_liu_tre
 
     assert run.validation_log_likelihoods == [-5.0, -4.0, -3.0]
     assert run.circuit is relearning.scored_circuits[-1]
+
+
+def test_a_repeated_fit_repeats_the_grown_circuits(hidden_chow_liu_tree):
+    """
+    Every fit starts a new generator from the seed sequence, so fitting twice grows the
+    same circuits.
+    """
+    pruning_and_growing = PruningAndGrowing(most_iterations=2)
+
+    [first, second] = [
+        pruning_and_growing.fit(
+            circuit=hidden_chow_liu_tree,
+            relearning=ScriptedValidationRelearning(
+                validation_log_likelihoods=[-5.0, -4.0, -3.0]
+            ),
+        ).circuit
+        for _ in range(2)
+    ]
+
+    np.testing.assert_array_equal(
+        first.root.edge_log_weights, second.root.edge_log_weights
+    )
 
 
 def test_pruning_and_growing_a_trained_hidden_chow_liu_tree_gives_a_normalized_circuit(

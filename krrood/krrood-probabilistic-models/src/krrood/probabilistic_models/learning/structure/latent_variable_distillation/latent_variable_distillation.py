@@ -18,6 +18,9 @@ from krrood_compute_resources.devices import Device
 from krrood.random_events.variable import Symbolic
 from sklearn.cluster import KMeans
 
+from krrood.probabilistic_models.depends_on_seed_sequence import (
+    DependsOnSeedSequence,
+)
 from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
     TorchDeviceType,
 )
@@ -262,8 +265,9 @@ class LatentVariableDistillation:
 
     structure: HiddenChowLiuTree
     """
-    The hidden Chow-Liu tree, whose variables, hidden states and seed the distillation
-    shares.
+    The hidden Chow-Liu tree, whose variables and hidden states the distillation shares;
+    the autoencoder, the rows clustered and the clustering draw from children of its
+    seed sequence.
     """
 
     autoencoder: MaskedAutoencoderTraining = field(
@@ -336,13 +340,19 @@ class LatentVariableDistillation:
         :return: The cluster of the embedding of every variable in every row, with all
             values visible, shape (#rows, #variables).
         """
-        seed = self.structure.seed
+        [autoencoder_seed_sequence, sample_seed_sequence, clustering_seed_sequence] = (
+            self.structure.child_seed_sequences(number=3)
+        )
         values = self.autoencoder_inputs(data=data)
         model = self.autoencoder.trained_autoencoder(
-            values=values, number_of_states=self.number_of_states, seed=seed
+            values=values,
+            number_of_states=self.number_of_states,
+            seed=DependsOnSeedSequence.integer_seed(
+                seed_sequence=autoencoder_seed_sequence
+            ),
         )
         model.eval()
-        sample = np.random.default_rng(seed).choice(
+        sample = np.random.default_rng(sample_seed_sequence).choice(
             len(values), size=min(self.clustering_rows, len(values)), replace=False
         )
         sample_embeddings = np.concatenate(
@@ -354,9 +364,12 @@ class LatentVariableDistillation:
             ]
         )
         clusterings = [
-            KMeans(n_clusters=self.structure.hidden_states, random_state=seed).fit(
-                sample_embeddings[:, index]
-            )
+            KMeans(
+                n_clusters=self.structure.hidden_states,
+                random_state=DependsOnSeedSequence.integer_seed(
+                    seed_sequence=clustering_seed_sequence
+                ),
+            ).fit(sample_embeddings[:, index])
             for index in range(len(self.structure.variables))
         ]
         latent_states = np.empty(values.shape, dtype=np.int64)

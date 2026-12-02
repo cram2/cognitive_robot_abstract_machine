@@ -10,6 +10,7 @@ from enum import IntEnum
 
 import jax.numpy as jnp
 import numpy as np
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 import optax
 import pytest
 import rustworkx as rx
@@ -99,7 +100,10 @@ def test_region_graphs_with_the_same_seed_have_the_same_partitions():
     """
     first, second = (
         RegionGraph(
-            variables=continuous_variables(8), depth=2, repetitions=2, seed=3
+            variables=continuous_variables(8),
+            depth=2,
+            repetitions=2,
+            seed_sequence=ComparableSeedSequence(3),
         ).create_random_region_graph()
         for _ in range(2)
     )
@@ -112,7 +116,10 @@ def test_region_graphs_with_different_seeds_have_different_partitions():
     """
     first, second = (
         RegionGraph(
-            variables=continuous_variables(8), depth=2, repetitions=2, seed=seed
+            variables=continuous_variables(8),
+            depth=2,
+            repetitions=2,
+            seed_sequence=ComparableSeedSequence(seed),
         ).create_random_region_graph()
         for seed in (3, 4)
     )

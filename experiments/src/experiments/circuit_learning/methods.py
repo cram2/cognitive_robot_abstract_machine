@@ -14,6 +14,7 @@ from enum import StrEnum
 
 import jax
 import numpy as np
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 import numpy.typing as npt
 import optax
 import pandas as pd
@@ -29,6 +30,9 @@ from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
+)
+from krrood.probabilistic_models.depends_on_seed_sequence import (
+    DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
@@ -230,7 +234,7 @@ class TrainingContext:
         setting: ComputationSetting,
         rows: npt.NDArray[np.float64],
         most_rows_per_step: int,
-        seed: int,
+        seed_sequence: ComparableSeedSequence,
     ) -> TrainingRun:
         """
         :param learner: The learner of the circuit's root.
@@ -238,12 +242,12 @@ class TrainingContext:
         :param setting: The setting that trains.
         :param rows: The training rows, as the datasets encode them.
         :param most_rows_per_step: The most rows a step may train on.
-        :param seed: The seed of the order of the rows.
+        :param seed_sequence: The seed sequence of the order of the rows.
         :return: The run of shuffled mini-batches until :attr:`convergence` stops it.
         """
         mini_batches = MiniBatches(
             batch_size=learner.largest_even_batch_size(rows=most_rows_per_step),
-            seed=seed,
+            seed_sequence=seed_sequence,
         )
         return learner.minimize_until_converged(
             setting.asarray(rows=circuit.encoded(rows)),
@@ -316,15 +320,36 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
 
 
 @dataclass(kw_only=True)
-class BenchmarkMethod(ABC):
+class BenchmarkMethod(DependsOnSeedSequence, ABC):
     """
     A way of learning a circuit from the training rows of a dataset.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(69)
+    )
     """
-    The seed of the structure, the initial parameters and the order of the rows.
+    The seed sequence of the structure, the initial parameters and the order of the
+    rows.
     """
+
+    @property
+    def structure_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the structure and the initial
+            parameters are drawn from.
+        """
+        [structure_seed_sequence, _] = self.child_seed_sequences(number=2)
+        return structure_seed_sequence
+
+    @property
+    def row_order_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the order of the rows is drawn
+            from.
+        """
+        [_, row_order_seed_sequence] = self.child_seed_sequences(number=2)
+        return row_order_seed_sequence
 
     @property
     @abstractmethod
@@ -401,7 +426,7 @@ class RandomTensorizedSumProductNetworkLearning(BenchmarkMethod, ABC):
                 partitions=2,
                 depth=depth,
                 repetitions=self.repetitions,
-                seed=self.seed,
+                seed_sequence=self.structure_seed_sequence,
             )
             .create_random_region_graph()
             .to_probabilistic_circuit(input_units=self.units, sum_units=self.units)
@@ -443,7 +468,7 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
                     circuit=host, setting=setting, rows=rows, learner_builder=self
                 ),
             ),
-            seed=self.seed,
+            seed_sequence=self.row_order_seed_sequence,
         )
         circuit.root = run.trained_root
         return LearnedCircuit(circuit=circuit, history=run.history)
@@ -748,7 +773,7 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
                         learner_builder=phase,
                     ),
                 ),
-                seed=self.seed,
+                seed_sequence=self.row_order_seed_sequence,
             )
             circuit.root = run.trained_root
             histories.append(run.history)
@@ -766,7 +791,7 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
             variables=dataset.variables,
             hidden_states=self.hidden_states,
             mutual_information=self.mutual_information,
-            seed=self.seed,
+            seed_sequence=self.structure_seed_sequence,
         )
 
     def initial_circuit(
@@ -913,7 +938,7 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
                 cluster_penalty=variable_from(self.cluster_penalties),
                 most_rows_clustered=self.most_rows_clustered,
             ),
-            seed=self.seed,
+            seed_sequence=self.structure_seed_sequence,
         )
         return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
@@ -1004,7 +1029,7 @@ class BenchmarkRelearning(CircuitRelearning):
                     rows=self.rows,
                     learner_builder=full_batch,
                 ),
-                seed=self.method.seed,
+                seed_sequence=self.method.row_order_seed_sequence,
             ),
         )
 

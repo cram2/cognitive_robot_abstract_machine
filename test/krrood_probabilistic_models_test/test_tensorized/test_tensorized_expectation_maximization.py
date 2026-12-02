@@ -21,6 +21,7 @@ from types import ModuleType
 import jax
 import jax.numpy as jnp
 import numpy as np
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 import pytest
 from array_api_compat import array_namespace
 from krrood.random_events.set import Set
@@ -181,7 +182,13 @@ def random_sum_product_network(request) -> RandomSumProductNetworkCase:
             ]
         ).astype(float)
     layered = (
-        RegionGraph(variables=variables, partitions=2, depth=2, repetitions=2, seed=3)
+        RegionGraph(
+            variables=variables,
+            partitions=2,
+            depth=2,
+            repetitions=2,
+            seed_sequence=ComparableSeedSequence(3),
+        )
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=3, sum_units=2)
     )
@@ -492,8 +499,9 @@ def test_steps_on_rows_learn_what_steps_on_the_batches_of_those_rows_learn(
     )
     data = differentiable_backend.asarray(circuit.encoded(case.rows))
     row_indices = list(
-        MiniBatches(batch_size=16, seed=0).row_indices_of_epoch(
-            number_of_rows=data.shape[0]
+        MiniBatches(batch_size=16).row_indices_of_epoch(
+            number_of_rows=data.shape[0],
+            random_number_generator=np.random.default_rng(0),
         )
     )
 
@@ -552,7 +560,9 @@ def torch_parameters_after_learning(
     ).minimize_until_converged(
         namespace.asarray(host.sample(450), device="cuda"),
         convergence=epochs_of(4),
-        mini_batches=MiniBatches(batch_size=100, seed=0),
+        mini_batches=MiniBatches(
+            batch_size=100, seed_sequence=ComparableSeedSequence(0)
+        ),
     )
     return [
         HasParameterArrays.host_copy(parameter)

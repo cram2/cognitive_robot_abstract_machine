@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from sortedcontainers import SortedSet
 
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 from krrood.adapters.exceptions import (
     MissingTypeError,
     InvalidTypeFormatError,
@@ -548,6 +549,48 @@ def test_json_scalar_serializes_as_itself(leaf_class):
 )
 def test_orm_scalar_covers_single_column_values(value):
     assert isinstance(value, LeafKind.ORM_SCALAR.value)
+
+
+# %% seed sequences
+
+
+def test_seed_sequence_roundtrip():
+    """
+    A seed sequence compares by identity, so the round trip is checked on its state and
+    on the numbers of the children it spawns next.
+    """
+    seed_sequence = np.random.SeedSequence([1, 2], spawn_key=(3,))
+    seed_sequence.spawn(2)
+
+    result = from_json(to_json(seed_sequence))
+
+    assert (
+        result.entropy,
+        result.spawn_key,
+        result.pool_size,
+        result.n_children_spawned,
+    ) == (
+        seed_sequence.entropy,
+        seed_sequence.spawn_key,
+        seed_sequence.pool_size,
+        seed_sequence.n_children_spawned,
+    )
+    np.testing.assert_array_equal(
+        result.spawn(1)[0].generate_state(4),
+        seed_sequence.spawn(1)[0].generate_state(4),
+    )
+
+
+def test_comparable_seed_sequence_roundtrip():
+    """
+    A comparable seed sequence is read back as one, equal to the original.
+    """
+    seed_sequence = ComparableSeedSequence([1, 2], spawn_key=(3,))
+
+    result = from_json(to_json(seed_sequence))
+
+    assert type(result) is ComparableSeedSequence
+    assert result == seed_sequence
 
 
 # %% durations

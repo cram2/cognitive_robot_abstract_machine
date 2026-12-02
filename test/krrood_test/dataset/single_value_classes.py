@@ -461,3 +461,15 @@ class StoredDatetime64:
     """
     The stored point in time.
     """
+
+
+@dataclass(kw_only=True)
+class StoredSeedSequence:
+    """
+    Holds a numpy seed sequence.
+    """
+
+    value: np.random.SeedSequence
+    """
+    The stored seed sequence.
+    """

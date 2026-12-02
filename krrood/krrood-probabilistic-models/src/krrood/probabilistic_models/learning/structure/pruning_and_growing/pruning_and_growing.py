@@ -14,7 +14,9 @@ from dataclasses import dataclass, field
 import numpy as np
 from typing_extensions import Self
 
-from krrood.probabilistic_models.has_seed import HasSeed
+from krrood.probabilistic_models.depends_on_seed_sequence import (
+    DependsOnSeedSequence,
+)
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization import (
     EdgeCounts,
 )
@@ -228,14 +230,12 @@ class LeastUsedEdgePruning:
 
 
 @dataclass(kw_only=True)
-class UnitDuplication(HasSeed):
+class UnitDuplication:
     """
     Copies every unit below the root of a circuit, the growing of algorithm 3 of
     :cite:`dang2022sparse`: a sum edge from unit n to unit c becomes the edges from n
     and its copy to c and its copy, each weight multiplied by noise around one; the copy
     of a product unit multiplies the copies of its children.
-
-    Every call draws new noise.
     """
 
     noise_variance: float = 0.1
@@ -244,9 +244,12 @@ class UnitDuplication(HasSeed):
     with.
     """
 
-    def grown_root(self, *, root: Layer) -> Layer:
+    def grown_root(
+        self, *, root: Layer, random_number_generator: np.random.Generator
+    ) -> Layer:
         """
         :param root: The root of the circuit, a single sum unit with numpy parameters.
+        :param random_number_generator: The generator that draws the noise.
         :return: The root of the grown circuit, one sum unit that mixes the original
             and the copied children of the root.
         :raises RootIsNotOneSumUnitError: If the root is not a single sum unit.
@@ -264,6 +267,7 @@ class UnitDuplication(HasSeed):
                     layer=layer,
                     child_layers=child_layers,
                     copies_of_units=1 if layer is root else 2,
+                    random_number_generator=random_number_generator,
                 )
             else:
                 grown[layer] = self.grown_product_layer(
@@ -301,6 +305,7 @@ class UnitDuplication(HasSeed):
         layer: SumLayer,
         child_layers: list[Layer],
         copies_of_units: int,
+        random_number_generator: np.random.Generator,
     ) -> SumLayer:
         """
         :param layer: A sum layer of the circuit.
@@ -308,6 +313,7 @@ class UnitDuplication(HasSeed):
             by their copies.
         :param copies_of_units: How many units the grown layer holds per unit of the
             layer, the original among them.
+        :param random_number_generator: The generator that draws the noise.
         :return: The sum layer whose every unit mixes the original and the copied
             children with noisy copies of the original weights, normalized.
         """
@@ -324,7 +330,7 @@ class UnitDuplication(HasSeed):
             for unit_copy in range(copies_of_units)
             for child_copy in range(2)
         ]
-        noise = self.random_number_generator.normal(
+        noise = random_number_generator.normal(
             1.0, np.sqrt(self.noise_variance), size=len(parts) * len(log_weights)
         )
         # a weight that the noise makes non-positive becomes the smallest positive one
@@ -404,11 +410,14 @@ class PruningAndGrowingRun:
 
 
 @dataclass(kw_only=True)
-class PruningAndGrowing:
+class PruningAndGrowing(DependsOnSeedSequence):
     """
     Alternates pruning, growing and relearning the parameters of a trained circuit
     :cite:`dang2022sparse`, until an iteration does not raise the validation log-
     likelihood or the most iterations are done.
+
+    Every fit draws the noise of its growing from a new generator of its seed sequence,
+    so a repeated fit repeats the circuits.
     """
 
     pruning: LeastUsedEdgePruning = field(default_factory=LeastUsedEdgePruning)
@@ -437,6 +446,7 @@ class PruningAndGrowing:
         :return: The circuit before the first iteration that did not raise the
             validation log-likelihood.
         """
+        random_number_generator = self.random_number_generator()
         best = circuit
         validation_log_likelihoods = [
             relearning.validation_log_likelihood(circuit=circuit)
@@ -446,7 +456,9 @@ class PruningAndGrowing:
                 root=best.to_namespace(np).root,
                 expected_edge_counts=relearning.expected_edge_counts(circuit=best),
             )
-            grown = self.unit_duplication.grown_root(root=pruned)
+            grown = self.unit_duplication.grown_root(
+                root=pruned, random_number_generator=random_number_generator
+            )
             candidate = relearning.relearned_circuit(
                 circuit=LayeredProbabilisticCircuit(best.variables, grown)
             )

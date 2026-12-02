@@ -7,12 +7,14 @@ sampling, conditioning and truncation queries.
 from __future__ import annotations
 
 # %% imports
+import functools
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import jax
 import numpy as np
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 import torch
 from krrood.random_events.interval import closed_open
 from krrood.random_events.product_algebra import Event, SimpleEvent
@@ -44,7 +46,9 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
-from krrood.probabilistic_models.has_seed import HasSeed
+from krrood.probabilistic_models.depends_on_seed_sequence import (
+    DependsOnSeedSequence,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
@@ -130,7 +134,7 @@ class TrainingMeasurement:
                 learning_method=self.method.name,
                 dataset=self.dataset.name,
                 setting=self.setting,
-                seed=self.method.seed,
+                seed_sequence=self.method.seed_sequence,
             ),
             training_duration=training_duration,
             epochs_until_convergence=(
@@ -202,7 +206,7 @@ class QueryTiming:
 
 
 @dataclass(kw_only=True)
-class QueryMeasurement(HasSeed):
+class QueryMeasurement(DependsOnSeedSequence):
     """
     Measures the queries of a stored circuit in one setting: the likelihood in every
     setting, and sampling, conditioning, truncation and exactness on the host.
@@ -253,10 +257,19 @@ class QueryMeasurement(HasSeed):
     The number of conditionings and truncations per size.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(69)
+    )
     """
-    The seed of the observations and events.
+    The seed sequence of the observations and events.
     """
+
+    @functools.cached_property
+    def query_generator(self) -> np.random.Generator:
+        """
+        :return: The generator of the observations and events of this measurement.
+        """
+        return self.random_number_generator()
 
     def run(self) -> list[ExperimentResult]:
         """
@@ -342,8 +355,8 @@ class QueryMeasurement(HasSeed):
                 break
             milliseconds = []
             for _ in range(self.repetitions):
-                row = test.iloc[int(self.random_number_generator.integers(len(test)))]
-                observed = self.random_number_generator.choice(
+                row = test.iloc[int(self.query_generator.integers(len(test)))]
+                observed = self.query_generator.choice(
                     len(variables), size=size, replace=False
                 )
                 point = {
@@ -409,13 +422,13 @@ class QueryMeasurement(HasSeed):
         test = self.dataset.test
         cells: dict[tuple, SimpleEvent] = {}
         chosen = []
-        for index in self.random_number_generator.permutation(len(circuit.variables)):
+        for index in self.query_generator.permutation(len(circuit.variables)):
             chosen.append(circuit.variables[int(index)])
             cells = self.distinct_cells(variables=chosen, bins=bins)
             if len(cells) >= number_of_cells:
                 break
         keys = list(cells)
-        picked = self.random_number_generator.choice(
+        picked = self.query_generator.choice(
             len(keys), size=min(number_of_cells, len(keys)), replace=False
         )
         return Event.from_simple_sets(*[cells[keys[int(index)]] for index in picked])

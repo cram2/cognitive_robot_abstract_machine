@@ -310,7 +310,9 @@ class TensorizedExpectationMaximizationTraining(
 
         :return: The sufficient statistics of every learned layer on every row.
         """
-        for batch in self.mini_batches.batches_of_epoch(arguments=self.arguments):
+        for batch in self.mini_batches.batches_of_epoch(
+            arguments=self.arguments, random_number_generator=self.row_order_generator
+        ):
             self.accumulate_statistics(batch=batch)
         return self.accumulated_statistics
 
