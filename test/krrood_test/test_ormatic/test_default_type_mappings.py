@@ -17,7 +17,6 @@ import numpy as np
 import pytest
 from sqlalchemy import select
 
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.ormatic.custom_types import NumpyType, ZoneInfoType
 from krrood.ormatic.default_type_mappings import DefaultTypeMapping
@@ -99,23 +98,6 @@ def test_value_survives_a_database_round_trip(original, session, database):
 
     assert reconstructed == original
     assert type(reconstructed.value) is type(original.value)
-
-
-@pytest.mark.parametrize(
-    "seed_sequence",
-    [
-        ComparableSeedSequence(entropy=69),
-        ComparableSeedSequence(entropy=(1, 2, 3), spawn_key=(4, 5), pool_size=8),
-    ],
-    ids=["integer entropy", "entropy words, spawn key and pool size"],
-)
-def test_seed_sequence_survives_a_database_round_trip(seed_sequence, session, database):
-    """
-    A seed sequence is stored as a value of its row and loaded equal to the original.
-    """
-    reconstructed = store_and_load(StoredSeedSequence(value=seed_sequence), session)
-
-    assert reconstructed.value == seed_sequence
 
 
 def test_timezone_keeps_its_name(session, database):

@@ -13,7 +13,6 @@ import numpy as np
 import pytest
 from sortedcontainers import SortedSet
 
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 from krrood.adapters.exceptions import (
     MissingTypeError,
     InvalidTypeFormatError,
@@ -549,18 +548,6 @@ def test_json_scalar_serializes_as_itself(leaf_class):
 )
 def test_orm_scalar_covers_single_column_values(value):
     assert isinstance(value, LeafKind.ORM_SCALAR.value)
-
-
-# %% seed sequences
-
-
-def test_seed_sequence_roundtrip():
-    """
-    A seed sequence is read back equal to the original, its entropy words a tuple.
-    """
-    seed_sequence = ComparableSeedSequence(entropy=(1, 2), spawn_key=(3,))
-
-    assert from_json(to_json(seed_sequence)) == seed_sequence
 
 
 # %% durations

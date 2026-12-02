@@ -10,8 +10,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 
-import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 from experiments.circuit_learning.datasets import DatasetName
 from experiments.circuit_learning.methods import LearningMethod

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 # %% imports
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 from krrood.random_events.variable import Continuous, Integer
 from scipy.special import logsumexp
@@ -319,7 +319,7 @@ def test_same_seed_gives_the_same_circuit(bits):
         return (
             LearnSumProductNetwork(
                 variables=bits.variables,
-                seed_sequence=ComparableSeedSequence(entropy=3),
+                seed_sequence=ComparableSeedSequence(entropy=(3,)),
             )
             .build_circuit(data=rows)
             .log_likelihood(events=rows)
@@ -376,10 +376,10 @@ def test_unfitted_learners_are_shown_and_compared_by_their_configuration(bits):
     The state of a fit is not part of a learner's representation or equality.
     """
     first = LearnSumProductNetwork(
-        variables=bits.variables, seed_sequence=ComparableSeedSequence(entropy=1)
+        variables=bits.variables, seed_sequence=ComparableSeedSequence(entropy=(1,))
     )
     second = LearnSumProductNetwork(
-        variables=bits.variables, seed_sequence=ComparableSeedSequence(entropy=1)
+        variables=bits.variables, seed_sequence=ComparableSeedSequence(entropy=(1,))
     )
 
     assert repr(first).startswith(LearnSumProductNetwork.__name__)

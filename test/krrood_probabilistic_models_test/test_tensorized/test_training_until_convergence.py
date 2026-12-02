@@ -18,7 +18,7 @@ from pathlib import Path
 import jax
 import jax.numpy as jnp
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import numpy.typing as npt
 import optax
 import pytest
@@ -666,7 +666,7 @@ def torch_parameters_after_training(
     training = trainer.start_training(
         arguments=(data,),
         mini_batches=MiniBatches(
-            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=0)
+            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
         ),
     )
     for epoch in range(4):
@@ -750,7 +750,7 @@ def circuit_with_symbolic_leaves() -> LayeredProbabilisticCircuit:
         variables=variables,
         depth=2,
         repetitions=2,
-        seed_sequence=ComparableSeedSequence(entropy=0),
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
     ).create_random_region_graph()
     np.random.seed(0)
     return region_graph.to_probabilistic_circuit(input_units=4, sum_units=4)

@@ -9,7 +9,6 @@ from abc import ABC
 from dataclasses import dataclass, field
 
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 import rustworkx as rx
 from krrood.random_events.interval import SimpleInterval
 from krrood.random_events.variable import Continuous, Symbolic, Variable
@@ -17,7 +16,8 @@ from sortedcontainers import SortedSet
 from typing_extensions import Iterable, Self
 
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph
-from krrood.probabilistic_models.depends_on_seed_sequence import (
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
     DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
@@ -157,7 +157,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(entropy=69)
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
     )
     """
     The seed sequence of the graph and of the initial parameters of its circuits, each

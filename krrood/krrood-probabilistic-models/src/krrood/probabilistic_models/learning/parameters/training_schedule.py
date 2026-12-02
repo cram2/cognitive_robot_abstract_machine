@@ -13,13 +13,13 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 from array_api_compat import array_namespace, device
 from typing_extensions import Iterator, Self
 
 from krrood_compute_resources.memory import DeviceMemory
 
-from krrood.probabilistic_models.depends_on_seed_sequence import (
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
     DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.learning.parameters.step_memory import StepMemory
@@ -287,7 +287,7 @@ class MiniBatches(DependsOnSeedSequence):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(entropy=69)
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
     )
     """
     The seed sequence of the shuffling; every training starts a new generator from it.

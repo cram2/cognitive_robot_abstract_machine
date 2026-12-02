@@ -20,9 +20,7 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
-from krrood.probabilistic_models.depends_on_seed_sequence import (
-    DependsOnSeedSequence,
-)
+from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,

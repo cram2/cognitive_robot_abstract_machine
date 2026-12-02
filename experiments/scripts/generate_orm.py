@@ -1,3 +1,9 @@
+"""
+Generate the ORM interface of experiments.
+"""
+
+from __future__ import annotations
+
 import logging
 from pathlib import Path
 
@@ -8,6 +14,8 @@ import coraplex.orm.ormatic_interface
 
 from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.utils import classes_of_module
+from krrood.probabilistic_models.orm.custom_types import SeedSequenceType
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import experiments.control_loop_experiments.control_loop_profiler
 
 # benchmarking measures a running system instead of describing it
@@ -24,7 +32,7 @@ ormatic = ORMatic.from_package(
     packages=[experiments],
     ormatic_interface_dependencies=[coraplex.orm.ormatic_interface],
     ignored_classes=ignored_classes,
-    type_mappings={},
+    type_mappings={ComparableSeedSequence: SeedSequenceType},
 )
 logging.getLogger("krrood").setLevel(logging.DEBUG)
 

@@ -12,13 +12,13 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 import numpy.typing as npt
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
 from sortedcontainers import SortedSet
 
-from krrood.probabilistic_models.depends_on_seed_sequence import (
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
     DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.learning.structure.exceptions import (

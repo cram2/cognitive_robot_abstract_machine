@@ -1,8 +1,3 @@
-"""
-The column types the ORM stores a field in, per field type, unless a mapping of the user
-overrides them.
-"""
-
 from __future__ import annotations
 
 import datetime
@@ -20,7 +15,6 @@ import numpy as np
 import sqlalchemy
 
 from krrood.adapters.json_serializer import JSONData, SubclassJSONSerializer
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 from krrood.ormatic.custom_types import (
     ByteArrayType,
     ComplexType,
@@ -46,7 +40,6 @@ from krrood.ormatic.custom_types import (
     NumpyUInt8Type,
     PathType,
     PolymorphicEnumType,
-    SeedSequenceType,
     TypeType,
     ZoneInfoType,
 )
@@ -126,4 +119,3 @@ class DefaultTypeMapping(TypeMapping, enum.Enum):
     NUMPY_UINT32 = np.uint32, NumpyUInt32Type
     NUMPY_BOOL = np.bool_, NumpyBoolType
     NUMPY_DATETIME64 = np.datetime64, Datetime64Type
-    SEED_SEQUENCE = ComparableSeedSequence, SeedSequenceType

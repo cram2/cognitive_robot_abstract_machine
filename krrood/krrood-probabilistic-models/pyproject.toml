@@ -106,8 +106,7 @@ core = [
     "krrood.probabilistic_models.bayesian_network",
     "krrood.probabilistic_models.causal_structure",
     "krrood.probabilistic_models.constants",
-    "krrood.probabilistic_models.depends_on_seed_sequence",
-    "krrood.probabilistic_models.distributions",
+        "krrood.probabilistic_models.distributions",
     "krrood.probabilistic_models.exceptions",
     "krrood.probabilistic_models.graph",
     "krrood.probabilistic_models.interfaces",
@@ -134,6 +133,7 @@ core = [
     "krrood.probabilistic_models.probabilistic_circuit",
     "krrood.probabilistic_models.probabilistic_model",
     "krrood.probabilistic_models.query_results",
+    "krrood.probabilistic_models.seed_sequence",
     "krrood.probabilistic_models.utils",
 ]
 dependencies = [

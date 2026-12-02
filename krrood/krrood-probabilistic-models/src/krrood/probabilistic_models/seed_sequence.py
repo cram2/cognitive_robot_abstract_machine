@@ -1,12 +1,12 @@
 """
-The state of a numpy seed sequence as a value, which compares, hashes and serializes by
-what the numbers it generates depend on.
+Reproducible random numbers from a seed sequence, and independent streams of them for
+the parts of a computation.
 """
 
 from __future__ import annotations
 
 # %% imports
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from typing_extensions import Self
@@ -24,9 +24,9 @@ class ComparableSeedSequence:
     Two equal instances generate the same numbers.
     """
 
-    entropy: int | tuple[int, ...]
+    entropy: tuple[int, ...]
     """
-    The entropy the numbers are derived from, one integer or several words.
+    The words of entropy the numbers are derived from.
     """
 
     spawn_key: tuple[int, ...] = ()
@@ -75,3 +75,22 @@ class ComparableSeedSequence:
             integer, such as :func:`torch.manual_seed` or scikit-learn.
         """
         return int(self.numpy_seed_sequence().generate_state(1)[0])
+
+
+# %% classes that depend on a seed sequence
+
+
+@dataclass(kw_only=True)
+class DependsOnSeedSequence:
+    """
+    Mixin for a class whose results depend on random numbers, all of which come from
+    its seed sequence: an operation that starts a new generator from it repeats its
+    numbers, and every part that draws numbers of its own gets a child sequence.
+    """
+
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(0,))
+    )
+    """
+    The seed sequence every random number of this object is derived from.
+    """

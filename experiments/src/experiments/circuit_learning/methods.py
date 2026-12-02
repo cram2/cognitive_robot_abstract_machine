@@ -14,7 +14,6 @@ from enum import StrEnum
 
 import jax
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 import numpy.typing as npt
 import optax
 import pandas as pd
@@ -31,7 +30,8 @@ from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
 )
-from krrood.probabilistic_models.depends_on_seed_sequence import (
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
     DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.adapters.circuit_representations import (
@@ -326,7 +326,7 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(entropy=69)
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
     )
     """
     The seed sequence of the structure, the initial parameters and the order of the

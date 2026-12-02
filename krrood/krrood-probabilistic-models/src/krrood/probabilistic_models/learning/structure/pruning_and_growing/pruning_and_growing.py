@@ -14,9 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from typing_extensions import Self
 
-from krrood.probabilistic_models.depends_on_seed_sequence import (
-    DependsOnSeedSequence,
-)
+from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization import (
     EdgeCounts,
 )

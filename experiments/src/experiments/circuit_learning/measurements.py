@@ -14,7 +14,6 @@ from datetime import timedelta
 
 import jax
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
 import torch
 from krrood.random_events.interval import closed_open
 from krrood.random_events.product_algebra import Event, SimpleEvent
@@ -46,7 +45,8 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
-from krrood.probabilistic_models.depends_on_seed_sequence import (
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
     DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
@@ -258,7 +258,7 @@ class QueryMeasurement(DependsOnSeedSequence):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(entropy=69)
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
     )
     """
     The seed sequence of the observations and events.

@@ -21,7 +21,7 @@ from types import ModuleType
 import jax
 import jax.numpy as jnp
 import numpy as np
-from krrood.adapters.seed_sequence import ComparableSeedSequence
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 from array_api_compat import array_namespace
 from krrood.random_events.set import Set
@@ -187,7 +187,7 @@ def random_sum_product_network(request) -> RandomSumProductNetworkCase:
             partitions=2,
             depth=2,
             repetitions=2,
-            seed_sequence=ComparableSeedSequence(entropy=3),
+            seed_sequence=ComparableSeedSequence(entropy=(3,)),
         )
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=3, sum_units=2)
@@ -561,7 +561,7 @@ def torch_parameters_after_learning(
         namespace.asarray(host.sample(450), device="cuda"),
         convergence=epochs_of(4),
         mini_batches=MiniBatches(
-            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=0)
+            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
         ),
     )
     return [

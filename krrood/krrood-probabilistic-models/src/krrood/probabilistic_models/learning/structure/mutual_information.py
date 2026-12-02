@@ -17,9 +17,7 @@ from sklearn.feature_selection import mutual_info_classif, mutual_info_regressio
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
-from krrood.probabilistic_models.depends_on_seed_sequence import (
-    DependsOnSeedSequence,
-)
+from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedMutualInformationVariableError,
 )

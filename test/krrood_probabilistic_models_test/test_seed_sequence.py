@@ -7,7 +7,8 @@ from __future__ import annotations
 # %% imports
 import numpy as np
 
-from krrood.adapters.seed_sequence import ComparableSeedSequence
+from krrood.adapters.json_serializer import from_json, to_json
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 
 # %% equality
@@ -47,7 +48,7 @@ def test_every_generator_starts_at_the_same_numbers():
     """
     A new generator repeats the numbers of the one before it.
     """
-    seed_sequence = ComparableSeedSequence(entropy=3)
+    seed_sequence = ComparableSeedSequence(entropy=(3,))
 
     np.testing.assert_array_equal(
         seed_sequence.random_number_generator().random(4),
@@ -62,7 +63,7 @@ def test_the_children_are_the_ones_numpy_spawns_first():
     """
     The children generate the numbers of the first children numpy spawns.
     """
-    children = ComparableSeedSequence(entropy=3).children(number=2)
+    children = ComparableSeedSequence(entropy=(3,)).children(number=2)
     spawned = np.random.SeedSequence(3).spawn(2)
 
     for child, numpy_child in zip(children, spawned, strict=True):
@@ -75,7 +76,7 @@ def test_the_children_are_the_same_on_every_call():
     """
     Deriving children leaves nothing behind that changes the next call.
     """
-    seed_sequence = ComparableSeedSequence(entropy=3)
+    seed_sequence = ComparableSeedSequence(entropy=(3,))
 
     assert seed_sequence.children(number=2) == seed_sequence.children(number=2)
 
@@ -84,6 +85,18 @@ def test_the_children_generate_other_numbers_than_each_other():
     """
     Every child is an independent stream.
     """
-    [first, second] = ComparableSeedSequence(entropy=3).children(number=2)
+    [first, second] = ComparableSeedSequence(entropy=(3,)).children(number=2)
 
     assert first.integer_seed() != second.integer_seed()
+
+
+# %% serialization
+
+
+def test_a_seed_sequence_is_read_back_from_its_json():
+    """
+    The JSON of a seed sequence reads back as an equal one, its tuples kept tuples.
+    """
+    seed_sequence = ComparableSeedSequence(entropy=(1, 2), spawn_key=(3,))
+
+    assert from_json(to_json(seed_sequence)) == seed_sequence
