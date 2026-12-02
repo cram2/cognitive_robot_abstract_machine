@@ -13,7 +13,7 @@ import copy
 from dataclasses import dataclass
 
 import numpy as np
-from array_api_compat import is_numpy_array
+from array_api_compat import array_namespace, is_numpy_array
 from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.variable import Symbolic, Variable
 from sortedcontainers import SortedSet
@@ -362,12 +362,16 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
     @property
     def array_storage(self) -> ArrayStorage | None:
         """
-        :return: The backend, device and floating point type of the parameters, or
-            ``None`` for a circuit without parameter arrays. Sparse probability tables
+        :return: The backend, device and floating point type of the floating point
+            parameters, or ``None`` for a circuit without any. Sparse probability tables
             are numpy on every backend, so a numpy parameter decides it only if every
             parameter is one.
         """
-        parameters = self.parameters
+        parameters = [
+            parameter
+            for parameter in self.parameters
+            if array_namespace(parameter).isdtype(parameter.dtype, "real floating")
+        ]
         for parameter in parameters:
             if not is_numpy_array(parameter):
                 return ArrayStorage.from_array(array=parameter)

@@ -1890,3 +1890,19 @@ def test_an_interrupted_structural_query_keeps_the_backend(
             raise InterruptedStructuralQuery()
 
     assert_parameters_belong_to(circuit, array_backend)
+
+
+def test_the_storage_of_a_circuit_is_read_from_its_floating_point_parameters(
+    gaussian_circuit, array_backend
+) -> None:
+    """
+    An integer parameter in front of the floating point ones does not decide where a
+    circuit's parameters are stored.
+    """
+    circuit = layered_on_backend(gaussian_circuit, array_backend)
+    expected = circuit.array_storage
+    with_integer_first = circuit.copy_with_parameters(
+        parameters=[np.arange(len(circuit.parameters[0]))] + circuit.parameters[1:]
+    )
+
+    assert with_integer_first.array_storage == expected

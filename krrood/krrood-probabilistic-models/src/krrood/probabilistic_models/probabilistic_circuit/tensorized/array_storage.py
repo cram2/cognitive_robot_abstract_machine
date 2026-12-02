@@ -191,14 +191,14 @@ class ArrayStorage:
 
     def holds(self, *, array: Any) -> bool:
         """
-        :param array: An array.
+        :param array: An array of any type.
         :return: Whether the array is stored in this storage.
         """
         array_library = ArrayLibrary.from_array(array=array)
         return (
             array_library is self.array_library
             and array_library.kind_of_device(array=array) is self.device
-            and FloatingPointType.from_array(array=array) is self.floating_point_type
+            and array.dtype == self.dtype
         )
 
     def stored_copy(self, *, array: Any) -> Any:

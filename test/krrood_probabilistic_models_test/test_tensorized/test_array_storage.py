@@ -106,3 +106,16 @@ def test_an_array_of_another_floating_point_type_is_not_held(
     )
 
     assert not storage.holds(array=array)
+
+
+def test_an_integer_array_is_not_held(array_backend: ModuleType) -> None:
+    """
+    A storage does not hold an array of integers, which has no floating point type.
+    """
+    storage = ArrayStorage(
+        array_library=library_of_namespace(array_backend),
+        device=Device.CENTRAL_PROCESSOR,
+        floating_point_type=FloatingPointType.FLOAT64,
+    )
+
+    assert not storage.holds(array=array_backend.asarray([1, 2]))
