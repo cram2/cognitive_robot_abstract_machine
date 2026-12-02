@@ -105,10 +105,15 @@ class GraphScores(ExperimentResult):
         :param learned: The learned graph over the observed nodes.
         :param truth: The truth of the dataset it was learned from.
         :param knowledge: What its learner was told in advance.
-        :return: Its scores.
+        :return: Its scores over the truth's scored nodes.
         """
-        learned_graph = learned.to_causal_learn_graph()
-        maximal = truth.maximal_ancestral_graph.to_causal_learn_graph()
+        scored_names = [node.name for node in truth.scored_nodes]
+        learned_graph = learned.induced_subgraph(
+            names=scored_names
+        ).to_causal_learn_graph()
+        maximal = truth.maximal_ancestral_graph.induced_subgraph(
+            names=scored_names
+        ).to_causal_learn_graph()
         adjacencies = AdjacencyConfusion(maximal, learned_graph)
         arrowheads = ArrowConfusion(maximal, learned_graph)
         target = truth.graph_in_class_of(learned=learned, knowledge=knowledge)
@@ -130,7 +135,10 @@ class GraphScores(ExperimentResult):
             structural_hamming_distance=(
                 None
                 if target is None
-                else SHD(target.to_causal_learn_graph(), learned_graph).get_shd()
+                else SHD(
+                    target.induced_subgraph(names=scored_names).to_causal_learn_graph(),
+                    learned_graph,
+                ).get_shd()
             ),
         )
 

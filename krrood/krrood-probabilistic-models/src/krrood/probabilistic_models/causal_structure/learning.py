@@ -1,9 +1,7 @@
 """
-Learning a causal graph from the rows a model is fitted on, with the Peter-Clark
-algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation,
-best order score search, exact search or fast causal inference of causal-learn
-:cite:p:`zheng2024causal`, from a flat table or from the tables a relational circuit is
-fitted on.
+Learning a causal graph from the rows a model is fitted on with causal-learn
+:cite:p:`zheng2024causal`, by a constraint-based, score-based, exact or context-aware
+search, from a flat table or from the tables a relational circuit is fitted on.
 """
 
 from __future__ import annotations
@@ -24,6 +22,9 @@ from causallearn.graph.Dag import Dag
 from causallearn.graph.GeneralGraph import GeneralGraph
 from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
+from causallearn.search.ConstraintBased.CDNOD import (
+    cdnod as changing_distribution_discovery,
+)
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
 from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
@@ -90,6 +91,7 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     RequiredEdgesFormACycle,
     TooFewVariablesToScore,
     TooManyVariablesToSearchExactly,
+    UnknownGraphNode,
     UnsupportedKnowledgeUnderLatentConfounding,
 )
 from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
@@ -598,6 +600,108 @@ class PeterClarkStructureLearner(
             background_knowledge=domain_knowledge,
         ).G.graph
         return self.read_adjacency_matrix(graph=graph, nodes=nodes)
+
+
+@dataclass(kw_only=True)
+class ChangingDistributionStructureLearner(
+    HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
+):
+    """
+    Phases 1 and 2 of causal discovery from nonstationary or heterogeneous data (CD-NOD)
+    :cite:p:`huang2020causal`: the Peter-Clark algorithm on the columns and a context
+    column, such as the domain or the regime a row was recorded in, with every edge at
+    the context pointing away from it, so that an edge from the context marks a variable
+    whose mechanism changes across contexts.
+
+    .. note::
+        It assumes that any hidden common cause is a function of the context, an
+        acyclic graph, and faithfulness on the graph with the context. causal-learn
+        implements phases 1 and 2 only; phase 3, orientation by independent changes of
+        the mechanisms, is not implemented. The tiers, with the context in the
+        earliest, and the required and forbidden edges only orient edges after the
+        skeleton is found, and a found graph that breaks them raises.
+    """
+
+    context_name: str
+    """
+    The name of the column that holds the context.
+    """
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises UnknownGraphNode: If no varying column is named :attr:`context_name`.
+        :raises LearnedGraphViolatesEdgeConstraints: If the found graph breaks the
+            required or forbidden edges.
+        """
+        names = [node.name for node in nodes]
+        if self.context_name not in names:
+            raise UnknownGraphNode(name=self.context_name, known_names=names)
+        context_index = names.index(self.context_name)
+        ordered = [
+            *(node for node in nodes if node.name != self.context_name),
+            nodes[context_index],
+        ]
+        columns = np.delete(levels, context_index, axis=1)
+        positional_constraints = self.to_positional_names(
+            domain_knowledge=domain_knowledge,
+            names=[node.name for node in ordered],
+        )
+        # causal-learn's CD-NOD shows its progress whatever show_progress says.
+        with contextlib.redirect_stderr(io.StringIO()):
+            graph = changing_distribution_discovery(
+                columns,
+                levels[:, [context_index]],
+                self.significance_level,
+                self.independence_test,
+                background_knowledge=positional_constraints,
+                show_progress=False,
+            ).G.graph
+        position = [ordered.index(node) for node in nodes]
+        edges = self.read_adjacency_matrix(
+            graph=graph[np.ix_(position, position)], nodes=nodes
+        )
+        violations = self.edge_constraint_violations(
+            edges=edges, nodes=nodes, domain_knowledge=domain_knowledge
+        )
+        if violations:
+            raise LearnedGraphViolatesEdgeConstraints(violations=violations)
+        return edges
+
+    def to_positional_names(
+        self, *, domain_knowledge: CausalLearnKnowledge, names: list[str]
+    ) -> CausalLearnKnowledge:
+        """
+        :param domain_knowledge: The tiers and the required and forbidden edges, by the
+            nodes' names.
+        :param names: The nodes' names in the order causal-learn numbers them, the
+            context last.
+        :return: The same tiers and edges by causal-learn's positional names, with the
+            context in a tier before every other unless the tiers place it.
+        """
+        node_of = {
+            name: CausalLearnNode(f"X{index + 1}") for index, name in enumerate(names)
+        }
+        translated = CausalLearnKnowledge()
+        for parent, child in domain_knowledge.forbidden_rules_specs:
+            translated.add_forbidden_by_node(
+                node_of[parent.get_name()], node_of[child.get_name()]
+            )
+        for parent, child in domain_knowledge.required_rules_specs:
+            translated.add_required_by_node(
+                node_of[parent.get_name()], node_of[child.get_name()]
+            )
+        for tier, tier_nodes in domain_knowledge.tier_map.items():
+            for node in tier_nodes:
+                translated.add_node_to_tier(node_of[node.get_name()], tier + 1)
+        if node_of[self.context_name] not in translated.tier_value_map:
+            translated.add_node_to_tier(node_of[self.context_name], 0)
+        return translated
 
 
 @dataclass(kw_only=True)
