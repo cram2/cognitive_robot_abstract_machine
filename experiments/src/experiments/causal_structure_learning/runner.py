@@ -9,6 +9,8 @@ A restarted benchmark skips the runs whose rows are stored.
 from __future__ import annotations
 
 import argparse
+import os
+import signal
 import functools
 import json
 import subprocess
@@ -373,6 +375,7 @@ class StructureLearningBenchmark:
             ],
             stdout=log.open("w"),
             stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
         return StructureLearningRunInProgress(
             run=run, process=process, start=time.perf_counter()
@@ -392,31 +395,41 @@ class StructureLearningBenchmark:
         if time.perf_counter() - running.start > self.timeout.total_seconds():
             self.stop(running=running)
             return RunStatus.TIMED_OUT
-        processes = self.processes_of(running=running)
-        if (
-            sum(process.memory_info().rss for process in processes)
-            > self.memory_per_run
-        ):
+        if self.resident_memory_of(running=running) > self.memory_per_run:
             self.stop(running=running)
             return RunStatus.OUT_OF_MEMORY
         return None
 
     @staticmethod
-    def processes_of(
-        *, running: StructureLearningRunInProgress
-    ) -> list[psutil.Process]:
+    def resident_memory_of(*, running: StructureLearningRunInProgress) -> int:
         """
-        :return: The run's process and every process it started.
+        :return: The resident memory of the run's process and every process it started,
+            in bytes, read from one snapshot of the processes, which leaves out any that
+            ends while it is taken.
         """
-        process = psutil.Process(running.process.pid)
-        return [process, *process.children(recursive=True)]
+        snapshot = {
+            process.info["pid"]: process.info
+            for process in psutil.process_iter(["pid", "ppid", "memory_info"])
+        }
+        tree = {running.process.pid}
+        while (
+            started := {pid for pid, info in snapshot.items() if info["ppid"] in tree}
+            - tree
+        ):
+            tree |= started
+        return sum(
+            snapshot[pid]["memory_info"].rss
+            for pid in tree
+            if pid in snapshot and snapshot[pid]["memory_info"] is not None
+        )
 
-    def stop(self, *, running: StructureLearningRunInProgress) -> None:
+    @staticmethod
+    def stop(*, running: StructureLearningRunInProgress) -> None:
         """
-        Kill the run's process and every process it started.
+        Kill the run's process group, which holds every process it started, then reap
+        the run's process.
         """
-        for process in reversed(self.processes_of(running=running)):
-            process.kill()
+        os.killpg(running.process.pid, signal.SIGKILL)
         running.process.wait()
 
     def record_unfinished(
