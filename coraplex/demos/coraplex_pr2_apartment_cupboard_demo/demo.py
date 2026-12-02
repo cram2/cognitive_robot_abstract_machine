@@ -1,7 +1,7 @@
 """
 The PR2 drives up to the tall cabinet holding the oven and opens the cupboard above the
-oven with its left arm, in kinematic simulation by default or, with
-:class:`~coraplex.pr2_grippers.RealPR2PlanExecutor`, on the real robot. Needs the
+oven with its left arm, on the real robot by default or in kinematic simulation with
+:class:`~coraplex.plans.executors.KinematicallySimulatedPlanExecutor`. Needs the
 ``iai_apartment`` package on the ``ROS_PACKAGE_PATH``.
 """
 
@@ -13,7 +13,8 @@ from enum import StrEnum
 
 from coraplex.demonstrations import RobotDemonstration
 from coraplex.plans.context_extensions import RobotAccess
-from coraplex.plans.executors import KinematicallySimulatedPlanExecutor, PlanExecutor
+from coraplex.plans.executors import PlanExecutor
+from coraplex.pr2_grippers import RealPR2PlanExecutor
 from coraplex.robot_plans.actions.core.container import OpenAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.robot_body import (
@@ -169,7 +170,7 @@ class PR2ApartmentCupboardDemonstration(RobotDemonstration):
 
 
 def main(
-    executor_type: type[PlanExecutor] = KinematicallySimulatedPlanExecutor,
+    executor_type: type[PlanExecutor] = RealPR2PlanExecutor,
 ) -> World:
     """
     Run the demonstration.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import traceback
 
+from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 
 # %% running the demo
@@ -21,7 +22,7 @@ def main() -> None:
     try:
         import demo
 
-        world = demo.main()
+        world = demo.main(executor_type=KinematicallySimulatedPlanExecutor)
         door_hinge = world.get_body_by_name(
             demo.ApartmentBody.CUPBOARD_HANDLE
         ).get_first_parent_connection_of_type(ActiveConnection1DOF)
