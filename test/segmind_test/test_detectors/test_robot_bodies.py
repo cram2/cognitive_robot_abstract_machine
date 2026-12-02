@@ -23,7 +23,9 @@ from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import EndEffector
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -67,7 +69,7 @@ def _top_of(body: Body) -> float:
     :return: How high the top of ``body``'s collision geometry stands in the world.
     """
     world = body._world
-    boxes = body.collision.as_bounding_box_collection_in_frame(world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(reference_frame=world.root)
     return max(box.max_z for box in boxes)
 
 
@@ -76,7 +78,7 @@ def _bottom_of(body: Body) -> float:
     :return: How low the bottom of ``body``'s collision geometry hangs in the world.
     """
     world = body._world
-    boxes = body.collision.as_bounding_box_collection_in_frame(world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(reference_frame=world.root)
     return min(box.min_z for box in boxes)
 
 
@@ -99,11 +101,13 @@ def _box_resting_on(
         )
     x, y, _ = supporter.global_pose.position.to_np()[:3]
     top = _top_of(supporter)
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x,
-        y,
-        top + BOX_SIZE / 2 - sunk_by,
-        reference_frame=world.root,
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x,
+            y,
+            top + BOX_SIZE / 2 - sunk_by,
+            reference_frame=world.root,
+        )
     )
     return box
 
@@ -206,8 +210,8 @@ def _box_inside(world: World, container: Body) -> Body:
     Add a box free to move to ``world``, set down on a shelf in the middle of
     ``container``'s collision geometry, so it rests where it is.
     """
-    bounds = container.collision.as_bounding_box_collection_in_frame(
-        world.root
+    bounds = container.collision.bounding_box_collection_in_frame(
+        reference_frame=world.root
     ).bounding_box()
     middle_x = (bounds.min_x + bounds.max_x) / 2
     middle_y = (bounds.min_y + bounds.max_y) / 2
@@ -227,7 +231,7 @@ def _box_inside(world: World, container: Body) -> Body:
             FixedConnection(
                 parent=world.root,
                 child=shelf,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     middle_x,
                     middle_y,
                     middle_z - BOX_SIZE / 2 - SHELF_THICKNESS / 2,
@@ -238,8 +242,10 @@ def _box_inside(world: World, container: Body) -> Body:
         world.add_connection(
             Connection6DoF.create_with_dofs(world=world, parent=world.root, child=box)
         )
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        middle_x, middle_y, middle_z, reference_frame=world.root
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            middle_x, middle_y, middle_z, reference_frame=world.root
+        )
     )
     return box
 

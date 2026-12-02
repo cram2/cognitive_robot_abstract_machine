@@ -38,6 +38,7 @@ from krrood.probabilistic_models.causal_structure.learning import AdjacencyMatri
 from .graphs import (
     collider_with_an_undirected_child,
     confounded,
+    directed_cycle,
     mediated,
     undirected_chain,
     undirected_parent,
@@ -105,6 +106,10 @@ def test_more_member_graphs_than_listed_raises():
 def test_graph_without_member_graphs_raises():
     with pytest.raises(InconsistentGraph):
         without_member_graphs().member_graphs()
+
+
+def test_a_graph_whose_directed_edges_form_a_cycle_has_no_member_graphs():
+    assert not directed_cycle().has_member_graphs
 
 
 # %% building a graph

@@ -57,7 +57,8 @@ from semantic_digital_twin.collision_checking.collision_variable_managers import
 )
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, EndEffector
 from semantic_digital_twin.world import World
-from krrood_spatial_math.spatial_types import Point3, Vector3
+from krrood_spatial_math.spatial_types import Point3Dimensional, Vector3Dimensional
+from semantic_digital_twin.world_description.world_entity import Body
 
 # %% shared by self and external collision avoidance
 
@@ -97,7 +98,7 @@ class _CollisionAvoidanceTask(Task, HasCruiseVelocityParameter, ABC):
         return super().required_context_extensions + (MotionControlContext,)
 
     @staticmethod
-    def _weight_while_close(*, contact_normal: Vector3) -> Scalar:
+    def _weight_while_close(*, contact_normal: Vector3Dimensional) -> Scalar:
         """
         :param contact_normal: The contact normal of one avoided collision, zero while no
             collision data was computed for it.
@@ -291,7 +292,9 @@ class BufferZoneScaling(HasGoalPointParameter, ABC):
         :return: The scale factor before it is bounded.
         """
 
-    def scale_factor(self, *, world: World, root_P_contact_point: Point3) -> Scalar:
+    def scale_factor(
+        self, *, world: World, root_P_contact_point: Point3Dimensional
+    ) -> Scalar:
         """
         :param world: The world :attr:`goal_point` is in.
         :param root_P_contact_point: The closest point of one contact on the robot,
@@ -404,7 +407,7 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
                 self.context.world.root, contact.group.root
             )
             root_P_point_on_group = (
-                root_T_group @ manager.get_group_a_P_point_on_a_symbol(contact)
+                root_T_group @ manager.get_group_a_P_point_on_a_symbol(contact=contact)
             )
             root_V_contact_normal = manager.get_root_V_contact_normal_symbol(contact)
             artifacts.constraints.add_inequality_constraint(
@@ -426,7 +429,10 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
         return artifacts
 
     def _buffer_distance(
-        self, *, contact: AvoidedExternalContact, root_P_point_on_group: Point3
+        self,
+        *,
+        contact: AvoidedExternalContact,
+        root_P_point_on_group: Point3Dimensional,
     ) -> Scalar:
         """
         :param contact: One avoided contact of this task.
@@ -670,6 +676,10 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
         return super().build()
 
     def build_artifacts(self) -> MotionNodeArtifacts:
+        """
+        Builds one inequality constraint per avoided self-contact, keeping the distance
+        between its two bodies above the contact's buffer distance.
+        """
         artifacts = MotionNodeArtifacts()
         manager = self.collision_variable_manager
         for contact in self.avoided_contacts:
@@ -681,10 +691,12 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
                 )
             )
             group_b_P_point_on_a = (
-                group_b_T_group_a @ manager.get_group_a_P_point_on_a_symbol(contact)
+                group_b_T_group_a
+                @ manager.get_group_a_P_point_on_a_symbol(contact=contact)
             )
             group_b_V_point_on_b_to_point_on_a = (
-                group_b_P_point_on_a - manager.get_group_b_P_point_on_b_symbol(contact)
+                group_b_P_point_on_a
+                - manager.get_group_b_P_point_on_b_symbol(contact=contact)
             )
             group_b_V_contact_normal = manager.get_group_b_V_contact_normal_symbol(
                 contact
