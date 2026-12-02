@@ -11,12 +11,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-import numpy as np
 from array_api_compat import array_namespace, device
 from typing_extensions import Iterator, Self
 
 from krrood_compute_resources.memory import DeviceMemory
 
+from krrood.probabilistic_models.has_seed import HasSeed
 from krrood.probabilistic_models.learning.parameters.step_memory import StepMemory
 from krrood.probabilistic_models.learning.parameters.exceptions import (
     NotEnoughMemoryError,
@@ -271,7 +271,7 @@ class LearningRatePlateau:
 
 
 @dataclass(kw_only=True)
-class MiniBatches:
+class MiniBatches(HasSeed):
     """
     Splits the rows of the training arrays into shuffled mini-batches, anew every epoch.
     """
@@ -285,17 +285,6 @@ class MiniBatches:
     """
     The seed of the shuffling.
     """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator that shuffles the rows of every epoch.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Seed :attr:`random_number_generator` with :attr:`seed`.
-        """
-        self.random_number_generator = np.random.default_rng(self.seed)
 
     @classmethod
     def fitting_in_memory(

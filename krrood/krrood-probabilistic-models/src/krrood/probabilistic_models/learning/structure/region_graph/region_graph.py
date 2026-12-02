@@ -16,6 +16,7 @@ from sortedcontainers import SortedSet
 from typing_extensions import Iterable, Self
 
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph
+from krrood.probabilistic_models.has_seed import HasSeed
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
 )
@@ -122,7 +123,7 @@ class Partition(RegionGraphNode):
 
 
 @dataclass(eq=False, kw_only=True)
-class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
+class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], HasSeed):
     """
     A region graph is a directed acyclic bipartite graph that represents a (potentially
     repeated) partition of variables, built as in Algorithm 1 of
@@ -189,18 +190,6 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
     The interval the initial probabilities of the categorical input distributions of a
     circuit are drawn uniformly from, before they are normalized.
     """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator that draws the random partitions and the initial parameters of the
-    circuits.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Seed :attr:`random_number_generator` with :attr:`seed`.
-        """
-        self.random_number_generator = np.random.default_rng(self.seed)
 
     def create_random_region_graph(self) -> Self:
         """

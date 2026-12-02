@@ -69,7 +69,7 @@ from krrood.probabilistic_models.learning.structure.latent_variable_distillation
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
     CircuitRelearning,
-    EdgeFlows,
+    ExpectedEdgeCounts,
     PruningAndGrowing,
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
@@ -990,9 +990,11 @@ class BenchmarkRelearning(CircuitRelearning):
         self.histories.append(learned.history)
         return learned.circuit
 
-    def edge_flows(self, *, circuit: LayeredProbabilisticCircuit) -> EdgeFlows:
+    def expected_edge_counts(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> ExpectedEdgeCounts:
         full_batch = ExpectationMaximizationPhase()
-        return EdgeFlows.from_rows(
+        return ExpectedEdgeCounts.from_rows(
             learning=full_batch.learner(root=circuit.root, setting=self.setting),
             data=self.setting.asarray(rows=circuit.encoded(self.rows)),
             mini_batches=MiniBatches(

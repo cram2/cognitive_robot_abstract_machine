@@ -8,7 +8,7 @@ from __future__ import annotations
 
 # %% imports
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 
 import jax
@@ -44,6 +44,7 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
+from krrood.probabilistic_models.has_seed import HasSeed
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
@@ -201,7 +202,7 @@ class QueryTiming:
 
 
 @dataclass(kw_only=True)
-class QueryMeasurement:
+class QueryMeasurement(HasSeed):
     """
     Measures the queries of a stored circuit in one setting: the likelihood in every
     setting, and sampling, conditioning, truncation and exactness on the host.
@@ -256,17 +257,6 @@ class QueryMeasurement:
     """
     The seed of the observations and events.
     """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator of the observations and events.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Seed :attr:`random_number_generator`.
-        """
-        self.random_number_generator = np.random.default_rng(self.seed)
 
     def run(self) -> list[ExperimentResult]:
         """

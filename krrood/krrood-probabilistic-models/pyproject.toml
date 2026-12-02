@@ -109,6 +109,7 @@ core = [
     "krrood.probabilistic_models.distributions",
     "krrood.probabilistic_models.exceptions",
     "krrood.probabilistic_models.graph",
+    "krrood.probabilistic_models.has_seed",
     "krrood.probabilistic_models.interfaces",
     "krrood.probabilistic_models.learning.learning_method",
     "krrood.probabilistic_models.learning.parameters.circuit_parameter_learning",

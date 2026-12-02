@@ -21,7 +21,7 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
     CircuitRelearning,
-    EdgeFlows,
+    ExpectedEdgeCounts,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
@@ -70,8 +70,10 @@ class ExpectationMaximizationForEpochs(CircuitRelearning):
         placed.root = run.trained_root
         return placed
 
-    def edge_flows(self, *, circuit: LayeredProbabilisticCircuit) -> EdgeFlows:
-        return EdgeFlows.from_rows(
+    def expected_edge_counts(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> ExpectedEdgeCounts:
+        return ExpectedEdgeCounts.from_rows(
             learning=JaxExpectationMaximization(layer=circuit.root),
             data=jnp.asarray(circuit.encoded(self.rows)),
             mini_batches=self.mini_batches,

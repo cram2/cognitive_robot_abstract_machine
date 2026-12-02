@@ -16,6 +16,7 @@ from krrood.random_events.variable import Continuous, Symbolic, Variable
 from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
 from sortedcontainers import SortedSet
 
+from krrood.probabilistic_models.has_seed import HasSeed
 from krrood.probabilistic_models.learning.structure.exceptions import (
     LatentStatesMismatchError,
     UnsupportedStructureVariableError,
@@ -222,7 +223,7 @@ class InitialParameters(ABC):
 
 
 @dataclass(kw_only=True)
-class RandomInitialParameters(InitialParameters):
+class RandomInitialParameters(InitialParameters, HasSeed):
     """
     Random initial parameters: categorical probabilities and transition weights drawn
     from :attr:`weight_range` and normalized, Gaussians centered at random values of
@@ -238,17 +239,6 @@ class RandomInitialParameters(InitialParameters):
     """
     The interval the categorical probabilities and transition weights are drawn from.
     """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The source of the parameters, drawn from :attr:`seed`.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Seeds :attr:`random_number_generator`.
-        """
-        self.random_number_generator = np.random.default_rng(self.seed)
 
     def symbolic_probabilities(self, *, variable_index: int) -> npt.NDArray[np.float64]:
         probabilities = self.weight_range.sample(

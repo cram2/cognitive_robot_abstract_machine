@@ -27,13 +27,15 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.exceptions import (
     PrunedFractionOutOfRangeError,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions import (
     RootIsNotOneSumUnitError,
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
     CircuitRelearning,
-    EdgeFlowPruning,
-    EdgeFlows,
-    Growing,
+    LeastUsedEdgePruning,
+    ExpectedEdgeCounts,
+    UnitDuplication,
     PruningAndGrowing,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
@@ -123,38 +125,40 @@ def circuit_with_root(
     return LayeredProbabilisticCircuit(circuit.variables, root)
 
 
-# %% edge flows
+# %% expected edge counts
 
 
-def test_edge_flows_of_the_root_add_up_to_the_number_of_rows(
+def test_expected_edge_counts_of_the_root_add_up_to_the_number_of_rows(
     bits, hidden_chow_liu_tree, double_precision
 ):
     """
-    Every row flows through the root once, so the flows of the root's edges add up to
-    the number of rows, and no flow is negative.
+    Every row passes through the root once, so the expected counts of the root's edges
+    add up to the number of rows, and no count is negative.
     """
     rows = bits.rows()
     placed = hidden_chow_liu_tree.to_namespace(jnp)
 
-    flows = EdgeFlows.from_rows(
+    counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
         data=jnp.asarray(placed.encoded(rows)),
         mini_batches=MiniBatches(batch_size=128),
     )
 
-    [root_flows, *_] = flows.flows_of_sum_layers
-    assert len(flows.flows_of_sum_layers) == len(
+    [root_counts, *_] = counts.counts_of_sum_layers
+    assert len(counts.counts_of_sum_layers) == len(
         sum_layers(circuit=hidden_chow_liu_tree)
     )
-    assert root_flows.sum() == pytest.approx(len(rows))
-    assert all((layer_flows >= 0).all() for layer_flows in flows.flows_of_sum_layers)
+    assert root_counts.sum() == pytest.approx(len(rows))
+    assert all(
+        (layer_counts >= 0).all() for layer_counts in counts.counts_of_sum_layers
+    )
 
 
-def test_edge_flows_are_the_same_with_torch_as_with_jax(
+def test_expected_edge_counts_are_the_same_with_torch_as_with_jax(
     bits, hidden_chow_liu_tree, double_precision
 ):
     """
-    Torch accumulates the same edge flows as jax.
+    Torch accumulates the same expected edge counts as jax.
     """
     torch = pytest.importorskip("torch")
     torch_expectation_maximization = pytest.importorskip(
@@ -166,12 +170,12 @@ def test_edge_flows_are_the_same_with_torch_as_with_jax(
         array_namespace(torch.zeros(0)), floating_point_type=torch.float64
     )
 
-    jax_flows = EdgeFlows.from_rows(
+    jax_counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=on_jax.root),
         data=jnp.asarray(on_jax.encoded(rows)),
         mini_batches=MiniBatches(batch_size=128),
     )
-    torch_flows = EdgeFlows.from_rows(
+    torch_counts = ExpectedEdgeCounts.from_rows(
         learning=torch_expectation_maximization.TorchExpectationMaximization(
             layer=on_torch.root
         ),
@@ -179,103 +183,108 @@ def test_edge_flows_are_the_same_with_torch_as_with_jax(
         mini_batches=MiniBatches(batch_size=128),
     )
 
-    for jax_layer_flows, torch_layer_flows in zip(
-        jax_flows.flows_of_sum_layers, torch_flows.flows_of_sum_layers
+    for jax_layer_counts, torch_layer_counts in zip(
+        jax_counts.counts_of_sum_layers, torch_counts.counts_of_sum_layers
     ):
-        np.testing.assert_allclose(torch_layer_flows, jax_layer_flows)
+        np.testing.assert_allclose(torch_layer_counts, jax_layer_counts)
 
 
-def test_edge_flows_into_a_sum_unit_add_up_to_the_flow_out_of_its_edges(
+def test_expected_edge_counts_into_a_sum_unit_add_up_to_the_count_out_of_its_edges(
     bits, hidden_chow_liu_tree, double_precision
 ):
     """
-    The flow into the units of a mixture equals the flow out of their edges: the flows
-    of the edges of each mixture below the root add up to the number of rows as well.
+    The rows into the units of a mixture are the rows out of their edges: the expected
+    counts of the edges of each mixture below the root add up to the number of rows.
     """
     placed = hidden_chow_liu_tree.to_namespace(jnp)
 
-    flows = EdgeFlows.from_rows(
+    counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
         data=jnp.asarray(placed.encoded(bits.rows())),
         mini_batches=MiniBatches(),
     )
 
     assert [
-        layer_flows.sum() for layer_flows in flows.flows_of_sum_layers
-    ] == pytest.approx([len(bits.rows())] * len(flows.flows_of_sum_layers))
+        layer_counts.sum() for layer_counts in counts.counts_of_sum_layers
+    ] == pytest.approx([len(bits.rows())] * len(counts.counts_of_sum_layers))
 
 
 # %% pruning
 
 
-def random_edge_flows(*, circuit: LayeredProbabilisticCircuit, seed: int) -> EdgeFlows:
+def random_expected_edge_counts(
+    *, circuit: LayeredProbabilisticCircuit, seed: int
+) -> ExpectedEdgeCounts:
     """
     :param circuit: A circuit.
-    :param seed: The seed of the flows.
-    :return: A distinct random flow for every sum edge of the circuit.
+    :param seed: The seed of the counts.
+    :return: A distinct random count for every sum edge of the circuit.
     """
     generator = np.random.default_rng(seed)
-    return EdgeFlows(
-        flows_of_sum_layers=[
+    return ExpectedEdgeCounts(
+        counts_of_sum_layers=[
             generator.random(len(layer.inner_layer_edges))
             for layer in sum_layers(circuit=circuit)
         ]
     )
 
 
-def best_edges_of_units(*, layer: SumLayer, layer_flows: np.ndarray) -> np.ndarray:
+def best_edges_of_units(*, layer: SumLayer, layer_counts: np.ndarray) -> np.ndarray:
     """
     :param layer: A sum layer.
-    :param layer_flows: The flow of every edge of the layer.
-    :return: Whether every edge has the largest flow among the edges of its unit.
+    :param layer_counts: The expected count of every edge of the layer.
+    :return: Whether every edge has the largest count among the edges of its unit.
     """
     nodes = layer.inner_layer_edges.nodes
     best = np.full(layer.number_of_nodes, -np.inf)
-    np.maximum.at(best, nodes, layer_flows)
-    return layer_flows == best[nodes]
+    np.maximum.at(best, nodes, layer_counts)
+    return layer_counts == best[nodes]
 
 
-def test_pruning_removes_the_edges_of_least_flow_and_keeps_every_units_best_edge(
+def test_pruning_removes_the_edges_of_least_expected_count_and_keeps_every_units_best_edge(
     hidden_chow_liu_tree,
 ):
     """
-    Pruning removes the given share of all sum edges, those of least flow ranked over
-    the whole circuit, except that every sum unit keeps its edge of largest flow.
+    Pruning removes the given share of all sum edges, those of least expected count
+    ranked over the whole circuit, except that every sum unit keeps its edge of largest
+    count.
     """
-    pruning = EdgeFlowPruning(pruned_fraction=0.5)
-    flows = random_edge_flows(circuit=hidden_chow_liu_tree, seed=1)
-    all_flows = np.concatenate(flows.flows_of_sum_layers)
-    least_flows = np.argsort(all_flows)[: int(0.5 * len(all_flows))]
-    removed = np.zeros(len(all_flows), dtype=bool)
-    removed[least_flows] = True
+    pruning = LeastUsedEdgePruning(pruned_fraction=0.5)
+    counts = random_expected_edge_counts(circuit=hidden_chow_liu_tree, seed=1)
+    all_counts = np.concatenate(counts.counts_of_sum_layers)
+    least_counts = np.argsort(all_counts)[: int(0.5 * len(all_counts))]
+    removed = np.zeros(len(all_counts), dtype=bool)
+    removed[least_counts] = True
     best = np.concatenate(
         [
-            best_edges_of_units(layer=layer, layer_flows=layer_flows)
-            for layer, layer_flows in zip(
-                sum_layers(circuit=hidden_chow_liu_tree), flows.flows_of_sum_layers
+            best_edges_of_units(layer=layer, layer_counts=layer_counts)
+            for layer, layer_counts in zip(
+                sum_layers(circuit=hidden_chow_liu_tree), counts.counts_of_sum_layers
             )
         ]
     )
 
-    kept = pruning.kept_edges(root=hidden_chow_liu_tree.root, edge_flows=flows)
+    kept = pruning.kept_edges(
+        root=hidden_chow_liu_tree.root, expected_edge_counts=counts
+    )
 
     np.testing.assert_array_equal(np.concatenate(kept), ~removed | best)
 
 
 def test_a_unit_whose_edges_tie_keeps_one_of_them(hidden_chow_liu_tree):
     """
-    A unit whose edges all have the same flow, such as one no row reaches, keeps a
-    single edge.
+    A unit whose edges all have the same expected count, such as one no row reaches,
+    keeps a single edge.
     """
-    flows = EdgeFlows(
-        flows_of_sum_layers=[
+    counts = ExpectedEdgeCounts(
+        counts_of_sum_layers=[
             np.zeros(len(layer.inner_layer_edges))
             for layer in sum_layers(circuit=hidden_chow_liu_tree)
         ]
     )
 
-    kept = EdgeFlowPruning(pruned_fraction=1.0).kept_edges(
-        root=hidden_chow_liu_tree.root, edge_flows=flows
+    kept = LeastUsedEdgePruning(pruned_fraction=1.0).kept_edges(
+        root=hidden_chow_liu_tree.root, expected_edge_counts=counts
     )
 
     assert [int(layer_kept.sum()) for layer_kept in kept] == [
@@ -289,9 +298,11 @@ def test_pruned_circuit_is_normalized(bits, hidden_chow_liu_tree):
     """
     pruned = circuit_with_root(
         circuit=hidden_chow_liu_tree,
-        root=EdgeFlowPruning(pruned_fraction=0.75).pruned_root(
+        root=LeastUsedEdgePruning(pruned_fraction=0.75).pruned_root(
             root=hidden_chow_liu_tree.root,
-            edge_flows=random_edge_flows(circuit=hidden_chow_liu_tree, seed=2),
+            expected_edge_counts=random_expected_edge_counts(
+                circuit=hidden_chow_liu_tree, seed=2
+            ),
         ),
     )
 
@@ -302,12 +313,12 @@ def test_pruning_removes_the_units_that_lose_every_parent(hidden_chow_liu_tree):
     """
     A unit whose every incoming edge was pruned is removed with them.
     """
-    flows = random_edge_flows(circuit=hidden_chow_liu_tree, seed=3)
-    [root_flows, *_] = flows.flows_of_sum_layers
-    root_flows[:] = [1.0, 0.0, 0.0]
+    counts = random_expected_edge_counts(circuit=hidden_chow_liu_tree, seed=3)
+    [root_counts, *_] = counts.counts_of_sum_layers
+    root_counts[:] = [1.0, 0.0, 0.0]
 
-    pruned = EdgeFlowPruning(pruned_fraction=0.99).pruned_root(
-        root=hidden_chow_liu_tree.root, edge_flows=flows
+    pruned = LeastUsedEdgePruning(pruned_fraction=0.99).pruned_root(
+        root=hidden_chow_liu_tree.root, expected_edge_counts=counts
     )
 
     [child_of_root] = pruned.child_layers
@@ -320,7 +331,7 @@ def test_pruning_refuses_a_share_outside_zero_and_one(pruned_fraction: float) ->
     A share of the edges below zero or above one is no share at all.
     """
     with pytest.raises(PrunedFractionOutOfRangeError):
-        EdgeFlowPruning(pruned_fraction=pruned_fraction)
+        LeastUsedEdgePruning(pruned_fraction=pruned_fraction)
 
 
 # %% growing
@@ -333,7 +344,9 @@ def test_growing_without_noise_keeps_the_distribution(bits, hidden_chow_liu_tree
     """
     grown = circuit_with_root(
         circuit=hidden_chow_liu_tree,
-        root=Growing(noise_variance=0.0).grown_root(root=hidden_chow_liu_tree.root),
+        root=UnitDuplication(noise_variance=0.0).grown_root(
+            root=hidden_chow_liu_tree.root
+        ),
     )
 
     np.testing.assert_allclose(
@@ -353,7 +366,7 @@ def test_growing_doubles_every_unit_below_the_root_and_quadruples_their_sum_edge
     original_layers = hidden_chow_liu_tree.root.all_layers()
 
     grown_layers = (
-        Growing(noise_variance=0.1)
+        UnitDuplication(noise_variance=0.1)
         .grown_root(root=hidden_chow_liu_tree.root)
         .all_layers()
     )
@@ -383,10 +396,26 @@ def test_grown_circuit_with_noise_is_normalized(bits, hidden_chow_liu_tree):
     """
     grown = circuit_with_root(
         circuit=hidden_chow_liu_tree,
-        root=Growing(noise_variance=0.5).grown_root(root=hidden_chow_liu_tree.root),
+        root=UnitDuplication(noise_variance=0.5).grown_root(
+            root=hidden_chow_liu_tree.root
+        ),
     )
 
     assert total_probability(circuit=grown, bits=bits) == pytest.approx(1.0)
+
+
+def test_growing_twice_draws_new_noise(hidden_chow_liu_tree):
+    """
+    Every growing continues the generator of its seed, so a second growing of the same
+    circuit gets other noisy weights than the first.
+    """
+    unit_duplication = UnitDuplication(noise_variance=0.1)
+
+    [first, second] = [
+        unit_duplication.grown_root(root=hidden_chow_liu_tree.root) for _ in range(2)
+    ]
+
+    assert not np.allclose(first.edge_log_weights, second.edge_log_weights)
 
 
 def test_growing_refuses_a_root_that_is_not_one_sum_unit(hidden_chow_liu_tree):
@@ -397,7 +426,7 @@ def test_growing_refuses_a_root_that_is_not_one_sum_unit(hidden_chow_liu_tree):
     assert isinstance(units_of_root_variable, ProductLayer)
 
     with pytest.raises(RootIsNotOneSumUnitError):
-        Growing(noise_variance=0.1).grown_root(root=units_of_root_variable)
+        UnitDuplication(noise_variance=0.1).grown_root(root=units_of_root_variable)
 
 
 # %% pruning and growing
@@ -425,8 +454,12 @@ class ScriptedValidationRelearning(CircuitRelearning):
     ) -> LayeredProbabilisticCircuit:
         return circuit
 
-    def edge_flows(self, *, circuit: LayeredProbabilisticCircuit) -> EdgeFlows:
-        return random_edge_flows(circuit=circuit, seed=len(self.scored_circuits))
+    def expected_edge_counts(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> ExpectedEdgeCounts:
+        return random_expected_edge_counts(
+            circuit=circuit, seed=len(self.scored_circuits)
+        )
 
     def validation_log_likelihood(
         self, *, circuit: LayeredProbabilisticCircuit

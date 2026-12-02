@@ -1,21 +1,20 @@
 """
 Structure learning of sparse circuits by pruning and growing :cite:`dang2022sparse`:
 
-remove the sum edges of least flow on the data, copy every unit with noisy weights, and
-relearn the parameters, for as long as the validation log-likelihood rises.
+remove the sum edges that the fewest rows pass through, copy every unit with noisy
+weights, and relearn the parameters, for as long as the validation log-likelihood rises.
 """
 
 from __future__ import annotations
 
 # %% imports
 from abc import ABC, abstractmethod
-import dataclasses
 from dataclasses import dataclass, field
 
 import numpy as np
-import numpy.typing as npt
 from typing_extensions import Self
 
+from krrood.probabilistic_models.has_seed import HasSeed
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization import (
     EdgeCounts,
 )
@@ -27,10 +26,14 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 )
 from krrood.probabilistic_models.learning.structure.pruning_and_growing.exceptions import (
     PrunedFractionOutOfRangeError,
-    RootIsNotOneSumUnitError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
+    EdgeMask,
+    EdgeValues,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions import (
+    RootIsNotOneSumUnitError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
     HasParameterArrays,
@@ -59,20 +62,20 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-# %% edge flows
+# %% expected edge counts
 
 
 @dataclass(kw_only=True)
-class EdgeFlows:
+class ExpectedEdgeCounts:
     """
-    The flow of every sum edge of a circuit summed over rows, the expected number of
-    rows that pass through the edge.
+    The expected number of rows that pass through every sum edge of a circuit, called
+    the flow of the edge in :cite:`dang2022sparse`.
     """
 
-    flows_of_sum_layers: list[npt.NDArray[np.float64]]
+    counts_of_sum_layers: list[EdgeValues]
     """
-    The flows of every sum layer, in the order of :meth:`Layer.all_layers`, each in the
-    order of the layer's :attr:`InnerLayer.inner_layer_edges`.
+    The expected counts of every sum layer, in the order of :meth:`Layer.all_layers`,
+    each in the order of the layer's :attr:`InnerLayer.inner_layer_edges`.
     """
 
     @classmethod
@@ -84,18 +87,18 @@ class EdgeFlows:
         mini_batches: MiniBatches,
     ) -> Self:
         """
-        :param learning: Expectation maximization of the circuit whose flows are
-            computed.
+        :param learning: Expectation maximization of the circuit whose expected edge
+            counts are computed.
         :param data: The encoded rows, on the backend of the circuit's parameters.
         :param mini_batches: How the rows are split into batches.
-        :return: The flows of the circuit over the rows.
+        :return: The expected edge counts of the circuit over the rows.
         """
         statistics = learning.start_training(
             arguments=(data,), mini_batches=mini_batches
         ).statistics_of_every_row()
         return cls(
-            flows_of_sum_layers=[
-                # rounding can leave a vanishing flow slightly negative
+            counts_of_sum_layers=[
+                # rounding can leave a vanishing count slightly negative
                 np.maximum(
                     HasParameterArrays.host_copy(
                         layer.edges.edge_values(stored=layer_statistics.counts)
@@ -114,11 +117,11 @@ class EdgeFlows:
 
 
 @dataclass(kw_only=True)
-class EdgeFlowPruning:
+class LeastUsedEdgePruning:
     """
-    Removes a share of all sum edges, those of least flow ranked over the whole circuit,
-    the eFlow heuristic of :cite:`dang2022sparse`; every sum unit keeps its edge of
-    largest flow, and the units that lose every parent are removed with their edges.
+    Removes a share of all sum edges, those of least expected count ranked over the
+    whole circuit, the eFlow heuristic of :cite:`dang2022sparse`; every sum unit keeps
+    its edge of largest count, and the units that lose every parent are removed too.
     """
 
     pruned_fraction: float = 0.75
@@ -134,49 +137,51 @@ class EdgeFlowPruning:
             raise PrunedFractionOutOfRangeError(pruned_fraction=self.pruned_fraction)
 
     def kept_edges(
-        self, *, root: Layer, edge_flows: EdgeFlows
-    ) -> list[npt.NDArray[np.bool_]]:
+        self, *, root: Layer, expected_edge_counts: ExpectedEdgeCounts
+    ) -> list[EdgeMask]:
         """
         :param root: The root of the circuit.
-        :param edge_flows: The flows of the circuit's sum edges.
+        :param expected_edge_counts: The expected counts of the circuit's sum edges.
         :return: Whether every edge of every sum layer is kept, laid out as
-            :attr:`EdgeFlows.flows_of_sum_layers`.
+            :attr:`ExpectedEdgeCounts.counts_of_sum_layers`.
         """
-        flows = edge_flows.flows_of_sum_layers
-        all_flows = np.concatenate(flows)
-        is_kept = np.ones(len(all_flows), dtype=bool)
+        counts = expected_edge_counts.counts_of_sum_layers
+        all_counts = np.concatenate(counts)
+        is_kept = np.ones(len(all_counts), dtype=bool)
         is_kept[
-            np.argsort(all_flows, kind="stable")[
-                : int(self.pruned_fraction * len(all_flows))
+            np.argsort(all_counts, kind="stable")[
+                : int(self.pruned_fraction * len(all_counts))
             ]
         ] = False
         is_kept_by_layer = np.split(
-            is_kept, np.cumsum([len(layer_flows) for layer_flows in flows])[:-1]
+            is_kept, np.cumsum([len(layer_counts) for layer_counts in counts])[:-1]
         )
         sum_layers = [
             layer for layer in root.all_layers() if isinstance(layer, SumLayer)
         ]
-        for layer, layer_flows, layer_is_kept in zip(
-            sum_layers, flows, is_kept_by_layer
+        for layer, layer_counts, layer_is_kept in zip(
+            sum_layers, counts, is_kept_by_layer
         ):
             nodes = layer.inner_layer_edges.nodes
-            # edges by unit, largest flow first; the first edge of every unit is its best
-            by_unit = np.lexsort((-layer_flows, nodes))
+            # edges by unit, largest count first; the first edge of every unit is its best
+            by_unit = np.lexsort((-layer_counts, nodes))
             is_first_of_unit = np.ones(len(by_unit), dtype=bool)
             is_first_of_unit[1:] = nodes[by_unit][1:] != nodes[by_unit][:-1]
             layer_is_kept[by_unit[is_first_of_unit]] = True
         return is_kept_by_layer
 
-    def pruned_root(self, *, root: Layer, edge_flows: EdgeFlows) -> Layer:
+    def pruned_root(
+        self, *, root: Layer, expected_edge_counts: ExpectedEdgeCounts
+    ) -> Layer:
         """
         :param root: The root of the circuit, with numpy parameters.
-        :param edge_flows: The flows of the circuit's sum edges.
+        :param expected_edge_counts: The expected counts of the circuit's sum edges.
         :return: The root of the pruned circuit.
         """
         kept_by_layer = dict(
             zip(
                 [layer for layer in root.all_layers() if isinstance(layer, SumLayer)],
-                self.kept_edges(root=root, edge_flows=edge_flows),
+                self.kept_edges(root=root, expected_edge_counts=expected_edge_counts),
             )
         )
         rebuilt: dict[Layer, Layer] = {}
@@ -195,7 +200,7 @@ class EdgeFlowPruning:
 
     @staticmethod
     def pruned_sum_layer(
-        *, layer: SumLayer, child_layers: list[Layer], kept: npt.NDArray[np.bool_]
+        *, layer: SumLayer, child_layers: list[Layer], kept: EdgeMask
     ) -> SumLayer:
         """
         :param layer: A sum layer of the circuit.
@@ -223,23 +228,20 @@ class EdgeFlowPruning:
 
 
 @dataclass(kw_only=True)
-class Growing:
+class UnitDuplication(HasSeed):
     """
-    Copies every unit below the root of a circuit, algorithm 3 of
+    Copies every unit below the root of a circuit, the growing of algorithm 3 of
     :cite:`dang2022sparse`: a sum edge from unit n to unit c becomes the edges from n
     and its copy to c and its copy, each weight multiplied by noise around one; the copy
     of a product unit multiplies the copies of its children.
+
+    Every call draws new noise.
     """
 
     noise_variance: float = 0.1
     """
     The variance of the normal noise around one that every copied weight is multiplied
     with.
-    """
-
-    seed: int = 0
-    """
-    The seed of the noise.
     """
 
     def grown_root(self, *, root: Layer) -> Layer:
@@ -251,7 +253,6 @@ class Growing:
         """
         if not isinstance(root, SumLayer) or root.number_of_nodes != 1:
             raise RootIsNotOneSumUnitError(root=root)
-        random_number_generator = np.random.default_rng(self.seed)
         grown: dict[Layer, Layer] = {}
         for layer in reversed(root.all_layers()):
             if not isinstance(layer, InnerLayer):
@@ -263,7 +264,6 @@ class Growing:
                     layer=layer,
                     child_layers=child_layers,
                     copies_of_units=1 if layer is root else 2,
-                    random_number_generator=random_number_generator,
                 )
             else:
                 grown[layer] = self.grown_product_layer(
@@ -301,7 +301,6 @@ class Growing:
         layer: SumLayer,
         child_layers: list[Layer],
         copies_of_units: int,
-        random_number_generator: np.random.Generator,
     ) -> SumLayer:
         """
         :param layer: A sum layer of the circuit.
@@ -309,7 +308,6 @@ class Growing:
             by their copies.
         :param copies_of_units: How many units the grown layer holds per unit of the
             layer, the original among them.
-        :param random_number_generator: The source of the noise.
         :return: The sum layer whose every unit mixes the original and the copied
             children with noisy copies of the original weights, normalized.
         """
@@ -326,7 +324,7 @@ class Growing:
             for unit_copy in range(copies_of_units)
             for child_copy in range(2)
         ]
-        noise = random_number_generator.normal(
+        noise = self.random_number_generator.normal(
             1.0, np.sqrt(self.noise_variance), size=len(parts) * len(log_weights)
         )
         # a weight that the noise makes non-positive becomes the smallest positive one
@@ -363,10 +361,12 @@ class CircuitRelearning(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def edge_flows(self, *, circuit: LayeredProbabilisticCircuit) -> EdgeFlows:
+    def expected_edge_counts(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> ExpectedEdgeCounts:
         """
         :param circuit: A circuit as :meth:`relearned_circuit` returns it.
-        :return: The flows of its sum edges over the training rows.
+        :return: The expected counts of its sum edges over the training rows.
         """
         raise NotImplementedError
 
@@ -411,15 +411,14 @@ class PruningAndGrowing:
     likelihood or the most iterations are done.
     """
 
-    pruning: EdgeFlowPruning = field(default_factory=EdgeFlowPruning)
+    pruning: LeastUsedEdgePruning = field(default_factory=LeastUsedEdgePruning)
     """
     The pruning of every iteration.
     """
 
-    growing: Growing = field(default_factory=Growing)
+    unit_duplication: UnitDuplication = field(default_factory=UnitDuplication)
     """
-    The growing of the first iteration; every later one adds the iteration's number to
-    its seed.
+    The growing of every iteration.
     """
 
     most_iterations: int = 3
@@ -442,14 +441,12 @@ class PruningAndGrowing:
         validation_log_likelihoods = [
             relearning.validation_log_likelihood(circuit=circuit)
         ]
-        for iteration in range(self.most_iterations):
+        for _ in range(self.most_iterations):
             pruned = self.pruning.pruned_root(
                 root=best.to_namespace(np).root,
-                edge_flows=relearning.edge_flows(circuit=best),
+                expected_edge_counts=relearning.expected_edge_counts(circuit=best),
             )
-            grown = dataclasses.replace(
-                self.growing, seed=self.growing.seed + iteration
-            ).grown_root(root=pruned)
+            grown = self.unit_duplication.grown_root(root=pruned)
             candidate = relearning.relearned_circuit(
                 circuit=LayeredProbabilisticCircuit(best.variables, grown)
             )
