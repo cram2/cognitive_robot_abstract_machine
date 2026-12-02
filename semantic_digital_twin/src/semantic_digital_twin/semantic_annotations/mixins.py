@@ -362,13 +362,12 @@ class HasRootKinematicStructureEntity(
         relationship: IsPartWholeRelationship,
     ) -> None:
         """
-        Undo :meth:`_mount_strategy` in the kinematic structure: this part hangs from the
-        world root on a free joint, keeping its pose in the world.
+        Undo :meth:`_mount_strategy` in the kinematic structure. The part then hangs
+        from the world root on a free joint and keeps its pose in the world.
 
-        :param main_has_root_body_annotation: The annotation (the whole) this one is
-            being removed from as a part.
-        :param relationship: The metadata of the part-whole relationship field being
-            unmounted from, describing how the mount affected the whole.
+        :param main_has_root_body_annotation: The whole this part is removed from.
+        :param relationship: The metadata of the part-whole relationship field the part
+            is removed from. It says how the mount changed the whole.
         """
         world = main_has_root_body_annotation._world
         world.move_branch(
