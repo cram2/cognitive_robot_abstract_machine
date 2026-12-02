@@ -1,3 +1,8 @@
+"""
+The RoboCasa fixture and object categories this adapter recognises, and the semantic
+annotations they are annotated with.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -20,6 +25,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Cup,
     Dishwasher,
     Drawer,
+    Floor,
     Fridge,
     Hood,
     Kettle,
@@ -88,6 +94,7 @@ class RoboCasaKitchenApplianceCategory(StrEnum):
     STOVE = "stove"
     TOASTER = "toaster"
     COFFEE_MACHINE = "coffee_machine"
+    FLOOR = "floor"
 
 
 class RoboCasaObjectCategory(StrEnum):
@@ -207,7 +214,11 @@ class RoboCasaKitchenApplianceResolver(RoboCasaCategoryResolver):
         RoboCasaKitchenApplianceCategory.STOVE: Cooktop,
         RoboCasaKitchenApplianceCategory.TOASTER: Toaster,
         RoboCasaKitchenApplianceCategory.COFFEE_MACHINE: CoffeeMachine,
+        RoboCasaKitchenApplianceCategory.FLOOR: Floor,
     }
+    """
+    The semantic annotation a fixture of each category is annotated with.
+    """
 
 
 @dataclass

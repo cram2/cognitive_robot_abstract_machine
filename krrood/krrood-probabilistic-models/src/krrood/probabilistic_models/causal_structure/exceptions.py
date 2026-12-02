@@ -111,24 +111,6 @@ class NotAnEndOfTheEdge(ProbabilisticModelException):
 
 
 @dataclass
-class CyclicGraph(ProbabilisticModelException):
-    """
-    Raised when a graph whose edges are all directed has a directed cycle.
-    """
-
-    cycle: list[GraphNode]
-    """
-    The nodes on one cycle, in order.
-    """
-
-    def error_message(self) -> str:
-        return f"The graph has the directed cycle {' -> '.join(node.name for node in self.cycle)}."
-
-    def suggest_correction(self) -> str:
-        return "Reverse or remove an edge on the cycle."
-
-
-@dataclass
 class InconsistentGraph(ProbabilisticModelException):
     """
     Raised when no way of orienting a graph's undirected edges gives a directed acyclic
