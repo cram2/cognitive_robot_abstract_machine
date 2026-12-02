@@ -10,20 +10,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from typing_extensions import Self
+from typing_extensions import Generic
 
 from krrood.bounds import Bounds
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.identifier_and_name import NameT
 from krrood.patterns.interface import Interface
-from krrood_spatial_math.coordinate_system import AffineFrame
+from krrood_spatial_math.coordinate_system import (
+    AffineFrame,
+    FrameAxis,
+    GenericCoordinate,
+)
 from krrood_spatial_math.point import Point
-from krrood_spatial_math.space import EuclideanSpace2Dimensional
+from krrood_spatial_math.space import EuclideanSpace
 from krrood_spatial_math.vector import Vector
 
 # %% the plane images lie on, and the coordinate systems on it
 
 
-class ImagePlane(EuclideanSpace2Dimensional, Interface):
+class ImagePlane(EuclideanSpace, Interface):
     """
     The plane a camera shows its scene on; every image the camera takes, and every crop
     and resize of one, lies on the same plane.
@@ -38,6 +43,10 @@ class ImageCoordinateSystem(AffineFrame[ImagePlane, NameT], Interface):
     Its axes are one pixel long, so two image coordinate systems of one plane differ by
     scaling and shifting each axis.
     """
+
+    @classproperty
+    def axes(cls) -> tuple[FrameAxis, ...]:
+        return (FrameAxis.X, FrameAxis.Y)
 
 
 # %% the size of an image
@@ -64,17 +73,19 @@ class Resolution:
 
 
 @dataclass(kw_only=True)
-class ImageVector(Vector[ImageCoordinateSystem, float]):
+class ImageVector(
+    Vector[ImageCoordinateSystem, GenericCoordinate], Generic[GenericCoordinate]
+):
     """
     A displacement across an image, in pixels.
     """
 
-    x: float
+    x: GenericCoordinate
     """
     Pixels to the right.
     """
 
-    y: float
+    y: GenericCoordinate
     """
     Pixels down.
     """
@@ -85,47 +96,19 @@ class ImageVector(Vector[ImageCoordinateSystem, float]):
     known.
     """
 
-    @property
-    def coordinates(self) -> tuple[float, float]:
-        """
-        The pixels along ``x`` and then along ``y``, the order of the image axes.
-        """
-        return self.x, self.y
-
-    def __add__(self, other: Self) -> Self:
-        return type(self)(
-            x=self.x + other.x,
-            y=self.y + other.y,
-            coordinate_system=self.coordinate_system,
-        )
-
-    def __sub__(self, other: Self) -> Self:
-        return type(self)(
-            x=self.x - other.x,
-            y=self.y - other.y,
-            coordinate_system=self.coordinate_system,
-        )
-
-    def __mul__(self, factor: float) -> Self:
-        return type(self)(
-            x=self.x * factor,
-            y=self.y * factor,
-            coordinate_system=self.coordinate_system,
-        )
-
 
 @dataclass(kw_only=True)
-class ImagePoint(Point[ImageCoordinateSystem, float, ImageVector]):
+class ImagePoint(Point[ImageVector[GenericCoordinate]], Generic[GenericCoordinate]):
     """
     A position on an image, anywhere between its pixels.
     """
 
-    x: float
+    x: GenericCoordinate
     """
     Pixels from the image's left edge.
     """
 
-    y: float
+    y: GenericCoordinate
     """
     Pixels from the image's top edge.
     """
@@ -136,41 +119,25 @@ class ImagePoint(Point[ImageCoordinateSystem, float, ImageVector]):
     known.
     """
 
-    @property
-    def coordinates(self) -> tuple[float, float]:
-        """
-        The pixels along ``x`` and then along ``y``, the order of the image axes.
-        """
-        return self.x, self.y
-
-    def __sub__(self, other: Self) -> ImageVector:
-        return ImageVector(
-            x=self.x - other.x,
-            y=self.y - other.y,
-            coordinate_system=self.coordinate_system,
-        )
-
-    def __add__(self, vector: ImageVector) -> Self:
-        return type(self)(
-            x=self.x + vector.x,
-            y=self.y + vector.y,
-            coordinate_system=self.coordinate_system,
-        )
-
 
 # %% boxes anywhere on an image
 
 
 @dataclass(kw_only=True)
-class ImageBox(Bounds[ImagePoint]):
+class ImageBox(Bounds[ImagePoint[GenericCoordinate]], Generic[GenericCoordinate]):
     """
     An axis-aligned box on an image, its edges anywhere between pixels.
     """
 
     @classmethod
     def from_corner_and_size(
-        cls, *, left: float, top: float, width: float, height: float
-    ) -> ImageBox:
+        cls,
+        *,
+        left: GenericCoordinate,
+        top: GenericCoordinate,
+        width: GenericCoordinate,
+        height: GenericCoordinate,
+    ) -> ImageBox[GenericCoordinate]:
         """
         :param left: Pixels from the image's left edge to the box's.
         :param top: Pixels from the image's top edge to the box's.
@@ -184,7 +151,7 @@ class ImageBox(Bounds[ImagePoint]):
         )
 
     @classmethod
-    def covering(cls, *, resolution: Resolution) -> ImageBox:
+    def covering(cls, *, resolution: Resolution) -> ImageBox[int]:
         """
         :param resolution: The size of an image.
         :return: The box covering a whole image of that size.
@@ -194,48 +161,50 @@ class ImageBox(Bounds[ImagePoint]):
         )
 
     @property
-    def left(self) -> float:
+    def left(self) -> GenericCoordinate:
         """
         Pixels from the image's left edge to the box's.
         """
         return self.lower.x
 
     @property
-    def top(self) -> float:
+    def top(self) -> GenericCoordinate:
         """
         Pixels from the image's top edge to the box's.
         """
         return self.lower.y
 
     @property
-    def right(self) -> float:
+    def right(self) -> GenericCoordinate:
         """
         Pixels from the image's left edge to the box's right edge.
         """
         return self.upper.x
 
     @property
-    def bottom(self) -> float:
+    def bottom(self) -> GenericCoordinate:
         """
         Pixels from the image's top edge to the box's bottom edge.
         """
         return self.upper.y
 
     @property
-    def width(self) -> float:
+    def width(self) -> GenericCoordinate:
         """
         How many columns wide it is.
         """
         return self.right - self.left
 
     @property
-    def height(self) -> float:
+    def height(self) -> GenericCoordinate:
         """
         How many rows tall it is.
         """
         return self.bottom - self.top
 
-    def largest_centred(self, *, aspect_ratio: float) -> ImageBox:
+    def largest_centred(
+        self: ImageBox[float], *, aspect_ratio: float
+    ) -> ImageBox[float]:
         """
         :param aspect_ratio: Width over height.
         :return: The largest box of that aspect ratio centred in this one.
@@ -274,7 +243,7 @@ class Pixel:
     """
 
     @classmethod
-    def nearest(cls, *, point: ImagePoint) -> Pixel:
+    def nearest(cls, *, point: ImagePoint[float]) -> Pixel:
         """
         :param point: A position on an image.
         :return: The pixel it falls on.
@@ -303,7 +272,7 @@ class PixelBox(Bounds[Pixel]):
         )
 
     @classmethod
-    def nearest(cls, *, box: ImageBox) -> PixelBox:
+    def nearest(cls, *, box: ImageBox[float]) -> PixelBox:
         """
         :param box: A box on an image.
         :return: The whole pixels it covers, its edges rounded to the nearest.

@@ -1,6 +1,7 @@
 """
 Generate the ORM interface of semantic_digital_twin, built on the one of
-:mod:`krrood.probabilistic_models`, together with the colours of :mod:`krrood_image.color`.
+:mod:`krrood.probabilistic_models`, together with the colours of
+:mod:`krrood_image.color`.
 
 Classes that :mod:`semantic_digital_twin.orm.model` maps itself are mapped there.
 """

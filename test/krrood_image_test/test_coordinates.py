@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 
 from krrood.patterns.exceptions import InterfaceInstantiationError
+from krrood.symbolic_math import symbolic_math as sm
 from krrood_image.coordinates import (
     ImageBox,
     ImageCoordinateSystem,
@@ -20,13 +21,13 @@ from krrood_image.coordinates import (
 )
 from krrood_spatial_math.coordinate_system import (
     AffineFrame,
-    AffineFrameT,
     CartesianFrame,
-    CoordinateT,
-    SpaceT,
+    FrameAxis,
+    GenericAffineFrame,
+    GenericCoordinate,
+    GenericSpace,
 )
-from krrood_spatial_math.space import EuclideanSpace2Dimensional
-from krrood_spatial_math.vector import VectorT
+from krrood_spatial_math.space import EuclideanSpace
 
 # %% the plane images lie on, and the coordinate systems on it
 
@@ -41,11 +42,11 @@ def test_an_image_interface_cannot_be_instantiated(interface: type) -> None:
         interface()
 
 
-def test_an_image_plane_is_a_two_dimensional_euclidean_space() -> None:
+def test_an_image_plane_is_a_euclidean_space() -> None:
     """
-    An image plane has distances and angles and two directions, like any flat surface.
+    An image plane has distances and angles, like any flat surface.
     """
-    assert issubclass(ImagePlane, EuclideanSpace2Dimensional)
+    assert issubclass(ImagePlane, EuclideanSpace)
 
 
 def test_an_image_coordinate_system_charts_an_image_plane() -> None:
@@ -53,9 +54,17 @@ def test_an_image_coordinate_system_charts_an_image_plane() -> None:
     The space an image coordinate system is bound to is the image plane.
     """
     assert (
-        ImageCoordinateSystem.get_type_of_generic_parameter(parameter=SpaceT)
+        ImageCoordinateSystem.get_type_of_generic_parameter(parameter=GenericSpace)
         is ImagePlane
     )
+
+
+def test_an_image_coordinate_system_names_its_axes_x_and_y() -> None:
+    """
+    The axes of an image coordinate system run along the columns and then down the rows,
+    named as the coordinates of its points are.
+    """
+    assert ImageCoordinateSystem.axes == (FrameAxis.X, FrameAxis.Y)
 
 
 def test_an_image_coordinate_system_is_an_affine_frame() -> None:
@@ -84,24 +93,20 @@ def test_an_image_value_is_given_in_an_image_coordinate_system(
     tells them apart from metric points and vectors.
     """
     assert (
-        value_type.get_type_of_generic_parameter(parameter=AffineFrameT)
+        value_type.get_type_of_generic_parameter(parameter=GenericAffineFrame)
         is ImageCoordinateSystem
     )
 
 
-@pytest.mark.parametrize("value_type", [ImagePoint, ImageVector])
-def test_an_image_values_coordinates_are_floats(value_type: type) -> None:
+@pytest.mark.parametrize("value_type", [ImagePoint, ImageVector, ImageBox])
+def test_an_image_values_coordinate_type_is_left_to_its_user(
+    value_type: type,
+) -> None:
     """
-    Positions and displacements lie anywhere between pixels.
+    Positions, displacements and boxes lie anywhere between pixels, given by numbers or
+    by symbolic expressions standing for them.
     """
-    assert value_type.get_type_of_generic_parameter(parameter=CoordinateT) is float
-
-
-def test_an_image_point_is_moved_by_an_image_vector() -> None:
-    """
-    The vector an image point is moved by is an image vector.
-    """
-    assert ImagePoint.get_type_of_generic_parameter(parameter=VectorT) is ImageVector
+    assert value_type.__parameters__ == (GenericCoordinate,)
 
 
 def test_the_difference_of_two_points_moves_one_onto_the_other() -> None:
@@ -112,6 +117,36 @@ def test_the_difference_of_two_points_moves_one_onto_the_other() -> None:
     displacement = end - start
     assert displacement == ImageVector(x=2.5, y=-3.0)
     assert start + displacement == end
+
+
+def test_the_difference_of_two_symbolic_points_is_a_symbolic_image_vector() -> None:
+    """
+    Points whose coordinates are symbolic subtract into an image vector of symbolic
+    coordinates, as numeric ones do.
+    """
+    x = sm.FloatVariable(name="x")
+    y = sm.FloatVariable(name="y")
+    start = ImagePoint(x=x, y=y)
+    end = ImagePoint(x=x + 3, y=y * 2)
+
+    displacement = end - start
+
+    assert type(displacement) is ImageVector
+    assert displacement.x.equivalent(other=3)
+    assert displacement.y.equivalent(other=y)
+
+
+def test_a_symbolic_image_vector_is_stretched_by_a_factor() -> None:
+    """
+    An image vector of symbolic coordinates is stretched along both axes.
+    """
+    x = sm.FloatVariable(name="x")
+    y = sm.FloatVariable(name="y")
+
+    stretched = ImageVector(x=x, y=y) * 2.0
+
+    assert stretched.x.equivalent(other=2.0 * x)
+    assert stretched.y.equivalent(other=2.0 * y)
 
 
 def test_an_image_points_coordinates_are_its_x_and_y() -> None:
@@ -134,6 +169,23 @@ def test_a_box_from_its_corner_and_size_has_that_corner_and_size() -> None:
     box = ImageBox.from_corner_and_size(left=left, top=top, width=width, height=height)
     assert (box.left, box.top, box.width, box.height) == (left, top, width, height)
     assert box.lower == ImagePoint(x=left, y=top)
+
+
+def test_a_box_of_symbolic_corners_reports_its_symbolic_size() -> None:
+    """
+    A box whose corner and size are symbolic reports its edges and size symbolically.
+    """
+    left = sm.FloatVariable(name="left")
+    top = sm.FloatVariable(name="top")
+    width = sm.FloatVariable(name="width")
+    height = sm.FloatVariable(name="height")
+
+    box = ImageBox.from_corner_and_size(left=left, top=top, width=width, height=height)
+
+    assert box.right.equivalent(other=left + width)
+    assert box.bottom.equivalent(other=top + height)
+    assert box.width.equivalent(other=width)
+    assert box.height.equivalent(other=height)
 
 
 def test_the_box_covering_an_image_covers_every_pixel(resolution: Resolution) -> None:

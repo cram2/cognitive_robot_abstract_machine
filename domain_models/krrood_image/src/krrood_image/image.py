@@ -59,7 +59,7 @@ class ColorImage:
         height, width = self.pixels.shape[:2]
         return Resolution(width=width, height=height)
 
-    def pasted(self, *, picture: ColorImage, into: ImageBox) -> ColorImage:
+    def pasted(self, *, picture: ColorImage, into: ImageBox[float]) -> ColorImage:
         """
         :param picture: What to paste.
         :param into: Where, and how big; what leaves the image is cropped.
@@ -79,7 +79,7 @@ class ColorImage:
         ]
         return ColorImage(pixels=result)
 
-    def fitted(self, *, picture: ColorImage, into: ImageBox) -> ColorImage:
+    def fitted(self, *, picture: ColorImage, into: ImageBox[float]) -> ColorImage:
         """
         :param picture: What to paste.
         :param into: The room it may take.
@@ -117,7 +117,7 @@ class ColorImage:
         return ColorImage(pixels=np.clip(mixed + 0.5, 0, white).astype(np.uint8))
 
     def framed(
-        self, *, around: ImageBox, color: Color, thickness: int = 3
+        self, *, around: ImageBox[float], color: Color, thickness: int = 3
     ) -> ColorImage:
         """
         :param around: The box.
@@ -127,7 +127,7 @@ class ColorImage:
         """
         return self._rectangle_drawn(around=around, color=color, thickness=thickness)
 
-    def filled(self, *, around: ImageBox, color: Color) -> ColorImage:
+    def filled(self, *, around: ImageBox[float], color: Color) -> ColorImage:
         """
         :param around: The box.
         :param color: What it is painted in.
@@ -136,7 +136,7 @@ class ColorImage:
         return self._rectangle_drawn(around=around, color=color, thickness=cv2.FILLED)
 
     def _rectangle_drawn(
-        self, *, around: ImageBox, color: Color, thickness: int
+        self, *, around: ImageBox[float], color: Color, thickness: int
     ) -> ColorImage:
         """
         :param around: The box.
@@ -156,7 +156,12 @@ class ColorImage:
         return ColorImage(pixels=result)
 
     def lined(
-        self, *, start: ImagePoint, end: ImagePoint, color: Color, thickness: int = 2
+        self,
+        *,
+        start: ImagePoint[float],
+        end: ImagePoint[float],
+        color: Color,
+        thickness: int = 2,
     ) -> ColorImage:
         """
         :param start: Where the line starts.
@@ -179,8 +184,8 @@ class ColorImage:
     def arrowed(
         self,
         *,
-        start: ImagePoint,
-        end: ImagePoint,
+        start: ImagePoint[float],
+        end: ImagePoint[float],
         color: Color,
         thickness: int = 2,
         head_length: float = 12.0,
