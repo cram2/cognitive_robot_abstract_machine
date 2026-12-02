@@ -1146,7 +1146,9 @@ def test_gcs_navigation_leaves_from_the_free_point_nearest_a_robot_too_close_to_
         world=world, robot=robot, action=action
     )
 
-    first_waypoint = world.transform(action._waypoints()[0], world.root)
+    first_waypoint = world.transform(
+        action._waypoints()[0].to_point_3_dimensional(), world.root
+    )
 
     assert first_waypoint.to_np()[:2] == pytest.approx(edge.to_np()[:2], abs=1e-6)
 
@@ -1181,7 +1183,9 @@ def test_gcs_navigation_keeps_the_obstacle_clearance(
     )
     attach_to_statechart(action, extensions)
 
-    first_waypoint = world.transform(action._waypoints()[0], world.root)
+    first_waypoint = world.transform(
+        action._waypoints()[0].to_point_3_dimensional(), world.root
+    )
 
     assert first_waypoint.to_np()[:2] == pytest.approx(edge.to_np()[:2], abs=1e-6)
 
