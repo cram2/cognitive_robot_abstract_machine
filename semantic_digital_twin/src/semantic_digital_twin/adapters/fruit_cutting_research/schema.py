@@ -251,11 +251,11 @@ class FruitCuttingTissue(StrEnum):
 
 # %% Fruits
 
-FruitT = TypeVar("FruitT", bound=Fruit)
+GenericFruit = TypeVar("GenericFruit", bound=Fruit)
 
 
 @dataclass(kw_only=True)
-class FruitCuttingFruit(Generic[FruitT], SubClassSafeGeneric, ABC):
+class FruitCuttingFruit(Generic[GenericFruit], SubClassSafeGeneric, ABC):
     """
     A fruit the generator has a template for, at the stage a sample was drawn at. Each
     subclass binds the semantic annotation the fruit becomes.
@@ -300,11 +300,11 @@ class FruitCuttingFruit(Generic[FruitT], SubClassSafeGeneric, ABC):
         """
 
     @classproperty
-    def fruit_type(cls) -> type[FruitT]:
+    def fruit_type(cls) -> type[GenericFruit]:
         """
         :return: The type of semantic annotation the fruit becomes.
         """
-        return cls.get_type_of_generic_parameter(parameter=FruitT)
+        return cls.get_type_of_generic_parameter(parameter=GenericFruit)
 
     @classmethod
     def from_json(cls, *, data: dict[str, Any]) -> FruitCuttingFruit:
@@ -336,7 +336,7 @@ class FruitCuttingFruit(Generic[FruitT], SubClassSafeGeneric, ABC):
             return None
         return Ripeness.from_stage(stage=ripeness_stage)
 
-    def to_semantic_annotation(self, *, root: Body) -> FruitT:
+    def to_semantic_annotation(self, *, root: Body) -> GenericFruit:
         """
         :param root: The body of the fruit.
         :return: The fruit as a semantic annotation, with its ripeness.
