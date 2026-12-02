@@ -1,4 +1,8 @@
-# krrood/entity_query_language/diagram_introspection.py
+"""
+Discovering the attributes of a class, its property descriptors included, for its
+class diagram.
+"""
+
 from __future__ import annotations
 
 import inspect

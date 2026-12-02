@@ -239,3 +239,7 @@ class JaxExpectationMaximizationTraining(
 
     def update_parameters(self) -> None:
         self.state = self.compiled_update(state=self.state)
+
+    @property
+    def accumulated_statistics(self) -> list[SufficientStatistics]:
+        return self.state.statistics

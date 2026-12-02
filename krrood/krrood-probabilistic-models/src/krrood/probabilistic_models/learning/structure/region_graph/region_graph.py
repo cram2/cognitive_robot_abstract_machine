@@ -16,6 +16,10 @@ from sortedcontainers import SortedSet
 from typing_extensions import Iterable, Self
 
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
+    DependsOnSeedSequence,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
 )
@@ -122,7 +126,7 @@ class Partition(RegionGraphNode):
 
 
 @dataclass(eq=False, kw_only=True)
-class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
+class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
     """
     A region graph is a directed acyclic bipartite graph that represents a (potentially
     repeated) partition of variables, built as in Algorithm 1 of
@@ -152,10 +156,12 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
     A repetition is another partitioning on the set of variables.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+    )
     """
-    The seed of :attr:`random_number_generator`, which fixes the graph and the initial
-    parameters of its circuits.
+    The seed sequence of the graph and of the initial parameters of its circuits, each
+    drawn from a child of its own.
     """
 
     initial_weight_range: SimpleInterval = field(
@@ -190,28 +196,22 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
     circuit are drawn uniformly from, before they are normalized.
     """
 
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator that draws the random partitions and the initial parameters of the
-    circuits.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Seed :attr:`random_number_generator` with :attr:`seed`.
-        """
-        self.random_number_generator = np.random.default_rng(self.seed)
-
     def create_random_region_graph(self) -> Self:
         """
         Split the root region :attr:`repetitions` times, in place.
 
         :return: This region graph.
         """
+        [partition_seed_sequence, _] = self.seed_sequence.children(number=2)
+        random_number_generator = partition_seed_sequence.random_number_generator()
         root = VariableRegion(variables=self.variables)
         self.add_node(root)
-        for repetition in range(self.repetitions):
-            self.random_split(region=root, depth=self.depth)
+        for _ in range(self.repetitions):
+            self.random_split(
+                region=root,
+                depth=self.depth,
+                random_number_generator=random_number_generator,
+            )
         return self
 
     def regions(self) -> Iterable[VariableRegion]:
@@ -230,7 +230,13 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
             if isinstance(node, Partition):
                 yield node
 
-    def random_split(self, *, region: VariableRegion, depth: int) -> None:
+    def random_split(
+        self,
+        *,
+        region: VariableRegion,
+        depth: int,
+        random_number_generator: np.random.Generator,
+    ) -> None:
         """
         Add a random partition of a region and split its regions again, until
         ``depth`` splits are made or a region holds a single variable, which stays a
@@ -238,17 +244,22 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
 
         :param region: The region to split.
         :param depth: The number of splits left.
+        :param random_number_generator: The generator that draws the partitions.
         """
         if depth < 1 or len(region.variables) < 2:
             return
         partition = Partition()
         self.add_edge(region, partition)
         for part in region.random_partition(
-            random_number_generator=self.random_number_generator,
+            random_number_generator=random_number_generator,
             number_of_parts=self.partitions,
         ):
             self.add_edge(partition, part)
-            self.random_split(region=part, depth=depth - 1)
+            self.random_split(
+                region=part,
+                depth=depth - 1,
+                random_number_generator=random_number_generator,
+            )
 
     @property
     def root(self) -> VariableRegion:
@@ -287,6 +298,8 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
             raise PredictedVariableInRegionGraphError(
                 predicted_variable=predicted_variable
             )
+        [_, parameter_seed_sequence] = self.seed_sequence.children(number=2)
+        random_number_generator = parameter_seed_sequence.random_number_generator()
         variables = SortedSet(self.variables)
         number_of_root_units = 1
         if predicted_variable is not None:
@@ -308,12 +321,14 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
                             if self.in_degree(node) == 0
                             else sum_units
                         ),
+                        random_number_generator=random_number_generator,
                     )
                 else:
                     node.layer = self.fully_factorized_input_layer(
                         region=node,
                         variables=variables,
                         input_units=input_units,
+                        random_number_generator=random_number_generator,
                     )
 
         root = self.root.layer
@@ -321,6 +336,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
             root = self.fully_connected_sum_layer(
                 children=[self.root],
                 number_of_nodes=number_of_root_units,
+                random_number_generator=random_number_generator,
             )
         if predicted_variable is not None:
             root = self.mixture_of_categories(
@@ -333,18 +349,23 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
         )
 
     def fully_connected_sum_layer(
-        self, *, children: list[RegionGraphNode], number_of_nodes: int
+        self,
+        *,
+        children: list[RegionGraphNode],
+        number_of_nodes: int,
+        random_number_generator: np.random.Generator,
     ) -> SumLayer:
         """
         :param children: The nodes whose layers the sum units mix.
         :param number_of_nodes: The number of sum units.
+        :param random_number_generator: The generator that draws the weights.
         :return: The sum layer that connects every unit to every unit of every child,
             with dense edges and weights drawn from :attr:`initial_weight_range`.
         """
         child_layers = [child.layer for child in children]
         number_of_columns = sum(layer.number_of_nodes for layer in child_layers)
         rows, columns = np.nonzero(np.ones((number_of_nodes, number_of_columns)))
-        weights = self.random_number_generator.uniform(
+        weights = random_number_generator.uniform(
             self.initial_weight_range.lower,
             self.initial_weight_range.upper,
             len(rows),
@@ -362,17 +383,22 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
         region: VariableRegion,
         variables: SortedSet,
         input_units: int,
+        random_number_generator: np.random.Generator,
     ) -> Layer:
         """
         :param region: A leaf region.
         :param variables: The variables of the circuit.
         :param input_units: The number of input distributions.
+        :param random_number_generator: The generator that draws the parameters.
         :return: The layer whose unit ``i`` is the product of the ``i``-th univariate
             input distribution of every variable of the region.
         """
         univariate_layers = [
             self.input_layer(
-                variable=variable, variables=variables, input_units=input_units
+                variable=variable,
+                variables=variables,
+                input_units=input_units,
+                random_number_generator=random_number_generator,
             )
             for variable in region.variables
         ]
@@ -381,12 +407,18 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
         return ProductLayer.node_wise_product_of(univariate_layers)
 
     def input_layer(
-        self, *, variable: Variable, variables: SortedSet, input_units: int
+        self,
+        *,
+        variable: Variable,
+        variables: SortedSet,
+        input_units: int,
+        random_number_generator: np.random.Generator,
     ) -> GaussianLayer | SymbolicLayer:
         """
         :param variable: The variable of a leaf region.
         :param variables: The variables of the circuit.
         :param input_units: The number of input units.
+        :param random_number_generator: The generator that draws the parameters.
         :return: Gaussians with means drawn from :attr:`initial_location_range` and
             standard deviations from :attr:`initial_scale_range` for a continuous
             variable, categorical distributions with probabilities drawn from
@@ -397,13 +429,13 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
         if isinstance(variable, Continuous):
             return GaussianLayer(
                 np.full(input_units, variable_index, dtype=np.int64),
-                self.random_number_generator.uniform(
+                random_number_generator.uniform(
                     self.initial_location_range.lower,
                     self.initial_location_range.upper,
                     input_units,
                 ),
                 np.log(
-                    self.random_number_generator.uniform(
+                    random_number_generator.uniform(
                         self.initial_scale_range.lower,
                         self.initial_scale_range.upper,
                         input_units,
@@ -412,7 +444,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
             )
         if isinstance(variable, Symbolic):
             number_of_states = len(variable.domain.simple_sets)
-            probabilities = self.random_number_generator.uniform(
+            probabilities = random_number_generator.uniform(
                 self.initial_probability_range.lower,
                 self.initial_probability_range.upper,
                 (input_units, number_of_states),

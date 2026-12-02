@@ -34,14 +34,10 @@ class StillGrasping(
     HasTwoFingerGripperParameter,
 ):
     """
-    Watches a two-finger gripper once :attr:`closing_step` closed its fingertips on an
-    object: observes ``False`` once they close nearly as far as they do with nothing
-    between them, so they do not hold the object, whether they missed it or it slipped
-    out, and ``True``, which ends this monitor, once they open wider than it to let it
-    go.
-
-    Wire :meth:`cancel_motion` to abort a motion whose gripper does not hold the
-    object.
+    Watches a two-finger gripper once :attr:`closing_step` closed it on an object:
+    observes ``False`` once the fingertips close nearly to :attr:`empty_separation`, so
+    they do not hold it, and ``True``, which ends this monitor, once they open wider
+    than it. :meth:`cancel_motion` aborts a motion whose gripper does not hold it.
     """
 
     object_width: float

@@ -34,8 +34,8 @@ from giskardpy.motion_statechart.tasks.gripper import MovesGripperToConfiguratio
 from krrood.parametrization.causal_relation import OutcomeEndpoint
 from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
     RotationMatrix,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -110,14 +110,14 @@ def grasp_of_a_carton() -> tuple[GraspingAction, list]:
         root_specification=BodySpecification.box(
             "milk",
             Scale(0.07, 0.07, 0.2),
-            parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=0.5, z=0.6),
+            parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0.5, z=0.6),
             connection_specification=Connection6DoFSpecification(),
         ),
     ).spawn(world)
     grasp = GraspingAction(
         grasp_candidate=GraspCandidate(
             milk,
-            Pose(
+            Pose3Dimensional(
                 orientation=RotationMatrix.from_rpy(pitch=np.pi / 2).quaternion,
                 reference_frame=milk.root,
             ),
@@ -299,7 +299,7 @@ def test_a_cause_that_is_a_pose_reads_as_its_position_in_its_frame(
 ) -> None:
     grasp, _ = grasp_of_a_carton
     milk = grasp.grasp_candidate.graspable
-    pose = Pose.from_xyz_rpy(x=0.01, y=0.02, z=0.03, reference_frame=milk.root)
+    pose = Pose3Dimensional.from_xyz_rpy(x=0.01, y=0.02, z=0.03, reference_frame=milk.root)
 
     assert (
         DeclaredCause.describe_value(value=pose)

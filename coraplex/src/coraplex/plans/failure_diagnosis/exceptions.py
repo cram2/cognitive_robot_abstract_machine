@@ -31,7 +31,7 @@ from krrood.parametrization.causal_relation import (
 )
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.identifier_and_name import HasName
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
 
 if TYPE_CHECKING:
@@ -239,7 +239,7 @@ class DeclaredCause:
             return "not given"
         if isinstance(value, float):
             return f"{value:.3g}"
-        if isinstance(value, Pose):
+        if isinstance(value, Pose3Dimensional):
             x, y, z = (coordinate * 100 for coordinate in value.position.to_np()[:3])
             return (
                 f"({x:.1f}, {y:.1f}, {z:.1f}) cm from the origin of "

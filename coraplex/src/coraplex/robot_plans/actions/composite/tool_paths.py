@@ -10,7 +10,9 @@ from dataclasses import dataclass
 import numpy as np
 from typing_extensions import Callable
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -35,7 +37,9 @@ def _local_bounding_box(body: Body, use_visual: bool = False) -> VolumetricBound
     :return: The local axis-aligned bounding box of the body in its own frame.
     """
     geometry = body.visual if use_visual else body.collision
-    return geometry.as_bounding_box_collection_in_frame(body).bounding_box()
+    return geometry.bounding_box_collection_in_frame(
+        reference_frame=body
+    ).bounding_box()
 
 
 @dataclass(kw_only=True)
@@ -114,7 +118,7 @@ class ToolPath:
     def sample(
         self,
         *,
-        frame: HomogeneousTransformationMatrix,
+        frame: HomogeneousTransformationMatrix3Dimensional,
         dt: float = 0.01,
         t0: float = 0.0,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, fields
 
 from typing_extensions import TYPE_CHECKING, Any, Self
 
+from coraplex.ticked_node import CoraplexTickedNode
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.plan_transformation import PlanRewriting
 from krrood.parametrization.causal_relation import CausalEndpoint, CausalRelation
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class Action(CompositeNode, ABC):
+class Action(CoraplexTickedNode, CompositeNode, ABC):
     """
     Something a robot does, described by the parameters it is given and run as a node of
     a statechart.

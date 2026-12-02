@@ -17,6 +17,7 @@ from sklearn.feature_selection import mutual_info_classif, mutual_info_regressio
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
+from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedMutualInformationVariableError,
 )
@@ -160,7 +161,9 @@ class GaussianMutualInformation(MutualInformationEstimator):
 
 
 @dataclass(kw_only=True)
-class NearestNeighbourMutualInformation(MutualInformationEstimator):
+class NearestNeighbourMutualInformation(
+    MutualInformationEstimator, DependsOnSeedSequence
+):
     """
     The nearest neighbour estimate of the mutual information
     :cite:`kraskov2004estimating` as :mod:`sklearn.feature_selection` computes it, for
@@ -171,12 +174,6 @@ class NearestNeighbourMutualInformation(MutualInformationEstimator):
     neighbours: int = 3
     """
     The number of neighbours of every row the estimate counts in.
-    """
-
-    seed: int = 0
-    """
-    The seed of the rows sampled and of the noise added to continuous values to break
-    ties.
     """
 
     maximum_rows: int | None = 10000
@@ -196,7 +193,7 @@ class NearestNeighbourMutualInformation(MutualInformationEstimator):
         if self.maximum_rows is None or len(data) <= self.maximum_rows:
             return data
         return data[
-            np.random.default_rng(self.seed).choice(
+            self.seed_sequence.random_number_generator().choice(
                 len(data), size=self.maximum_rows, replace=False
             )
         ]
@@ -205,6 +202,7 @@ class NearestNeighbourMutualInformation(MutualInformationEstimator):
         self, *, variables: SortedSet, data: npt.NDArray[np.float64]
     ) -> npt.NDArray[np.float64]:
         rows = self.rows_to_estimate_on(data=data)
+        [noise_seed_sequence] = self.seed_sequence.children(number=1)
         symbolic = np.array(
             [not isinstance(variable, Continuous) for variable in variables]
         )
@@ -218,7 +216,7 @@ class NearestNeighbourMutualInformation(MutualInformationEstimator):
                     columns[:, index],
                     discrete_features=symbolic,
                     n_neighbors=self.neighbours,
-                    random_state=self.seed,
+                    random_state=noise_seed_sequence.integer_seed(),
                 )
                 for index in range(len(variables))
             ]

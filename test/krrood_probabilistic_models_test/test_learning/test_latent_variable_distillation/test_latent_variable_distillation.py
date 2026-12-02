@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 
 import numpy as np
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 import torch
 from krrood_compute_resources.devices import Device
@@ -63,7 +64,9 @@ def distillation_of(
     """
     return LatentVariableDistillation(
         structure=HiddenChowLiuTree(
-            variables=bits.variables, hidden_states=3, seed=seed
+            variables=bits.variables,
+            hidden_states=3,
+            seed_sequence=ComparableSeedSequence(entropy=(seed,)),
         ),
         autoencoder=training,
     )
