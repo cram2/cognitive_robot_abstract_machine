@@ -23,9 +23,16 @@ from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
+from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
+from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
+from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
+)
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
+    DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
@@ -43,6 +50,9 @@ from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning 
 from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent import (
     AverageNegativeLogLikelihood,
 )
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization import (
+    TensorizedExpectationMaximization,
+)
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
     JaxExpectationMaximization,
 )
@@ -53,9 +63,18 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
     HiddenChowLiuTree,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
+    HardIncrementalExpectationMaximization,
+    LearnSumProductNetwork,
+)
 from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     LatentVariableDistillation,
     MaskedAutoencoderTraining,
+)
+from krrood.probabilistic_models.learning.structure.pruning_and_growing.pruning_and_growing import (
+    CircuitRelearning,
+    ExpectedEdgeCounts,
+    PruningAndGrowing,
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
@@ -107,6 +126,8 @@ class LearningMethod(StrEnum):
     JOINT_PROBABILITY_TREE = "joint probability tree"
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
+    LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
+    PRUNING_AND_GROWING = "pruning and growing"
 
 
 # %% learners
@@ -213,7 +234,7 @@ class TrainingContext:
         setting: ComputationSetting,
         rows: npt.NDArray[np.float64],
         most_rows_per_step: int,
-        seed: int,
+        seed_sequence: ComparableSeedSequence,
     ) -> TrainingRun:
         """
         :param learner: The learner of the circuit's root.
@@ -221,12 +242,12 @@ class TrainingContext:
         :param setting: The setting that trains.
         :param rows: The training rows, as the datasets encode them.
         :param most_rows_per_step: The most rows a step may train on.
-        :param seed: The seed of the order of the rows.
+        :param seed_sequence: The seed sequence of the order of the rows.
         :return: The run of shuffled mini-batches until :attr:`convergence` stops it.
         """
         mini_batches = MiniBatches(
             batch_size=learner.largest_even_batch_size(rows=most_rows_per_step),
-            seed=seed,
+            seed_sequence=seed_sequence,
         )
         return learner.minimize_until_converged(
             setting.asarray(rows=circuit.encoded(rows)),
@@ -278,7 +299,7 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
 
     def learner(
         self, *, root: Layer, setting: ComputationSetting
-    ) -> CircuitParameterLearning:
+    ) -> TensorizedExpectationMaximization:
         if setting.array_library is ArrayLibrary.TORCH:
             return TorchExpectationMaximization(
                 layer=root,
@@ -299,15 +320,36 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
 
 
 @dataclass(kw_only=True)
-class BenchmarkMethod(ABC):
+class BenchmarkMethod(DependsOnSeedSequence, ABC):
     """
     A way of learning a circuit from the training rows of a dataset.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+    )
     """
-    The seed of the structure, the initial parameters and the order of the rows.
+    The seed sequence of the structure, the initial parameters and the order of the
+    rows.
     """
+
+    @property
+    def structure_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the structure and the initial
+            parameters are drawn from.
+        """
+        [structure_seed_sequence, _] = self.seed_sequence.children(number=2)
+        return structure_seed_sequence
+
+    @property
+    def row_order_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the order of the rows is drawn
+            from.
+        """
+        [_, row_order_seed_sequence] = self.seed_sequence.children(number=2)
+        return row_order_seed_sequence
 
     @property
     @abstractmethod
@@ -384,7 +426,7 @@ class RandomTensorizedSumProductNetworkLearning(BenchmarkMethod, ABC):
                 partitions=2,
                 depth=depth,
                 repetitions=self.repetitions,
-                seed=self.seed,
+                seed_sequence=self.structure_seed_sequence,
             )
             .create_random_region_graph()
             .to_probabilistic_circuit(input_units=self.units, sum_units=self.units)
@@ -426,7 +468,7 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
                     circuit=host, setting=setting, rows=rows, learner_builder=self
                 ),
             ),
-            seed=self.seed,
+            seed_sequence=self.row_order_seed_sequence,
         )
         circuit.root = run.trained_root
         return LearnedCircuit(circuit=circuit, history=run.history)
@@ -691,8 +733,29 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
         setting: ComputationSetting,
         context: TrainingContext,
     ) -> LearnedCircuit:
-        rows = dataset.encoded(frame=dataset.train)
-        host = self.initial_circuit(dataset=dataset, setting=setting)
+        return self.learned_by_phases(
+            host=self.initial_circuit(dataset=dataset, setting=setting),
+            rows=dataset.encoded(frame=dataset.train),
+            setting=setting,
+            context=context,
+        )
+
+    def learned_by_phases(
+        self,
+        *,
+        host: LayeredProbabilisticCircuit,
+        rows: npt.NDArray[np.float64],
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        """
+        :param host: The circuit to train, with numpy parameters.
+        :param rows: The encoded training rows.
+        :param setting: The setting that trains.
+        :param context: The limits of the training.
+        :return: The circuit placed as the setting says and trained by every phase in
+            order, each until the context's convergence stops it.
+        """
         circuit = setting.placed(circuit=host)
         histories = []
         for phase in self.phases:
@@ -710,7 +773,7 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
                         learner_builder=phase,
                     ),
                 ),
-                seed=self.seed,
+                seed_sequence=self.row_order_seed_sequence,
             )
             circuit.root = run.trained_root
             histories.append(run.history)
@@ -728,7 +791,7 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
             variables=dataset.variables,
             hidden_states=self.hidden_states,
             mutual_information=self.mutual_information,
-            seed=self.seed,
+            seed_sequence=self.structure_seed_sequence,
         )
 
     def initial_circuit(
@@ -797,6 +860,256 @@ class LatentVariableDistillationByExpectationMaximization(
         )
 
 
+@dataclass(kw_only=True, order=True, frozen=True)
+class ValidationScore:
+    """
+    How well a candidate circuit fits the validation rows; a larger score fits better.
+
+    A circuit that gives more rows a positive likelihood scores higher, whatever their
+    log-likelihoods; among circuits with as many such rows, the higher mean scores
+    higher.
+    """
+
+    possible_rows: int
+    """
+    The number of rows with a positive likelihood.
+    """
+
+    mean_log_likelihood_of_possible_rows: float
+    """
+    The mean log-likelihood of the rows with a positive likelihood, ``-inf`` if none.
+    """
+
+    @classmethod
+    def from_log_likelihoods(cls, *, log_likelihoods: npt.NDArray[np.float64]) -> Self:
+        """
+        :param log_likelihoods: The log-likelihood of every validation row.
+        :return: The score of those log-likelihoods.
+        """
+        possible = log_likelihoods[np.isfinite(log_likelihoods)]
+        return cls(
+            possible_rows=len(possible),
+            mean_log_likelihood_of_possible_rows=(
+                float(possible.mean()) if len(possible) else -np.inf
+            ),
+        )
+
+
+@dataclass(kw_only=True)
+class LearnSumProductNetworkByValidation(BenchmarkMethod):
+    """
+    The sum product network learning of :cite:`gens2013learning` with the cluster
+    penalty and the significance level of the G-test chosen from a grid by their
+    :class:`ValidationScore`.
+    """
+
+    cluster_penalties: tuple[float, ...] = (0.2, 0.4)
+    """
+    The penalties per cluster and free parameter the grid search tries.
+    """
+
+    significance_levels: tuple[float, ...] = (0.0015,)
+    """
+    The p-values of the G-test the grid search tries.
+    """
+
+    most_rows_clustered: int | None = 10000
+    """
+    The most rows a clustering visits, see
+    :attr:`HardIncrementalExpectationMaximization.most_rows_clustered`.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
+        """
+        :param dataset: The dataset.
+        :return: One learner per point of the grid.
+        """
+        learners = a(LearnSumProductNetwork)(
+            variables=dataset.variables,
+            significance_level=variable_from(self.significance_levels),
+            clustering=a(HardIncrementalExpectationMaximization)(
+                cluster_penalty=variable_from(self.cluster_penalties),
+                most_rows_clustered=self.most_rows_clustered,
+            ),
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        rows = dataset.encoded(frame=dataset.train)
+        validation_rows = dataset.encoded(frame=dataset.validation)
+        circuits = (
+            learner.build_circuit(data=rows)
+            for learner in self.candidates(dataset=dataset)
+        )
+        best = max(
+            circuits,
+            key=lambda circuit: ValidationScore.from_log_likelihoods(
+                log_likelihoods=ChunkedLogLikelihoodEvaluation(
+                    circuit=circuit
+                ).compute_log_likelihoods(rows=validation_rows)
+            ),
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
+
+
+# %% pruning and growing
+
+
+@dataclass(kw_only=True)
+class BenchmarkRelearning(CircuitRelearning):
+    """
+    Relearns a pruned and grown circuit by the expectation maximization phases of a
+    hidden Chow-Liu tree method, within the limits of the training context.
+    """
+
+    method: HiddenChowLiuTreeByExpectationMaximization
+    """
+    The method whose phases relearn the parameters.
+    """
+
+    rows: npt.NDArray[np.float64]
+    """
+    The encoded training rows.
+    """
+
+    validation_rows: npt.NDArray[np.float64]
+    """
+    The encoded validation rows.
+    """
+
+    setting: ComputationSetting
+    """
+    The setting that trains.
+    """
+
+    context: TrainingContext
+    """
+    The limits of the training.
+    """
+
+    histories: list[ConvergenceHistory] = field(default_factory=list)
+    """
+    The history of every relearning so far, in order.
+    """
+
+    def relearned_circuit(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> LayeredProbabilisticCircuit:
+        learned = self.method.learned_by_phases(
+            host=circuit, rows=self.rows, setting=self.setting, context=self.context
+        )
+        self.histories.append(learned.history)
+        return learned.circuit
+
+    def expected_edge_counts(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> ExpectedEdgeCounts:
+        full_batch = ExpectationMaximizationPhase()
+        return ExpectedEdgeCounts.from_rows(
+            learning=full_batch.learner(root=circuit.root, setting=self.setting),
+            data=self.setting.asarray(rows=circuit.encoded(self.rows)),
+            mini_batches=MiniBatches(
+                batch_size=self.context.rows_per_step(
+                    circuit=circuit.to_namespace(np),
+                    setting=self.setting,
+                    rows=self.rows,
+                    learner_builder=full_batch,
+                ),
+                seed_sequence=self.method.row_order_seed_sequence,
+            ),
+        )
+
+    def validation_log_likelihood(
+        self, *, circuit: LayeredProbabilisticCircuit
+    ) -> float:
+        return float(
+            ChunkedLogLikelihoodEvaluation(circuit=circuit)
+            .compute_log_likelihoods(rows=self.validation_rows)
+            .mean()
+        )
+
+
+@dataclass(kw_only=True)
+class PruningAndGrowingFromHiddenChowLiuTree(
+    HiddenChowLiuTreeByExpectationMaximization
+):
+    """
+    Sparse circuits by pruning and growing :cite:`dang2022sparse`, starting from a
+    hidden Chow-Liu tree trained like
+    :class:`HiddenChowLiuTreeByExpectationMaximization` and relearned by the same phases
+    after every iteration.
+    """
+
+    pruning_and_growing: PruningAndGrowing = field(default_factory=PruningAndGrowing)
+    """
+    The iterations of pruning, growing and relearning.
+
+    Learning replaces its seed sequence by :attr:`growing_seed_sequence`.
+    """
+
+    @property
+    def growing_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the noise of the growing is
+            drawn from, independent of :attr:`structure_seed_sequence` and
+            :attr:`row_order_seed_sequence`.
+        """
+        [_, _, growing_seed_sequence] = self.seed_sequence.children(number=3)
+        return growing_seed_sequence
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :return: The name of pruning and growing, see
+            :meth:`HiddenChowLiuTreeByExpectationMaximization.name`.
+        """
+        return LearningMethod.PRUNING_AND_GROWING
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        """
+        Prune and grow the trained hidden Chow-Liu tree, see
+        :meth:`HiddenChowLiuTreeByExpectationMaximization.learn`; the history holds the
+        training of the tree and every relearning, in order.
+        """
+        relearning = BenchmarkRelearning(
+            method=self,
+            rows=dataset.encoded(frame=dataset.train),
+            validation_rows=dataset.encoded(frame=dataset.validation),
+            setting=setting,
+            context=context,
+        )
+        trained = relearning.relearned_circuit(
+            circuit=self.initial_circuit(dataset=dataset, setting=setting)
+        )
+        run = dataclasses.replace(
+            self.pruning_and_growing, seed_sequence=self.growing_seed_sequence
+        ).fit(circuit=trained, relearning=relearning)
+        return LearnedCircuit(
+            circuit=run.circuit,
+            history=ConvergenceHistory.from_consecutive(histories=relearning.histories),
+        )
+
+
 # %% all methods
 
 
@@ -814,6 +1127,8 @@ class BenchmarkMethods:
             JointProbabilityTreeBaseline(),
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
+            LearnSumProductNetworkByValidation(),
+            PruningAndGrowingFromHiddenChowLiuTree(),
         ]
     )
     """

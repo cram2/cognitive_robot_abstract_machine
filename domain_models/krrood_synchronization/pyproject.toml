@@ -39,3 +39,11 @@ include = ["krrood_synchronization*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "krrood_synchronization._version.__version__" }
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood_synchronization/_version.py" },
+]

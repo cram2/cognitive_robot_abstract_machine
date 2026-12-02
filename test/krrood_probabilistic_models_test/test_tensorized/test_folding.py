@@ -16,6 +16,9 @@ from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
 from sortedcontainers import SortedSet
 
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+    HiddenChowLiuTree,
+)
 from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
     RegionGraph,
 )
@@ -24,6 +27,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.folding import
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
+    DenseEdgeMatrix,
+    EdgeMatrix,
+    SparseEdgeMatrix,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
@@ -37,6 +43,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
     LayeredProbabilisticCircuit,
 )
 
+from ..test_learning.test_hidden_chow_liu_tree.dependent_bits import DependentBits
 from .test_leaf_variables_per_node import MixtureOverFourVariables
 
 # %% circuits
@@ -267,6 +274,32 @@ def test_folded_marginal(circuit, samples):
         circuit.folded().marginal(kept).log_likelihood(events=samples[:, columns]),
         circuit.marginal(kept).log_likelihood(events=samples[:, columns]),
     )
+
+
+@pytest.mark.parametrize(
+    "edge_matrix_type", [BlockEdgeMatrix, DenseEdgeMatrix, SparseEdgeMatrix]
+)
+def test_folded_marginal_drops_the_layers_without_nodes_over_the_kept_variable(
+    edge_matrix_type: type[EdgeMatrix],
+) -> None:
+    """
+    Folding a hidden Chow-Liu tree makes layers share a child layer, so marginalizing to
+    one variable leaves layers with surviving children but none of their own nodes over
+    it; the marginal drops them and equals the marginal of the circuit.
+    """
+    bits = DependentBits()
+    rows = bits.rows()
+    circuit = HiddenChowLiuTree(
+        variables=bits.variables, hidden_states=3
+    ).build_circuit(data=rows)
+    folded = circuit.folded()
+    folded.store_edges_as(edge_matrix_type)
+
+    for column, variable in enumerate(bits.variables):
+        np.testing.assert_allclose(
+            folded.marginal([variable]).log_likelihood(events=rows[:, [column]]),
+            circuit.marginal([variable]).log_likelihood(events=rows[:, [column]]),
+        )
 
 
 def test_folded_moment(circuit):

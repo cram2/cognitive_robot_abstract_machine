@@ -1,0 +1,3 @@
+# setup.py compiles the impurity from its Cython source, not from C++ generated elsewhere
+include src/krrood/probabilistic_models/learning/structure/jpt/impurity.pyx
+exclude src/krrood/probabilistic_models/learning/structure/jpt/impurity.cpp
