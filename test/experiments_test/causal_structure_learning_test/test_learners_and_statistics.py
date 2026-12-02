@@ -13,7 +13,10 @@ from experiments.causal_structure_learning.datasets import (
     DatasetSpecification,
     Mechanism,
 )
-from experiments.causal_structure_learning.learners import BenchmarkLearner
+from experiments.causal_structure_learning.learners import (
+    BenchmarkLearner,
+    KnowledgeCondition,
+)
 from experiments.causal_structure_learning.statistics import PairedTests
 
 # %% where the assumptions hold
@@ -28,7 +31,13 @@ from experiments.causal_structure_learning.statistics import PairedTests
         (Mechanism.LINEAR_GAUSSIAN, 0, False),
     ],
 )
-@pytest.mark.parametrize("learner", list(BenchmarkLearner))
+@pytest.mark.parametrize(
+    "learner",
+    [
+        BenchmarkLearner.PETER_CLARK_G_SQUARED,
+        BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET,
+    ],
+)
 def test_discrete_learners_assume_discrete_columns_and_no_hidden_cause(
     learner: BenchmarkLearner, mechanism: Mechanism, hidden_count: int, holds: bool
 ):
@@ -41,6 +50,39 @@ def test_discrete_learners_assume_discrete_columns_and_no_hidden_cause(
     )
 
     assert learner.assumptions_hold(specification=specification) is holds
+
+
+@pytest.mark.parametrize(
+    "mechanism, hidden_count, holds",
+    [
+        (Mechanism.NOISY_OR, 0, True),
+        (Mechanism.NOISY_OR, 2, True),
+        (Mechanism.LINEAR_GAUSSIAN, 1, False),
+    ],
+)
+def test_fast_causal_inference_allows_hidden_causes(
+    mechanism: Mechanism, hidden_count: int, holds: bool
+):
+    specification = DatasetSpecification(
+        mechanism=mechanism,
+        node_count=6,
+        hidden_count=hidden_count,
+        sample_count=250,
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+    )
+
+    assert (
+        BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED.assumptions_hold(
+            specification=specification
+        )
+        is holds
+    )
+
+
+def test_fast_causal_inference_runs_only_without_tiers():
+    assert BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED.conditions() == [
+        KnowledgeCondition.NONE
+    ]
 
 
 # %% paired tests
