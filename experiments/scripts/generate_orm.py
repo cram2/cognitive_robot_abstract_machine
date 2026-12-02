@@ -1,3 +1,9 @@
+"""
+Generate the ORM interface of the experiments package.
+"""
+
+from __future__ import annotations
+
 import logging
 from pathlib import Path
 
@@ -9,6 +15,7 @@ import coraplex.orm.ormatic_interface
 from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.utils import classes_of_module
 import experiments.control_loop_experiments.control_loop_profiler
+import experiments.spatial_math_experiments.benchmark
 
 # benchmarking measures a running system instead of describing it
 ignored_classes = set(classes_of_module(experiments.control_loop_experiments.scenarios))
@@ -18,10 +25,16 @@ ignored_classes |= set(
 ignored_classes |= set(
     classes_of_module(experiments.control_loop_experiments.control_loop_profiler)
 )
+ignored_classes |= set(
+    classes_of_module(experiments.spatial_math_experiments.benchmark)
+)
 
 # Create an ORMatic object with the classes to be mapped
 ormatic = ORMatic.from_package(
-    [experiments], [coraplex.orm.ormatic_interface], ignored_classes, type_mappings={}
+    packages=[experiments],
+    ormatic_interface_dependencies=[coraplex.orm.ormatic_interface],
+    ignored_classes=ignored_classes,
+    type_mappings={},
 )
 logging.getLogger("krrood").setLevel(logging.DEBUG)
 
@@ -36,4 +49,4 @@ ormatic_interface_path = (
     / "ormatic_interface.py"
 )
 with open(ormatic_interface_path, "w") as f:
-    ormatic.to_sqlalchemy_file(f)
+    ormatic.to_sqlalchemy_file(file=f)

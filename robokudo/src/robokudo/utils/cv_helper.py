@@ -14,9 +14,10 @@ It supports:
 
 from __future__ import annotations
 
+# %% Imports
 import cv2
 import numpy as np
-from typing_extensions import TYPE_CHECKING, Tuple
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CASViews
 from robokudo.exceptions import ColorToDepthRatioMissing
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     import cv2.typing as cv2t
     import numpy.typing as npt
     from robokudo.cas import CAS
+    from robokudo.types.cv import ColorToDepthRatio
+    from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 
 
 def crop_image(image: npt.NDArray, xy: tuple, wh: tuple) -> npt.NDArray:
@@ -71,7 +74,7 @@ def get_scaled_color_image_for_depth_image(
     If the color-to-depth ratio is not 1,1, we will usually scale the color image to the
     same size the depth image has. This method will get check if a conversion is
     required and will return the correct size. This is usually called before
-    o3d.geometry.RGBDImage.create_from_color_and_depth is called, so that depth and
+    open3d.geometry.RGBDImage.create_from_color_and_depth is called, so that depth and
     color image match.
 
     :param cas: The CAS holding the color-to-depth ratio.
@@ -80,7 +83,7 @@ def get_scaled_color_image_for_depth_image(
         unchanged color_image is returned.
     :raises ColorToDepthRatioMissing: If color-to-depth ratio not set in CAS
     """
-    color_to_depth_ratio = cas.get(CASViews.COLOR_TO_DEPTH_RATIO)
+    color_to_depth_ratio = cas.color_to_depth_ratio
 
     if color_to_depth_ratio is None:
         raise ColorToDepthRatioMissing(
@@ -98,7 +101,7 @@ def get_scaled_color_image_for_depth_image(
     )
 
 
-def get_hsv_for_rgb_color(rgb: Tuple[int, int, int]) -> npt.NDArray:
+def get_hsv_for_rgb_color(rgb: tuple[int, int, int]) -> npt.NDArray:
     """
     Convert RGB color to HSV color space.
 
@@ -108,7 +111,7 @@ def get_hsv_for_rgb_color(rgb: Tuple[int, int, int]) -> npt.NDArray:
     return cv2.cvtColor(np.uint8([[list(rgb)]]), cv2.COLOR_RGB2HSV_FULL)
 
 
-def get_hsv_for_bgr_color(bgr: Tuple[int, int, int]) -> npt.NDArray:
+def get_hsv_for_bgr_color(bgr: tuple[int, int, int]) -> npt.NDArray:
     """
     Convert BGR color to HSV color space.
 
@@ -231,8 +234,8 @@ def sanity_checks_bounding_rects(
 
 
 def adjust_roi(
-    image: npt.NDArray, roi: Tuple[int, int, int, int], offset: int
-) -> Tuple[int, int, int, int]:
+    image: npt.NDArray, roi: tuple[int, int, int, int], offset: int
+) -> tuple[int, int, int, int]:
     """
     Adjusts the ROI by a given offset while respecting image boundaries, keeping the
     same center point.
@@ -334,3 +337,20 @@ def adjust_mask(mask: npt.NDArray, offset: int, fill_value: int = 0) -> npt.NDAr
         new_mask = mask
 
     return new_mask
+
+
+def project_to_color_pixels(
+    points: npt.NDArray[np.float64],
+    camera_model: PinholeCameraModel,
+    color_to_depth_ratio: ColorToDepthRatio,
+) -> npt.NDArray[np.int_]:
+    """
+    :param points: Points in front of the camera in the camera frame, one point per row.
+    :param camera_model: Calibration of the camera at depth image resolution.
+    :param color_to_depth_ratio: Scale from color to depth image resolution.
+    :return: The (x, y) color image pixel of each point, one pixel per row.
+    """
+    projected = points @ camera_model.intrinsic_matrix.T
+    return color_to_depth_ratio.color_pixels(
+        depth_pixels=projected[:, :2] / projected[:, 2:]
+    )

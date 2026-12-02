@@ -1,121 +1,67 @@
+"""
+The exceptions raised across coraplex: by plan execution, by the actions building their
+motions, by perception and by navigation between floors.
+"""
+
 from __future__ import annotations
 
 from abc import ABC
 from dataclasses import dataclass
-from typing_extensions import Optional, TYPE_CHECKING, Type
+from typing_extensions import TYPE_CHECKING
 
-from krrood.entity_query_language.factories import ConditionType, get_false_statements
 from krrood.exceptions import DataclassException
-from coraplex.datastructures.enums import (
-    ExecutionType,
-    VisualizationBackend,
-    VisualizationOption,
-)
 from coraplex.plans.failures import PlanFailure
 
 if TYPE_CHECKING:
-    from coraplex.plans.designator import Designator
-    from coraplex.plans.plan_node import PlanNode
-    from coraplex.robot_plans.actions.base import ActionDescription
+    from coraplex.robot_plans.actions.base import Action
+    from cramph.node import StatechartNode
     from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
-    from semantic_digital_twin.semantic_annotations.mixins import HasGraspCandidates
     from semantic_digital_twin.world_description.world_entity import (
         SemanticAnnotation,
     )
 
 
-# %% visualization
-@dataclass
-class UnknownVisualizationOption(DataclassException):
-    """
-    A configuration value does not name a supported visualization option.
-    """
-
-    variable: VisualizationOption
-    """
-    The environment setting containing the unknown value.
-    """
-
-    value: str
-    """
-    The rejected value.
-    """
-
-    def error_message(self) -> str:
-        """
-        Identify the rejected environment setting and value.
-        """
-        return f"Unknown visualization option {self.variable}={self.value!r}."
-
-    def suggest_correction(self) -> str:
-        """
-        Describe how to select a supported renderer configuration.
-        """
-        return "Choose a supported visualization backend or Rerun mode."
-
-
-@dataclass
-class VisualizationBackendUnavailable(DataclassException):
-    """
-    A selected renderer has no available provider.
-    """
-
-    backend: VisualizationBackend
-    """
-    The renderer that could not be started.
-    """
-
-    def error_message(self) -> str:
-        """
-        Identify the renderer whose provider could not be loaded.
-        """
-        return f"Visualization backend {self.backend.value!r} is unavailable."
-
-    def suggest_correction(self) -> str:
-        """
-        Describe how to make the selected provider available.
-        """
-        return "Install the selected visualization provider or select another backend."
-
-
 # %% plan execution
-@dataclass
-class ContextIsUnavailable(DataclassException):
+@dataclass(kw_only=True)
+class PlanNotCompiled(DataclassException):
     """
-    Raised when an instance that tries to access the context of a plan has no reference
-    to the plan.
-
-    Most likely raised when an action created a subplan without calling
-    `ActionDescription.add_subplan`
-    """
-
-    instance: Designator
-    """
-    The instance where the plan node is None.
+    Raised when a plan executor is asked to execute before it compiled a plan.
     """
 
     def error_message(self) -> str:
-        return f"{self.instance} has no plan node."
+        return "No plan was compiled to execute."
 
     def suggest_correction(self) -> str:
-        return (
-            "did you forget to call `add_subplan` when creating plans inside actions?"
-        )
+        return "call compile with the plan before calling execute."
 
 
-@dataclass
+@dataclass(kw_only=True)
+class DebuggingWithoutRosNode(DataclassException):
+    """
+    A plan executor is created in debug mode without a ROS node to show the worlds its
+    candidates are tried in.
+    """
+
+    def error_message(self) -> str:
+        return "Debug mode is selected without a ROS node to publish through."
+
+    def suggest_correction(self) -> str:
+        return "Pass a ROS node to the executor, or leave debug mode off."
+
+
+@dataclass(kw_only=True)
 class CannotMatchOnType(DataclassException):
     """
     Raised when a plan transformation is bound to a type that is neither a plan node nor
     a designator, leaving no rule by which it could select the nodes it rewrites.
     """
 
-    transformation: Type
+    transformation: type
     """
     The transformation class that carries the binding.
     """
 
-    matched_type: Type
+    matched_type: type
     """
     The type it is bound to.
     """
@@ -130,54 +76,33 @@ class CannotMatchOnType(DataclassException):
         return "bind the transformation to a plan node type or a designator type"
 
 
-@dataclass
-class CannotInsertBesideRoot(DataclassException):
+@dataclass(kw_only=True)
+class ClosingGoalNotFound(DataclassException):
     """
-    Raised when a node is to be inserted before or after the root node, which has no
-    parent that could hold the new sibling.
-    """
-
-    root: PlanNode
-    """
-    The root node that was given as the reference node.
+    Raised when the goal closing the container is asked for, but no such goal lies below
+    the close action's node.
     """
 
-    def error_message(self) -> str:
-        return (
-            f"{self.root} is the root of the plan and has no parent to hold a sibling."
-        )
-
-    def suggest_correction(self) -> str:
-        return "insert the node as the last child of the root instead"
-
-
-@dataclass
-class NodeNotInPlanTree(DataclassException):
+    plan_node: StatechartNode
     """
-    Raised when the nodes before a node are asked for, but the node cannot be reached
-    from the root of its plan.
-    """
-
-    node: PlanNode
-    """
-    The node that is not part of its plan's tree.
+    The node of the close action.
     """
 
     def error_message(self) -> str:
-        return f"{self.node} cannot be reached from the root of its plan."
+        return f"{self.plan_node} has no goal closing its container below it."
 
     def suggest_correction(self) -> str:
-        return "add the node below the plan's root before asking what precedes it"
+        return "ask for the closing goal only once the close action has been expanded"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ReachHasNoFinalApproach(DataclassException):
     """
     Raised when the final approach of a reach is asked for, but no tool center point
     motion lies below the reach's node.
     """
 
-    plan_node: PlanNode
+    plan_node: StatechartNode
     """
     The node of the reach.
     """
@@ -189,32 +114,51 @@ class ReachHasNoFinalApproach(DataclassException):
         return "ask for the final approach only once the reach has been expanded"
 
 
-@dataclass
-class GraspHasNoClosingMotion(DataclassException):
+@dataclass(kw_only=True)
+class GraspHasNoClosingGoal(DataclassException):
     """
-    Raised when the motion a grasp closes with is asked for, but no gripper motion that
+    Raised when the goal a grasp closes its gripper with is asked for, but no goal that
     shuts the gripper lies below the grasp's node.
     """
 
-    plan_node: PlanNode
+    plan_node: StatechartNode
     """
     The node of the grasp.
     """
 
     def error_message(self) -> str:
-        return f"{self.plan_node} has no motion closing the gripper below it."
+        return f"{self.plan_node} has no goal closing the gripper below it."
 
     def suggest_correction(self) -> str:
-        return "ask for the closing motion only once the grasp has been expanded"
+        return "ask for the closing goal only once the grasp has been expanded"
 
 
-@dataclass
+@dataclass(kw_only=True)
+class ToolPathNotFound(DataclassException):
+    """
+    Raised when the goal moving a tool along its path is asked for, but no such goal
+    lies below the tool action's node.
+    """
+
+    plan_node: StatechartNode
+    """
+    The node of the tool action.
+    """
+
+    def error_message(self) -> str:
+        return f"{self.plan_node} has no goal moving its tool along a path below it."
+
+    def suggest_correction(self) -> str:
+        return "ask for the tool path only once the tool action has been expanded"
+
+
+@dataclass(kw_only=True)
 class MissingWaypoints(DataclassException):
     """
     Raised when a waypoint motion or tool action produced no waypoints to follow.
     """
 
-    instance: Designator
+    instance: Action
     """
     The designator that has no waypoints.
     """
@@ -226,13 +170,13 @@ class MissingWaypoints(DataclassException):
         return "ensure the motion sequence samples at least one point."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WipingTargetMissing(DataclassException):
     """
     Raised when a wiping action is created without a surface to wipe.
     """
 
-    instance: Designator
+    instance: Action
     """
     The wiping action that has no target.
     """
@@ -244,7 +188,7 @@ class WipingTargetMissing(DataclassException):
         return "provide either a container body or a target pose to wipe."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingToolFrame(DataclassException):
     """
     Raised when no tool frame is available for the requested arm.
@@ -267,108 +211,49 @@ class MissingToolFrame(DataclassException):
         return "ensure the arm's end effector defines a tool frame."
 
 
-@dataclass
-class ConditionNotSatisfied(PlanFailure):
+@dataclass(kw_only=True)
+class MotionDidNotFinish(PlanFailure):
+    """
+    Raised when a plan ended without succeeding.
+    """
 
-    pre_condition: bool
-    action: Type[ActionDescription]
-    condition: ConditionType
+    unfinished_motions: list[StatechartNode]
+    """
+    The nodes that did not succeed, whether they failed, were interrupted or never
+    ended.
+    """
 
     def error_message(self) -> str:
-        prefix = "Pre" if self.pre_condition else "Post"
-        if isinstance(self.condition, bool):
-            return f"{prefix}-Condition for Action '{self.action.__name__}' is not satisfied"
-        false_statements = get_false_statements(self.condition)
-        return f"{prefix}-Condition for Action '{self.action.__name__}' is not satisfied, following statements could not be satisfied: {[s._name_ for s in false_statements]}"
+        reports = ", ".join(
+            f"{motion.unique_name} ({motion.life_cycle_state.name})"
+            for motion in self.unfinished_motions
+        )
+        return f"Motion did not finish, following motions did not succeed: {reports}"
 
     def suggest_correction(self) -> str:
         return ""
 
 
-@dataclass
-class ObjectIsNotHeld(DataclassException):
-    """
-    Raised when a place is asked for an object that no arm holds and no pick-up before
-    it is going to take.
-    """
-
-    object_designator: HasGraspCandidates
-    """
-    The object that was to be placed.
-    """
-
-    def error_message(self) -> str:
-        return f"no arm holds {self.object_designator.name} to place it."
-
-    def suggest_correction(self) -> str:
-        return "place the object after a pick-up of it."
-
-
-@dataclass
-class FingerWidthNeedsPhysics(DataclassException):
-    """
-    Raised when fingers are sent to a width while the execution is not physically
-    simulated.
-    """
-
-    execution_type: Optional[ExecutionType]
-    """
-    The execution type the motion was performed under.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"closing the fingers to a width has no effect under "
-            f"{self.execution_type}"
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Perform the plan inside a PhysicallySimulatedRobot or on the real robot, "
-            "where the fingers meet the object. Where the world is only moved "
-            "kinematically, a held object hangs off the tool frame and a gripper state "
-            "of its own is enough: use MoveGripperMotion instead."
-        )
-
-
-@dataclass
-class UnknownExecutionType(DataclassException):
-    """
-    Raised when an executable is run with an execution type it does not handle.
-    """
-
-    execution_type: ExecutionType
-    """
-    The execution type that is not supported.
-    """
-
-    def error_message(self) -> str:
-        return f"Unknown execution type: {self.execution_type}"
-
-    def suggest_correction(self) -> str:
-        return ""
-
-
-@dataclass
+@dataclass(kw_only=True)
 class PerceptionException(DataclassException, ABC):
     """
     Represents a custom exception specific to perception-related errors.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PerceptionExceptionWithSemanticAnnotation(PerceptionException, ABC):
     """
     For PerceptionExceptions that name the annotation the perception was about.
     """
 
-    semantic_annotation: Type[SemanticAnnotation]
+    semantic_annotation: type[SemanticAnnotation]
     """
     The annotation the perception was about.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PerceivedObjectNotInWorld(PerceptionExceptionWithSemanticAnnotation):
     """
     Raised when a detection names an object the world does not hold, so there is nothing
@@ -388,7 +273,7 @@ class PerceivedObjectNotInWorld(PerceptionExceptionWithSemanticAnnotation):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AmbiguousDetection(PerceptionExceptionWithSemanticAnnotation):
     """
     Raised when a detection's annotation describes several bodies, so the perceived pose
@@ -410,26 +295,7 @@ class AmbiguousDetection(PerceptionExceptionWithSemanticAnnotation):
         return "narrow the query's semantic annotation so it names a single object."
 
 
-@dataclass
-class NothingDetected(PerceptionExceptionWithSemanticAnnotation):
-    """
-    Raised when a perception source answers a query without reporting any object.
-
-    Treated as a failure rather than an empty answer: a plan that carried on would act on
-    the pose the object was spawned with while believing perception had confirmed it.
-    """
-
-    def error_message(self) -> str:
-        return f"The perception source reported no {self.semantic_annotation.__name__}."
-
-    def suggest_correction(self) -> str:
-        return (
-            "check that the object is in view and that the pipeline's crop and plane "
-            "parameters cover it."
-        )
-
-
-@dataclass
+@dataclass(kw_only=True)
 class UnidentifiedDetections(PerceptionExceptionWithSemanticAnnotation):
     """
     Raised when a perception source reports several candidates it cannot tell apart.
@@ -456,7 +322,7 @@ class UnidentifiedDetections(PerceptionExceptionWithSemanticAnnotation):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PerceptionSourceUnavailable(PerceptionException):
     """
     Raised when the perception pipeline does not answer within the configured timeout.
@@ -474,7 +340,7 @@ class PerceptionSourceUnavailable(PerceptionException):
         return "start the perception pipeline before running the plan."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoFloorBelowRobot(DataclassException):
     """
     Raised when a robot that has to plan its way over a floor stands over none.
@@ -495,7 +361,7 @@ class NoFloorBelowRobot(DataclassException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NotOnASingleLevelException(DataclassException):
     """
     Raised when an entity is detected to be on None or multiple levels at the same time.

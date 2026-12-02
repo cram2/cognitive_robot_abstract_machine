@@ -37,9 +37,14 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
-from typing_extensions import Iterable, List, Optional, Sequence, Self
+from typing_extensions import Iterable, Sequence, Self
 
-from semantic_digital_twin.spatial_types import Point, Point3
+from krrood_spatial_math.point import Point
+from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    EmbeddedPlaneProjection,
+)
 from semantic_digital_twin.world_description.geometry import (
     AxisAlignedBox,
 )
@@ -266,15 +271,15 @@ class NavigationPath:
     """
     A solved path through a graph of convex sets.
 
-    Kept as a class rather than a plain ``List[Point]``: :attr:`length`,
-    :attr:`vertical_travel`, :attr:`coordinates` and :attr:`spatial_coordinates` are each
-    read from panels in both this module and
+    Kept as a class rather than a plain ``list[Point]``: :attr:`length`,
+    :attr:`vertical_travel` and :attr:`spatial_coordinates` are each read from panels
+    in both this module and
     :mod:`~semantic_digital_twin.world_description.graph_of_convex_sets.volume_figure`,
     so wrapping the waypoints once means every reader shares the same computation
     instead of recomputing it from a bare list.
     """
 
-    waypoints: List[Point]
+    waypoints: list[Point]
     """
     The points to navigate to, starting at the query's start and ending at its goal.
     """
@@ -282,34 +287,18 @@ class NavigationPath:
     @property
     def _is_volumetric(self) -> bool:
         """
-        :return: Whether these waypoints carry a real z-coordinate (:class:`Point3`,
-            a 3D path) rather than lying flat on a floor plan (:class:`Point2`, which
-            has no ``z`` at all).
+        :return: Whether these waypoints carry a z-coordinate, so the path is planned in
+            3D rather than on a floor plan.
         """
-        return isinstance(self.waypoints[0], Point3)
+        return isinstance(self.waypoints[0], Point3Dimensional)
 
     @property
     def length(self) -> float:
         """
         :return: The distance travelled along the path.
         """
-        if self._is_volumetric:
-            return sum(
-                float(
-                    (
-                        (following.x - current.x) ** 2
-                        + (following.y - current.y) ** 2
-                        + (following.z - current.z) ** 2
-                    )
-                    ** 0.5
-                )
-                for current, following in zip(self.waypoints, self.waypoints[1:])
-            )
         return sum(
-            float(
-                ((following.x - current.x) ** 2 + (following.y - current.y) ** 2)
-                ** 0.5
-            )
+            float(current.euclidean_distance(other=following))
             for current, following in zip(self.waypoints, self.waypoints[1:])
         )
 
@@ -324,15 +313,6 @@ class NavigationPath:
         return sum(
             abs(float(following.z) - float(current.z))
             for current, following in zip(self.waypoints, self.waypoints[1:])
-        )
-
-    @property
-    def coordinates(self) -> np.ndarray:
-        """
-        :return: The waypoints as an array of x-y rows, in the order they are visited.
-        """
-        return np.array(
-            [[float(waypoint.x), float(waypoint.y)] for waypoint in self.waypoints]
         )
 
     @property
@@ -371,37 +351,53 @@ class ConvexSetAdjacency:
     """
 
     @property
+    def points(self) -> tuple[Point, Point, Point]:
+        """
+        :return: The points the edge is drawn through, from source through portal to
+            target.
+        """
+        return self.source_center, self.portal_center, self.target_center
+
+    @property
     def spatial_coordinates(self) -> np.ndarray:
         """
         :return: The edge as an array of x-y-z rows, from source through portal to
             target.
         """
         return np.array(
-            [
-                [float(point.x), float(point.y), float(point.z)]
-                for point in (
-                    self.source_center,
-                    self.portal_center,
-                    self.target_center,
-                )
-            ]
+            [[float(point.x), float(point.y), float(point.z)] for point in self.points]
         )
 
-    @property
-    def coordinates(self) -> np.ndarray:
+
+@dataclass(frozen=True, kw_only=True)
+class FloorPlan:
+    """
+    The x-y plane of the search space's reference frame, which the top-down panels draw
+    on.
+    """
+
+    projection: EmbeddedPlaneProjection
+    """
+    The projection of 3D points onto the plane.
+    """
+
+    def project_onto_plane(self, *, point: Point) -> Point2Dimensional:
         """
-        :return: The edge as an array of x-y rows, from source through portal to target.
+        :param point: A point on the plane, or a 3D point in any frame of its world.
+        :return: The point on the plane, a 3D point projected onto it.
         """
-        return np.array(
-            [
-                [float(point.x), float(point.y)]
-                for point in (
-                    self.source_center,
-                    self.portal_center,
-                    self.target_center,
-                )
-            ]
-        )
+        if isinstance(point, Point3Dimensional):
+            return self.projection.project(point=point)
+        return point
+
+    def coordinates(self, *, points: Iterable[Point]) -> np.ndarray:
+        """
+        :param points: Points on the plane, or 3D points in any frame of its world.
+        :return: The points' coordinates on the plane as an array of x-y rows, in the
+            given order.
+        """
+        points_on_plane = [self.project_onto_plane(point=point) for point in points]
+        return np.array([[float(point.x), float(point.y)] for point in points_on_plane])
 
 
 @dataclass
@@ -431,7 +427,7 @@ class NavigationScene:
     The path to draw, from its start to its goal.
     """
 
-    obstacles: Optional[BoundingBoxCollection] = None
+    obstacles: BoundingBoxCollection | None = None
     """
     The environment's true collision geometry, unbloated.
 
@@ -465,6 +461,17 @@ class NavigationScene:
         return self.graph_of_convex_sets.search_space
 
     @property
+    def floor_plan(self) -> FloorPlan:
+        """
+        :return: The plane the top-down panels draw on.
+        """
+        return FloorPlan(
+            projection=EmbeddedPlaneProjection(
+                plane_frame=self.search_space.reference_frame
+            )
+        )
+
+    @property
     def extent(self) -> Footprint:
         """
         :return: The x-y extent every panel is framed to.
@@ -472,14 +479,14 @@ class NavigationScene:
         return Footprint.of(self.search_space.bounding_box())
 
     @property
-    def convex_sets(self) -> List[AxisAlignedBox]:
+    def convex_sets(self) -> list[AxisAlignedBox]:
         """
         :return: The convex sets partitioning free space.
         """
         return list(self.graph_of_convex_sets.graph.nodes())
 
     @property
-    def adjacencies(self) -> List[ConvexSetAdjacency]:
+    def adjacencies(self) -> list[ConvexSetAdjacency]:
         """
         :return: One adjacency per edge of the graph.
         """
@@ -659,7 +666,7 @@ class AdjacencyLayer(SceneLayer):
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         for adjacency in scene.adjacencies:
-            coordinates = adjacency.coordinates
+            coordinates = scene.floor_plan.coordinates(points=adjacency.points)
             axes.plot(
                 coordinates[:, 0],
                 coordinates[:, 1],
@@ -669,11 +676,8 @@ class AdjacencyLayer(SceneLayer):
                 solid_joinstyle="round",
                 zorder=4,
             )
-        centers = np.array(
-            [
-                [float(convex_set.center.x), float(convex_set.center.y)]
-                for convex_set in scene.convex_sets
-            ]
+        centers = scene.floor_plan.coordinates(
+            points=(convex_set.center for convex_set in scene.convex_sets)
         )
         axes.plot(
             centers[:, 0],
@@ -706,7 +710,7 @@ class PathLayer(SceneLayer):
     def draw(
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
-        coordinates = scene.path.coordinates
+        coordinates = scene.floor_plan.coordinates(points=scene.path.waypoints)
         line = axes.plot(
             coordinates[:, 0],
             coordinates[:, 1],
@@ -746,19 +750,19 @@ class EndpointsLayer(SceneLayer):
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         waypoints = scene.path.waypoints
+        start, goal = (
+            scene.floor_plan.project_onto_plane(point=waypoint)
+            for waypoint in (waypoints[0], waypoints[-1])
+        )
         return [
-            self._draw_endpoint(
-                axes, waypoints[0], "start", "o", palette.start, palette
-            ),
-            self._draw_endpoint(
-                axes, waypoints[-1], "goal", "s", palette.goal, palette
-            ),
+            self._draw_endpoint(axes, start, "start", "o", palette.start, palette),
+            self._draw_endpoint(axes, goal, "goal", "s", palette.goal, palette),
         ]
 
     def _draw_endpoint(
         self,
         axes: Axes,
-        endpoint: Point,
+        endpoint: Point2Dimensional,
         label: str,
         marker: str,
         color: str,
@@ -766,7 +770,7 @@ class EndpointsLayer(SceneLayer):
     ) -> LegendEntry:
         """
         :param axes: The panel to draw into.
-        :param endpoint: The point to mark.
+        :param endpoint: The point to mark on the floor plan.
         :param label: The name written beside the marker.
         :param marker: The matplotlib marker to draw.
         :param color: The color of the marker.
@@ -1124,7 +1128,7 @@ class GraphOfConvexSetsFigure:
             )
         return figure
 
-    def save(self, output_directory: Path) -> List[Path]:
+    def save(self, output_directory: Path) -> list[Path]:
         """
         Render the figure and write it as both a vector and a raster file.
 
@@ -1147,7 +1151,7 @@ class GraphOfConvexSetsFigure:
 
     def _draw_panels(
         self, all_axes: Iterable[Axes], palette: FigurePalette
-    ) -> List[LegendEntry]:
+    ) -> list[LegendEntry]:
         """
         Draw every panel and collect one legend entry per distinct label.
 
@@ -1155,7 +1159,7 @@ class GraphOfConvexSetsFigure:
         :param palette: The colors to draw with.
         :return: The legend entries of the whole figure.
         """
-        entries: List[LegendEntry] = []
+        entries: list[LegendEntry] = []
         seen_labels = set()
         for panel, axes, label in zip(self.panels, all_axes, self._panel_labels()):
             for entry in panel.draw(axes, self.scene, palette, label):
@@ -1165,7 +1169,7 @@ class GraphOfConvexSetsFigure:
                 entries.append(entry)
         return entries
 
-    def _panel_labels(self) -> List[str]:
+    def _panel_labels(self) -> list[str]:
         """
         :return: The enumerating labels the panel titles are prefixed with.
         """

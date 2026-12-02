@@ -29,18 +29,39 @@ above zero wherever the robot meets the criterion. Both also merge in an occupan
 position where the robot can stand without colliding with its surroundings. The costmaps are built from the world as it
 is when the candidates are sampled.
 
-We start with a world holding the PR2 in the apartment. The candidates are sampled at random, so the context is given a
-seed, which makes this example run the same way every time.
+We start with a world holding the PR2 in the apartment. The candidates are sampled at random, with the seed of the
+plan's context, so this example runs the same way every time.
 
 ```python
 from coraplex.testing import setup_world
-from coraplex.datastructures.dataclasses import Context
 from semantic_digital_twin.robots.pr2 import PR2
-
 
 world = setup_world()
 pr2_view = PR2.from_world(world)
-context = Context(world, pr2_view, sampling_seed=0)
+from coraplex.plans.context_extensions import RobotAccess, StatementGrounding
+from cramph.context import StatechartContext
+from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
+from cramph.statechart import Statechart
+
+extensions = [RobotAccess(robot=pr2_view), StatementGrounding()]
+context = KinematicallySimulatedPlanExecutor(
+    context=StatechartContext.with_extensions(world=world, extensions=extensions)
+).context
+
+
+def run(plan):
+    """
+    Run `plan` simulated in `world`, with the robot and settings in `extensions`.
+    """
+    executor = KinematicallySimulatedPlanExecutor(
+        context=StatechartContext.with_extensions(world=world, extensions=extensions)
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=plan)
+    executor.compile(statechart=statechart)
+    executor.execute()
+    return executor
+
 
 origin_pose = pr2_view.root.global_pose
 ```
@@ -54,34 +75,30 @@ We use the milk as the target. The torso of the PR2 is raised first, since other
 the countertop.
 
 ```python
-from coraplex.execution_environment import kinematically_simulated_robot
-from coraplex.plans.factories import execute_single, sequential
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction, MoveTorsoAction
+from cramph.composites import Sequence
 from semantic_digital_twin.datastructures.definitions import TorsoState
 
-with kinematically_simulated_robot:
-    sequential([ParkArmsAction(pr2_view.all_arms),
-                MoveTorsoAction(TorsoState.HIGH)], context=context).perform()
+run(Sequence(nodes=[ParkArmsAction(arms=pr2_view.all_arms),
+            MoveTorsoAction(torso_state=TorsoState.HIGH)]))
 
 ```
 
 ```python
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.locations.locations import ReachabilityLocation
-from semantic_digital_twin.spatial_types.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
 location = ReachabilityLocation(
-    Pose(reference_frame=world.get_body_by_name("milk.stl")),
-    pr2_view.left_arm,
+    target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")),
+    arm=pr2_view.left_arm,
     context=context,
 )
 
-plan = execute_single(NavigateAction(location.ground()), context=context)
+run(NavigateAction(planar_goal_pose=location.ground()))
 
-with kinematically_simulated_robot:
-    plan.perform()
-
-pr2_view.root.parent_connection.origin = origin_pose.homogeneous_matrix
+pr2_view.root.parent_connection.origin = origin_pose.to_coordinate_change()
 ```
 
 {meth}`~coraplex.locations.base.Location.ground` returns the first candidate. It is a pose near the countertop where
@@ -111,9 +128,9 @@ with world.modify_world():
     )
 
 location = ReachabilityLocation(
-    Pose(reference_frame=drawer.handle.root),
-    pr2_view.left_arm,
-    ReachFraction.ACCESSING,
+    target_pose=Pose3Dimensional(reference_frame=drawer.handle.root),
+    arm=pr2_view.left_arm,
+    reach_fraction=ReachFraction.ACCESSING,
     context=context,
 )
 
@@ -129,28 +146,25 @@ with its default camera. It only needs the target.
 from coraplex.locations.locations import VisibilityLocation
 
 location = VisibilityLocation(
-    Pose(reference_frame=world.get_body_by_name("milk.stl")), context=context
+    target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")), context=context
 )
 
-plan = execute_single(NavigateAction(location.ground()), context=context)
+run(NavigateAction(planar_goal_pose=location.ground()))
 
-with kinematically_simulated_robot:
-    plan.perform()
-
-pr2_view.root.parent_connection.origin = origin_pose.homogeneous_matrix
+pr2_view.root.parent_connection.origin = origin_pose.to_coordinate_change()
 ```
 
 ## Iterating the Candidates
 
 A location is a generator of candidates, which is useful when the first candidate does not work for some reason. A
-location samples at most `number_of_samples` candidates. It draws them with its own `seed`, or with the context's
-`sampling_seed` if it has none; a seed of `None` draws different candidates each time.
+location samples at most `number_of_samples` candidates. It draws them with the plan's seed, the `sampling_seed` of the
+`StatementGrounding` in its context, which is 0 unless set; a seed of `None` draws different candidates each time.
 
 ```python
-from semantic_digital_twin.spatial_types.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
 location = VisibilityLocation(
-    Pose(Point3.from_iterable([-1, 0, 1.2]), reference_frame=world.root),
+    target_pose=Pose3Dimensional(Point3Dimensional.from_iterable(data=[-1, 0, 1.2]), reference_frame=world.root),
     context=context,
     number_of_samples=5,
 )
@@ -166,23 +180,23 @@ action open, and the plan tries the candidates in turn when it gets to that acti
 of them.
 
 ```python
+from cramph.composites import StatementNode
 from krrood.entity_query_language.factories import a, variable
 
 navigate = a(NavigateAction)(
-    target_location=variable(
-        Pose,
+    planar_goal_pose=variable(
+        Pose2Dimensional,
         domain=ReachabilityLocation(
-            Pose(reference_frame=world.get_body_by_name("milk.stl")),
-            pr2_view.left_arm,
+            target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")),
+            arm=pr2_view.left_arm,
             context=context,
         ),
     )
 )
 
-with kinematically_simulated_robot:
-    sequential([navigate], context=context).perform()
+run(StatementNode(statement=navigate))
 
-pr2_view.root.parent_connection.origin = origin_pose.homogeneous_matrix
+pr2_view.root.parent_connection.origin = origin_pose.to_coordinate_change()
 ```
 
 ## Tuning the Costmaps
@@ -193,8 +207,8 @@ how far, in cells, its candidates spread around the stand-off distance.
 
 ```python
 location = ReachabilityLocation(
-    Pose(reference_frame=world.get_body_by_name("milk.stl")),
-    pr2_view.left_arm,
+    target_pose=Pose3Dimensional(reference_frame=world.get_body_by_name("milk.stl")),
+    arm=pr2_view.left_arm,
     context=context,
     map_resolution=0.04,
     map_cells=100,

@@ -1,3 +1,8 @@
+"""
+Descriptions of positions relative to an object, such as left of or above it, as
+intervals.
+"""
+
 from __future__ import annotations
 
 from _operator import or_
@@ -5,14 +10,13 @@ from dataclasses import dataclass
 
 from enum import Enum, IntEnum
 from functools import reduce
-from typing import List, Tuple
 
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     uniform_measure_of_simple_event,
 )
-from random_events.interval import Bound, SimpleInterval
-from random_events.product_algebra import SimpleEvent, Event
-from random_events.variable import Continuous
+from krrood.random_events.interval import Bound, SimpleInterval
+from krrood.random_events.product_algebra import SimpleEvent, Event
+from krrood.random_events.variable import Continuous
 
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 
@@ -22,14 +26,24 @@ class IntervalConstants:
     Predefined intervals for semantic directions.
     """
 
-    ZERO = SimpleInterval.from_data(0, 0, Bound.CLOSED, Bound.CLOSED)
-    ZERO_TO_ONE_THIRD = SimpleInterval.from_data(0, 1 / 3, Bound.CLOSED, Bound.CLOSED)
-    ONE_THIRD_TO_TWO_THIRD = SimpleInterval.from_data(
-        1 / 3, 2 / 3, Bound.OPEN, Bound.OPEN
+    ZERO = SimpleInterval.from_data(
+        lower=0, upper=0, left=Bound.CLOSED, right=Bound.CLOSED
     )
-    HALF = SimpleInterval.from_data(0.5, 0.5, Bound.CLOSED, Bound.CLOSED)
-    TWO_THIRD_TO_ONE = SimpleInterval.from_data(2 / 3, 1, Bound.CLOSED, Bound.CLOSED)
-    ONE = SimpleInterval.from_data(1, 1, Bound.CLOSED, Bound.CLOSED)
+    ZERO_TO_ONE_THIRD = SimpleInterval.from_data(
+        lower=0, upper=1 / 3, left=Bound.CLOSED, right=Bound.CLOSED
+    )
+    ONE_THIRD_TO_TWO_THIRD = SimpleInterval.from_data(
+        lower=1 / 3, upper=2 / 3, left=Bound.OPEN, right=Bound.OPEN
+    )
+    HALF = SimpleInterval.from_data(
+        lower=0.5, upper=0.5, left=Bound.CLOSED, right=Bound.CLOSED
+    )
+    TWO_THIRD_TO_ONE = SimpleInterval.from_data(
+        lower=2 / 3, upper=1, left=Bound.CLOSED, right=Bound.CLOSED
+    )
+    ONE = SimpleInterval.from_data(
+        lower=1, upper=1, left=Bound.CLOSED, right=Bound.CLOSED
+    )
 
 
 class SemanticDirection(Enum): ...
@@ -75,12 +89,12 @@ class SemanticPositionDescription:
     sample aa 2d pose from the resulting event
     """
 
-    horizontal_direction_chain: List[HorizontalSemanticDirection]
+    horizontal_direction_chain: list[HorizontalSemanticDirection]
     """
     Describes the sequence of zooms in the horizontal direction (Y axis).
     """
 
-    vertical_direction_chain: List[VerticalSemanticDirection]
+    vertical_direction_chain: list[VerticalSemanticDirection]
     """
     Describes the sequence of zooms in the vertical direction (Z axis).
     """
@@ -98,7 +112,9 @@ class SemanticPositionDescription:
         span = base.upper - base.lower
         new_lower = base.lower + span * target.lower
         new_upper = base.lower + span * target.upper
-        return SimpleInterval.from_data(new_lower, new_upper, base.left, base.right)
+        return SimpleInterval.from_data(
+            lower=new_lower, upper=new_upper, left=base.left, right=base.right
+        )
 
     def _apply_zoom(self, simple_event: SimpleEvent) -> SimpleEvent:
         """
@@ -145,7 +161,7 @@ class SemanticPositionDescription:
 
         return SimpleEvent.from_data({axis: current_interval})
 
-    def sample_point_from_event(self, event: Event) -> Tuple[float, float]:
+    def sample_point_from_event(self, event: Event) -> tuple[float, float]:
         """
         Sample a 2D point from the given event by applying the zooms defined in the
         semantic position description.

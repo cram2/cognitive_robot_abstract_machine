@@ -15,7 +15,7 @@ import signal
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import FrameType
-from typing import Any, Iterator, List
+from typing_extensions import Any, Iterator
 
 import pytest
 
@@ -75,7 +75,7 @@ def bounded_build_time() -> Iterator[None]:
 # %% camera descriptor test double
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FakeCameraConfig:
     """
     Camera config for composition tests that do not exercise ROS camera I/O.
@@ -85,7 +85,7 @@ class FakeCameraConfig:
     """Camera-interface identifier expected by the collection reader."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FakeCameraInterface:
     """
     Camera interface for composition tests that only inspect pipeline nodes.
@@ -100,7 +100,7 @@ class FakeCameraInterface:
         """
         return False
 
-    def set_data(self, cas: Any) -> None:
+    def set_data(self, *, cas: Any, world: Any) -> None:
         """
         Leave the CAS unchanged.
         """
@@ -129,7 +129,7 @@ def install_fake_collection_reader_descriptor(monkeypatch) -> None:
     )
 
 
-def flattened_pipeline_nodes(behaviour) -> List[object]:
+def flattened_pipeline_nodes(behaviour) -> list[object]:
     """
     All nodes in a behaviour tree, including the root and every descendant.
 
@@ -180,7 +180,7 @@ def test_tiago_demo_does_not_discard_its_real_answer(monkeypatch):
 # %% sweep across every analysis engine, so the same mistake elsewhere is caught too
 
 
-def discovered_analysis_engine_module_names() -> List[str]:
+def discovered_analysis_engine_module_names() -> list[str]:
     """
     Every module name directly under ``robokudo.descriptors.analysis_engines``.
 
@@ -196,21 +196,19 @@ def discovered_analysis_engine_module_names() -> List[str]:
     ]
 
 
-@pytest.mark.parametrize(
-    "module_name",
-    discovered_analysis_engine_module_names(),
-)
-def test_no_analysis_engine_discards_its_real_answer_with_query_reply(
-    module_name: str,
-    monkeypatch,
-):
+def built_analysis_engine_pipeline(
+    module_name: str, monkeypatch: pytest.MonkeyPatch
+) -> Pipeline:
     """
-    No analysis engine may chain ``QueryReply`` after ``GenerateQueryResult``.
+    The pipeline the ``AnalysisEngine`` of ``module_name`` builds, without live cameras.
 
-    Modules that fail to import, that define no ``AnalysisEngine``, or whose
-    ``implementation()`` needs resources this test does not provide (for example a
-    running storage backend) are skipped rather than failed, since that is a missing
-    fixture or an unrelated environment issue, not evidence about this composition rule.
+    Skips the test for a module that fails to import, defines no ``AnalysisEngine``, or
+    whose ``implementation()`` needs resources the test does not provide, such as a
+    running storage backend.
+
+    :param module_name: The fully qualified name of the analysis engine module.
+    :param monkeypatch: Replaces the collection reader descriptors for the build.
+    :return: The built pipeline.
     """
     try:
         module = importlib.import_module(module_name)
@@ -224,8 +222,22 @@ def test_no_analysis_engine_discards_its_real_answer_with_query_reply(
     install_fake_collection_reader_descriptor(monkeypatch)
     try:
         with bounded_build_time():
-            pipeline = analysis_engine_class().implementation()
+            return analysis_engine_class().implementation()
     except Exception as error:
         pytest.skip(f"{module_name} could not be built here: {error}")
+
+
+@pytest.mark.parametrize(
+    "module_name",
+    discovered_analysis_engine_module_names(),
+)
+def test_no_analysis_engine_discards_its_real_answer_with_query_reply(
+    module_name: str,
+    monkeypatch,
+):
+    """
+    No analysis engine may chain ``QueryReply`` after ``GenerateQueryResult``.
+    """
+    pipeline = built_analysis_engine_pipeline(module_name, monkeypatch)
 
     assert_query_reply_does_not_follow_generate_query_result(pipeline)

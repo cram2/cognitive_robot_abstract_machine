@@ -15,10 +15,11 @@ import pytest
 
 from ...pytest_environment import runs_in_continuous_integration
 
-from giskardpy.executor import Executor, SteppedSimulationPacer
-from giskardpy.motion_statechart.context import MotionStatechartContext
+from cramph.context import StatechartContext
+from cramph.executor import StatechartExecutor, SteppedSimulationPacer
+from cramph.statechart import Statechart
+from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.graph_node import EndMotion
-from giskardpy.motion_statechart.motion_statechart import MotionStatechart
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPosition
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from semantic_digital_twin.adapters.multi_sim import MujocoSim
@@ -26,14 +27,15 @@ from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.tracy import Tracy
-from semantic_digital_twin.spatial_types.spatial_types import Point3
-from semantic_digital_twin.utils import tracy_installed
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 pytestmark = [
     pytest.mark.skipif(
-        not tracy_installed(), reason="iai_tracy_description is not installed"
+        not Tracy.is_description_installed(),
+        reason="iai_tracy_description is not installed",
     ),
     pytest.mark.skipif(
         not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
@@ -65,24 +67,27 @@ def test_the_simulated_arm_reaches_the_pose_giskard_commands_live(parked_tracy):
     world = parked_tracy._world
     tool_frame = parked_tracy.left_arm.end_effector.tool_frame
     start = world.compute_forward_kinematics_np(world.root, tool_frame)[:3, 3]
-    goal_point = Point3(start[0], start[1], start[2] + 0.15, reference_frame=world.root)
-    reach = CartesianPosition(
-        name="reach", root_link=world.root, tip_link=tool_frame, goal_point=goal_point
+    goal_point = Point3Dimensional(
+        start[0], start[1], start[2] + 0.15, reference_frame=world.root
     )
-    motion_statechart = MotionStatechart()
-    motion_statechart.add_nodes([reach, EndMotion.when_true(reach)])
+    reach = CartesianPosition(
+        name="reach",
+        kinematic_chain=KinematicChain(root=world.root, tip=tool_frame),
+        goal_point=goal_point,
+    )
     controller_config = QPControllerConfig(target_frequency=control_frequency)
 
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
     try:
-        executor = Executor(
-            context=MotionStatechartContext(
-                world=world, qp_controller_config=controller_config
-            ),
-            pacer=SteppedSimulationPacer(simulation),
+        executor = StatechartExecutor(
+            context=StatechartContext(world=world),
+            pacer=SteppedSimulationPacer(simulation=simulation),
+            extensions=[MotionControl(qp_controller_config=controller_config)],
         )
-        executor.compile(motion_statechart=motion_statechart)
+        motion_statechart = Statechart(context=executor.context)
+        motion_statechart.add_nodes(nodes=[reach, EndMotion.when_true(node=reach)])
+        executor.compile(statechart=motion_statechart)
         executor.tick_until_end(timeout=tick_limit)
         simulation.step_simulation(timedelta(seconds=1))
         simulated = numpy.array(
@@ -93,5 +98,5 @@ def test_the_simulated_arm_reaches_the_pose_giskard_commands_live(parked_tracy):
     finally:
         simulation.stop_simulation()
 
-    assert motion_statechart.is_end_motion()
+    assert motion_statechart.is_ended()
     assert numpy.linalg.norm(simulated - goal_point.to_np()[:3]) <= tracking_tolerance

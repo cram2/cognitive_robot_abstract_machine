@@ -18,7 +18,6 @@ msg/*Result.msg
 msg/_*.py
 *muh*
 *.txt
-!cramera/src/cramera/web/vendor/licenses/*.txt
 *.png
 *.lprof
 tmp_data/
@@ -108,7 +107,6 @@ test/krrood_test/test_ripple_down_rules/test_generated_rdrs
 *.lo
 *.o
 *.obj
-!test/cramera_test/dataset/material.obj
 
 # Precompiled Headers
 *.gch
@@ -179,3 +177,13 @@ CLAUDE.local.md
 
 # Some robokudo annotators have default models downloaded
 robokudo/src/robokudo/models/
+
+# The collision matrix test writes its SRDF into the directory pytest runs from
+/test.srdf
+/test/test.srdf
+
+# temporary files a file is written to before it replaces its destination
+.pending_writes/
+
+# C++ that Cython generates from the impurity of joint probability trees
+krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/learning/structure/jpt/impurity.cpp

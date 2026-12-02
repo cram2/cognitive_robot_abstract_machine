@@ -1,5 +1,5 @@
 import pytest
-from random_events.interval import closed
+from krrood.random_events.interval import closed
 
 from experiments.probabilistic_model_experiments.layered_circuit_speed import (
     BenchmarkStage,
@@ -12,14 +12,16 @@ from experiments.probabilistic_model_experiments.layered_circuit_speed import (
     raise_if_answers_disagree,
     staircase_of_boxes,
 )
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
 
 
 @pytest.fixture(scope="module")
 def tree_factory() -> CorrelatedNormalTreeFactory:
-    return CorrelatedNormalTreeFactory(number_of_samples=500, min_samples_per_leaf=0.1)
+    return CorrelatedNormalTreeFactory(
+        number_of_samples=500, minimum_samples_per_leaf=0.1
+    )
 
 
 @pytest.fixture(scope="module")

@@ -16,7 +16,7 @@ import numpy as np
 from cv_bridge import CvBridge
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from typing_extensions import Any, Dict
+from typing_extensions import Any
 from rclpy.publisher import Publisher
 
 from robokudo.annotators.core import BaseAnnotator
@@ -40,7 +40,7 @@ class SharedROSVisualizer(Visualizer, Visualizer.Observer, Node):
         Visualizer.__init__(self, *args, **kwargs)
         Node.__init__(self, "shared_ros_visualizer")
 
-        self.shared_visualizer_state.register_observer(self)
+        self.shared_visualizer_state.register_observer(observer=self)
 
         self.ros_image_publisher: Publisher = self.create_publisher(
             Image, f"{self.pipeline.name}/output_image", 10
@@ -101,8 +101,8 @@ class SharedROSVisualizer(Visualizer, Visualizer.Observer, Node):
 
     def notify(
         self,
+        *,
         observable: Visualizer.Observable,
-        *args: Any,
         **kwargs: Any,
     ) -> None:
         """
@@ -136,7 +136,7 @@ class AllAnnotatorROSVisualizer(Visualizer, Node):
         Visualizer.__init__(self, *args, **kwargs)
         Node.__init__(self, "all_annotator_ros_visualizer")
 
-        self.ros_image_publishers: Dict[str, Publisher] = {}
+        self.ros_image_publishers: dict[str, Publisher] = {}
         """
         Mapping of annotator names to ROS publishers.
         """
@@ -193,8 +193,8 @@ class AllAnnotatorROSVisualizer(Visualizer, Node):
 
     def notify(
         self,
+        *,
         observable: Visualizer.Observable,
-        *args: Any,
         **kwargs: Any,
     ) -> None:
         """

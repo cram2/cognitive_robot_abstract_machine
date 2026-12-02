@@ -1,19 +1,29 @@
+"""
+Reading ProcTHOR houses into worlds.
+"""
+
+from __future__ import annotations
+
 import json
 import logging
 import math
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Dict, Tuple, Union, Set, Optional, List, Any, Self
+from typing_extensions import assert_never, Any, Self
 
 import numpy as np
 from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound, MultipleResultsFound
 from sqlalchemy.orm import Session
-from typing_extensions import assert_never
 
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
+from semantic_digital_twin.adapters.procthor.exceptions import (
+    ProcthorDoorWallNotFound,
+    UnpairedProcthorWalls,
+)
 from semantic_digital_twin.specifications.connections import (
-    RevoluteConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
@@ -35,15 +45,16 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Bathroom,
     LivingRoom,
 )
-from semantic_digital_twin.spatial_types.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Vector3,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.world_description.world_entity import Body
+from semantic_digital_twin.world_source import WorldSource
 
 
 @dataclass
@@ -63,7 +74,7 @@ class ProcthorDoor:
     Width of the parent wall, since we define the door relative to the wall's horizontal center.
     """
 
-    world_T_parent_wall: HomogeneousTransformationMatrix
+    world_T_parent_wall: HomogeneousTransformationMatrix3Dimensional
     """
     Transformation matrix from world root to the parent wall's origin.
     """
@@ -128,7 +139,7 @@ class ProcthorDoor:
         return Scale(self.thickness, width, height)
 
     @cached_property
-    def wall_T_door(self) -> HomogeneousTransformationMatrix:
+    def wall_T_door(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Computes the door position from the wall's horizontal center. Converts the Unity's left-handed Y-up, Z-forward
         convention to the semantic digital twin's right-handed Z-up, X-forward convention.
@@ -142,8 +153,8 @@ class ProcthorDoor:
 
         # In unity, doors are defined as holes in the wall, so we express them as children of walls.
         # This means we just need to translate them, and can assume no rotation
-        return HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            Point3(0, -width_origin_center, height_origin_center)
+        return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+            Point3Dimensional(0, -width_origin_center, height_origin_center)
         )
 
     def _add_double_door_to_world(self, world: World) -> DoubleDoor:
@@ -153,7 +164,7 @@ class ProcthorDoor:
         one_door_scale = Scale(self.thickness, self.scale.y * 0.5, self.scale.z)
         x_direction: float = one_door_scale.x / 2
         y_direction: float = one_door_scale.y / 2
-        handle_directions = [Vector3.Y(), Vector3.NEGATIVE_Y()]
+        handle_directions = [Vector3Dimensional.Y(), Vector3Dimensional.NEGATIVE_Y()]
 
         doors = []
 
@@ -162,7 +173,7 @@ class ProcthorDoor:
 
             horizontal_direction = (
                 HorizontalSemanticDirection.RIGHT
-                if np.allclose(direction, Vector3.Y())
+                if np.allclose(direction, Vector3Dimensional.Y())
                 else HorizontalSemanticDirection.LEFT
             )
             semantic_position = SemanticPositionDescription(
@@ -173,11 +184,11 @@ class ProcthorDoor:
                 vertical_direction_chain=[VerticalSemanticDirection.FULLY_CENTER],
             )
 
-            wall_T_door = HomogeneousTransformationMatrix.from_xyz_rpy(
+            wall_T_door = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=x_direction,
                 y=(
                     (-y_direction)
-                    if np.allclose(direction, Vector3.Y())
+                    if np.allclose(direction, Vector3Dimensional.Y())
                     else y_direction
                 ),
             )
@@ -206,9 +217,9 @@ class ProcthorDoor:
         self,
         semantic_handle_position: SemanticPositionDescription,
         world: World,
-        name: Optional[str] = None,
-        scale: Optional[Scale] = None,
-        world_T_door: Optional[HomogeneousTransformationMatrix] = None,
+        name: str | None = None,
+        scale: Scale | None = None,
+        world_T_door: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Door:
         """
         Parses the parameters according to the single door assumptions, and returns a single door factory.
@@ -217,9 +228,11 @@ class ProcthorDoor:
         scale = self.scale if scale is None else scale
 
         sampled_2d_point = semantic_handle_position.sample_point_from_event(
-            scale.to_simple_event().as_composite_set().marginal(SpatialVariables.yz)
+            scale.to_simple_event()
+            .as_composite_set()
+            .marginal(variables=SpatialVariables.yz)
         )
-        door_T_handle = HomogeneousTransformationMatrix.from_xyz_rpy(
+        door_T_handle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=scale.x / 2, y=sampled_2d_point[0], z=sampled_2d_point[1]
         )
 
@@ -240,12 +253,18 @@ class ProcthorDoor:
                 scale=scale,
                 world_root_T_self=world_T_door,
             )
-            door.add(handle)
+            door.add(part=handle)
 
-        door.mount_on_movable_joint(RevoluteConnectionSpecification(axis=Vector3.Z()))
+        door.mount_on_movable_joint(
+            ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
+            )
+        )
         return door
 
-    def add_to_world(self, world: World) -> Union[Door, DoubleDoor]:
+    def add_to_world(self, *, world: World) -> Door | DoubleDoor:
         """
         Returns a Factory for the door, either a DoorFactory or a DoubleDoorFactory,
         depending on its name. If the door's name contains "double", it is treated as a double door.
@@ -276,12 +295,12 @@ class ProcthorWall:
     the wall polygon.
     """
 
-    wall_dicts: List[dict] = field(default_factory=list)
+    wall_dicts: list[dict] = field(default_factory=list)
     """
     List of dictionaries, where each dictionary represents one wall polygon in procthor
     """
 
-    door_dicts: List[dict] = field(default_factory=list)
+    door_dicts: list[dict] = field(default_factory=list)
     """
     List of dictionaries, where each dictionary represents one door hole in the wall polygon
     """
@@ -296,17 +315,17 @@ class ProcthorWall:
     Name of the wall, constructed from the corners of the wall polygon and the room numbers associated with the wall.
     """
 
-    x_coords: List[float] = field(init=False)
+    x_coords: list[float] = field(init=False)
     """
     List of unique X-coordinates of the wall polygon, extracted in order from the wall dictionary. 
     """
 
-    y_coords: List[float] = field(init=False)
+    y_coords: list[float] = field(init=False)
     """
     List of unique Y-coordinates of the wall polygon, extracted in order from the wall dictionary.
     """
 
-    z_coords: List[float] = field(init=False)
+    z_coords: list[float] = field(init=False)
     """
     List of unique Z-coordinates of the wall polygon, extracted in order from the wall dictionary.
     """
@@ -375,7 +394,7 @@ class ProcthorWall:
         return Scale(x=self.wall_thickness, y=width, z=height)
 
     @cached_property
-    def world_T_wall(self) -> HomogeneousTransformationMatrix:
+    def world_T_wall(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Computes the wall's world position matrix from the wall's x and z coordinates.
         Calculates the yaw angle using the atan2 function based on the wall's width and depth.
@@ -389,13 +408,13 @@ class ProcthorWall:
         x_center = (self.x_coords[0] + self.x_coords[-1]) * 0.5
         z_center = (self.z_coords[0] + self.z_coords[-1]) * 0.5
 
-        world_T_wall = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_T_wall = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x_center, 0, z_center, 0.0, yaw, 0
         )
 
         return unity_to_semantic_digital_twin_transform(world_T_wall)
 
-    def add_to_world(self, world: World) -> Wall:
+    def add_to_world(self, *, world: World) -> Wall:
         """
         Returns a World instance with this wall at its root.
         """
@@ -413,13 +432,13 @@ class ProcthorWall:
                 parent_wall_width=self.scale.y,
                 world_T_parent_wall=self.world_T_wall,
             )
-            door = procthor_door.add_to_world(world)
+            door = procthor_door.add_to_world(world=world)
             with world.modify_world():
                 if isinstance(door, Door):
-                    wall.add(door.entry_way)
+                    wall.add(part=door.entry_way)
                 elif isinstance(door, DoubleDoor):
-                    wall.add(door.door_0.entry_way)
-                    wall.add(door.door_1.entry_way)
+                    wall.add(part=door.door_0.entry_way)
+                    wall.add(part=door.door_1.entry_way)
                 else:
                     assert_never(door)
 
@@ -442,7 +461,7 @@ class ProcthorRoom:
     Name of the room, constructed from the room type and room ID.
     """
 
-    centered_polytope: List[Point3] = field(init=False)
+    centered_polytope: list[Point3Dimensional] = field(init=False)
     """
     Polytope representing the room's floor polygon, centered around its local 0, 0, 0 coordinate
     """
@@ -461,7 +480,7 @@ class ProcthorRoom:
         self.z_center = sum(z_coords) / polytope_length
 
         self.centered_polytope = [
-            Point3(
+            Point3Dimensional(
                 v["z"] - self.z_center,
                 -(v["x"] - self.x_center),
                 v["y"] - self.y_center,
@@ -473,16 +492,18 @@ class ProcthorRoom:
         self.name = f"{self.room_dict['roomType']}_{room_id}"
 
     @cached_property
-    def world_T_room(self) -> HomogeneousTransformationMatrix:
+    def world_T_room(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Computes the room's world transform
         """
 
-        world_P_room = Point3(self.z_center, -self.x_center, self.y_center)
+        world_P_room = Point3Dimensional(self.z_center, -self.x_center, self.y_center)
 
-        return HomogeneousTransformationMatrix.from_point_rotation_matrix(world_P_room)
+        return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+            world_P_room
+        )
 
-    def add_to_world(self, world: World):
+    def add_to_world(self, *, world: World):
         """
         Returns a World instance with this room as a Region at its root.
         """
@@ -528,14 +549,14 @@ class ProcthorObject:
     """
 
     @cached_property
-    def world_T_obj(self) -> HomogeneousTransformationMatrix:
+    def world_T_obj(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Computes the object's world transformation matrix from its position and rotation. Converts Unity's
         left-handed Y-up, Z-forward convention to the right-handed Z-up, X-forward convention.
         """
         obj_position = self.object_dict["position"]
         obj_rotation = self.object_dict["rotation"]
-        world_T_obj = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_T_obj = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             obj_position["x"],
             obj_position["y"],
             obj_position["z"],
@@ -544,11 +565,11 @@ class ProcthorObject:
             math.radians(obj_rotation["z"]),
         )
 
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             unity_to_semantic_digital_twin_transform(world_T_obj)
         )
 
-    def get_world(self) -> Optional[World]:
+    def get_world(self) -> World | None:
         """
         Returns a World instance with this object at its root, importing it from the database using its assetId.
         If the object has children, they are imported recursively and connected to the parent object.
@@ -564,7 +585,6 @@ class ProcthorObject:
             return None
 
         with body_world.modify_world():
-
             for child in self.object_dict.get("children", {}):
                 child_object = ProcthorObject(child, self.session)
                 world_T_child = child_object.world_T_obj
@@ -583,8 +603,8 @@ class ProcthorObject:
 
 
 def unity_to_semantic_digital_twin_transform(
-    unity_transform_matrix: HomogeneousTransformationMatrix,
-) -> HomogeneousTransformationMatrix:
+    unity_transform_matrix: HomogeneousTransformationMatrix3Dimensional,
+) -> HomogeneousTransformationMatrix3Dimensional:
     """
     Convert a left-handed Y-up, Z-forward Unity transform to the right-handed Z-up, X-forward convention used in the
     semantic digital twin.
@@ -612,13 +632,13 @@ def unity_to_semantic_digital_twin_transform(
 
     unity_transform_matrix = np.asarray(unity_transform_matrix, float).reshape(4, 4)
 
-    return HomogeneousTransformationMatrix(
+    return HomogeneousTransformationMatrix3Dimensional(
         data=conjugation_matrix @ unity_transform_matrix @ inverse_conjugation_matrix
     )
 
 
 @dataclass
-class ProcTHORParser:
+class ProcTHORParser(WorldSource):
     """
     Parses a Procthor JSON file into a semantic digital twin World.
     """
@@ -627,28 +647,26 @@ class ProcTHORParser:
     """
     The name of the world that is extracted from the house."""
 
-    house: Dict[str, Any]
+    house: dict[str, Any]
     """
     The house as JSON.
     """
 
-    session: Optional[Session] = field(default=None)
+    session: Session | None = field(default=None)
     """
     SQLAlchemy session to interact with the database to import objects.
     """
 
     @classmethod
-    def from_file(cls, file_path: str, session: Optional[Session] = None) -> Self:
+    def from_file(cls, file_path: str, session: Session | None = None) -> Self:
         return cls(
             name=Path(file_path).stem, house=json.load(open(file_path)), session=session
         )
 
-    def parse(self) -> World:
+    def create_world(self) -> World:
         """
-        Parses a JSON file from procthor into a world.
-        Room floor areas are constructed from the supplied polygons
-        Walls and doors are constructed from the supplied polygons
-        Objects are imported from the database
+        :return: A world holding the house's rooms, walls and doors, and its objects if
+            :attr:`session` is given to import them from.
         """
 
         house_name = self.name
@@ -669,7 +687,7 @@ class ProcTHORParser:
         return world
 
     @staticmethod
-    def import_rooms(world: World, rooms: List[Dict]):
+    def import_rooms(world: World, rooms: list[dict]):
         """
         Imports rooms from the Procthor JSON file into ProcthorRoom instances.
 
@@ -678,9 +696,9 @@ class ProcTHORParser:
         """
         for room in rooms:
             procthor_room = ProcthorRoom(room_dict=room)
-            procthor_room.add_to_world(world)
+            procthor_room.add_to_world(world=world)
 
-    def import_objects(self, world: World, objects: List[Dict]):
+    def import_objects(self, world: World, objects: list[dict]):
         """
         Imports objects from the Procthor JSON file into ProcthorObject instances.
 
@@ -700,7 +718,7 @@ class ProcTHORParser:
             world.merge_world(obj_world, obj_connection)
 
     def import_walls_and_doors(
-        self, world: World, walls: List[Dict], doors: List[Dict]
+        self, world: World, walls: list[dict], doors: list[dict]
     ):
         """
         Imports walls from the Procthor JSON file into ProcthorWall instances.
@@ -712,25 +730,23 @@ class ProcTHORParser:
         procthor_walls = self._build_procthor_walls(walls, doors)
 
         for procthor_wall in procthor_walls:
-            procthor_wall.add_to_world(world)
+            procthor_wall.add_to_world(world=world)
 
     @staticmethod
     def _build_procthor_wall_from_polygon(
-        walls: List[Dict],
-    ) -> List[ProcthorWall]:
+        walls: list[dict],
+    ) -> list[ProcthorWall]:
         """
         Groups walls by their polygon and creates ProcthorWall instances for each group.
 
         :param walls: List of walls without doors
 
         :return: List of ProcthorWall instances, each representing a pair of walls with the same polygon.
-        :raises AssertionError: If the number of walls is not even, as we assume that walls are always paired.
+        :raises UnpairedProcthorWalls: If the number of walls is not even.
         """
 
-        assert len(walls) % 2 == 0, (
-            f"Expected an even number of walls, but found {len(walls)}. "
-            f"We assumed that this is never the case, this case may need to be handled now."
-        )
+        if len(walls) % 2 != 0:
+            raise UnpairedProcthorWalls(wall_count=len(walls))
 
         def _polygon_key(poly):
             return frozenset((p["x"], p["y"], p["z"]) for p in poly)
@@ -748,8 +764,8 @@ class ProcTHORParser:
 
     @staticmethod
     def _build_procthor_wall_from_door(
-        walls: List[Dict], doors: List[Dict]
-    ) -> Tuple[List[ProcthorWall], Set[str]]:
+        walls: list[dict], doors: list[dict]
+    ) -> tuple[list[ProcthorWall], set[str]]:
         """
         Builds ProcthorWall instances from the provided walls and doors, associating each door with its corresponding walls.
 
@@ -757,7 +773,7 @@ class ProcTHORParser:
         :param doors: List of door dictionaries
 
         :returns: Tuple containing a list of ProcthorWall instances and a set of used wall IDs.
-        :raises AssertionError: If a door does not have exactly two walls associated with it.
+        :raises ProcthorDoorWallNotFound: If a door refers to a wall that is not given.
         """
         walls_by_id = {wall["id"]: wall for wall in walls}
         used_wall_ids = set()
@@ -767,13 +783,10 @@ class ProcTHORParser:
             wall_ids = [door.get("wall0"), door.get("wall1")]
             found_walls = []
             for wall_id in wall_ids:
-                wall = walls_by_id[wall_id]
-                found_walls.append(wall)
+                if wall_id not in walls_by_id:
+                    raise ProcthorDoorWallNotFound(door_id=door["id"], wall_id=wall_id)
+                found_walls.append(walls_by_id[wall_id])
                 used_wall_ids.add(wall_id)
-
-            assert (
-                len(found_walls) == 2
-            ), f"Door {door['id']} should have two walls, but found {len(found_walls)}."
 
             procthor_walls.append(
                 ProcthorWall(door_dicts=[door], wall_dicts=found_walls)
@@ -782,8 +795,8 @@ class ProcTHORParser:
         return procthor_walls, used_wall_ids
 
     def _build_procthor_walls(
-        self, walls: List[Dict], doors: List[Dict]
-    ) -> List[ProcthorWall]:
+        self, walls: list[dict], doors: list[dict]
+    ) -> list[ProcthorWall]:
         """
         Builds ProcthorWall instances from the provided walls and doors.
 
@@ -804,7 +817,7 @@ class ProcTHORParser:
         return procthor_walls
 
 
-def get_world_by_asset_id(session: Session, asset_id: str) -> Optional[World]:
+def get_world_by_asset_id(session: Session, asset_id: str) -> World | None:
     """
     Queries the database for a WorldMapping with the given asset_id provided by the procthor file.
     """

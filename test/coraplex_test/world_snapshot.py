@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import numpy as np
-from typing_extensions import Dict, Self
+from typing_extensions import Self
 
 from semantic_digital_twin.world import World
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldSnapshot:
     """
     The model version and degree of freedom states of a world at one point in time, to
@@ -26,14 +26,14 @@ class WorldSnapshot:
     The model version of :attr:`world` when the snapshot was captured.
     """
 
-    degree_of_freedom_states: Dict[UUID, np.ndarray]
+    degree_of_freedom_states: dict[UUID, np.ndarray]
     """
     The position, velocity, acceleration and jerk of every degree of freedom of
     :attr:`world` when the snapshot was captured.
     """
 
     @classmethod
-    def capture(cls, world: World) -> Self:
+    def capture(cls, *, world: World) -> Self:
         """
         :param world: The world to capture.
         :return: A snapshot of the current model version and state of ``world``.

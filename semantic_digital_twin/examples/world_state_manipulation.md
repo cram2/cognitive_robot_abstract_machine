@@ -31,12 +31,11 @@ import time
 import numpy as np
 from krrood.entity_query_language.factories import entity, variable, in_, the
 
+from krrood_spatial_math.spatial_types import ScrewAxis
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.specifications.connections import (
-    PrismaticConnectionSpecification,
-)
+from semantic_digital_twin.specifications.connections import ScrewAxisConnectionSpecification
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Drawer, Handle, Dresser
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional, Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Scale, Box, Color
 from semantic_digital_twin.world_description.world_entity import Body
@@ -52,17 +51,17 @@ with world.modify_world():
         name="drawer",
         scale=Scale(0.3, 0.3, 0.2),
         world=world,
-        world_root_T_self=HomogeneousTransformationMatrix(),
-        parent_connection_specification=PrismaticConnectionSpecification(
-            axis=Vector3.X()
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional(),
+        parent_connection_specification=ScrewAxisConnectionSpecification(
+            screw_axis=ScrewAxis(translation_per_unit_position=Vector3Dimensional.X()),
         ),
     )
     handle = Handle.create_with_new_body_in_world(
         name="drawer_handle",
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=-0.15),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=-0.15),
         world=world,
     )
-    drawer.add(handle)
+    drawer.add(part=handle)
 
     dresser = Dresser.create_with_new_body_in_world(
         name="dresser",
@@ -70,7 +69,7 @@ with world.modify_world():
         world=world,
     )
 
-    dresser.add(drawer)
+    dresser.add(part=drawer)
 
 rt = RayTracer(world)
 rt.update_scene()
@@ -100,7 +99,10 @@ Note that this only works in this simple way for connections that only have one 
 To show this we first create a new root for the world and make a free connection from the new root to the dresser.
 
 ```{code-cell} ipython3
-from semantic_digital_twin.world_description.connections import Connection6DoF, PrismaticConnection
+from semantic_digital_twin.world_description.connections import (
+    Connection6DoF,
+    ScrewAxisConnection,
+)
 from semantic_digital_twin.world_description.world_entity import Body
 
 with world.modify_world():
@@ -108,8 +110,8 @@ with world.modify_world():
     new_root = Body(name=PrefixedName("virtual root"))
     
     # Add a visual for the new root so we can see the change of position in the visualization
-    box_origin = HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=new_root)
-    box = Box(origin=box_origin, scale=Scale(0.1, 0.1, 0.1), color=Color(1., 0., 0., 1.))
+    box_origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(reference_frame=new_root)
+    box = Box(origin=box_origin, scale=Scale(0.1, 0.1, 0.1), color=Color.from_rgba(red=1., green=0., blue=0., opacity=1.))
     new_root.collision = [box]
     
     world.add_body(new_root)
@@ -128,7 +130,7 @@ from semantic_digital_twin.world_description.world_entity import Connection
 connection = variable(type_=Connection, domain=world.connections)
 free_connection = the(entity(connection).where(connection.parent == world.root)).first()
 with world.modify_world():
-    free_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(1., 1., 0., 0., 0., 0.5 * np.pi, reference_frame=world.root)
+    free_connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1., 1., 0., 0., 0., 0.5 * np.pi, reference_frame=world.root)
 rt = RayTracer(world)
 rt.update_scene()
 rt.scene.show("jupyter")
@@ -141,8 +143,13 @@ Since it is an aggregation of all degree of freedoms existing in the world, it c
 We can close the drawer again as follows:
 
 ```{code-cell} ipython3
-connection = variable(PrismaticConnection, domain=world.connections)
-connection = the(entity(connection).where(in_("drawer", connection.child.name.name))).first()
+connection = variable(ScrewAxisConnection, domain=world.connections)
+connection = the(
+    entity(connection).where(
+        connection.behaves_like_a_prismatic_connection,
+        in_("drawer", connection.child.name.name),
+    )
+).first()
 with world.modify_world():
     world.state[connection.dof.id] = [0., 0., 0., 0.]
 rt = RayTracer(world)

@@ -29,13 +29,9 @@ You will:
 ```{code-cell} ipython3
 :tags: [remove-input]
 import logging
-import os
-from importlib.resources import files
-from pathlib import Path
 
-from semantic_digital_twin.specifications.connections import (
-    PrismaticConnectionSpecification,
-)
+from krrood_spatial_math.spatial_types import ScrewAxis
+from semantic_digital_twin.specifications.connections import ScrewAxisConnectionSpecification
 from semantic_digital_twin.specifications.kinematic_structure_entities import (
     BodySpecification,
 )
@@ -46,15 +42,14 @@ from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.specifications.worlds import WorldSpecification
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Drawer, Handle, Milk
-from semantic_digital_twin.spatial_types.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional, Vector3Dimensional
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import PrismaticConnection
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.exceptions import ExerciseVerificationFailed
 
 logging.disable(logging.CRITICAL)
-root_path = Path(files("semantic_digital_twin")).parent.parent
-table_urdf = os.path.join(root_path, "resources", "urdf", "table.urdf")
+table_urdf = "package://iai_objects/urdf/table.urdf"
 ```
 
 ## 1. Spawn a table from one reusable leg specification
@@ -86,7 +81,7 @@ for index, (x, y) in enumerate([(0.55, 0.35), (0.55, -0.35), (-0.55, 0.35), (-0.
         world,
         name=f"leg_{index}",
         parent=table_top,
-        parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=x, y=y, z=-0.35),
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=x, y=y, z=-0.35),
     )
 ```
 
@@ -101,7 +96,7 @@ for index in range(4):
 ## 2. Give a body a degree of freedom
 Your goal:
 - Spawn a body named `sliding_drawer` with scale `Scale(0.4, 0.5, 0.2)` whose
-  `connection_specification` is a `PrismaticConnectionSpecification` with axis `Vector3.X()`
+  `connection_specification` is a prismatic `ScrewAxisConnectionSpecification` with axis `Vector3Dimensional.X()`
 - Store the body in a variable named `sliding_drawer`
 
 ```{code-cell} ipython3
@@ -119,13 +114,13 @@ Your goal:
 sliding_drawer = BodySpecification.box(
     name="sliding_drawer",
     scale=Scale(0.4, 0.5, 0.2),
-    connection_specification=PrismaticConnectionSpecification(axis=Vector3.X()),
+    connection_specification=ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3Dimensional.X())),
 ).spawn(world)
 ```
 
 ```{code-cell} ipython3
 :tags: [verify-solution, remove-input]
-if not isinstance(sliding_drawer.parent_connection, PrismaticConnection): raise ExerciseVerificationFailed("The drawer should slide.")
+if not (isinstance(sliding_drawer.parent_connection, ScrewAxisConnection) and sliding_drawer.parent_connection.behaves_like_a_prismatic_connection): raise ExerciseVerificationFailed("The drawer should slide.")
 ```
 
 ## 3. Build an annotation specification with a nested part
@@ -172,7 +167,7 @@ Your goal:
   specification (root `BodySpecification.box("milk", Scale(0.1, 0.1, 0.2))`) and a plain
   `BodySpecification.box("cup", Scale(0.07, 0.07, 0.1))`
 - Store it in a variable named `scene_specification`
-- Materialize it twice with `to_domain_object` into variables named `first_world` and `second_world`
+- Materialize it twice with `create_world` into variables named `first_world` and `second_world`
 
 ```{code-cell} ipython3
 :tags: [exercise]
@@ -181,8 +176,8 @@ Your goal:
 #     table_urdf,
 #     objects=[...],
 # )
-# first_world = scene_specification.to_domain_object()
-# second_world = scene_specification.to_domain_object()
+# first_world = scene_specification.create_world()
+# second_world = scene_specification.create_world()
 ```
 
 ```{code-cell} ipython3
@@ -198,8 +193,8 @@ scene_specification = WorldSpecification.from_urdf(
         BodySpecification.box("cup", Scale(0.07, 0.07, 0.1)),
     ],
 )
-first_world = scene_specification.to_domain_object()
-second_world = scene_specification.to_domain_object()
+first_world = scene_specification.create_world()
+second_world = scene_specification.create_world()
 ```
 
 ```{code-cell} ipython3
@@ -216,7 +211,7 @@ class with the poses that place it. `WorldSpecification.robots` takes a list of 
 
 Your goal:
 - Build a `WorldSpecification` from `table_urdf` whose `robots` hold a single `RobotSpecification`
-  for `PR2`, localized at `world_T_odom = HomogeneousTransformationMatrix.from_xyz_rpy(x=1.0)`
+  for `PR2`, localized at `localization_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.0)`
 - Store it in a variable named `robot_specification` and materialize it into `robot_world`
 
 ```{code-cell} ipython3
@@ -224,9 +219,9 @@ Your goal:
 # TODO: describe a scene that contains a robot
 # robot_specification = WorldSpecification.from_urdf(
 #     table_urdf,
-#     robots=[RobotSpecification(semantic_annotation_type=..., world_T_odom=...)],
+#     robots=[RobotSpecification(semantic_annotation_type=..., localization_pose=...)],
 # )
-# robot_world = robot_specification.to_domain_object()
+# robot_world = robot_specification.create_world()
 ```
 
 ```{code-cell} ipython3
@@ -236,18 +231,19 @@ robot_specification = WorldSpecification.from_urdf(
     robots=[
         RobotSpecification(
             semantic_annotation_type=PR2,
-            world_T_odom=HomogeneousTransformationMatrix.from_xyz_rpy(x=1.0),
+            localization_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.0),
         )
     ],
 )
-robot_world = robot_specification.to_domain_object()
+robot_world = robot_specification.create_world()
 ```
 
 ```{code-cell} ipython3
 :tags: [verify-solution, remove-input]
 if len(robot_world.get_semantic_annotations_by_type(PR2)) != 1: raise ExerciseVerificationFailed("The robot should be annotated.")
-odom_body = robot_world.get_body_by_name("odom")
-if odom_body.parent_connection.parent is not robot_world.root: raise ExerciseVerificationFailed("odom hangs off the world root.")
-root_T_odom = robot_world.compute_forward_kinematics(robot_world.root, odom_body)
-if not abs(root_T_odom.position.to_np()[0] - 1.0) < 1e-6: raise ExerciseVerificationFailed("The localization pose should apply.")
+pr2 = robot_world.get_semantic_annotations_by_type(PR2)[0]
+odometry_body = robot_world.get_body_by_name(pr2.mobile_base.odometry_body_name)
+if odometry_body.parent_connection.parent is not robot_world.root: raise ExerciseVerificationFailed("The odometry body hangs off the world root.")
+root_T_odometry = robot_world.compute_forward_kinematics(robot_world.root, odometry_body)
+if not abs(root_T_odometry.position.to_np()[0] - 1.0) < 1e-6: raise ExerciseVerificationFailed("The localization pose should apply.")
 ```

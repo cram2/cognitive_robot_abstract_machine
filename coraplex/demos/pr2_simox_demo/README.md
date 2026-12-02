@@ -10,7 +10,9 @@ selecting a grasp, rejecting grasps that cannot complete either step.
 
 Start the separately built `grasp_planner_service` on the same machine. Source ROS 2,
 the workspace containing CoraPlex, and the service workspace containing
-`grasp_planner_msgs` in both terminals. With the appropriate Python environment active:
+`grasp_planner_msgs` in both terminals. The simulation also uses
+`iai_pr2_description` and the Jazzy maps overlay with `iai_apartment` and
+`iai_objects`. With the appropriate Python environment active:
 
 ```bash
 ros2 run grasp_planner_service grasp_planner_service_node
@@ -40,15 +42,13 @@ The command above runs simulation only. It is not a real-robot execution command
 
 The demo composes upstream `ParkArmsAction`, `MoveTorsoAction` and
 `PickAndPlaceAction`. Arm joint targets come from the robot's semantic configurations.
-Pickup and placement use the standard `MoveGripperMotion` with `GripperState`;
-the demo has no joint lists, gripper gap overrides, bowl tilt tuning or Docker motion
-commands. Grasp orientation comes from Simox and the configured tool calibration.
+The standard actions handle grasping and release. Simox supplies grasp orientation
+through the configured tool calibration.
 
-`RobotDemonstrationRosSession` owns the client node and its executor. The planner
-borrows that node, and `RobotDemonstration` owns the visualization lifecycle. This
-uses the shared demonstration framework rather than starting another Giskard `rospy`
-lifecycle inside the demo. The transport can also borrow a node owned by another
-application, provided its executor is already spinning.
+`RobotDemonstration` starts the ROS session and builds the statechart. The planner
+borrows the session's node and the demo stops RViz publishing before the session
+closes. The transport can also borrow a node owned by another application,
+provided its executor is already spinning.
 
 This entry point demonstrates cereal manipulation in simulation. It does not preserve
 the old bowl-specific sequence or Docker-based hardware replay. A physical robot run
@@ -59,9 +59,9 @@ is unchanged by the Simox integration.
 ## Tests
 
 ```bash
-python -m pytest test/coraplex_test/test_simox_candidates.py \
+CRAM_ORM_BUILD=never python -m pytest test/coraplex_test/test_simox_candidates.py \
   test/coraplex_test/test_simox_grasp_planner.py \
-  test/coraplex_test/test_simox_demo.py --orm-build never -q
+  test/coraplex_test/test_simox_demo.py -q
 ```
 
 These tests mock the external service and include a complete simulated pick-and-place.

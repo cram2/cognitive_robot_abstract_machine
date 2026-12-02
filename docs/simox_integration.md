@@ -16,7 +16,7 @@ mapping or adding headers the service does not accept. Incoming translations mus
 finite; quaternion values are validated and normalized on a copy before conversion.
 Frame interpretation and tool calibration remain explicit in the planner.
 
-`plan_grasps_for_body(graspable, arm, robot_frame)` snapshots the object's pose relative
+`plan_grasps_for_body(graspable=..., arm=..., robot_frame=...)` snapshots the object's pose relative
 to the explicit robot frame and exports `graspable.grasp_surface()` in the annotation
 root frame. Temporary files remain available until the service call completes.
 The server must share this filesystem.
@@ -51,8 +51,9 @@ The PR2 default calibration is specific to the supplied external PR2 model.
 The generic adapter has no default robot XML. Callers supply the robot model, external
 end effector name, preshape, optional kinematic chain and tool calibration through
 `SimoxConfiguration`, then pass the semantic arm and robot base frame to planning.
-`SimoxConfiguration.for_pr2` is a convenience preset for this demo, not a requirement
-of the service client. Other robot/model combinations require their own validation.
+`SimoxConfiguration.from_pr2_model(robot_model_path=...)` supplies the demo preset.
+Python callers using the earlier `for_pr2` helper should switch to this constructor.
+Other robot/model combinations require their own calibration.
 
 The demo uses the shared ROS-session lifecycle and standard motion actions; it has no
 custom joint-action wrapper, direct gripper control or Docker-based hardware commands.

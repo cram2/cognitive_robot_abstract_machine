@@ -1,11 +1,18 @@
+"""
+Paths for the tool center point of a held tool, such as the cutting, container and
+surface paths of the tool-based actions.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
-from typing_extensions import Callable, List, Optional, Tuple
+from typing_extensions import Callable
 
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -30,10 +37,12 @@ def _local_bounding_box(body: Body, use_visual: bool = False) -> VolumetricBound
     :return: The local axis-aligned bounding box of the body in its own frame.
     """
     geometry = body.visual if use_visual else body.collision
-    return geometry.as_bounding_box_collection_in_frame(body).bounding_box()
+    return geometry.bounding_box_collection_in_frame(
+        reference_frame=body
+    ).bounding_box()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ToolPathSegment:
     """
     A local curve of one geometric pattern over a fixed duration.
@@ -54,15 +63,15 @@ class ToolPathSegment:
     Curve mapping normalized time to a local 3D point.
     """
 
-    cut_index: Optional[int] = None
+    cut_index: int | None = None
     """
     Index of the cut this segment belongs to, if the segment is part of a multi-cut
     path.
     """
 
     def sample(
-        self, frame_np: np.ndarray, dt: float, t0: float = 0.0
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, *, frame_np: np.ndarray, dt: float, t0: float = 0.0
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Sample the segment's curve in the given frame.
 
@@ -88,13 +97,13 @@ class ToolPathSegment:
         return times, points
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ToolPath:
     """
     An ordered list of tool path segments forming one continuous path.
     """
 
-    segments: List[ToolPathSegment]
+    segments: list[ToolPathSegment]
     """
     The ordered segments of this path.
     """
@@ -107,8 +116,12 @@ class ToolPath:
         return float(sum(segment.duration for segment in self.segments))
 
     def sample(
-        self, frame: HomogeneousTransformationMatrix, dt: float = 0.01, t0: float = 0.0
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        self,
+        *,
+        frame: HomogeneousTransformationMatrix3Dimensional,
+        dt: float = 0.01,
+        t0: float = 0.0,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Sample all segments into one concatenated path.
 
@@ -122,7 +135,7 @@ class ToolPath:
         t = float(t0)
 
         for segment_index, segment in enumerate(self.segments):
-            times, points = segment.sample(frame.to_np(), dt=dt, t0=t)
+            times, points = segment.sample(frame_np=frame.to_np(), dt=dt, t0=t)
             if all_times:
                 times = times[1:]
                 points = points[1:]
@@ -203,7 +216,7 @@ def planar_raster_xy(tau: float, width: float, height: float, lanes: int) -> np.
     return np.array([x, y, 0.0], dtype=float)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ShearProfile:
     """
     Parameters for an oscillatory shear motion with a monotone depth profile.
@@ -230,7 +243,7 @@ class ShearProfile:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ShearXYProfile:
     """
     Parameters for an oscillatory shear motion in the XY plane.
@@ -424,7 +437,7 @@ def _constrain_to_convex_hull_xy(
 
 def _top_surface_hull_xy(
     surface_body: Body, upward_threshold: float = 0.6
-) -> Optional[np.ndarray]:
+) -> np.ndarray | None:
     """
     :param surface_body: The body whose top surface is computed.
     :param upward_threshold: Minimum Z component of a face normal for the face to
@@ -477,7 +490,7 @@ def _duration_scale_from_body(
 def build_container_path(
     container_body: Body,
     pattern: MixingPattern = MixingPattern.SPIRAL,
-    mix_duration: Optional[float] = None,
+    mix_duration: float | None = None,
     reference_size: float = 0.10,
     approach_clearance: float = 0.02,
 ) -> ToolPath:
@@ -528,7 +541,7 @@ def build_container_path(
 
     if pattern is MixingPattern.SPIRAL:
         return ToolPath(
-            [
+            segments=[
                 ToolPathSegment(
                     kind=ToolPathSegmentKind.SPIRAL,
                     duration=2.0 * duration_scale,
@@ -550,7 +563,7 @@ def build_container_path(
     stir_loops = max(1, int(np.ceil(total_duration / stir_base_duration)))
 
     return ToolPath(
-        [
+        segments=[
             ToolPathSegment(
                 kind=ToolPathSegmentKind.STIR,
                 duration=total_duration,
@@ -626,7 +639,7 @@ def build_surface_path(
 
     if technique is WipingTechnique.WIPE:
         return ToolPath(
-            [
+            segments=[
                 ToolPathSegment(
                     kind=ToolPathSegmentKind.SPIRAL,
                     duration=2.0 * duration_scale,
@@ -640,7 +653,7 @@ def build_surface_path(
         )
     if technique is WipingTechnique.SHEAR:
         return ToolPath(
-            [
+            segments=[
                 ToolPathSegment(
                     kind=ToolPathSegmentKind.SHEAR,
                     duration=1.5 * duration_scale,
@@ -657,7 +670,7 @@ def build_surface_path(
             ]
         )
     return ToolPath(
-        [
+        segments=[
             ToolPathSegment(
                 kind=ToolPathSegmentKind.RASTER,
                 duration=2.0 * duration_scale,
@@ -674,7 +687,7 @@ def build_surface_path(
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SliceAnchorPlacement:
     """
     Places cut anchors along an axis interval from a requested slice thickness and
@@ -699,14 +712,14 @@ class SliceAnchorPlacement:
     Upper bound of the usable cutting interval in meters.
     """
 
-    slice_thickness: Optional[float] = None
+    slice_thickness: float | None = None
     """
     Requested thickness of each slice in meters.
 
     Derived from :attr:`number_of_cuts` if None.
     """
 
-    number_of_cuts: Optional[int] = None
+    number_of_cuts: int | None = None
     """
     Requested number of cuts.
 
@@ -728,19 +741,19 @@ class SliceAnchorPlacement:
     Lower bound on the slice thickness in meters to keep anchors distinct.
     """
 
-    def compute_anchor_positions(self) -> List[float]:
+    def compute_anchor_positions(self) -> list[float]:
         """
         :return: The anchor positions along the axis, ordered from interval start to
             interval end.
         """
         usable_length = max(0.0, self.interval_end - self.interval_start)
-        thickness, count = self._resolve_parameters(usable_length)
+        thickness, count = self._resolve_parameters(usable_length=usable_length)
         return [
             self.interval_start + cut_index * thickness
             for cut_index in range(1, count + 1)
         ]
 
-    def _resolve_parameters(self, usable_length: float) -> Tuple[float, int]:
+    def _resolve_parameters(self, *, usable_length: float) -> tuple[float, int]:
         """
         :param usable_length: Length of the usable cutting interval in meters.
         :return: The feasible ``(slice_thickness, number_of_cuts)`` pair after filling
@@ -769,8 +782,8 @@ class SliceAnchorPlacement:
 def build_cutting_path(
     food_body: Body,
     technique: CuttingTechnique = CuttingTechnique.SAW,
-    slice_thickness: Optional[float] = None,
-    number_of_cuts_on_local_x_axis: Optional[int] = None,
+    slice_thickness: float | None = None,
+    number_of_cuts_on_local_x_axis: int | None = None,
     reference_size: float = 0.10,
     slicing_priority: SlicingPriority = SlicingPriority.THICKNESS,
     approach_clearance: float = 0.02,
@@ -906,7 +919,7 @@ def build_cutting_path(
             cut_index=cut_index,
         )
 
-    segments: List[ToolPathSegment] = []
+    segments: list[ToolPathSegment] = []
     for cut_index, x_value in enumerate(x_anchors):
         segments.append(_approach_segment(cut_index, x_value))
         if technique is CuttingTechnique.SAW:
@@ -915,4 +928,4 @@ def build_cutting_path(
             segments.append(_descend_segment(cut_index, x_value))
         segments.append(_retract_segment(cut_index, x_value))
 
-    return ToolPath(segments)
+    return ToolPath(segments=segments)

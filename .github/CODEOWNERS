@@ -13,4 +13,19 @@
 /semantic_digital_twin/ @ichumuh @tomsch420 @LucaKro
 
 # robokudo
-/robokudo/ @sanic
+/robokudo/ @sanic @davidprueser
+
+# segmind
+/segmind/ @sorinar329 @AbdelrhmanBassiouny
+
+# cramph
+/cramph/ @ichumuh @Tigul
+
+# krrood-probabilistic-models
+/krrood/krrood-probabilistic-models/ @tomsch420
+
+# krrood-random-events
+/krrood/krrood-random-events/ @tomsch420
+
+# krrood_compute_resources
+/domain_models/krrood_compute_resources/ @tomsch420

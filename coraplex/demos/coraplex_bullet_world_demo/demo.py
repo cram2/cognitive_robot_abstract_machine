@@ -18,20 +18,26 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from typing_extensions import Optional, Tuple, Type
 
-from coraplex.datastructures.dataclasses import Context
-from coraplex.datastructures.enums import ExecutionType
+from coraplex.plans.context_extensions import RobotAccess, StatementGrounding
+from coraplex.plans.plan_transformation import PlanRewriting
 from coraplex.demonstrations import RobotDemonstration
-from coraplex.plans.factories import sequential
-from coraplex.plans.plan_node import PlanNode
+from coraplex.plans.executors import PlanExecutor, KinematicallySimulatedPlanExecutor
 from coraplex.robot_plans.actions.composite.transporting import TransportAction
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction, MoveTorsoAction
 from coraplex.robot_plans.plan_transformations import OpenDrawerBeforeMoveAndPickUp
+from cramph.composites import Sequence
+from cramph.context import ContextExtension, StatechartContext
+from cramph.statechart import Statechart
 from krrood.entity_query_language.factories import (
     an,
     entity,
     variable,
+)
+from semantic_digital_twin.adapters.package_resolver import (
+    CompositePathResolver,
+    PackageUriResolver,
+    SearchPathFileResolver,
 )
 from semantic_digital_twin.specifications.kinematic_structure_entities import (
     BodySpecification,
@@ -59,8 +65,10 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Milk,
     Spoon,
 )
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
-from semantic_digital_twin.spatial_types.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 
 # %% what the scene is built from
@@ -68,22 +76,27 @@ from semantic_digital_twin.world import World
 
 class SceneFile(StrEnum):
     """
-    The files the demonstration builds its scene from, under the coraplex resources.
+    The files the demonstration builds its scene from, under the coraplex resources or
+    in a ROS package.
     """
 
-    APARTMENT = os.path.join("worlds", "apartment.urdf")
-    MILK = os.path.join("objects", "milk.stl")
-    BOWL = os.path.join("objects", "bowl.stl")
-    SPOON = os.path.join("objects", "spoon.stl")
+    APARTMENT = "package://iai_apartment/urdf/apartment.urdf"
+    MILK = "package://iai_objects/objects/milk.stl"
+    BOWL = "package://iai_objects/objects/bowl.stl"
+    SPOON = "package://iai_objects/objects/spoon.stl"
 
     @property
     def path(self) -> str:
         """
         :return: Where the file is read from.
         """
-        return os.path.join(
-            os.path.dirname(__file__), "..", "..", "resources", self.value
-        )
+        resources = os.path.join(os.path.dirname(__file__), "..", "..", "resources")
+        return CompositePathResolver(
+            resolvers=[
+                SearchPathFileResolver(root_directories=[resources]),
+                PackageUriResolver(),
+            ]
+        ).resolve(self.value)
 
 
 class ApartmentBody(StrEnum):
@@ -99,13 +112,13 @@ class ApartmentBody(StrEnum):
     SPOON_DRAWER = "cabinet10_drawer_top"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlaceSettingObject:
     """
     One object of the place setting: what it is, where it starts, and where it is laid.
     """
 
-    semantic_annotation_type: Type[HasRootKinematicStructureEntity]
+    semantic_annotation_type: type[HasRootKinematicStructureEntity]
     """
     What the object is.
 
@@ -117,7 +130,7 @@ class PlaceSettingObject:
     The mesh the object is shaped by.
     """
 
-    start: HomogeneousTransformationMatrix
+    start: HomogeneousTransformationMatrix3Dimensional
     """
     Where the object stands before the plan begins, in :attr:`starts_on`'s frame.
     """
@@ -133,7 +146,7 @@ class PlaceSettingObject:
     (z=0.723).
     """
 
-    starts_on: Optional[ApartmentBody] = None
+    starts_on: ApartmentBody | None = None
     """
     The apartment body the object starts on.
 
@@ -153,7 +166,7 @@ class PlaceSettingObject:
     Which way the object faces once it has been laid down.
     """
 
-    def spawn(self, world: World) -> None:
+    def spawn(self, *, world: World) -> None:
         """
         Put the object where it starts and name it among the world's annotations.
 
@@ -174,7 +187,7 @@ class PlaceSettingObject:
             parent_T_self=self.start,
         )
 
-    def annotation_in(self, world: World) -> HasRootKinematicStructureEntity:
+    def annotation_in(self, *, world: World) -> HasRootKinematicStructureEntity:
         """
         :param world: The world the object was spawned into.
         :return: The annotation naming the object, as the plan refers to it.
@@ -190,12 +203,12 @@ class PlaceSettingObject:
             ).evaluate()
         )
 
-    def target_location(self, world: World) -> Pose:
+    def target_location(self, *, world: World) -> Pose3Dimensional:
         """
         :param world: The world the table stands in.
         :return: Where on the table the object is laid.
         """
-        return Pose.from_xyz_rpy(
+        return Pose3Dimensional.from_xyz_rpy(
             self.along_table,
             self.across_table,
             self.height,
@@ -207,7 +220,7 @@ class PlaceSettingObject:
 # %% the demonstration
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BulletWorldDemonstration(RobotDemonstration):
     """
     The PR2 transports the milk, a bowl and a spoon onto the table in the apartment.
@@ -215,9 +228,9 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     ros_node_name: str = "bullet_world_demo_node"
 
-    robot_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            1.1, 2.5, 0
+    robot_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.1, 2.5, 0)
         )
     )
     """
@@ -228,9 +241,11 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     milk: PlaceSettingObject = field(
         default_factory=lambda: PlaceSettingObject(
-            Milk,
-            SceneFile.MILK,
-            HomogeneousTransformationMatrix.from_xyz_rpy(2.37, 2, 1.0345),
+            semantic_annotation_type=Milk,
+            mesh=SceneFile.MILK,
+            start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                2.37, 2, 1.0345
+            ),
             along_table=4.8,
             height=0.81,
         )
@@ -241,9 +256,11 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     bowl: PlaceSettingObject = field(
         default_factory=lambda: PlaceSettingObject(
-            Bowl,
-            SceneFile.BOWL,
-            HomogeneousTransformationMatrix.from_xyz_rpy(2.4, 2.2, 0.98),
+            semantic_annotation_type=Bowl,
+            mesh=SceneFile.BOWL,
+            start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                2.4, 2.2, 0.98
+            ),
             along_table=5.0,
             height=0.76,
         )
@@ -254,9 +271,11 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     spoon: PlaceSettingObject = field(
         default_factory=lambda: PlaceSettingObject(
-            Spoon,
-            SceneFile.SPOON,
-            HomogeneousTransformationMatrix.from_xyz_rpy(-0.05, -0.05, -0.01),
+            semantic_annotation_type=Spoon,
+            mesh=SceneFile.SPOON,
+            start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                -0.05, -0.05, -0.01
+            ),
             along_table=5.2,
             height=0.73,
             across_table=3.25,
@@ -268,7 +287,7 @@ class BulletWorldDemonstration(RobotDemonstration):
     """
 
     @property
-    def place_setting(self) -> Tuple[PlaceSettingObject, ...]:
+    def place_setting(self) -> tuple[PlaceSettingObject, ...]:
         """
         :return: The objects carried onto the table, in the order they are carried. They
             are laid 20 cm apart, so placing one keeps the gripper clear of the last.
@@ -286,35 +305,33 @@ class BulletWorldDemonstration(RobotDemonstration):
         :return: The PR2, placed at :attr:`robot_start` through its odom.
         """
         return RobotSpecification(
-            semantic_annotation_type=self.used_robot, world_T_odom=self.robot_start
+            semantic_annotation_type=self.used_robot, localization_pose=self.robot_start
         )
 
-    def is_scene_populated(self, world: World) -> bool:
+    def is_scene_populated(self, *, world: World) -> bool:
         return world.is_kinematic_structure_entity_in_world_by_name(ApartmentBody.ROOT)
 
-    def populate_scene(self, world: World) -> None:
+    def populate_scene(self, *, world: World) -> None:
         """
         Put the place setting where it starts out, and let the world reasoner annotate
         the apartment's furniture, including the drawer the spoon lies in.
         """
         for placed_object in self.place_setting:
-            placed_object.spawn(world)
+            placed_object.spawn(world=world)
 
         with world.modify_world():
             WorldReasoner(world).reason()
 
-    def build_context(self, world: World) -> Context:
-        return Context(
-            world=world,
-            robot=world.get_semantic_annotations_by_type(self.used_robot)[0],
-            ros_node=self.ros_node,
-            sampling_seed=0,
-            alternative_motion_mappings=self.alternative_motion_mappings,
-            plan_transformations=[OpenDrawerBeforeMoveAndPickUp()],
-            _debug=self.debug,
-        )
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
+        return [
+            RobotAccess(
+                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+            ),
+            StatementGrounding(),
+            PlanRewriting(transformations=[OpenDrawerBeforeMoveAndPickUp()]),
+        ]
 
-    def segment_events(self, world: World) -> AbstractContextManager:
+    def segment_events(self, *, world: World) -> AbstractContextManager:
         """
         Detect the place setting being grasped, picked up, placed and contained.
         """
@@ -332,41 +349,45 @@ class BulletWorldDemonstration(RobotDemonstration):
             ),
         )
 
-    def build_plan(self, context: Context) -> PlanNode:
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         Carry each object to its place on the table.
         """
         world = context.world
-        left_arm = context.robot.left_arm
-        return sequential(
-            [
-                ParkArmsAction(context.robot.all_arms),
-                MoveTorsoAction(TorsoState.HIGH),
-                TransportAction.from_graspable_by_closest_grasps(
-                    self.milk.annotation_in(world),
-                    self.milk.target_location(world),
-                    left_arm,
-                    context,
-                ),
-                TransportAction.from_graspable_by_closest_grasps(
-                    self.bowl.annotation_in(world),
-                    self.bowl.target_location(world),
-                    left_arm,
-                    context,
-                ),
-                TransportAction.from_graspable_by_closest_grasps(
-                    self.spoon.annotation_in(world),
-                    self.spoon.target_location(world),
-                    left_arm,
-                    context,
-                ),
-            ],
-            context=context,
-        ).plan
+        robot = context.require_extension(extension_type=RobotAccess).robot
+        left_arm = robot.left_arm
+        statechart = Statechart(context=context)
+        statechart.add_node(
+            node=Sequence(
+                nodes=[
+                    ParkArmsAction(arms=robot.all_arms),
+                    MoveTorsoAction(torso_state=TorsoState.HIGH),
+                    TransportAction.from_graspable_by_closest_grasps(
+                        graspable=self.milk.annotation_in(world=world),
+                        goal_pose=self.milk.target_location(world=world),
+                        arm=left_arm,
+                        context=context,
+                    ),
+                    TransportAction.from_graspable_by_closest_grasps(
+                        graspable=self.bowl.annotation_in(world=world),
+                        goal_pose=self.bowl.target_location(world=world),
+                        arm=left_arm,
+                        context=context,
+                    ),
+                    TransportAction.from_graspable_by_closest_grasps(
+                        graspable=self.spoon.annotation_in(world=world),
+                        goal_pose=self.spoon.target_location(world=world),
+                        arm=left_arm,
+                        context=context,
+                    ),
+                ]
+            )
+        )
+        return statechart
 
 
 def main(
-    execution_type: ExecutionType = ExecutionType.KINEMATICALLY_SIMULATED,
+    executor_type: type[PlanExecutor] = KinematicallySimulatedPlanExecutor,
     collision_avoidance: bool = True,
     event_segmentation: bool = True,
     debug: bool = False,
@@ -374,15 +395,16 @@ def main(
     """
     Run the demonstration.
 
-    :param execution_type: Whether to drive the real robot or simulate it.
-    :param collision_avoidance: Whether every motion state chart avoids collisions.
+    :param executor_type: The executor running the plan, which decides whether it drives
+        the real robot or simulates it.
+    :param collision_avoidance: Whether the statechart avoids collisions.
     :param event_segmentation: Whether SegMind segments the run into events.
     :param debug: Whether to run in debug mode, publishing every copy of the world a
         candidate is tried in.
     """
     BulletWorldDemonstration(
         used_robot=PR2,
-        execution_type=execution_type,
+        executor_type=executor_type,
         collision_avoidance=collision_avoidance,
         event_segmentation=event_segmentation,
         debug=debug,

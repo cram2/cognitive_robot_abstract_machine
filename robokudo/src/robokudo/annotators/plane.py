@@ -1,4 +1,5 @@
-"""Plane detection and visualization in point clouds.
+"""
+Plane detection and visualization in point clouds.
 
 This module provides an annotator for:
 
@@ -20,19 +21,22 @@ The plane detection uses:
 
 from __future__ import annotations
 
+# %% Imports
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from timeit import default_timer
-from typing import Optional
 
 import numpy as np
-import open3d as o3d
+import open3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
 from robokudo.cas import CASViews
 from robokudo.types.annotation import Plane
 from robokudo.utils.transform import get_transform_from_plane_equation
+
+logger = logging.getLogger(__name__)
 
 
 @contextmanager
@@ -50,17 +54,18 @@ def _deterministic_ransac(seed: int) -> Iterator[None]:
 
     :param seed: Seed for the random samples RANSAC draws.
     """
-    o3d.utility.random.seed(seed)
-    previous_max_threads = o3d.utility.get_max_threads()
-    o3d.utility.set_max_threads(1)
+    open3d.utility.random.seed(seed)
+    previous_max_threads = open3d.utility.get_max_threads()
+    open3d.utility.set_max_threads(1)
     try:
         yield
     finally:
-        o3d.utility.set_max_threads(previous_max_threads)
+        open3d.utility.set_max_threads(previous_max_threads)
 
 
 class PlaneAnnotator(ThreadedAnnotator):
-    """Plane detector and visualizer for point clouds.
+    """
+    Plane detector and visualizer for point clouds.
 
     This annotator:
 
@@ -74,22 +79,32 @@ class PlaneAnnotator(ThreadedAnnotator):
     """
 
     class Descriptor(BaseAnnotator.Descriptor):
-        """Configuration descriptor for plane detection."""
+        """
+        Configuration descriptor for plane detection.
+        """
 
         class Parameters:
-            """Parameters for configuring plane detection."""
+            """
+            Parameters for configuring plane detection.
+            """
 
             def __init__(self) -> None:
                 self.visualize_plane_model: bool = True
-                """Show plane model mesh"""
+                """
+                Show plane model mesh
+                """
 
                 self.distance_threshold: float = 0.02
-                """"""
+                """
+
+                """
 
                 self.num_iterations: int = 50
-                """"""
+                """
 
-                self.random_seed: Optional[int] = None
+                """
+
+                self.random_seed: int | None = None
                 """
                 Seed for the random samples RANSAC draws, so that the same cloud gives
                 the same plane every time; ``None`` leaves the samples unseeded.
@@ -103,7 +118,8 @@ class PlaneAnnotator(ThreadedAnnotator):
         name: str = "PlaneAnnotator",
         descriptor: PlaneAnnotator.Descriptor | None = None,
     ) -> None:
-        """Initialize the plane detector.
+        """
+        Initialize the plane detector.
 
         :param name: Name of this annotator instance
         :param descriptor: Configuration descriptor
@@ -111,7 +127,8 @@ class PlaneAnnotator(ThreadedAnnotator):
         super().__init__(name, descriptor)
 
     def compute(self) -> Status:
-        """Detect and annotate dominant plane in point cloud.
+        """
+        Detect and annotate dominant plane in point cloud.
 
         The method:
 
@@ -129,16 +146,9 @@ class PlaneAnnotator(ThreadedAnnotator):
 
         :return: SUCCESS after processing
         """
-        self.rk_logger.info("Plane compute start")
+        logger.info("Plane compute start")
         start_timer = default_timer()
-        cloud = self.get_cas().get(CASViews.CLOUD)
-        color_image = self.get_cas().get(
-            CASViews.COLOR_IMAGE
-        )  # shape [H, W, 3], usually RGB
-        depth_image = self.get_cas().get(
-            CASViews.DEPTH_IMAGE
-        )  # shape [H, W], float or uint16
-        camera_intrinsics = self.get_cas().get(CASViews.CAMERA_INTRINSIC)
+        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
         # print(f"Loaded cloud with {len(cloud.points)} points")
 
         random_seed = self.descriptor.parameters.random_seed
@@ -171,7 +181,7 @@ class PlaneAnnotator(ThreadedAnnotator):
 
         if self.descriptor.parameters.visualize_plane_model:
             # b) Show the plane model itself by a flat mesh
-            plane_model_mesh = o3d.geometry.TriangleMesh.create_box(
+            plane_model_mesh = open3d.geometry.TriangleMesh.create_box(
                 width=1.0, height=1.0, depth=0.01
             )
             plane_model_mesh.translate(
@@ -185,9 +195,11 @@ class PlaneAnnotator(ThreadedAnnotator):
             visualized_geometries.append(
                 {"name": "plane_model", "geometry": plane_model_mesh}
             )
-            self.get_annotator_output_struct().set_geometries(visualized_geometries)
+            self.get_annotator_output_struct().set_geometries(
+                geometries=visualized_geometries
+            )
 
         end_timer = default_timer()
         self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
-        self.rk_logger.info("Plane compute end")
+        logger.info("Plane compute end")
         return Status.SUCCESS

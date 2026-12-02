@@ -1,3 +1,8 @@
+"""
+Mixins that give a robot part the parts it has: fingers, sensors, end effectors and
+arms.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -6,20 +11,19 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import product
 from types import NoneType
-from typing import Union, get_args, get_origin
-
 from typing_extensions import (
-    Optional,
     TYPE_CHECKING,
-    Tuple,
-    Type,
     TypeVar,
     Generic,
     TypeVarTuple,
     Unpack,
+    Union,
+    get_args,
+    get_origin,
 )
 
-from krrood.ormatic.utils import classproperty
+
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import (
     SubClassSafeGeneric,
 )
@@ -30,7 +34,11 @@ from semantic_digital_twin.datastructures.definitions import (
 )
 from semantic_digital_twin.datastructures.lidar_reading import LidarReading
 from semantic_digital_twin.reasoning.predicates import LeftOf, RightOf
-from semantic_digital_twin.spatial_types.spatial_types import Point3, Pose, Vector3
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.robots.exceptions import (
     MissingEndEffectorError,
     MissingInputSourceError,
@@ -50,7 +58,11 @@ from semantic_digital_twin.robots.input_source import InputSource
 
 if TYPE_CHECKING:
     from rclpy.node import Node
+    from semantic_digital_twin.datastructures.joint_state import JointState
     from semantic_digital_twin.world import World
+    from semantic_digital_twin.world_description.connections import (
+        ActiveConnection1DOF,
+    )
     from semantic_digital_twin.world_description.geometry import BoundingBox
     from semantic_digital_twin.world_description.world_entity import Body
 
@@ -107,7 +119,7 @@ class HasFingers(
     Mixin class for robots or robot parts that have fingers as their direct children.
     """
 
-    fingers: list[Union[TGenericThumb, Unpack[TGenericFingers]]] = field(
+    fingers: list[TGenericThumb | Unpack[TGenericFingers]] = field(
         default_factory=list, kw_only=True
     )
     """
@@ -165,13 +177,13 @@ class Fingertips:
     The frame the measurements are expressed in.
     """
 
-    closing_axis: Vector3
+    closing_axis: Vector3Dimensional
     """
     The axis the fingers close along, in :attr:`tool_frame`.
     """
 
     @property
-    def both(self) -> Tuple[Body, Body]:
+    def both(self) -> tuple[Body, Body]:
         """
         The two tips, thumb first.
         """
@@ -180,7 +192,7 @@ class Fingertips:
     # %% where they meet
 
     @property
-    def tool_P_grasp(self) -> Point3:
+    def tool_P_grasp(self) -> Point3Dimensional:
         """
         Where the tips meet as the gripper stands, in :attr:`tool_frame`.
 
@@ -194,7 +206,7 @@ class Fingertips:
         state the gripper is not standing in.
         """
         thumb, finger = (self._bounding_box(tip).center for tip in self.both)
-        return thumb.midpoint(finger)
+        return thumb.midpoint(other=finger)
 
     # %% how wide they stand
 
@@ -202,47 +214,53 @@ class Fingertips:
     def separation(self) -> float:
         """
         How far apart the tips' facing surfaces stand right now, in metres, measured
-        along :attr:`closing_axis`: the widest object the gripper could close on as it
+        along :attr:`closing_axis` from :attr:`finger_P_facing_point` to
+        :attr:`thumb_P_facing_point`: the widest object the gripper could close on as it
         stands.
 
         Negative where the surfaces already overlap, as a fully closed gripper's may.
         """
-        thumb_reach, finger_reach = (
-            self._reach_along_closing_axis(tip) for tip in self.both
+        tool_P_finger, tool_P_thumb = (
+            self._world.transform(target_frame=self.tool_frame, spatial_object=point)
+            for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
         )
-        if thumb_reach[0] > finger_reach[0]:
-            return thumb_reach[0] - finger_reach[1]
-        return finger_reach[0] - thumb_reach[1]
+        return float(
+            (tool_P_thumb - tool_P_finger).dot(other=self.tool_V_finger_to_thumb)
+        )
 
     @property
-    def surface_depth(self) -> float:
+    def tool_V_finger_to_thumb(self) -> Vector3Dimensional:
         """
-        How far a tip's facing surface lies inside its own frame, in metres, along
-        :attr:`closing_axis`: a goal stated between the tip frames stands this much
-        wider than the surfaces do on either side.
+        :attr:`closing_axis`, pointing from the finger's tip towards the thumb's, in
+        :attr:`tool_frame`.
         """
-        return (self._frame_distance - self.separation) / 2
-
-    def finger_P_thumb(self, separation: float) -> Point3:
-        """
-        Where the thumb's tip has to reach, in the other tip's frame, to leave the two a
-        given distance apart.
-
-        The surfaces stay parallel, so one tip frame moves purely along the other's
-        closing axis and the distance between them is a one-dimensional goal.
-
-        :param separation: How far apart the facing surfaces are to stand, in metres.
-        :return: The goal for the thumb's tip.
-        """
-        finger_V_thumb = (
-            self._world.compute_forward_kinematics(self.finger, self.tool_frame)
-            @ self.closing_axis
+        thumb, finger = (
+            self._closing_axis_coordinate(tool_P_point=self._bounding_box(tip).center)
+            for tip in self.both
         )
-        if self._reach_along_closing_axis(self.thumb)[0] < (
-            self._reach_along_closing_axis(self.finger)[0]
-        ):
-            finger_V_thumb = -finger_V_thumb
-        return (finger_V_thumb * self._frame_distance_for(separation)).point3
+        if thumb < finger:
+            return -self.closing_axis
+        return self.closing_axis
+
+    @property
+    def thumb_P_facing_point(self) -> Point3Dimensional:
+        """
+        The point of the thumb's tip that reaches furthest towards the finger's along
+        :attr:`closing_axis`, in the thumb tip's own frame.
+        """
+        return self._facing_point(
+            tip=self.thumb, tool_V_towards_other_tip=-self.tool_V_finger_to_thumb
+        )
+
+    @property
+    def finger_P_facing_point(self) -> Point3Dimensional:
+        """
+        The point of the finger's tip that reaches furthest towards the thumb's along
+        :attr:`closing_axis`, in the finger tip's own frame.
+        """
+        return self._facing_point(
+            tip=self.finger, tool_V_towards_other_tip=self.tool_V_finger_to_thumb
+        )
 
     # %% reading the geometry
 
@@ -253,59 +271,48 @@ class Fingertips:
         """
         return self.thumb._world
 
-    @property
-    def _frame_distance(self) -> float:
+    def _facing_point(
+        self, *, tip: Body, tool_V_towards_other_tip: Vector3Dimensional
+    ) -> Point3Dimensional:
         """
-        How far apart the tips' own frames stand right now, along :attr:`closing_axis`.
+        :param tip: One of the two tips.
+        :param tool_V_towards_other_tip: The direction towards the other tip, in
+            :attr:`tool_frame`.
+        :return: The corner of the tip's collision bounding box, taken in the tip's own
+            frame, that reaches furthest in that direction, in the tip's own frame.
         """
-        thumb, finger = (
-            self._closing_axis_coordinate(
-                self._world.compute_forward_kinematics(self.tool_frame, tip).position
+        box = tip.collision.bounding_box_collection_in_frame(
+            reference_frame=tip
+        ).bounding_box()
+        tool_T_tip = self._world.compute_forward_kinematics(self.tool_frame, tip)
+        corners = (
+            Point3Dimensional(*corner, reference_frame=tip)
+            for corner in product(
+                (box.min_x, box.max_x), (box.min_y, box.max_y), (box.min_z, box.max_z)
             )
-            for tip in self.both
         )
-        return abs(thumb - finger)
-
-    def _frame_distance_for(self, separation: float) -> float:
-        """
-        :param separation: How far apart the facing surfaces are to stand, in metres.
-        :return: The distance the tip frames have to stand apart to leave them there.
-        """
-        return separation + 2 * self.surface_depth
+        return max(
+            corners,
+            key=lambda tip_P_corner: float(
+                (tool_T_tip @ tip_P_corner).vector3.dot(other=tool_V_towards_other_tip)
+            ),
+        )
 
     def _bounding_box(self, tip: Body) -> BoundingBox:
         """
         :param tip: One of the two tips.
         :return: Its collision bounding box, in :attr:`tool_frame`.
         """
-        return tip.collision.as_bounding_box_collection_in_frame(
-            self.tool_frame
+        return tip.collision.bounding_box_collection_in_frame(
+            reference_frame=self.tool_frame
         ).bounding_box()
 
-    def _reach_along_closing_axis(self, tip: Body) -> Tuple[float, float]:
-        """
-        :param tip: One of the two tips.
-        :return: How far its bounding box reaches along :attr:`closing_axis`, as its
-            nearest and furthest coordinate on that axis.
-        """
-        box = self._bounding_box(tip)
-        corners = product(
-            (box.min_x, box.max_x), (box.min_y, box.max_y), (box.min_z, box.max_z)
-        )
-        coordinates = [
-            self._closing_axis_coordinate(
-                Point3(*corner, reference_frame=self.tool_frame)
-            )
-            for corner in corners
-        ]
-        return min(coordinates), max(coordinates)
-
-    def _closing_axis_coordinate(self, tool_P_point: Point3) -> float:
+    def _closing_axis_coordinate(self, *, tool_P_point: Point3Dimensional) -> float:
         """
         :param tool_P_point: A point in :attr:`tool_frame`.
         :return: Where it lies along :attr:`closing_axis`.
         """
-        return float(tool_P_point.vector3.dot(self.closing_axis))
+        return float(tool_P_point.vector3.dot(other=self.closing_axis))
 
 
 @dataclass(eq=False)
@@ -333,8 +340,26 @@ class HasTwoFingers(
             )
         super().validate()
 
+    @classproperty
+    def fingers_are_modelled_like_the_real_ones(cls) -> bool:
+        """
+        Whether the description's fingers match the real gripper's closely enough that a
+        width measured or reached on the model holds on the real gripper.
+        """
+        return True
+
+    @classproperty
+    def squeeze(cls) -> float:
+        """
+        How far past the width of what it grasps each finger is sent in a physical
+        simulation, in metres: a servo grips only with the position error it is left
+        with, so fingers sent no further than the object's surface touch it without
+        holding it.
+        """
+        return 0.005
+
     @property
-    def finger(self) -> Union[TGenericLeftFinger, TGenericRightFinger]:
+    def finger(self) -> TGenericLeftFinger | TGenericRightFinger:
         concrete_thumb_class = get_generic_type_parameters(self, HasFingers)[0]
 
         [finger] = [
@@ -375,11 +400,11 @@ class HasTwoFingers(
                 for state_type in (GripperState.OPEN, GripperState.CLOSE)
             )
         travelled = closed_P_grasp - open_P_grasp
-        return float(travelled.dot(self.approach_axis))
+        return float(travelled.dot(other=self.approach_axis))
 
     def _meeting_point_in_state(
         self, fingertips: Fingertips, state_type: JointStateType
-    ) -> Point3:
+    ) -> Point3Dimensional:
         """
         :param fingertips: The tips to read.
         :param state_type: The state to stand the gripper in.
@@ -392,7 +417,7 @@ class HasTwoFingers(
         return fingertips.tool_P_grasp
 
     @cached_property
-    def tool_P_grasp_when_closed(self) -> Point3:
+    def tool_P_grasp_when_closed(self) -> Point3Dimensional:
         """
         Where the fingers meet once closed, in :attr:`tool_frame`.
 
@@ -409,9 +434,52 @@ class HasTwoFingers(
         with self._world.reset_state_context():
             return self._meeting_point_in_state(self.fingertips, GripperState.CLOSE)
 
+    @cached_property
+    def separation_when_open(self) -> float:
+        """
+        How far apart the fingertips' facing surfaces stand with the gripper open, in
+        metres: the widest object it can close on.
+
+        A constant of the gripper's description, read once and kept.
+        """
+        return self.separation_in(GripperState.OPEN)
+
+    def separation_in(self, state_type: JointStateType) -> float:
+        """
+        :param state_type: The state to stand the gripper in.
+        :return: How far apart the fingertips' facing surfaces stand with the gripper in
+            the joint state of that type, see :meth:`separation_at`.
+        """
+        return self.separation_at(self.get_joint_state_by_type(state_type))
+
+    def separation_at(self, joint_state: JointState) -> float:
+        """
+        :param joint_state: The joint state to stand the gripper in.
+        :return: How far apart the fingertips' facing surfaces stand with the gripper in
+            that joint state, in metres, see :attr:`Fingertips.separation`. The world
+            stands as it did afterwards.
+        """
+        with self._world.reset_state_context():
+            joint_state.apply_to(self._world)
+            return self.fingertips.separation
+
+    @property
+    def finger_connections(self) -> list[ActiveConnection1DOF]:
+        """
+        The connections the gripper's own states drive its fingers by, each once.
+        """
+        connections = []
+        for joint_state in self.joint_states:
+            for connection in joint_state.connections:
+                if connection not in connections:
+                    connections.append(connection)
+        return connections
+
     # %% reaching and reading back a grasp
 
-    def tool_frame_goal_for_grasp(self, grasp_pose: Pose) -> Pose:
+    def tool_frame_goal_for_grasp(
+        self, *, grasp_pose: Pose3Dimensional
+    ) -> Pose3Dimensional:
         """
         Express a grasp frame as the goal that puts :attr:`tool_P_grasp_when_closed` on
         it.
@@ -419,17 +487,19 @@ class HasTwoFingers(
         :param grasp_pose: The grasp frame to meet.
         :return: The pose the tool frame has to reach, in ``grasp_pose``'s frame.
         """
-        return self.tool_frame_goal_for_point(self.tool_P_grasp_when_closed, grasp_pose)
+        return self.tool_frame_goal_for_point(
+            tool_P_point=self.tool_P_grasp_when_closed, grasp_pose=grasp_pose
+        )
 
     @property
-    def held_body_T_grasp(self) -> Pose:
+    def held_body_T_grasp(self) -> Pose3Dimensional:
         """
         The grasp this gripper has on the body it holds, read at the point it holds an
         object, which is the point :meth:`tool_frame_goal_for_grasp` aims at.
 
         :return: The grasp frame, in the held body's frame.
         """
-        return self.held_body_T_grasp_at(self.tool_P_grasp_when_closed)
+        return self.held_body_T_grasp_at(tool_P_point=self.tool_P_grasp_when_closed)
 
 
 @dataclass(eq=False)
@@ -440,9 +510,7 @@ class HasSensors(
     Mixin class for robots or robot parts that have sensors.
     """
 
-    sensors: list[Union[Unpack[TGenericSensors]]] = field(
-        default_factory=list, kw_only=True
-    )
+    sensors: list[Unpack[TGenericSensors]] = field(default_factory=list, kw_only=True)
     """
     The list of sensors associated with the robot part.
     """
@@ -485,7 +553,7 @@ class HasArms(Generic[Unpack[TGenericArms]], SubClassSafeGeneric, RobotPartMixin
     Mixin class for robots or robot parts that have arms as their direct children.
     """
 
-    arms: list[Union[Unpack[TGenericArms]]] = field(default_factory=list, kw_only=True)
+    arms: list[Unpack[TGenericArms]] = field(default_factory=list, kw_only=True)
     """
     The list of arms attached to the robot part.
     """
@@ -573,8 +641,8 @@ class HasLeftRightArm(
         return self._assign_left_right_arms(RightOf)
 
     def _assign_left_right_arms(
-        self, relation: Type[Union[LeftOf, RightOf]]
-    ) -> Union[TGenericLeftArm, TGenericRightArm]:
+        self, relation: type[LeftOf | RightOf]
+    ) -> TGenericLeftArm | TGenericRightArm:
         """
         Assigns the left and right arms based on their position relative to the robot's
         root body.
@@ -595,9 +663,9 @@ class HasLeftRightArm(
         return (
             first_arm
             if relation(
-                world_P_first_body,
-                world_P_second_body,
-                pov,
+                point=world_P_first_body,
+                other=world_P_second_body,
+                point_of_view=pov,
             )()
             else second_arm
         )
@@ -723,7 +791,7 @@ class HasInputSource(
     part cannot be handed a source meant for another kind of part.
     """
 
-    source: Optional[TGenericInputSource] = field(default=None, kw_only=True)
+    source: TGenericInputSource | None = field(default=None, kw_only=True)
     """
     Where this part is read from.
 
@@ -732,7 +800,7 @@ class HasInputSource(
     """
 
     @classproperty
-    def topic_name(cls) -> Optional[str]:
+    def topic_name(cls) -> str | None:
         """
         The topic the real robot publishes this part's state on, if its description
         names one.
@@ -748,7 +816,7 @@ class HasInputSource(
         super().validate()
 
     @classmethod
-    def source_family(cls) -> Type[TGenericInputSource]:
+    def source_family(cls) -> type[TGenericInputSource]:
         """
         :return: The kind of source this part can be read from.
 

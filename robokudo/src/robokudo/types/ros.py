@@ -13,12 +13,11 @@ The module includes:
 
 from dataclasses import dataclass, field
 
-from typing_extensions import List
 
 from robokudo.types.core import Type
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Header(Type):
     """ROS message header type.
 
@@ -42,7 +41,7 @@ class Header(Type):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RegionOfInterest(Type):
     """ROS region of interest message type.
 
@@ -75,7 +74,7 @@ class RegionOfInterest(Type):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CameraInfo(Type):
     """ROS camera calibration and metadata message type.
 
@@ -106,22 +105,22 @@ class CameraInfo(Type):
     Name of distortion model
     """
 
-    D: List[float] = field(default_factory=list)  # list of floats
+    D: list[float] = field(default_factory=list)  # list of floats
     """
     Distortion parameters
     """
 
-    K: List[float] = field(default_factory=list)  # 9-dim list of floats
+    K: list[float] = field(default_factory=list)  # 9-dim list of floats
     """
     Intrinsic camera matrix (3x3)
     """
 
-    R: List[float] = field(default_factory=list)  # 9-dim list of floats
+    R: list[float] = field(default_factory=list)  # 9-dim list of floats
     """
     Rotation matrix (3x3)
     """
 
-    P: List[float] = field(default_factory=list)  # 12-dim list of floats
+    P: list[float] = field(default_factory=list)  # 12-dim list of floats
     """
     Projection matrix (3x4)
     """

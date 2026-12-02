@@ -5,7 +5,7 @@ The world reasoner's rules, each on the smallest world that shows what it decide
 from dataclasses import dataclass, field
 
 import pytest
-from typing_extensions import Dict, List, Self, Set
+from typing_extensions import List, Self
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
@@ -26,16 +26,14 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     SideTable,
     Spoon,
 )
-from semantic_digital_twin.spatial_types import Vector3
-from semantic_digital_twin.spatial_types.spatial_types import (
-    HomogeneousTransformationMatrix,
+from krrood_spatial_math.spatial_types import Vector3Dimensional
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
-    ActiveConnection,
     FixedConnection,
-    PrismaticConnection,
-    RevoluteConnection,
+    ScrewAxisConnection,
 )
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
@@ -56,7 +54,7 @@ class FurnitureUnderTest:
     The world the bodies live in.
     """
 
-    bodies: Dict[str, Body] = field(default_factory=dict)
+    bodies: dict[str, Body] = field(default_factory=dict)
     """
     Each body of the furniture, by the name it was built under.
     """
@@ -105,8 +103,6 @@ class FurnitureUnderTest:
                 [Box(scale=Scale(0.1, 0.1, 0.1))], reference_frame=body
             )
         parent_body = self.bodies[parent]
-        if issubclass(connection_type, ActiveConnection):
-            connection_kwargs.setdefault("axis", Vector3.X(reference_frame=parent_body))
         with self.world.modify_world():
             self.world.add_kinematic_structure_entity(body)
             self.world.add_connection(
@@ -114,7 +110,7 @@ class FurnitureUnderTest:
                     world=self.world,
                     parent=parent_body,
                     child=body,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
                         reference_frame=parent_body
                     ),
                     **connection_kwargs,
@@ -142,7 +138,7 @@ class FurnitureUnderTest:
                     self.world.add_semantic_annotation_recursively(annotation)
         return self
 
-    def root_names(self, *rules) -> Set[str]:
+    def root_names(self, *rules) -> set[str]:
         """
         The names of the bodies the given rules conclude something about.
         """
@@ -167,7 +163,14 @@ def drawer_with_a_grip() -> FurnitureUnderTest:
     return (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add("case", "cabinet", PrismaticConnection)
+        .add(
+            "case",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .add("grip", "case", FixedConnection)
     )
 
@@ -254,7 +257,14 @@ def test_a_body_named_after_furniture_is_not_a_handle():
     furniture = (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add("case", "cabinet", PrismaticConnection)
+        .add(
+            "case",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .add("board", "case", FixedConnection)
     )
 
@@ -282,7 +292,14 @@ def test_a_case_with_nothing_to_pull_it_by_is_still_a_drawer():
     furniture = (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add("case", "cabinet", PrismaticConnection)
+        .add(
+            "case",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
     )
 
     [drawer] = drawers_without_a_handle(furniture.world)
@@ -308,7 +325,14 @@ def test_a_leaf_a_hinge_swings_is_a_door_with_its_grip():
     furniture = (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add("leaf", "cabinet", RevoluteConnection)
+        .add(
+            "leaf",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .add("grip", "leaf", FixedConnection)
         .apply(handles)
     )
@@ -326,8 +350,23 @@ def test_a_leaf_another_follows_is_opened_by_that_leafs_handle():
     furniture = (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add("upper_leaf", "cabinet", RevoluteConnection)
-        .add("lower_leaf", "upper_leaf", RevoluteConnection, multiplier=1.2)
+        .add(
+            "upper_leaf",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
+        .add(
+            "lower_leaf",
+            "upper_leaf",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+            multiplier=1.2,
+        )
         .add("grip", "lower_leaf", FixedConnection)
         .apply(handles)
     )
@@ -345,8 +384,22 @@ def test_a_container_is_not_opened_by_the_handle_on_its_own_door():
     furniture = (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add("appliance", "cabinet", RevoluteConnection)
-        .add("leaf", "appliance", RevoluteConnection)
+        .add(
+            "appliance",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
+        .add(
+            "leaf",
+            "appliance",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .add("grip", "leaf", FixedConnection)
         .apply(handles)
     )
@@ -364,8 +417,22 @@ def test_a_linkage_with_no_grip_anywhere_holds_no_door():
     furniture = (
         FurnitureUnderTest.build()
         .add("basin", "root", FixedConnection)
-        .add("spout", "basin", RevoluteConnection)
-        .add("lever", "spout", RevoluteConnection)
+        .add(
+            "spout",
+            "basin",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
+        .add(
+            "lever",
+            "spout",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .apply(handles)
     )
 
@@ -414,8 +481,22 @@ def test_a_container_holds_a_part_reached_through_a_shapeless_helper():
     furniture = (
         FurnitureUnderTest.build()
         .add("cabinet", "root", FixedConnection)
-        .add_without_geometry("popout", "cabinet", PrismaticConnection)
-        .add("leaf", "popout", RevoluteConnection)
+        .add_without_geometry(
+            "popout",
+            "cabinet",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
+        .add(
+            "leaf",
+            "popout",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .add("grip", "leaf", FixedConnection)
         .apply(handles, doors_with_a_handle)
     )
@@ -433,11 +514,20 @@ def test_a_container_takes_its_kind_from_the_part_that_names_it():
     furniture = (
         FurnitureUnderTest.build()
         .add("unit", "root", FixedConnection)
-        .add("dishwasher_front", "unit", PrismaticConnection)
+        .add(
+            "dishwasher_front",
+            "unit",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .apply(handles, drawers_without_a_handle)
     )
 
-    assert NamedContainerKind(furniture.bodies["unit"])() is ContainerKind.DISHWASHER
+    assert (
+        NamedContainerKind(body=furniture.bodies["unit"])() is ContainerKind.DISHWASHER
+    )
     assert furniture.root_names(dishwashers) == {furniture.name_of("unit")}
     assert furniture.root_names(cabinets) == set()
 
@@ -449,9 +539,16 @@ def test_a_container_naming_no_kind_is_a_plain_cabinet():
     furniture = (
         FurnitureUnderTest.build()
         .add("unit", "root", FixedConnection)
-        .add("case", "unit", PrismaticConnection)
+        .add(
+            "case",
+            "unit",
+            ScrewAxisConnection,
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+        )
         .apply(handles, drawers_without_a_handle)
     )
 
-    assert NamedContainerKind(furniture.bodies["unit"])() is None
+    assert NamedContainerKind(body=furniture.bodies["unit"])() is None
     assert furniture.root_names(cabinets) == {furniture.name_of("unit")}

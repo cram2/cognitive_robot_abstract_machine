@@ -1,4 +1,10 @@
+"""
+Tests of preprocessing Sage10k scenes into shelves, layers and the objects on them.
+"""
+
 from __future__ import annotations
+
+from typing_extensions import TYPE_CHECKING
 
 import dataclasses
 import math
@@ -10,20 +16,9 @@ import pytest
 import trimesh
 from sqlalchemy.orm import Session
 
-import experiments.orm.ormatic_interface  # noqa: F401  registers ORM mappers
+if TYPE_CHECKING:
+    from semantic_digital_twin.orm.ormatic_interface import Sage10kObjectDAO
 from sqlalchemy import select
-from experiments.orm.ormatic_interface import (
-    Base,
-    PreprocessedObjectDAO,
-    RelationalCircuitExperimentShelfDAO,
-)
-from semantic_digital_twin.orm.ormatic_interface import (
-    Sage10kObjectDAO,
-    Sage10kPhysicallyBasedRenderingDAO,
-    Sage10kPositionDAO,
-    Sage10kRotationDAO,
-    Sage10kSizeDAO,
-)
 from experiments.shelf_generation_experiments.preprocessing.classification import (
     ClassificationRule,
     ObjectTypeClassifier,
@@ -46,11 +41,13 @@ from experiments.shelf_generation_experiments.shelf_schema import (
     RelationalCircuitExperimentShelf,
     RelationalCircuitExperimentShelfLayer,
 )
-from semantic_digital_twin.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point2,
-    Pose,
-    Pose2D,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
@@ -84,7 +81,7 @@ def _bounding_box(bottom: float, top: float) -> VolumetricBoundingBox:
         max_x=0.0,
         max_y=0.0,
         max_z=top,
-        origin=HomogeneousTransformationMatrix(),
+        origin=HomogeneousTransformationMatrix3Dimensional(),
     )
 
 
@@ -107,7 +104,7 @@ def _eg_object(
         place_id=place_id,
         object_type=object_type,
         scale=Scale(x=length, y=width, z=height),
-        pose=Pose.from_xyz_rpy(
+        pose=Pose3Dimensional.from_xyz_rpy(
             x=x, y=y, z=z, roll=0.0, pitch=0.0, yaw=math.radians(yaw)
         ),
         source_id=source_id or f"{object_id}_src",
@@ -141,7 +138,7 @@ def _object_2d(
     return RelationalCircuitExperimentObject2D(
         object_type=object_type,
         scale=Scale(x=0.1, y=0.1, z=0.1),
-        pose=Pose2D.from_xy_yaw(x=x, y=y, yaw=0.0),
+        pose=Pose2Dimensional.from_xy_yaw(x=x, y=y, yaw=0.0),
         source_id=object_id,
         name=object_id,
     )
@@ -297,7 +294,9 @@ def test_position_is_corrected_to_the_meshs_bounding_box_center(
     measurements = MeshMeasurements(source_id_to_path={"book_src": scene_directory})
 
     corrected = measurements.corrected_position(
-        source_id="book_src", position=Point2(x=1.0, y=2.0), yaw_degrees=0.0
+        source_id="book_src",
+        position=Point2Dimensional(x=1.0, y=2.0),
+        yaw_degrees=0.0,
     )
 
     assert corrected.is_mesh_corrected
@@ -335,7 +334,9 @@ def test_position_correction_is_rotated_by_the_objects_own_yaw(
     measurements = MeshMeasurements(source_id_to_path={"book_src": scene_directory})
 
     corrected = measurements.corrected_position(
-        source_id="book_src", position=Point2(x=0.0, y=0.0), yaw_degrees=90.0
+        source_id="book_src",
+        position=Point2Dimensional(x=0.0, y=0.0),
+        yaw_degrees=90.0,
     )
 
     assert float(corrected.position.x) == pytest.approx(0.0, abs=1e-9)
@@ -351,7 +352,9 @@ def test_position_falls_back_to_the_recorded_one_without_a_cached_mesh() -> None
     measurements = MeshMeasurements(source_id_to_path={})
 
     corrected = measurements.corrected_position(
-        source_id="missing_src", position=Point2(x=0.3, y=0.1), yaw_degrees=0.0
+        source_id="missing_src",
+        position=Point2Dimensional(x=0.3, y=0.1),
+        yaw_degrees=0.0,
     )
 
     assert not corrected.is_mesh_corrected
@@ -369,7 +372,9 @@ def test_mesh_is_measured_once_per_source_id(tmp_path: Path) -> None:
 
     for _ in range(3):
         measurements.corrected_position(
-            source_id="book_src", position=Point2(x=0.0, y=0.0), yaw_degrees=0.0
+            source_id="book_src",
+            position=Point2Dimensional(x=0.0, y=0.0),
+            yaw_degrees=0.0,
         )
 
     assert measurements.measured_mesh_count == 1
@@ -389,6 +394,18 @@ def _sage10k_object(
     source_id: str = "book_src",
     place_id: str = "room_1_shelf_1",
 ) -> Sage10kObjectDAO:
+    """
+    :return: A raw Sage10k object as the database stores it, a book on a shelf unless the
+        arguments say otherwise.
+    """
+    from semantic_digital_twin.orm.ormatic_interface import (
+        Sage10kObjectDAO,
+        Sage10kPhysicallyBasedRenderingDAO,
+        Sage10kPositionDAO,
+        Sage10kRotationDAO,
+        Sage10kSizeDAO,
+    )
+
     return Sage10kObjectDAO(
         id=object_id,
         room_id=room_id,
@@ -920,10 +937,10 @@ class _ObjectSnapshot:
     The comparable content of an :class:`RelationalCircuitExperimentObject2D`, standing
     in for it in an equality check.
 
-    :attr:`RelationalCircuitExperimentObject2D.pose` is a :class:`Pose2D`, whose casadi-
-    backed equality falls back to identity, so two independently built shelf trees never
-    compare equal even when numerically identical -- this snapshot picks out only the
-    plain values that matter instead.
+    :attr:`RelationalCircuitExperimentObject2D.pose` is a :class:`Pose2Dimensional`,
+    whose casadi- backed equality falls back to identity, so two independently built
+    shelf trees never compare equal even when numerically identical -- this snapshot
+    picks out only the plain values that matter instead.
     """
 
     object_type: ObjectType
@@ -1133,6 +1150,12 @@ def test_partition_round_robin_leaves_extra_partitions_empty() -> None:
 
 
 def _populated_sqlite_engine(tmp_path: Path, objects: list[Sage10kObjectDAO]):
+    """
+    :return: An engine on a file database in *tmp_path* that holds the raw Sage10k tables
+        and *objects*.
+    """
+    from experiments.orm.ormatic_interface import Base
+
     engine = create_engine(f"sqlite:///{tmp_path}/raw.db")
     Base.metadata.create_all(bind=engine)
     with Session(engine) as session:
@@ -1147,6 +1170,8 @@ def test_sharded_object_pass_writes_every_object_exactly_once(tmp_path: Path) ->
     processed database must end up with exactly the rows a single-shard pass would have
     written.
     """
+    from experiments.orm.ormatic_interface import Base, PreprocessedObjectDAO
+
     objects = [
         _sage10k_object(object_id="book_1", room_id="room_1", source_id="book_1_src"),
         _sage10k_object(object_id="book_2", room_id="room_2", source_id="book_2_src"),
@@ -1183,6 +1208,8 @@ def test_reading_the_raw_dataset_in_chunks_smaller_than_it_stores_every_object(
     The raw dataset is read in chunks of the run's own configured size, so a chunk
     smaller than the dataset must still let every object through.
     """
+    from experiments.orm.ormatic_interface import Base, PreprocessedObjectDAO
+
     objects = [
         _sage10k_object(object_id="book_1", room_id="room_1", source_id="book_1_src"),
         _sage10k_object(object_id="book_2", room_id="room_1", source_id="book_2_src"),
@@ -1221,6 +1248,11 @@ def test_sharded_object_pass_keeps_shelf_contents_regardless_of_shard(
     shelf must be extracted and stored with its book on it, regardless of which of the
     two shards happened to own its room.
     """
+    from experiments.orm.ormatic_interface import (
+        Base,
+        RelationalCircuitExperimentShelfDAO,
+    )
+
     objects = [
         _sage10k_object(
             object_id="shelf_1",
@@ -1283,6 +1315,8 @@ def test_only_shelf_relevant_meshes_are_measured(tmp_path: Path) -> None:
     :attr:`ShelfContents.relevant_source_ids` -- shelves and their own contents -- and
     nothing downstream of layer extraction reads any other object's correction.
     """
+    from experiments.orm.ormatic_interface import Base, PreprocessedObjectDAO
+
     objects = [
         _sage10k_object(
             object_id="shelf_1",

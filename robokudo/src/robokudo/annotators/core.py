@@ -18,6 +18,7 @@ This module provides base classes for implementing annotators in RoboKudo.
 
 from __future__ import annotations
 
+# %% Imports
 import logging
 import threading
 import time
@@ -27,29 +28,23 @@ from concurrent.futures import Future
 from py_trees.behaviour import Behaviour
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
+from rclpy.time import Time
+from semantic_digital_twin.world import World
 from sensor_msgs.msg import JointState
-from typing_extensions import (
-    Any,
-    Callable,
-    Dict,
-    List,
-    Optional,
-    Tuple,
-    Type,
-    Union,
-)
+from typing_extensions import Any, Callable
 
 import robokudo.pipeline  # Work around circular import
-from robokudo.annotator_parameters import AnnotatorPredefinedParameters
 from robokudo.annotators.outputs import (
     AnnotatorOutputPerPipelineMap,
     AnnotatorOutputs,
     AnnotatorOutputStruct,
 )
+from robokudo.annotator_parameters import AnnotatorPredefinedParameters
+from robokudo.annotators.exceptions import InvalidAnalysisData, EmptyAnalysisScope
 from robokudo.cas import CAS, CASViews
-from robokudo.defs import PACKAGE_NAME
 from robokudo.types.core import Annotation
 from robokudo.utils.tree import find_parent_of_type
+from krrood.patterns.called_positionally import called_positionally
 
 """
 This module contains superclasses for annotators.  the two main superclasses are Base- and ThreadedAnnotator.
@@ -57,6 +52,8 @@ The first superclass provides convenience methods to access the CAS,
 the tree structure as well as GUI result related functionality.
 The threaded annotator provides functionality to call long-running annotators without blocking the main thread.
 """
+
+logger = logging.getLogger(__name__)
 
 
 class BaseAnnotator(Behaviour):
@@ -78,16 +75,14 @@ class BaseAnnotator(Behaviour):
         Configuration descriptor for annotator parameters and capabilities.
 
         This class defines the structure for specifying annotator parameters and
-        capabilities. It provides access to global parameters through the Parameters
-        class.
+        capabilities.
         """
 
         class Parameters:
             """
             Container for annotator parameters.
 
-            This class provides access to both annotator-specific and global parameters.
-            Global parameters are accessed through the global_ prefix.
+            Subclasses declare the parameters of their annotation operation.
             """
 
             None
@@ -141,8 +136,7 @@ class BaseAnnotator(Behaviour):
     def __init__(
         self,
         name: str = "Annotator",
-        descriptor: Optional[BaseAnnotator.Descriptor] = None,
-        ros_pkg_name: str = PACKAGE_NAME,
+        descriptor: BaseAnnotator.Descriptor | None = None,
     ) -> None:
         """
         Initialize the BaseAnnotator.
@@ -151,17 +145,12 @@ class BaseAnnotator(Behaviour):
 
         :param name: Name of the annotator instance
         :param descriptor: Configuration descriptor
-        :param ros_pkg_name: Name of the ROS package
         """
         super().__init__(name)
         if descriptor is None:
             descriptor = self.Descriptor()
 
-        # self.rk_logger = get_logger(ros_pkg_name)
-        self.rk_logger = logging.getLogger(ros_pkg_name)
-
-        self.rk_logger.debug("%s.__init__()" % self.__class__.__name__)
-        # self.rk_logger.debug("%s" % (get_line_context(self)))
+        logger.debug("%s.__init__()" % self.__class__.__name__)
         self.descriptor = descriptor
 
     def setup(self, **kwargs: Any) -> bool:
@@ -175,7 +164,7 @@ class BaseAnnotator(Behaviour):
         and create or use ROS entities on it. See :class:`BaseAnnotator` for its
         ownership contract.
         """
-        self.rk_logger.debug("%s.setup()" % self.__class__.__name__)
+        logger.debug("%s.setup()" % self.__class__.__name__)
         return True
 
     def initialise(self) -> None:
@@ -184,7 +173,7 @@ class BaseAnnotator(Behaviour):
 
         Called when first tick is received and anytime status is not running.
         """
-        self.rk_logger.debug("%s.initialise()" % self.__class__.__name__)
+        logger.debug("%s.initialise()" % self.__class__.__name__)
 
     def update(self) -> Status:
         """
@@ -196,6 +185,7 @@ class BaseAnnotator(Behaviour):
         """
         return Status.SUCCESS
 
+    @called_positionally
     def terminate(self, new_status: Status) -> None:
         """
         Handle annotator termination.
@@ -204,21 +194,21 @@ class BaseAnnotator(Behaviour):
 
         :param new_status: New status of the behavior (SUCCESS, FAILURE, or INVALID)
         """
-        self.rk_logger.debug(
+        logger.debug(
             "%s.terminate()[%s->%s]"
             % (self.__class__.__name__, self.status, new_status)
         )
 
-    def key_callback(self, key: int) -> None:
+    def key_callback(self, *, key: int) -> None:
         """
         Handle keyboard input events.
 
         :param key: Key code of the pressed key
         """
-        self.rk_logger.debug("%s.keyCallback() got %i" % (self.__class__.__name__, key))
+        logger.debug("%s.keyCallback() got %i" % (self.__class__.__name__, key))
 
     def mouse_callback(
-        self, event: int, x: int, y: int, flags: int, param: int
+        self, *, event: int, x: int, y: int, flags: int, param: int
     ) -> None:
         """
         Handle mouse interaction events in the visualizer window.
@@ -229,7 +219,7 @@ class BaseAnnotator(Behaviour):
         :param flags: Flags passed by OpenCV
         :param param: Parameters passed by OpenCV
         """
-        self.rk_logger.debug(
+        logger.debug(
             "%s.mouseCallback() got %i at (%i,%i)"
             % (self.__class__.__name__, event, x, y)
         )
@@ -242,7 +232,14 @@ class BaseAnnotator(Behaviour):
         """
         return self.get_parent_pipeline().cas
 
-    def get_parent_pipeline(self) -> Optional[robokudo.pipeline.Pipeline]:
+    @property
+    def world(self) -> World:
+        """
+        The world this annotator perceives into: the world of its pipeline.
+        """
+        return self.get_parent_pipeline().world
+
+    def get_parent_pipeline(self) -> robokudo.pipeline.Pipeline | None:
         """
         Get the pipeline containing this annotator.
 
@@ -255,20 +252,16 @@ class BaseAnnotator(Behaviour):
         Get the outputs container for all annotators in the current pipeline.
 
         :return: Container for all annotator outputs in the pipeline
-        :raises AssertionError: If output container types are invalid
+        :raises InvalidAnalysisData: If output container types are invalid
         """
         blackboard = Blackboard()
         annotator_output_pipeline_map_buffer = blackboard.get(
             "annotator_output_pipeline_map_buffer"
         )
-        assert isinstance(
-            annotator_output_pipeline_map_buffer,
-            AnnotatorOutputPerPipelineMap,
-        )
 
         pipeline = self.get_parent_pipeline()
         annotator_outputs = annotator_output_pipeline_map_buffer.map[pipeline.name]
-        assert isinstance(annotator_outputs, AnnotatorOutputs)
+
         return annotator_outputs
 
     def get_annotator_output_struct(
@@ -285,8 +278,8 @@ class BaseAnnotator(Behaviour):
         # This check adds dynamically added annotators to the output struct that have
         # not been in the tree during the setup() of it.
         if self.name not in annotator_outputs.outputs:
-            self.rk_logger.debug(
-                f"Annotator {self.name} was not in AnnotatorOutput struct. Adding it now."
+            logger.debug(
+                f"Annotator {self.name} was not in AnnotatorOutput structure. Adding it now."
             )
             self.add_self_to_annotator_output_struct()
         return self.get_annotator_outputs().outputs[self.name]
@@ -303,22 +296,19 @@ class BaseAnnotator(Behaviour):
         )
         annotator_output_pipeline_map_buffer.map[
             self.get_parent_pipeline().name
-        ].init_annotator(self.name)
+        ].init_annotator(annotator_name=self.name)
 
-    def get_class_name(self) -> str:
+    @classmethod
+    def get_class_name(cls) -> str:
         """
-        Get the class name of this annotator.
-
-        Unlike self.name which can be customized, this always returns the actual class
-        name.
-
-        :return: The class name of this annotator
+        :return: The name of this annotator's class, which annotations record as their
+            source. Unlike :attr:`name`, it cannot be customized per instance.
         """
-        return type(self).__name__
+        return cls.__name__
 
     def get_data_from_analysis_scope(
-        self, analysis_scope: List[Union[str, Type]]
-    ) -> Dict[Union[str, Type], Any]:
+        self, *, analysis_scope: list[str | type]
+    ) -> dict[str | type, Any]:
         """
         Look up data to analyze based on a list of Types or String constants.
 
@@ -344,29 +334,27 @@ class BaseAnnotator(Behaviour):
         :return: Dict mapping requested types to corresponding data
         :raises ValueError: If result would be empty
         """
-        result: Dict[Union[str, Type], Any] = {}
+        result: dict[str | type, Any] = {}
 
         for content in analysis_scope:
             # CASViews are string values
             if isinstance(content, str):
                 if content not in CASViews:
-                    self.rk_logger.warning(
+                    logger.warning(
                         "You have passed a string that is not defining a valid CASView from robokudo.cas.CASViews"
                     )
-                result[content] = self.get_cas().get(content)
+                result[content] = self.get_cas().get(view_name=content)
             elif issubclass(content, Annotation):
                 # We assume that typically only few annotations are requested here
                 # Otherwise we should iterate over all annotations and filter once to save resources
-                result[content] = self.get_cas().filter_annotations_by_type(content)
-            else:
-                self.rk_logger.error(
-                    f"Couldn't lookup data {content} - Unsupported type"
+                result[content] = self.get_cas().filter_annotations_by_type(
+                    type_to_include=content
                 )
+            else:
+                logger.error(f"Couldn't lookup data {content} - Unsupported type")
 
         if len(result) == 0:
-            raise ValueError(
-                f"Result list after scope look up is empty. Can't continue processing.Input was: {analysis_scope}"
-            )
+            raise EmptyAnalysisScope(analysis_scope=analysis_scope)
 
         return result
 
@@ -377,23 +365,17 @@ class BaseAnnotator(Behaviour):
         if not hasattr(self, "_times"):
             setattr(self, "_times", defaultdict(list))
 
-    def set_time_recording(self, value: float, func: str = "update") -> None:
+    def set_time_recording(self, *, value: float, func: str = "update") -> None:
         """
         Record timing information for a function.
 
         :param value: The timing value to record
         :param func: The function name to associate with the timing
         """
-        timing_dict = getattr(self, "_times")
+        timing_dict = self._times
         timing_dict[func] = value
 
-    #########################################################
-    # Data publishing handling                               #
-    #                                                        #
-    # Collect float variables in your Annotators             #
-    # that you want to analyze with external tools.          #
-    # The following methods handle to publish these via ROS. #
-    ##########################################################
+    # %% Variable publishing
 
     def shall_publish_variables(self) -> bool:
         """
@@ -419,9 +401,9 @@ class BaseAnnotator(Behaviour):
                 JointState,
                 queue_size=10,
             )
-            self.published_variables: Dict[str, float] = dict()
+            self.published_variables: dict[str, float] = dict()
 
-    def update_published_variable(self, name: str, value: float) -> None:
+    def update_published_variable(self, *, name: str, value: float) -> None:
         """
         Store a value that shall be published whenever self.publish_variables() is
         called.
@@ -429,10 +411,8 @@ class BaseAnnotator(Behaviour):
         :param name: Identifier of the variable
         :param value: The actual value (must be a float)
         """
-        try:
+        if self.setup_done_for_published_variables():
             self.published_variables[name] = value
-        except Exception as e:
-            pass
 
     def setup_done_for_published_variables(self) -> bool:
         """
@@ -445,7 +425,8 @@ class BaseAnnotator(Behaviour):
         )
 
     def publish_variables(self) -> None:
-        """Publish all collected variable updates at once.
+        """
+        Publish all collected variable updates at once.
 
         Use this function as a decorator (i.e. @robokudo.utils.decorators.publish_variables) on your update or
         compute method to automatically publish variables whenever the method is returning.
@@ -458,19 +439,17 @@ class BaseAnnotator(Behaviour):
 
             # Create a joint state message to have a common data structure for all values
             msg = JointState()
-            msg.header.stamp = (
-                self.get_cas().get(CASViews.CAMERA_INFO).header.stamp
-            )  # This is always the time of recording the data.
+            timestamp_nanoseconds = (
+                self.get_cas().require_camera_observation().timestamp_nanoseconds
+            )
+            msg.header.stamp = Time(nanoseconds=timestamp_nanoseconds).to_msg()
 
             # msg.header.stamp = rospy.Time(self.get_cas().timestamp) # This might be the current time!
             for key, value in self.published_variables.items():
                 msg.name.append(key)
                 msg.position.append(value)
 
-            try:
-                self.variable_publisher.publish(msg)
-            except Exception as e:
-                self.rk_logger.warning(f"Caught exception {e} while publish_variables")
+            self.variable_publisher.publish(msg)
 
 
 # This class is based on https://stackoverflow.com/a/32913813
@@ -482,7 +461,7 @@ class Worker(object):
     execute a callback when the function completes.
     """
 
-    def __init__(self, fn: Callable, args: Tuple = ()) -> None:
+    def __init__(self, fn: Callable, args: tuple = ()) -> None:
         """
         Initialize the worker.
 
@@ -491,9 +470,9 @@ class Worker(object):
         """
         self.future: Future = Future()
         self._fn: Callable = fn
-        self._args: Tuple = args
+        self._args: tuple = args
 
-    def start(self, callback: Optional[Callable] = None) -> threading.Thread:
+    def start(self, *, callback: Callable | None = None) -> threading.Thread:
         """
         Start executing the function in a separate thread.
 
@@ -530,7 +509,7 @@ class ThreadedAnnotator(BaseAnnotator):
     def __init__(
         self,
         name: str = "ThreadedAnnotator",
-        descriptor: Optional[BaseAnnotator.Descriptor] = None,
+        descriptor: BaseAnnotator.Descriptor | None = None,
     ) -> None:
         """
         Initialize the ThreadedAnnotator.
@@ -539,10 +518,10 @@ class ThreadedAnnotator(BaseAnnotator):
         :param descriptor: Configuration descriptor
         """
         super().__init__(name, descriptor)
-        self.rk_logger.debug("%s.__init__()" % self.__class__.__name__)
-        self.compute_worker: Optional[Worker] = None
+        logger.debug("%s.__init__()" % self.__class__.__name__)
+        self.compute_worker: Worker | None = None
         self.compute_worker_started: bool = False
-        self.compute_worker_thread: Optional[threading.Thread] = None
+        self.compute_worker_thread: threading.Thread | None = None
 
     def initialise(self) -> None:
         """
@@ -550,7 +529,7 @@ class ThreadedAnnotator(BaseAnnotator):
 
         Called when first tick is received and anytime status is not running.
         """
-        self.rk_logger.debug("%s.initialise()" % self.__class__.__name__)
+        logger.debug("%s.initialise()" % self.__class__.__name__)
         self.compute_worker = Worker(self.compute)
 
     def update(self) -> Status:
@@ -564,7 +543,7 @@ class ThreadedAnnotator(BaseAnnotator):
 
         :return: Status of the behavior after update
         """
-        self.rk_logger.debug("%s.update()" % self.__class__.__name__)
+        logger.debug("%s.update()" % self.__class__.__name__)
         if self.compute_worker.future.running():
             return Status.RUNNING
         elif not self.compute_worker_started:
@@ -579,7 +558,7 @@ class ThreadedAnnotator(BaseAnnotator):
         result = self.compute_worker.future.result()
 
         if result is None:
-            self.rk_logger.error(
+            logger.error(
                 "Your Annotator didn't return a Status. Please fix. Will return SUCCESS."
             )
             return Status.SUCCESS
@@ -593,15 +572,16 @@ class ThreadedAnnotator(BaseAnnotator):
         This method should be overridden by subclasses to implement the actual
         computation logic.
         """
-        self.rk_logger.debug(
+        logger.debug(
             "%s.compute(): Start doing the heavy stuff" % self.__class__.__name__
         )
         time.sleep(0.5)  # in seconds
-        self.rk_logger.debug(
+        logger.debug(
             "%s.compute(): Stop doing the heavy stuff" % self.__class__.__name__
         )
         return Status.SUCCESS
 
+    @called_positionally
     def terminate(self, new_status: Status) -> None:
         """
         Handle annotator termination.
@@ -611,7 +591,7 @@ class ThreadedAnnotator(BaseAnnotator):
 
         :param new_status: New status of the behavior (SUCCESS, FAILURE, or INVALID)
         """
-        self.rk_logger.debug(
+        logger.debug(
             "%s.terminate()[%s->%s]"
             % (self.__class__.__name__, self.status, new_status)
         )

@@ -22,6 +22,9 @@ The pipeline implements the following functionality:
     before running this pipeline.
 """
 
+from __future__ import annotations
+
+# %% Imports
 from robokudo.analysis_engine import AnalysisEngineInterface
 
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
@@ -36,6 +39,7 @@ from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -55,7 +59,7 @@ class AnalysisEngine(AnalysisEngineInterface):
 
     .. note::
         The pipeline is configured to loop through the input data continuously
-        and applies specific fixes for Kinect height data.
+    with calibration matching the recorded image data.
     """
 
     def name(self) -> str:
@@ -76,7 +80,6 @@ class AnalysisEngine(AnalysisEngineInterface):
 
         Configuration details:
         - Data source: robokudo_test_data/data directory
-        - Kinect height fix mode enabled
         - Color to depth ratio: 0.5, 0.5 (for high-res mode)
         - Restricted FOV: -0.3m to 0.3m in X axis
 
@@ -87,11 +90,10 @@ class AnalysisEngine(AnalysisEngineInterface):
             in your ROS workspace before running this pipeline.
         """
         cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
-            "file_reader",
+            camera="file_reader",
             loop=True,
             target_ros_package="robokudo_test_data",
             target_dir="data",
-            kinect_height_fix_mode=True,
             color_to_depth_ratio=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
         )
 
@@ -109,6 +111,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 PointcloudCropAnnotator(descriptor=pc_crop_config),
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
+                WorldUpdatingAnnotator(),
             ]
         )
         return seq

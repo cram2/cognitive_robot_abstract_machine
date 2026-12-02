@@ -14,15 +14,15 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 
-from coraplex.datastructures.enums import ExecutionType
-from coraplex.execution_environment import ExecutionEnvironment
+from coraplex.demonstrations import RobotDemonstrationRosSession
+from coraplex.plans.context_extensions import RobotAccess
 from coraplex.external_interfaces.simox_grasp_planner import (
     SimoxConfiguration,
     SimoxGraspPlanner,
     SimoxResponse,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Cereal
-from semantic_digital_twin.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 
 from .test_simox_candidates import RecordedGrasps
 
@@ -47,28 +47,37 @@ def simox_demo_module() -> ModuleType:
 
 def test_simox_candidates_execute_pick_and_place(simox_demo_module: ModuleType) -> None:
     module = simox_demo_module
-    configuration = SimoxConfiguration.for_pr2(Path("pr2.xml"))
-    service = RecordedGrasps(SimoxResponse([], [], []))
+    configuration = SimoxConfiguration.from_pr2_model(robot_model_path=Path("pr2.xml"))
+    service = RecordedGrasps(
+        response=SimoxResponse(grasp_poses=[], qualities=[], are_force_closure=[])
+    )
     demonstration = module.SimoxDemonstration(
-        planner=SimoxGraspPlanner(configuration, service)
+        planner=SimoxGraspPlanner(configuration=configuration, service=service)
     )
     world = demonstration.build_simulated_world()
-    context = demonstration.build_context(world)
+    executor = demonstration.create_executor(world=world)
+    context = executor.context
     cereal = world.get_semantic_annotations_by_type(Cereal)[0]
-    arm = context.robot.get_right_arm_if_specified()
+    robot = context.require_extension(extension_type=RobotAccess).robot
+    arm = robot.get_right_arm_if_specified()
     grasp = cereal.grasp_candidates()[0]
     base_T_tool = world.transform(
-        arm.end_effector.tool_frame_goal_for_grasp(grasp.grasp_pose), context.robot.root
+        arm.end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp.grasp_pose),
+        robot.root,
     )
-    base_T_simox = base_T_tool.homogeneous_matrix @ configuration.simox_T_tool.inverse()
+    base_T_simox = (
+        base_T_tool.to_coordinate_change() @ configuration.simox_T_tool.inverse()
+    )
     service.response = SimoxResponse(
-        [Pose.from_xyz_rpy(100, 100, 100), base_T_simox.pose], [0.9, 0.7], [False, True]
+        grasp_poses=[Pose3Dimensional.from_xyz_rpy(100, 100, 100), base_T_simox.pose],
+        qualities=[0.9, 0.7],
+        are_force_closure=[False, True],
     )
     expected = cereal.root.global_pose.to_np().copy()
     expected[1, 3] += demonstration.placement_offset
-    plan = demonstration.build_plan(context)
-    with ExecutionEnvironment(ExecutionType.KINEMATICALLY_SIMULATED):
-        plan.perform()
+    executor.compile(statechart=demonstration.build_statechart(context=context))
+    executor.execute()
+    executor.close()
     np.testing.assert_allclose(cereal.root.global_pose.to_np(), expected, atol=0.01)
     assert cereal.root.parent_connection.parent is world.root
 
@@ -78,19 +87,21 @@ def test_recorded_grasps_complete_placement(simox_demo_module: ModuleType) -> No
     A grasp must allow both pickup and placement before it is selected.
     """
     module = simox_demo_module
-    configuration = SimoxConfiguration.for_pr2(Path("pr2.xml"))
-    service = RecordedGrasps(SimoxResponse([], [], []))
+    configuration = SimoxConfiguration.from_pr2_model(robot_model_path=Path("pr2.xml"))
+    service = RecordedGrasps(
+        response=SimoxResponse(grasp_poses=[], qualities=[], are_force_closure=[])
+    )
     demonstration = module.SimoxDemonstration(
-        planner=SimoxGraspPlanner(configuration, service)
+        planner=SimoxGraspPlanner(configuration=configuration, service=service)
     )
     world = demonstration.build_simulated_world()
-    context = demonstration.build_context(world)
+    executor = demonstration.create_executor(world=world)
     cereal = world.get_semantic_annotations_by_type(Cereal)[0]
     with Path(__file__).with_name("simox_recorded_grasps.csv").open() as stream:
         rows = list(csv.DictReader(stream))
     service.response = SimoxResponse(
-        [
-            Pose.from_xyz_quaternion(
+        grasp_poses=[
+            Pose3Dimensional.from_xyz_quaternion(
                 float(row["PositionX"]),
                 float(row["PositionY"]),
                 float(row["PositionZ"]),
@@ -101,13 +112,16 @@ def test_recorded_grasps_complete_placement(simox_demo_module: ModuleType) -> No
             )
             for row in rows
         ],
-        [float(row["Quality"]) for row in rows],
-        [False] * len(rows),
+        qualities=[float(row["Quality"]) for row in rows],
+        are_force_closure=[False] * len(rows),
     )
     expected = cereal.root.global_pose.to_np().copy()
     expected[1, 3] += demonstration.placement_offset
-    with ExecutionEnvironment(ExecutionType.KINEMATICALLY_SIMULATED):
-        demonstration.build_plan(context).perform()
+    executor.compile(
+        statechart=demonstration.build_statechart(context=executor.context)
+    )
+    executor.execute()
+    executor.close()
     np.testing.assert_allclose(cereal.root.global_pose.to_np(), expected, atol=0.01)
     assert cereal.root.parent_connection.parent is world.root
 
@@ -116,29 +130,41 @@ def test_recorded_grasps_complete_placement(simox_demo_module: ModuleType) -> No
 
 
 @pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.parametrize("owns_context", [False, True])
 def test_demo_stops_executor_before_context_shutdown(
-    simox_demo_module: ModuleType, fails: bool
+    simox_demo_module: ModuleType, fails: bool, owns_context: bool
 ) -> None:
     """
-    The demonstration releases its executor before the outer ROS session exits.
+    The demonstration stops publishing before releasing its ROS session.
     """
     module = simox_demo_module
+    visualization = Mock()
+    demonstration = module.SimoxDemonstration(
+        configuration=SimoxConfiguration.from_pr2_model(
+            robot_model_path=Path("robot.xml")
+        ),
+        visualization=visualization,
+        event_segmentation=False,
+    )
+    session = Mock(spec=RobotDemonstrationRosSession)
+    session.owns_context = owns_context
+    executor = Mock()
     events = Mock()
+    events.attach_mock(visualization.stop, "stop_visualization")
+    events.attach_mock(session.stop, "stop_session")
     with (
-        patch.object(sys, "argv", ["demo.py", "--robot-xml", "robot.xml"]),
-        patch.object(module.RobotDemonstrationRosSession, "start") as start,
-        patch.object(module, "SimoxDemonstration") as demonstration_type,
+        patch.object(RobotDemonstrationRosSession, "start", return_value=session),
+        patch.object(demonstration, "build_simulated_world", return_value=Mock()),
+        patch.object(demonstration, "create_executor", return_value=executor),
+        patch.object(demonstration, "build_statechart", return_value=Mock()),
     ):
-        demonstration = demonstration_type.return_value
-        events.attach_mock(demonstration.stop_visualization, "stop_visualization")
-        events.attach_mock(start.return_value.__exit__, "exit_context")
         if fails:
-            demonstration.run.side_effect = RuntimeError("execution failed")
+            executor.execute.side_effect = RuntimeError("execution failed")
             with pytest.raises(RuntimeError):
-                module.main()
+                demonstration.run()
         else:
-            module.main()
+            demonstration.run()
         assert [call[0] for call in events.mock_calls] == [
             "stop_visualization",
-            "exit_context",
+            "stop_session",
         ]

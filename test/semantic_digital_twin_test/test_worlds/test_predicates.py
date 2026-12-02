@@ -1,12 +1,15 @@
+from __future__ import annotations
+
+# %% Imports
 import tracemalloc
 from copy import deepcopy
 from dataclasses import dataclass, fields
-from typing import List
 from uuid import UUID
 
 import numpy as np
 import trimesh
 
+from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.reasoning.predicates import (
@@ -20,7 +23,6 @@ from semantic_digital_twin.reasoning.predicates import (
     InsideRegion,
     InContactWith,
     PlaceIsOccupied,
-    Reachable,
     SupportedBy,
     Supports,
     ViewDependentSpatialRelation,
@@ -35,7 +37,6 @@ from krrood.entity_query_language.verbalization.pipeline import (
 from semantic_digital_twin.reasoning.robot_predicates import (
     robot_in_collision,
     robot_holds_body,
-    blocking,
     is_body_in_gripper,
     bodies_in_gripper,
     is_pose_free_for_robot,
@@ -45,7 +46,7 @@ from semantic_digital_twin.reasoning.robot_predicates import (
 )
 from semantic_digital_twin.robots.robot_parts import Camera, EndEffector, TCamera
 from semantic_digital_twin.robots.pr2 import PR2
-from semantic_digital_twin.spatial_types.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.testing import *
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -94,7 +95,8 @@ def _supported_by_default(field_name: str) -> float:
 
 RESTING_CONTACT_TOLERANCE = _supported_by_default("contact_tolerance")
 """
-How far above a surface a body may stand and still rest on it, as the predicate defaults it.
+How far above a surface a body may stand and still rest on it, as the predicate defaults
+it.
 """
 
 CONTAINER_WALL_HEIGHT = 0.5
@@ -110,7 +112,9 @@ def two_block_world():
         result = Body(name=PrefixedName(name))
         collision = Box(
             scale=Scale(1.0, 1.0, 1.0),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=result),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=result
+            ),
         )
         result.collision = ShapeCollection([collision], reference_frame=result)
         return result
@@ -124,7 +128,7 @@ def two_block_world():
         connection = FixedConnection(
             parent=body_1,
             child=body_2,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=3, reference_frame=body_1
             ),
         )
@@ -132,13 +136,13 @@ def two_block_world():
     return body_1, body_2
 
 
-def test_in_contact():
+def test_in_contact() -> None:
     w = World()
 
     b1 = Body(name=PrefixedName("b1"))
     collision1 = Box(
         scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             0,
             0,
             0.0,
@@ -147,27 +151,27 @@ def test_in_contact():
             0,
             reference_frame=b1,
         ),
-        color=Color(1.0, 0.0, 0.0),
+        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
     )
     b1.collision = ShapeCollection([collision1])
 
     b2 = Body(name=PrefixedName("b2"))
     collision2 = Box(
         scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             0.9, 0, 0.0, 0, 0, 0, reference_frame=b2
         ),
-        color=Color(0.0, 1.0, 0.0),
+        color=Color.from_rgba(red=0.0, green=1.0, blue=0.0),
     )
     b2.collision = ShapeCollection([collision2])
 
     b3 = Body(name=PrefixedName("b3"))
     collision3 = Box(
         scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1.8, 0, 0.0, 0, 0, 0, reference_frame=b3
         ),
-        color=Color(0.0, 0.0, 1.0),
+        color=Color.from_rgba(red=0.0, green=0.0, blue=1.0),
     )
     b3.collision = ShapeCollection([collision3])
 
@@ -177,21 +181,21 @@ def test_in_contact():
         w.add_kinematic_structure_entity(b3)
         w.add_connection(Connection6DoF.create_with_dofs(parent=b1, child=b2, world=w))
         w.add_connection(Connection6DoF.create_with_dofs(parent=b2, child=b3, world=w))
-    assert InContactWith(b1, b2)()
-    assert not InContactWith(b1, b3)()
-    assert InContactWith(b2, b3)()
+    assert InContactWith(body1=b1, body2=b2)()
+    assert not InContactWith(body1=b1, body2=b3)()
+    assert InContactWith(body1=b2, body2=b3)()
 
 
-def test_robot_in_contact(pr2_world_copy: World):
+def test_robot_in_contact(pr2_world_copy: World) -> None:
     pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
     body = Body(name=PrefixedName("test_body"))
     collision1 = Box(
         scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             z=0.5,
             reference_frame=body,
         ),
-        color=Color(1.0, 0.0, 0.0),
+        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
     )
     body.collision = ShapeCollection([collision1])
 
@@ -207,22 +211,24 @@ def test_robot_in_contact(pr2_world_copy: World):
     # Ensure the call runs without raising
     assert robot_in_collision(pr2)
 
-    body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        4, 0, 0.5, 0, 0, 0, pr2_world_copy.root
+    body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            4, 0, 0.5, 0, 0, 0, pr2_world_copy.root
+        )
     )
     assert not robot_in_collision(pr2)
 
 
-def test_get_visible_objects(pr2_world_copy: World):
+def test_get_visible_objects(pr2_world_copy: World) -> None:
     body = Body(name=PrefixedName("test_body"))
     collision1 = Box(
         scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=2.0,
             z=1.0,
             reference_frame=body,
         ),
-        color=Color(1.0, 0.0, 0.0),
+        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
     )
     body.collision = ShapeCollection([collision1])
 
@@ -240,7 +246,7 @@ def test_get_visible_objects(pr2_world_copy: World):
     assert VisibleTo(entity=body, camera=camera)()
 
 
-def test_camera_view_frame_x_axis_is_the_forward_axis(pr2_world_copy: World):
+def test_camera_view_frame_x_axis_is_the_forward_axis(pr2_world_copy: World) -> None:
     """
     The frame the ray tracer casts along must be the camera's own frame, turned so that
     its x axis is the direction the camera looks.
@@ -248,16 +254,14 @@ def test_camera_view_frame_x_axis_is_the_forward_axis(pr2_world_copy: World):
     camera = pr2_world_copy.get_semantic_annotations_by_type(Camera)[0]
     root_T_camera = camera.root.global_transform
 
-    root_T_view = camera.root_T_forward_view.to_np()
-    root_V_forward = (
-        root_T_camera.rotation_matrix @ camera.forward_facing_axis
-    ).to_np()
+    root_T_view = camera.world_T_forward_view.to_np()
+    root_V_forward = (root_T_camera.rotation @ camera.viewing_direction).to_np()
 
     assert np.allclose(root_T_view[:3, 0], root_V_forward.flatten()[:3], atol=1e-9)
     assert np.allclose(root_T_view[:3, 3], root_T_camera.to_np()[:3, 3], atol=1e-9)
 
 
-def test_visibility_follows_camera_orientation(pr2_world_copy: World):
+def test_visibility_follows_camera_orientation(pr2_world_copy: World) -> None:
     """
     A body off to the side is visible exactly when the head is turned towards it.
     """
@@ -266,7 +270,7 @@ def test_visibility_follows_camera_orientation(pr2_world_copy: World):
         [
             Box(
                 scale=Scale(1.0, 1.0, 1.0),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     y=2.0, z=1.0, reference_frame=body
                 ),
             )
@@ -295,15 +299,19 @@ def test_visibility_follows_camera_orientation(pr2_world_copy: World):
 
 def test_occluding_bodies(pr2_world_state_reset: World):
     world = deepcopy(pr2_world_state_reset)
-    world.get_body_by_name("base_footprint").parent_connection.origin = (
-        HomogeneousTransformationMatrix.from_xyz_rpy(0, 0, 0)
+    world.get_body_by_name(
+        "base_footprint"
+    ).parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, 0, 0)
     )
 
     def make_body(name: str) -> Body:
         result = Body(name=PrefixedName(name))
         collision = Box(
             scale=Scale(1.0, 1.0, 1.0),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=result),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=result
+            ),
         )
         result.collision = ShapeCollection([collision])
         return result
@@ -316,14 +324,14 @@ def test_occluding_bodies(pr2_world_state_reset: World):
         c1 = FixedConnection(
             parent=root,
             child=obstacle,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=root, x=3, z=0.8
             ),
         )
         c2 = FixedConnection(
             parent=root,
             child=occluded_body,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=root, x=10, z=0.5
             ),
         )
@@ -344,15 +352,19 @@ def test_occluding_bodies_follows_camera_orientation(pr2_world_state_reset: Worl
     axis, so a pair off to the side is only resolved once the head is turned towards it.
     """
     world = deepcopy(pr2_world_state_reset)
-    world.get_body_by_name("base_footprint").parent_connection.origin = (
-        HomogeneousTransformationMatrix.from_xyz_rpy(0, 0, 0)
+    world.get_body_by_name(
+        "base_footprint"
+    ).parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, 0, 0)
     )
 
     def make_body(name: str) -> Body:
         result = Body(name=PrefixedName(name))
         collision = Box(
             scale=Scale(1.0, 1.0, 1.0),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=result),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=result
+            ),
         )
         result.collision = ShapeCollection([collision])
         return result
@@ -366,7 +378,7 @@ def test_occluding_bodies_follows_camera_orientation(pr2_world_state_reset: Worl
             FixedConnection(
                 parent=root,
                 child=obstacle,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=root, y=3, z=0.8
                 ),
             )
@@ -375,7 +387,7 @@ def test_occluding_bodies_follows_camera_orientation(pr2_world_state_reset: Worl
             FixedConnection(
                 parent=root,
                 child=occluded_body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=root, y=10, z=0.5
                 ),
             )
@@ -389,52 +401,86 @@ def test_occluding_bodies_follows_camera_orientation(pr2_world_state_reset: Worl
     assert obstacle in occluding_bodies(camera, occluded_body)
 
 
-def test_above_and_below(two_block_world):
+def test_above_and_below(two_block_world) -> None:
     center, top = two_block_world
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(x=-3)
-    assert Above(top.center_of_mass, center.center_of_mass, pov)()
-    assert Below(center.center_of_mass, top.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=-3)
+    assert Above(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
+    assert Below(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(x=3, yaw=np.pi)
-    assert Above(top.center_of_mass, center.center_of_mass, pov)()
-    assert Below(center.center_of_mass, top.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=3, yaw=np.pi)
+    assert Above(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
+    assert Below(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(x=3, roll=np.pi)
-    assert Above(center.center_of_mass, top.center_of_mass, pov)()
-    assert Below(top.center_of_mass, center.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=3, roll=np.pi)
+    assert Above(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
+    assert Below(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
 
 
-def test_left_and_right(two_block_world):
+def test_left_and_right(two_block_world) -> None:
     center, top = two_block_world
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(x=3, roll=np.pi / 2)
-    assert LeftOf(top.center_of_mass, center.center_of_mass, pov)()
-    assert RightOf(center.center_of_mass, top.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=3, roll=np.pi / 2)
+    assert LeftOf(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
+    assert RightOf(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(x=3, roll=-np.pi / 2)
-    assert RightOf(top.center_of_mass, center.center_of_mass, pov)()
-    assert LeftOf(center.center_of_mass, top.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=3, roll=-np.pi / 2)
+    assert RightOf(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
+    assert LeftOf(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
 
 
-def test_behind_and_in_front_of(two_block_world):
+def test_behind_and_in_front_of(two_block_world) -> None:
     center, top = two_block_world
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(z=-5, pitch=np.pi / 2)
-    assert Behind(top.center_of_mass, center.center_of_mass, pov)()
-    assert InFrontOf(center.center_of_mass, top.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        z=-5, pitch=np.pi / 2
+    )
+    assert Behind(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
+    assert InFrontOf(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
 
-    pov = HomogeneousTransformationMatrix.from_xyz_rpy(z=5, pitch=-np.pi / 2)
-    assert InFrontOf(top.center_of_mass, center.center_of_mass, pov)()
-    assert Behind(center.center_of_mass, top.center_of_mass, pov)()
+    pov = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        z=5, pitch=-np.pi / 2
+    )
+    assert InFrontOf(
+        point=top.center_of_mass, other=center.center_of_mass, point_of_view=pov
+    )()
+    assert Behind(
+        point=center.center_of_mass, other=top.center_of_mass, point_of_view=pov
+    )()
 
 
-def test_body_in_region(two_block_world):
+def test_body_in_region(two_block_world) -> None:
     center, top = two_block_world
     region = Region(name=PrefixedName("test_region"))
     region_box = Box(
         scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=region),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            reference_frame=region
+        ),
     )
     region.area = ShapeCollection([region_box])
 
@@ -442,29 +488,31 @@ def test_body_in_region(two_block_world):
         connection = FixedConnection(
             parent=center,
             child=region,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=0.5, reference_frame=center
             ),
         )
         center._world.add_connection(connection)
-    assert InsideRegion(center, region).compute_contained_fraction() == 0.5
-    assert InsideRegion(top, region).compute_contained_fraction() == 0.0
-    assert InsideRegion(center, region)()
-    assert not InsideRegion(top, region)()
+    assert InsideRegion(body=center, region=region).compute_contained_fraction() == 0.5
+    assert InsideRegion(body=top, region=region).compute_contained_fraction() == 0.0
+    assert InsideRegion(body=center, region=region)()
+    assert not InsideRegion(body=top, region=region)()
 
 
-def test_supporting(two_block_world):
+def test_supporting(two_block_world) -> None:
     center, top = two_block_world
 
     with center._world.modify_world():
-        top.parent_connection.parent_T_connection_expression = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=center, z=1.0)
+        top.parent_connection.update_parent_T_connection(
+            parent_T_connection=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=center, z=1.0
+            )
         )
-    assert SupportedBy(top, center)()
-    assert not SupportedBy(center, top)()
+    assert SupportedBy(supported=top, supporting=center)()
+    assert not SupportedBy(supported=center, supporting=top)()
 
 
-def test_is_body_in_gripper(pr2_world_copy):
+def test_is_body_in_gripper(pr2_world_copy) -> None:
     pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
 
     gripper = pr2_world_copy.get_semantic_annotations_by_type(EndEffector)
@@ -472,9 +520,9 @@ def test_is_body_in_gripper(pr2_world_copy):
     left_gripper = (
         gripper[0]
         if LeftOf(
-            gripper[0].root.center_of_mass,
-            gripper[1].root.center_of_mass,
-            pr2.root.global_transform,
+            point=gripper[0].root.center_of_mass,
+            other=gripper[1].root.center_of_mass,
+            point_of_view=pr2.root.global_transform,
         )()
         else gripper[1]
     )
@@ -483,8 +531,10 @@ def test_is_body_in_gripper(pr2_world_copy):
     test_box = Body(name=PrefixedName("test_box"))
     box_collision = Box(
         scale=Scale(0.05, 0.01, 0.05),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=test_box),
-        color=Color(1.0, 0.0, 0.0),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            reference_frame=test_box
+        ),
+        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
     )
     test_box.collision = ShapeCollection([box_collision])
 
@@ -502,7 +552,7 @@ def test_is_body_in_gripper(pr2_world_copy):
             world=pr2_world_copy,
         )
         pr2_world_copy.add_connection(connection)
-        connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=between_fingers[0],
             y=between_fingers[1],
             z=between_fingers[2],
@@ -511,160 +561,87 @@ def test_is_body_in_gripper(pr2_world_copy):
 
     assert is_body_in_gripper(test_box, left_gripper) > 0
     assert robot_holds_body(pr2, test_box)
-    connection.origin = HomogeneousTransformationMatrix(reference_frame=root)
+    connection.origin = HomogeneousTransformationMatrix3Dimensional(
+        reference_frame=root
+    )
     assert is_body_in_gripper(test_box, left_gripper) == 0
 
 
-def test_reachable(pr2_world_state_reset, rclpy_node):
-    pr2 = pr2_world_state_reset.get_semantic_annotations_by_type(PR2)[0]
-
-    tool_frame_T_reachable_goal = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=-0.2,
-        y=0.3,
-        reference_frame=pr2.left_arm.end_effector.tool_frame,
-    )
-
-    assert Reachable(
-        tool_frame_T_reachable_goal,
-        pr2.left_arm.root,
-        pr2.left_arm.end_effector.tool_frame,
-    )()
-    assert not blocking(
-        tool_frame_T_reachable_goal,
-        pr2.left_arm.root,
-        pr2.left_arm.end_effector.tool_frame,
-    )
-    tool_frame_T_unreachable_goal = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=10, y=10, reference_frame=pr2.left_arm.end_effector.tool_frame
-    )
-    assert not Reachable(
-        tool_frame_T_unreachable_goal,
-        pr2.left_arm.root,
-        pr2.left_arm.end_effector.tool_frame,
-    )()
-
-    tool_frame_T_rotated_reachable_goal = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=-0.2,
-        y=0.3,
-        yaw=np.pi / 2,
-        reference_frame=pr2.left_arm.end_effector.tool_frame,
-    )
-    assert Reachable(
-        tool_frame_T_rotated_reachable_goal,
-        pr2.left_arm.root,
-        pr2.left_arm.end_effector.tool_frame,
-    )()
-
-    tool_frame_T_rotated_unreachable_goal = (
-        HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=-0.2,
-            y=0.3,
-            yaw=-np.pi / 2,
-            reference_frame=pr2.left_arm.end_effector.tool_frame,
-        )
-    )
-    assert not Reachable(
-        tool_frame_T_rotated_unreachable_goal,
-        pr2.left_arm.root,
-        pr2.left_arm.end_effector.tool_frame,
-    )()
-
-
-def test_blocking(pr2_world_copy):
-    pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
-    obstacle = Body(name=PrefixedName("obstacle"))
-    collision = Box(
-        scale=Scale(3.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=1.0, z=0.5, reference_frame=obstacle
-        ),
-    )
-    obstacle.collision = ShapeCollection([collision])
-    obstacle.visual = ShapeCollection([collision])
-
-    with pr2_world_copy.modify_world():
-        pr2_world_copy.add_connection(
-            Connection6DoF.create_with_dofs(
-                parent=pr2_world_copy.root,
-                child=obstacle,
-                world=pr2_world_copy,
-            )
-        )
-
-    assert obstacle not in pr2.bodies
-    assert robot_in_collision(pr2)
-
-    tool_frame_T_reachable_goal = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=-0.2,
-        y=0.3,
-        reference_frame=pr2.left_arm.end_effector.tool_frame,
-    )
-    assert blocking(
-        tool_frame_T_reachable_goal,
-        pr2.left_arm.root,
-        pr2.left_arm.end_effector.tool_frame,
-    )
-
-
-def test_region_is_occupied(pr2_world_state_reset):
+def test_region_is_occupied(pr2_world_state_reset) -> None:
     view = pr2_world_state_reset.get_semantic_annotations_by_type(PR2)[0]
 
     target_box = VolumetricBoundingBox(
-        0, 0, 0, 1, 1, 1, HomogeneousTransformationMatrix()
+        0, 0, 0, 1, 1, 1, HomogeneousTransformationMatrix3Dimensional()
     )
     assert not PlaceIsOccupied(
-        target_box,
-        Pose.from_xyz_rpy(2.5, 2, 0, reference_frame=pr2_world_state_reset.root),
-        pr2_world_state_reset,
+        box=target_box,
+        pose=Pose3Dimensional.from_xyz_rpy(
+            2.5, 2, 0, reference_frame=pr2_world_state_reset.root
+        ),
+        world=pr2_world_state_reset,
     )()
 
-    view.root.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        3.5, 2.5, 0
+    view.root.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(3.5, 2.5, 0)
     )
     pr2_world_state_reset.notify_state_change()
 
-    assert PlaceIsOccupied(target_box, view.root.global_pose, pr2_world_state_reset)()
+    assert PlaceIsOccupied(
+        box=target_box, pose=view.root.global_pose, world=pr2_world_state_reset
+    )()
 
     assert not PlaceIsOccupied(
-        target_box,
-        Pose.from_xyz_rpy(3.5, 2.5, 1, 0, reference_frame=pr2_world_state_reset.root),
-        pr2_world_state_reset,
-        view.bodies_with_collision,
+        box=target_box,
+        pose=Pose3Dimensional.from_xyz_rpy(
+            3.5, 2.5, 1, 0, reference_frame=pr2_world_state_reset.root
+        ),
+        world=pr2_world_state_reset,
+        allowed_bodies=view.bodies_with_collision,
     )()
 
 
-def test_is_pose_free_for_robot(pr2_apartment_state_reset):
+def test_is_pose_free_for_robot(pr2_apartment_state_reset) -> None:
     view = pr2_apartment_state_reset.get_semantic_annotations_by_type(PR2)[0]
     assert is_pose_free_for_robot(
         view,
-        Pose.from_xyz_rpy(2, -2, 0, reference_frame=pr2_apartment_state_reset.root),
+        Pose3Dimensional.from_xyz_rpy(
+            2, -2, 0, reference_frame=pr2_apartment_state_reset.root
+        ),
     )
 
     assert not is_pose_free_for_robot(
         view,
-        Pose.from_xyz_rpy(3, 2, 0, reference_frame=pr2_apartment_state_reset.root),
+        Pose3Dimensional.from_xyz_rpy(
+            3, 2, 0, reference_frame=pr2_apartment_state_reset.root
+        ),
     )
 
-    view.root.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        2, -2, 0
-    )
-
-    assert is_pose_free_for_robot(
-        view,
-        Pose.from_xyz_rpy(2, -2, 0, reference_frame=pr2_apartment_state_reset.root),
+    view.root.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2, -2, 0)
     )
 
     assert is_pose_free_for_robot(
         view,
-        Pose.from_xyz_rpy(2.1, -2.1, 0, reference_frame=pr2_apartment_state_reset.root),
+        Pose3Dimensional.from_xyz_rpy(
+            2, -2, 0, reference_frame=pr2_apartment_state_reset.root
+        ),
+    )
+
+    assert is_pose_free_for_robot(
+        view,
+        Pose3Dimensional.from_xyz_rpy(
+            2.1, -2.1, 0, reference_frame=pr2_apartment_state_reset.root
+        ),
     )
 
 
-def test_is_pose_free_for_robot_with_robot_pose(pr2_apartment_state_reset):
+def test_is_pose_free_for_robot_with_robot_pose(pr2_apartment_state_reset) -> None:
     view = pr2_apartment_state_reset.get_semantic_annotations_by_type(PR2)[0]
     assert is_pose_free_for_robot(
         view,
-        Pose.from_xyz_rpy(2, -2, 0, reference_frame=pr2_apartment_state_reset.root),
+        Pose3Dimensional.from_xyz_rpy(
+            2, -2, 0, reference_frame=pr2_apartment_state_reset.root
+        ),
     )
 
     assert is_pose_free_for_robot(
@@ -673,7 +650,7 @@ def test_is_pose_free_for_robot_with_robot_pose(pr2_apartment_state_reset):
     )
 
 
-def test_bodies_in_gripper(pr2_apartment_world):
+def test_bodies_in_gripper(pr2_apartment_world) -> None:
     world = deepcopy(pr2_apartment_world)
     tcp = world.get_body_by_name("l_gripper_tool_frame")
     pr2 = world.get_semantic_annotations_by_type(PR2)[0]
@@ -687,8 +664,8 @@ def test_bodies_in_gripper(pr2_apartment_world):
         connection = FixedConnection(tcp, body)
         world.add_connection(connection)
 
-    pr2.root.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        2, -2, 0
+    pr2.root.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2, -2, 0)
     )
 
     bodies = bodies_in_gripper(pr2.left_arm.end_effector)
@@ -707,17 +684,17 @@ def test_empty_gripper_is_not_holding_something():
         """
 
         @property
-        def approach_axis(self) -> Vector3:
-            return Vector3.X(reference_frame=self.tool_frame)
+        def approach_axis(self) -> Vector3Dimensional:
+            return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
         @property
-        def closing_axis(self) -> Vector3:
-            return Vector3.Y(reference_frame=self.tool_frame)
+        def closing_axis(self) -> Vector3Dimensional:
+            return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
         def setup_hardware_interfaces(self):
             pass
 
-        def setup_joint_states(self) -> List[JointState]:
+        def setup_joint_states(self) -> list[JointState]:
             return []
 
         @classmethod
@@ -731,7 +708,9 @@ def test_empty_gripper_is_not_holding_something():
     palm = Body(name=PrefixedName("palm", prefix="review"))
     collision = Box(
         scale=Scale(),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=palm),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            reference_frame=palm
+        ),
     )
     palm.collision = ShapeCollection([collision], reference_frame=palm)
     tool_frame = Body(name=PrefixedName("tool_frame", prefix="review"))
@@ -753,19 +732,15 @@ def test_empty_gripper_is_not_holding_something():
 
 
 @dataclass(eq=False)
-class ReviewCamera(Camera):
+class ReviewCamera(Camera[FieldOfViewCameraModel]):
     """
     Minimal concrete Camera for predicate tests.
     """
 
-    @property
-    def forward_facing_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.root)
-
     def setup_hardware_interfaces(self):
         pass
 
-    def setup_joint_states(self) -> List[JointState]:
+    def setup_joint_states(self) -> list[JointState]:
         return []
 
     @classmethod
@@ -775,7 +750,7 @@ class ReviewCamera(Camera):
         raise NotImplementedError
 
 
-def test_nothing_occludes_a_body_in_clear_line_of_sight():
+def test_nothing_occludes_a_body_in_clear_line_of_sight() -> None:
 
     world = World()
     root = Body(name=PrefixedName("root", prefix="review"))
@@ -783,7 +758,9 @@ def test_nothing_occludes_a_body_in_clear_line_of_sight():
     target = Body(name=PrefixedName("target", prefix="review"))
     collision = Box(
         scale=Scale(),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=target),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            reference_frame=target
+        ),
     )
     target.collision = ShapeCollection([collision], reference_frame=target)
     with world.modify_world():
@@ -794,7 +771,7 @@ def test_nothing_occludes_a_body_in_clear_line_of_sight():
             FixedConnection(
                 parent=root,
                 child=camera_body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=1.0, reference_frame=root
                 ),
             )
@@ -803,7 +780,7 @@ def test_nothing_occludes_a_body_in_clear_line_of_sight():
             FixedConnection(
                 parent=root,
                 child=target,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=3.0, z=1.0, reference_frame=root
                 ),
             )
@@ -811,7 +788,9 @@ def test_nothing_occludes_a_body_in_clear_line_of_sight():
         camera = ReviewCamera(
             name=PrefixedName("camera", prefix="review"),
             root=camera_body,
-            field_of_view=FieldOfView(horizontal_angle=0.99, vertical_angle=0.75),
+            camera_model=FieldOfViewCameraModel(
+                angular_extent=FieldOfView(horizontal_angle=0.99, vertical_angle=0.75)
+            ),
         )
         world.add_semantic_annotation(camera)
 
@@ -826,14 +805,16 @@ def _stand_on(center: Body, top: Body, gap: float = 0.0) -> None:
     Stand ``top`` on ``center``, leaving ``gap`` between the faces that meet.
     """
     with center._world.modify_world():
-        top.parent_connection.parent_T_connection_expression = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(
+        top.parent_connection.update_parent_T_connection(
+            parent_T_connection=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=center, z=1.0 + gap
             )
         )
 
 
-def test_a_body_resting_within_the_contact_tolerance_is_supported(two_block_world):
+def test_a_body_resting_within_the_contact_tolerance_is_supported(
+    two_block_world,
+) -> None:
     """
     A body set down on a surface comes to rest a hair above it, so a support judged by
     overlapping volume alone would never hold.
@@ -841,21 +822,26 @@ def test_a_body_resting_within_the_contact_tolerance_is_supported(two_block_worl
     center, top = two_block_world
     _stand_on(center, top, gap=RESTING_CONTACT_TOLERANCE / 2)
 
-    assert SupportedBy(top, center)()
+    assert SupportedBy(supported=top, supporting=center)()
 
 
-def test_a_body_hovering_beyond_the_contact_tolerance_is_not_supported(two_block_world):
+def test_a_body_hovering_beyond_the_contact_tolerance_is_not_supported(
+    two_block_world,
+) -> None:
     center, top = two_block_world
     _stand_on(center, top, gap=RESTING_CONTACT_TOLERANCE * 2)
 
-    assert not SupportedBy(top, center)()
+    assert not SupportedBy(supported=top, supporting=center)()
 
 
-def test_a_body_inside_another_s_bounding_box_but_not_touching_it_is_not_supported():
+def test_a_body_inside_another_s_bounding_box_but_not_touching_it_is_not_supported() -> (
+    None
+):
     """
-    A body rests on what it touches. A large or hollow shape, such as a wall, has a
-    bounding box enclosing a great deal of empty space, and a body standing in that
-    space is held up by nothing.
+    A body rests on what it touches.
+
+    A large or hollow shape, such as a wall, has a bounding box enclosing a great deal
+    of empty space, and a body standing in that space is held up by nothing.
     """
     world = World()
     ball = Body(name=PrefixedName("ball"))
@@ -863,7 +849,7 @@ def test_a_body_inside_another_s_bounding_box_but_not_touching_it_is_not_support
         [
             Sphere(
                 radius=BALL_RADIUS,
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=ball
                 ),
             )
@@ -875,7 +861,7 @@ def test_a_body_inside_another_s_bounding_box_but_not_touching_it_is_not_support
         [
             Box(
                 scale=Scale(0.05, 0.05, 0.05),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=beside_the_ball
                 ),
             )
@@ -888,16 +874,16 @@ def test_a_body_inside_another_s_bounding_box_but_not_touching_it_is_not_support
             FixedConnection(
                 parent=ball,
                 child=beside_the_ball,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     corner, corner, corner, reference_frame=ball
                 ),
             )
         )
 
-    assert not SupportedBy(beside_the_ball, ball)()
+    assert not SupportedBy(supported=beside_the_ball, supporting=ball)()
 
 
-def test_a_body_standing_in_a_container_is_supported_by_it():
+def test_a_body_standing_in_a_container_is_supported_by_it() -> None:
     """
     A body put inside a container rests on its floor, though the container's walls rise
     above the body and carry the container's own middle higher than the body's.
@@ -908,14 +894,14 @@ def test_a_body_standing_in_a_container_is_supported_by_it():
         [
             Box(
                 scale=Scale(1.0, 1.0, CONTAINER_FLOOR_THICKNESS),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=container
                 ),
             ),
             *(
                 Box(
                     scale=Scale(0.05, 1.0, CONTAINER_WALL_HEIGHT),
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         side * 0.5,
                         0.0,
                         CONTAINER_WALL_HEIGHT / 2,
@@ -932,7 +918,7 @@ def test_a_body_standing_in_a_container_is_supported_by_it():
         [
             Box(
                 scale=Scale(0.05, 0.05, 0.05),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=content
                 ),
             )
@@ -944,18 +930,18 @@ def test_a_body_standing_in_a_container_is_supported_by_it():
             FixedConnection(
                 parent=container,
                 child=content,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=CONTAINER_FLOOR_THICKNESS / 2 + 0.025, reference_frame=container
                 ),
             )
         )
 
-    assert SupportedBy(content, container)()
+    assert SupportedBy(supported=content, supporting=container)()
 
 
 def test_bodies_a_gap_apart_are_in_contact_within_a_threshold_that_spans_it(
     two_block_world,
-):
+) -> None:
     """
     The threshold says how close counts as touching, so a gap narrower than it is
     contact.
@@ -963,17 +949,19 @@ def test_bodies_a_gap_apart_are_in_contact_within_a_threshold_that_spans_it(
     center, top = two_block_world
     _stand_on(center, top, gap=RESTING_CONTACT_TOLERANCE / 2)
 
-    assert InContactWith(center, top, maximum_distance=RESTING_CONTACT_TOLERANCE)()
+    assert InContactWith(
+        body1=center, body2=top, maximum_distance=RESTING_CONTACT_TOLERANCE
+    )()
 
 
-def test_a_body_does_not_support_itself(two_block_world):
+def test_a_body_does_not_support_itself(two_block_world) -> None:
     """
     Asking whether a body rests on itself is asking a collision detector to check a body
     against itself, which it refuses.
     """
     center, _ = two_block_world
 
-    assert not SupportedBy(center, center)()
+    assert not SupportedBy(supported=center, supporting=center)()
 
 
 # %% a body rests on what pushes it up
@@ -992,7 +980,7 @@ def _box_body(name: str, scale: Scale, identifier: UUID | None = None) -> Body:
         [
             Box(
                 scale=scale,
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=body
                 ),
             )
@@ -1003,7 +991,9 @@ def _box_body(name: str, scale: Scale, identifier: UUID | None = None) -> Body:
 
 
 def _fix_to(
-    parent: Body, child: Body, parent_T_child: HomogeneousTransformationMatrix
+    parent: Body,
+    child: Body,
+    parent_T_child: HomogeneousTransformationMatrix3Dimensional,
 ) -> None:
     """
     Fix ``child`` to ``parent`` at ``parent_T_child``.
@@ -1025,7 +1015,7 @@ def _steepest_supporting_slope() -> float:
     return _supported_by_default("maximum_slope")
 
 
-def test_a_body_touched_only_on_its_side_is_not_supported_by_what_touches_it():
+def test_a_body_touched_only_on_its_side_is_not_supported_by_what_touches_it() -> None:
     """
     A kerb touching the lower half of a crate's side pushes it sideways, not up, so the
     crate does not rest on it.
@@ -1039,17 +1029,19 @@ def test_a_body_touched_only_on_its_side_is_not_supported_by_what_touches_it():
     _fix_to(
         table,
         crate,
-        HomogeneousTransformationMatrix.from_xyz_rpy(z=0.15, reference_frame=table),
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=0.15, reference_frame=table
+        ),
     )
     _fix_to(
         table,
         kerb,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.15, z=0.08, reference_frame=table
         ),
     )
 
-    assert not SupportedBy(crate, kerb)()
+    assert not SupportedBy(supported=crate, supporting=kerb)()
 
 
 def _box_on_a_slope(slope: float) -> tuple[Body, Body]:
@@ -1067,33 +1059,36 @@ def _box_on_a_slope(slope: float) -> tuple[Body, Body]:
     _fix_to(
         ground,
         slab,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             z=1.0, pitch=slope, reference_frame=ground
         ),
     )
     _fix_to(
         slab,
         box,
-        HomogeneousTransformationMatrix.from_xyz_rpy(z=0.075, reference_frame=slab),
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=0.075, reference_frame=slab
+        ),
     )
     return box, slab
 
 
-def test_a_body_on_a_slope_gentler_than_the_steepest_allowed_is_supported():
+def test_a_body_on_a_slope_gentler_than_the_steepest_allowed_is_supported() -> None:
     box, slab = _box_on_a_slope(_steepest_supporting_slope() / 2)
 
-    assert SupportedBy(box, slab)()
+    assert SupportedBy(supported=box, supporting=slab)()
 
 
-def test_a_body_on_a_slope_steeper_than_the_steepest_allowed_is_not_supported():
+def test_a_body_on_a_slope_steeper_than_the_steepest_allowed_is_not_supported() -> None:
     box, slab = _box_on_a_slope(_steepest_supporting_slope() * 1.5)
 
-    assert not SupportedBy(box, slab)()
+    assert not SupportedBy(supported=box, supporting=slab)()
 
 
-def test_a_body_standing_upside_down_is_supported_by_what_it_stands_on():
+def test_a_body_standing_upside_down_is_supported_by_what_it_stands_on() -> None:
     """
-    Up is the world's up: a body turned over rests on what is underneath it all the same.
+    Up is the world's up: a body turned over rests on what is underneath it all the
+    same.
     """
     world = World()
     table = _box_body("table", Scale(2.0, 2.0, 0.1))
@@ -1103,12 +1098,12 @@ def test_a_body_standing_upside_down_is_supported_by_what_it_stands_on():
     _fix_to(
         table,
         crate,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             z=0.15, roll=np.pi, reference_frame=table
         ),
     )
 
-    assert SupportedBy(crate, table)()
+    assert SupportedBy(supported=crate, supporting=table)()
 
 
 @pytest.mark.parametrize(
@@ -1117,10 +1112,10 @@ def test_a_body_standing_upside_down_is_supported_by_what_it_stands_on():
 )
 def test_a_body_rests_on_a_surface_whichever_of_the_two_is_checked_first(
     crate_identifier: UUID, table_identifier: UUID
-):
+) -> None:
     """
-    A collision check lists the two bodies in an order of its own, which does not
-    change what rests on what.
+    A collision check lists the two bodies in an order of its own, which does not change
+    what rests on what.
     """
     world = World()
     table = _box_body("table", Scale(2.0, 2.0, 0.1), table_identifier)
@@ -1130,13 +1125,17 @@ def test_a_body_rests_on_a_surface_whichever_of_the_two_is_checked_first(
     _fix_to(
         table,
         crate,
-        HomogeneousTransformationMatrix.from_xyz_rpy(z=0.15, reference_frame=table),
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=0.15, reference_frame=table
+        ),
     )
 
-    assert SupportedBy(crate, table)()
+    assert SupportedBy(supported=crate, supporting=table)()
 
 
-def test_a_body_taller_than_the_deepest_allowed_clipping_is_supported_by_the_floor_of_a_container():
+def test_a_body_taller_than_the_deepest_allowed_clipping_is_supported_by_the_floor_of_a_container() -> (
+    None
+):
     """
     A tall body standing on a container's floor sinks into nothing, though the
     container's walls rise along the whole of it.
@@ -1147,14 +1146,14 @@ def test_a_body_taller_than_the_deepest_allowed_clipping_is_supported_by_the_flo
         [
             Box(
                 scale=Scale(1.0, 1.0, CONTAINER_FLOOR_THICKNESS),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=container
                 ),
             ),
             *(
                 Box(
                     scale=Scale(0.05, 1.0, CONTAINER_WALL_HEIGHT),
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         side * 0.5,
                         0.0,
                         CONTAINER_WALL_HEIGHT / 2,
@@ -1173,15 +1172,17 @@ def test_a_body_taller_than_the_deepest_allowed_clipping_is_supported_by_the_flo
     _fix_to(
         container,
         bottle,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             z=CONTAINER_FLOOR_THICKNESS / 2 + height / 2, reference_frame=container
         ),
     )
 
-    assert SupportedBy(bottle, container)()
+    assert SupportedBy(supported=bottle, supporting=container)()
 
 
-def test_a_body_sunk_deeper_than_the_deepest_allowed_clipping_is_not_supported():
+def test_a_body_sunk_deeper_than_the_deepest_allowed_clipping_is_not_supported() -> (
+    None
+):
     """
     Bodies sunk that far into each other are a clipping the simulation did not resolve,
     not one resting on the other.
@@ -1195,18 +1196,18 @@ def test_a_body_sunk_deeper_than_the_deepest_allowed_clipping_is_not_supported()
     _fix_to(
         table,
         crate,
-        HomogeneousTransformationMatrix.from_xyz_rpy(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             z=0.5 + 0.25 - deepest * 1.5, reference_frame=table
         ),
     )
 
-    assert not SupportedBy(crate, table)()
+    assert not SupportedBy(supported=crate, supporting=table)()
 
 
 # %% a spatial relation is something a query can state
 
 
-def test_a_view_dependent_spatial_relation_is_a_predicate():
+def test_a_view_dependent_spatial_relation_is_a_predicate() -> None:
     """
     A relation a statement asserts has to be a predicate rather than a bare symbol, so a
     query can state it and a search can be devised from it rather than only evaluating
@@ -1220,7 +1221,6 @@ def test_a_view_dependent_spatial_relation_is_a_predicate():
     [
         InContactWith,
         VisibleTo,
-        Reachable,
         SupportedBy,
         Supports,
         InsideOf,
@@ -1229,7 +1229,7 @@ def test_a_view_dependent_spatial_relation_is_a_predicate():
         ViewDependentSpatialRelation,
     ],
 )
-def test_every_relation_is_a_predicate(relation):
+def test_every_relation_is_a_predicate(relation) -> None:
     """
     A relation belongs in the vocabulary a statement can assert, so it is a predicate
     even where what it reads is a measurement.
@@ -1237,36 +1237,42 @@ def test_every_relation_is_a_predicate(relation):
     assert issubclass(relation, Predicate)
 
 
-def test_containment_answers_whether_it_holds_rather_than_by_how_much(two_block_world):
+def test_containment_answers_whether_it_holds_rather_than_by_how_much(
+    two_block_world,
+) -> None:
     center, top = two_block_world
 
-    assert InsideOf(top, center)() in (True, False)
+    assert InsideOf(body=top, other=center)() in (True, False)
 
 
-def test_containment_reports_the_fraction_it_measured(two_block_world):
+def test_containment_reports_the_fraction_it_measured(two_block_world) -> None:
     """
     The judgement is a threshold over a measurement, and the measurement stays readable
     on its own for the callers that compare it against a threshold of their own.
     """
     center, top = two_block_world
-    relation = InsideOf(top, center)
+    relation = InsideOf(body=top, other=center)
 
     assert relation.compute_containment_ratio() == pytest.approx(
-        InsideOf(top, center).compute_containment_ratio()
+        InsideOf(body=top, other=center).compute_containment_ratio()
     )
 
 
-def test_the_threshold_is_what_turns_the_measurement_into_a_verdict(two_block_world):
+def test_the_threshold_is_what_turns_the_measurement_into_a_verdict(
+    two_block_world,
+) -> None:
     """
     The same pair reads either way depending only on how much containment is asked for,
     which is what makes the threshold the statement of intent rather than a tuned
     constant hidden in the caller.
     """
     center, top = two_block_world
-    measured = InsideOf(top, center).compute_containment_ratio()
+    measured = InsideOf(body=top, other=center).compute_containment_ratio()
 
-    assert InsideOf(top, center, minimum_containment_ratio=measured)()
-    assert not InsideOf(top, center, minimum_containment_ratio=measured + 0.01)()
+    assert InsideOf(body=top, other=center, minimum_containment_ratio=measured)()
+    assert not InsideOf(
+        body=top, other=center, minimum_containment_ratio=measured + 0.01
+    )()
 
 
 # %% measuring containment
@@ -1281,9 +1287,9 @@ def test_containment_is_the_fraction_of_vertices_within_the_other_s_bounding_box
     crate = _box_body("crate", Scale(0.5, 0.5, 0.5))
     with world.modify_world():
         world.add_kinematic_structure_entity(box)
-    _fix_to(box, crate, HomogeneousTransformationMatrix.from_xyz_rpy(z=0.5))
+    _fix_to(box, crate, HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(z=0.5))
 
-    assert InsideOf(crate, box).compute_containment_ratio() == 0.5
+    assert InsideOf(body=crate, other=box).compute_containment_ratio() == 0.5
 
 
 def test_containment_is_measured_against_the_world_aligned_bounding_box():
@@ -1297,10 +1303,18 @@ def test_containment_is_measured_against_the_world_aligned_bounding_box():
     crate = _box_body("crate", Scale(0.1, 0.1, 0.1))
     with world.modify_world():
         world.add_kinematic_structure_entity(room)
-    _fix_to(room, box, HomogeneousTransformationMatrix.from_xyz_rpy(yaw=np.pi / 4))
-    _fix_to(room, crate, HomogeneousTransformationMatrix.from_xyz_rpy(x=0.6, y=0.6))
+    _fix_to(
+        room,
+        box,
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(yaw=np.pi / 4),
+    )
+    _fix_to(
+        room,
+        crate,
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0.6, y=0.6),
+    )
 
-    assert InsideOf(crate, box).compute_containment_ratio() == 1.0
+    assert InsideOf(body=crate, other=box).compute_containment_ratio() == 1.0
 
 
 def _sphere_body(name: str, radius: float, subdivisions: int) -> Body:
@@ -1314,7 +1328,7 @@ def _sphere_body(name: str, radius: float, subdivisions: int) -> Body:
                 mesh=trimesh.creation.icosphere(
                     subdivisions=subdivisions, radius=radius
                 ),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     reference_frame=body
                 ),
             )
@@ -1334,8 +1348,8 @@ def test_measuring_containment_allocates_less_than_a_copy_of_both_meshes():
     ball = _sphere_body("ball", radius=0.2, subdivisions=5)
     with world.modify_world():
         world.add_kinematic_structure_entity(bowl)
-    _fix_to(bowl, ball, HomogeneousTransformationMatrix.from_xyz_rpy())
-    relation = InsideOf(ball, bowl)
+    _fix_to(bowl, ball, HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy())
+    relation = InsideOf(body=ball, other=bowl)
     relation.compute_containment_ratio()
     geometry_size = sum(
         mesh.vertices.nbytes + mesh.faces.nbytes
@@ -1350,7 +1364,7 @@ def test_measuring_containment_allocates_less_than_a_copy_of_both_meshes():
     assert peak < geometry_size
 
 
-def test_support_relates_the_supported_thing_to_what_holds_it_up():
+def test_support_relates_the_supported_thing_to_what_holds_it_up() -> None:
     supported = Body(name=PrefixedName("supported"))
     supporting = Body(name=PrefixedName("supporting"))
 
@@ -1371,7 +1385,7 @@ def test_support_relates_the_supported_thing_to_what_holds_it_up():
 )
 def test_a_relation_is_generic_in_the_kinds_of_thing_it_relates(
     relation, type_parameters
-):
+) -> None:
     """
     A relation leaves open which kind of body, region or camera it relates, up to the
     bound of each type parameter, so a narrower relation can bind them.
@@ -1380,20 +1394,6 @@ def test_a_relation_is_generic_in_the_kinds_of_thing_it_relates(
 
 
 # %% how a relation reads
-
-
-def test_reachability_reads_the_pose_as_what_is_reachable():
-    """
-    Reachability is stated about the pose, by the tip that has to arrive at it, so the
-    pose is the subject of the sentence rather than the chain that reaches for it.
-    """
-    operands = placeholder_operands(Reachable)
-    operands.update(Reachable._example_operand_values_())
-
-    assert (
-        verbalize_expression(Reachable(**operands))
-        == "a HomogeneousTransformationMatrix is reachable by a Body"
-    )
 
 
 @pytest.mark.parametrize(
@@ -1405,7 +1405,9 @@ def test_reachability_reads_the_pose_as_what_is_reachable():
         (Supports, "a Body is supporting a body"),
     ],
 )
-def test_a_relation_named_for_its_object_still_reads_as_a_sentence(relation, sentence):
+def test_a_relation_named_for_its_object_still_reads_as_a_sentence(
+    relation, sentence
+) -> None:
     """
     A relation whose name is not verb-first cannot have its verb read off that name, so
     it states its own clause rather than inheriting one that renders ungrammatically.

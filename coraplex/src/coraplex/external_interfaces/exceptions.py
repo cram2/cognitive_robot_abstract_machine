@@ -2,20 +2,24 @@
 Failures at the external grasp-planning boundary.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from krrood.exceptions import DataclassException
 
 # %% Simox failures
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimoxPlanningFailed(DataclassException):
     """
     The external planner did not supply candidates.
     """
 
     reason: str
-    """Reported failure."""
+    """
+    Reported failure.
+    """
 
     def error_message(self) -> str:
         return self.reason
@@ -24,14 +28,16 @@ class SimoxPlanningFailed(DataclassException):
         return "Check the service, shared model paths and planning parameters."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InvalidSimoxResponse(DataclassException):
     """
     The service returned inconsistent candidate data.
     """
 
     reason: str
-    """Violated response contract."""
+    """
+    Violated response contract.
+    """
 
     def error_message(self) -> str:
         return self.reason

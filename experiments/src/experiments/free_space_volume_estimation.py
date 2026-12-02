@@ -21,11 +21,13 @@ from functools import cached_property
 
 import numpy as np
 import trimesh
-from typing_extensions import TYPE_CHECKING, List, Optional, Sequence, Tuple
+from typing_extensions import TYPE_CHECKING, Sequence
 
 from experiments.experiment_definitions import VolumeBound
 from semantic_digital_twin.pipeline.mesh_decomposition.vhacd import VHACDMeshDecomposer
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
     Shape,
@@ -67,7 +69,7 @@ class ObstacleContainmentChecker:
     axis-aligned box around a hollow or L-shaped obstacle would.
     """
 
-    world_meshes: List[trimesh.Trimesh]
+    world_meshes: list[trimesh.Trimesh]
     """
     One or more watertight meshes covering the obstacle, expressed in the target frame
     (the original mesh if it was already watertight, or its convex-decomposed pieces
@@ -81,11 +83,12 @@ class ObstacleContainmentChecker:
     """
 
     @classmethod
-    def for_shape(
+    def from_shape(
         cls,
+        *,
         shape: Shape,
         target_frame: KinematicStructureEntity,
-        mesh_decomposer: Optional[MeshDecomposer] = None,
+        mesh_decomposer: MeshDecomposer | None = None,
     ) -> ObstacleContainmentChecker:
         """
         Build a containment checker for *shape*, expressed relative to *target_frame*.
@@ -97,7 +100,7 @@ class ObstacleContainmentChecker:
             watertight; defaults to a VHACD decomposer tuned for speed.
         """
         world_bounding_box = shape.local_frame_bounding_box.transform_to_origin(
-            HomogeneousTransformationMatrix(reference_frame=target_frame)
+            HomogeneousTransformationMatrix3Dimensional(reference_frame=target_frame)
         )
         world_mesh = shape.mesh_in_frame(target_frame)
         if world_mesh.is_watertight:
@@ -147,7 +150,7 @@ class MonteCarloFreeSpaceSampler:
     The volume to sample points within.
     """
 
-    obstacle_containment_checkers: List[ObstacleContainmentChecker] = field(
+    obstacle_containment_checkers: list[ObstacleContainmentChecker] = field(
         default_factory=list
     )
     """
@@ -173,8 +176,9 @@ class MonteCarloFreeSpaceSampler:
     """
 
     @classmethod
-    def for_obstacle_shapes(
+    def from_obstacle_shapes(
         cls,
+        *,
         search_space_bounding_box: VolumetricBoundingBox,
         obstacle_shapes: Sequence[Shape],
         target_frame: KinematicStructureEntity,
@@ -198,7 +202,9 @@ class MonteCarloFreeSpaceSampler:
         return cls(
             search_space_bounding_box=search_space_bounding_box,
             obstacle_containment_checkers=[
-                ObstacleContainmentChecker.for_shape(shape, target_frame)
+                ObstacleContainmentChecker.from_shape(
+                    shape=shape, target_frame=target_frame
+                )
                 for shape in obstacle_shapes
             ],
             sample_count=sample_count,
@@ -270,7 +276,7 @@ class MonteCarloFreeSpaceSampler:
     @staticmethod
     def wilson_score_interval(
         success_count: int, total: int, confidence_level: float
-    ) -> Tuple[float, float]:
+    ) -> tuple[float, float]:
         """
         Wilson score confidence interval for the true proportion of successes among
         *total* Bernoulli trials, following :cite:t:`wilson1927probable`.

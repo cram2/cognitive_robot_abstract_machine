@@ -1,4 +1,11 @@
+"""
+Tests of converting between the world's types and ROS 2 messages.
+"""
+
+from __future__ import annotations
+
 import os
+import shutil
 import subprocess
 import sys
 
@@ -8,6 +15,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from krrood.utils import get_full_class_name
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.adapters.ros.exceptions import (
     CannotConvertRos2ToSemDTError,
     CannotConvertSemDTToRos2Error,
@@ -23,13 +31,13 @@ from semantic_digital_twin.adapters.ros.semdt_to_ros2_converters import (
     BoxToRos2Converter,
     PoseToRos2Converter,
 )
-from semantic_digital_twin.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Vector3,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Vector3Dimensional,
     Quaternion,
 )
-from semantic_digital_twin.spatial_types.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Color,
@@ -38,6 +46,9 @@ from semantic_digital_twin.world_description.geometry import (
     Sphere,
     Mesh,
 )
+
+
+# %% transforms naming both frames
 
 
 def test_convert_transform(cylinder_bot_world):
@@ -69,6 +80,53 @@ def test_convert_transform(cylinder_bot_world):
 
     transform2 = SemDTToRos2Converter.convert(transformation_matrix)
     assert transform == transform2
+
+
+# %% transforms that name fewer frames
+
+
+def test_convert_transform_without_frames(cylinder_bot_world):
+    transform = geometry_msgs.Transform()
+    transform.translation.x = 1.0
+    transform.translation.y = -2.0
+    transform.translation.z = 0.5
+    transform.rotation.z = 1.0
+    transform.rotation.w = 0.0
+
+    transformation_matrix = Ros2ToSemDTConverter.convert(
+        transform, world=cylinder_bot_world
+    )
+
+    expected = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
+        pos_x=transform.translation.x,
+        pos_y=transform.translation.y,
+        pos_z=transform.translation.z,
+        quat_x=transform.rotation.x,
+        quat_y=transform.rotation.y,
+        quat_z=transform.rotation.z,
+        quat_w=transform.rotation.w,
+    )
+    assert (transformation_matrix.to_np() == expected.to_np()).all()
+    assert transformation_matrix.reference_frame is None
+    assert transformation_matrix.child_frame is None
+
+
+def test_convert_transform_stamped_without_a_child_frame(cylinder_bot_world):
+    transform = geometry_msgs.TransformStamped()
+    transform.header.frame_id = "map"
+    transform.transform.rotation.w = 1.0
+
+    transformation_matrix = Ros2ToSemDTConverter.convert(
+        transform, world=cylinder_bot_world
+    )
+
+    assert transformation_matrix.reference_frame == cylinder_bot_world.get_body_by_name(
+        "map"
+    )
+    assert transformation_matrix.child_frame is None
+
+
+# %% other spatial messages
 
 
 def test_convert_point_stamped(cylinder_bot_world):
@@ -193,24 +251,39 @@ def test_convert_pose(cylinder_bot_world):
 
 
 def test_no_frame_id(cylinder_bot_world):
-    SemDTToRos2Converter.convert(HomogeneousTransformationMatrix())
-    SemDTToRos2Converter.convert(Pose())
-    SemDTToRos2Converter.convert(Point3())
-    SemDTToRos2Converter.convert(Vector3())
-    SemDTToRos2Converter.convert(Quaternion())
+    transform = SemDTToRos2Converter.convert(
+        HomogeneousTransformationMatrix3Dimensional()
+    )
+    assert transform.header.frame_id == ""
+    assert transform.child_frame_id == ""
+    for spatial_type in [
+        Pose3Dimensional(),
+        Point3Dimensional(),
+        Vector3Dimensional(),
+        Quaternion(),
+    ]:
+        assert SemDTToRos2Converter.convert(spatial_type).header.frame_id == ""
 
-    Ros2ToSemDTConverter.convert(geometry_msgs.TransformStamped(), cylinder_bot_world)
-    Ros2ToSemDTConverter.convert(geometry_msgs.PointStamped(), cylinder_bot_world)
-    Ros2ToSemDTConverter.convert(geometry_msgs.QuaternionStamped(), cylinder_bot_world)
-    Ros2ToSemDTConverter.convert(geometry_msgs.Vector3Stamped(), cylinder_bot_world)
-    Ros2ToSemDTConverter.convert(geometry_msgs.PoseStamped(), cylinder_bot_world)
+    transformation_matrix = Ros2ToSemDTConverter.convert(
+        geometry_msgs.TransformStamped(), cylinder_bot_world
+    )
+    assert transformation_matrix.reference_frame is None
+    assert transformation_matrix.child_frame is None
+    for message in [
+        geometry_msgs.PointStamped(),
+        geometry_msgs.QuaternionStamped(),
+        geometry_msgs.Vector3Stamped(),
+        geometry_msgs.PoseStamped(),
+    ]:
+        spatial_type = Ros2ToSemDTConverter.convert(message, cylinder_bot_world)
+        assert spatial_type.reference_frame is None
 
 
 def test_convert_box_shape(cylinder_bot_world):
     box = Box(
         scale=Scale(1, 2, 3),
         color=Color(),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1, 2, 3, reference_frame=cylinder_bot_world.get_body_by_name("map")
         ),
     )
@@ -228,7 +301,7 @@ def test_convert_cylinder_shape(cylinder_bot_world):
         width=1.0,
         height=2.0,
         color=Color(),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1.0, 2.0, 3.0, reference_frame=cylinder_bot_world.get_body_by_name("map")
         ),
     )
@@ -245,7 +318,7 @@ def test_convert_sphere_shape(cylinder_bot_world):
     sphere = Sphere(
         radius=1.0,
         color=Color(),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1.0, 2.0, 3.0, reference_frame=cylinder_bot_world.get_body_by_name("map")
         ),
     )
@@ -259,16 +332,16 @@ def test_convert_sphere_shape(cylinder_bot_world):
 
 
 def test_convert_mesh_shape(cylinder_bot_world):
-    stl_file = os.path.join(
-        Path(files("semantic_digital_twin")).parent.parent,
-        "resources",
-        "stl",
-        "jeroen_cup.stl",
+    """
+    A mesh survives the round-trip through a ROS 2 marker.
+    """
+    stl_file = PackageUriResolver().resolve(
+        "package://iai_objects/objects/jeroen_cup.stl"
     )
     mesh = Mesh(
         filename=stl_file,
-        color=Color(0.0, 0.0, 0.0, 0.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        color=Color.from_rgba(red=0.0, green=0.0, blue=0.0, opacity=0.0),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1, 2, 3, reference_frame=cylinder_bot_world.get_body_by_name("map")
         ),
     )
@@ -295,7 +368,7 @@ def textured_chair(cylinder_bot_world) -> Mesh:
     return Mesh.from_ply_file(
         ply_file_path=os.path.join(ply_directory, "chair.ply"),
         texture_file_path=os.path.join(ply_directory, "chair_texture.png"),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             reference_frame=cylinder_bot_world.get_body_by_name("map")
         ),
     )
@@ -317,6 +390,104 @@ def test_drawing_a_mesh_leaves_its_geometry_unloaded(cylinder_bot_world):
     SemDTToRos2Converter.convert(mesh)
 
     assert "mesh" not in vars(mesh)
+
+
+# %% mesh files that move between machines
+
+
+def map_origin(world) -> HomogeneousTransformationMatrix3Dimensional:
+    """
+    :return: The identity pose in the map of the given world.
+    """
+    return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        reference_frame=world.get_body_by_name("map")
+    )
+
+
+def test_a_mesh_in_a_package_is_published_by_package_uri(
+    cylinder_bot_world, installed_mesh_file
+):
+    mesh = Mesh(
+        filename=str(installed_mesh_file), origin=map_origin(cylinder_bot_world)
+    )
+
+    marker = SemDTToRos2Converter.convert(mesh)
+
+    assert marker.mesh_resource == "package://mesh_package/meshes/jeroen_cup.stl"
+
+
+def test_a_mesh_outside_any_package_is_published_by_file_uri(
+    cylinder_bot_world, tmp_path
+):
+    """
+    A mesh whose file lies in no package is published with a ``file://`` URI.
+    """
+    mesh_file = tmp_path / "jeroen_cup.stl"
+    shutil.copy(
+        PackageUriResolver().resolve("package://iai_objects/objects/jeroen_cup.stl"),
+        mesh_file,
+    )
+    mesh = Mesh(filename=str(mesh_file), origin=map_origin(cylinder_bot_world))
+
+    marker = SemDTToRos2Converter.convert(mesh)
+
+    assert marker.mesh_resource == f"file://{mesh_file}"
+
+
+def test_a_package_uri_mesh_is_found_in_the_local_install(
+    cylinder_bot_world, installed_mesh_file
+):
+    marker = SemDTToRos2Converter.convert(
+        Mesh(filename=str(installed_mesh_file), origin=map_origin(cylinder_bot_world))
+    )
+
+    mesh = Ros2ToSemDTConverter.convert(marker, cylinder_bot_world)
+
+    assert mesh.filename == str(installed_mesh_file)
+
+
+def test_a_package_mesh_received_as_json_is_published_by_package_uri(
+    cylinder_bot_world, installed_mesh_file
+):
+    """
+    A visualizer on another machine can open a received mesh only through the package it
+    lies in, never through a file the receiving process wrote.
+    """
+    sent = Mesh(filename=str(installed_mesh_file))
+    received = Mesh.from_json(data=sent.to_json())
+    for mesh in (sent, received):
+        mesh.origin.reference_frame = cylinder_bot_world.get_body_by_name("map")
+
+    marker = SemDTToRos2Converter.convert(received)
+
+    assert marker.mesh_resource == SemDTToRos2Converter.convert(sent).mesh_resource
+
+
+# %% meshes turned within their file
+
+
+def test_a_mesh_turned_within_its_file_is_drawn_from_its_file_origin(
+    cylinder_bot_world, tmp_path
+):
+    """
+    The marker of a mesh turned within its file is posed at the mesh's file origin.
+    """
+    mesh_file = tmp_path / "jeroen_cup.stl"
+    shutil.copy(
+        PackageUriResolver().resolve("package://iai_objects/objects/jeroen_cup.stl"),
+        mesh_file,
+    )
+    mesh = Mesh(
+        filename=str(mesh_file),
+        origin=map_origin(cylinder_bot_world),
+        file_T_mesh=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
+            pos_x=0.01, quat_w=0.5**0.5, quat_x=0.5**0.5
+        ),
+    )
+
+    marker = SemDTToRos2Converter.convert(mesh)
+
+    assert marker.pose == PoseToRos2Converter.convert(mesh.file_origin.pose)
 
 
 # %% nothing converts the given object

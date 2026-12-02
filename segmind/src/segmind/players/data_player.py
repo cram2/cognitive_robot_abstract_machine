@@ -1,3 +1,7 @@
+"""
+Players that replay recorded frames of object poses into a world.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -7,14 +11,12 @@ import os
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing_extensions import Callable, Optional, Dict, Generator, List
+from typing_extensions import Callable, Generator
 
 from segmind.datastructures.enums import PlayerStatus
 from segmind.episode_player import EpisodePlayer
-from semantic_digital_twin.spatial_types import Vector3
-from semantic_digital_twin.spatial_types.spatial_types import (
-    Pose,
-)
+from krrood_spatial_math.spatial_types import Vector3Dimensional
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -32,7 +34,7 @@ class FrameData:
     The time of the frame.
     """
 
-    objects_data: Dict[str, float]
+    objects_data: dict[str, float]
     """
     The objects data which contains the poses of the objects.
     """
@@ -52,7 +54,7 @@ class DataPlayer(EpisodePlayer, ABC):
     Abstract class for players that play the episode from a data source.
     """
 
-    frame_callbacks: List[Callable[[float], None]] = field(
+    frame_callbacks: list[Callable[[float], None]] = field(
         default_factory=list, hash=False, compare=False
     )
     """
@@ -96,7 +98,6 @@ class DataPlayer(EpisodePlayer, ABC):
         is_first_frame = True
         start_time: float = 0.0
         for frame_data in self.frame_data_generator:
-
             if self.kill_event.is_set():
                 break
 
@@ -130,15 +131,17 @@ class DataPlayer(EpisodePlayer, ABC):
 
         :param frame_data: The frame data.
         """
-        objects_poses = self.get_objects_poses(frame_data)
+        objects_poses = self.get_objects_poses(frame_data=frame_data)
         if not objects_poses:
             return
         for obj in self.world.bodies_with_collision:
             if obj in objects_poses:
-                obj.parent_connection.origin = objects_poses[obj].homogeneous_matrix
+                obj.parent_connection.origin = objects_poses[obj].to_coordinate_change()
 
     @abstractmethod
-    def get_objects_poses(self, frame_data: FrameData) -> Dict[Body, Pose]:
+    def get_objects_poses(
+        self, *, frame_data: FrameData
+    ) -> dict[Body, Pose3Dimensional]:
         """
         Get the poses of the objects.
 
@@ -159,12 +162,12 @@ class FilePlayer(DataPlayer, ABC):
     The path to the file.
     """
 
-    models_dir: Optional[str] = None
+    models_dir: str | None = None
     """
     The directory containing the models.
     """
 
-    position_shift: Optional[Vector3] = None
+    position_shift: Vector3Dimensional | None = None
     """
     Position shift that needs to be applied to the objects.
     """

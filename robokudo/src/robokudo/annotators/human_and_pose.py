@@ -18,8 +18,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import open3d as o3d
-from krrood.ormatic.utils import classproperty
+import open3d
+from krrood.patterns.classproperty import classproperty
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING, Any
 from ultralytics import YOLO
@@ -43,7 +43,6 @@ from robokudo.utils.module_loader import ModuleLoader
 from robokudo.utils.o3d_helper import (
     concatenate_clouds,
     get_cloud_from_rgb_depth_and_mask,
-    scale_o3d_camera_intrinsics,
 )
 
 if TYPE_CHECKING:
@@ -51,6 +50,7 @@ if TYPE_CHECKING:
     from ultralytics.engine.results import Results
 
     from robokudo.types.cv import ColorToDepthRatio
+    from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 
 # %% body keypoints
 
@@ -82,7 +82,7 @@ class PoseKeypoint(IntEnum):
 # %% depth
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DepthFrame:
     """
     The depth measurements point clouds are built from, with matching color.
@@ -103,9 +103,9 @@ class DepthFrame:
     Size of the depth image relative to the color image.
     """
 
-    camera_intrinsics: o3d.camera.PinholeCameraIntrinsic
+    camera_model: PinholeCameraModel
     """
-    Intrinsics of the camera at the depth image resolution.
+    Projection model at the depth image resolution.
     """
 
     @classproperty
@@ -115,7 +115,9 @@ class DepthFrame:
         """
         return 255
 
-    def box_cloud(self, box: Rect, depth_truncate: float) -> o3d.geometry.PointCloud:
+    def box_cloud(
+        self, *, box: Rect, depth_truncate: float
+    ) -> open3d.geometry.PointCloud:
         """
         Build the point cloud of the depth measurements inside a box.
 
@@ -125,13 +127,15 @@ class DepthFrame:
         :return: The colored point cloud of the depth measurements inside the box.
         """
         left, top, right, bottom = self.color_to_depth_ratio.depth_region(
-            box
+            region=box
         ).get_corner_points()
         mask = np.zeros_like(self.depth_image, dtype=np.uint8)
         mask[top:bottom, left:right] = self.mask_foreground
-        return self._masked_cloud(mask, depth_truncate=depth_truncate)
+        return self._masked_cloud(mask=mask, depth_truncate=depth_truncate)
 
-    def disc_cloud(self, x: float, y: float, radius: int) -> o3d.geometry.PointCloud:
+    def disc_cloud(
+        self, *, x: float, y: float, radius: int
+    ) -> open3d.geometry.PointCloud:
         """
         Build the point cloud of the depth measurements inside a disc.
 
@@ -140,7 +144,7 @@ class DepthFrame:
         :param radius: Disc radius in depth image pixels.
         :return: The colored point cloud of the depth measurements inside the disc.
         """
-        center = self.color_to_depth_ratio.depth_pixel(x, y)
+        center = self.color_to_depth_ratio.depth_pixel(x=x, y=y)
         mask = np.zeros_like(self.depth_image, dtype=np.uint8)
         cv2.circle(
             mask,
@@ -149,11 +153,11 @@ class DepthFrame:
             self.mask_foreground,
             thickness=cv2.FILLED,
         )
-        return self._masked_cloud(mask)
+        return self._masked_cloud(mask=mask)
 
     def _masked_cloud(
-        self, mask: npt.NDArray[np.uint8], **cloud_settings: float
-    ) -> o3d.geometry.PointCloud:
+        self, *, mask: npt.NDArray[np.uint8], **cloud_settings: float
+    ) -> open3d.geometry.PointCloud:
         """
         Build the point cloud of the depth measurements a mask marks.
 
@@ -167,7 +171,7 @@ class DepthFrame:
             rgb_image=self.rgb_image,
             depth_image=self.depth_image,
             mask=mask,
-            camera_intrinsics=self.camera_intrinsics,
+            camera_model=self.camera_model,
             mask_true_value=self.mask_foreground,
             **cloud_settings,
         )
@@ -192,8 +196,12 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
             """
 
             def __init__(self) -> None:
+                """
+                Default parameters: a pretrained ultralytics pose model inside
+                :attr:`models_directory`.
+                """
                 self.models_directory: Path = (
-                    ModuleLoader.get_module_path(PACKAGE_NAME) / "models"
+                    ModuleLoader.get_module_path(module_name=PACKAGE_NAME) / "models"
                 )
                 """
                 Directory the pose model weights are loaded from.
@@ -299,10 +307,10 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
             str(parameters.models_directory / parameters.pretrained_model)
         )
         if parameters.warmup_annotator:
-            self._predict(np.zeros(parameters.warmup_image_shape, dtype=np.uint8))
+            self._predict(image=np.zeros(parameters.warmup_image_shape, dtype=np.uint8))
         return super().setup(**kwargs)
 
-    def _predict(self, image: npt.NDArray[np.uint8]) -> Results:
+    def _predict(self, *, image: npt.NDArray[np.uint8]) -> Results:
         """
         Run the pose model on an image with the configured confidence threshold and non-
         maximum suppression overlap.
@@ -336,43 +344,42 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
             self.descriptor.parameters
         )
         depth_frame = self._depth_frame() if parameters.global_with_depth else None
-        result = self._predict(self.get_cas().get(CASViews.COLOR_IMAGE))
+        result = self._predict(image=self.get_cas().get(view_name=CASViews.COLOR_IMAGE))
 
         hypotheses = [
-            self._hypothesis(result, index, depth_frame)
+            self._hypothesis(result=result, index=index, depth_frame=depth_frame)
             for index in range(len(result.boxes))
         ]
         self.get_cas().annotations.extend(hypotheses)
 
         if parameters.global_with_visualization:
-            self._visualize(result, hypotheses)
+            self._visualize(result=result, hypotheses=hypotheses)
         return Status.SUCCESS
 
     def _depth_frame(self) -> DepthFrame:
         """
         Collect the depth measurements of the CAS and scale the color image and the
-        camera intrinsics to the depth image resolution.
+        camera model to the depth image resolution.
 
         :return: The depth measurements of the CAS with the matching color image.
         """
         cas = self.get_cas()
-        color_to_depth_ratio = cas.get(CASViews.COLOR_TO_DEPTH_RATIO)
+        color_to_depth_ratio = cas.color_to_depth_ratio
         scaled_color = get_scaled_color_image_for_depth_image(
-            cas, cas.get(CASViews.COLOR_IMAGE)
+            cas, cas.get(view_name=CASViews.COLOR_IMAGE)
         )
         return DepthFrame(
-            depth_image=cas.get(CASViews.DEPTH_IMAGE),
+            depth_image=cas.get(view_name=CASViews.DEPTH_IMAGE),
             rgb_image=cv2.cvtColor(scaled_color, cv2.COLOR_BGR2RGB),
             color_to_depth_ratio=color_to_depth_ratio,
-            camera_intrinsics=scale_o3d_camera_intrinsics(
-                cas.get(CASViews.CAMERA_INTRINSIC),
-                color_to_depth_ratio.horizontal,
-                color_to_depth_ratio.vertical,
+            camera_model=cas.require_camera_observation().effective_camera_model.scaled(
+                scale_x=color_to_depth_ratio.horizontal,
+                scale_y=color_to_depth_ratio.vertical,
             ),
         )
 
     def _hypothesis(
-        self, result: Results, index: int, depth_frame: DepthFrame | None
+        self, *, result: Results, index: int, depth_frame: DepthFrame | None
     ) -> HumanHypothesis:
         """
         Turn one detection into a human hypothesis classified as a person and annotated
@@ -393,19 +400,20 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
             raise NotAPoseModelException(
                 annotator_name=self.name, model=parameters.pretrained_model
             )
-        box = Rect.from_corner_points(*result.boxes.xyxy[index].cpu().numpy())
+        x1, y1, x2, y2 = result.boxes.xyxy[index].cpu().numpy()
+        box = Rect.from_corner_points(x1=x1, y1=y1, x2=x2, y2=y2)
         shrunk_box = (
-            box if parameters.shrink_bounding_box is None else self._shrink_box(box)
+            box if parameters.shrink_bounding_box is None else self._shrink_box(box=box)
         )
         keeps_full_box = depth_frame is not None and parameters.shrink_as_annotation
 
         hypothesis = HumanHypothesis()
         hypothesis.id = index
-        hypothesis.source = self.name
+        hypothesis.source = self.get_class_name()
         hypothesis.roi.roi = box if keeps_full_box else shrunk_box
         hypothesis.annotations.append(
             Classification(
-                source=self.name,
+                source=self.get_class_name(),
                 classname=parameters.person_class_name,
                 confidence=float(result.boxes.conf[index]),
             )
@@ -417,7 +425,7 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
         ]
         hypothesis.annotations.append(
             KeypointAnnotation(
-                source=self.name,
+                source=self.get_class_name(),
                 keypoints=keypoints,
                 kind=KeypointKind.IMAGE_POSITION,
             )
@@ -426,26 +434,30 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
             return hypothesis
 
         hypothesis.points = depth_frame.box_cloud(
-            hypothesis.roi.roi, parameters.depth_truncate
+            box=hypothesis.roi.roi, depth_truncate=parameters.depth_truncate
         )
         if parameters.shrink_bounding_box is not None and keeps_full_box:
             hypothesis.annotations.append(
                 CloudAnnotation(
-                    source=self.name,
-                    points=depth_frame.box_cloud(shrunk_box, parameters.depth_truncate),
+                    source=self.get_class_name(),
+                    points=depth_frame.box_cloud(
+                        box=shrunk_box, depth_truncate=parameters.depth_truncate
+                    ),
                 )
             )
         if parameters.generate_clouds_for_keypoints:
             hypothesis.annotations.append(
                 KeypointAnnotation(
-                    source=self.name,
-                    keypoints=self._keypoint_clouds(keypoints, depth_frame),
+                    source=self.get_class_name(),
+                    keypoints=self._keypoint_clouds(
+                        keypoints=keypoints, depth_frame=depth_frame
+                    ),
                     kind=KeypointKind.POINT_CLOUD,
                 )
             )
         return hypothesis
 
-    def _shrink_box(self, box: Rect) -> Rect:
+    def _shrink_box(self, *, box: Rect) -> Rect:
         """
         Shrink a box around its center by
         :attr:`Descriptor.Parameters.shrink_bounding_box` of its width and height.
@@ -464,7 +476,7 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
         )
 
     def _keypoint_clouds(
-        self, keypoints: list[BodyKeypoint], depth_frame: DepthFrame
+        self, *, keypoints: list[BodyKeypoint], depth_frame: DepthFrame
     ) -> list[BodyKeypointCloud]:
         """
         Build a point cloud from the disc of
@@ -483,17 +495,19 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
                 keypoint=keypoint,
                 points=(
                     depth_frame.disc_cloud(
-                        keypoint.x, keypoint.y, parameters.keypoint_masking_radius
+                        x=keypoint.x,
+                        y=keypoint.y,
+                        radius=parameters.keypoint_masking_radius,
                     )
                     if keypoint.confidence
                     >= parameters.keypoint_confidence_threshold_for_clouds
-                    else o3d.geometry.PointCloud()
+                    else open3d.geometry.PointCloud()
                 ),
             )
             for keypoint in keypoints
         ]
 
-    def _visualize(self, result: Results, hypotheses: list[HumanHypothesis]) -> None:
+    def _visualize(self, *, result: Results, hypotheses: list[HumanHypothesis]) -> None:
         """
         Output the color image with the detections drawn by the model and, if any
         hypothesis has one, the point clouds of the hypotheses merged into one.
@@ -501,7 +515,7 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
         :param result: The detections of the pose model on the color image.
         :param hypotheses: The human hypotheses made from the detections.
         """
-        self.get_annotator_output_struct().set_image(result.plot())
+        self.get_annotator_output_struct().set_image(img=result.plot())
         clouds = [
             hypothesis.points
             for hypothesis in hypotheses
@@ -509,5 +523,5 @@ class HumanAndPoseAnnotator(ThreadedAnnotator):
         ]
         if len(clouds) > 0:
             self.get_annotator_output_struct().set_geometries(
-                concatenate_clouds(clouds)
+                geometries=concatenate_clouds(clouds)
             )

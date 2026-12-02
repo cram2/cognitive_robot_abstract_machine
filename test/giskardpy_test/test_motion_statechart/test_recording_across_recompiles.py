@@ -1,0 +1,168 @@
+"""
+The world state trajectory keeps what it recorded when the statechart compiles again
+while it runs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from cramph.context import StatechartContext
+from cramph.executor import StatechartExecutor
+from cramph.nodes_for_testing import ConstTrueNode
+from cramph.statechart import Statechart
+from giskardpy.motion_control import MotionControl, WorldStateTrajectoryRecording
+from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPosition
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.world_entity import Body
+from semantic_digital_twin.world_description.world_state import WorldStateTrajectory
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
+
+# %% helpers
+
+
+@dataclass(kw_only=True)
+class TicksAroundARecompile:
+    """
+    How long a test ticks a statechart before and after it compiles again.
+    """
+
+    before: int = 3
+    """
+    The ticks run before what makes the statechart compile again.
+    """
+
+    after: int = 2
+    """
+    The ticks run after what makes the statechart compile again; a moving robot comes to
+    rest first, which takes some of them.
+    """
+
+    @property
+    def recorded_before(self) -> int:
+        """
+        :return: How many points are recorded before the statechart compiles again: the
+            one of the compile and one per tick.
+        """
+        return 1 + self.before
+
+    def recorded_times(self, *, executor: StatechartExecutor) -> list[float]:
+        """
+        :param executor: The executor that ran the ticks.
+        :return: The time of every point recorded over the whole run.
+        """
+        tick_duration = executor.context.require_tick_duration()
+        return [
+            tick * tick_duration for tick in range(self.recorded_before + self.after)
+        ]
+
+
+def _compile_a_recorded_drive(world: World) -> StatechartExecutor:
+    """
+    :return: An executor recording the world state, whose compiled statechart drives the
+        robot of `world` towards a point too far away to reach during a test.
+    """
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world),
+        extensions=[MotionControl(), WorldStateTrajectoryRecording()],
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(
+        node=CartesianPosition(
+            kinematic_chain=KinematicChain(root=world.root, tip=_robot(world)),
+            goal_point=Point3Dimensional(x=5, reference_frame=world.root),
+            name=str(_robot(world).name),
+        )
+    )
+    executor.compile(statechart=statechart)
+    return executor
+
+
+def _robot(world: World) -> Body:
+    """
+    :return: The body of the robot of `world`.
+    """
+    return world.get_kinematic_structure_entity_by_name("bot")
+
+
+def _tick(executor: StatechartExecutor, ticks: int) -> None:
+    """
+    Tick `executor` `ticks` times.
+    """
+    for _ in range(ticks):
+        executor.tick()
+
+
+def _world_state_trajectory(executor: StatechartExecutor) -> WorldStateTrajectory:
+    """
+    :return: The world state trajectory `executor` recorded.
+    """
+    return executor.require_extension(
+        extension_type=WorldStateTrajectoryRecording
+    ).plotter.world_state_trajectory
+
+
+def _add_box_next_to_the_robot(world: World) -> Body:
+    """
+    :return: A box fixed to the root of `world`, half a metre in front of the origin.
+    """
+    box = Body(name=PrefixedName("box"))
+    with world.modify_world():
+        world.add_connection(
+            FixedConnection(
+                parent=world.root,
+                child=box,
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.5
+                ),
+            )
+        )
+    return box
+
+
+# %% a statechart that takes a node while it runs
+
+
+def test_the_world_state_recorded_before_a_node_joined_is_kept(
+    cylinder_bot_world: World,
+) -> None:
+    ticks = TicksAroundARecompile()
+    executor = _compile_a_recorded_drive(cylinder_bot_world)
+    state_at_compile = cylinder_bot_world.state._data.copy()
+    _tick(executor, ticks.before)
+
+    executor.statechart.add_node(node=ConstTrueNode())
+    _tick(executor, ticks.after)
+
+    trajectory = _world_state_trajectory(executor)
+    assert np.allclose(trajectory.times, ticks.recorded_times(executor=executor))
+    assert np.array_equal(trajectory.data[0], state_at_compile)
+
+
+# %% a kinematic structure that changes while the statechart runs
+
+
+def test_the_world_state_recorded_before_a_branch_moved_is_kept(
+    cylinder_bot_world: World,
+) -> None:
+    ticks = TicksAroundARecompile(after=60)
+    world = cylinder_bot_world
+    box = _add_box_next_to_the_robot(world)
+    executor = _compile_a_recorded_drive(world)
+    state_at_compile = world.state._data.copy()
+    _tick(executor, ticks.before)
+
+    world.move_branch(box, _robot(world))
+    _tick(executor, ticks.after)
+
+    trajectory = _world_state_trajectory(executor)
+    assert np.allclose(trajectory.times, ticks.recorded_times(executor=executor))
+    assert np.array_equal(trajectory.data[0], state_at_compile)

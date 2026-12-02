@@ -1,7 +1,14 @@
+"""
+The registry of camera configuration classes, which creates a configuration from its
+registry name.
+"""
+
+from __future__ import annotations
+
 import importlib
 import pkgutil
 
-from typing_extensions import Type, Dict, Any
+from typing_extensions import Any
 
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 
@@ -11,14 +18,14 @@ class CameraConfigRegistry:
     Registry for camera config classes.
     """
 
-    _registry: Dict[str, Type[BaseCameraConfig]] = {}
+    _registry: dict[str, type[BaseCameraConfig]] = {}
     """
     Map of camera config registry name to their class.
     """
 
     @classmethod
     def register_all(
-        cls, package_name: str = "robokudo.descriptors.camera_configs"
+        cls, *, package_name: str = "robokudo.descriptors.camera_configs"
     ) -> None:
         """
         Register all camera configs of the given package to the camera config registry.
@@ -49,7 +56,7 @@ class CameraConfigRegistry:
                     cls._registry[obj.registry_name] = obj
 
     @classmethod
-    def create_config(cls, config_type: str, **kwargs: Any) -> Any:
+    def create_config(cls, *, config_type: str, **kwargs: Any) -> Any:
         """
         Create a camera config instance based on the given config type.
 

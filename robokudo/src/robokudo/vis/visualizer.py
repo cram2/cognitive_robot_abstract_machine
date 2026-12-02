@@ -12,13 +12,11 @@ for RoboKudo pipeline visualization. It implements:
 
 from __future__ import annotations
 
-import logging
 
 from py_trees.blackboard import Blackboard
-from typing_extensions import Any, List, Optional, Set, Type
+from typing_extensions import Any
 
 from robokudo.annotators.outputs import AnnotatorOutputs
-from robokudo.defs import PACKAGE_NAME
 from robokudo.pipeline import Pipeline
 
 
@@ -47,19 +45,19 @@ class Visualizer(object):
 
         def __init__(self) -> None:
             """Initialize the observable object."""
-            self._observers: List[Visualizer.Observer] = []
+            self._observers: list[Visualizer.Observer] = []
 
-        def register_observer(self, observer: Visualizer.Observer) -> None:
+        def register_observer(self, *, observer: Visualizer.Observer) -> None:
             """Register an observer to receive notifications.
 
             :param observer: The observer to register
             """
             self._observers.append(observer)
 
-        def notify_observers(self, *args: Any, **kwargs: Any) -> None:
+        def notify_observers(self, **kwargs: Any) -> None:
             """Notify all registered observers."""
             for obs in self._observers:
-                obs.notify(self, *args, **kwargs)
+                obs.notify(observable=self, **kwargs)
 
     class Observer:
         """Base class for objects that observe state changes.
@@ -67,15 +65,12 @@ class Visualizer(object):
         This class implements the Observer part of the Observer pattern.
         """
 
-        def notify(
-            self, observable: Visualizer.Observable, *args: Any, **kwargs: Any
-        ) -> None:
+        def notify(self, *, observable: Visualizer.Observable, **kwargs: Any) -> None:
             """Handle notification of state changes.
 
             :param observable: The object that sent the notification
             :raises Exception: If not implemented by subclass
             """
-            print("Got", args, kwargs, "From", observable)
             # Show the passed data, but terminate. Make this an ABC in the future.
             raise Exception(
                 "You need to implement the notify method in your Visualizer to catch update requests."
@@ -96,21 +91,19 @@ class Visualizer(object):
             """Initialize shared state."""
             super().__init__()
 
-            self.active_annotator: Optional[robokudo.annotators.core.BaseAnnotator] = (
-                None
-            )
+            self.active_annotator: robokudo.annotators.core.BaseAnnotator | None = None
             """ Currently active annotator."""
 
             self.active_annotator_i: int = 0
             """ Index of currently active annotator """
 
-    instances: List[Visualizer] = []
+    instances: list[Visualizer] = []
     """List of all active visualizer instances"""
 
     def __init__(
         self,
         pipeline: Pipeline,
-        shared_visualizer_state: Optional[Visualizer.SharedState] = None,
+        shared_visualizer_state: Visualizer.SharedState | None = None,
     ) -> None:
         """Initialize the visualizer.
 
@@ -126,7 +119,7 @@ class Visualizer(object):
         self.indicate_termination_var: bool = False
         """Flag indicating if visualization should terminate"""
 
-        self.shared_visualizer_state: Optional[Visualizer.SharedState] = (
+        self.shared_visualizer_state: Visualizer.SharedState | None = (
             shared_visualizer_state
         )
         """Shared state object for coordinating between visualizers"""
@@ -146,9 +139,6 @@ class Visualizer(object):
                 self.pipeline.get_annotators()[0]
             )
             self.shared_visualizer_state.active_annotator_i = 0
-
-        self.rk_logger: logging.Logger = logging.getLogger(PACKAGE_NAME)
-        """Logger instance"""
 
     def identifier(self) -> str:
         """Get a unique identifier for this visualizer."""
@@ -188,8 +178,9 @@ class Visualizer(object):
     @classmethod
     def new_visualizer_instance(
         cls,
+        *,
         pipeline: Pipeline,
-        shared_visualizer_state: Optional[Visualizer.SharedState] = None,
+        shared_visualizer_state: Visualizer.SharedState | None = None,
     ) -> Visualizer:
         """Create and register a new visualizer instance.
 
@@ -236,7 +227,7 @@ class Visualizer(object):
         return self.indicate_termination_var
 
     @staticmethod
-    def get_unique_types_of_visualizer_instances() -> Set[Type]:
+    def get_unique_types_of_visualizer_instances() -> set[type]:
         """Get set of unique visualizer types.
 
         :returns: Set of visualizer classes that have instances

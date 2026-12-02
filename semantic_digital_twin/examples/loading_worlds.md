@@ -21,13 +21,10 @@ First, we need to compose the path to your world file.
 
 ```{code-cell} ipython3
 import logging
-import os
 
-from importlib.resources import files
-from pathlib import Path
 
 logging.disable(logging.CRITICAL)
-apartment = os.path.join(Path(files("semantic_digital_twin")).parent.parent, "resources", "urdf", "apartment.urdf")
+apartment = "package://iai_apartment/urdf/apartment.urdf"
 
 ```
 
@@ -39,7 +36,7 @@ inside your ROS2 workspace.
 from semantic_digital_twin.adapters.urdf import URDFParser  
   
 parser = URDFParser.from_file(apartment)  
-world = parser.parse()  
+world = parser.create_world()  
 ```
 
 This constructs a world you can visualize, interact and annotate. Be aware that worlds loaded from files have no semantic annotations and serve as purely kinematic models.

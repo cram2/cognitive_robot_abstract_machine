@@ -9,27 +9,29 @@ This module provides utilities to:
 
 from __future__ import annotations
 
-from typing_extensions import Iterable, Optional, Tuple, Union
+from typing_extensions import Iterable
 
 import numpy as np
 import open3d as o3d
 
 import robokudo.types.annotation
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Box
 from semantic_digital_twin.world_description.world_entity import Region
 
 
 def _box_obb_from_shape(
-    box: Box, world_T_region: HomogeneousTransformationMatrix
+    box: Box, world_T_region: HomogeneousTransformationMatrix3Dimensional
 ) -> o3d.geometry.OrientedBoundingBox:
     """
     Build an OBB for a single SDT Box shape.
     """
     # Box origin is in the region frame; combine with region global pose
-    box_origin: HomogeneousTransformationMatrix = box.origin
+    box_origin: HomogeneousTransformationMatrix3Dimensional = box.origin
 
     # world_T_box = world_T_region * region_T_box
     world_T_box = world_T_region @ box_origin
@@ -52,7 +54,7 @@ def _box_obb_from_shape(
 
 
 def region_obb(
-    region: Region, world: Optional[World] = None
+    region: Region, world: World | None = None
 ) -> o3d.geometry.OrientedBoundingBox:
     """
     Return an OBB for the region in world coordinates.
@@ -86,13 +88,13 @@ def region_obb(
 def region_obb_in_camera_coordinates(
     world: World,
     region: Region,
-    world_T_camera: Union[np.ndarray, HomogeneousTransformationMatrix],
+    world_T_camera: np.ndarray | HomogeneousTransformationMatrix3Dimensional,
 ) -> o3d.geometry.OrientedBoundingBox:
     """
     Transform region OBB to camera frame using world_to_camera matrix.
     """
     obb = region_obb(region, world=world)
-    if isinstance(world_T_camera, HomogeneousTransformationMatrix):
+    if isinstance(world_T_camera, HomogeneousTransformationMatrix3Dimensional):
         R = world_T_camera.rotation_matrix.to_np()
         t = world_T_camera.position.to_np()
     else:
@@ -116,9 +118,9 @@ def region_pose_annotation(region: Region) -> robokudo.types.annotation.PoseAnno
 
 def region_marker_array(
     regions: Iterable[Region],
-    highlighted: Optional[Iterable[str]] = None,
-    highlight_color: Tuple[float, float, float] = (0.0, 1.0, 0.0),
-    default_color: Tuple[float, float, float] = (0.0, 0.0, 0.7),
+    highlighted: Iterable[str] | None = None,
+    highlight_color: tuple[float, float, float] = (0.0, 1.0, 0.0),
+    default_color: tuple[float, float, float] = (0.0, 0.0, 0.7),
 ):
     """
     Optional helper for visualization markers.

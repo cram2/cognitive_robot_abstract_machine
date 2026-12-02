@@ -17,12 +17,11 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Bowl,
     PouringCup,
 )
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
-from semantic_digital_twin.spatial_types.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
-from coraplex.datastructures.dataclasses import Context
-from coraplex.execution_environment import kinematically_simulated_robot
-from coraplex.plans.factories import sequential
 from coraplex.robot_plans.actions.composite.tool_based import PouringAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.robot_body import (
@@ -30,7 +29,13 @@ from coraplex.robot_plans.actions.core.robot_body import (
     ParkArmsAction,
     SetGripperAction,
 )
-from coraplex.testing import attach_tool, setup_world, start_visualization
+from coraplex.testing import attach_tool, setup_world, selected_visualizations
+from coraplex.plans.context_extensions import RobotAccess
+from coraplex.demonstrations import RobotDemonstrationRosSession
+from cramph.context import StatechartContext
+from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
+from cramph.statechart import Statechart
+from cramph.composites import Sequence
 
 
 def main() -> None:
@@ -43,13 +48,11 @@ def main() -> None:
     with world.modify_world():
         world.merge_world_at_pose(
             bowl_world,
-            HomogeneousTransformationMatrix.from_xyz_quaternion(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 *TARGET_POSITION_XYZ, reference_frame=world.root
             ),
         )
-    start_visualization(world)
     pr2 = PR2.from_world(world)
-    context = Context(world=world, robot=pr2, _debug=False, ros_node=None)
 
     cup_body = attach_tool(
         world,
@@ -63,25 +66,40 @@ def main() -> None:
     with world.modify_world():
         world.add_semantic_annotations([Bowl(root=bowl_body), cup])
 
-    context.evaluate_conditions = False
-
-    plan = sequential(
-        [
-            SetGripperAction(pr2.right_arm.end_effector, GripperState.CLOSE),
-            ParkArmsAction(pr2.all_arms),
-            MoveTorsoAction(TorsoState.HIGH),
+    plan = Sequence(
+        nodes=[
+            SetGripperAction(
+                gripper_configuration=pr2.right_arm.end_effector.default_configuration(
+                    GripperState.CLOSE
+                )
+            ),
+            ParkArmsAction(arms=pr2.all_arms),
+            MoveTorsoAction(torso_state=TorsoState.HIGH),
             NavigateAction(
-                Pose.from_xyz_rpy(*BASE_POSITION_XYZ, reference_frame=world.root)
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                    x=BASE_POSITION_XYZ[0],
+                    y=BASE_POSITION_XYZ[1],
+                    reference_frame=world.root,
+                )
             ),
             PouringAction(
                 target_container=bowl_body, source_container=cup, arm=pr2.right_arm
             ),
-        ],
-        context=context,
-    ).plan
+        ]
+    )
 
-    with kinematically_simulated_robot:
-        plan.perform()
+    with RobotDemonstrationRosSession.start(node_name="pouring_demo") as ros_session:
+        executor = KinematicallySimulatedPlanExecutor(
+            context=StatechartContext.with_extensions(
+                world=world, extensions=[RobotAccess(robot=pr2)]
+            ),
+            ros_node=ros_session.node,
+            extensions=selected_visualizations(ros_session.node),
+        )
+        statechart = Statechart(context=executor.context)
+        statechart.add_node(node=plan)
+        executor.compile(statechart=statechart)
+        executor.execute()
 
 
 if __name__ == "__main__":

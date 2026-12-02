@@ -1,9 +1,14 @@
+"""
+The RoboCasa fixture and object categories this adapter recognises, and the semantic
+annotations they are annotated with.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from typing_extensions import ClassVar, Dict, Optional, Type
+from typing_extensions import ClassVar
 
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody, HasRootRegion
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -20,6 +25,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Cup,
     Dishwasher,
     Drawer,
+    Floor,
     Fridge,
     Hood,
     Kettle,
@@ -88,6 +94,7 @@ class RoboCasaKitchenApplianceCategory(StrEnum):
     STOVE = "stove"
     TOASTER = "toaster"
     COFFEE_MACHINE = "coffee_machine"
+    FLOOR = "floor"
 
 
 class RoboCasaObjectCategory(StrEnum):
@@ -152,13 +159,13 @@ class RoboCasaCategoryResolver:
     for those.
     """
 
-    category_to_annotation_class: ClassVar[Dict[str, Type[HasRootBody]]]
+    category_to_annotation_class: ClassVar[dict[str, type[HasRootBody]]]
     """
     Lookup table from registered RoboCasa category to the matching SemanticAnnotation
     subclass.
     """
 
-    def resolve(self, category: str) -> Optional[Type[HasRootBody]]:
+    def resolve(self, category: str) -> type[HasRootBody] | None:
         """
         Resolve a RoboCasa category to the matching SemanticAnnotation subclass.
 
@@ -169,7 +176,7 @@ class RoboCasaCategoryResolver:
         """
         category_tokens = _tokenize_category(category)
 
-        best_match: Optional[Type[HasRootBody]] = None
+        best_match: type[HasRootBody] | None = None
         best_match_token_count = 0
         for (
             registered_category,
@@ -193,7 +200,7 @@ class RoboCasaKitchenApplianceResolver(RoboCasaCategoryResolver):
     """
 
     category_to_annotation_class: ClassVar[
-        Dict[RoboCasaKitchenApplianceCategory, Type[HasRootBody]]
+        dict[RoboCasaKitchenApplianceCategory, type[HasRootBody]]
     ] = {
         RoboCasaKitchenApplianceCategory.CABINET: Cabinet,
         RoboCasaKitchenApplianceCategory.DRAWER: Drawer,
@@ -207,7 +214,11 @@ class RoboCasaKitchenApplianceResolver(RoboCasaCategoryResolver):
         RoboCasaKitchenApplianceCategory.STOVE: Cooktop,
         RoboCasaKitchenApplianceCategory.TOASTER: Toaster,
         RoboCasaKitchenApplianceCategory.COFFEE_MACHINE: CoffeeMachine,
+        RoboCasaKitchenApplianceCategory.FLOOR: Floor,
     }
+    """
+    The semantic annotation a fixture of each category is annotated with.
+    """
 
 
 @dataclass
@@ -219,7 +230,7 @@ class RoboCasaObjectResolver(RoboCasaCategoryResolver):
     """
 
     category_to_annotation_class: ClassVar[
-        Dict[RoboCasaObjectCategory, Type[HasRootBody]]
+        dict[RoboCasaObjectCategory, type[HasRootBody]]
     ] = {
         RoboCasaObjectCategory.APPLE: Apple,
         RoboCasaObjectCategory.BANANA: Banana,

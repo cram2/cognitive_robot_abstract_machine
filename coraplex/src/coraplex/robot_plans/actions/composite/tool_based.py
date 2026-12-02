@@ -1,29 +1,38 @@
+"""
+Actions that use a held tool on something: mixing, cutting, wiping and pouring.
+"""
+
 from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import timedelta
 from functools import cached_property
 
 import numpy as np
 from scipy.spatial.transform import Rotation
-from typing_extensions import Any, List, Optional, Tuple, Union
 
+from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
+from semantic_digital_twin.collision_checking.collision_rules import (
+    AllowCollisionForEndEffector,
+)
 from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase
-from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Tool
-from semantic_digital_twin.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
 )
-from semantic_digital_twin.spatial_types.spatial_types import Pose
-from semantic_digital_twin.world_description.world_entity import Body
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from semantic_digital_twin.world_description.world_entity import (
+    Body,
+    KinematicStructureEntity,
+)
 
 from coraplex.datastructures.enums import (
     CuttingTechnique,
     MixingPattern,
-    MovementType,
     PouringSide,
     SlicingPriority,
     ToolPathSegmentKind,
@@ -33,11 +42,27 @@ from coraplex.exceptions import (
     MissingWaypoints,
     WipingTargetMissing,
 )
-from coraplex.plans.failures import MotionMadeNoProgress
-from coraplex.plans.factories import sequential
-from coraplex.plans.plan_node import PlanNode
-from coraplex.robot_plans.actions.base import ActionDescription
-from coraplex.robot_plans.mixins import HasTcpGoalThresholds
+from cramph.node import StatechartNode
+from coraplex.robot_plans.actions.base import (
+    Action,
+    ActionOfSteps,
+    ParallelAction,
+    SequentialAction,
+    TryAllAction,
+)
+from coraplex.robot_plans.mixins import (
+    HasArmParameter,
+    HasToolParameter,
+    MovesToolCenterPoint,
+)
+from cramph.composites import Parallel, PausedUntilTrue
+from giskardpy.motion_statechart.weights import DefaultWeights
+from giskardpy.motion_statechart.monitors.cartesian_monitors import PositionReached
+from giskardpy.motion_statechart.monitors.progress_monitors import Stalled
+from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
+from giskardpy.motion_statechart.tasks.cartesian_tasks import (
+    CartesianPositionTrajectory,
+)
 from coraplex.robot_plans.actions.composite.tool_paths import (
     ToolPath,
     ToolPathSegment,
@@ -47,77 +72,51 @@ from coraplex.robot_plans.actions.composite.tool_paths import (
     planar_spiral_xy,
     planar_sweep_x,
 )
-from coraplex.robot_plans.motions.gripper import (
-    MoveTCPWaypointsAlignedMotion,
-    MoveToolCenterPointMotion,
-)
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 
-@dataclass(kw_only=True)
-class FullBodyControlledAction(ActionDescription, ABC):
+@dataclass(kw_only=True, eq=False, repr=False)
+class FullBodyControlledAction(Action, ABC):
     """
-    An action that executes its plan with the robot's full body controlled, so the base
-    can support the arm motion.
+    An action that controls the robot's full body, so the base can support the arm
+    motion.
     """
 
-    def execute(self) -> Any:
+    @property
+    def controlled_root(self) -> KinematicStructureEntity:
         """
-        Perform the action's plan with full body control enabled, restoring the previous
-        control state afterwards.
+        :return: The world root for a robot with a mobile base, since driving the base
+            while manipulating moves the robot relative to the world; the robot's own
+            root otherwise.
         """
-        previous_full_body_controlled = self._enable_full_body_control()
-        try:
-            self._perform_plan()
-        finally:
-            self._restore_full_body_control(previous_full_body_controlled)
-
-    def _perform_plan(self) -> None:
-        """
-        Add the action plan as a subplan and perform it.
-        """
-        self.add_subplan(self.action_plan).perform()
-
-    def _enable_full_body_control(self) -> Optional[bool]:
-        """
-        :return: The previous full-body-control state, or None if the robot has no
-            mobile base.
-        """
-        if not isinstance(self.robot, HasMobileBase):
-            return None
-        previous = self.robot.mobile_base.full_body_controlled
-        self.robot.mobile_base.full_body_controlled = True
-        return previous
-
-    def _restore_full_body_control(self, previous: Optional[bool]) -> None:
-        """
-        :param previous: The full-body-control state to restore, or None if the robot
-            has no mobile base.
-        """
-        if previous is None:
-            return
-        self.robot.mobile_base.full_body_controlled = previous
+        if isinstance(self.robot, HasMobileBase):
+            return self.world.root
+        return self.robot.root
 
 
-@dataclass(kw_only=True)
-class ToolMotionAction(FullBodyControlledAction, ABC, HasTcpGoalThresholds):
+@dataclass(kw_only=True, eq=False, repr=False)
+class ToolMotionAction(
+    FullBodyControlledAction,
+    MovesToolCenterPoint,
+    ActionOfSteps,
+    HasArmParameter,
+    HasToolParameter,
+    ABC,
+):
     """
-    An action that moves a tool along a sampled tool path while keeping the tool aligned
-    with its target.
-    """
-
-    arm: Arm
-    """
-    The arm holding the tool.
-    """
-
-    tool: Tool
-    """
-    The tool that performs the motion.
+    An action that moves a tool held by :attr:`arm` along a sampled tool path while
+    keeping the tool aligned with its target.
     """
 
     pointer_stride: int = 1
     """
     Keep every Nth sampled waypoint for execution.
+    """
+
+    maximum_skip_ahead: int = 2
+    """
+    How many waypoints ahead the tool may already be heading for, so a path is followed
+    as a continuous stroke rather than stopping at every point.
     """
 
     @abstractmethod
@@ -127,35 +126,37 @@ class ToolMotionAction(FullBodyControlledAction, ABC, HasTcpGoalThresholds):
         """
 
     @abstractmethod
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         :return: The frame the tool path is expressed in.
         """
 
     @property
     @abstractmethod
-    def _alignment_target(self) -> Optional[Union[Body, Pose]]:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         """
         :return: The target the tool is aligned with during the motion.
         """
 
     @cached_property
-    def _waypoints(self) -> List[Point3]:
+    def _waypoints(self) -> list[Point3Dimensional]:
         """
         :return: The sampled waypoints of the tool path in the world frame.
         """
         _, points, _ = self._build_tool_path().sample(frame=self._path_frame())
         stride = max(1, int(self.pointer_stride))
         waypoints = [
-            Point3(x=point[0], y=point[1], z=point[2], reference_frame=self.world.root)
+            Point3Dimensional(
+                x=point[0], y=point[1], z=point[2], reference_frame=self.world.root
+            )
             for point in points
         ][::stride]
         if not waypoints:
-            raise MissingWaypoints(self)
+            raise MissingWaypoints(instance=self)
         return waypoints
 
     @property
-    def _alignment_pairs(self) -> List[AlignmentPair]:
+    def _alignment_pairs(self) -> list[AlignmentPair]:
         """
         :return: The normal pairs that keep the tool aligned with its target during
             the motion, or an empty list if there is no alignment target.
@@ -163,31 +164,51 @@ class ToolMotionAction(FullBodyControlledAction, ABC, HasTcpGoalThresholds):
         target = self._alignment_target
         if target is None:
             return []
-        return self.tool.tool_alignment(target)
+        return self.tool.tool_alignment(target=target)
 
-    @property
-    def _action_plan(self) -> PlanNode:
+    def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
-        :return: A plan moving the tool along the sampled waypoints while keeping it
-            aligned with its target.
+        :return: An allowance for the manipulator holding the tool to touch what the
+            tool works on, for the whole stroke.
         """
-        return sequential(
-            [
-                MoveTCPWaypointsAlignedMotion(
-                    waypoints=self._waypoints,
-                    arm=self.arm,
-                    allow_gripper_collision=True,
-                    alignment_pairs=self._alignment_pairs,
-                    tip=self.tool.get_tool_frame(),
-                    position_threshold=self.position_threshold,
-                    orientation_threshold=self.orientation_threshold,
-                )
-            ]
+        return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
+
+    def create_steps(self) -> list[StatechartNode]:
+        """
+        :return: The nodes moving the tool along the sampled waypoints while keeping it
+            aligned with its target, see :meth:`_tool_path_steps`.
+        """
+        return self._tool_path_steps()
+
+    def _tool_path_steps(self) -> list[StatechartNode]:
+        """
+        :return: The nodes following the sampled waypoints with the tool together,
+            holding every alignment the tool asks for while it moves, to be run side by
+            side.
+        """
+        root = self.controlled_root
+        tip = self.tool.get_tool_frame()
+        alignments = [
+            AlignPlanes(
+                kinematic_chain=KinematicChain(root=root, tip=tip),
+                tip_normal=pair.tip_normal,
+                reference_normal=pair.reference_normal,
+                weight=DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE.value,
+            )
+            for pair in self._alignment_pairs
+        ]
+        trajectory = CartesianPositionTrajectory(
+            kinematic_chain=KinematicChain(root=root, tip=tip),
+            goal_points=self._waypoints,
+            maximum_skip_ahead=self.maximum_skip_ahead,
+            weight=float(DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE),
+            threshold=self.position_threshold,
         )
+        return [trajectory, *alignments]
 
 
-@dataclass(kw_only=True)
-class MixingAction(ToolMotionAction):
+@dataclass(kw_only=True, eq=False, repr=False)
+class MixingAction(ToolMotionAction, ParallelAction):
     """
     Mix the contents of a container with a tool.
     """
@@ -213,16 +234,16 @@ class MixingAction(ToolMotionAction):
             )
         return build_container_path(self.container, pattern=MixingPattern.SPIRAL)
 
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
-        return self.container.global_pose.homogeneous_matrix
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
+        return self.container.global_pose.to_coordinate_change()
 
     @property
-    def _alignment_target(self) -> Optional[Union[Body, Pose]]:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         return self.container
 
 
-@dataclass(kw_only=True)
-class CuttingAction(ToolMotionAction):
+@dataclass(kw_only=True, eq=False, repr=False)
+class CuttingAction(ToolMotionAction, ParallelAction):
     """
     Cut a food object with a tool.
     """
@@ -237,14 +258,14 @@ class CuttingAction(ToolMotionAction):
     The cutting technique to use.
     """
 
-    slice_thickness: Optional[float] = None
+    slice_thickness: float | None = None
     """
     Target slice thickness in meters, controlling the spacing between cut anchors.
 
     Derived from ``number_of_cuts_on_local_x_axis`` and the object size if None.
     """
 
-    number_of_cuts_on_local_x_axis: Optional[int] = None
+    number_of_cuts_on_local_x_axis: int | None = None
     """
     Number of cut passes along the object's local X axis.
 
@@ -266,28 +287,28 @@ class CuttingAction(ToolMotionAction):
             slicing_priority=self.slicing_priority,
         )
 
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
-        return self.object_to_cut.global_pose.homogeneous_matrix
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
+        return self.object_to_cut.global_pose.to_coordinate_change()
 
     @property
-    def _alignment_target(self) -> Optional[Union[Body, Pose]]:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         return self.object_to_cut
 
 
-@dataclass(kw_only=True)
-class WipingAction(ToolMotionAction):
+@dataclass(kw_only=True, eq=False, repr=False)
+class WipingAction(ToolMotionAction, TryAllAction):
     """
     Wipe a surface or a patch around a target pose with a tool.
     """
 
-    surface: Optional[Body] = None
+    surface: Body | None = None
     """
     The surface body to wipe.
 
     If None, ``target_pose`` is used instead.
     """
 
-    target_pose: Optional[Pose] = None
+    target_pose: Pose3Dimensional | None = None
     """
     Center pose of the wiping patch.
 
@@ -309,25 +330,35 @@ class WipingAction(ToolMotionAction):
     Number of sweep cycles for the spreading motion.
     """
 
-    final_waypoint_success_tolerance: float = 0.08
+    final_waypoint_threshold: float = 0.08
     """
-    Accept an unfinished motion as successful if the tool ends up within this distance
-    in meters of the final waypoint.
+    Accept a stalled motion as successful if the tool ended up within this distance in
+    meters of the final waypoint.
+    """
+
+    stall_timeout: timedelta = timedelta(seconds=2)
+    """
+    How long the tool may make no progress along its path before the wipe is checked for
+    having reached the final waypoint.
+
+    .. note:: Has to be shorter than the stall timeout of the executor, which otherwise
+        aborts the plan first.
     """
 
     def __post_init__(self):
         """
         :raises WipingTargetMissing: If neither a surface nor a target pose is given.
         """
+        super().__post_init__()
         if self.surface is None and self.target_pose is None:
-            raise WipingTargetMissing(self)
+            raise WipingTargetMissing(instance=self)
 
     def _build_tool_path(self) -> ToolPath:
         if self.surface is not None:
             return build_surface_path(self.surface, technique=self.technique)
         if self.technique is WipingTechnique.SPREAD:
             return ToolPath(
-                [
+                segments=[
                     ToolPathSegment(
                         kind=ToolPathSegmentKind.SWEEP,
                         duration=2.0,
@@ -340,7 +371,7 @@ class WipingAction(ToolMotionAction):
                 ]
             )
         return ToolPath(
-            [
+            segments=[
                 ToolPathSegment(
                     kind=ToolPathSegmentKind.SPIRAL,
                     duration=2.0,
@@ -351,48 +382,47 @@ class WipingAction(ToolMotionAction):
             ]
         )
 
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
         if self.surface is not None:
-            return self.surface.global_pose.homogeneous_matrix
+            return self.surface.global_pose.to_coordinate_change()
         if self.target_pose.reference_frame is None:
             self.target_pose.reference_frame = self.world.root
-        return self.target_pose.homogeneous_matrix
+        return self.target_pose.to_coordinate_change()
 
     @property
-    def _alignment_target(self) -> Optional[Union[Body, Pose]]:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         if self.surface is not None:
             return self.surface
         return self.target_pose
 
-    def _perform_plan(self) -> None:
+    def create_steps(self) -> list[StatechartNode]:
         """
-        Perform the wiping plan, accepting a motion that gave up if the tool still
-        reached the final waypoint.
+        :return: The goal moving the tool along the sampled waypoints, and as an
+            alternative to it, the tool having reached the final waypoint once that
+            motion stalled, since the last stretch of a wipe often stalls against the
+            surface.
         """
-        subplan = self.add_subplan(self.action_plan)
-        try:
-            subplan.perform()
-        except MotionMadeNoProgress:
-            if not self._tool_reached_final_waypoint():
-                raise
-
-    def _tool_reached_final_waypoint(self) -> bool:
-        """
-        :return: True if the tool's root ended up within the success tolerance of the
-            final waypoint.
-        """
-        tool_point = self.world.transform(
-            self.tool.root.global_pose.position, self.world.root
-        )
-        tool_xyz = np.asarray(tool_point.to_np(), dtype=float).reshape(-1)[:3]
-        goal_point = self.world.transform(self._waypoints[-1], self.world.root)
-        goal_xyz = np.asarray(goal_point.to_np(), dtype=float).reshape(-1)[:3]
-        distance = float(np.linalg.norm(tool_xyz - goal_xyz))
-        return distance <= float(self.final_waypoint_success_tolerance)
+        tool_path = Parallel(nodes=self._tool_path_steps())
+        return [
+            tool_path,
+            PausedUntilTrue(
+                monitor=Stalled(monitored_node=tool_path, timeout=self.stall_timeout),
+                monitored_node=PositionReached(
+                    name=f"{self.name}/final waypoint reached",
+                    kinematic_chain=KinematicChain(
+                        root=self.world.root, tip=self.tool.root
+                    ),
+                    goal_point=self._waypoints[-1],
+                    threshold=self.final_waypoint_threshold,
+                ),
+            ),
+        ]
 
 
-@dataclass(kw_only=True)
-class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
+@dataclass(kw_only=True, eq=False, repr=False)
+class PouringAction(
+    FullBodyControlledAction, MovesToolCenterPoint, SequentialAction, HasArmParameter
+):
     """
     Pour from a held source container into a target container by tilting the source next
     to the target's rim.
@@ -405,12 +435,7 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
 
     source_container: Tool
     """
-    The held container that is poured from.
-    """
-
-    arm: Arm
-    """
-    The arm holding the source container.
+    The container held by :attr:`arm` that is poured from.
     """
 
     tilt_angle: float = 1.85
@@ -418,7 +443,7 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
     Tilt angle in radians applied to the source container while pouring.
     """
 
-    pour_side: Optional[PouringSide] = None
+    pour_side: PouringSide | None = None
     """
     Robot-relative side of the target container to pour from.
 
@@ -462,8 +487,8 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
             tool_frame, self.source_container.root
         )
         bounding_box = (
-            self.source_container.root.visual.as_bounding_box_collection_in_frame(
-                self.source_container.root
+            self.source_container.root.visual.bounding_box_collection_in_frame(
+                reference_frame=self.source_container.root
             ).bounding_box()
         )
         mouth_in_source = np.array(
@@ -477,8 +502,8 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
         return float((tool_frame_T_source @ mouth_in_source)[2])
 
     def _approach_direction(
-        self, target_pose: Pose, robot_pose: Pose
-    ) -> Tuple[float, float]:
+        self, *, target_pose: Pose3Dimensional, robot_pose: Pose3Dimensional
+    ) -> tuple[float, float]:
         """
         :return: The XY unit vector from the robot toward the target container,
             snapped to the target's nearest local axis so the pour never aims at a
@@ -507,7 +532,7 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
             return approach_x, approach_y
         return float(best[0]) / snapped_norm, float(best[1]) / snapped_norm
 
-    def _pour_poses(self) -> Tuple[Pose, Pose]:
+    def _pour_poses(self) -> tuple[Pose3Dimensional, Pose3Dimensional]:
         """
         :return: The pre-pour pose next to the target container's rim and the tilted
             pouring pose.
@@ -516,7 +541,9 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
         target_pose = self.target_container.global_pose
         robot_pose = self.robot.root.global_pose
 
-        approach_x, approach_y = self._approach_direction(target_pose, robot_pose)
+        approach_x, approach_y = self._approach_direction(
+            target_pose=target_pose, robot_pose=robot_pose
+        )
         robot_right_x = approach_y
         robot_right_y = -approach_x
         side_sign = 1.0 if pour_side == PouringSide.RIGHT else -1.0
@@ -550,13 +577,17 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
         )
         tilted_rotation = base_rotation * Rotation.from_euler("y", signed_tilt_angle)
 
-        pre_pour_pose = self._pose_from_rotation(pour_x, pour_y, pour_z, base_rotation)
-        pour_pose = self._pose_from_rotation(pour_x, pour_y, pour_z, tilted_rotation)
+        pre_pour_pose = self._pose_from_rotation(
+            x=pour_x, y=pour_y, z=pour_z, rotation=base_rotation
+        )
+        pour_pose = self._pose_from_rotation(
+            x=pour_x, y=pour_y, z=pour_z, rotation=tilted_rotation
+        )
         return pre_pour_pose, pour_pose
 
     def _pose_from_rotation(
-        self, x: float, y: float, z: float, rotation: Rotation
-    ) -> Pose:
+        self, *, x: float, y: float, z: float, rotation: Rotation
+    ) -> Pose3Dimensional:
         """
         :param x: X position of the pose in the world frame.
         :param y: Y position of the pose in the world frame.
@@ -565,7 +596,7 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
         :return: The pose in the world frame.
         """
         quat_x, quat_y, quat_z, quat_w = rotation.as_quat()
-        return Pose.from_xyz_quaternion(
+        return Pose3Dimensional.from_xyz_quaternion(
             pos_x=x,
             pos_y=y,
             pos_z=z,
@@ -576,30 +607,20 @@ class PouringAction(FullBodyControlledAction, HasTcpGoalThresholds):
             reference_frame=self.world.root,
         )
 
-    @property
-    def _action_plan(self) -> PlanNode:
+    def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
-        :return: A plan moving the source container to the pre-pour pose and then
+        :return: An allowance for the manipulator holding the source container to touch
+            the rim it pours over.
+        """
+        return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
+
+    def create_steps(self) -> list[StatechartNode]:
+        """
+        :return: The goals moving the source container to the pre-pour pose and then
             tilting it into the pouring pose.
         """
         pre_pour_pose, pour_pose = self._pour_poses()
-        return sequential(
-            [
-                MoveToolCenterPointMotion(
-                    pre_pour_pose,
-                    self.arm,
-                    allow_gripper_collision=True,
-                    movement_type=MovementType.CARTESIAN,
-                    position_threshold=self.position_threshold,
-                    orientation_threshold=self.orientation_threshold,
-                ),
-                MoveToolCenterPointMotion(
-                    pour_pose,
-                    self.arm,
-                    allow_gripper_collision=True,
-                    movement_type=MovementType.CARTESIAN,
-                    position_threshold=self.position_threshold,
-                    orientation_threshold=self.orientation_threshold,
-                ),
-            ]
-        )
+        return [
+            self.tool_center_point_goal(target=pre_pour_pose, arm=self.arm),
+            self.tool_center_point_goal(target=pour_pose, arm=self.arm),
+        ]

@@ -1,3 +1,8 @@
+"""
+Loads objects, kitchen appliances, whole kitchen scenes and manipulation tasks from the
+RoboCasa dataset into a world.
+"""
+
 from __future__ import annotations
 
 import copy
@@ -6,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from typing_extensions import TYPE_CHECKING, Any, ClassVar, Dict, List, Optional, Tuple
+from typing_extensions import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
     import numpy
@@ -28,7 +33,7 @@ from semantic_digital_twin.adapters.robocasa_dataset.semantics import (
     RoboCasaObjectResolver,
 )
 from semantic_digital_twin.exceptions import WorldEntityNotFoundError
-from semantic_digital_twin.semantic_annotations.mixins import (
+from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import (
     HasDoors,
     HasDrawers,
     HasHandle,
@@ -41,11 +46,12 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Drawer,
     Handle,
 )
-from semantic_digital_twin.spatial_types.spatial_types import (
-    HomogeneousTransformationMatrix,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     SemanticAnnotation,
@@ -104,15 +110,21 @@ class RoboCasaTask:
     on the microwave."``).
     """
 
-    manipulated_objects: List[Body]
+    manipulated_objects: list[Body]
     """
     The bodies in :attr:`world` that the task requires the robot to interact with.
     """
 
-    robot_base_pose: HomogeneousTransformationMatrix
+    robot_base_pose: HomogeneousTransformationMatrix3Dimensional
     """
     The pose, relative to the world root, at which RoboCasa intends the robot to start,
     for spawning the ``semantic_digital_twin``-owned robot.
+    """
+
+    referenced_fixtures: dict[str, Body] = field(default_factory=dict)
+    """
+    The fixtures the task refers to, such as the drawer to open or the sink to place
+    into, as their bodies in :attr:`world`, by the name the task refers to them by.
     """
 
 
@@ -157,7 +169,7 @@ def _parse_robosuite_mjcf(parser: MJCFParser) -> World:
         for geom in body.geoms:
             if geom.group == GeomVisibilityAndCollisionType.VISIBLE_AND_COLLIDABLE_1:
                 geom.group = GeomVisibilityAndCollisionType.ONLY_COLLIDABLE
-    return parser.parse()
+    return parser.create_world()
 
 
 def _category_from_class_name(class_name: str) -> str:
@@ -216,7 +228,7 @@ class RoboCasaDatasetLoader:
     Resolver mapping RoboCasa object category names to SemanticAnnotation subclasses.
     """
 
-    self_contained_object_groups: ClassVar[Tuple[str, ...]] = (
+    self_contained_object_groups: ClassVar[tuple[str, ...]] = (
         "objaverse",
         "lightwheel",
     )
@@ -238,7 +250,7 @@ class RoboCasaDatasetLoader:
     world because ``semantic_digital_twin`` owns the robot.
     """
 
-    robot_body_name_prefixes: ClassVar[Tuple[str, ...]] = (
+    robot_body_name_prefixes: ClassVar[tuple[str, ...]] = (
         "robot",
         "mobilebase",
         "gripper",
@@ -249,7 +261,7 @@ class RoboCasaDatasetLoader:
     used to remove the robot from a composed task scene.
     """
 
-    robot_referencing_mjcf_sections: ClassVar[Tuple[str, ...]] = (
+    robot_referencing_mjcf_sections: ClassVar[tuple[str, ...]] = (
         "actuator",
         "sensor",
         "tendon",
@@ -267,7 +279,7 @@ class RoboCasaDatasetLoader:
         self,
         layout_id: LayoutType,
         style_id: StyleType,
-        random_number_generator: Optional[numpy.random.Generator] = None,
+        random_number_generator: numpy.random.Generator | None = None,
     ) -> World:
         """
         Compose a full RoboCasa kitchen scene and parse it into a World.
@@ -306,24 +318,36 @@ class RoboCasaDatasetLoader:
         task_name: str,
         layout_id: LayoutType,
         style_id: StyleType,
+        *,
+        seed: int | None = None,
+        fixture_updates: dict[str, dict[str, Any]] | None = None,
     ) -> RoboCasaTask:
         """
         Compose a RoboCasa task scene and return it bound to its parsed World.
 
-        RoboCasa builds the task's scene, places the objects to manipulate, and positions the robot
-        when the task environment is reset. The robot is removed from the resulting world because
-        ``semantic_digital_twin`` owns the robot; its intended start pose is preserved on the
-        returned :class:`RoboCasaTask`.
+        The robot RoboCasa composes the scene with is left out of the world, since
+        ``semantic_digital_twin`` owns the robot; its start pose is kept on the task.
 
         :param task_name: The name of a registered RoboCasa kitchen task environment (for example
             ``"TurnOnMicrowave"``).
         :param layout_id: A member of ``robocasa.models.scenes.scene_registry.LayoutType``.
         :param style_id: A member of ``robocasa.models.scenes.scene_registry.StyleType``.
+        :param seed: The seed RoboCasa samples the task's objects and their places with;
+            ``None`` samples a different scene every time.
+        :param fixture_updates: Changes to the layout's fixtures, by fixture name, in
+            RoboCasa's format: the entries given for a fixture replace those the layout
+            file states for it.
         :return: The task bound to the world it is defined over.
         :raises RoboCasaTaskNotFoundError: if ``task_name`` is not a registered RoboCasa kitchen
             task.
         """
-        environment = self.build_task_environment(task_name, layout_id, style_id)
+        environment = self.build_task_environment(
+            task_name,
+            layout_id,
+            style_id,
+            seed=seed,
+            fixture_updates=fixture_updates,
+        )
         return self.load_task_from_environment(environment)
 
     def build_task_environment(
@@ -331,22 +355,24 @@ class RoboCasaDatasetLoader:
         task_name: str,
         layout_id: LayoutType,
         style_id: StyleType,
+        *,
+        seed: int | None = None,
+        fixture_updates: dict[str, dict[str, Any]] | None = None,
     ) -> Any:
         """
         Build and reset the RoboCasa/robosuite environment a task's scene is composed
-        in, without parsing it into a World yet.
-
-        Exposed on its own, rather than folded into :meth:`load_task`, so a caller that
-        needs ground truth :meth:`load_task` does not read (for example a placement
-        sampler's resolved region, or a success condition's resolved threshold) can read
-        it from the exact same reset environment :meth:`load_task_from_environment`
-        would otherwise have discarded, instead of building a second, independently
-        sampled one.
+        in, without parsing it into a World yet, so that what the task's world does not
+        hold, such as a placement sampler's region, can be read from the same scene.
 
         :param task_name: The name of a registered RoboCasa kitchen task environment
             (for example ``"TurnOnMicrowave"``).
         :param layout_id: A member of ``robocasa.models.scenes.scene_registry.LayoutType``.
         :param style_id: A member of ``robocasa.models.scenes.scene_registry.StyleType``.
+        :param seed: The seed RoboCasa samples the task's objects and their places with;
+            ``None`` samples a different scene every time.
+        :param fixture_updates: Changes to the layout's fixtures, by fixture name, in
+            RoboCasa's format: the entries given for a fixture replace those the layout
+            file states for it.
         :return: The reset environment.
         :raises RoboCasaTaskNotFoundError: if ``task_name`` is not a registered RoboCasa kitchen
             task.
@@ -364,6 +390,8 @@ class RoboCasaDatasetLoader:
             use_camera_obs=False,
             control_freq=20,
             ignore_done=True,
+            seed=seed,
+            update_fxtr_cfg_dict=fixture_updates,
         )
         environment.reset()
         return environment
@@ -382,8 +410,12 @@ class RoboCasaDatasetLoader:
         stripped_document = self._strip_robot_and_bake_object_poses(
             environment.sim.model.get_xml(), object_world_poses
         )
+        weighed_document = self._bake_simulated_inertials(
+            mjcf_document=stripped_document, model=environment.sim.model
+        )
 
-        world = _parse_robosuite_mjcf(MJCFParser.from_xml_string(stripped_document))
+        world = _parse_robosuite_mjcf(MJCFParser.from_xml_string(weighed_document))
+        self._apply_joint_positions(world=world, environment=environment)
         self._apply_kitchen_appliance_semantics(world, environment.fixtures)
         manipulated_objects = self._apply_task_object_semantics(
             world, environment.object_cfgs, environment.objects
@@ -393,14 +425,54 @@ class RoboCasaDatasetLoader:
             world=world,
             instruction=episode_metadata["lang"],
             manipulated_objects=manipulated_objects,
-            robot_base_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            robot_base_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 *episode_metadata["init_robot_base_pos"],
                 *episode_metadata["init_robot_base_ori"],
             ),
+            referenced_fixtures=self._find_referenced_fixtures(
+                world=world, environment=environment
+            ),
         )
 
+    def _find_referenced_fixtures(
+        self, *, world: World, environment: Any
+    ) -> dict[str, Body]:
+        """
+        :param world: The world the task scene was parsed into.
+        :param environment: The reset environment the scene was composed in.
+        :return: The bodies of the fixtures the task refers to, by the name it refers
+            to them by. A reference RoboCasa gives with further data holds its fixture
+            first.
+        """
+        bodies = {}
+        for reference, value in environment.fixture_refs.items():
+            fixture = value[0] if isinstance(value, tuple) else value
+            body = self._find_body(world, fixture.name)
+            if body is not None:
+                bodies[reference] = body
+        return bodies
+
     @staticmethod
-    def _available_task_names() -> List[str]:
+    def _apply_joint_positions(*, world: World, environment: Any) -> None:
+        """
+        Set every joint of ``world`` that the environment's simulation also has to the
+        position the simulation holds it at, such as that of a drawer the task opened.
+
+        :param world: The world the task scene was parsed into.
+        :param environment: The reset environment the scene was composed in.
+        """
+        model, data = environment.sim.model, environment.sim.data
+        joint_ids = {model.joint_id2name(joint): joint for joint in range(model.njnt)}
+        for connection in world.connections:
+            if not isinstance(connection, ActiveConnection1DOF):
+                continue
+            joint = joint_ids.get(connection.name.name)
+            if joint is None:
+                continue
+            connection.position = float(data.qpos[model.jnt_qposadr[joint]])
+
+    @staticmethod
+    def _available_task_names() -> list[str]:
         """
         Return the names of the registered RoboCasa kitchen task environments, in sorted
         order.
@@ -415,7 +487,7 @@ class RoboCasaDatasetLoader:
         )
 
     @staticmethod
-    def _object_world_poses(environment: Any) -> Dict[str, Tuple[Any, Any]]:
+    def _object_world_poses(environment: Any) -> dict[str, tuple[Any, Any]]:
         """
         Read the world pose of each manipulated object's root body from the reset
         simulation.
@@ -429,7 +501,7 @@ class RoboCasaDatasetLoader:
             orientation)`` world pose, with the orientation as a scalar-first
             quaternion.
         """
-        object_world_poses: Dict[str, Tuple[Any, Any]] = {}
+        object_world_poses: dict[str, tuple[Any, Any]] = {}
         for robocasa_object in environment.objects.values():
             body_id = environment.sim.model.body_name2id(robocasa_object.root_body)
             object_world_poses[robocasa_object.root_body] = (
@@ -440,7 +512,7 @@ class RoboCasaDatasetLoader:
 
     @classmethod
     def _strip_robot_and_bake_object_poses(
-        cls, mjcf_document: str, object_world_poses: Dict[str, Tuple[Any, Any]]
+        cls, mjcf_document: str, object_world_poses: dict[str, tuple[Any, Any]]
     ) -> str:
         """
         Remove the robot from a composed task's MJCF document and write the sampled
@@ -479,6 +551,38 @@ class RoboCasaDatasetLoader:
 
         return ET.tostring(root, encoding="unicode")
 
+    @classmethod
+    def _bake_simulated_inertials(cls, *, mjcf_document: str, model: Any) -> str:
+        """
+        Give every body of a task's MJCF document that RoboCasa simulates with a mass
+        the mass, centre of mass and inertia RoboCasa simulates it with.
+
+        :param mjcf_document: The task's MJCF document.
+        :param model: The MuJoCo model of RoboCasa's simulation of the task.
+        :return: The document with those bodies' inertials written in.
+        """
+        root = ET.fromstring(mjcf_document)
+        for body in root.find("worldbody").iter("body"):
+            name = body.get("name")
+            if name not in model.body_names:
+                continue
+            index = model.body_name2id(name)
+            if model.body_mass[index] <= 0.0:
+                continue
+            for inertial in body.findall("inertial"):
+                body.remove(inertial)
+            body.insert(
+                0,
+                ET.Element(
+                    "inertial",
+                    pos=cls._format_vector(model.body_ipos[index]),
+                    quat=cls._format_vector(model.body_iquat[index]),
+                    mass=cls._format_vector([model.body_mass[index]]),
+                    diaginertia=cls._format_vector(model.body_inertia[index]),
+                ),
+            )
+        return ET.tostring(root, encoding="unicode")
+
     @staticmethod
     def _format_vector(vector: Any) -> str:
         """
@@ -492,9 +596,9 @@ class RoboCasaDatasetLoader:
     def _apply_task_object_semantics(
         self,
         world: World,
-        object_configurations: List[Dict[str, Any]],
-        objects: Dict[str, Any],
-    ) -> List[Body]:
+        object_configurations: list[dict[str, Any]],
+        objects: dict[str, Any],
+    ) -> list[Body]:
         """
         Attach a SemanticAnnotation to each manipulated object's body and collect those
         bodies.
@@ -511,7 +615,7 @@ class RoboCasaDatasetLoader:
             produced by RoboCasa's ``env.objects``.
         :return: The annotated manipulated object bodies.
         """
-        manipulated_objects: List[Body] = []
+        manipulated_objects: list[Body] = []
         for object_configuration in object_configurations:
             robocasa_object = objects.get(object_configuration["name"])
             if robocasa_object is None:
@@ -528,7 +632,7 @@ class RoboCasaDatasetLoader:
     def load_kitchen_appliance(
         self,
         category: RoboCasaKitchenApplianceCategory,
-        style_id: Optional[StyleType] = None,
+        style_id: StyleType | None = None,
     ) -> World:
         """
         Load a single RoboCasa kitchen appliance (for example a cabinet or a microwave)
@@ -554,7 +658,7 @@ class RoboCasaDatasetLoader:
     def _find_configured_appliance(
         self,
         category: RoboCasaKitchenApplianceCategory,
-        style_id: Optional[StyleType],
+        style_id: StyleType | None,
     ) -> Any:
         """
         Search the RoboCasa kitchen layouts for the first fully configured fixture whose
@@ -593,7 +697,7 @@ class RoboCasaDatasetLoader:
         raise RoboCasaApplianceNotFoundError(category)
 
     @staticmethod
-    def _kitchen_layouts() -> List[LayoutType]:
+    def _kitchen_layouts() -> list[LayoutType]:
         """
         Return the concrete RoboCasa kitchen layouts, excluding the aggregate selectors
         (such as ``ALL`` or ``TRAIN``) that do not denote a single kitchen.
@@ -645,7 +749,7 @@ class RoboCasaDatasetLoader:
         return world
 
     def _apply_kitchen_appliance_semantics(
-        self, world: World, kitchen_appliances: Dict[str, Any]
+        self, world: World, kitchen_appliances: dict[str, Any]
     ) -> None:
         """
         Attach a SemanticAnnotation to the root body of each kitchen appliance, using
@@ -671,7 +775,7 @@ class RoboCasaDatasetLoader:
         Attach a SemanticAnnotation to the root body of a loaded object.
 
         The object's own body is the first body in the world with collision geometry:
-        MJCFParser.parse() always creates an empty placeholder root body named after the
+        :meth:`~semantic_digital_twin.adapters.mjcf.MJCFParser.create_world` always creates an empty placeholder root body named after the
         MJCF worldbody, distinct from the loaded content.
 
         :param world: The world the object was parsed into.
@@ -713,24 +817,13 @@ class RoboCasaDatasetLoader:
         self, world: World, parent_annotation: SemanticAnnotation, parent_body: Body
     ) -> None:
         """
-        Detect handle/door/drawer bodies already present under a kitchen appliance's
-        root body (RoboCasa appliances like cabinets ship these as real articulated sub-
-        bodies in their own MJCF, not something this adapter synthesizes) and attach
-        them as parts of the nearest enclosing SemanticAnnotation by their RoboCasa
-        body-naming convention (mirroring the naming-convention detection
-        ``adapters/procthor/procthor_pipelines.py`` already uses for ProcTHOR dressers).
-
-        Each match is attached via :meth:`~semantic_digital_twin.semantic_annotations.mixins.PartWholeRelationship.add`,
-        the framework's normal part-whole mechanism, recursing into each direct child so that, for
-        example, a handle nested inside a door is attached to the door's annotation rather than the
-        enclosing cabinet's. This is safe: a sub-body is only ever offered to its own direct
-        kinematic parent, so ``World.move_branch`` (invoked by ``add()``'s default mount strategy) is
-        a no-op re-parent that leaves the body's real connection type and degree of freedom
-        untouched.
+        Attach the handle, door and drawer bodies under ``parent_body``, recognised by
+        RoboCasa's body-naming convention, as parts of the nearest enclosing annotation,
+        so that a handle inside a door becomes a part of the door, not of the cabinet.
 
         :param world: The world ``parent_body`` belongs to.
-        :param parent_annotation: The SemanticAnnotation of ``parent_body`` to attach newly found
-            direct sub-parts to.
+        :param parent_annotation: The SemanticAnnotation of ``parent_body`` to attach
+            newly found direct sub-parts to.
         :param parent_body: The body to search direct children of for sub-part bodies.
         """
         for child_body in parent_body.child_kinematic_structure_entities:
@@ -746,20 +839,20 @@ class RoboCasaDatasetLoader:
             ):
                 child_annotation = Handle(root=child_body)
                 world.add_semantic_annotation(child_annotation)
-                parent_annotation.add(child_annotation)
+                parent_annotation.add(part=child_annotation)
             elif "door" in child_name and isinstance(parent_annotation, HasDoors):
                 child_annotation = Door(root=child_body)
                 world.add_semantic_annotation(child_annotation)
-                parent_annotation.add(child_annotation)
+                parent_annotation.add(part=child_annotation)
             elif "drawer" in child_name and isinstance(parent_annotation, HasDrawers):
                 child_annotation = Drawer(root=child_body)
                 world.add_semantic_annotation(child_annotation)
-                parent_annotation.add(child_annotation)
+                parent_annotation.add(part=child_annotation)
 
             self._attach_sub_part_annotations(world, child_annotation, child_body)
 
     @staticmethod
-    def _find_body(world: World, name: str) -> Optional[Body]:
+    def _find_body(world: World, name: str) -> Body | None:
         """
         Look up a body by name, returning None instead of raising if it is not present.
 

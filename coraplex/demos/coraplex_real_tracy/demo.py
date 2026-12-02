@@ -1,3 +1,10 @@
+"""
+Tracy picks up gelatin boxes and places them, on the real robot through Giskard or in a
+simulated world.
+"""
+
+from __future__ import annotations
+
 import os
 import signal
 import subprocess
@@ -8,41 +15,56 @@ import numpy as np
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
 
-from coraplex.datastructures.dataclasses import Context
-from coraplex.datastructures.enums import (
-    ExecutionType,
-)
-from coraplex.execution_environment import ExecutionEnvironment
-from coraplex.plans.factories import sequential
 from coraplex.robot_plans.actions.core.pick_up import PickUpAction
 from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction
 from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
     VizMarkerPublisher,
 )
-from semantic_digital_twin.adapters.ros.world_fetcher import fetch_world_from_service
-from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
+from semantic_digital_twin.adapters.ros.world_fetcher import join_shared_world
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import GelatinBox
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
 )
 from semantic_digital_twin.world_description.geometry import Box, Scale, Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
+from coraplex.plans.context_extensions import RobotAccess
+from cramph.context import StatechartContext
+from coraplex.plans.executors import (
+    PlanExecutor,
+    RealRobotPlanExecutor,
+    KinematicallySimulatedPlanExecutor,
+)
+from coraplex.robot_plans.plan_transformations import (
+    CloseFingersToObjectWidth,
+    DetectWithRoboKudo,
+)
+from coraplex.robotiq_grippers import DriveRobotiqGrippersThroughTheirActionServers
+from cramph.statechart import Statechart
+from cramph.composites import Sequence
+from giskardpy.middleware.ros2.scripts.iai_robots.tracy.launch_files import (
+    TracyGiskardLaunchFile,
+)
+
+giskard_launch_file = TracyGiskardLaunchFile.STANDALONE
 
 giskard_process = subprocess.Popen(
-    ["ros2", "launch", "giskardpy_ros", "giskardpy_tracy_standalone.launch.py"],
+    ["ros2", "launch", "giskardpy_ros", giskard_launch_file],
     start_new_session=True,
 )
 
 time.sleep(8)  # Wait for the launch file to start
 
-execition_mode = ExecutionType.REAL
+controls_real_robot = True
 
 print("Init ROS")
 rclpy.init()
@@ -54,42 +76,45 @@ executor.add_node(node)
 thread = threading.Thread(target=executor.spin, daemon=True, name="rclpy-executor")
 thread.start()
 
-if execition_mode == ExecutionType.REAL:
-    # 300s matches giskardpy's own client (giskardpy/middleware/ros2/python_interface.py), which waits
+if controls_real_robot:
+    # 300s matches giskardpy's own client (giskardpy/middleware/ros2/giskard_client_executor.py), which waits
     # this long for the same race: this demo's giskard/world-fetcher server is still parsing the URDF
     # and starting up when the client's default 10s budget would otherwise expire.
-    world = fetch_world_from_service(node=node, timeout_seconds=300)
-
-    WorldSynchronizer(_world=world, node=node)
-elif execition_mode == ExecutionType.KINEMATICALLY_SIMULATED:
-    world = URDFParser.from_file(Tracy.get_ros_file_path()).parse()
+    world = join_shared_world(node=node, timeout_seconds=300)
+else:
+    world = URDFParser.from_file(Tracy.get_ros_file_path()).create_world()
     Tracy.from_world(world)
     VizMarkerPublisher(_world=world, node=node)
 
 print("Setup World")
+tracy = world.get_semantic_annotations_by_type(Tracy)[0]
+# Narrower than the 85 mm Tracy's grippers open, so the fingers can close on a box.
+box_edge = 0.06
+box_scale = Scale(box_edge, box_edge, box_edge)
+table_top_z = tracy.table.top_z
 # Setup cubes
 with world.modify_world():
     box1 = Body(
         name=PrefixedName("Box1"),
-        collision=ShapeCollection(shapes=[Box(scale=Scale(0.1, 0.1, 0.1))]),
+        collision=ShapeCollection(shapes=[Box(scale=box_scale)]),
         visual=ShapeCollection(
-            shapes=[Box(scale=Scale(0.1, 0.1, 0.1), color=Color(1, 0, 0))]
+            shapes=[Box(scale=box_scale, color=Color.from_rgba(red=1, green=0, blue=0))]
         ),
     )
 
     box2 = Body(
         name=PrefixedName("Box2"),
-        collision=ShapeCollection(shapes=[Box(scale=Scale(0.1, 0.1, 0.1))]),
+        collision=ShapeCollection(shapes=[Box(scale=box_scale)]),
         visual=ShapeCollection(
-            shapes=[Box(scale=Scale(0.1, 0.1, 0.1), color=Color(0, 1, 0))]
+            shapes=[Box(scale=box_scale, color=Color.from_rgba(red=0, green=1, blue=0))]
         ),
     )
 
     box3 = Body(
         name=PrefixedName("Box3"),
-        collision=ShapeCollection(shapes=[Box(scale=Scale(0.1, 0.1, 0.1))]),
+        collision=ShapeCollection(shapes=[Box(scale=box_scale)]),
         visual=ShapeCollection(
-            shapes=[Box(scale=Scale(0.1, 0.1, 0.1), color=Color(0, 0, 1))]
+            shapes=[Box(scale=box_scale, color=Color.from_rgba(red=0, green=0, blue=1))]
         ),
     )
 
@@ -108,8 +133,8 @@ with world.modify_world():
             parent=world.root,
             child=box1,
             world=world,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.8, 0.0, 0.92
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                0.8, 0.0, table_top_z + box_edge / 2
             ),
         )
     )
@@ -119,8 +144,8 @@ with world.modify_world():
             parent=world.root,
             child=box2,
             world=world,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.8, 0.25, 0.92
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                0.8, 0.25, table_top_z + box_edge / 2
             ),
         )
     )
@@ -130,51 +155,80 @@ with world.modify_world():
             parent=world.root,
             child=box3,
             world=world,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.8, -0.25, 0.92
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                0.8, -0.25, table_top_z + box_edge / 2
             ),
         )
     )
 
-# It is important to have the ros_node in the context for a real robot
-tracy = world.get_semantic_annotations_by_type(Tracy)[0]
-context = Context(
-    world=world,
-    robot=tracy,
-    ros_node=node,
-    evaluate_conditions=False,
+# The executor needs the ROS node to reach the real robot
+context = StatechartContext.with_extensions(
+    world=world, extensions=[RobotAccess(robot=tracy)]
 )
+executor: PlanExecutor
+if controls_real_robot:
+    real_robot_plan_adaptations = [CloseFingersToObjectWidth(), DetectWithRoboKudo()]
+    # Nothing serves the gripper actions while giskard simulates Tracy.
+    if giskard_launch_file is not TracyGiskardLaunchFile.STANDALONE:
+        real_robot_plan_adaptations.insert(
+            0, DriveRobotiqGrippersThroughTheirActionServers()
+        )
+    executor = RealRobotPlanExecutor(
+        context=context,
+        ros_node=node,
+        plan_adaptations=real_robot_plan_adaptations,
+    )
+else:
+    executor = KinematicallySimulatedPlanExecutor(context=context, ros_node=node)
 
-plan = sequential(
-    [
+plan = Sequence(
+    nodes=[
         # Stack Box 2
-        ParkArmsAction(tracy.all_arms),
+        ParkArmsAction(arms=tracy.all_arms),
         PickUpAction(
-            GraspCandidate(box2_annotation, Pose.from_xyz_rpy(pitch=np.pi/2, reference_frame=box2_annotation.root)),
-            tracy.left_arm,
+            grasp_candidate=GraspCandidate(
+                box2_annotation,
+                Pose3Dimensional.from_xyz_rpy(
+                    pitch=np.pi / 2, reference_frame=box2_annotation.root
+                ),
+            ),
+            arm=tracy.left_arm,
         ),
         PlaceAction(
-            box2_annotation,
-            Pose.from_xyz_rpy(0.8, 0.0, 1.02, yaw=0, reference_frame=world.root),
+            arm=tracy.left_arm,
+            graspable=box2_annotation,
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
+                0.8, 0.0, table_top_z + 1.5 * box_edge, reference_frame=world.root
+            ),
         ),
         # Stack Box 3
-        ParkArmsAction(tracy.all_arms),
+        ParkArmsAction(arms=tracy.all_arms),
         PickUpAction(
-            GraspCandidate(box3_annotation, Pose.from_xyz_rpy(pitch=np.pi/2, reference_frame=box3_annotation.root)),
-            tracy.right_arm,
+            grasp_candidate=GraspCandidate(
+                box3_annotation,
+                Pose3Dimensional.from_xyz_rpy(
+                    pitch=np.pi / 2, reference_frame=box3_annotation.root
+                ),
+            ),
+            arm=tracy.right_arm,
         ),
         PlaceAction(
-            box3_annotation,
-            Pose.from_xyz_rpy(0.8, 0.0, 1.12, yaw=0, reference_frame=world.root),
+            arm=tracy.right_arm,
+            graspable=box3_annotation,
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
+                0.8, 0.0, table_top_z + 2.5 * box_edge, reference_frame=world.root
+            ),
         ),
-    ],
-    context=context,
+    ]
 )
 try:
     print("Perform Plan")
-    with ExecutionEnvironment(execution_type=execition_mode, collision_avoidance=False):
-        plan.perform()
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=plan)
+    executor.compile(statechart=statechart)
+    executor.execute()
 finally:
+    executor.close()
     rclpy.shutdown()
     os.killpg(os.getpgid(giskard_process.pid), signal.SIGTERM)
     giskard_process.wait()

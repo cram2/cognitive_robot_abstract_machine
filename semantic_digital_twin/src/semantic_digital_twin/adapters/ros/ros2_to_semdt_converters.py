@@ -1,7 +1,11 @@
+"""
+Converters of ROS 2 messages into spatial types and shapes.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing_extensions import Any
 
 import geometry_msgs.msg as geometry_msgs
 import numpy as np
@@ -9,6 +13,8 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import ColorRGBA
 from visualization_msgs.msg import Marker
 
+from krrood.patterns.called_positionally import called_positionally
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.adapters.ros.exceptions import LaserScanBeamCountMismatch
 from semantic_digital_twin.adapters.ros.msg_converter import (
     Ros2ToSemDTConverter,
@@ -17,13 +23,13 @@ from semantic_digital_twin.adapters.ros.msg_converter import (
 )
 from semantic_digital_twin.datastructures.lidar_reading import LidarReading
 from semantic_digital_twin.datastructures.scan_pattern import ScanPattern
-from semantic_digital_twin.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Vector3,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Vector3Dimensional,
     Quaternion,
 )
-from semantic_digital_twin.spatial_types.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
     Color,
@@ -36,24 +42,48 @@ from semantic_digital_twin.world_description.geometry import (
 
 
 @dataclass
-class TransformStampedToSemDTConverter(
+class TransformToSemDTConverter(
     Ros2ToSemDTConverter[
-        geometry_msgs.TransformStamped, HomogeneousTransformationMatrix
+        geometry_msgs.Transform, HomogeneousTransformationMatrix3Dimensional
     ]
 ):
+    """
+    Converts a transform that names no frames into a transformation matrix without
+    reference and child frame.
+    """
 
     @classmethod
-    def convert(cls, data: InputType, world: World) -> OutputType:
-        result = HomogeneousTransformationMatrix.from_xyz_quaternion(
-            pos_x=data.transform.translation.x,
-            pos_y=data.transform.translation.y,
-            pos_z=data.transform.translation.z,
-            quat_x=data.transform.rotation.x,
-            quat_y=data.transform.rotation.y,
-            quat_z=data.transform.rotation.z,
-            quat_w=data.transform.rotation.w,
+    def convert(
+        cls, data: geometry_msgs.Transform, world: World
+    ) -> HomogeneousTransformationMatrix3Dimensional:
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
+            pos_x=data.translation.x,
+            pos_y=data.translation.y,
+            pos_z=data.translation.z,
+            quat_x=data.rotation.x,
+            quat_y=data.rotation.y,
+            quat_z=data.rotation.z,
+            quat_w=data.rotation.w,
         )
-        if data.child_frame_id != "":
+
+
+@dataclass
+class TransformStampedToSemDTConverter(
+    Ros2ToSemDTConverter[
+        geometry_msgs.TransformStamped, HomogeneousTransformationMatrix3Dimensional
+    ]
+):
+    """
+    Converts a transform into a transformation matrix between the bodies of the world
+    that its header and child frame name; a frame left empty stays unset.
+    """
+
+    @classmethod
+    def convert(
+        cls, data: geometry_msgs.TransformStamped, world: World
+    ) -> HomogeneousTransformationMatrix3Dimensional:
+        result = TransformToSemDTConverter.convert(data.transform, world)
+        if data.header.frame_id != "":
             result.reference_frame = world.get_kinematic_structure_entity_by_name(
                 data.header.frame_id
             )
@@ -66,12 +96,15 @@ class TransformStampedToSemDTConverter(
 
 @dataclass
 class PoseStampedToSemDTConverter(
-    Ros2ToSemDTConverter[geometry_msgs.PoseStamped, Pose]
+    Ros2ToSemDTConverter[geometry_msgs.PoseStamped, Pose3Dimensional]
 ):
+    """
+    Converts a stamped ROS pose into a pose given in the world body its header names.
+    """
 
     @classmethod
-    def convert(cls, data: geometry_msgs.PoseStamped, world: World) -> Pose:
-        result = Pose.from_xyz_quaternion(
+    def convert(cls, data: geometry_msgs.PoseStamped, world: World) -> Pose3Dimensional:
+        result = Pose3Dimensional.from_xyz_quaternion(
             pos_x=data.pose.position.x,
             pos_y=data.pose.position.y,
             pos_z=data.pose.position.z,
@@ -90,21 +123,24 @@ class PoseStampedToSemDTConverter(
 # %% unstamped poses
 
 
-@dataclass
-class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose]):
+@dataclass(kw_only=True)
+class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose3Dimensional]):
     """
     Convert an unstamped ROS pose without assigning a reference frame.
     """
 
     @classmethod
-    def convert(cls, data: geometry_msgs.Pose, world: World | None = None) -> Pose:
+    @called_positionally
+    def convert(
+        cls, data: geometry_msgs.Pose, world: World | None = None
+    ) -> Pose3Dimensional:
         """
         Convert a pose without requiring a world for frame lookup.
 
         :param world: Optional world accepted for compatibility with
             :meth:`Ros2ToSemDTConverter.convert`.
         """
-        result = Pose.from_xyz_quaternion(
+        result = Pose3Dimensional.from_xyz_quaternion(
             pos_x=data.position.x,
             pos_y=data.position.y,
             pos_z=data.position.z,
@@ -118,12 +154,15 @@ class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose]):
 
 @dataclass
 class PointStampedToSemDTConverter(
-    Ros2ToSemDTConverter[geometry_msgs.PointStamped, Point3]
+    Ros2ToSemDTConverter[geometry_msgs.PointStamped, Point3Dimensional]
 ):
+    """
+    Converts a stamped ROS point into a point given in the world body its header names.
+    """
 
     @classmethod
     def convert(cls, data: OutputType, world: World) -> InputType:
-        result = Point3(
+        result = Point3Dimensional(
             data.point.x,
             data.point.y,
             data.point.z,
@@ -137,12 +176,18 @@ class PointStampedToSemDTConverter(
 
 @dataclass
 class Vector3StampedToSemDTConverter(
-    Ros2ToSemDTConverter[geometry_msgs.Vector3Stamped, Vector3]
+    Ros2ToSemDTConverter[geometry_msgs.Vector3Stamped, Vector3Dimensional]
 ):
+    """
+    Converts a stamped ROS vector into a vector given in the world body its header
+    names.
+    """
 
     @classmethod
-    def convert(cls, data: geometry_msgs.Vector3Stamped, world: World) -> Vector3:
-        result = Vector3(
+    def convert(
+        cls, data: geometry_msgs.Vector3Stamped, world: World
+    ) -> Vector3Dimensional:
+        result = Vector3Dimensional(
             data.vector.x,
             data.vector.y,
             data.vector.z,
@@ -158,7 +203,6 @@ class Vector3StampedToSemDTConverter(
 class QuaternionToSemDTConverter(
     Ros2ToSemDTConverter[geometry_msgs.QuaternionStamped, Quaternion]
 ):
-
     @classmethod
     def convert(cls, data: geometry_msgs.QuaternionStamped, world: World) -> Quaternion:
         result = Quaternion(
@@ -176,14 +220,16 @@ class QuaternionToSemDTConverter(
 
 @dataclass
 class ColorToSemDTConverter(Ros2ToSemDTConverter[ColorRGBA, Color]):
-
     @classmethod
     def convert(cls, data: OutputType, world: World) -> InputType:
-        return Color(data.r, data.g, data.b, data.a)
+        return Color.from_rgba(red=data.r, green=data.g, blue=data.b, opacity=data.a)
 
 
 @dataclass
 class CubeMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Box]):
+    """
+    Converts a ROS cube marker into a box.
+    """
 
     @classmethod
     def can_convert(cls, data: Any) -> bool:
@@ -192,7 +238,9 @@ class CubeMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Box]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Box:
         result = Box(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             scale=Scale(data.scale.x, data.scale.y, data.scale.z),
         )
@@ -204,6 +252,9 @@ class CubeMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Box]):
 
 @dataclass
 class CylinderMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Cylinder]):
+    """
+    Converts a ROS cylinder marker into a cylinder.
+    """
 
     @classmethod
     def can_convert(cls, data: Any) -> bool:
@@ -212,7 +263,9 @@ class CylinderMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Cylinder]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Cylinder:
         result = Cylinder(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             width=data.scale.x,
             height=data.scale.z,
@@ -225,6 +278,9 @@ class CylinderMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Cylinder]):
 
 @dataclass
 class SphereMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Sphere]):
+    """
+    Converts a ROS sphere marker into a sphere.
+    """
 
     @classmethod
     def can_convert(cls, data: Any) -> bool:
@@ -233,7 +289,9 @@ class SphereMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Sphere]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Sphere:
         result = Sphere(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             radius=data.scale.x / 2,
         )
@@ -245,18 +303,33 @@ class SphereMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Sphere]):
 
 @dataclass
 class MeshMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Mesh]):
+    """
+    Converts a ROS mesh marker into a mesh read from the file it names.
+    """
 
     @classmethod
     def can_convert(cls, data: Any) -> bool:
         return super().can_convert(data) and data.type == Marker.MESH_RESOURCE
 
     @classmethod
+    def local_filename_of(cls, mesh_resource: str) -> str:
+        """
+        :return: The path of the marker's mesh on this machine: ``package://`` URIs are
+            resolved in the local install, a ``file://`` prefix is dropped.
+        """
+        if mesh_resource.startswith("package://"):
+            return PackageUriResolver().resolve(mesh_resource)
+        return mesh_resource.removeprefix("file://")
+
+    @classmethod
     def convert(cls, data: Marker, world: World) -> Mesh:
         result = Mesh(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             scale=Scale(data.scale.x, data.scale.y, data.scale.z),
-            filename=data.mesh_resource.split("//")[-1],
+            filename=cls.local_filename_of(data.mesh_resource),
         )
         result.origin.reference_frame = world.get_kinematic_structure_entity_by_name(
             data.header.frame_id
@@ -266,7 +339,6 @@ class MeshMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Mesh]):
 
 @dataclass
 class LaserScanToSemDTConverter(Ros2ToSemDTConverter[LaserScan, LidarReading]):
-
     @classmethod
     def convert(cls, data: LaserScan, world: World) -> LidarReading:
         root = world.get_kinematic_structure_entity_by_name(data.header.frame_id)

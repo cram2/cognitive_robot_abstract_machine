@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.pyrefly]
@@ -8,43 +8,35 @@ project-excludes = ["**/*venv/**/*"]
 
 [project]
 name = "krrood"
-dynamic = ["version"]
+version = "26.11.0"
 dependencies = [
-    "rdflib",
-    "jinja2",
-    "inflect",
-    "lemminflect",
-    "owlrl",
-    "typing-extensions>=4.12.2",
-    "rustworkx>=0.14.0",
-    "sqlalchemy",
+    "krrood-core==26.11.0",
+    "krrood-serialization==26.11.0",
+    "krrood-code-generation==26.11.0",
+    "krrood-symbolic-math==26.11.0",
+    "krrood-rustworkx-utils==26.11.0",
+    "krrood-eql==26.11.0",
+    "krrood-planning==26.11.0",
+    "krrood-ormatic==26.11.0",
+    "krrood-probabilistic==26.11.0",
+    "krrood-rdr==26.11.0",
+    "krrood-ontomatic==26.11.0",
+    "krrood-development-tools==26.11.0",
+    "krrood-random-events==26.11.0",
+    "krrood-probabilistic-models==26.11.0",
+    # Installed by krrood before it was split; no krrood module imports them.
     "black",
-    "ruff",
-    "sortedcontainers",
-    "inflection",
-    "anytree>=2.8.0",
-    "ordered_set>=4",
+    "owlrl",
     "pygraphviz>=1.7",
-    "graphviz",
-    "tabulate",
-    "ipython",
-    "requests",
-    "colorama",
-    "tqdm",
-    "pygments",
-    "pandas",
     "pyparsing>=3.2.3",
-    "omegaconf",
-    "pydot",
     "ucimlrepo>=0.0.7",
     "pdbpp",
-    "pytest",
-    "probabilistic_model",
-    "random_events",
+    "pydot",
+    "graphviz",
 ]
-description = "A python package for Knowledge Representation and Reasoning systems based on Object Oriented Design."
+description = "A python package for Knowledge Representation and Reasoning systems based on Object Oriented Design: every krrood-* distribution."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "LGPL-3.0-only"
 authors = [
     {name = "Abdelrhman Bassiouny", email = "abassiou@uni-bremen.de"},
@@ -57,10 +49,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Scientific/Engineering",
@@ -75,37 +63,22 @@ dev = [
     "pyyaml",
 ]
 visualization = [
-    "dash",
-    "plotly",
-    "flask",
+    "krrood-rustworkx-utils[visualization]==26.11.0",
 ]
 
 [project.urls]
 Homepage = "https://cram2.github.io/cognitive_robot_abstract_machine/krrood/intro.html"
 "Source" = "https://github.com/cram2/cognitive_robot_abstract_machine"
 "Bug Tracker" = "https://github.com/cram2/cognitive_robot_abstract_machine/issues"
+"Changelog" = "https://github.com/cram2/cognitive_robot_abstract_machine/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
-package-dir = {"" = "src"}
-include-package-data = true
-
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["krrood*"]
-exclude = ["test*"]
-
-[tool.setuptools.package-data]
-krrood = [
-  "ormatic/templates/*.j2",
-  "ormatic/templates/*.jinja",
-  "rustworkx_utils/visualization/templates/*.jinja",
-  "code_generation/templates/*.jinja",
-  "entity_query_language/testing/templates/*.jinja",
-]
+# The distribution ships no module: every module is in a krrood-* distribution.
+packages = []
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
-pythonpath = ["src", "test"]
+pythonpath = ["test"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -117,7 +90,7 @@ addopts = [
 markers = []
 
 [tool.coverage.run]
-source = ["src/krrood"]
+source = ["krrood"]
 omit = ["*/tests/*", "*/test_*.py"]
 
 [tool.coverage.report]
@@ -130,13 +103,4 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "class .*\\bProtocol\\):",
     "@(abc\\.)?abstractmethod",
-]
-
-[tool.setuptools.dynamic]
-version = {attr = "krrood._version.__version__"}
-
-[dependency-groups]
-workspace = [
-    "probabilistic_model",
-    "random_events",
 ]

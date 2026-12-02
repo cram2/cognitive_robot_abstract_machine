@@ -1,11 +1,16 @@
 """
-Tests for detectors each watching one of several bodies: a detector judges only the body it
-watches, so one body's relations are never reported lost by the detector of another.
+Tests for detectors each watching one of several bodies: a detector judges only the body
+it watches, so one body's relations are never reported lost by the detector of another.
 """
 
 from __future__ import annotations
 
-from giskardpy.motion_statechart.context import MotionStatechartContext
+import pytest
+
+from cramph.context import StatechartContext
+from cramph.exceptions import NodesMissingContextExtensionsError
+from cramph.executor import StatechartExecutor
+from cramph.statechart import Statechart
 from typing_extensions import List, Type
 
 from segmind.datastructures.events import (
@@ -25,9 +30,11 @@ from segmind.detectors.spatial_relation_detector_nodes import (
     ContainmentDetector,
     SupportDetector,
 )
-from segmind.episode_segmenter import EpisodeSegmenterExecutor
-from segmind.statecharts.segmind_statechart import SegmindStatechart
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from segmind.episode_segmenter import EpisodeSegmentation
+from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -40,31 +47,33 @@ How many ticks a test runs while nothing in the world moves.
 
 
 def _ticked_while_nothing_moves(
-    world: World, detector_types: List[Type[AbstractDetector]], watched: List[Body]
+    world: World, detector_types: list[type[AbstractDetector]], watched: list[Body]
 ) -> SegmindContext:
     """
     Tick every detector type for every watched body a few times, with nothing moving.
 
     :return: The context holding the events detected.
     """
-    executor = EpisodeSegmenterExecutor(context=MotionStatechartContext(world=world))
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world), extensions=[EpisodeSegmentation()]
+    )
     executor.compile(
-        SegmindStatechart().build_statechart(
+        statechart=DetectorStatechartBuilder(
             [
                 detector_type(tracked_object=body)
                 for body in watched
                 for detector_type in detector_types
             ]
-        )
+        ).build(executor.context)
     )
     for _ in range(TICKS_WITHOUT_ANYTHING_MOVING):
         executor.tick()
-    return executor.context.require_extension(SegmindContext)
+    return executor.context.require_extension(extension_type=SegmindContext)
 
 
 def _events_of(
-    segmind_context: SegmindContext, event_type: Type[DetectionEvent], body: Body
-) -> List[DetectionEvent]:
+    segmind_context: SegmindContext, event_type: type[DetectionEvent], body: Body
+) -> list[DetectionEvent]:
     return [
         event
         for event in segmind_context.logger.get_events()
@@ -73,8 +82,10 @@ def _events_of(
 
 
 def _place(body: Body, x: float, y: float, z: float) -> None:
-    body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z, reference_frame=body.parent_connection.parent
+    body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x, y, z, reference_frame=body.parent_connection.parent
+        )
     )
 
 
@@ -120,3 +131,29 @@ def test_a_containment_that_lasts_is_not_reported_lost_by_another_bodys_detector
 
     assert len(_events_of(segmind_context, ContainmentEvent, box)) == 1
     assert _events_of(segmind_context, LossOfContainmentEvent, box) == []
+
+
+# %% the context detectors report to
+
+
+def test_a_detector_needs_the_segmind_context(milk_in_the_apartment) -> None:
+    world, milk, box = milk_in_the_apartment
+    statechart = Statechart(context=StatechartContext(world=world))
+    statechart.add_node(node=(detector := ContactDetector(tracked_object=milk)))
+
+    with pytest.raises(NodesMissingContextExtensionsError) as raised:
+        statechart.compiler.compile()
+
+    assert raised.value.nodes_by_missing_extension == {SegmindContext: [detector]}
+
+
+def test_episode_segmentation_keeps_the_segmind_context_already_there(
+    milk_in_the_apartment,
+) -> None:
+    world, milk, box = milk_in_the_apartment
+    context = StatechartContext(world=world)
+    context.add_extension(extension=(segmind_context := SegmindContext()))
+
+    EpisodeSegmentation().extend_context(context=context)
+
+    assert context.require_extension(extension_type=SegmindContext) is segmind_context

@@ -1,6 +1,7 @@
 """
-Tests for :mod:`probabilistic_model.probabilistic_circuit.relational.causal`: the bridge
-from ``RelationalProbabilisticCircuit`` grounding to ``CausalCircuit`` construction.
+Tests for :mod:`krrood.probabilistic_models.probabilistic_circuit.relational.causal`:
+the bridge from ``RelationalProbabilisticCircuit`` grounding to ``CausalCircuit``
+construction.
 """
 
 from __future__ import annotations
@@ -13,42 +14,42 @@ import numpy as np
 import pytest
 
 from krrood.entity_query_language.factories import variable
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.probabilistic_circuit.causal.exceptions import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.causal.exceptions import (
     SupportDeterminismVerificationResult,
 )
-from probabilistic_model.learning.learning_method import StratifiedLearning
-from probabilistic_model.probabilistic_circuit.relational.part_learning_methods import (
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
-from probabilistic_model.probabilistic_circuit.relational.causal import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
-from probabilistic_model.probabilistic_circuit.relational.exceptions import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     AmbiguousVariablePathError,
     VariableNotFoundError,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     GroundingMode,
     RelationalProbabilisticCircuit,
 )
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     SumUnit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from random_events.product_algebra import SimpleEvent
-from random_events.variable import Variable
+from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.variable import Variable
 from ..dataset.example_classes import SceneRoom, SceneRoomAggregations
-from ...probabilistic_model_test.test_causal.test_causal_circuit_types import (
+from ...krrood_probabilistic_models_test.test_causal.test_causal_circuit_types import (
     events_over,
     probabilities_of,
 )
@@ -328,7 +329,7 @@ def test_fit_stratifies_the_class_circuit_by_the_given_variable(many_chair_count
         event = SimpleEvent.from_data({resolved_chair_count: value}).as_composite_set()
         probability = model.class_probabilistic_circuit.probability(
             event.fill_missing_variables_pure(
-                model.class_probabilistic_circuit.variables
+                variables=model.class_probabilistic_circuit.variables
             )
         )
         assert probability == pytest.approx(0.5, abs=0.01)
@@ -468,7 +469,7 @@ def test_plain_fit_honours_the_minimum_samples_per_leaf(many_chair_count_rooms):
     """
     model = RelationalProbabilisticCircuit(
         learning_method=JointProbabilityTree(
-            min_samples_per_leaf=len(many_chair_count_rooms)
+            minimum_samples_per_leaf=len(many_chair_count_rooms)
         ),
     )
     model.fit(many_chair_count_rooms)
@@ -485,7 +486,7 @@ def test_stratified_fit_honours_the_minimum_samples_per_leaf(many_chair_count_ro
     model = RelationalProbabilisticCircuit(
         learning_method=StratifiedLearning(
             variables=[chair_count_variable._name_],
-            method=JointProbabilityTree(min_samples_per_leaf=20),
+            method=JointProbabilityTree(minimum_samples_per_leaf=20),
         ),
     )
     model.fit(many_chair_count_rooms)
@@ -502,7 +503,7 @@ def test_minimum_samples_per_leaf_reaches_an_exchangeable_parts_template(
         part_learning_methods=PartLearningMethods.from_methods_and_default(
             {
                 variable(SceneRoom).objects: JointProbabilityTree(
-                    min_samples_per_leaf=object_count
+                    minimum_samples_per_leaf=object_count
                 )
             },
             JointProbabilityTree(),
@@ -557,7 +558,7 @@ def test_sampled_grounding_gives_every_stratum_its_own_latent_value(
         event = SimpleEvent.from_data({resolved_chair_count: value}).as_composite_set()
         probability = causal_circuit.probabilistic_circuit.probability(
             event.fill_missing_variables_pure(
-                causal_circuit.probabilistic_circuit.variables
+                variables=causal_circuit.probabilistic_circuit.variables
             )
         )
         assert probability == pytest.approx(0.5, abs=0.01)
@@ -582,12 +583,12 @@ def _part_attribute_causal_circuit(rooms, correlated_room_query) -> CausalCircui
     whose object template is stratified by type.
     """
     model = RelationalProbabilisticCircuit(
-        learning_method=JointProbabilityTree(min_samples_per_leaf=5),
+        learning_method=JointProbabilityTree(minimum_samples_per_leaf=5),
         part_learning_methods=PartLearningMethods.from_methods_and_default(
             {
                 variable(SceneRoom).objects: StratifiedLearning(
                     variables=["type"],
-                    method=JointProbabilityTree(min_samples_per_leaf=5),
+                    method=JointProbabilityTree(minimum_samples_per_leaf=5),
                 )
             },
             JointProbabilityTree(),
@@ -645,7 +646,7 @@ def test_a_part_attribute_whose_support_depends_on_the_sampled_count_is_no_cause
 # %% the circuit type a grounding is wrapped in
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GroundingInBothCircuitTypes:
     """
     One grounding of a relational circuit, wrapped as a causal circuit of each circuit
@@ -698,10 +699,10 @@ def _wrapped_in_both_circuit_types(
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(grounded)
     bridge = RelationalCausalCircuit()
     return GroundingInBothCircuitTypes(
-        bridge.from_grounded_circuit(grounded, [cause], [effect]),
-        bridge.from_grounded_circuit(layered, [cause], [effect]),
-        cause,
-        effect,
+        units=bridge.from_grounded_circuit(grounded, [cause], [effect]),
+        layers=bridge.from_grounded_circuit(layered, [cause], [effect]),
+        cause=cause,
+        effect=effect,
     )
 
 

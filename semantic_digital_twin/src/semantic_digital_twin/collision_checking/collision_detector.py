@@ -1,3 +1,7 @@
+"""
+The interface of collision detectors and the results they compute.
+"""
+
 from __future__ import annotations
 
 import abc
@@ -20,7 +24,9 @@ from semantic_digital_twin.callbacks.callback import (
     ModelChangeCallback,
     StateChangeCallback,
 )
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     WorldEntityWithID,
@@ -151,12 +157,12 @@ class CollisionDetectorModelUpdater(ModelChangeCallback):
         for body in self._world.bodies_with_collision:
             if body == world_root:
                 if body.has_collision():
-                    collision_fks.append(HomogeneousTransformationMatrix())
+                    collision_fks.append(HomogeneousTransformationMatrix3Dimensional())
                 continue
             collision_fks.append(
                 self._world.compose_forward_kinematics_expression(world_root, body)
             )
-        collision_fks = Matrix.vstack(collision_fks)
+        collision_fks = Matrix.vstack(list_of_matrices=collision_fks)
 
         self.compiled_collision_fks = collision_fks.compile(
             parameters=VariableParameters.from_lists(
@@ -165,7 +171,7 @@ class CollisionDetectorModelUpdater(ModelChangeCallback):
         )
         if not collision_fks.is_constant():
             self.compiled_collision_fks.bind_args_to_memory_view(
-                0, self._world.state.positions
+                arg_idx=0, numpy_array=self._world.state.positions
             )
 
     def compute(self) -> np.ndarray:

@@ -25,11 +25,11 @@ import numpy as np
 import numpy.typing as npt
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from random_events.plotting import EventPlotter
-from random_events.product_algebra import Event
-from typing_extensions import List, Sequence
+from krrood.random_events.plotting import EventPlotter
+from krrood.random_events.product_algebra import Event
+from typing_extensions import Sequence
 
-from semantic_digital_twin.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.world_description.geometry import CoordinateBounds
 from semantic_digital_twin.world_description.graph_of_convex_sets.plotting import (
     FigurePalette,
@@ -101,8 +101,12 @@ class SearchSpaceVolumeLayer(VolumeLayer):
         event = Event.from_simple_sets(
             *(box.simple_event for box in scene.search_space)
         )
-        plotter = EventPlotter(event)
-        return [plotter.plot_3d_wireframe(palette.text_secondary, 2.0, "search space")]
+        plotter = EventPlotter(event=event)
+        return [
+            plotter.plot_3d_wireframe(
+                color=palette.text_secondary, width=2.0, name="search space"
+            )
+        ]
 
 
 class ObstacleEmphasis(float, enum.Enum):
@@ -134,10 +138,14 @@ class ObstacleVolumeLayer(VolumeLayer):
         self, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[go.BaseTraceType]:
         event = Event.from_simple_sets(*(box.simple_event for box in scene.obstacles))
-        plotter = EventPlotter(event)
+        plotter = EventPlotter(event=event)
         return [
-            plotter.plot_3d_mesh(palette.obstacle, self.emphasis.value, "obstacle"),
-            plotter.plot_3d_wireframe(palette.obstacle_edge, 1.0, "obstacle"),
+            plotter.plot_3d_mesh(
+                color=palette.obstacle, opacity=self.emphasis.value, name="obstacle"
+            ),
+            plotter.plot_3d_wireframe(
+                color=palette.obstacle_edge, width=1.0, name="obstacle"
+            ),
         ]
 
 
@@ -158,10 +166,14 @@ class ConvexSetVolumeLayer(VolumeLayer):
         self, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[go.BaseTraceType]:
         event = Event.from_simple_sets(*(box.simple_event for box in scene.convex_sets))
-        plotter = EventPlotter(event)
+        plotter = EventPlotter(event=event)
         return [
-            plotter.plot_3d_mesh(palette.convex_set, self.fill_opacity, "convex set"),
-            plotter.plot_3d_wireframe(palette.convex_set_edge, 1.0, "convex set"),
+            plotter.plot_3d_mesh(
+                color=palette.convex_set, opacity=self.fill_opacity, name="convex set"
+            ),
+            plotter.plot_3d_wireframe(
+                color=palette.convex_set_edge, width=1.0, name="convex set"
+            ),
         ]
 
 
@@ -248,7 +260,7 @@ class EndpointsVolumeLayer(VolumeLayer):
 
     @staticmethod
     def _endpoint_trace(
-        endpoint: Point3, label: str, symbol: str, color: str
+        endpoint: Point3Dimensional, label: str, symbol: str, color: str
     ) -> go.Scatter3d:
         """
         :param endpoint: The point to mark.
@@ -306,7 +318,7 @@ class VolumePanel(ABC):
 
     def traces(
         self, scene: NavigationScene, palette: FigurePalette
-    ) -> List[go.BaseTraceType]:
+    ) -> list[go.BaseTraceType]:
         """
         :param scene: The scene to draw.
         :param palette: The colors to draw with.
@@ -399,7 +411,9 @@ class SceneCamera:
     each other.
     """
 
-    eye: Point3 = field(default_factory=lambda: Point3(1.25, -1.25, 1.15))
+    eye: Point3Dimensional = field(
+        default_factory=lambda: Point3Dimensional(1.25, -1.25, 1.15)
+    )
     """
     The viewpoint, in units of the scene's own size.
     """
@@ -487,7 +501,7 @@ class GraphOfConvexSetsVolumeFigure:
         self._style(figure, palette)
         return figure
 
-    def save(self, output_directory: Path) -> List[Path]:
+    def save(self, output_directory: Path) -> list[Path]:
         """
         Render the figure and write it as an interactive page, a vector file and a
         raster file.
@@ -539,8 +553,7 @@ class GraphOfConvexSetsVolumeFigure:
         figure.update_layout(
             title=dict(
                 text=(
-                    "Graph of convex sets navigation in "
-                    f"{self.scene.environment_name}"
+                    f"Graph of convex sets navigation in {self.scene.environment_name}"
                 ),
                 x=0.01,
                 font=dict(size=20, color=palette.text_primary),
@@ -574,7 +587,7 @@ class GraphOfConvexSetsVolumeFigure:
                 }
             )
 
-    def _panel_titles(self, palette: FigurePalette) -> List[dict[str, object]]:
+    def _panel_titles(self, palette: FigurePalette) -> list[dict[str, object]]:
         """
         :param palette: The colors to draw with.
         :return: One annotation per panel, holding its label, its name and the statistic

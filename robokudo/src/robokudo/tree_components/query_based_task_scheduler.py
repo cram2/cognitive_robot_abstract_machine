@@ -8,14 +8,17 @@ of perception pipelines based on the current query state.
 Original implementation by Malte Huerkamp.
 """
 
+import logging
 from py_trees.composites import Composite, Sequence
 from robokudo_msgs.action import Query
-from typing_extensions import Any, Callable, Dict, Optional
+from typing_extensions import Any, Callable
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.cas import CASViews
 from robokudo.tree_components.task_scheduler import TaskSchedulerBase
 from robokudo.utils.tree import add_child_to_parent, setup_with_descendants_on_behavior
+
+logger = logging.getLogger(__name__)
 
 
 class QueryBasedScheduler(
@@ -38,8 +41,8 @@ class QueryBasedScheduler(
     def __init__(
         self,
         name: str = "QueryBasedScheduler",
-        tasks: Optional[Dict[str, Composite]] = None,
-        filter_fn: Optional[Callable[[Query.Goal], str]] = None,
+        tasks: dict[str, Composite] | None = None,
+        filter_fn: Callable[[Query.Goal], str] | None = None,
     ) -> None:
         """
         Initialize the query-based scheduler.
@@ -56,8 +59,8 @@ class QueryBasedScheduler(
         super().__init__(name)
         if tasks is None:
             tasks = dict()
-        self.tasks: Dict[str, Composite] = tasks
-        self.filter_fn: Optional[Callable[[Query.Goal], str]] = filter_fn
+        self.tasks: dict[str, Composite] = tasks
+        self.filter_fn: Callable[[Query.Goal], str] | None = filter_fn
 
     def setup(self, **kwargs: Any) -> bool:
         """
@@ -67,7 +70,7 @@ class QueryBasedScheduler(
             setup_with_descendants_on_behavior(self.tasks[task])
         return True
 
-    def plan_new_job(self) -> Optional[Sequence]:
+    def plan_new_job(self) -> Sequence | None:
         """
         Plan the next job based on the current query.
 
@@ -83,13 +86,13 @@ class QueryBasedScheduler(
 
         new_job = Sequence("Task", memory=True)
 
-        query = self.get_cas().get(CASViews.QUERY)
+        query = self.get_cas().get(view_name=CASViews.QUERY)
 
         task_key = self.filter_fn(query)
-        self.rk_logger.info(f"Running perception task: {task_key}")
+        logger.info(f"Running perception task: {task_key}")
 
         if task_key not in self.tasks.keys():
-            self.rk_logger.debug(f"Can't find task pipeline for '{task_key}'")
+            logger.debug(f"Can't find task pipeline for '{task_key}'")
             return None
 
         job_elements = self.tasks[task_key]

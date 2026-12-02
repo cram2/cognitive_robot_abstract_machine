@@ -1,10 +1,15 @@
+"""
+Shelves, their layers and the planar objects on them, as the relational circuit
+experiments read them.
+"""
+
 from __future__ import annotations
 
 import dataclasses
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, assert_never, Union
+from typing_extensions import assert_never, Union
 
 from experiments.shelf_generation_experiments.exceptions import PathError
 from experiments.shelf_generation_experiments.utils import (
@@ -21,10 +26,10 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     ShelfLayer,
     Cabinet,
 )
-from semantic_digital_twin.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose2D,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import (
@@ -56,7 +61,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
     Physical dimensions of the object.
     """
 
-    pose: Pose2D
+    pose: Pose2Dimensional
     """
     Pose of the object relative to the centre of the shelf layer's content frame.
     """
@@ -66,7 +71,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
     Identifier used to look up the PLY mesh file for this object in the dataset.
     """
 
-    name: Optional[str] = field(default=None, kw_only=True)
+    name: str | None = field(default=None, kw_only=True)
     """
     Optional explicit name for the spawned body.
 
@@ -74,7 +79,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
     carried on a now-removed ``id`` field.
     """
 
-    annotation: Optional[Body] = field(default=None, compare=False)
+    annotation: Body | None = field(default=None, compare=False)
     """
     The body spawned for this object in the world.
 
@@ -110,13 +115,15 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
         mesh = Mesh.from_ply_file(
             ply_file_path=str(ply_file_path),
             texture_file_path=str(texture_file_path),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=body),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=body
+            ),
             scale=Scale(1.0, 1.0, 1.0),
         )
         minimum_bound, maximum_bound = mesh.mesh.bounds
         footprint_center_x = (minimum_bound[0] + maximum_bound[0]) / 2
         footprint_center_y = (minimum_bound[1] + maximum_bound[1]) / 2
-        mesh.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             -footprint_center_x,
             -footprint_center_y,
             -minimum_bound[2],
@@ -127,12 +134,12 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
     def spawn(
         self,
         world: World,
-        mesh_path: Optional[Path],
-        name: Optional[str] = None,
-        parent: Optional[KinematicStructureEntity] = None,
-        parent_T_self: Optional[HomogeneousTransformationMatrix] = None,
-        x: Optional[float] = None,
-        y: Optional[float] = None,
+        mesh_path: Path | None,
+        name: str | None = None,
+        parent: KinematicStructureEntity | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
+        x: float | None = None,
+        y: float | None = None,
         z: float = 0.0,
     ) -> Body:
         """
@@ -175,7 +182,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
                 new_reference_frame=_parent, new_child_frame=body
             )
         else:
-            root_T_body = HomogeneousTransformationMatrix.from_xyz_rpy(
+            root_T_body = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 self.pose.x if x is None else x,
                 self.pose.y if y is None else y,
                 z,
@@ -243,7 +250,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
         sin_yaw = abs(math.sin(float(self.pose.yaw)))
         half_x = (cos_yaw * footprint.x + sin_yaw * footprint.y) / 2
         half_y = (sin_yaw * footprint.x + cos_yaw * footprint.y) / 2
-        origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             float(self.pose.x),
             float(self.pose.y),
             0.0,
@@ -304,7 +311,7 @@ class RelationalCircuitExperimentShelfLayer(SpawnSpecification[ShelfLayer]):
     real shelves instead of assumed from evenly spaced layers.
     """
 
-    slab_top_height: Optional[float] = field(default=None, compare=False)
+    slab_top_height: float | None = field(default=None, compare=False)
     """
     Height of the slab's top face, in the shelf corpus's own frame.
 
@@ -312,7 +319,7 @@ class RelationalCircuitExperimentShelfLayer(SpawnSpecification[ShelfLayer]):
     only recorded or only sampled, never spawned, carries no real slab yet.
     """
 
-    maximum_object_extents: Optional[Scale] = field(default=None, compare=False)
+    maximum_object_extents: Scale | None = field(default=None, compare=False)
     """
     Largest object the layer accepts, as ``(length, width, height)`` on ``(x, y, z)``.
 
@@ -321,7 +328,7 @@ class RelationalCircuitExperimentShelfLayer(SpawnSpecification[ShelfLayer]):
     top.
     """
 
-    annotation: Optional[ShelfLayer] = field(default=None, compare=False)
+    annotation: ShelfLayer | None = field(default=None, compare=False)
     """
     The layer's supporting-surface annotation in the world.
 
@@ -330,7 +337,7 @@ class RelationalCircuitExperimentShelfLayer(SpawnSpecification[ShelfLayer]):
     :attr:`RelationalCircuitExperimentObject2D.annotation`, not here.
     """
 
-    name: Optional[str] = field(default=None, kw_only=True)
+    name: str | None = field(default=None, kw_only=True)
     """
     Optional explicit name for the spawned layer annotation and its body.
     """
@@ -341,9 +348,9 @@ class RelationalCircuitExperimentShelfLayer(SpawnSpecification[ShelfLayer]):
         corpus: KinematicStructureEntity,
         shelf_scale: Scale,
         slab_thickness: float,
-        name: Optional[str] = None,
-        parent: Optional[KinematicStructureEntity] = None,
-        parent_T_self: Optional[HomogeneousTransformationMatrix] = None,
+        name: str | None = None,
+        parent: KinematicStructureEntity | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> ShelfLayer:
         """
         Spawn this layer's slab and reparent it under the shelf ``corpus`` so the whole
@@ -426,19 +433,19 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
     dimensions, layer count and contents are conditioned on.
     """
 
-    source_ids: Optional[list[MeshCandidate]] = field(default=None)
+    source_ids: list[MeshCandidate] | None = field(default=None)
     """
     Pool of candidate meshes used when placing objects on shelf layers.
     """
 
-    annotation: Optional[Cabinet] = field(default=None, compare=False)
+    annotation: Cabinet | None = field(default=None, compare=False)
     """
     The shelf corpus's annotation in the world.
 
     ``None`` until :meth:`spawn` is called, which sets it to the annotation it creates.
     """
 
-    name: Optional[str] = field(default=None, kw_only=True)
+    name: str | None = field(default=None, kw_only=True)
     """
     Optional explicit name for the spawned corpus annotation and its body.
     """
@@ -463,7 +470,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         return shelf_yaw_radians + math.radians(offset_degrees)
 
     @property
-    def world(self) -> Optional[World]:
+    def world(self) -> World | None:
         """
         The world this shelf was spawned into, or ``None`` before :meth:`spawn` is
         called.
@@ -471,7 +478,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         return None if self.annotation is None else self.annotation.root._world
 
     @property
-    def parent(self) -> Optional[KinematicStructureEntity]:
+    def parent(self) -> KinematicStructureEntity | None:
         """
         The frame this shelf's objects' poses are expressed relative to, or ``None``
         before :meth:`spawn` is called.
@@ -483,7 +490,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         )
 
     @property
-    def corpus(self) -> Optional[Body]:
+    def corpus(self) -> Body | None:
         """
         The shelf corpus's body, so a caller can check objects for collision against its
         walls in addition to each other.
@@ -538,12 +545,14 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         """
         mesh_bottom = body.collision.combined_mesh.bounds[0][2]
         origin_z = slab_top_z - mesh_bottom - 0.005
-        body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            object_.pose.x,
-            object_.pose.y,
-            origin_z,
-            yaw=object_.pose.yaw,
-            reference_frame=corpus,
+        body.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                object_.pose.x,
+                object_.pose.y,
+                origin_z,
+                yaw=object_.pose.yaw,
+                reference_frame=corpus,
+            )
         )
 
     def _rests_on_top(
@@ -688,9 +697,9 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
     def _spawn_corpus_and_slabs(
         self,
         world: World,
-        name: Optional[str] = None,
-        parent: Optional[KinematicStructureEntity] = None,
-        parent_T_self: Optional[HomogeneousTransformationMatrix] = None,
+        name: str | None = None,
+        parent: KinematicStructureEntity | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         *,
         slab_thickness: float,
         corpus_wall_thickness: float,
@@ -723,17 +732,19 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         # slabs are built in that same frame -- see content_frame_yaw.
         yaw_radians = self.content_frame_yaw()
 
-        corpus_pose_in_content_frame = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=0.0,
-            y=0.0,
-            z=footprint.z / 2,
-            yaw=yaw_radians,
-            reference_frame=_parent,
+        corpus_pose_in_content_frame = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=0.0,
+                y=0.0,
+                z=footprint.z / 2,
+                yaw=yaw_radians,
+                reference_frame=_parent,
+            )
         )
         corpus_pose = (
             corpus_pose_in_content_frame
             if parent_T_self is None
-            else parent_T_self.dot(corpus_pose_in_content_frame)
+            else parent_T_self.dot(other=corpus_pose_in_content_frame)
         )
         corpus_annotation = Cabinet.get_annotation_specification(
             name or self.name or "shelf_corpus",
@@ -752,17 +763,19 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         # real geometry needs every slab already standing, not just the ones
         # before it in layer order.
         for index, (layer, height) in enumerate(zip(self.layers, layer_heights)):
-            layer_pose_in_content_frame = HomogeneousTransformationMatrix.from_xyz_rpy(
-                x=0.0,
-                y=0.0,
-                z=height,
-                yaw=yaw_radians,
-                reference_frame=_parent,
+            layer_pose_in_content_frame = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.0,
+                    y=0.0,
+                    z=height,
+                    yaw=yaw_radians,
+                    reference_frame=_parent,
+                )
             )
             layer_pose = (
                 layer_pose_in_content_frame
                 if parent_T_self is None
-                else parent_T_self.dot(layer_pose_in_content_frame)
+                else parent_T_self.dot(other=layer_pose_in_content_frame)
             )
             layer.spawn(
                 world,
@@ -850,7 +863,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
                 body = object_.spawn(
                     world=world,
                     parent=corpus_body,
-                    parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         object_.pose.x,
                         object_.pose.y,
                         slab_top_z,
@@ -866,9 +879,9 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
     def spawn(
         self,
         world: World,
-        name: Optional[str] = None,
-        parent: Optional[KinematicStructureEntity] = None,
-        parent_T_self: Optional[HomogeneousTransformationMatrix] = None,
+        name: str | None = None,
+        parent: KinematicStructureEntity | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         slab_thickness: float = 0.02,
         corpus_wall_thickness: float = 0.03,
     ) -> Cabinet:

@@ -13,7 +13,7 @@ authors = [
 ]
 description = "A qp-based motion controller for robotic systems."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -30,14 +30,20 @@ dependencies = [
     "trimesh>=3.20.2",
     "lxml>=4.5.0",
     "sortedcontainers>=2.4.0",
-    "piqp",
+    "piqp>=0.7",
     "pycollada>=0.7.2",
     "line_profiler>=4.1.3",
     "urdf-parser-py>=0.0.4",
     "giskardpy_bullet_bindings==1.0.1",
     "PyQT5>=5.15.11",
-    "krrood",
-    "semantic_digital_twin",
+    "krrood-core>=26.11.0",
+    "krrood-ormatic>=26.11.0",
+    "krrood-serialization>=26.11.0",
+    "krrood-symbolic-math>=26.11.0",
+    "semantic_digital_twin>=26.11.0",
+    "krrood_spatial_math[casadi]>=26.11.0",
+    "krrood_synchronization>=26.11.0",
+    "cramph>=26.11.0",
 ]
 license = "LGPL-3.0-only"
 
@@ -54,7 +60,10 @@ version = {attr = "giskardpy._version.__version__"}
 
 [dependency-groups]
 workspace = [
+    "cramph",
     "krrood",
+    "krrood_spatial_math",
+    "krrood_synchronization",
     "semantic_digital_twin",
 ]
 
@@ -65,3 +74,10 @@ dev = [
 
 ]
 
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/giskardpy/_version.py" },
+]

@@ -1,29 +1,49 @@
-import copy
+"""
+Tests of storing CAS documents in MongoDB and loading them back through
+:class:`Storage`.
+"""
+
+from __future__ import annotations
+
+# %% Imports
+
 import os
 import uuid
 from dataclasses import dataclass
 
-import open3d as o3d
+import open3d
 import pytest
 import pymongo
 import numpy as np
 
 import robokudo.cas
-from robokudo import world as rk_world
 from robokudo.cas import CAS, CASViews
-from robokudo.descriptors.camera_configs.config_mongodb_playback import (
-    MongoCameraConfig,
-)
-from robokudo.exceptions import StoredCameraTransformFrameMetadataMissing
 from robokudo.io.storage import Storage
-from robokudo.io.storage_reader_interface import StorageReaderInterface
+from robokudo.io.sensor_world import RecordedCameraWorld
+from robokudo.types.camera import CameraObservation
 from robokudo.types.cv import ImageROI
 from robokudo.types.scene import ObjectHypothesis
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.robots.robot_parts import Camera
+from semantic_digital_twin.world import World
+
+from ._perception_world import camera_interface
+
+# %% Camera behavior
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CustomDataclassView:
+    """
+    A dataclass stored as an extra CAS view.
+    """
+
     label: str
     confidence: float
 
@@ -45,26 +65,32 @@ def storage_instance():
 
 @pytest.fixture()
 def cas_data():
+    """
+    :return: A CAS holding a random color image and a random depth image.
+    """
     cas = CAS()
-    """
-    Mock CAS data for testing.
-    """
-    cas.set(CASViews.COLOR_IMAGE, np.random.rand(100, 100, 3))
-    cas.set(CASViews.DEPTH_IMAGE, np.random.rand(100, 100))
+    cas.set(view_name=CASViews.COLOR_IMAGE, value=np.random.rand(100, 100, 3))
+    cas.set(view_name=CASViews.DEPTH_IMAGE, value=np.random.rand(100, 100))
 
     return cas
 
 
 def store_cas_in_storage(storage_instance, cas_data):
-    flat_cas = storage_instance.generate_dict_from_real_cas(cas_data)
+    """
+    Store *cas_data* the way the storage writer does: first each view, then the CAS
+    document that points to them.
+
+    :return: The result of storing the CAS document.
+    """
+    flat_cas = storage_instance.generate_dict_from_real_cas(cas=cas_data)
     flat_cas["view_ids"] = {}
 
     # step 1: persist each view
-    storage_instance.store_views_in_mongo(flat_cas)
+    storage_instance.store_views_in_mongo(cas_dict=flat_cas)
 
     # step 2: persist cas and pointers to each view
     del flat_cas["views"]
-    return storage_instance.store_cas_dict(flat_cas)
+    return storage_instance.store_cas_dict(cas_dict=flat_cas)
 
 
 def create_point_cloud():
@@ -78,21 +104,30 @@ def create_point_cloud():
     )
 
     # Create the point cloud
-    point_cloud = o3d.geometry.PointCloud()
-    point_cloud.points = o3d.utility.Vector3dVector(points)
+    point_cloud = open3d.geometry.PointCloud()
+    point_cloud.points = open3d.utility.Vector3dVector(points)
 
     return point_cloud
 
 
-def create_camera_intrinsic():
+def create_camera_model() -> PinholeCameraModel:
     """
-    Create an Open3D pinhole camera intrinsic for testing.
+    Create a semantic pinhole camera model for testing.
     """
-    return o3d.camera.PinholeCameraIntrinsic(640, 480, 525.0, 526.0, 319.5, 239.5)
+    return PinholeCameraModel(
+        image_resolution=CameraResolution(width=640, height=480),
+        focal_length_x=525.0,
+        focal_length_y=526.0,
+        principal_point=Point2Dimensional(x=319.5, y=239.5),
+    )
 
 
 class TestStorage:
-    def test_drop_database(self, storage_instance):
+    """
+    A CAS stored through :class:`Storage` is loaded back unchanged.
+    """
+
+    def test_drop_database(self, *, storage_instance):
         db_name = storage_instance.db_name
         storage_instance.drop_database()
 
@@ -106,18 +141,18 @@ class TestStorage:
         client = pymongo.MongoClient(host=mongo_host, port=mongo_port)
         assert db_name not in client.list_database_names()
 
-    def test_store_and_retrieve_cas(self, storage_instance, cas_data):
+    def test_store_and_retrieve_cas(self, *, storage_instance, cas_data):
         result = store_cas_in_storage(storage_instance, cas_data)
         # Generate a dict from the CAS and store it
-        flat_cas = storage_instance.generate_dict_from_real_cas(cas_data)
+        flat_cas = storage_instance.generate_dict_from_real_cas(cas=cas_data)
         flat_cas["view_ids"] = {}
 
         # step 1: persist each view
-        storage_instance.store_views_in_mongo(flat_cas)
+        storage_instance.store_views_in_mongo(cas_dict=flat_cas)
 
         # step 2: persist cas and pointers to each view
         del flat_cas["views"]
-        result = storage_instance.store_cas_dict(flat_cas)
+        result = storage_instance.store_cas_dict(cas_dict=flat_cas)
 
         assert result.acknowledged
 
@@ -127,7 +162,13 @@ class TestStorage:
         assert retrieved_cas["timestamp"] == cas_data.timestamp
         assert retrieved_cas["timestamp_readable"] == cas_data.timestamp_readable
 
-    def test_store_and_retrieve_cas_with_single_oh(self, storage_instance, cas_data):
+    def test_store_and_retrieve_cas_with_single_oh(
+        self, *, storage_instance: Storage, cas_data: CAS
+    ) -> None:
+        """
+        A CAS with one object hypothesis is loaded back with its images and its
+        hypothesis.
+        """
         # Generate a dict from the CAS and store it
         oh = ObjectHypothesis()
         oh.source = "test_storage"
@@ -143,15 +184,15 @@ class TestStorage:
 
         result = store_cas_in_storage(storage_instance, cas_data)
 
-        flat_cas = storage_instance.generate_dict_from_real_cas(cas_data)
+        flat_cas = storage_instance.generate_dict_from_real_cas(cas=cas_data)
         flat_cas["view_ids"] = {}
 
         # step 1: persist each view
-        storage_instance.store_views_in_mongo(flat_cas)
+        storage_instance.store_views_in_mongo(cas_dict=flat_cas)
 
         # step 2: persist cas and pointers to each view
         del flat_cas["views"]
-        result = storage_instance.store_cas_dict(flat_cas)
+        result = storage_instance.store_cas_dict(cas_dict=flat_cas)
 
         assert result.acknowledged
 
@@ -165,22 +206,26 @@ class TestStorage:
 
         retrieved_cas = robokudo.cas.CAS()
         retrieved_cas_record["views"] = {}
-        storage_instance.load_views_from_mongo_in_cas(retrieved_cas_record)
+        storage_instance.load_views_from_mongo_in_cas(
+            cas_document=retrieved_cas_record, world=World()
+        )
 
         # Bring flat CAS representation into the proper CAS class
         for view_name, view_content in retrieved_cas_record["views"].items():
-            retrieved_cas.set(view_name, view_content)
+            retrieved_cas.set(view_name=view_name, value=view_content)
 
         storage_instance.load_annotations_from_mongo_in_cas(
-            retrieved_cas_record, retrieved_cas
+            cas_document=retrieved_cas_record, cas=retrieved_cas, world=World()
         )
 
         # Compare the most important views: COLOR and DEPTH Image
         assert np.array_equal(
-            cas_data.get(CASViews.COLOR_IMAGE), retrieved_cas.get(CASViews.COLOR_IMAGE)
+            cas_data.get(view_name=CASViews.COLOR_IMAGE),
+            retrieved_cas.get(view_name=CASViews.COLOR_IMAGE),
         )
         assert np.array_equal(
-            cas_data.get(CASViews.DEPTH_IMAGE), retrieved_cas.get(CASViews.DEPTH_IMAGE)
+            cas_data.get(view_name=CASViews.DEPTH_IMAGE),
+            retrieved_cas.get(view_name=CASViews.DEPTH_IMAGE),
         )
 
         assert len(retrieved_cas.annotations) == 1
@@ -200,7 +245,9 @@ class TestStorage:
             np.asarray(test_pcd.points), np.asarray(retrieved_oh.points.points)
         )
 
-    def test_annotations_are_serialized_with_krrood(self, storage_instance, cas_data):
+    def test_annotations_are_serialized_with_krrood(
+        self, *, storage_instance, cas_data
+    ):
         oh = ObjectHypothesis()
         oh.source = "test_storage"
         oh.id = 1
@@ -217,12 +264,21 @@ class TestStorage:
         assert isinstance(retrieved_cas_record["annotations"], list)
         assert "__json_type__" in retrieved_cas_record["annotations"][0]
 
-    def test_store_and_retrieve_dynamic_extra_views(self, storage_instance, cas_data):
-        cas_data.set("custom_json", {"labels": ["cup", "plate"], "valid": True})
-        cas_data.set("custom_tuple", (1.2, 3.4))
-        cas_data.set("custom_numpy", np.array([[1, 2], [3, 4]], dtype=np.int16))
-        cas_data.set("custom_cloud", create_point_cloud())
-        cas_data.set("pc_cam_intrinsic", create_camera_intrinsic())
+    def test_store_and_retrieve_dynamic_extra_views(
+        self, *, storage_instance: Storage, cas_data: CAS
+    ) -> None:
+        """
+        Views of types the CAS does not declare are loaded back with their values.
+        """
+        cas_data.set(
+            view_name="custom_json", value={"labels": ["cup", "plate"], "valid": True}
+        )
+        cas_data.set(view_name="custom_tuple", value=(1.2, 3.4))
+        cas_data.set(
+            view_name="custom_numpy", value=np.array([[1, 2], [3, 4]], dtype=np.int16)
+        )
+        cas_data.set(view_name="custom_cloud", value=create_point_cloud())
+        cas_data.pointcloud_camera_model = create_camera_model()
 
         result = store_cas_in_storage(storage_instance, cas_data)
         assert result.acknowledged
@@ -236,7 +292,9 @@ class TestStorage:
         assert len(retrieved_cas_record["view_ids"]) >= 6
 
         retrieved_cas_record["views"] = {}
-        storage_instance.load_views_from_mongo_in_cas(retrieved_cas_record)
+        storage_instance.load_views_from_mongo_in_cas(
+            cas_document=retrieved_cas_record, world=World()
+        )
 
         assert retrieved_cas_record["views"]["custom_json"] == {
             "labels": ["cup", "plate"],
@@ -251,20 +309,19 @@ class TestStorage:
             np.asarray(retrieved_cas_record["views"]["custom_cloud"].points),
             np.asarray(create_point_cloud().points),
         )
-        restored_intrinsic = retrieved_cas_record["views"]["pc_cam_intrinsic"]
-        expected_intrinsic = create_camera_intrinsic()
-        assert restored_intrinsic.width == expected_intrinsic.width
-        assert restored_intrinsic.height == expected_intrinsic.height
-        np.testing.assert_allclose(
-            np.asarray(restored_intrinsic.intrinsic_matrix),
-            np.asarray(expected_intrinsic.intrinsic_matrix),
-        )
+        restored_model = retrieved_cas_record["views"][CASViews.POINTCLOUD_CAMERA_MODEL]
+        assert restored_model == create_camera_model()
 
     def test_extra_views_krrood_fallback_for_dataclass(
-        self, storage_instance, cas_data
-    ):
+        self, *, storage_instance: Storage, cas_data: CAS
+    ) -> None:
+        """
+        A view holding a dataclass without a codec of its own is loaded back as that
+        dataclass.
+        """
         cas_data.set(
-            "custom_dataclass", CustomDataclassView(label="cup", confidence=0.9)
+            view_name="custom_dataclass",
+            value=CustomDataclassView(label="cup", confidence=0.9),
         )
 
         result = store_cas_in_storage(storage_instance, cas_data)
@@ -276,7 +333,9 @@ class TestStorage:
         assert retrieved_cas_record is not None
 
         retrieved_cas_record["views"] = {}
-        storage_instance.load_views_from_mongo_in_cas(retrieved_cas_record)
+        storage_instance.load_views_from_mongo_in_cas(
+            cas_document=retrieved_cas_record, world=World()
+        )
 
         restored = retrieved_cas_record["views"]["custom_dataclass"]
         assert isinstance(restored, CustomDataclassView)
@@ -288,28 +347,42 @@ class TestStorage:
             pass
 
         cas = CAS()
-        cas.set(CASViews.COLOR_IMAGE, np.random.rand(10, 10, 3))
-        cas.set(CASViews.DEPTH_IMAGE, np.random.rand(10, 10))
-        cas.set("custom_unsupported", UnsupportedView())
+        cas.set(view_name=CASViews.COLOR_IMAGE, value=np.random.rand(10, 10, 3))
+        cas.set(view_name=CASViews.DEPTH_IMAGE, value=np.random.rand(10, 10))
+        cas.set(view_name="custom_unsupported", value=UnsupportedView())
 
         with pytest.raises(TypeError):
-            Storage.generate_dict_from_real_cas(cas)
+            Storage.generate_dict_from_real_cas(cas=cas)
 
-    def test_camera_to_world_transform_roundtrip_preserves_world_references(
-        self, storage_instance, cas_data
-    ):
+    def test_camera_observation_roundtrip_preserves_current_frame_state(
+        self, *, storage_instance: Storage, cas_data: CAS
+    ) -> None:
+        """
+        A camera observation is loaded into a world holding its recorded camera, with
+        the camera, camera model, timestamp and camera pose it was stored with.
+        """
         world_frame = f"map_{uuid.uuid4().hex[:8]}"
         camera_frame = f"camera_{uuid.uuid4().hex[:8]}"
 
-        rk_world.init_world_with_entity_tracker()
-        rk_world.setup_world_for_camera_frame(
-            world_frame=world_frame, camera_frame=camera_frame
+        sem_world = World()
+        camera_interface().bind_world_T_camera(
+            world=sem_world,
+            reference_frame=world_frame,
+            camera_frame=camera_frame,
+            world_T_camera=HomogeneousTransformationMatrix3Dimensional(),
         )
-        sem_world = rk_world.world_instance()
         camera_body = sem_world.get_body_by_name(camera_frame)
         world_body = sem_world.get_body_by_name(world_frame)
+        camera_model = create_camera_model()
+        camera = Camera(
+            name=PrefixedName(name=camera_frame),
+            root=camera_body,
+            camera_model=camera_model,
+        )
+        with sem_world.modify_world():
+            sem_world.add_semantic_annotation(camera)
 
-        transform = HomogeneousTransformationMatrix.from_xyz_quaternion(
+        transform = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
             pos_x=0.1,
             pos_y=0.2,
             pos_z=0.3,
@@ -320,7 +393,13 @@ class TestStorage:
             child_frame=camera_body,
             reference_frame=world_body,
         )
-        cas_data.camera_to_world_transform = transform
+        observation = CameraObservation(
+            camera=camera,
+            effective_camera_model=camera_model,
+            world_T_camera=transform,
+            timestamp_nanoseconds=123_456_789,
+        )
+        cas_data.camera_observation = observation
 
         result = store_cas_in_storage(storage_instance, cas_data)
         assert result.acknowledged
@@ -329,105 +408,31 @@ class TestStorage:
             {"_id": result.inserted_id}
         )
         assert retrieved_cas_record is not None
-        transform_view_document = storage_instance.db[
-            Storage.VIEW_COLLECTION_NAME
-        ].find_one(
-            {
-                "_id": retrieved_cas_record["view_ids"][
-                    CASViews.CAMERA_TO_WORLD_TRANSFORM
-                ]
-            }
-        )
-        assert transform_view_document["metadata"]["reference_frame_name"] == str(
-            world_body.name
-        )
-        assert transform_view_document["metadata"]["child_frame_name"] == str(
-            camera_body.name
-        )
-
         retrieved_cas_record["views"] = {}
-        storage_instance.load_views_from_mongo_in_cas(retrieved_cas_record)
-        restored_transform = retrieved_cas_record["views"][
-            CASViews.CAMERA_TO_WORLD_TRANSFORM
-        ]
-
-        assert isinstance(restored_transform, HomogeneousTransformationMatrix)
-        np.testing.assert_allclose(restored_transform.to_np(), transform.to_np())
-        assert restored_transform.child_frame is not None
-        assert restored_transform.reference_frame is not None
-        assert str(restored_transform.child_frame.name) == str(camera_body.name)
-        assert str(restored_transform.reference_frame.name) == str(world_body.name)
-
-    def test_storage_reader_rebinds_camera_to_world_transform_to_running_world(
-        self, storage_instance, cas_data
-    ):
-        stored_world_frame = f"stored_map_{uuid.uuid4().hex[:8]}"
-        stored_camera_frame = f"stored_camera_{uuid.uuid4().hex[:8]}"
-
-        rk_world.init_world_with_entity_tracker()
-        rk_world.setup_world_for_camera_frame(
-            world_frame=stored_world_frame,
-            camera_frame=stored_camera_frame,
+        replay_world = World()
+        RecordedCameraWorld(observation=observation).install(
+            reasoning_world=replay_world
         )
-        stored_world = rk_world.world_instance()
-        stored_world_body = stored_world.get_body_by_name(stored_world_frame)
-        stored_camera_body = stored_world.get_body_by_name(stored_camera_frame)
-        transform = HomogeneousTransformationMatrix.from_xyz_quaternion(
-            pos_x=0.4,
-            pos_y=0.5,
-            pos_z=0.6,
-            quat_x=0.0,
-            quat_y=0.0,
-            quat_z=0.0,
-            quat_w=1.0,
-            child_frame=stored_camera_body,
-            reference_frame=stored_world_body,
-        )
-        cas_data.camera_to_world_transform = transform
-
-        result = store_cas_in_storage(storage_instance, cas_data)
-        assert result.acknowledged
-        retrieved_cas_record = storage_instance.db.cas.find_one(
-            {"_id": result.inserted_id}
-        )
-        assert retrieved_cas_record is not None
-
-        rk_world.init_world_with_entity_tracker()
-        running_world = rk_world.world_instance()
-        assert len(running_world.bodies) == 0
-
-        reader = StorageReaderInterface(
-            MongoCameraConfig(db_name=storage_instance.db_name)
-        )
-        retrieved_cas_record["views"] = {}
         storage_instance.load_views_from_mongo_in_cas(
-            retrieved_cas_record,
-            excluded_view_names={CASViews.CAMERA_TO_WORLD_TRANSFORM},
+            cas_document=retrieved_cas_record, world=replay_world
         )
-        reader._restore_camera_to_world_transform(retrieved_cas_record)
-
-        restored_transform = retrieved_cas_record["views"][
-            CASViews.CAMERA_TO_WORLD_TRANSFORM
+        restored_observation = retrieved_cas_record["views"][
+            CASViews.CAMERA_OBSERVATION
         ]
-        assert isinstance(restored_transform, HomogeneousTransformationMatrix)
-        np.testing.assert_allclose(restored_transform.to_np(), transform.to_np())
-        assert restored_transform.reference_frame is running_world.get_body_by_name(
-            stored_world_frame
+        assert restored_observation.camera is not camera
+        assert restored_observation.camera.id == camera.id
+        assert restored_observation.camera.name == camera.name
+        assert restored_observation.camera.camera_model == camera.camera_model
+        assert restored_observation.effective_camera_model == camera_model
+        assert (
+            restored_observation.timestamp_nanoseconds
+            == observation.timestamp_nanoseconds
         )
-        assert restored_transform.child_frame is running_world.get_body_by_name(
-            stored_camera_frame
+        restored_transform = restored_observation.world_T_camera_or_raise()
+        np.testing.assert_allclose(
+            restored_transform.to_np(), observation.world_T_camera_or_raise().to_np()
         )
-        assert len(running_world.get_bodies_by_name(stored_world_frame)) == 1
-        assert len(running_world.get_bodies_by_name(stored_camera_frame)) == 1
-
-    def test_storage_reader_raises_custom_error_when_camera_transform_frame_metadata_is_missing(
-        self,
-    ):
-        reader = StorageReaderInterface.__new__(StorageReaderInterface)
-        view_document = {
-            "payload": {},
-            "metadata": {},
-        }
-
-        with pytest.raises(StoredCameraTransformFrameMetadataMissing):
-            reader._decode_stored_camera_to_world_transform(view_document, {})
+        assert restored_transform.reference_frame is not world_body
+        assert restored_transform.reference_frame.id == world_body.id
+        assert restored_transform.reference_frame.name == world_body.name
+        assert restored_transform.child_frame is restored_observation.camera.root

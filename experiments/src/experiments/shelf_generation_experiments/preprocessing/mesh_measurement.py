@@ -1,13 +1,19 @@
+"""
+Measurements of an object's mesh, and the position correction they imply.
+"""
+
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 import trimesh
 
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix, Point2
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 
 
@@ -19,7 +25,7 @@ class CorrectedPosition:
     provenance of that position.
     """
 
-    position: Point2
+    position: Point2Dimensional
     """
     The object's position in world coordinates.
     """
@@ -48,7 +54,7 @@ class MeshMeasurements:
     :func:`~experiments.shelf_generation_experiments.utils.build_source_id_to_path`.
     """
 
-    _bounds_by_source_id: dict[str, Optional[VolumetricBoundingBox]] = field(
+    _bounds_by_source_id: dict[str, VolumetricBoundingBox | None] = field(
         default_factory=dict
     )
     """
@@ -65,7 +71,7 @@ class MeshMeasurements:
         return sum(bounds is not None for bounds in self._bounds_by_source_id.values())
 
     def corrected_position(
-        self, source_id: str, position: Point2, yaw_degrees: float
+        self, source_id: str, position: Point2Dimensional, yaw_degrees: float
     ) -> CorrectedPosition:
         """
         Correct *position* onto the true centre of *source_id*'s mesh.
@@ -83,22 +89,22 @@ class MeshMeasurements:
         bounds = self.bounds(source_id)
         if bounds is None:
             return CorrectedPosition(position=position, is_mesh_corrected=False)
-        local_offset = Point2(
+        local_offset = Point2Dimensional(
             x=(bounds.min_x + bounds.max_x) / 2,
             y=(bounds.min_y + bounds.max_y) / 2,
         )
-        world_T_local = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_T_local = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             yaw=math.radians(yaw_degrees)
         )
         world_offset = local_offset.transform(world_T_local)
         return CorrectedPosition(
-            position=Point2(
+            position=Point2Dimensional(
                 x=position.x + world_offset.x, y=position.y + world_offset.y
             ),
             is_mesh_corrected=True,
         )
 
-    def bounds(self, source_id: str) -> Optional[VolumetricBoundingBox]:
+    def bounds(self, source_id: str) -> VolumetricBoundingBox | None:
         """
         The measurements of *source_id*'s mesh, loading it on first request.
 
@@ -109,7 +115,7 @@ class MeshMeasurements:
             self._bounds_by_source_id[source_id] = self._measure(source_id)
         return self._bounds_by_source_id[source_id]
 
-    def _measure(self, source_id: str) -> Optional[VolumetricBoundingBox]:
+    def _measure(self, source_id: str) -> VolumetricBoundingBox | None:
         """
         Load *source_id*'s mesh and measure its bounding box.
 
@@ -122,8 +128,8 @@ class MeshMeasurements:
 
     @staticmethod
     def _load_mesh_bounds(
-        source_id: str, scene_directory: Optional[Path]
-    ) -> Optional[VolumetricBoundingBox]:
+        source_id: str, scene_directory: Path | None
+    ) -> VolumetricBoundingBox | None:
         """
         Load and measure *source_id*'s mesh from *scene_directory*.
 
@@ -155,5 +161,5 @@ class MeshMeasurements:
             # The mesh's own frame has no reference frame of its own to carry; this
             # placeholder is never read back, since nothing here calls the
             # AxisAlignedBox operations that dereference origin.reference_frame.
-            origin=HomogeneousTransformationMatrix(),
+            origin=HomogeneousTransformationMatrix3Dimensional(),
         )

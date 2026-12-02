@@ -1,21 +1,26 @@
+"""
+Fixtures and helpers that the tests of semantic_digital_twin share.
+"""
+
+from __future__ import annotations
+
 import os
 
 import pytest
 from dataclasses import dataclass, field
-from importlib.resources import files
-from pathlib import Path
 from typing_extensions import Optional, Tuple
 
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.callbacks.callback import StateChangeCallback
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
-from semantic_digital_twin.spatial_types.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
-    PrismaticConnection,
-    RevoluteConnection,
+    ScrewAxisConnection,
     FixedConnection,
     OmniDrive,
 )
@@ -51,7 +56,7 @@ class StateChangeCounter(StateChangeCallback):
     Number of state changes announced since this callback was registered.
     """
 
-    publish_changes_of_last_call: Optional[bool] = field(default=None, init=False)
+    publish_changes_of_last_call: bool | None = field(default=None, init=False)
     """
     The ``publish_changes`` the most recent announcement carried.
     """
@@ -65,7 +70,7 @@ class StateChangeCounter(StateChangeCallback):
 
 
 @pytest.fixture
-def world_setup() -> Tuple[
+def world_setup() -> tuple[
     World,
     Body,
     Body,
@@ -73,6 +78,11 @@ def world_setup() -> Tuple[
     Body,
     Body,
 ]:
+    """
+    :return: A world whose root carries a free-floating base, from which two branches
+        hang: ``l1`` with ``l2`` on a slider, and ``r1`` with ``r2`` on a hinge; and
+        the bodies ``l1``, ``l2``, the base, ``r1`` and ``r2``.
+    """
     world = World()
     root = Body(name=PrefixedName(name="root", prefix="world"))
     l1 = Body(name=PrefixedName("l1"))
@@ -89,11 +99,21 @@ def world_setup() -> Tuple[
         )
         world.add_degree_of_freedom(dof)
 
-        c_l1_l2 = PrismaticConnection(
-            parent=l1, child=l2, raw_dof=dof, axis=Vector3.X(reference_frame=l1)
+        c_l1_l2 = ScrewAxisConnection(
+            screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                axis=Vector3Dimensional.X(reference_frame=l1)
+            ),
+            parent=l1,
+            child=l2,
+            raw_dof=dof,
         )
-        c_r1_r2 = RevoluteConnection(
-            parent=r1, child=r2, raw_dof=dof, axis=Vector3.Z(reference_frame=r1)
+        c_r1_r2 = ScrewAxisConnection(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z(reference_frame=r1)
+            ),
+            parent=r1,
+            child=r2,
+            raw_dof=dof,
         )
         bf_root_l1 = FixedConnection(parent=bf, child=l1)
         bf_root_r1 = FixedConnection(parent=bf, child=r1)
@@ -109,6 +129,10 @@ def world_setup() -> Tuple[
 
 @pytest.fixture
 def world_setup_simple():
+    """
+    :return: A world with a box, a cylinder, a sphere, a mesh and a compound body, each
+        on a 6 DoF connection to the root, followed by these five bodies.
+    """
     world = World()
     root = Body(name=PrefixedName(name="root", prefix="world"))
     body1 = Body(
@@ -116,7 +140,7 @@ def world_setup_simple():
         collision=ShapeCollection(
             [
                 Box(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
                     scale=Scale(0.2, 0.2, 0.2),
                 )
             ]
@@ -127,7 +151,7 @@ def world_setup_simple():
         collision=ShapeCollection(
             [
                 Cylinder(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
                     width=0.5,
                     height=0.2,
                 )
@@ -137,7 +161,12 @@ def world_setup_simple():
     body3 = Body(
         name=PrefixedName("sphere", prefix="test"),
         collision=ShapeCollection(
-            [Sphere(origin=HomogeneousTransformationMatrix.from_xyz_rpy(), radius=0.1)]
+            [
+                Sphere(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
+                    radius=0.1,
+                )
+            ]
         ),
     )
 
@@ -146,13 +175,8 @@ def world_setup_simple():
         collision=ShapeCollection(
             [
                 Mesh(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(),
-                    filename=os.path.join(
-                        Path(files("semantic_digital_twin")).parent.parent,
-                        "resources",
-                        "stl",
-                        "jeroen_cup.stl",
-                    ),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
+                    filename="package://iai_objects/objects/jeroen_cup.stl",
                     scale=Scale(10, 10, 10),
                 )
             ]
@@ -163,11 +187,15 @@ def world_setup_simple():
         collision=ShapeCollection(
             [
                 Box(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(x=0.05),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                        x=0.05
+                    ),
                     scale=Scale(0.1, 0.2, 0.2),
                 ),
                 Box(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(x=-0.05),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                        x=-0.05
+                    ),
                     scale=Scale(0.1, 0.2, 0.2),
                 ),
             ]
@@ -207,6 +235,9 @@ def world_setup_simple():
 
 @pytest.fixture()
 def ray_test_world():
+    """
+    :return: A world of a few boxes to cast rays at.
+    """
     world = World()
     root = Body(name=PrefixedName(name="root", prefix="world"))
     body1 = Body(
@@ -214,7 +245,7 @@ def ray_test_world():
         collision=ShapeCollection(
             [
                 Box(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
                     scale=Scale(0.25, 0.25, 0.25),
                 )
             ]
@@ -225,7 +256,7 @@ def ray_test_world():
         collision=ShapeCollection(
             [
                 Box(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(),
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
                     scale=Scale(0.25, 0.25, 0.25),
                 )
             ]
@@ -234,14 +265,24 @@ def ray_test_world():
     body3 = Body(
         name=PrefixedName("name3", prefix="test"),
         collision=ShapeCollection(
-            [Sphere(origin=HomogeneousTransformationMatrix.from_xyz_rpy(), radius=0.01)]
+            [
+                Sphere(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
+                    radius=0.01,
+                )
+            ]
         ),
     )
 
     body4 = Body(
         name=PrefixedName("name4", prefix="test"),
         collision=ShapeCollection(
-            [Sphere(origin=HomogeneousTransformationMatrix.from_xyz_rpy(), radius=0.01)]
+            [
+                Sphere(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
+                    radius=0.01,
+                )
+            ]
         ),
     )
 
@@ -273,17 +314,17 @@ def ray_test_world():
 
 @pytest.fixture
 def two_arm_robot_world():
-    urdf_dir = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "..", "resources", "urdf"
-    )
-    robot = os.path.join(urdf_dir, "simple_two_arm_robot.urdf")
+    """
+    :return: A world with the simple two arm robot on an omnidirectional drive.
+    """
+    robot = "package://iai_objects/urdf/simple_two_arm_robot.urdf"
     world = World()
     with world.modify_world():
         localization_body = Body(name=PrefixedName("odom_combined"))
         world.add_kinematic_structure_entity(localization_body)
 
         robot_parser = URDFParser.from_file(file_path=robot)
-        world_with_robot = robot_parser.parse()
+        world_with_robot = robot_parser.create_world()
         # world_with_pr2.plot_kinematic_structure()
         root = world_with_robot.root
         c_root_bf = OmniDrive.create_with_dofs(
@@ -300,7 +341,7 @@ def pr2_world():
     )
     pr2 = os.path.join(urdf_dir, "pr2_kinematic_tree.urdf")
     pr2_parser = URDFParser.from_file(file_path=pr2)
-    world_with_pr2 = pr2_parser.parse()
+    world_with_pr2 = pr2_parser.create_world()
     with world_with_pr2.modify_world():
         pr2_root = world_with_pr2.root
         localization_body = Body(name=PrefixedName("odom_combined"))

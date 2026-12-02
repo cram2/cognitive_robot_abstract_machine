@@ -14,17 +14,18 @@ authors = [{ name = "AICOR Institute", email = "you@example.com" }]
 # Add dependencies on all workspace members by their distribution names
 # uv will resolve these to editable installs via [tool.uv.sources]
 dependencies = [
-  "coraplex",
-  "giskardpy",
-  "semantic_digital_twin",
-  "krrood",
-  "random-events",
-  "probabilistic_model",
-  "robokudo",
-  "physics_simulators",
-  "experiments",
-  "segmind",
-  "cramera",
+  "coraplex>=26.11.0",
+  "giskardpy>=26.11.0",
+  "cramph>=26.11.0",
+  "semantic_digital_twin>=26.11.0",
+  "krrood>=26.11.0",
+  "robokudo>=26.11.0",
+  "physics_simulators>=26.11.0",
+  "experiments>=26.11.0",
+  "segmind>=26.11.0",
+  "krrood_spatial_math>=26.11.0",
+  "krrood_compute_resources>=26.11.0",
+  "krrood_synchronization>=26.11.0",
   "ipykernel>=7.2.0",
   "lark-parser>=0.12.0",
   "tqdm"
@@ -39,11 +40,11 @@ dev = [
     "pytest-cov",
     "setuptools>=68",
     "wheel",
-    "objgraph",
     "treon",
     "bokeh",
     "mypy>=1.8",
-    "docformatter",
+    "krrood-development-tools>=26.11.0",
+    "krrood-probabilistic-models[gui]>=26.11.0",
 ]
 
 doc = [
@@ -72,6 +73,12 @@ doc = [
 ]
 
 [tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "cognitive_robot_abstract_machine/_version.py" },
+]
 # make treon require docopt-ng instead of the unmaintained docopt
 override-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt-ng"] },
@@ -85,29 +92,59 @@ exclude-dependencies = [
 members = [
   "coraplex",
   "giskardpy",
+  "cramph",
   "semantic_digital_twin",
   "krrood",
-  "random_events",
-  "probabilistic_model",
+  "krrood/krrood-core",
+  "krrood/krrood-serialization",
+  "krrood/krrood-code-generation",
+  "krrood/krrood-symbolic-math",
+  "krrood/krrood-rustworkx-utils",
+  "krrood/krrood-eql",
+  "krrood/krrood-planning",
+  "krrood/krrood-ormatic",
+  "krrood/krrood-probabilistic",
+  "krrood/krrood-rdr",
+  "krrood/krrood-ontomatic",
+  "krrood/krrood-development-tools",
+  "krrood/krrood-random-events",
+  "krrood/krrood-probabilistic-models",
   "physics_simulators",
   "robokudo",
   "experiments",
   "segmind",
-  "cramera"
+  "domain_models/krrood_spatial_math",
+  "domain_models/krrood_compute_resources",
+  "domain_models/krrood_synchronization"
 ]
 
 [tool.uv.sources]
 coraplex       = { workspace = true }
 giskardpy             = { workspace = true }
+cramph                = { workspace = true }
 semantic_digital_twin = { workspace = true }
 krrood                = { workspace = true }
-probabilistic_model   = { workspace = true }
-random_events         = { workspace = true }
+krrood-core = { workspace = true }
+krrood-serialization = { workspace = true }
+krrood-code-generation = { workspace = true }
+krrood-symbolic-math = { workspace = true }
+krrood-rustworkx-utils = { workspace = true }
+krrood-eql = { workspace = true }
+krrood-planning = { workspace = true }
+krrood-ormatic = { workspace = true }
+krrood-probabilistic = { workspace = true }
+krrood-rdr = { workspace = true }
+krrood-ontomatic = { workspace = true }
+krrood-development-tools = { workspace = true }
+krrood-random-events = { workspace = true }
+krrood-probabilistic-models = { workspace = true }
 robokudo              = { workspace = true }
 physics_simulators    = { workspace = true }
 segmind               = { workspace = true }
 experiments           = { workspace = true }
-cramera                = { workspace = true }
+krrood_spatial_math   = { workspace = true }
+krrood_compute_resources = { workspace = true }
+krrood_synchronization = { workspace = true }
 
 [tool.poetry]
 package-mode = false
@@ -115,15 +152,30 @@ package-mode = false
 [tool.poetry.dependencies]
 coraplex = { path = "coraplex", develop = true }
 giskardpy = { path = "giskardpy", develop = true }
+cramph = { path = "cramph", develop = true }
 semantic_digital_twin = { path = "semantic_digital_twin", develop = true }
 krrood = { path = "krrood", develop = true }
-random_events = { path = "random_events", develop = true }
-probabilistic_model = { path = "probabilistic_model", develop = true }
+krrood-core = { path = "krrood/krrood-core", develop = true }
+krrood-serialization = { path = "krrood/krrood-serialization", develop = true }
+krrood-code-generation = { path = "krrood/krrood-code-generation", develop = true }
+krrood-symbolic-math = { path = "krrood/krrood-symbolic-math", develop = true }
+krrood-rustworkx-utils = { path = "krrood/krrood-rustworkx-utils", develop = true }
+krrood-eql = { path = "krrood/krrood-eql", develop = true }
+krrood-planning = { path = "krrood/krrood-planning", develop = true }
+krrood-ormatic = { path = "krrood/krrood-ormatic", develop = true }
+krrood-probabilistic = { path = "krrood/krrood-probabilistic", develop = true }
+krrood-rdr = { path = "krrood/krrood-rdr", develop = true }
+krrood-ontomatic = { path = "krrood/krrood-ontomatic", develop = true }
+krrood-development-tools = { path = "krrood/krrood-development-tools", develop = true }
+krrood-random-events = { path = "krrood/krrood-random-events", develop = true }
+krrood-probabilistic-models = { path = "krrood/krrood-probabilistic-models", develop = true }
 robokudo = { path = "robokudo", develop = true }
 physics_simulators = { path = "physics_simulators", develop = true }
 experiments = { path = "experiments", develop = true }
 segmind = { path = "segmind", develop = true }
-cramera = { path = "cramera", develop = true }
+krrood_spatial_math = { path = "domain_models/krrood_spatial_math", develop = true }
+krrood_compute_resources = { path = "domain_models/krrood_compute_resources", develop = true }
+krrood_synchronization = { path = "domain_models/krrood_synchronization", develop = true }
 
 [tool.setuptools]
 packages = ["cognitive_robot_abstract_machine"]
@@ -132,8 +184,19 @@ package-dir = {"" = "."}
 [tool.setuptools.dynamic]
 version = {attr = "cognitive_robot_abstract_machine._version.__version__"}
 
-[tool.docformatter]
-make-summary-multi-line = true
-pre-summary-newline = true
-close-quotes-on-newline = true
-black = true
+# The files `krrood check` leaves alone, wherever it runs: pre-commit or CI.
+[tool.krrood.check]
+exclude = [
+    # generated by ORMatic, never written by hand
+    '(^|/)ormatic_interface\.py$',
+    # generated by scripts/sync_version.py, never written by hand
+    '(^|/)_version\.py$',
+    # the inputs of krrood's checker tests, which break the rules on purpose
+    '^test/krrood_test/test_development_tools/dataset/',
+    # the input of the ORM interface import check's tests, which breaks it on purpose
+    '^test/cognitive_robot_abstract_machine_test/dataset/orm_interface_imports/',
+    # the ripple down rules expert answers, left unchecked for now
+    '^test/krrood_test/test_ripple_down_rules/test_expert_answers/',
+    # the tests, left unchecked
+    '^test/',
+]

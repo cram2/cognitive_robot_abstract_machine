@@ -18,11 +18,12 @@ import trimesh
 from krrood.entity_query_language.utils import camel_case_to_words
 from numpy.typing import NDArray
 from scipy.spatial import cKDTree
-from typing_extensions import Optional, Type
 
 from semantic_digital_twin.part_finding.relationships import PartRelationshipInspector
 from semantic_digital_twin.part_finding.splitting import PartFinder, MeshSplit
-from semantic_digital_twin.semantic_annotations.mixins import PartWholeRelationship
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
+    HasParts,
+)
 
 # %% the question and its answer
 
@@ -45,7 +46,7 @@ class PartQuery:
     The mesh's triangles, as rows of three indices into :attr:`vertices`.
     """
 
-    whole_type: Type[PartWholeRelationship]
+    whole_type: type[HasParts]
     """
     The type of annotation the mesh belongs to.
     """
@@ -59,7 +60,7 @@ class PartQuery:
     def from_mesh(
         cls,
         mesh: trimesh.Trimesh,
-        whole_type: Type[PartWholeRelationship],
+        whole_type: type[HasParts],
         relationship_names: list[str],
     ) -> PartQuery:
         """
@@ -88,7 +89,7 @@ class PartQuery:
         :return: The part-whole relationships whose parts are wanted.
         """
         return [
-            PartRelationshipInspector.named(self.whole_type, name)
+            PartRelationshipInspector.named(whole_type=self.whole_type, name=name)
             for name in self.relationship_names
         ]
 
@@ -180,6 +181,6 @@ class LocatedFacesFinder(PartFinder):
     the part's faces, in meters.
     """
 
-    def split(self, mesh: trimesh.Trimesh) -> Optional[MeshSplit]:
+    def split(self, mesh: trimesh.Trimesh) -> MeshSplit | None:
         distances, _ = cKDTree(self.face_centers).query(mesh.triangles_center)
         return MeshSplit.from_mesh(mesh, distances <= self.tolerance)

@@ -14,11 +14,12 @@ It handles:
 import logging
 
 import open3d as o3d  # this import creates a SIGINT during unit test execution....
-from typing_extensions import Any, Dict, List, Optional, Union
+from typing_extensions import Any
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.defs import PACKAGE_NAME
 from robokudo.vis.visualizer import Visualizer
+
+logger = logging.getLogger(__name__)
 
 
 class O3DVisualizer(Visualizer, Visualizer.Observer):
@@ -44,16 +45,16 @@ class O3DVisualizer(Visualizer, Visualizer.Observer):
         """
         super().__init__(*args, **kwargs)
 
-        self.viewer3d: Optional[Viewer3D] = None
+        self.viewer3d: Viewer3D | None = None
         """
         Open3D viewer instance.
         """
-        self.shared_visualizer_state.register_observer(self)
+        self.shared_visualizer_state.register_observer(observer=self)
 
     def notify(
         self,
+        *,
         observable: Visualizer.Observable,
-        *args: Any,
         **kwargs: Any,
     ) -> None:
         """
@@ -100,7 +101,7 @@ class O3DVisualizer(Visualizer, Visualizer.Observer):
                     active_annotator_instance.name
                 ].geometries
 
-            self.viewer3d.update_cloud(geometries)
+            self.viewer3d.update_cloud(geometries=geometries)
 
         tick_result = (
             self.viewer3d.tick()
@@ -142,10 +143,6 @@ class Viewer3D(object):
         """
         Name identifier for the point cloud.
         """
-        self.rk_logger: logging.Logger = logging.getLogger(PACKAGE_NAME)
-        """
-        Logger instance.
-        """
         app: o3d.visualization.gui.Application = (
             o3d.visualization.gui.Application.instance
         )
@@ -154,7 +151,7 @@ class Viewer3D(object):
         """
         app.initialize()
 
-        self.rk_logger.info(
+        logger.info(
             "Starting O3DVisualizer. 3D output might be broken if no success message follows. "
             "Try rebooting the machine if running local or check GPU passthrough in Docker."
         )
@@ -165,11 +162,11 @@ class Viewer3D(object):
         """
         Open3D visualizer instance.
         """
-        self.rk_logger.info("Starting O3DVisualizer was successful")
+        logger.info("Starting O3DVisualizer was successful")
 
         app.add_window(self.main_vis)
 
-        self.visualized_geometries: List[str] = []
+        self.visualized_geometries: list[str] = []
         """
         List of the names of the currently visualized geometries.
         """
@@ -187,7 +184,7 @@ class Viewer3D(object):
         return tick_return
 
     def update_cloud(
-        self, geometries: Optional[Union[o3d.geometry.Geometry, Dict, List]]
+        self, *, geometries: o3d.geometry.Geometry | dict | list | None
     ) -> None:
         """
         Update the displayed geometries.
@@ -206,7 +203,7 @@ class Viewer3D(object):
 
         # local method to add a single geometry. either based on the geometry being fully
         # defined with a dict or being a plain geometry object
-        def add(g: Union[o3d.geometry.PointCloud, Dict, List], n: int) -> None:
+        def add(g: o3d.geometry.PointCloud | dict | list, n: int) -> None:
             # Skip empty point clouds as they generate errors during the update
             if isinstance(g, o3d.geometry.PointCloud) and len(g.points) == 0:
                 return
@@ -223,7 +220,7 @@ class Viewer3D(object):
         # Add all geometries from the given parameter.
         # It is safe to either input a plain geometry object or a list of objects.
         def add_all(
-            geometries_to_add: Union[o3d.geometry.Geometry, Dict, List],
+            geometries_to_add: o3d.geometry.Geometry | dict | list,
         ) -> None:
             n = 1
             if isinstance(geometries_to_add, list):

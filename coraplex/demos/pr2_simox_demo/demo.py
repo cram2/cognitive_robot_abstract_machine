@@ -5,32 +5,37 @@ Plan cereal grasps with Simox and execute standard CoraPlex actions in simulatio
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from typing_extensions import TYPE_CHECKING
 
-from coraplex.datastructures.dataclasses import Context
-from coraplex.demonstrations import RobotDemonstration, RobotDemonstrationRosSession
+from coraplex.demonstrations import RobotDemonstration
+from coraplex.external_interfaces.exceptions import SimoxPlanningFailed
 from coraplex.external_interfaces.simox_grasp_planner import (
     SimoxConfiguration,
     SimoxGraspPlanner,
     RosSimoxService,
 )
-from coraplex.plans.factories import sequential
+from coraplex.plans.context_extensions import RobotAccess, StatementGrounding
 from coraplex.robot_plans.actions.composite.transporting import PickAndPlaceAction
 from coraplex.robot_plans.actions.core.pick_up import PickUpAction
 from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.robot_body import MoveTorsoAction, ParkArmsAction
+from cramph.composites import Sequence
+from cramph.statechart import Statechart
 from krrood.entity_query_language.factories import a, variable_from
+from krrood.patterns.path_enumeration import PathEnumeration
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
+)
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Cereal
-from semantic_digital_twin.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
-)
 from semantic_digital_twin.specifications.kinematic_structure_entities import (
     BodySpecification,
 )
@@ -41,14 +46,36 @@ from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.specifications.worlds import WorldSpecification
 
 if TYPE_CHECKING:
-    from coraplex.plans.plan_node import PlanNode
+    from cramph.context import ContextExtension, StatechartContext
     from semantic_digital_twin.robots.robot_parts import AbstractRobot
     from semantic_digital_twin.world import World
 
 # %% simulation scene and actions
 
 
-@dataclass
+class SceneFile(PathEnumeration):
+    """
+    Files relative to an optional custom scene directory.
+    """
+
+    APARTMENT = "worlds/apartment.urdf"
+    CEREAL = "objects/breakfast_cereal.stl"
+
+    def locate(self, *, resource_directory: Path | None) -> str:
+        """
+        :return: The file in the custom directory or the ROS asset package.
+        """
+        if resource_directory is not None:
+            return str(resource_directory / self)
+        uri = (
+            f"package://iai_apartment/urdf/{self.name}"
+            if self is SceneFile.APARTMENT
+            else f"package://iai_objects/objects/{self.name}"
+        )
+        return PackageUriResolver().resolve(uri)
+
+
+@dataclass(kw_only=True)
 class SimoxDemonstration(RobotDemonstration):
     """
     Try ranked Simox candidates through the shared manipulation pipeline.
@@ -59,29 +86,46 @@ class SimoxDemonstration(RobotDemonstration):
     Robot whose tool calibration is supplied to the planner.
     """
 
-    planner: SimoxGraspPlanner = field(kw_only=True)
+    ros_node_name: str = "simox_demo_client"
     """
-    External grasp planner with an active transport.
-    """
-
-    resource_directory: Path = field(
-        default_factory=lambda: Path(__file__).resolve().parents[2] / "resources"
-    )
-    """
-    Directory containing the apartment and cereal meshes.
+    Node name registered for a run.
     """
 
-    cereal_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            2.37, 1.8, 1.0487
+    planner: SimoxGraspPlanner | None = None
+    """
+    External planner supplied by a caller, or None to borrow the demo's ROS node.
+    """
+
+    configuration: SimoxConfiguration | None = None
+    """
+    Model and search settings for the planner created from the demo's ROS node.
+    """
+
+    resource_directory: Path | None = None
+    """
+    Custom resource directory, or None to use the ROS asset packages.
+    """
+
+    cereal_body_name: str = "cereal"
+    """
+    Name assigned to the cereal body in the simulated scene.
+    """
+
+    cereal_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=2.37, y=1.8, z=1.0487
+            )
         )
     )
     """
     Cereal placement in the simulated apartment, in metres.
     """
 
-    robot_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(1.72, 1.8)
+    robot_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.72, y=1.8)
+        )
     )
     """
     Initial simulated robot base placement.
@@ -99,62 +143,100 @@ class SimoxDemonstration(RobotDemonstration):
 
     def scene_specification(self) -> WorldSpecification:
         return WorldSpecification.from_urdf(
-            str(self.resource_directory / "worlds/apartment.urdf")
+            SceneFile.APARTMENT.locate(resource_directory=self.resource_directory)
         )
 
     def robot_specification(self) -> RobotSpecification:
-        return RobotSpecification(self.used_robot, world_T_odom=self.robot_start)
+        return RobotSpecification(
+            semantic_annotation_type=self.used_robot, localization_pose=self.robot_start
+        )
 
-    def is_scene_populated(self, world: World) -> bool:
+    def is_scene_populated(self, *, world: World) -> bool:
         return bool(world.get_semantic_annotations_by_type(Cereal))
 
-    def populate_scene(self, world: World) -> None:
+    def populate_scene(self, *, world: World) -> None:
+        """
+        Add the cereal carton at its simulated start pose.
+        """
         SemanticAnnotationWithRootSpecification(
-            name="cereal",
+            name=self.cereal_body_name,
             semantic_annotation_type=Cereal,
             root_specification=BodySpecification.mesh(
-                "cereal", str(self.resource_directory / "objects/breakfast_cereal.stl")
+                name=self.cereal_body_name,
+                filename=SceneFile.CEREAL.locate(
+                    resource_directory=self.resource_directory
+                ),
             ),
         ).spawn(world, parent_T_self=self.cereal_start)
 
-    def build_context(self, world: World) -> Context:
-        return Context(
-            world=world,
-            robot=world.get_semantic_annotations_by_type(PR2)[0],
-            ros_node=self.ros_node,
-            sampling_seed=0,
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
+        [robot] = world.get_semantic_annotations_by_type(self.used_robot)
+        return [RobotAccess(robot=robot), StatementGrounding()]
+
+    @property
+    def grasp_planner(self) -> SimoxGraspPlanner:
+        """
+        :return: The supplied planner or a ROS planner for this run.
+        """
+        if self.planner is not None:
+            return self.planner
+        if self.configuration is None or self.ros_node is None:
+            raise SimoxPlanningFailed(
+                reason="The demo needs a model configuration and a ROS session"
+            )
+        return SimoxGraspPlanner(
+            configuration=self.configuration,
+            service=RosSimoxService(node=self.ros_node),
         )
 
-    def build_plan(self, context: Context) -> PlanNode:
-        robot = context.robot
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
+        robot = context.require_extension(extension_type=RobotAccess).robot
         cereal = context.world.get_semantic_annotations_by_type(Cereal)[0]
         arm = robot.get_right_arm_if_specified()
-        results = self.planner.plan_grasps_for_body(cereal, arm, robot.root)
+        results = self.grasp_planner.plan_grasps_for_body(
+            graspable=cereal, arm=arm, robot_frame=robot.root
+        )
         cereal_pose = cereal.root.global_pose
-        target = Pose(
-            position=Point3(
-                float(cereal_pose.position.x),
-                float(cereal_pose.position.y) + self.placement_offset,
-                float(cereal_pose.position.z),
+        target = Pose3Dimensional(
+            position=Point3Dimensional(
+                x=float(cereal_pose.position.x),
+                y=float(cereal_pose.position.y) + self.placement_offset,
+                z=float(cereal_pose.position.z),
             ),
             orientation=cereal_pose.orientation,
             reference_frame=context.world.root,
         )
         pick_and_place = a(PickAndPlaceAction)(
             pick_up=a(PickUpAction)(
-                grasp=variable_from([result.candidate for result in results]), arm=arm
+                grasp_candidate=variable_from([result.candidate for result in results]),
+                arm=arm,
             ),
-            place=PlaceAction(object_designator=cereal, target_location=target),
+            place=PlaceAction(arm=arm, graspable=cereal, goal_pose=target),
         )
-        return sequential(
-            [
-                ParkArmsAction(list(robot.all_arms)),
-                MoveTorsoAction(self.torso_state),
-                pick_and_place,
-                ParkArmsAction(list(robot.all_arms)),
-            ],
-            context=context,
+        statechart = Statechart(context=context)
+        statechart.add_node(
+            node=Sequence(
+                nodes=[
+                    ParkArmsAction(arms=robot.all_arms),
+                    MoveTorsoAction(torso_state=self.torso_state),
+                    pick_and_place,
+                    ParkArmsAction(arms=robot.all_arms),
+                ]
+            )
         )
+        return statechart
+
+    def tear_down(self) -> None:
+        """
+        Stop publishing the simulated world before releasing the ROS session.
+        """
+        with ExitStack() as cleanup:
+            if self.ros_session is not None and not self.ros_session.owns_context:
+                cleanup.callback(self.ros_session.stop)
+                self.ros_session = None
+            cleanup.callback(super().tear_down)
+            if self.visualization is not None:
+                self.visualization.stop()
 
 
 # %% command line
@@ -169,16 +251,12 @@ def main() -> None:
     parser.add_argument("--num-grasps", type=int, default=15)
     parser.add_argument("--timeout-ms", type=int, default=30000)
     arguments = parser.parse_args()
-    configuration = SimoxConfiguration.for_pr2(arguments.robot_xml.resolve())
+    configuration = SimoxConfiguration.from_pr2_model(
+        robot_model_path=arguments.robot_xml.resolve()
+    )
     configuration.num_grasps_to_plan = arguments.num_grasps
     configuration.timeout_ms = arguments.timeout_ms
-    with RobotDemonstrationRosSession.start("simox_demo_client") as session:
-        planner = SimoxGraspPlanner(configuration, RosSimoxService(session.node))
-        demonstration = SimoxDemonstration(planner=planner)
-        try:
-            demonstration.run()
-        finally:
-            demonstration.stop_visualization()
+    SimoxDemonstration(configuration=configuration).run()
 
 
 if __name__ == "__main__":

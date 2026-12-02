@@ -13,12 +13,11 @@ The module supports:
 """
 
 from dataclasses import dataclass, field
-from typing_extensions import List
 from builtin_interfaces.msg import Time
 from robokudo.types.core import Type
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Pose(Type):
     """6-DOF pose representation.
 
@@ -27,18 +26,18 @@ class Pose(Type):
     * 3D rotation as quaternion (x,y,z,w)
     """
 
-    rotation: List[float] = field(default_factory=list)
+    rotation: list[float] = field(default_factory=list)
     """
     Quaternion rotation of the pose in x,y,z,w order
     """
 
-    translation: List[float] = field(default_factory=list)
+    translation: list[float] = field(default_factory=list)
     """
     Translation of the pose in x,y,z order
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Position(Type):
     """3-DOF position representation.
 
@@ -46,10 +45,10 @@ class Position(Type):
     * 3D translation (x,y,z)
     """
 
-    translation: List[float] = field(default_factory=list)
+    translation: list[float] = field(default_factory=list)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StampedPose(Pose):
     """Timestamped 6-DOF pose with reference frame."""
 
@@ -61,7 +60,7 @@ class StampedPose(Pose):
     timestamp: Time = field(default_factory=Time)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StampedPosition(Position):
     """Timestamped 3-DOF position with reference frame."""
 
@@ -73,7 +72,7 @@ class StampedPosition(Position):
     timestamp: Time = field(default_factory=Time)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StampedTransform(StampedPose):
     """Timestamped transform between coordinate frames.
 

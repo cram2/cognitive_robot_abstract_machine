@@ -4,24 +4,38 @@ Codec registry and serializers for CAS view persistence.
 
 from __future__ import annotations
 
+from robokudo.io.exceptions import CASViewCodecMissing, UnknownViewSerializer
+
 import array
 import base64
 import importlib
 import io
 from dataclasses import dataclass, field
+from enum import StrEnum
+from uuid import UUID
+
+from krrood.adapters.json_serializer import DataclassJSONSerializer
+from krrood.patterns.classproperty import classproperty
 
 import numpy as np
-from typing_extensions import Any, Dict, Iterable, List, Optional
-from robokudo import world
+from typing_extensions import Any, Iterable
+from robokudo.exceptions import InvalidCameraObservation
 from robokudo.io.cas_annotation_codecs import krrood_to_json, krrood_from_json
+from robokudo.types.camera import CameraObservation
 from robokudo.io.open3d_codec_utils import (
-    o3d,
     is_open3d_point_cloud,
     encode_open3d_point_cloud_to_base64_pcd,
     decode_open3d_point_cloud_from_base64_pcd,
 )
 from robokudo.types.tf import StampedTransform
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
+    WorldEntityWithIDKwargsTracker,
+)
+from semantic_digital_twin.robots.robot_parts import Camera
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 
 
 def _recursive_convert(value: Any) -> Any:
@@ -39,11 +53,11 @@ def _recursive_convert(value: Any) -> Any:
     return value
 
 
-def _ros_message_to_dict(msg: Any) -> Dict[str, Any]:
+def _ros_message_to_dict(msg: Any) -> dict[str, Any]:
     """
     Convert a ROS message object into plain dictionary data.
     """
-    result: Dict[str, Any] = {}
+    result: dict[str, Any] = {}
     for field_name, _ in msg.get_fields_and_field_types().items():
         value = getattr(msg, field_name)
         if hasattr(value, "get_fields_and_field_types"):
@@ -55,7 +69,7 @@ def _ros_message_to_dict(msg: Any) -> Dict[str, Any]:
     return result
 
 
-def _dict_to_ros_message(message_type: type[Any], data_dict: Dict[str, Any]) -> Any:
+def _dict_to_ros_message(message_type: type[Any], data_dict: dict[str, Any]) -> Any:
     """
     Populate a ROS message instance from plain dictionary data.
     """
@@ -111,21 +125,7 @@ def _load_type(type_name: str) -> type[Any]:
     return getattr(module, class_name)
 
 
-def _is_open3d_pinhole_camera_intrinsic(value: Any) -> bool:
-    """
-    Check whether a value is an Open3D pinhole camera intrinsic object.
-    """
-    value_type = value.__class__
-    return (
-        value_type.__name__ == "PinholeCameraIntrinsic"
-        and value_type.__module__.startswith("open3d.")
-        and hasattr(value, "intrinsic_matrix")
-        and hasattr(value, "width")
-        and hasattr(value, "height")
-    )
-
-
-@dataclass
+@dataclass(kw_only=True)
 class ViewPayload:
     """
     Persistence envelope for a single CAS view.
@@ -134,9 +134,9 @@ class ViewPayload:
     serializer_id: str
     payload: Any
     type_name: str
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_document(self, view_name: str) -> Dict[str, Any]:
+    def to_document(self, *, view_name: str) -> dict[str, Any]:
         """
         Build a storage document for one encoded view.
         """
@@ -149,7 +149,7 @@ class ViewPayload:
         }
 
     @staticmethod
-    def from_document(document: Dict[str, Any]) -> "ViewPayload":
+    def from_document(*, document: dict[str, Any]) -> ViewPayload:
         """
         Create a payload object from a storage document.
         """
@@ -168,21 +168,25 @@ class ViewCodec:
 
     serializer_id: str
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Return ``True`` when this codec can encode ``value``.
         """
         raise NotImplementedError
 
-    def encode(self, value: Any) -> ViewPayload:
+    def encode(self, *, value: Any) -> ViewPayload:
         """
         Encode a runtime value into a :class:`ViewPayload`.
         """
         raise NotImplementedError
 
-    def decode(self, payload: ViewPayload) -> Any:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> Any:
         """
         Decode a persisted payload back into a runtime value.
+
+        :param payload: The persisted payload.
+        :param kwargs: The keyword arguments that resolve world entities the payload
+            refers to.
         """
         raise NotImplementedError
 
@@ -194,13 +198,13 @@ class JsonLikeCodec(ViewCodec):
 
     serializer_id: str = "json_like_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is already JSON-compatible.
         """
         return _is_json_like(value)
 
-    def encode(self, value: Any) -> ViewPayload:
+    def encode(self, *, value: Any) -> ViewPayload:
         """
         Wrap a JSON-like value without further transformation.
         """
@@ -210,7 +214,7 @@ class JsonLikeCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> Any:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> Any:
         """
         Return the raw payload value.
         """
@@ -224,13 +228,13 @@ class TupleCodec(ViewCodec):
 
     serializer_id: str = "tuple_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is a tuple.
         """
         return isinstance(value, tuple)
 
-    def encode(self, value: tuple[Any, ...]) -> ViewPayload:
+    def encode(self, *, value: tuple[Any, ...]) -> ViewPayload:
         """
         Encode a tuple as a list payload.
         """
@@ -240,7 +244,7 @@ class TupleCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> tuple[Any, ...]:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> tuple[Any, ...]:
         """
         Decode list payload data back to a tuple.
         """
@@ -254,13 +258,13 @@ class BytesCodec(ViewCodec):
 
     serializer_id: str = "bytes_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is ``bytes`` or ``bytearray``.
         """
         return isinstance(value, (bytes, bytearray))
 
-    def encode(self, value: bytes | bytearray) -> ViewPayload:
+    def encode(self, *, value: bytes | bytearray) -> ViewPayload:
         """
         Encode bytes as a base64 text payload.
         """
@@ -271,7 +275,7 @@ class BytesCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> bytes:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> bytes:
         """
         Decode base64 text payload into raw bytes.
         """
@@ -285,13 +289,13 @@ class NumpyCodec(ViewCodec):
 
     serializer_id: str = "numpy_npy_base64_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is a NumPy array.
         """
         return isinstance(value, np.ndarray)
 
-    def encode(self, value: np.ndarray) -> ViewPayload:
+    def encode(self, *, value: np.ndarray) -> ViewPayload:
         """
         Encode a NumPy array as base64 encoded ``.npy`` data.
         """
@@ -304,7 +308,7 @@ class NumpyCodec(ViewCodec):
             metadata={"dtype": str(value.dtype), "shape": list(value.shape)},
         )
 
-    def decode(self, payload: ViewPayload) -> np.ndarray:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> np.ndarray:
         """
         Decode base64 encoded ``.npy`` payload data.
         """
@@ -320,13 +324,13 @@ class RosMessageCodec(ViewCodec):
 
     serializer_id: str = "ros_message_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value looks like a ROS message.
         """
         return hasattr(value, "get_fields_and_field_types")
 
-    def encode(self, value: Any) -> ViewPayload:
+    def encode(self, *, value: Any) -> ViewPayload:
         """
         Encode a ROS message to dictionary payload data.
         """
@@ -336,7 +340,7 @@ class RosMessageCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> Any:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> Any:
         """
         Decode dictionary payload data to a ROS message object.
         """
@@ -351,13 +355,13 @@ class Open3DPointCloudCodec(ViewCodec):
 
     serializer_id: str = "open3d_pointcloud_pcd_base64_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is an Open3D point cloud.
         """
         return is_open3d_point_cloud(value)
 
-    def encode(self, value: Any) -> ViewPayload:
+    def encode(self, *, value: Any) -> ViewPayload:
         """
         Encode a point cloud as base64-encoded PCD data.
         """
@@ -367,74 +371,11 @@ class Open3DPointCloudCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> Any:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> Any:
         """
         Decode base64-encoded PCD data to an Open3D point cloud.
         """
         return decode_open3d_point_cloud_from_base64_pcd(payload.payload)
-
-
-class Open3DPinholeCameraIntrinsicCodec(ViewCodec):
-    """
-    Codec for Open3D pinhole camera intrinsic values.
-    """
-
-    serializer_id: str = "open3d_pinhole_camera_intrinsic_v1"
-
-    def can_encode(self, value: Any) -> bool:
-        """
-        Check whether the value is an Open3D pinhole camera intrinsic.
-        """
-        return _is_open3d_pinhole_camera_intrinsic(value)
-
-    def encode(self, value: Any) -> ViewPayload:
-        """
-        Encode an Open3D pinhole intrinsic into JSON-compatible payload data.
-        """
-        intrinsic_matrix = np.asarray(value.intrinsic_matrix, dtype=float)
-        if intrinsic_matrix.shape != (3, 3):
-            raise ValueError(
-                "Open3D pinhole camera intrinsic matrix must have shape (3, 3)."
-            )
-        return ViewPayload(
-            serializer_id=self.serializer_id,
-            payload={
-                "width": int(value.width),
-                "height": int(value.height),
-                "intrinsic_matrix": intrinsic_matrix.tolist(),
-            },
-            type_name=_full_type_name(value),
-        )
-
-    def decode(self, payload: ViewPayload) -> Any:
-        """
-        Decode payload data to an Open3D pinhole intrinsic object.
-        """
-        payload_data: Dict[str, Any] = payload.payload
-        width = int(payload_data["width"])
-        height = int(payload_data["height"])
-        intrinsic_matrix = np.asarray(payload_data["intrinsic_matrix"], dtype=float)
-        if intrinsic_matrix.shape != (3, 3):
-            raise ValueError(
-                "Serialized Open3D camera intrinsic matrix must have shape (3, 3)."
-            )
-
-        fx = float(intrinsic_matrix[0, 0])
-        fy = float(intrinsic_matrix[1, 1])
-        cx = float(intrinsic_matrix[0, 2])
-        cy = float(intrinsic_matrix[1, 2])
-
-        try:
-            camera_intrinsic_type = _load_type(payload.type_name)
-        except Exception:  # pragma: no cover - fallback for cpu/cuda module differences
-            camera_intrinsic_type = o3d.camera.PinholeCameraIntrinsic
-
-        try:
-            return camera_intrinsic_type(width, height, fx, fy, cx, cy)
-        except Exception:
-            camera_intrinsic = camera_intrinsic_type()
-            camera_intrinsic.set_intrinsics(width, height, fx, fy, cx, cy)
-            return camera_intrinsic
 
 
 class StampedTransformCodec(ViewCodec):
@@ -444,13 +385,13 @@ class StampedTransformCodec(ViewCodec):
 
     serializer_id: str = "robokudo_stamped_transform_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is a ``StampedTransform``.
         """
         return isinstance(value, StampedTransform)
 
-    def encode(self, value: StampedTransform) -> ViewPayload:
+    def encode(self, *, value: StampedTransform) -> ViewPayload:
         """
         Encode a ``StampedTransform`` into plain dictionary data.
         """
@@ -469,7 +410,7 @@ class StampedTransformCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> StampedTransform:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> StampedTransform:
         """
         Decode plain dictionary data to a ``StampedTransform``.
         """
@@ -484,20 +425,22 @@ class StampedTransformCodec(ViewCodec):
         return result
 
 
-class HomogeneousTransformationMatrixCodec(ViewCodec):
+class HomogeneousTransformationMatrix3DimensionalCodec(ViewCodec):
     """
     Codec for SemDT homogeneous transformation matrices.
     """
 
     serializer_id: str = "semdt_homogeneous_transform_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Check whether the value is a homogeneous transformation matrix.
         """
-        return isinstance(value, HomogeneousTransformationMatrix)
+        return isinstance(value, HomogeneousTransformationMatrix3Dimensional)
 
-    def encode(self, value: HomogeneousTransformationMatrix) -> ViewPayload:
+    def encode(
+        self, *, value: HomogeneousTransformationMatrix3Dimensional
+    ) -> ViewPayload:
         """
         Encode a transformation matrix with its native JSON representation.
         """
@@ -519,13 +462,124 @@ class HomogeneousTransformationMatrixCodec(ViewCodec):
             },
         )
 
-    def decode(self, payload: ViewPayload) -> HomogeneousTransformationMatrix:
+    def decode(
+        self, *, payload: ViewPayload, **kwargs: Any
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
-        Decode matrix payload data using the active world entity tracker.
+        Decode matrix payload data, resolving its frames with ``kwargs``.
         """
-        tracker = world.get_world_entity_tracker()
-        kwargs = tracker.create_kwargs() if tracker is not None else {}
-        return HomogeneousTransformationMatrix.from_json(payload.payload, **kwargs)
+        return HomogeneousTransformationMatrix3Dimensional.from_json(
+            data=payload.payload, **kwargs
+        )
+
+
+# %% Recorded camera observations
+@dataclass(kw_only=True)
+class RecordedCameraObservation:
+    """
+    Image calibration and optical pose linked to a recorded camera.
+    """
+
+    camera_id: str
+    """
+    Identifier of the semantic camera in the recorded world.
+    """
+
+    effective_camera_model: PinholeCameraModel
+    """
+    Projection model matching the recorded image.
+    """
+
+    world_T_camera: HomogeneousTransformationMatrix3Dimensional | None
+    """
+    Sampled optical-frame pose in world coordinates.
+    """
+
+    timestamp_nanoseconds: int
+    """
+    Frame acquisition time in nanoseconds since the Unix epoch.
+    """
+
+
+@dataclass(kw_only=True)
+class CameraObservationCodec(ViewCodec):
+    """
+    Persist optical image observations linked to recorded cameras.
+    """
+
+    @classproperty
+    def serializer_id(cls: type[CameraObservationCodec]) -> str:
+        """
+        Identifier of the recorded camera observation format.
+
+        :return: Serialization identifier used by the codec registry.
+        """
+        return "robokudo_camera_observation_v3"
+
+    def can_encode(self, *, value: Any) -> bool:
+        """
+        :return: Whether *value* is a :class:`CameraObservation`.
+        """
+        return isinstance(value, CameraObservation)
+
+    def encode(self, *, value: CameraObservation) -> ViewPayload:
+        """
+        Record the optical pose and image calibration linked to the semantic camera.
+
+        :param value: Camera observation to persist.
+        :return: Serialized observation linked to its semantic camera.
+        """
+        recorded = RecordedCameraObservation(
+            camera_id=str(value.camera.id),
+            effective_camera_model=value.effective_camera_model,
+            world_T_camera=value.world_T_camera,
+            timestamp_nanoseconds=value.timestamp_nanoseconds,
+        )
+        return ViewPayload(
+            serializer_id=self.serializer_id,
+            payload=DataclassJSONSerializer.to_json(instance=recorded),
+            type_name=_full_type_name(value),
+        )
+
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> CameraObservation:
+        """
+        Restore the observation against the entity tracker that the keyword arguments
+        carry; see :meth:`decode_with_tracker`.
+        """
+        return self.decode_with_tracker(
+            payload=payload,
+            tracker=WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs),
+        )
+
+    def decode_with_tracker(
+        self, *, payload: ViewPayload, tracker: WorldEntityWithIDKwargsTracker
+    ) -> CameraObservation:
+        """
+        Restore the observation against a recorded world's entity tracker.
+
+        :param payload: Serialized optical image observation.
+        :param tracker: Entity tracker resolving the recorded camera and pose frames.
+        :return: Observation referencing the tracked semantic camera.
+        :raises InvalidCameraObservation: If the recorded camera or model is invalid.
+        """
+        recorded = DataclassJSONSerializer.from_json(
+            data=payload.payload,
+            clazz=RecordedCameraObservation,
+            **tracker.create_kwargs(),
+        )
+        camera = tracker.get(key=UUID(recorded.camera_id))
+        if not isinstance(camera, Camera):
+            raise InvalidCameraObservation(reason="recorded entity is not a camera")
+        if not isinstance(recorded.effective_camera_model, PinholeCameraModel):
+            raise InvalidCameraObservation(
+                reason="the payload does not contain a pinhole camera model"
+            )
+        return CameraObservation(
+            camera=camera,
+            effective_camera_model=recorded.effective_camera_model,
+            world_T_camera=recorded.world_T_camera,
+            timestamp_nanoseconds=recorded.timestamp_nanoseconds,
+        )
 
 
 class KrroodCodec(ViewCodec):
@@ -535,7 +589,7 @@ class KrroodCodec(ViewCodec):
 
     serializer_id: str = "krrood_json_v1"
 
-    def can_encode(self, value: Any) -> bool:
+    def can_encode(self, *, value: Any) -> bool:
         """
         Probe whether KRROOD can serialize the given value.
         """
@@ -545,7 +599,7 @@ class KrroodCodec(ViewCodec):
         except Exception:
             return False
 
-    def encode(self, value: Any) -> ViewPayload:
+    def encode(self, *, value: Any) -> ViewPayload:
         """
         Encode a value using KRROOD JSON serialization.
         """
@@ -555,20 +609,21 @@ class KrroodCodec(ViewCodec):
             type_name=_full_type_name(value),
         )
 
-    def decode(self, payload: ViewPayload) -> Any:
+    def decode(self, *, payload: ViewPayload, **kwargs: Any) -> Any:
         """
-        Decode a value using KRROOD JSON deserialization.
+        Decode a value using KRROOD JSON deserialization, resolving the world entities
+        it refers to with ``kwargs``.
         """
-        return krrood_from_json(payload.payload)
+        return krrood_from_json(payload.payload, **kwargs)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CASViewCodecRegistry:
     """
     Registry that routes CAS views to matching codecs.
     """
 
-    codecs: List[ViewCodec] = field(default_factory=list)
+    codecs: list[ViewCodec] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         """
@@ -582,76 +637,94 @@ class CASViewCodecRegistry:
                 BytesCodec(),
                 NumpyCodec(),
                 Open3DPointCloudCodec(),
-                Open3DPinholeCameraIntrinsicCodec(),
                 StampedTransformCodec(),
-                HomogeneousTransformationMatrixCodec(),
+                CameraObservationCodec(),
+                HomogeneousTransformationMatrix3DimensionalCodec(),
                 RosMessageCodec(),
                 KrroodCodec(),
                 JsonLikeCodec(),
             ]
         )
 
-    def _find_encoder(self, value: Any) -> Optional[ViewCodec]:
+    def _find_encoder(self, *, value: Any) -> ViewCodec | None:
         """
         Return the first registered codec that can encode ``value``.
         """
         for codec in self.codecs:
-            if codec.can_encode(value):
+            if codec.can_encode(value=value):
                 return codec
         return None
 
-    def _find_decoder(self, serializer_id: str) -> ViewCodec:
+    def _find_decoder(self, *, serializer_id: str) -> ViewCodec:
         """
         Return the codec registered for a serializer identifier.
         """
         for codec in self.codecs:
             if codec.serializer_id == serializer_id:
                 return codec
-        raise ValueError(f"Unknown CAS view serializer '{serializer_id}'.")
+        raise UnknownViewSerializer(serializer_id=serializer_id)
 
     def encode_view(
-        self, view_name: str, value: Any, strict: bool = True
-    ) -> Optional[Dict[str, Any]]:
+        self, *, view_name: str, value: Any, strict: bool = True
+    ) -> dict[str, Any] | None:
         """
         Encode a single CAS view into a storage document.
+
+        :param view_name: Name identifying the view in the stored document.
+        :param value: View contents to serialize.
+        :param strict: Whether a missing codec raises an exception instead of skipping
+            the view.
+        :return: Encoded view document, or ``None`` if skipped without a matching codec.
+        :raises CASViewCodecMissing: If no codec accepts the value and strict mode is
+            enabled.
         """
-        codec = self._find_encoder(value)
+        codec = self._find_encoder(value=value)
         if codec is None:
             if strict:
-                raise TypeError(
-                    f"No codec registered for CAS view '{view_name}' with type '{type(value)}'."
-                )
+                raise CASViewCodecMissing(view_name=view_name, value_type=type(value))
             return None
-        return codec.encode(value).to_document(view_name=view_name)
+        return codec.encode(value=value).to_document(view_name=view_name)
 
-    def decode_view(self, document: Dict[str, Any]) -> tuple[str, Any]:
+    def decode_view(
+        self, *, document: dict[str, Any], **kwargs: Any
+    ) -> tuple[str, Any]:
         """
         Decode a single storage document into one CAS view.
+
+        :param document: The storage document.
+        :param kwargs: The keyword arguments that resolve world entities the view refers
+            to.
         """
         view_name = document["view_name"]
-        payload = ViewPayload.from_document(document)
-        codec = self._find_decoder(payload.serializer_id)
-        return view_name, codec.decode(payload)
+        payload = ViewPayload.from_document(document=document)
+        codec = self._find_decoder(serializer_id=payload.serializer_id)
+        return view_name, codec.decode(payload=payload, **kwargs)
 
     def encode_views(
-        self, views: Dict[str, Any], strict: bool = True
-    ) -> List[Dict[str, Any]]:
+        self, *, views: dict[str, Any], strict: bool = True
+    ) -> list[dict[str, Any]]:
         """
         Encode multiple CAS views into storage documents.
         """
-        documents: List[Dict[str, Any]] = []
+        documents: list[dict[str, Any]] = []
         for view_name, value in views.items():
-            document = self.encode_view(view_name, value, strict=strict)
+            document = self.encode_view(view_name=view_name, value=value, strict=strict)
             if document is not None:
                 documents.append(document)
         return documents
 
-    def decode_views(self, documents: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+    def decode_views(
+        self, *, documents: Iterable[dict[str, Any]], **kwargs: Any
+    ) -> dict[str, Any]:
         """
         Decode storage documents into CAS view values.
+
+        :param documents: The storage documents.
+        :param kwargs: The keyword arguments that resolve world entities the views refer
+            to.
         """
-        result: Dict[str, Any] = {}
+        result: dict[str, Any] = {}
         for document in documents:
-            view_name, view_value = self.decode_view(document)
+            view_name, view_value = self.decode_view(document=document, **kwargs)
             result[view_name] = view_value
         return result

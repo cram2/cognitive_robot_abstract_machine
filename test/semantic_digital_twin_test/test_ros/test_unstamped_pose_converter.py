@@ -12,7 +12,7 @@ from semantic_digital_twin.adapters.ros.ros2_to_semdt_converters import (
 from semantic_digital_twin.adapters.ros.semdt_to_ros2_converters import (
     PoseToRos2Converter,
 )
-from semantic_digital_twin.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 
 # %% standalone conversion
 
@@ -21,7 +21,9 @@ def test_unstamped_pose_round_trip_without_world() -> None:
     """
     A pose without a header round-trips without creating a digital twin.
     """
-    expected = Pose.from_xyz_rpy(0.6, -0.2, 0.9, roll=0.3, pitch=-0.7, yaw=1.1)
+    expected = Pose3Dimensional.from_xyz_rpy(
+        0.6, -0.2, 0.9, roll=0.3, pitch=-0.7, yaw=1.1
+    )
     message = PoseToRos2Converter.convert(expected)
 
     result = PoseToSemDTConverter.convert(message)

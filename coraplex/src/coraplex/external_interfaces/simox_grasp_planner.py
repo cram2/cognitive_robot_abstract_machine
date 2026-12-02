@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-# %% imports
-
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass
@@ -17,6 +15,10 @@ from xml.etree.ElementTree import Element, ElementTree, SubElement
 import numpy as np
 from typing_extensions import TYPE_CHECKING
 
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from coraplex.external_interfaces.exceptions import (
     InvalidSimoxResponse,
     SimoxPlanningFailed,
@@ -28,13 +30,12 @@ from semantic_digital_twin.adapters.ros.semdt_to_ros2_converters import (
     PoseToRos2Converter,
 )
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix, Pose
 
 if TYPE_CHECKING:
     from geometry_msgs.msg import Pose as RosPose
     from rclpy.node import Node
     from semantic_digital_twin.robots.robot_parts import Arm
-    from semantic_digital_twin.semantic_annotations.mixins import HasGraspCandidates
+    from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
     from semantic_digital_twin.world_description.world_entity import Body
 
 # %% service data
@@ -59,7 +60,7 @@ class SimoxObjectFormat(StrEnum):
     STL = "stl"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimoxConfiguration:
     """External robot model and its tool calibration, expressed in metres."""
 
@@ -67,7 +68,7 @@ class SimoxConfiguration:
     """Robot XML readable by the service process."""
     end_effector_name: str
     """End effector declared in the external robot XML."""
-    simox_T_tool: HomogeneousTransformationMatrix
+    simox_T_tool: HomogeneousTransformationMatrix3Dimensional
     """CoraPlex tool frame expressed in the external tool frame."""
     preshape_name: str = "open"
     """External model's open-hand configuration."""
@@ -81,16 +82,18 @@ class SimoxConfiguration:
     """Planner time budget in milliseconds."""
 
     @classmethod
-    def for_pr2(cls, robot_model_path: Path) -> SimoxConfiguration:
+    def from_pr2_model(cls, *, robot_model_path: Path) -> SimoxConfiguration:
         """Calibrate the PR2 model whose tool is at 0.13 m with +90 degree pitch."""
         return cls(
-            robot_model_path,
-            "r_gripper",
-            HomogeneousTransformationMatrix.from_xyz_rpy(z=0.05, pitch=-np.pi / 2),
+            robot_model_path=robot_model_path,
+            end_effector_name="r_gripper",
+            simox_T_tool=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                z=0.05, pitch=-np.pi / 2
+            ),
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimoxRequest:
     """One planning request in the external robot's base frame."""
 
@@ -98,15 +101,15 @@ class SimoxRequest:
     """Robot and search parameters."""
     object_model_path: Path
     """Object XML readable by the service process."""
-    object_pose: Pose
+    object_pose: Pose3Dimensional
     """Object placement in the robot base frame, in metres."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimoxResponse:
     """Parallel arrays returned by Simox, with poses already in metres."""
 
-    grasp_poses: list[Pose]
+    grasp_poses: list[Pose3Dimensional]
     """External tool goals in the requested robot base frame."""
     qualities: list[float]
     """Planner quality for each pose."""
@@ -114,7 +117,7 @@ class SimoxResponse:
     """Measured force-closure result for each pose."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RankedGrasp:
     """A standard grasp candidate together with its external evaluation."""
 
@@ -129,16 +132,16 @@ class RankedGrasp:
 # %% transport
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimoxService(ABC):
     """The external planner boundary, independent of ROS lifecycle ownership."""
 
     @abstractmethod
-    def plan(self, request: SimoxRequest) -> SimoxResponse:
+    def plan(self, *, request: SimoxRequest) -> SimoxResponse:
         """Return evaluated tool poses, or raise when the request cannot complete."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RosSimoxService(SimoxService):
     """Call Simox through a borrowed node with an executor already spinning."""
 
@@ -151,12 +154,12 @@ class RosSimoxService(SimoxService):
     response_grace_period: float = 5.0
     """Additional seconds allowed for serialization and transport."""
 
-    def plan(self, request: SimoxRequest) -> SimoxResponse:
+    def plan(self, *, request: SimoxRequest) -> SimoxResponse:
         service_type = import_module(SimoxInterface.MODULE).PlanGrasp
         client = self.node.create_client(service_type, self.service_name)
         if not client.wait_for_service(timeout_sec=self.availability_timeout):
             self.node.destroy_client(client)
-            raise SimoxPlanningFailed("Service is unavailable")
+            raise SimoxPlanningFailed(reason="Service is unavailable")
         message = service_type.Request()
         configuration = request.configuration
         message.robot_model_path = str(configuration.robot_model_path)
@@ -178,25 +181,27 @@ class RosSimoxService(SimoxService):
             future.cancel()
         self.node.destroy_client(client)
         if not completed:
-            raise SimoxPlanningFailed("Service response timed out")
+            raise SimoxPlanningFailed(reason="Service response timed out")
         response = future.result()
         if response is None or not response.success:
             raise SimoxPlanningFailed(
-                "No response" if response is None else response.error_message
+                reason="No response" if response is None else response.error_message
             )
         return SimoxResponse(
-            [self.pose_from_message(pose) for pose in response.grasp_poses],
-            list(response.qualities),
-            list(response.are_force_closure),
+            grasp_poses=[
+                self.pose_from_message(message=pose) for pose in response.grasp_poses
+            ],
+            qualities=list(response.qualities),
+            are_force_closure=list(response.are_force_closure),
         )
 
     @staticmethod
-    def pose_from_message(message: RosPose) -> Pose:
+    def pose_from_message(*, message: RosPose) -> Pose3Dimensional:
         """Validate and normalize a metre-valued ROS pose without assigning a frame."""
         if not np.isfinite(
             [message.position.x, message.position.y, message.position.z]
         ).all():
-            raise InvalidSimoxResponse("Non-finite position")
+            raise InvalidSimoxResponse(reason="Non-finite position")
         quaternion = np.array(
             [
                 message.orientation.x,
@@ -207,7 +212,7 @@ class RosSimoxService(SimoxService):
         )
         quaternion_norm = np.linalg.norm(quaternion)
         if not np.isfinite(quaternion_norm) or quaternion_norm == 0:
-            raise InvalidSimoxResponse("Invalid quaternion")
+            raise InvalidSimoxResponse(reason="Invalid quaternion")
         normalized_message = deepcopy(message)
         (
             normalized_message.orientation.x,
@@ -221,7 +226,7 @@ class RosSimoxService(SimoxService):
 # %% object export and candidate conversion
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimoxGraspPlanner:
     """Generate standard candidates while retaining Simox's ranking metadata."""
 
@@ -231,7 +236,7 @@ class SimoxGraspPlanner:
     """Transport used to request grasps."""
 
     def plan_grasps_for_body(
-        self, graspable: HasGraspCandidates, arm: Arm, robot_frame: Body
+        self, *, graspable: IsGraspable, arm: Arm, robot_frame: Body
     ) -> list[RankedGrasp]:
         """Plan for an annotation using an explicit robot base and gripper.
 
@@ -239,48 +244,64 @@ class SimoxGraspPlanner:
         metres, in the annotation root's frame. Returned candidates follow that root
         even when the object moves after the request.
         """
-        world = graspable.root._world
-        base_T_object = world.transform(graspable.root.global_pose, robot_frame)
+        world = graspable.root.space
+        if world is None:
+            raise SimoxPlanningFailed(reason="Object is not in a world")
+        base_T_object = world.compute_forward_kinematics(
+            root=robot_frame, tip=graspable.root
+        )
         with TemporaryDirectory(prefix="coraplex-simox-") as directory:
-            object_path = self.export_object(graspable, Path(directory))
+            object_path = self.export_object(
+                graspable=graspable, directory=Path(directory)
+            )
             response = self.service.plan(
-                SimoxRequest(self.configuration, object_path, base_T_object)
+                request=SimoxRequest(
+                    configuration=self.configuration,
+                    object_model_path=object_path,
+                    object_pose=base_T_object.pose,
+                )
             )
         count = len(response.grasp_poses)
         if len(response.qualities) != count or len(response.are_force_closure) != count:
-            raise InvalidSimoxResponse("Pose, quality and force-closure counts differ")
+            raise InvalidSimoxResponse(
+                reason="Pose, quality and force-closure counts differ"
+            )
         if count == 0:
-            raise SimoxPlanningFailed("No grasp candidates returned")
+            raise SimoxPlanningFailed(reason="No grasp candidates returned")
         if not np.isfinite(response.qualities).all():
-            raise InvalidSimoxResponse("Non-finite quality")
+            raise InvalidSimoxResponse(reason="Non-finite quality")
         results = []
         gripper = arm.end_effector
         for pose, quality, force_closure in zip(
             response.grasp_poses, response.qualities, response.are_force_closure
         ):
             if not np.isfinite(pose.to_np()).all():
-                raise InvalidSimoxResponse("Non-finite pose")
+                raise InvalidSimoxResponse(reason="Non-finite pose")
             object_T_tool = (
-                base_T_object.homogeneous_matrix.inverse()
-                @ pose.homogeneous_matrix
+                base_T_object.inverse()
+                @ pose.to_coordinate_change()
                 @ self.configuration.simox_T_tool
             )
-            object_T_grasp = HomogeneousTransformationMatrix.from_point_rotation_matrix(
-                point=object_T_tool @ gripper.tool_P_grasp_when_closed,
-                rotation_matrix=object_T_tool.rotation_matrix @ gripper.tool_R_grasp,
-                reference_frame=graspable.root,
+            object_T_grasp = (
+                HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                    point=object_T_tool @ gripper.tool_P_grasp_when_closed,
+                    rotation_matrix=object_T_tool.rotation @ gripper.tool_R_grasp,
+                    reference_frame=graspable.root,
+                )
             )
             results.append(
                 RankedGrasp(
-                    GraspCandidate(graspable, object_T_grasp.pose),
-                    float(quality),
-                    bool(force_closure),
+                    candidate=GraspCandidate(
+                        graspable=graspable, grasp_pose=object_T_grasp.pose
+                    ),
+                    quality=float(quality),
+                    is_force_closure=bool(force_closure),
                 )
             )
         return sorted(results, key=lambda result: result.quality, reverse=True)
 
     @staticmethod
-    def export_object(graspable: HasGraspCandidates, directory: Path) -> Path:
+    def export_object(*, graspable: IsGraspable, directory: Path) -> Path:
         """Export the annotation's placed geometry in metres for the Simox STL loader."""
         mesh_path = directory / SimoxObjectFormat.MESH
         graspable.grasp_surface().export(mesh_path)

@@ -1,3 +1,9 @@
+"""
+Tests of parsing MJCF files into a world.
+"""
+
+from __future__ import annotations
+
 import os.path
 import shutil
 
@@ -6,8 +12,18 @@ import numpy
 import pytest
 
 from semantic_digital_twin.adapters.mjcf import MJCFParser
-from semantic_digital_twin.adapters.multi_sim import MujocoLight, MujocoTendon
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
+from semantic_digital_twin.adapters.multi_sim import (
+    MujocoBuilder,
+    MujocoLight,
+    MujocoTendon,
+)
+from semantic_digital_twin.world_description.contact import (
+    ContactFriction,
+    ContactParameters,
+)
 from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.geometry import Mesh
 
 MJCF_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
@@ -61,8 +77,8 @@ def test_from_file_defaults_the_prefix_to_the_file_name():
 
 
 def test_parsing_twice_yields_independent_worlds(table_xml_parser):
-    first = table_xml_parser.parse()
-    second = table_xml_parser.parse()
+    first = table_xml_parser.create_world()
+    second = table_xml_parser.create_world()
 
     assert first is not second
     first_ids = {body.id for body in first.bodies}
@@ -73,7 +89,7 @@ def test_parsing_twice_yields_independent_worlds(table_xml_parser):
 
 def test_table_parsing(table_xml_parser):
     body_num = 7
-    world = table_xml_parser.parse()
+    world = table_xml_parser.create_world()
     world.validate()
 
     assert len(world.kinematic_structure_entities) == body_num
@@ -85,7 +101,7 @@ def test_table_parsing(table_xml_parser):
 
 
 def test_kitchen_parsing(kitchen_xml_parser):
-    world = kitchen_xml_parser.parse()
+    world = kitchen_xml_parser.create_world()
     world.validate()
 
     assert len(world.kinematic_structure_entities) > 0
@@ -93,7 +109,7 @@ def test_kitchen_parsing(kitchen_xml_parser):
 
 
 def test_apartment_parsing(apartment_xml_parser):
-    world = apartment_xml_parser.parse()
+    world = apartment_xml_parser.create_world()
     world.validate()
 
     assert len(world.kinematic_structure_entities) > 0
@@ -101,7 +117,7 @@ def test_apartment_parsing(apartment_xml_parser):
 
 
 def test_pr2_parsing(pr2_xml_parser):
-    world = pr2_xml_parser.parse()
+    world = pr2_xml_parser.create_world()
     world.validate()
 
     assert len(world.kinematic_structure_entities) > 0
@@ -131,7 +147,7 @@ def test_joint_position_limits_are_python_floats():
     MuJoCo reports them as numpy scalars, which do not interoperate with the symbolic-math layer (``numpy_scalar - symbol`` makes numpy
     try to arrayify the symbol) and break motion planning on the joint.
     """
-    world = MJCFParser.from_xml_string(HINGED_BODY_MJCF).parse()
+    world = MJCFParser.from_xml_string(HINGED_BODY_MJCF).create_world()
     limits = world.get_degree_of_freedom_by_name("hinge").limits
     assert type(limits.lower.position) is float
     assert type(limits.upper.position) is float
@@ -157,7 +173,7 @@ def test_light_is_parsed_and_attached_to_its_parent_body():
     lost all lighting information, falling back to MuJoCo's minimal default camera
     headlight instead of the scene's own intended lights.
     """
-    world = MJCFParser.from_xml_string(LIT_WORLD_MJCF).parse()
+    world = MJCFParser.from_xml_string(LIT_WORLD_MJCF).create_world()
 
     lights = [
         light_property
@@ -186,9 +202,34 @@ Scene whose single body carries one geom that takes part in contact and one that
 excluded from it.
 """
 
+CONTACT_DIMENSIONALITY_SCENE = os.path.join(
+    DATASET_DIR, "contact_dimensionality_scene.xml"
+)
+"""
+Scene with two boxes declaring the same friction, one resolving its contacts in MuJoCo's
+default dimensions and one also resisting turning.
+"""
+
+
+@pytest.mark.parametrize(
+    "body_name, acting_friction",
+    [
+        ("sliding_box", ContactFriction(sliding=0.8, torsional=0.0, rolling=0.0)),
+        ("turning_box", ContactFriction(sliding=0.8, torsional=0.02, rolling=0.0)),
+    ],
+)
+def test_a_geom_offers_only_the_friction_its_contact_dimensions_let_act(
+    body_name, acting_friction
+):
+    world = MJCFParser.from_file(CONTACT_DIMENSIONALITY_SCENE).create_world()
+
+    [shape] = world.get_body_by_name(body_name).collision.shapes
+    contact = shape.get_simulator_property_of_type(ContactParameters)
+    assert contact.friction == pytest.approx(acting_friction)
+
 
 def test_visual_only_geom_is_not_a_collision_shape_by_default():
-    world = MJCFParser.from_file(VISUAL_ONLY_GEOM_SCENE).parse()
+    world = MJCFParser.from_file(VISUAL_ONLY_GEOM_SCENE).create_world()
 
     [shelf] = [
         body for body in world.kinematic_structure_entities if body.name.name == "shelf"
@@ -200,7 +241,7 @@ def test_visual_only_geom_is_not_a_collision_shape_by_default():
 def test_visual_geometry_stands_in_when_a_body_has_no_collision_geometry():
     world = MJCFParser.from_file(
         VISUAL_ONLY_GEOM_SCENE, use_visual_as_collision_backup=True
-    ).parse()
+    ).create_world()
 
     [shelf] = [
         body for body in world.kinematic_structure_entities if body.name.name == "shelf"
@@ -214,10 +255,10 @@ def test_visual_geometry_is_left_out_where_the_body_already_collides():
     contact keeps exactly the geometry the scene gave it to collide with, so the geoms
     the scene deliberately excluded from contact stay out of it.
     """
-    without_backup = MJCFParser.from_file(MIXED_GEOM_SCENE).parse()
+    without_backup = MJCFParser.from_file(MIXED_GEOM_SCENE).create_world()
     with_backup = MJCFParser.from_file(
         MIXED_GEOM_SCENE, use_visual_as_collision_backup=True
-    ).parse()
+    ).create_world()
 
     [contact_only] = [
         body
@@ -234,6 +275,26 @@ def test_visual_geometry_is_left_out_where_the_body_already_collides():
     assert [shape.scale for shape in backed_up.collision.shapes] == [
         shape.scale for shape in contact_only.collision.shapes
     ]
+
+
+# %% unnamed bodies
+
+UNNAMED_BODIES_SCENE = os.path.join(DATASET_DIR, "unnamed_bodies_scene.xml")
+"""
+Scene shaped like a RoboCasa object: an unnamed body wrapping the body named ``object``,
+which holds the geometry in an unnamed body of its own.
+"""
+
+
+def test_unnamed_bodies_each_become_a_body_of_their_own():
+    world = MJCFParser.from_file(UNNAMED_BODIES_SCENE).create_world()
+
+    [geometry] = world.bodies_with_collision
+    assert geometry.parent_connection.parent.name.name == "object"
+    assert geometry.parent_connection.origin.to_np()[:3, 3] == pytest.approx(
+        [0.0, -0.045, 0.0]
+    )
+    assert len({body.name for body in world.bodies}) == len(world.bodies)
 
 
 TEXTURED_BOX_MJCF_TEMPLATE = """
@@ -279,7 +340,7 @@ def frame_wrapped_world(frame_wrapped_parser):
     """
     World parsed from the frame wrapped scene.
     """
-    return frame_wrapped_parser.parse()
+    return frame_wrapped_parser.create_world()
 
 
 def test_frame_transform_is_applied_to_the_geoms_it_wraps(frame_wrapped_world):
@@ -316,7 +377,7 @@ def test_joint_velocity_limit_is_symmetric_about_zero(frame_wrapped_parser):
     A one-sided velocity limit would stop the hinge moving towards its own range, which
     runs from a negative angle to zero.
     """
-    world = frame_wrapped_parser.parse()
+    world = frame_wrapped_parser.create_world()
 
     hinge = world.get_degree_of_freedom_by_name("door_hinge")
 
@@ -362,7 +423,7 @@ def test_primitive_box_geom_resolves_its_material_texture(tmp_path):
         TEXTURED_BOX_MJCF_TEMPLATE.format(texture_file_path=texture_file_path)
     )
 
-    world = MJCFParser(str(mjcf_file_path)).parse()
+    world = MJCFParser(str(mjcf_file_path)).create_world()
 
     [counter] = [
         body
@@ -388,11 +449,30 @@ def test_a_scene_named_by_a_package_uri_is_read_from_that_package(
     shutil.copy(os.path.join(DATASET_DIR, scene_file_name), package_directory)
     monkeypatch.setenv("ROS_PACKAGE_PATH", str(package_directory))
 
-    from_package = MJCFParser(f"package://scene_package/{scene_file_name}").parse()
+    from_package = MJCFParser(
+        f"package://scene_package/{scene_file_name}"
+    ).create_world()
 
-    from_file = MJCFParser(os.path.join(DATASET_DIR, scene_file_name)).parse()
+    from_file = MJCFParser(os.path.join(DATASET_DIR, scene_file_name)).create_world()
     assert [body.name for body in from_package.kinematic_structure_entities] == [
         body.name for body in from_file.kinematic_structure_entities
+    ]
+
+
+def test_a_mesh_file_named_by_a_package_uri_is_read_from_that_package():
+    """
+    A mesh asset of an MJCF scene named by a ``package://`` URI reads the file the URI
+    resolves to.
+    """
+    world = MJCFParser(os.path.join(MJCF_DIR, "jeroen_cups.xml")).create_world()
+
+    [cup] = [
+        body
+        for body in world.kinematic_structure_entities
+        if body.name.name == "jeroen_cup"
+    ]
+    assert [mesh.filename for mesh in cup.collision] == [
+        PackageUriResolver().resolve("package://iai_objects/objects/jeroen_cup.stl")
     ]
 
 
@@ -410,7 +490,7 @@ def test_a_fixed_tendon_couples_the_joints_with_the_coefficients_mujoco_reads():
         for wrap in wraps
     }
 
-    world = MJCFParser(file_path).parse()
+    world = MJCFParser(file_path).create_world()
 
     (parsed,) = [
         simulator_property
@@ -444,6 +524,107 @@ def test_parsing_a_scene_without_tendons_does_not_compile_it(monkeypatch):
     monkeypatch.setattr(mujoco.MjSpec, "to_xml", refuse_to_compile)
     monkeypatch.setattr(mujoco.MjSpec, "compile", refuse_to_compile)
 
-    world = MJCFParser(file_path).parse()
+    world = MJCFParser(file_path).create_world()
 
     assert world.root.name.name == root_name
+
+
+# %% mesh reference frames
+
+TURNED_MESH_SCENE = os.path.join(DATASET_DIR, "turned_mesh_scene.xml")
+"""
+A scene whose one body carries a mesh placed by MJCF's ``refpos`` and ``refquat`` and
+scaled unevenly, the way RoboCasa turns its objects' meshes upright.
+"""
+
+
+def compiled_mesh_vertex_bounds(model: mujoco.MjModel) -> numpy.ndarray:
+    """
+    :param model: A compiled model with a single mesh geom.
+    :return: The lower and upper corner of that geom's vertices in its body's frame.
+    """
+    [geom] = [
+        geom
+        for geom in range(model.ngeom)
+        if model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_MESH
+    ]
+    mesh = model.geom_dataid[geom]
+    first_vertex = model.mesh_vertadr[mesh]
+    vertices = model.mesh_vert[first_vertex : first_vertex + model.mesh_vertnum[mesh]]
+    body_rotation_geom = numpy.zeros(9)
+    mujoco.mju_quat2Mat(body_rotation_geom, model.geom_quat[geom])
+    in_body = vertices @ body_rotation_geom.reshape(3, 3).T + model.geom_pos[geom]
+    return numpy.stack([in_body.min(axis=0), in_body.max(axis=0)])
+
+
+def world_mesh_vertex_bounds(shape: Mesh) -> numpy.ndarray:
+    """
+    :param shape: A mesh shape of a body.
+    :return: The lower and upper corner of its vertices in its body's frame.
+    """
+    body_T_shape = shape.origin.to_np()
+    in_body = shape.mesh.vertices @ body_T_shape[:3, :3].T + body_T_shape[:3, 3]
+    return numpy.stack([in_body.min(axis=0), in_body.max(axis=0)])
+
+
+def compile_from_a_clean_mesh_cache(file_path: str) -> mujoco.MjModel:
+    """
+    MuJoCo reuses the vertices of a mesh file it compiled before, whatever reference
+    frame the earlier compile gave it.
+
+    :param file_path: The scene.
+    :return: The scene compiled with no mesh compiled before.
+    """
+    mujoco.mj_clearCache(mujoco.mj_getCache())
+    return mujoco.MjModel.from_xml_path(file_path)
+
+
+def turned_mesh_of(world) -> Mesh:
+    """
+    :return: The one mesh shape of the turned mesh scene's world.
+    """
+    [shape] = [
+        shape
+        for body in world.bodies
+        for shape in body.collision.shapes
+        if isinstance(shape, Mesh)
+    ]
+    return shape
+
+
+def test_a_mesh_lies_where_its_reference_frame_places_it():
+    """
+    The parsed mesh's vertices lie where MuJoCo's compile places them.
+    """
+    expected = compiled_mesh_vertex_bounds(
+        compile_from_a_clean_mesh_cache(TURNED_MESH_SCENE)
+    )
+
+    world = MJCFParser(TURNED_MESH_SCENE).create_world()
+
+    assert world_mesh_vertex_bounds(turned_mesh_of(world)) == pytest.approx(
+        expected, abs=1e-6
+    )
+
+
+@pytest.mark.parametrize(
+    "compiled_before",
+    [False, True],
+    ids=["fresh mesh cache", "scene compiled before"],
+)
+def test_the_simulation_places_a_mesh_where_the_world_does(tmp_path, compiled_before):
+    """
+    The world is built for the simulation in the process that compiled the original
+    scene, as RoboCasa does, so MuJoCo may reuse that compile's vertices.
+    """
+    world = MJCFParser(TURNED_MESH_SCENE).create_world()
+    mujoco.mj_clearCache(mujoco.mj_getCache())
+    if compiled_before:
+        mujoco.MjModel.from_xml_path(TURNED_MESH_SCENE)
+    builder = MujocoBuilder()
+
+    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+
+    assert compiled_mesh_vertex_bounds(builder.spec.compile()) == pytest.approx(
+        world_mesh_vertex_bounds(turned_mesh_of(world)), abs=1e-6
+    )

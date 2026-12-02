@@ -25,7 +25,10 @@ from coraplex.external_interfaces.simox_grasp_planner import (
     SimoxRequest,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from semantic_digital_twin.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.adapters.ros.ros2_to_semdt_converters import (
     PoseToSemDTConverter,
 )
@@ -50,7 +53,7 @@ def test_ros_pose_preserves_metres_and_rotation(
         message.orientation.z,
         message.orientation.w,
     ) = map(float, quaternion)
-    pose = RosSimoxService.pose_from_message(message)
+    pose = RosSimoxService.pose_from_message(message=message)
     np.testing.assert_allclose(pose.position.to_np()[:3], [0.6, -0.2, 0.9])
     expected = np.array(quaternion) / np.linalg.norm(quaternion)
     np.testing.assert_allclose(pose.orientation.to_np(), expected)
@@ -63,7 +66,7 @@ def test_zero_quaternion_is_rejected() -> None:
     message.orientation.z = 0.0
     message.orientation.w = 0.0
     with pytest.raises(InvalidSimoxResponse):
-        RosSimoxService.pose_from_message(message)
+        RosSimoxService.pose_from_message(message=message)
 
 
 @pytest.mark.parametrize("coordinate", [float("nan"), float("inf")])
@@ -75,7 +78,7 @@ def test_nonfinite_ros_position_is_rejected(coordinate: float) -> None:
     message.position.x = coordinate
     message.orientation.w = 1.0
     with pytest.raises(InvalidSimoxResponse):
-        RosSimoxService.pose_from_message(message)
+        RosSimoxService.pose_from_message(message=message)
 
 
 def test_service_uses_shared_converters_and_explicit_robot_configuration() -> None:
@@ -85,12 +88,18 @@ def test_service_uses_shared_converters_and_explicit_robot_configuration() -> No
     configuration = SimoxConfiguration(
         robot_model_path=Path("custom_robot.xml"),
         end_effector_name="custom_hand",
-        simox_T_tool=HomogeneousTransformationMatrix(),
+        simox_T_tool=HomogeneousTransformationMatrix3Dimensional(),
         preshape_name="custom_open",
         kinematic_chain_name="custom_arm",
     )
-    expected_pose = Pose.from_xyz_rpy(0.6, -0.2, 0.9, roll=0.3, pitch=-0.7, yaw=1.1)
-    request = SimoxRequest(configuration, Path("custom_object.xml"), expected_pose)
+    expected_pose = Pose3Dimensional.from_xyz_rpy(
+        0.6, -0.2, 0.9, roll=0.3, pitch=-0.7, yaw=1.1
+    )
+    request = SimoxRequest(
+        configuration=configuration,
+        object_model_path=Path("custom_object.xml"),
+        object_pose=expected_pose,
+    )
     response_message = PoseToRos2Converter.convert(expected_pose)
     response = Mock(
         success=True,
@@ -104,7 +113,7 @@ def test_service_uses_shared_converters_and_explicit_robot_configuration() -> No
     client = node.create_client.return_value
     client.wait_for_service.return_value = True
     client.call_async.return_value = future
-    service = RosSimoxService(node)
+    service = RosSimoxService(node=node)
     with (
         patch("coraplex.external_interfaces.simox_grasp_planner.import_module") as load,
         patch.object(
@@ -115,7 +124,7 @@ def test_service_uses_shared_converters_and_explicit_robot_configuration() -> No
         ) as incoming,
     ):
         load.return_value.PlanGrasp.Request.return_value.object_pose = RosPose()
-        result = service.plan(request)
+        result = service.plan(request=request)
 
     sent = client.call_async.call_args.args[0]
     assert sent.robot_model_path == str(configuration.robot_model_path)
@@ -141,7 +150,7 @@ def test_export_preserves_object_mesh_scale(
     world, _, _ = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(Milk)[0]
     original = milk.grasp_surface()
-    xml_path = SimoxGraspPlanner.export_object(milk, tmp_path)
+    xml_path = SimoxGraspPlanner.export_object(graspable=milk, directory=tmp_path)
     mesh_name = parse(xml_path).find("CollisionModel/File").text
     loaded = trimesh.load_mesh(tmp_path / mesh_name)
     np.testing.assert_allclose(loaded.bounds, original.bounds, atol=1e-7)
@@ -157,13 +166,21 @@ def test_service_unavailable_or_timeout_cleans_up(available: bool) -> None:
     client.wait_for_service.return_value = available
     future = Future()
     client.call_async.return_value = future
-    service = RosSimoxService(node, availability_timeout=0, response_grace_period=0)
-    configuration = SimoxConfiguration.for_pr2(Path("robot.xml"))
+    service = RosSimoxService(
+        node=node, availability_timeout=0, response_grace_period=0
+    )
+    configuration = SimoxConfiguration.from_pr2_model(
+        robot_model_path=Path("robot.xml")
+    )
     configuration.timeout_ms = 0
-    request = SimoxRequest(configuration, Path("object.xml"), Pose())
+    request = SimoxRequest(
+        configuration=configuration,
+        object_model_path=Path("object.xml"),
+        object_pose=Pose3Dimensional(),
+    )
     with patch("coraplex.external_interfaces.simox_grasp_planner.import_module"):
         with pytest.raises(SimoxPlanningFailed):
-            service.plan(request)
+            service.plan(request=request)
     node.destroy_client.assert_called_once_with(client)
     if available:
         assert future.cancelled()

@@ -13,10 +13,10 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from random_events.interval import SimpleInterval
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Continuous
-from typing_extensions import Any, Callable, List, Self
+from krrood.random_events.interval import SimpleInterval
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Continuous
+from typing_extensions import Any, Callable, Self
 
 from experiments.experiment_definitions import (
     ExperimentResult,
@@ -30,15 +30,17 @@ from krrood.entity_query_language.backends import (
 )
 from krrood.entity_query_language.factories import a, variable_from
 from krrood.exceptions import DataclassException
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.jpt.variables import infer_variables_from_dataframe
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
+    infer_variables_from_dataframe,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit as RustworkxProbabilisticCircuit,
 )
 
@@ -70,12 +72,12 @@ class CorrelatedNormalTreeFactory:
     Number of samples drawn to fit the tree.
     """
 
-    min_samples_per_leaf: float = 0.02
+    minimum_samples_per_leaf: float = 0.02
     """
     Minimum fraction of samples a leaf of the tree must hold.
     """
 
-    min_samples_per_quantile: int = 50
+    minimum_samples_per_quantile: int = 50
     """
     Minimum number of samples per quantile when inferring the variables' domains.
     """
@@ -96,11 +98,11 @@ class CorrelatedNormalTreeFactory:
             data, columns=[f"x_{index}" for index in range(self.number_of_variables)]
         )
         variables = infer_variables_from_dataframe(
-            frame, min_samples_per_quantile=self.min_samples_per_quantile
+            frame, minimum_samples_per_quantile=self.minimum_samples_per_quantile
         )
         return JointProbabilityTree(
             annotated_variables=variables,
-            min_samples_per_leaf=self.min_samples_per_leaf,
+            minimum_samples_per_leaf=self.minimum_samples_per_leaf,
         ).fit(frame)
 
 
@@ -116,7 +118,7 @@ class StaircaseTruncation:
     """
 
     @classmethod
-    def variants(cls) -> List[Self]:
+    def variants(cls) -> list[Self]:
         """
         :return: The truncations the benchmark measures, from the fewest simple sets to
             the most.
@@ -157,10 +159,10 @@ def staircase_of_boxes(
         box = SimpleEvent.from_data(
             {
                 first: SimpleInterval.from_data(
-                    first_edges[index], first_edges[index + 1]
+                    lower=first_edges[index], upper=first_edges[index + 1]
                 ).as_composite_set(),
                 second: SimpleInterval.from_data(
-                    second_edges[index], second_edges[index + 1]
+                    lower=second_edges[index], upper=second_edges[index + 1]
                 ).as_composite_set(),
             }
         ).as_composite_set()
@@ -336,7 +338,7 @@ def measure_query_durations(
     stage: BenchmarkStage,
     rustworkx_circuit: RustworkxProbabilisticCircuit,
     layered: LayeredProbabilisticCircuit,
-) -> List[QueryDurationResult]:
+) -> list[QueryDurationResult]:
     """
     Measure ``log_likelihood``, ``sample`` and ``probability_of_simple_event`` on both
     circuits.
@@ -350,8 +352,10 @@ def measure_query_durations(
 
     for amount in (100, 1000, 10000):
         samples = rustworkx_circuit.sample(amount)
-        rustworkx_call = TimedCall.of(lambda: rustworkx_circuit.log_likelihood(samples))
-        layered_call = TimedCall.of(lambda: layered.log_likelihood(samples))
+        rustworkx_call = TimedCall.of(
+            lambda: rustworkx_circuit.log_likelihood(events=samples)
+        )
+        layered_call = TimedCall.of(lambda: layered.log_likelihood(events=samples))
         query = f"log_likelihood, {amount} events"
         raise_if_answers_disagree(query, rustworkx_call.result, layered_call.result)
         results.append(
@@ -430,7 +434,7 @@ class TruncationScaling:
     truncated to the most of them.
     """
 
-    results: List[TruncationScalingResult]
+    results: list[TruncationScalingResult]
     """
     One result per number of simple sets.
     """
@@ -456,7 +460,7 @@ class TruncationScaling:
 def measure_truncation_scaling(
     rustworkx_circuit: RustworkxProbabilisticCircuit,
     layered: LayeredProbabilisticCircuit,
-    truncations: List[StaircaseTruncation],
+    truncations: list[StaircaseTruncation],
 ) -> TruncationScaling:
     """
     Measure truncating both circuits to staircases of disjoint boxes.
@@ -488,12 +492,12 @@ def measure_truncation_scaling(
             lambda: rustworkx_circuit.truncated(event.__deepcopy__())
         )
         layered_call = TimedCall.of(lambda: layered.truncated(event.__deepcopy__()))
-        rustworkx_truncated, rustworkx_probability = rustworkx_call.result
-        layered_truncated, layered_probability = layered_call.result
+        rustworkx_truncated = rustworkx_call.result.distribution
+        layered_truncated = layered_call.result.distribution
         raise_if_answers_disagree(
             f"truncation to {truncation.number_of_simple_sets} simple sets",
-            rustworkx_probability,
-            layered_probability,
+            rustworkx_call.result.probability,
+            layered_call.result.probability,
         )
 
         if truncation is largest:
@@ -546,7 +550,7 @@ class ConditioningResult(ExperimentResult):
 
 def measure_conditioning(
     rustworkx_circuit: JointProbabilityTree, layered: LayeredProbabilisticCircuit
-) -> List[ConditioningResult]:
+) -> list[ConditioningResult]:
     """
     Measure conditioning on points that fix a growing number of variables.
 
@@ -569,7 +573,7 @@ def measure_conditioning(
 
         marginal_check = layered.marginal(conditioned_variables)
         row = np.array([[point[variable] for variable in conditioned_variables]])
-        expected_log_probability = float(marginal_check.log_likelihood(row)[0])
+        expected_log_probability = float(marginal_check.log_likelihood(events=row)[0])
 
         rustworkx_call = TimedCall.of(
             lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(point),
@@ -578,11 +582,10 @@ def measure_conditioning(
         layered_call = TimedCall.of(
             lambda: layered.__deepcopy__().log_conditional_in_place(point), repeats=5
         )
-        _, layered_log_probability = layered_call.result
         raise_if_answers_disagree(
             f"conditioning on {number_of_conditioned} variables",
             expected_log_probability,
-            layered_log_probability,
+            layered_call.result.log_likelihood,
         )
 
         results.append(
