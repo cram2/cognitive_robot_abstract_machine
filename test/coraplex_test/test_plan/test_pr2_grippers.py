@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("pr2_controllers_msgs")
 
-from coraplex.pr2_grippers import RealPR2PlanExecutor
+from coraplex.plans.executors import RealRobotPlanExecutor
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveFingersToWidthAction,
@@ -45,11 +45,11 @@ def extensions(pr2_world_state_reset) -> list[ContextExtension]:
     return robot_extensions(world.get_semantic_annotations_by_type(PR2)[0])
 
 
-def real_pr2_executor(extensions: list[ContextExtension]) -> RealPR2PlanExecutor:
+def real_pr2_executor(extensions: list[ContextExtension]) -> RealRobotPlanExecutor:
     """
     :return: An executor sending plans to the real PR2 in `extensions`.
     """
-    return RealPR2PlanExecutor(
+    return RealRobotPlanExecutor(
         context=StatechartContext.with_extensions(
             world=world_of(extensions), extensions=extensions
         )
