@@ -2,7 +2,7 @@
 The PR2 drives up to the tall cabinet holding the oven and opens the cupboard above the
 oven with its left arm, on the real robot by default or in kinematic simulation with
 :class:`~coraplex.plans.executors.KinematicallySimulatedPlanExecutor`. Needs the
-``iai_apartment`` package on the ``ROS_PACKAGE_PATH``.
+``iai_apartment`` package built in the sourced ROS workspace.
 """
 
 from __future__ import annotations
