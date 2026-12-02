@@ -293,11 +293,11 @@ class MobileBasePoseGoal(ABC):
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class DrivenBaseGoal(
+    BindsGoalReferenceFrame,
     SucceedsOnObservingTrue,
     FailsOnObservingFalse,
     CompositeNode,
     MobileBasePoseGoal,
-    BindsGoalReferenceFrame,
     HasGoalPoseParameter,
     HasWeightParameter,
     HasThresholdParameter,

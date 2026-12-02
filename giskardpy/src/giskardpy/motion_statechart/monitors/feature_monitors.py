@@ -32,7 +32,7 @@ from krrood_spatial_math.spatial_types import Point3Dimensional, Vector3Dimensio
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class FeatureFunctionMonitor(
-    EndedByOwner, MotionStatechartNode, HasKinematicChainParameter
+    MotionStatechartNode, EndedByOwner, HasKinematicChainParameter
 ):
     """
     Base for monitors that compare a controlled feature, attached to the tip of

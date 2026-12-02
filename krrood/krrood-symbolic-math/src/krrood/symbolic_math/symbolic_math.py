@@ -793,7 +793,14 @@ class SymbolicMathType(ABC):
         )
 
     def __copy__(self) -> Self:
-        return self.from_casadi_sx(casadi_sx=copy.copy(self.casadi_sx))
+        """
+        :return: A copy of this expression holding a copy of its CasADi data and
+            sharing every other attribute, such as the frames of a spatial type.
+        """
+        result = type(self).__new__(type(self))
+        result.__dict__.update(self.__dict__)
+        result._casadi_sx = copy.copy(self.casadi_sx)
+        return result
 
     def __neg__(self) -> Self:
         return self.from_casadi_sx(casadi_sx=ca.SX.unary(ca.OP_NEG, self.casadi_sx))

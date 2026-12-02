@@ -14,6 +14,7 @@ from itertools import combinations
 import krrood.symbolic_math.symbolic_math as sm
 from giskardpy.motion_statechart.context import MotionControlContext
 from krrood.patterns.classproperty import classproperty
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import EndedByOwner, SucceedsOnObservingTrue
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
@@ -192,7 +193,9 @@ def _single_robot_of_world(node: CompositeNode) -> AbstractRobot:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class CollisionAvoidance(EndedByOwner, CompositeNode, HasCruiseVelocityParameter, ABC):
+class CollisionAvoidance(
+    GiskardTickedNode, EndedByOwner, CompositeNode, HasCruiseVelocityParameter, ABC
+):
     """
     Avoids collisions of the robot with one task, and cancels the motion once one of
     them is violated.
@@ -496,7 +499,7 @@ class ExternalCollisionAvoidance(CollisionAvoidance):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class UpdateTemporaryCollisionRules(EndedByOwner, MotionStatechartNode):
+class UpdateTemporaryCollisionRules(MotionStatechartNode, EndedByOwner):
     """
     Keeps temporary collision rules in force while it runs, next to the temporary rules
     of every other node running at the same time.
@@ -542,7 +545,7 @@ class UpdateTemporaryCollisionRules(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetInitialTemporaryCollisionRules(SucceedsOnObservingTrue, MotionStatechartNode):
+class SetInitialTemporaryCollisionRules(MotionStatechartNode, SucceedsOnObservingTrue):
     """
     Updates the temporary collision rules for the robot.
     """

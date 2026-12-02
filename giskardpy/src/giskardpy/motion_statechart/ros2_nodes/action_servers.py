@@ -128,8 +128,8 @@ class SentGoal:
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class ActionServerTask(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     ABC,
     Generic[Action, ActionGoal, ActionResult, ActionFeedback],
 ):

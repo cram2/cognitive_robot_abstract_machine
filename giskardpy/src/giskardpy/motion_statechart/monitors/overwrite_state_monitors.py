@@ -28,7 +28,7 @@ from giskardpy.motion_statechart.tasks.joint_tasks import JointState
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetSeedConfiguration(SucceedsOnObservingTrue, MotionStatechartNode):
+class SetSeedConfiguration(MotionStatechartNode, SucceedsOnObservingTrue):
     """
     Overwrite the configuration of the world to allow starting the planning from a
     different state.
@@ -53,7 +53,7 @@ class SetSeedConfiguration(SucceedsOnObservingTrue, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetOdometry(SucceedsOnObservingTrue, MotionStatechartNode, MobileBasePoseGoal):
+class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseGoal):
     """
     Sets the odometry of the robot to the given pose.
     """
