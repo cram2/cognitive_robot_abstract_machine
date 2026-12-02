@@ -12,6 +12,9 @@ from krrood.patterns.mixin import Mixin
 from semantic_digital_twin.semantic_annotations.mixins import (
     HasRootKinematicStructureEntity,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.exceptions import (
+    PartNotInWhole,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import (
     IsPartWholeRelationship,
 )
@@ -35,6 +38,8 @@ class HasParts(HasRootKinematicStructureEntity, HasSemanticRelationships, Mixin)
     declares a part-whole relationship field marked with :class:`IsPartWholeRelationship`.
     :meth:`add` routes a part to the field whose element type matches it and lets the
     part mount itself (:meth:`HasRootKinematicStructureEntity._mount_strategy`).
+    :meth:`remove` takes a part out of the field that holds it and lets the part
+    unmount itself (:meth:`HasRootKinematicStructureEntity._unmount_strategy`).
     """
 
     @synchronized_attribute_modification
@@ -68,6 +73,29 @@ class HasParts(HasRootKinematicStructureEntity, HasSemanticRelationships, Mixin)
             ),
         )
         self._store_in_field(entity=part, wrapped_field=wrapped_field)
+
+    @synchronized_attribute_modification
+    def remove(self, *, part: HasRootKinematicStructureEntity) -> None:
+        """
+        Remove ``part`` from the part-whole relationship field that holds it, let the
+        part unmount itself (:meth:`HasRootKinematicStructureEntity._unmount_strategy`)
+        and record the change in the world.
+
+        :param part: The part to remove.
+        :raises PartNotInWhole: If ``part`` is not one of :attr:`parts`.
+        """
+        wrapped_field = self._field_holding_entity(
+            entity=part, relationship_type=IsPartWholeRelationship
+        )
+        if wrapped_field is None:
+            raise PartNotInWhole(whole=self, part=part)
+        self._remove_from_field(entity=part, wrapped_field=wrapped_field)
+        part._unmount_strategy(
+            main_has_root_body_annotation=self,
+            relationship=IsPartWholeRelationship.of_wrapped_field(
+                wrapped_field=wrapped_field
+            ),
+        )
 
     @property
     def parts(self) -> list[HasRootKinematicStructureEntity]:

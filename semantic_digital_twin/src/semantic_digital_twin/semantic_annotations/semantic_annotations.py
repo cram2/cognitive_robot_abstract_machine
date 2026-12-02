@@ -16,7 +16,7 @@ from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
 from krrood.symbolic_math import symbolic_math
 from krrood.random_events.interval import closed
-from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
@@ -44,6 +44,9 @@ from semantic_digital_twin.semantic_annotations.mixins import (
     IsStorageSpace,
     IsGraspable,
     HasDrawnGraspsByDefault,
+)
+from semantic_digital_twin.semantic_annotations.part_whole.container_parts import (
+    HasBottleCap,
 )
 from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import (
     HasCounterTop,
@@ -321,32 +324,92 @@ class Aperture(HasRootRegion):
         rather than a hole, so the whole keeps its material.
         """
         if relationship.removes_part_geometry_from_whole:
-            self._remove_aperture_geometry_from_parent(main_has_root_body_annotation)
+            self._remove_aperture_geometry_from_parent(
+                parent=main_has_root_body_annotation
+            )
         super()._mount_strategy(
             main_has_root_body_annotation=main_has_root_body_annotation,
             relationship=relationship,
         )
 
-    def _remove_aperture_geometry_from_parent(self, parent: HasRootBody):
+    def _unmount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Fill this aperture back into the whole's geometry when the relationship cut it
+        out, then unmount as :meth:`HasRootKinematicStructureEntity._unmount_strategy`
+        does.
+        """
+        if relationship.removes_part_geometry_from_whole:
+            self._restore_aperture_geometry_in_parent(
+                parent=main_has_root_body_annotation
+            )
+        super()._unmount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
+
+    def _remove_aperture_geometry_from_parent(self, *, parent: HasRootBody) -> None:
         """
         Remove the geometry of the aperture from the parent body's collision and visual
         geometry.
 
         :param parent: The parent from which the aperture geometry is removed.
         """
-        world = parent._world
-        world.update_forward_kinematics()
-        hole_event = self.root.area.bounding_box_collection_in_frame(
-            reference_frame=parent.root
-        ).event
         wall_event = parent.root.collision.bounding_box_collection_in_frame(
             reference_frame=parent.root
         ).event
-        new_wall_event = wall_event - hole_event
-        new_bounding_box_collection = BoundingBoxCollection.from_event(
-            VolumetricBoundingBox, parent.root, new_wall_event
-        ).to_shape_collection()
+        self._replace_parent_geometry(
+            parent=parent,
+            event=wall_event - self._hole_event_in_parent_frame(parent=parent),
+        )
 
+    def _restore_aperture_geometry_in_parent(self, *, parent: HasRootBody) -> None:
+        """
+        Add the geometry of the aperture back to the parent body's collision and visual
+        geometry, within the parent's bounding box, undoing
+        :meth:`_remove_aperture_geometry_from_parent`.
+
+        :param parent: The parent the aperture geometry was removed from.
+        """
+        wall_collection = parent.root.collision.bounding_box_collection_in_frame(
+            reference_frame=parent.root
+        )
+        wall_bounding_box_event = (
+            wall_collection.bounding_box().simple_event.as_composite_set()
+        )
+        hole_event = self._hole_event_in_parent_frame(parent=parent)
+        self._replace_parent_geometry(
+            parent=parent,
+            event=wall_collection.event | (hole_event & wall_bounding_box_event),
+        )
+
+    def _hole_event_in_parent_frame(self, *, parent: HasRootBody) -> Event:
+        """
+        :param parent: The annotation this aperture is a hole in.
+        :return: The volume of this aperture, expressed in the frame of the parent's
+            root body.
+        """
+        parent._world.update_forward_kinematics()
+        return self.root.area.bounding_box_collection_in_frame(
+            reference_frame=parent.root
+        ).event
+
+    @staticmethod
+    def _replace_parent_geometry(*, parent: HasRootBody, event: Event) -> None:
+        """
+        Replace the parent body's collision and visual geometry by boxes covering
+        ``event``.
+
+        :param parent: The parent whose geometry is replaced.
+        :param event: The new volume of the parent, in the frame of its root body.
+        """
+        new_bounding_box_collection = BoundingBoxCollection.from_event(
+            VolumetricBoundingBox, parent.root, event
+        ).to_shape_collection()
         parent.root.collision = new_bounding_box_collection
         parent.root.visual = new_bounding_box_collection
 
@@ -1057,7 +1120,7 @@ class Tableware(IsGraspable):
 
 
 @dataclass(eq=False)
-class Bottle(Container):
+class Bottle(Container, HasBottleCap):
     """
     Abstract class for bottles.
     """
