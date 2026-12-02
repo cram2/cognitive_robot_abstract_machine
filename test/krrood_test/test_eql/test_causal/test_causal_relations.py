@@ -7,6 +7,7 @@ import pytest
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
     CausalRelation,
+    FieldChainEndpoint,
     OutcomeEndpoint,
     PropertyEndpoint,
 )
@@ -15,7 +16,12 @@ from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.exceptions import FieldIsUnMappedInClassDiagram
 from krrood.entity_query_language.factories import variable
 
-from ...dataset.computed_causes import Carton, CartonLift, CartonLiftOutcome
+from ...dataset.computed_causes import (
+    Carton,
+    CartonLift,
+    CartonLiftOutcome,
+    CartonLiftWithKnownCauses,
+)
 from ...dataset.example_classes import KRROODPosition, SceneObject, SceneRoom
 
 # %% a diagram of a class with an attribute behind another class
@@ -188,3 +194,59 @@ def test_an_attribute_belongs_to_the_object_holding_it(lift_diagram):
         "density",
         lift.carton,
     )
+
+
+# %% relations written as entity query attributes
+
+
+def test_a_symbolic_property_is_the_value_it_computes(
+    lift_diagram, mass_of_the_lifted_carton
+):
+    endpoint = FieldChainEndpoint.from_access_path(
+        class_diagram=lift_diagram,
+        access_path=variable(CartonLift, []).carton.mass._access_path_,
+    )
+
+    assert endpoint == mass_of_the_lifted_carton
+
+
+def test_a_symbolic_field_is_the_attribute_it_reaches(lift_diagram):
+    endpoint = FieldChainEndpoint.from_access_path(
+        class_diagram=lift_diagram,
+        access_path=variable(CartonLift, []).carton.density._access_path_,
+    )
+
+    assert endpoint == AttributeEndpoint(
+        fields=(
+            lift_diagram.get_wrapped_class(clazz=CartonLift).get_field(name="carton"),
+            lift_diagram.get_wrapped_class(clazz=Carton).get_field(name="density"),
+        )
+    )
+
+
+def test_a_relation_between_symbolic_attributes_and_an_outcome(
+    lift_diagram, mass_of_the_lifted_carton
+):
+    lift = variable(CartonLift, [])
+
+    relation = CausalRelation.between(
+        class_diagram=lift_diagram,
+        cause=lift.carton.mass,
+        effect=CartonLiftOutcome.CARTON_STAYED_HELD,
+    )
+
+    assert (relation.source, relation.first, relation.second) == (
+        lift_diagram.get_wrapped_class(clazz=CartonLift),
+        mass_of_the_lifted_carton,
+        OutcomeEndpoint(outcome=CartonLiftOutcome.CARTON_STAYED_HELD),
+    )
+
+
+def test_a_class_property_can_declare_its_classs_causes_with_an_entity_query():
+    """
+    Querying the class reads its class attributes, so this recursed while they were read
+    by evaluating them.
+    """
+    [relation] = CartonLiftWithKnownCauses.causal_relations
+
+    assert relation.first.name == "CartonLiftWithKnownCauses.carton.mass"

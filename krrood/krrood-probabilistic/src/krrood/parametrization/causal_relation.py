@@ -5,6 +5,7 @@ relations between classes.
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from enum import StrEnum
 from dataclasses import dataclass
@@ -72,6 +73,32 @@ class FieldChainEndpoint(CausalEndpoint, ABC):
             # a field known only by its name can only be read with getattr
             reached = getattr(reached, wrapped_field.name)
         return reached
+
+    @staticmethod
+    def from_access_path(
+        *, class_diagram: ClassDiagram, access_path: Iterable[MappedVariable]
+    ) -> FieldChainEndpoint:
+        """
+        :param class_diagram: The diagram holding every class whose field the path
+            reads.
+        :param access_path: The steps of a symbolic attribute, from the class on.
+        :return: The value a property computes if the last step reads one, else the
+            attribute the steps reach.
+        """
+        steps = [step for step in access_path if isinstance(step, Attribute)]
+        last = steps[-1]
+        # a member known only by its name can only be looked up by it
+        member = inspect.getattr_static(last._owner_class_, last._attribute_name_, None)
+        if not isinstance(member, property):
+            return AttributeEndpoint.along(
+                class_diagram=class_diagram, access_path=steps
+            )
+        return PropertyEndpoint(
+            fields=AttributeEndpoint.along(
+                class_diagram=class_diagram, access_path=steps[:-1]
+            ).fields,
+            computed=member,
+        )
 
     def reached_object(self, *, instance: Any) -> Any:
         """
@@ -296,6 +323,40 @@ class CausalRelation(ClassRelation):
             second=effect,
             mark_at_first=EdgeMark.TAIL,
             mark_at_second=EdgeMark.ARROW,
+        )
+
+    @classmethod
+    def between(
+        cls,
+        *,
+        class_diagram: ClassDiagram,
+        cause: Attribute,
+        effect: Attribute | StrEnum,
+    ) -> CausalRelation:
+        """
+        :param class_diagram: The diagram holding every class whose field the
+            attributes read.
+        :param cause: A symbolic attribute of a variable of the class, as an entity
+            query reads it.
+        :param effect: Another symbolic attribute of that variable, or an outcome of
+            running the class.
+        :return: The relation that ``cause`` causes ``effect``.
+        """
+        owner = class_diagram.get_wrapped_class(
+            clazz=cause._access_path_[0]._owner_class_
+        )
+        return cls.directed(
+            owner=owner,
+            cause=FieldChainEndpoint.from_access_path(
+                class_diagram=class_diagram, access_path=cause._access_path_
+            ),
+            effect=(
+                OutcomeEndpoint(outcome=effect)
+                if isinstance(effect, StrEnum)
+                else FieldChainEndpoint.from_access_path(
+                    class_diagram=class_diagram, access_path=effect._access_path_
+                )
+            ),
         )
 
     def edge_among(self, *, node_of: dict[str, GraphNode]) -> GraphEdge:

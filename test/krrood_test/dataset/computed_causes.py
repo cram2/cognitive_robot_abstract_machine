@@ -8,6 +8,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from krrood.class_diagrams.class_diagram import ClassDiagram
+from krrood.entity_query_language.factories import variable
+from krrood.parametrization.causal_relation import CausalRelation
+from krrood.patterns.classproperty import classproperty
+
 # %% a carton and its lift
 
 
@@ -61,3 +66,23 @@ class CartonLiftOutcome(StrEnum):
     """
     The carton was still held once the lift ended.
     """
+
+
+@dataclass(kw_only=True)
+class CartonLiftWithKnownCauses(CartonLift):
+    """
+    Lifting a carton, declaring with an entity query what decides whether it stays held.
+    """
+
+    @classproperty
+    def causal_relations(cls) -> list[CausalRelation]:
+        """
+        :return: That the mass of the lifted carton decides whether it stays held.
+        """
+        return [
+            CausalRelation.between(
+                class_diagram=ClassDiagram(classes=[cls, Carton]),
+                cause=variable(cls, []).carton.mass,
+                effect=CartonLiftOutcome.CARTON_STAYED_HELD,
+            )
+        ]
