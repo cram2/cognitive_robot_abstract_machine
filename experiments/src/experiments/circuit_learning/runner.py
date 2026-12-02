@@ -182,7 +182,7 @@ class RunExecution:
                         learning_method=self.run.method,
                         dataset=self.run.dataset,
                         setting=self.run.setting,
-                        seed=method.seed,
+                        seed_sequence=method.seed_sequence,
                     ),
                     setting=self.run.setting,
                     circuit=self.circuits.read(training_run=self.run.training_run()),

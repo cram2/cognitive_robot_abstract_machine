@@ -12,6 +12,7 @@ import weakref
 from collections.abc import Iterator
 
 import numpy as np
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 from array_api_compat import array_namespace
 
@@ -90,7 +91,9 @@ def test_a_training_that_records_its_steps_is_freed_without_the_garbage_collecto
         layer=circuit.root, batches_per_update=1, records_cuda_graphs=True
     ).start_training(
         arguments=(namespace.asarray(host.sample(400), device=cuda_device),),
-        mini_batches=MiniBatches(batch_size=100, seed=0),
+        mini_batches=MiniBatches(
+            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
+        ),
     )
     for _ in range(2):
         training.train_one_epoch()
