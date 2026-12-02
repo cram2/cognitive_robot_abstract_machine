@@ -9,23 +9,16 @@ from pathlib import Path
 
 import krrood.probabilistic_models
 from krrood.ormatic.ormatic import ORMatic
-from krrood.probabilistic_models.orm.custom_types import (
-    BackendArrayType,
-    SeedSequenceType,
-)
+from krrood.probabilistic_models.orm.custom_types import BackendArrayType
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
 )
-from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 ignored_classes = set()
 
 dependencies = []
 
-type_mappings = {
-    BackendArray: BackendArrayType,
-    ComparableSeedSequence: SeedSequenceType,
-}
+type_mappings = {BackendArray: BackendArrayType}
 
 
 ormatic = ORMatic.from_package(

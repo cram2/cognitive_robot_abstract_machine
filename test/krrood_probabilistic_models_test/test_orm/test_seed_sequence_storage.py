@@ -30,8 +30,8 @@ def test_the_seed_sequence_of_mini_batches_is_loaded_equal(
     session: Session, seed_sequence: ComparableSeedSequence
 ) -> None:
     """
-    The seed sequence is stored in the row of the mini-batches that hold it and loaded
-    back equal.
+    The seed sequence of stored mini-batches is loaded back equal, its entropy and spawn
+    key as tuples.
     """
     from krrood.probabilistic_models.orm.ormatic_interface import MiniBatchesDAO
 
