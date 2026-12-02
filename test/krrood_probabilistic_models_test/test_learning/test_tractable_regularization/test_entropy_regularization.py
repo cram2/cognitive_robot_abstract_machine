@@ -21,6 +21,9 @@ from krrood.probabilistic_models.learning.parameters.tractable_regularization.en
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
     EntropyRegularization,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
+    NegativeEntropyStrengthError,
+)
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.regularized_negative_log_likelihood import (
     RegularizedNegativeLogLikelihood,
 )
@@ -182,6 +185,36 @@ def test_a_strong_regularization_without_counts_weights_children_by_their_entrop
         np.tile(expected, 2),
         rtol=1e-6,
     )
+
+
+def test_a_mixture_without_counts_weights_its_children_by_their_entropy(
+    double_precision, case
+):
+    """
+    A mixture that no row reached but the circuit reaches maximizes its entropy alone:
+    its weights are proportional to the exponential of its children's entropies.
+    """
+    root = case.circuit(namespace=jnp).root
+    [mixtures, _] = root.child_layers
+    counts = {0: np.array([4.0, 3.0, 1.0]), 1: np.array([2.0, 1.0, 0.0, 0.0])}
+    regularized = EntropyRegularization(strength=0.5).regularized_edge_counts(
+        root=root, edge_counts=edge_counts_of(root=root, counts=counts)
+    )
+    product_entropies = case.product_entropies()
+    unreached = mixtures.edges.rows == 1
+    np.testing.assert_allclose(
+        edge_weights(layer=mixtures, counts=regularized[mixtures])[unreached],
+        np.exp(product_entropies) / np.exp(product_entropies).sum(),
+        rtol=1e-9,
+    )
+
+
+def test_a_negative_strength_is_refused():
+    """
+    A negative strength would reward a low entropy.
+    """
+    with pytest.raises(NegativeEntropyStrengthError):
+        EntropyRegularization(strength=-0.01)
 
 
 def test_a_root_that_is_not_one_sum_unit_is_refused(double_precision, case):

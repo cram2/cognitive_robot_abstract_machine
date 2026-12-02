@@ -14,6 +14,9 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.la
     EdgeCounts,
     SufficientStatistics,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
+    NegativeEntropyStrengthError,
+)
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
     LatentVariableEntropies,
 )
@@ -73,6 +76,13 @@ class EntropyRegularization:
     exponential of the negated logarithmic weight finite.
     """
 
+    def __post_init__(self) -> None:
+        """
+        :raises NegativeEntropyStrengthError: If the strength is negative.
+        """
+        if self.strength < 0:
+            raise NegativeEntropyStrengthError(strength=self.strength)
+
     def regularized_statistics(
         self,
         *,
@@ -117,7 +127,8 @@ class EntropyRegularization:
         :param root: The root layer of the circuit, a sum layer with one node.
         :param edge_counts: The edge counts of every sum layer.
         :return: The counts of every sum layer whose proportions are its regularized
-            weights.
+            weights, those of a node without counts scaled to the number of rows times
+            its top-down probability.
         """
         namespace = root.namespace
         number_of_rows = namespace.sum(edge_counts[root].counts)
@@ -144,8 +155,14 @@ class EntropyRegularization:
                 node_counts = layer.edges.reduce_by_row(
                     values=counts, reduction=RowReduction.SUM
                 )
+                # a node no row reached keeps its regularized weights at the count the
+                # circuit expects of it
+                is_reached = node_counts > 0
+                scale = namespace.where(
+                    is_reached, node_counts, number_of_rows * node_probabilities
+                )
                 result[layer] = EdgeCounts(
-                    counts=weights * layer.edges.values_of_rows(values=node_counts)
+                    counts=weights * layer.edges.values_of_rows(values=scale)
                 )
                 edge_probabilities = weights * edge_probabilities
             child_probabilities = layer.edges.reduce_by_column(

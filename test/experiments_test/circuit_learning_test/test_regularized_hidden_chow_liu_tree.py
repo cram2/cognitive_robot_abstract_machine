@@ -15,7 +15,9 @@ from experiments.circuit_learning.methods import (
     HiddenChowLiuTreeByExpectationMaximization,
     LearningMethod,
     RegularizedHiddenChowLiuTree,
+    TrainingContext,
 )
+from experiments.circuit_learning.datasets import BenchmarkDataset
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
     LatentVariableEntropies,
 )
@@ -57,10 +59,10 @@ def test_every_phase_softens_the_rows_and_regularizes_the_entropy():
     ] == [
         (phase.batch_size, phase.batches_per_update, phase.step_size) for phase in plain
     ]
-    assert all(
-        phase.data_softening is not None and phase.entropy_regularization is not None
-        for phase in regularized
-    )
+    method = RegularizedHiddenChowLiuTree()
+    assert [
+        (phase.data_softening, phase.entropy_regularization) for phase in regularized
+    ] == [(method.data_softening, method.entropy_regularization)] * len(plain)
 
 
 # %% learning
@@ -70,7 +72,9 @@ def test_every_phase_softens_the_rows_and_regularizes_the_entropy():
     "array_library", [ArrayLibrary.JAX, ArrayLibrary.TORCH], ids=lambda library: library
 )
 def test_the_regularized_tree_has_a_higher_entropy_than_the_plain_one(
-    array_library: ArrayLibrary, dataset, short_training
+    array_library: ArrayLibrary,
+    dataset: BenchmarkDataset,
+    short_training: TrainingContext,
 ):
     """
     Trained from the same tree for as long, the regularized circuit has a higher entropy

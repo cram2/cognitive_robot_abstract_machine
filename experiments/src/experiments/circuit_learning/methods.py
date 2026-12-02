@@ -839,22 +839,34 @@ class RegularizedHiddenChowLiuTree(HiddenChowLiuTreeByExpectationMaximization):
     :cite:`liu2021tractable`.
     """
 
-    phases: list[ExpectationMaximizationPhase] = field(
-        default_factory=lambda: [
-            dataclasses.replace(
-                phase,
-                data_softening=DataSoftening(keep_probability=0.999),
-                entropy_regularization=EntropyRegularization(strength=0.01),
-            )
-            for phase in (
-                ExpectationMaximizationPhase.mini_batch(),
-                ExpectationMaximizationPhase(),
-            )
-        ]
+    data_softening: DataSoftening = field(
+        default_factory=lambda: DataSoftening(keep_probability=0.999)
     )
     """
-    The phases of training, in order.
+    The softening of the training rows in every phase, by default a value of the paper's
+    search grid.
     """
+
+    entropy_regularization: EntropyRegularization = field(
+        default_factory=lambda: EntropyRegularization(strength=0.01)
+    )
+    """
+    The entropy regularization of every phase, by default a value of the paper's search
+    grid.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Soften the rows and regularize the entropy in every phase.
+        """
+        self.phases = [
+            dataclasses.replace(
+                phase,
+                data_softening=self.data_softening,
+                entropy_regularization=self.entropy_regularization,
+            )
+            for phase in self.phases
+        ]
 
     @property
     def name(self) -> LearningMethod:

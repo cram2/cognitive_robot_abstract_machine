@@ -6,11 +6,17 @@ expectation maximization and gradient descent on softened rows.
 from __future__ import annotations
 
 # %% imports
+from types import ModuleType
+
 import numpy as np
 import pytest
 
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.data_softening import (
     DataSoftening,
+)
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
+    KeepProbabilityOutOfRangeError,
+    UnsupportedSofteningLayerError,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.regularized_negative_log_likelihood import (
     RegularizedNegativeLogLikelihood,
@@ -23,6 +29,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.di
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.probability_table import (
     DenseProbabilityTable,
+    SparseProbabilityTable,
 )
 
 from ...test_tensorized.conftest import array_backend, differentiable_backend
@@ -32,7 +39,7 @@ from .regularization_circuits import expectation_maximization_of
 # %% helpers
 
 
-def letter_layer(*, namespace, probabilities: np.ndarray) -> SymbolicLayer:
+def letter_layer(*, namespace: ModuleType, probabilities: np.ndarray) -> SymbolicLayer:
     """
     :param namespace: The array namespace of the parameters.
     :param probabilities: The probabilities of three states for every node.
@@ -47,7 +54,9 @@ def letter_layer(*, namespace, probabilities: np.ndarray) -> SymbolicLayer:
     )
 
 
-def softened_probabilities(*, layer: SymbolicLayer, softening: DataSoftening):
+def softened_probabilities(
+    *, layer: SymbolicLayer, softening: DataSoftening
+) -> np.ndarray:
     """
     :return: The probabilities of the softened table of the layer.
     """
@@ -93,6 +102,45 @@ def test_a_state_of_probability_zero_stays_impossible(array_backend):
         [[keep * 0.25 + (1 - keep) * 0.75, keep * 0.75 + (1 - keep) * 0.25, 0.0]],
         rtol=1e-12,
     )
+
+
+def test_nodes_of_one_variable_soften_over_the_same_states(array_backend):
+    """
+    A state that one node of a variable gives probability zero is still possible when
+    another node over the variable gives it a positive probability, so every node
+    softens a value over the same other states.
+    """
+    probabilities = np.array([[0.25, 0.75, 0.0], [0.2, 0.3, 0.5]])
+    softening = DataSoftening(keep_probability=0.9)
+    np.testing.assert_allclose(
+        softened_probabilities(
+            layer=letter_layer(namespace=array_backend, probabilities=probabilities),
+            softening=softening,
+        ),
+        softening.keep_probability * probabilities
+        + (1 - softening.keep_probability) * (1 - probabilities) / 2,
+        rtol=1e-12,
+    )
+
+
+def test_a_layer_with_a_sparse_table_is_refused():
+    """
+    Only dense tables are softened.
+    """
+    layer = letter_layer(
+        namespace=np, probabilities=np.array([[0.2, 0.3, 0.5]])
+    ).stored_as(SparseProbabilityTable)
+    with pytest.raises(UnsupportedSofteningLayerError):
+        DataSoftening(keep_probability=0.9).softened_root(root=layer)
+
+
+@pytest.mark.parametrize("keep_probability", [-0.1, 1.5])
+def test_a_keep_probability_outside_zero_and_one_is_refused(keep_probability: float):
+    """
+    The keep probability is a probability.
+    """
+    with pytest.raises(KeepProbabilityOutOfRangeError):
+        DataSoftening(keep_probability=keep_probability)
 
 
 def test_a_node_with_one_possible_state_keeps_it(array_backend):
