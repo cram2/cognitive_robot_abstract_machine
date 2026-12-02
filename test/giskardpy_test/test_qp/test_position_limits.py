@@ -287,6 +287,24 @@ def test_dof_limits_joint_below_lower_limit(prismatic_bot):
     )
 
 
+def test_dof_limits_joint_drifting_beyond_its_upper_limit_can_reach_its_first_velocity_bound(
+    prismatic_bot,
+):
+    connection = _connection(prismatic_bot)
+    connection.position = 1.2
+    sensor_noise_velocity = 1e-6
+    connection.velocity = sensor_noise_velocity
+
+    bounds = _compute_limits(prismatic_bot)
+    upper_bounds = bounds.upper_bounds.evaluate()
+    lower_bounds = bounds.lower_bounds.evaluate()
+    first_velocity_upper_bound = upper_bounds[0]
+    first_velocity_change_lower_bound = lower_bounds[NUMBER_OF_VELOCITY_STEPS]
+
+    lowest_first_velocity = connection.velocity + first_velocity_change_lower_bound
+    assert lowest_first_velocity <= first_velocity_upper_bound
+
+
 def test_dof_limits_integrating_upper_velocity_bounds_stays_within_position_limit(
     prismatic_bot,
 ):

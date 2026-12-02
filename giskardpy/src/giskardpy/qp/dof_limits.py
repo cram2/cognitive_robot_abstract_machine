@@ -100,6 +100,32 @@ class VelocityBoundProfiles:
         )
         return sm.logic_or(leaves_bounds, sm.abs(velocity_profile[-1]) >= epsilon)
 
+    def is_out_of_reach_at_first_step(
+        self,
+        *,
+        current_velocity: sm.Scalar,
+        current_acceleration: sm.Scalar,
+        largest_velocity_change: float,
+        time_step: float,
+    ) -> sm.Scalar:
+        """
+        Returns whether no velocity within the bounds of the first step can be reached
+        from the current state with one velocity change of at most the given size.
+
+        :param current_velocity: Velocity of the degree of freedom now.
+        :param current_acceleration: Acceleration of the degree of freedom now.
+        :param largest_velocity_change: Largest velocity change the jerk limit allows in
+            one step.
+        :param time_step: Duration of one step of the prediction horizon, in seconds.
+        :return: Symbolic flag that is true when the first step's bounds are out of
+            reach.
+        """
+        coasting_velocity = current_velocity + current_acceleration * time_step
+        return sm.logic_or(
+            coasting_velocity - largest_velocity_change > self.upper_bound[0],
+            coasting_velocity + largest_velocity_change < self.lower_bound[0],
+        )
+
 
 class BoundDirection(enum.Enum):
     """
@@ -369,8 +395,17 @@ class DegreeOfFreedomLimitProfiler:
                 skip_first=velocity_bounds.skip_first,
             )
         )
-        needs_relaxed_jerk_limits = velocity_bounds.is_violated_by(
-            velocity_profile=projected_velocity_profile, epsilon=epsilon
+        time_step = self.time_step.total_seconds()
+        needs_relaxed_jerk_limits = sm.logic_or(
+            velocity_bounds.is_violated_by(
+                velocity_profile=projected_velocity_profile, epsilon=epsilon
+            ),
+            velocity_bounds.is_out_of_reach_at_first_step(
+                current_velocity=degree_of_freedom_symbols.velocity,
+                current_acceleration=degree_of_freedom_symbols.acceleration,
+                largest_velocity_change=jerk_limit * time_step**2,
+                time_step=time_step,
+            ),
         )
         self._relax_jerk_on_initial_steps(
             jerk_profile=jerk_profile,
