@@ -5,6 +5,7 @@ What can go wrong reading a causal graph or choosing an adjustment set from it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from typing_extensions import TYPE_CHECKING
 
@@ -184,6 +185,81 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
+
+
+class KnowledgeContradictionKind(StrEnum):
+    """
+    How domain knowledge can contradict a graph learned without it.
+    """
+
+    EDGE_AGAINST_KNOWLEDGE = "directed against the knowledge"
+    """
+    A directed edge the tiers or the forbidden edges rule out.
+    """
+
+    REQUIRED_EDGE_MISSING = "required but not learned"
+    """
+    A required edge between nodes that are not adjacent, or directed the other way.
+    """
+
+    ADJACENCY_FORBIDDEN_BOTH_WAYS = "adjacent though forbidden both ways"
+    """
+    Two adjacent nodes, neither of which may cause the other.
+    """
+
+
+@dataclass(kw_only=True)
+class KnowledgeContradiction:
+    """
+    One pair of nodes where domain knowledge contradicts a learned graph.
+    """
+
+    kind: KnowledgeContradictionKind
+    """
+    How the knowledge contradicts the graph.
+    """
+
+    first: str
+    """
+    The name of the cause the knowledge or the graph names first.
+    """
+
+    second: str
+    """
+    The name of the other node.
+    """
+
+    def __str__(self) -> str:
+        """
+        :return: The pair as an edge from the first node, and how it contradicts.
+        """
+        return f"{self.first} → {self.second}: {self.kind}"
+
+
+@dataclass(kw_only=True)
+class KnowledgeContradictsLearnedStructure(ProbabilisticModelException):
+    """
+    Raised when domain knowledge applied after a search contradicts the graph it found,
+    which then stands for no directed graph that obeys the knowledge.
+    """
+
+    contradictions: list[KnowledgeContradiction]
+    """
+    Every pair where the knowledge contradicts the graph.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The domain knowledge contradicts the learned graph: "
+            + "; ".join(str(contradiction) for contradiction in self.contradictions)
+            + "."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Revise the knowledge, or learn with the Peter-Clark algorithm, whose "
+            "search obeys it."
+        )
 
 
 @dataclass(kw_only=True)

@@ -24,6 +24,7 @@ from enum import StrEnum
 
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EquivalenceClassTooLarge,
+    KnowledgeContradictsLearnedStructure,
 )
 
 from experiments.experiment_definitions import ExperimentResult, RunStatus
@@ -39,6 +40,13 @@ class RefusalReason(StrEnum):
     EQUIVALENCE_CLASS_TOO_LARGE = EquivalenceClassTooLarge.__name__
     """
     The learned graph stands for more directed graphs than identification enumerates.
+    """
+
+    KNOWLEDGE_CONTRADICTS_LEARNED_STRUCTURE = (
+        KnowledgeContradictsLearnedStructure.__name__
+    )
+    """
+    The domain knowledge contradicts the graph the learner's search found.
     """
 
     @classmethod

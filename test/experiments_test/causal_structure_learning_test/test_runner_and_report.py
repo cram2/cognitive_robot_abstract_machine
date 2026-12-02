@@ -118,3 +118,12 @@ def test_a_run_ending_with_a_known_refusal_is_read_as_refused():
         RefusalReason.found_in(output=output)
         is RefusalReason.EQUIVALENCE_CLASS_TOO_LARGE
     )
+
+
+def test_a_run_whose_knowledge_contradicts_its_graph_is_read_as_refused():
+    output = "KnowledgeContradictsLearnedStructure: V1 → V0: directed against\n"
+
+    assert (
+        RefusalReason.found_in(output=output)
+        is RefusalReason.KNOWLEDGE_CONTRADICTS_LEARNED_STRUCTURE
+    )
