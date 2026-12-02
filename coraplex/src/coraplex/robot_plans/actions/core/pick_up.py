@@ -7,18 +7,15 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
 from coraplex.datastructures.enums import GraspOutcome
 from coraplex.robot_plans.actions.base import ParallelAction, SequentialAction
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.parametrization.causal_relation import (
-    AttributeEndpoint,
-    CausalRelation,
-    OutcomeEndpoint,
-    PropertyEndpoint,
-)
+from krrood.entity_query_language.factories import variable
+from krrood.parametrization.causal_relation import CausalRelation
 from krrood.patterns.classproperty import classproperty
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
@@ -49,8 +46,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 )
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
-from semantic_digital_twin.semantic_annotations.mixins import HasRootBody, IsGraspable
-from semantic_digital_twin.world_description.world_entity import Body
+from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
 from krrood_spatial_math.spatial_types import Pose
@@ -248,44 +244,20 @@ class GraspingAction(
             :attr:`max_grasp_closing_velocity` each decide whether the fingers hold the
             object, and that the mass density of its material decides its mass.
         """
-        diagram = ClassDiagram(classes=[cls, GraspCandidate, IsGraspable])
-        grasping, candidate, graspable = (
-            diagram.get_wrapped_class(clazz=clazz)
-            for clazz in (cls, GraspCandidate, IsGraspable)
+        grasp = variable(cls, [])
+        graspable = grasp.grasp_candidate.graspable
+        held = GraspOutcome.OBJECT_HELD
+        causes = partial(
+            CausalRelation.between,
+            class_diagram=ClassDiagram(classes=[cls, GraspCandidate, IsGraspable]),
         )
-        to_graspable = (
-            grasping.get_field(name="grasp_candidate"),
-            candidate.get_field(name="graspable"),
-        )
-        mass = PropertyEndpoint(fields=to_graspable, computed=HasRootBody.mass)
-        held = OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD)
-        mass_density = AttributeEndpoint(
-            fields=to_graspable + (graspable.get_field(name="mass_density"),)
-        )
-        other_causes_of_holding = [
-            AttributeEndpoint(
-                fields=(
-                    grasping.get_field(name="grasp_candidate"),
-                    candidate.get_field(name="grasp_pose"),
-                )
-            ),
-            AttributeEndpoint(
-                fields=to_graspable + (graspable.get_field(name="material_elasticity"),)
-            ),
-            PropertyEndpoint(
-                fields=to_graspable + (graspable.get_field(name="root"),),
-                computed=Body.sliding_friction,
-            ),
-            AttributeEndpoint(
-                fields=(grasping.get_field(name="max_grasp_closing_velocity"),)
-            ),
-        ]
         return [
-            CausalRelation.directed(owner=grasping, cause=mass, effect=held),
-            CausalRelation.directed(owner=grasping, cause=mass_density, effect=mass),
-        ] + [
-            CausalRelation.directed(owner=grasping, cause=cause, effect=held)
-            for cause in other_causes_of_holding
+            causes(cause=graspable.mass, effect=held),
+            causes(cause=graspable.mass_density, effect=graspable.mass),
+            causes(cause=grasp.grasp_candidate.grasp_pose, effect=held),
+            causes(cause=graspable.material_elasticity, effect=held),
+            causes(cause=graspable.root.sliding_friction, effect=held),
+            causes(cause=grasp.max_grasp_closing_velocity, effect=held),
         ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:

@@ -32,11 +32,8 @@ from coraplex.robot_plans.mixins import (
 )
 from cramph.composites import Sequence
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.parametrization.causal_relation import (
-    AttributeEndpoint,
-    CausalRelation,
-    OutcomeEndpoint,
-)
+from krrood.entity_query_language.factories import variable
+from krrood.parametrization.causal_relation import CausalRelation
 from krrood.patterns.classproperty import classproperty
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.binding_policy import GoalBindingPolicy
@@ -121,12 +118,11 @@ class MoveFingersToWidthAction(
         :return: That :attr:`squeeze`, how hard the fingers press into the object, decides
             whether they hold it.
         """
-        closing = ClassDiagram(classes=[cls]).get_wrapped_class(clazz=cls)
         return [
-            CausalRelation.directed(
-                owner=closing,
-                cause=AttributeEndpoint(fields=(closing.get_field(name="squeeze"),)),
-                effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD),
+            CausalRelation.between(
+                class_diagram=ClassDiagram(classes=[cls]),
+                cause=variable(cls, []).squeeze,
+                effect=GraspOutcome.OBJECT_HELD,
             )
         ]
 

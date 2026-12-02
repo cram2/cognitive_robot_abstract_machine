@@ -88,7 +88,7 @@ from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
 )
 from giskardpy.motion_statechart.monitors.grasp_monitors import (
     StillGrasping,
-    _CancelBecauseObjectNotHeld,
+    CancelBecauseObjectNotHeld,
 )
 from giskardpy.motion_statechart.monitors.progress_monitors import (
     AnyMonitoredTaskShortOfItsGoal,
@@ -766,7 +766,7 @@ def _monitor_cases() -> list[NodeRoundTripCase]:
             WorldFixture.PR2_WORLD,
         ),
         NodeRoundTripCase(
-            _CancelBecauseObjectNotHeld,
+            CancelBecauseObjectNotHeld,
             _still_grasping_cancelling_the_motion,
             WorldFixture.PR2_WORLD,
         ),

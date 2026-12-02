@@ -106,13 +106,13 @@ class StillGrasping(
             :class:`~giskardpy.motion_statechart.exceptions.ObjectNotHeldError` once
             this monitor observes ``False``.
         """
-        cancel = _CancelBecauseObjectNotHeld(still_grasping=self)
+        cancel = CancelBecauseObjectNotHeld(still_grasping=self)
         cancel.start_condition = self.observes_false
         return cancel
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class _CancelBecauseObjectNotHeld(CancelStatechart):
+class CancelBecauseObjectNotHeld(CancelStatechart):
     """
     Cancels the motion by raising an error naming the gripper that does not hold its
     object.
