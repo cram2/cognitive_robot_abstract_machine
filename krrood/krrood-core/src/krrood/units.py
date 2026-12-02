@@ -16,20 +16,20 @@ from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 # %% quantities
 
-MagnitudeT = TypeVar("MagnitudeT", int, float)
+MagnitudeType = TypeVar("MagnitudeType", int, float)
 """
 The kind of number a :class:`Quantity` counts its unit in.
 """
 
 
 @dataclass(kw_only=True, order=True)
-class Quantity(Generic[MagnitudeT], SubClassSafeGeneric):
+class Quantity(Generic[MagnitudeType], SubClassSafeGeneric):
     """
     An amount of one unit, which only adds to, subtracts from, divides by and compares
     with an amount of the same quantity.
     """
 
-    magnitude: MagnitudeT
+    magnitude: MagnitudeType
     """
     How many of the quantity's unit it is.
     """
@@ -41,7 +41,7 @@ class Quantity(Generic[MagnitudeT], SubClassSafeGeneric):
         :return: The amount of that many units, to the nearest whole unit if the
             quantity counts in whole numbers.
         """
-        magnitude_type = cls.get_type_of_generic_parameter(parameter=MagnitudeT)
+        magnitude_type = cls.get_type_of_generic_parameter(parameter=MagnitudeType)
         if issubclass(magnitude_type, Integral):
             return cls(magnitude=round(magnitude))
         return cls(magnitude=magnitude_type(magnitude))
@@ -120,25 +120,25 @@ class DataSize(Quantity[int]):
 
 # %% rates
 
-QuantityT = TypeVar("QuantityT", bound=Quantity)
+QuantityType = TypeVar("QuantityType", bound=Quantity)
 """
 The quantity a :class:`Rate` measures the flow of.
 """
 
 
 @dataclass(kw_only=True)
-class Rate(Generic[QuantityT], SubClassSafeGeneric):
+class Rate(Generic[QuantityType], SubClassSafeGeneric):
     """
     How much of a quantity flows in each second.
     """
 
-    per_second: QuantityT
+    per_second: QuantityType
     """
     The amount that flows in one second.
     """
 
     @classmethod
-    def filling(cls, *, amount: QuantityT, duration: timedelta) -> Self:
+    def filling(cls, *, amount: QuantityType, duration: timedelta) -> Self:
         """
         :param amount: An amount.
         :param duration: How long it may take to flow.
@@ -146,7 +146,7 @@ class Rate(Generic[QuantityT], SubClassSafeGeneric):
         """
         return cls(per_second=amount.scaled(factor=1 / duration.total_seconds()))
 
-    def accumulated_amount(self, *, duration: timedelta) -> QuantityT:
+    def accumulated_amount(self, *, duration: timedelta) -> QuantityType:
         """
         :param duration: How long it flows.
         :return: The amount that flows in that time.
