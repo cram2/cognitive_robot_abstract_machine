@@ -259,10 +259,10 @@ class MilkTransportDemonstration(RobotDemonstration):
             edge nearest the robot's start and turned the way the robot faces it.
         """
         world = surface._world
-        surface_box = surface.collision.as_bounding_box_collection_in_frame(
+        surface_box = surface.collision.bounding_box_collection_in_frame(
             world.root
         ).bounding_box()
-        milk_box = milk.root.collision.as_bounding_box_collection_in_frame(
+        milk_box = milk.root.collision.bounding_box_collection_in_frame(
             milk.root
         ).bounding_box()
         if surface_box.min_x > 0:

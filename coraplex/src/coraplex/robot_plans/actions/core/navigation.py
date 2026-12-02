@@ -221,7 +221,7 @@ class PathPlanningNavigateAction(
         :param floor: The floor to measure.
         :return: The floor's bounding box in the world's root frame.
         """
-        return floor.as_bounding_box_collection_at_origin(
+        return floor.bounding_box_collection_at_origin(
             HomogeneousTransformationMatrix3Dimensional(reference_frame=self.world.root)
         ).bounding_box()
 

@@ -912,7 +912,7 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         """
         return list({body.id: body for body in self.bodies}.values())
 
-    def as_bounding_box_collection_at_origin(
+    def bounding_box_collection_at_origin(
         self, origin: HomogeneousTransformationMatrix3Dimensional
     ) -> BoundingBoxCollection:
         """
@@ -923,12 +923,12 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         :returns: A collection of bounding boxes in world-space coordinates.
         """
         collections = (
-            entity.collision.as_bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin)
             for entity in self.bodies_with_collision
         )
         return BoundingBoxCollection.merge_all(collections, origin.reference_frame)
 
-    def as_bounding_box_collection_in_frame(
+    def bounding_box_collection_in_frame(
         self, reference_frame: KinematicStructureEntity
     ) -> BoundingBoxCollection:
         """
@@ -938,7 +938,7 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         :param reference_frame: The reference frame to express the bounding boxes in.
         :returns: A collection of bounding boxes in world-space coordinates.
         """
-        return self.as_bounding_box_collection_at_origin(
+        return self.bounding_box_collection_at_origin(
             HomogeneousTransformationMatrix3Dimensional(reference_frame=reference_frame)
         )
 
@@ -1241,7 +1241,7 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         )
 
     @staticmethod
-    def _as_position_quaternion(
+    def _stack_position_and_quaternion(
         parent_T_child: HomogeneousTransformationMatrix3Dimensional,
     ) -> Matrix:
         """
@@ -1254,7 +1254,7 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         return Matrix.vstack(list_of_matrices=[position, orientation]).T
 
     def origin_as_position_quaternion(self) -> Matrix:
-        return self._as_position_quaternion(self.origin_expression)
+        return self._stack_position_and_quaternion(self.origin_expression)
 
     def reference_origin_as_position_quaternion(self) -> Matrix:
         """
@@ -1264,7 +1264,7 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
         :return: A 1x7 matrix of ``[x, y, z, qx, qy, qz, qw]``.
         """
-        return self._as_position_quaternion(self.reference_origin_expression)
+        return self._stack_position_and_quaternion(self.reference_origin_expression)
 
     @property
     def dofs(self) -> list[DegreeOfFreedom]:

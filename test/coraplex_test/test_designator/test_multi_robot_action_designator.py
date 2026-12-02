@@ -977,7 +977,7 @@ def test_gcs_navigation_plans_on_the_floor_the_robot_stands_on(
     assert floor in world.get_semantic_annotations_by_type(Floor)
 
     base_pose = robot.root.global_pose
-    floor_box = floor.as_bounding_box_collection_at_origin(
+    floor_box = floor.bounding_box_collection_at_origin(
         HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
     ).bounding_box()
     assert floor_box.min_x <= float(base_pose.x) <= floor_box.max_x

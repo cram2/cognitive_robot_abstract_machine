@@ -275,7 +275,7 @@ class Fingertips:
         :return: The corner of the tip's collision bounding box, taken in the tip's own
             frame, that reaches furthest in that direction, in the tip's own frame.
         """
-        box = tip.collision.as_bounding_box_collection_in_frame(tip).bounding_box()
+        box = tip.collision.bounding_box_collection_in_frame(tip).bounding_box()
         tool_T_tip = self._world.compute_forward_kinematics(self.tool_frame, tip)
         corners = (
             Point3Dimensional(*corner, reference_frame=tip)
@@ -295,7 +295,7 @@ class Fingertips:
         :param tip: One of the two tips.
         :return: Its collision bounding box, in :attr:`tool_frame`.
         """
-        return tip.collision.as_bounding_box_collection_in_frame(
+        return tip.collision.bounding_box_collection_in_frame(
             self.tool_frame
         ).bounding_box()
 

@@ -212,7 +212,7 @@ def lowest_collision_point_of(robot: UnitreeG1, world: World) -> float:
     :return: The height of the robot's lowest collision geometry above the world's floor.
     """
     return min(
-        body.collision.as_bounding_box_collection_in_frame(world.root)
+        body.collision.bounding_box_collection_in_frame(world.root)
         .bounding_box()
         .min_z
         for body in world.get_kinematic_structure_entities_of_branch(robot.root)

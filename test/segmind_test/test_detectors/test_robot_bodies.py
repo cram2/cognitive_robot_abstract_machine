@@ -69,7 +69,7 @@ def _top_of(body: Body) -> float:
     :return: How high the top of ``body``'s collision geometry stands in the world.
     """
     world = body._world
-    boxes = body.collision.as_bounding_box_collection_in_frame(world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(world.root)
     return max(box.max_z for box in boxes)
 
 
@@ -78,7 +78,7 @@ def _bottom_of(body: Body) -> float:
     :return: How low the bottom of ``body``'s collision geometry hangs in the world.
     """
     world = body._world
-    boxes = body.collision.as_bounding_box_collection_in_frame(world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(world.root)
     return min(box.min_z for box in boxes)
 
 
@@ -210,7 +210,7 @@ def _box_inside(world: World, container: Body) -> Body:
     Add a box free to move to ``world``, set down on a shelf in the middle of
     ``container``'s collision geometry, so it rests where it is.
     """
-    bounds = container.collision.as_bounding_box_collection_in_frame(
+    bounds = container.collision.bounding_box_collection_in_frame(
         world.root
     ).bounding_box()
     middle_x = (bounds.min_x + bounds.max_x) / 2

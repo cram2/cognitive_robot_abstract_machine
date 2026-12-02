@@ -693,7 +693,7 @@ class Sage10kDoor(Sage10kWithID):
         )
 
         door_T_world = world.transform(door_T_handle, world.root)
-        floor_bounding_box = floor.root.collision.as_bounding_box_collection_at_origin(
+        floor_bounding_box = floor.root.collision.bounding_box_collection_at_origin(
             world.root.global_pose
         )
         is_handle_in_room = floor_bounding_box.event.marginal(

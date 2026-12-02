@@ -160,7 +160,7 @@ def test_back_off_pose_clears_the_drawer_of_a_grasp_from_above(pr2_at_drawer):
     )
     drawer = world.get_body_by_name(ApartmentBody.DRAWER)
     drawer_top = (
-        drawer.collision.as_bounding_box_collection_in_frame(world.root)
+        drawer.collision.bounding_box_collection_in_frame(world.root)
         .bounding_box()
         .z_interval.upper
     )

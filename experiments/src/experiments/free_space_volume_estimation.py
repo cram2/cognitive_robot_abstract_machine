@@ -83,7 +83,7 @@ class ObstacleContainmentChecker:
     """
 
     @classmethod
-    def for_shape(
+    def from_shape(
         cls,
         shape: Shape,
         target_frame: KinematicStructureEntity,
@@ -200,7 +200,7 @@ class MonteCarloFreeSpaceSampler:
         return cls(
             search_space_bounding_box=search_space_bounding_box,
             obstacle_containment_checkers=[
-                ObstacleContainmentChecker.for_shape(shape, target_frame)
+                ObstacleContainmentChecker.from_shape(shape, target_frame)
                 for shape in obstacle_shapes
             ],
             sample_count=sample_count,

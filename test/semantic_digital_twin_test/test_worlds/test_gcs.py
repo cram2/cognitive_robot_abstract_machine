@@ -221,7 +221,7 @@ def test_a_body_left_out_of_the_obstacles_leaves_its_space_free(table_world: Wor
     )
     top = table_world.get_body_by_name("top")
     inside_the_top = (
-        top.collision.as_bounding_box_collection_in_frame(table_world.root)
+        top.collision.bounding_box_collection_in_frame(table_world.root)
         .bounding_box()
         .center
     )
@@ -490,7 +490,7 @@ def test_from_world_with_rotated_box():
 
     for bounding_box in graph_of_convex_sets.graph.nodes():
         bounding_box_T_world: Pose3Dimensional = world.transform(
-            bounding_box.as_shape().origin, world.root
+            bounding_box.to_box().origin, world.root
         ).pose
 
         assert bounding_box_T_world.roll == 0
@@ -735,7 +735,7 @@ def test_planar_free_space_computes_a_missing_supporting_surface():
 
     graph = floor.planar_free_space(max_height=2.0)
 
-    surface_box = floor.supporting_surface.area.as_bounding_box_collection_at_origin(
+    surface_box = floor.supporting_surface.area.bounding_box_collection_at_origin(
         HomogeneousTransformationMatrix3Dimensional(reference_frame=floor.root)
     ).bounding_box()
     search_box = graph.search_space.bounding_box()
@@ -754,7 +754,7 @@ def test_planar_free_space_lays_its_path_on_the_surface_top():
     floor = _floor_with_an_obstacle_standing_on_it()
     world = floor._world
     floor_top = (
-        floor.root.collision.as_bounding_box_collection_in_frame(world.root)
+        floor.root.collision.bounding_box_collection_in_frame(world.root)
         .bounding_box()
         .max_z
     )

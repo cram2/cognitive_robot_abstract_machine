@@ -292,7 +292,7 @@ class Aperture(HasRootRegion):
     ) -> Self:
         world.update_forward_kinematics()
         body_scale = (
-            body.collision.as_bounding_box_collection_in_frame(body)
+            body.collision.bounding_box_collection_in_frame(body)
             .bounding_box()
             .scale
         )
@@ -329,10 +329,10 @@ class Aperture(HasRootRegion):
         """
         world = parent._world
         world.update_forward_kinematics()
-        hole_event = self.root.area.as_bounding_box_collection_in_frame(
+        hole_event = self.root.area.bounding_box_collection_in_frame(
             parent.root
         ).event
-        wall_event = parent.root.collision.as_bounding_box_collection_in_frame(
+        wall_event = parent.root.collision.bounding_box_collection_in_frame(
             parent.root
         ).event
         new_wall_event = wall_event - hole_event
@@ -796,7 +796,7 @@ class Floor(HasSupportingSurface):
         if not isinstance(robot, HasMobileBase):
             raise MissingMobileBaseError(robot_part=robot)
         return self.planar_free_space(
-            max_height=robot.as_bounding_box_collection_in_frame(robot.root)
+            max_height=robot.bounding_box_collection_in_frame(robot.root)
             .bounding_box()
             .scale.z,
             bloat_obstacles=robot.mobile_base.base_radius + margin,
@@ -1010,7 +1010,7 @@ class Wall(HasApertures):
                     if bounding_box.width > bounding_box.depth
                     else bounding_box.bloat(0, bloat_amount, obstacle_height_clearance)
                 )
-                for bounding_box in self.as_bounding_box_collection_at_origin(origin)
+                for bounding_box in self.bounding_box_collection_at_origin(origin)
             ],
             origin.reference_frame,
         )
@@ -2337,7 +2337,7 @@ class Cutlery(HasHandle, Tableware):
         """
         if not self.root.has_collision():
             raise NoGraspGeometry(self)
-        bounding_box = self.root.collision.as_bounding_box_collection_in_frame(
+        bounding_box = self.root.collision.bounding_box_collection_in_frame(
             self.root
         ).bounding_box()
         along_x = bounding_box.x_interval.upper - bounding_box.x_interval.lower
@@ -2425,7 +2425,7 @@ class ShapeSortingPiece(IsGraspable):
         if not self.root.has_collision():
             raise NoGraspGeometry(self)
         bottom_face = (
-            self.root.collision.as_bounding_box_collection_in_frame(self.root)
+            self.root.collision.bounding_box_collection_in_frame(self.root)
             .bounding_box()
             .min_z
         )
@@ -2674,7 +2674,7 @@ class SemanticEnvironmentAnnotation(HasRootBody):
         )
 
         collections = (
-            entity.collision.as_bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin)
             for entity in entities_to_consider
         )
         obstacle_bounding_boxes = BoundingBoxCollection.merge_all(

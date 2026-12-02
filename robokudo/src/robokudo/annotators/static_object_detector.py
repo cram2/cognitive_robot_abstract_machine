@@ -259,7 +259,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
                 self._body_name(body=body),
             )
             return None
-        bounding_box = shape_collection.as_bounding_box_collection_in_frame(
+        bounding_box = shape_collection.bounding_box_collection_in_frame(
             body
         ).bounding_box()
         bounding_box_scale = bounding_box.scale

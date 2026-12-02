@@ -717,7 +717,7 @@ def _apartment_world_setup():
             SemanticEnvironmentAnnotation(
                 root=apartment_world.root, _world=apartment_world
             )
-            .as_bounding_box_collection_at_origin(
+            .bounding_box_collection_at_origin(
                 HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=apartment_world.root
                 )

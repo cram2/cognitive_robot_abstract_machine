@@ -985,7 +985,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
         event_2d = event.marginal(variables=SpatialVariables.xy)
         for obj in self.objects:
-            bounding_box = obj.root.collision.as_bounding_box_collection_in_frame(
+            bounding_box = obj.root.collision.bounding_box_collection_in_frame(
                 self.supporting_surface
             ).bounding_box()
             bounding_box.enlarge_all(object_bloat)
@@ -1154,7 +1154,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         origin = HomogeneousTransformationMatrix3Dimensional(
             reference_frame=self.supporting_surface
         )
-        surface_box = self.supporting_surface.area.as_bounding_box_collection_at_origin(
+        surface_box = self.supporting_surface.area.bounding_box_collection_at_origin(
             origin
         ).bounding_box()
 

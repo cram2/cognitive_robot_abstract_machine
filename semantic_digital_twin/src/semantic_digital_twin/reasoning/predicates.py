@@ -694,7 +694,7 @@ class PlaceIsOccupied(Predicate):
         ignored = set(self.allowed_bodies or [])
 
         # Build a mesh for the region box at its current pose
-        region_box_shape = self.box.as_shape()  # returns a Box centered at the region
+        region_box_shape = self.box.to_box()  # returns a Box centered at the region
         region_mesh = region_box_shape.mesh.copy()
         region_mesh.apply_transform(
             self.world.transform(self.pose, self.world.root).to_np()

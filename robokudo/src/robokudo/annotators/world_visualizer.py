@@ -61,7 +61,7 @@ class WorldVisualizer(robokudo.annotators.core.ThreadedAnnotator):
         )
         if shape_collection is None or len(shape_collection) == 0:
             return None
-        bb = shape_collection.as_bounding_box_collection_in_frame(body).bounding_box()
+        bb = shape_collection.bounding_box_collection_in_frame(body).bounding_box()
         return np.array([bb.scale.x, bb.scale.y, bb.scale.z], dtype=float)
 
     @robokudo.utils.error_handling.catch_and_raise_to_blackboard

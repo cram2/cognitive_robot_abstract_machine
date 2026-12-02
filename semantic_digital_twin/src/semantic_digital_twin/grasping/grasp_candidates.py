@@ -80,7 +80,7 @@ class GraspCandidate:
         body = self.graspable.root
         if not body.has_collision():
             raise ObjectHasNoWidthWithoutCollision(body.name)
-        bounding_box = body.collision.as_bounding_box_collection_in_frame(
+        bounding_box = body.collision.bounding_box_collection_in_frame(
             body
         ).bounding_box()
         extents = np.array(

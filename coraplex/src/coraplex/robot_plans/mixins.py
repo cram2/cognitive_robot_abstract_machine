@@ -504,7 +504,7 @@ class HasGraspApproach(
         :return: The distance in meters, zero when the grasp already lies outside the
             box.
         """
-        bounding_box = body.collision.as_bounding_box_collection_in_frame(
+        bounding_box = body.collision.bounding_box_collection_in_frame(
             body
         ).bounding_box()
 

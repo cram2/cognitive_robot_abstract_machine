@@ -487,7 +487,7 @@ class PouringAction(
             tool_frame, self.source_container.root
         )
         bounding_box = (
-            self.source_container.root.visual.as_bounding_box_collection_in_frame(
+            self.source_container.root.visual.bounding_box_collection_in_frame(
                 self.source_container.root
             ).bounding_box()
         )

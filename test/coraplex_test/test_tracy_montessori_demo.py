@@ -63,7 +63,7 @@ def test_the_closed_pads_stay_clear_of_the_table_at_every_pieces_grasp(demo):
             for finger in (gripper.thumb, gripper.finger)
             for body in finger.bodies
             if body.has_collision()
-            for box in body.collision.as_bounding_box_collection_in_frame(
+            for box in body.collision.bounding_box_collection_in_frame(
                 gripper.tool_frame
             ).bounding_boxes
             for corner in box.get_points()

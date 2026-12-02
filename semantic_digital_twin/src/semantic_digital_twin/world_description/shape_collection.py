@@ -164,7 +164,7 @@ class ShapeCollection(SubclassJSONSerializer):
             transformed_meshes.append(mesh)
         return concatenate(transformed_meshes)
 
-    def as_bounding_box_collection_at_origin(
+    def bounding_box_collection_at_origin(
         self, origin: HomogeneousTransformationMatrix3Dimensional
     ) -> BoundingBoxCollection:
         """
@@ -188,7 +188,7 @@ class ShapeCollection(SubclassJSONSerializer):
             origin.reference_frame,
         )
 
-    def as_bounding_box_collection_in_frame(
+    def bounding_box_collection_in_frame(
         self, reference_frame: KinematicStructureEntity
     ) -> BoundingBoxCollection:
         """
@@ -198,7 +198,7 @@ class ShapeCollection(SubclassJSONSerializer):
         :param reference_frame: The reference frame to express the bounding boxes in.
         :returns: A collection of bounding boxes in world-space coordinates.
         """
-        return self.as_bounding_box_collection_at_origin(
+        return self.bounding_box_collection_at_origin(
             HomogeneousTransformationMatrix3Dimensional(reference_frame=reference_frame)
         )
 
@@ -240,7 +240,7 @@ class ShapeCollection(SubclassJSONSerializer):
     @property
     def scale(self):
         return (
-            self.as_bounding_box_collection_at_origin(
+            self.bounding_box_collection_at_origin(
                 HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=self.reference_frame
                 )
@@ -270,7 +270,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
     Generic over the box type -- :class:`VolumetricBoundingBox` for a volumetric collection,
     :class:`PlanarBoundingBox` for a planar one -- since every operation here depends only
     on the shared :class:`AxisAlignedBox` interface. ``as_shapes``/``from_shapes``
-    additionally need :meth:`AxisAlignedBox.as_shape`, so they are only meaningful for
+    additionally need :meth:`AxisAlignedBox.to_box`, so they are only meaningful for
     a :class:`VolumetricBoundingBox` collection.
 
     The second parameter is the point type the boxes are asked about. It follows from the
@@ -445,7 +445,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
 
     def as_shapes(self) -> ShapeCollection:
         return ShapeCollection(
-            [box.as_shape() for box in self.bounding_boxes],
+            [box.to_box() for box in self.bounding_boxes],
             self.reference_frame,
         )
 

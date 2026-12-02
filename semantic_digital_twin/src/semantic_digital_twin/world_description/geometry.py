@@ -1999,7 +1999,7 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         )
         return cls(*min_point.to_np()[:3], *max_point.to_np()[:3], origin=origin)
 
-    def as_shape(self) -> Box:
+    def to_box(self) -> Box:
         scale = Scale(
             x=self.max_x - self.min_x,
             y=self.max_y - self.min_y,

@@ -82,7 +82,7 @@ def test_the_mounting_table_is_a_table_at_the_robots_root(mounted_tracy):
     assert table.root is mounted_tracy.root
     assert table in mounted_tracy._robot_parts
     widest_slab = max(
-        table.root.collision.as_bounding_box_collection_in_frame(
+        table.root.collision.bounding_box_collection_in_frame(
             mounted_tracy._world.root
         ),
         key=lambda box: (box.max_x - box.min_x) * (box.max_y - box.min_y),
@@ -344,7 +344,7 @@ def test_an_arm_swung_into_a_wall_is_shown_where_the_wall_stops_it(
         simulation.stop_simulation()
 
     shown = world.compute_forward_kinematics_np(world.root, tool_frame)[:3, 3]
-    [wall_box] = scene.wall.collision.as_bounding_box_collection_in_frame(world.root)
+    [wall_box] = scene.wall.collision.bounding_box_collection_in_frame(world.root)
     assert shown[1] > wall_box.max_y
     # MuJoCo reports body poses from before its last step, the world its joints after
     assert list(shown) == pytest.approx(list(simulated), abs=1e-3)

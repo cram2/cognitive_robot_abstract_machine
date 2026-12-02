@@ -687,10 +687,10 @@ class TestFactories(unittest.TestCase):
         np.testing.assert_allclose(
             surface.global_transform.position.to_np()[:3], expected, atol=1e-9
         )
-        surface_box = surface.area.as_bounding_box_collection_in_frame(
+        surface_box = surface.area.bounding_box_collection_in_frame(
             world.root
         ).bounding_box()
-        table_box = table.root.collision.as_bounding_box_collection_in_frame(
+        table_box = table.root.collision.bounding_box_collection_in_frame(
             world.root
         ).bounding_box()
         np.testing.assert_allclose(

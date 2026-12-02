@@ -162,7 +162,7 @@ class BaseWorldDescriptor:
                     )
                     if spec.center_mesh:
                         self._center_mesh_origin(mesh=mesh)
-                    box = mesh.local_frame_bounding_box.as_shape()
+                    box = mesh.local_frame_bounding_box.to_box()
                     shapes = [box, mesh]
                     collision = ShapeCollection([box])
                 else:

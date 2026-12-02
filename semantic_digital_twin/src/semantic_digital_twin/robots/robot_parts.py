@@ -1223,7 +1223,7 @@ class MobileBase(
 
     @property
     def bounding_box(self) -> VolumetricBoundingBox:
-        return self.root.collision.as_bounding_box_collection_in_frame(
+        return self.root.collision.bounding_box_collection_in_frame(
             self._world.root
         ).bounding_box()
 

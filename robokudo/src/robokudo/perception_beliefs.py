@@ -399,7 +399,7 @@ class ObjectMatcher:
         root_T_body = body.global_transform
         if not body.visual.shapes:
             return root_T_body.position
-        bounding_box = body.visual.as_bounding_box_collection_in_frame(
+        bounding_box = body.visual.bounding_box_collection_in_frame(
             body
         ).bounding_box()
         return root_T_body @ bounding_box.center

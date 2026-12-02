@@ -53,7 +53,7 @@ def _world_with_box_obstacle(scale: Scale) -> tuple[World, Shape]:
 
 def test_watertight_mesh_containment_matches_the_real_geometry():
     world, shape = _world_with_box_obstacle(Scale(2.0, 2.0, 2.0))
-    containment_checker = ObstacleContainmentChecker.for_shape(shape, world.root)
+    containment_checker = ObstacleContainmentChecker.from_shape(shape, world.root)
 
     points = np.array([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]])
 
@@ -91,7 +91,7 @@ def test_non_watertight_mesh_is_convex_decomposed_instead_of_using_its_bounding_
             )
         )
     shape = obstacle.collision.shapes[0]
-    containment_checker = ObstacleContainmentChecker.for_shape(shape, world.root)
+    containment_checker = ObstacleContainmentChecker.from_shape(shape, world.root)
 
     # Unlike a bounding-box fallback, convex decomposition does not fill in the ring's
     # own hole at the center, so a point there is correctly reported as free.
@@ -125,7 +125,7 @@ def test_decomposition_yielding_no_pieces_falls_back_to_the_bounding_box(tmp_pat
             )
         )
     shape = obstacle.collision.shapes[0]
-    containment_checker = ObstacleContainmentChecker.for_shape(
+    containment_checker = ObstacleContainmentChecker.from_shape(
         shape, world.root, mesh_decomposer=_EmptyMeshDecomposer()
     )
 
@@ -191,7 +191,7 @@ def test_free_volume_bound_of_a_fully_occupied_scene_is_zero_at_the_lower_end():
     sampler = MonteCarloFreeSpaceSampler(
         search_space_bounding_box=_search_space_box(world),
         obstacle_containment_checkers=[
-            ObstacleContainmentChecker.for_shape(shape, world.root)
+            ObstacleContainmentChecker.from_shape(shape, world.root)
         ],
         sample_count=2000,
         random_seed=0,

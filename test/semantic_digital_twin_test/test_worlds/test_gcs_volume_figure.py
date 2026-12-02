@@ -187,7 +187,7 @@ def navigation_scene_of(
     waypoints = graph.path_from_to(query.start, query.goal)
     obstacles = SemanticEnvironmentAnnotation(
         root=world.root, _world=world
-    ).as_bounding_box_collection_at_origin(origin)
+    ).bounding_box_collection_at_origin(origin)
     return NavigationScene(
         graph_of_convex_sets=graph,
         environment_name="barrier",

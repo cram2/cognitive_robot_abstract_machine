@@ -557,7 +557,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
         """
         annotation = SemanticEnvironmentAnnotation(root=world.root, _world=world)
         origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
-        return list(annotation.as_bounding_box_collection_at_origin(origin))
+        return list(annotation.bounding_box_collection_at_origin(origin))
 
     @staticmethod
     def _collect_obstacle_shapes(world: World) -> list[Shape]:
