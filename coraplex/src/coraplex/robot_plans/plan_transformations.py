@@ -53,7 +53,10 @@ from cramph.composites import Sequence, StatementNode
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.tasks.drive_tasks import HolonomicBaseGoal
 from giskardpy.motion_statechart.monitors.overwrite_state_monitors import SetOdometry
-from giskardpy.motion_statechart.tasks.gripper import MoveFingers
+from giskardpy.motion_statechart.tasks.gripper import (
+    MoveFingers,
+    MovesGripperToConfiguration,
+)
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianTask
 from krrood.entity_query_language.core.variable import (
     ExpressionDomain,
@@ -513,12 +516,17 @@ class CloseFingersToObjectWidth(PlanTransformation[GraspingAction]):
     def closing_step(*, plan_node: GraspingAction) -> StatechartNode:
         """
         :param plan_node: The grasp.
-        :raises GraspHasNoClosingGoal: If no goal moving the fingers lies below the
-            grasp, which it has none of before it is expanded.
-        :return: The last step of the grasp that moves its fingers, which shuts them.
+        :raises GraspHasNoClosingGoal: If no goal bringing the gripper into a
+            configuration lies below the grasp, which it has none of before it is
+            expanded.
+        :return: The last step of the grasp that brings its gripper into a
+            configuration, which shuts it.
         """
         for step in reversed(plan_node.nodes):
-            if any(isinstance(node, MoveFingers) for node in [step, *step.descendants]):
+            if any(
+                isinstance(node, MovesGripperToConfiguration)
+                for node in [step, *step.descendants]
+            ):
                 return step
         raise GraspHasNoClosingGoal(plan_node=plan_node)
 

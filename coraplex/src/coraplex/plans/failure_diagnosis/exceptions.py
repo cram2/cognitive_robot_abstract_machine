@@ -444,27 +444,33 @@ class GraspDidNotHoldObject(FailureDiagnosis):
         if not_held is None:
             return None
         root_causes = diagnoser.find_causes_of_observation(run=origin_run)
-        actions = [
-            node
-            for root in root_causes
-            for node in [
-                *reversed(root.causing_run.node.path),
-                root.causing_run.node,
-                *root.causing_run.node.descendants,
-            ]
-            if isinstance(node, Action)
-        ]
+        actions = list(
+            dict.fromkeys(
+                node
+                for root in root_causes
+                for node in [
+                    *reversed(root.causing_run.node.path),
+                    root.causing_run.node,
+                    *root.causing_run.node.descendants,
+                ]
+                if isinstance(node, Action)
+            )
+        )
         return cls(
             reported_run=reported_run,
             origin_run=origin_run,
             root_causes=root_causes,
             not_held=not_held,
             grasp=next(
-                (action for action in actions if isinstance(action, GraspingAction)),
+                (
+                    node
+                    for node in not_held.still_grasping.closing_step.path
+                    if isinstance(node, GraspingAction)
+                ),
                 None,
             ),
             running_action_run=diagnoser.innermost_action_run_at(
-                tick=origin_run.last_tick, excluding=origin_run
+                tick=origin_run.last_tick
             ),
             declared_causes=DeclaredCause.all_of(
                 outcome=GraspOutcome.OBJECT_HELD, actions=actions

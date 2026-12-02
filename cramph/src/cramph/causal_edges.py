@@ -248,9 +248,7 @@ class ObservationEdges(CausalEdgeFinder):
                 if isinstance(variable, ConditionVariable)
             }
             for read_node in read_nodes:
-                if read_node is node or node.is_ancestor_or_descendant_of(
-                    other=read_node
-                ):
+                if node.is_ancestor_or_descendant_of(other=read_node):
                     continue
                 for run in node_runs:
                     read_run = runs.latest_run_started_at_or_before(

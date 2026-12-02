@@ -217,7 +217,7 @@ class Fingertips:
 
         Negative where the surfaces already overlap, as a fully closed gripper's may.
         """
-        return float(self.separation_expression.evaluate())
+        return float(self.separation_expression.evaluate().item())
 
     @property
     def separation_expression(self) -> sm.Scalar:

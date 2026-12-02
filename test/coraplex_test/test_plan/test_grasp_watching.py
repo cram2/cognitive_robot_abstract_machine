@@ -23,8 +23,11 @@ from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.actions.core.robot_body import MoveFingersToWidthAction
 from coraplex.robot_plans.plan_transformations import CloseFingersToObjectWidth
 from cramph.context import StatechartContext
+from cramph.node import StatechartNode
+from cramph.nodes_for_testing import ConstTrueNode
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
+from giskardpy.motion_statechart.tasks.gripper import MovesGripperToConfiguration
 from krrood.parametrization.causal_relation import OutcomeEndpoint
 from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types import (
@@ -33,6 +36,9 @@ from krrood_spatial_math.spatial_types import (
     RotationMatrix,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.datastructures.robots.gripper_configuration import (
+    GripperConfiguration,
+)
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
@@ -65,6 +71,24 @@ class ExecutorWhoseFingersStopAtObjects(KinematicallySimulatedPlanExecutor):
     @classproperty
     def grasped_objects_stop_fingers(cls) -> bool:
         return True
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class GripperGoalNotMovingTheFingerJoints(ConstTrueNode, MovesGripperToConfiguration):
+    """
+    Brings a gripper into a configuration without a goal for its finger joints, as a
+    gripper driven through an action server is.
+    """
+
+    @classmethod
+    def create_gripper_goal(
+        cls,
+        *,
+        configuration: GripperConfiguration,
+        finger_stall_minimum_time: float | None = None,
+        tolerate_finger_stall: bool = False,
+    ) -> StatechartNode:
+        return cls()
 
 
 @pytest.fixture
@@ -145,6 +169,22 @@ def test_a_grasp_is_watched_from_its_closing_step_for_its_objects_width(
         grasp.grasp_candidate.width_along_closing_axis,
         closing_step,
     )
+
+
+def test_a_grasp_closed_without_a_finger_joint_goal_is_watched_from_its_closing_step(
+    grasp_of_a_carton,
+) -> None:
+    grasp, extensions = grasp_of_a_carton
+    grasp.gripper_goal_type = GripperGoalNotMovingTheFingerJoints
+
+    statechart = prepared_statechart(
+        ExecutorWhoseFingersStopAtObjects, grasp, extensions
+    )
+
+    [still_grasping] = [
+        node for node in statechart.nodes if isinstance(node, StillGrasping)
+    ]
+    assert still_grasping.closing_step is grasp.nodes[-1]
 
 
 def test_a_kinematic_executor_watches_no_grasp(grasp_of_a_carton) -> None:

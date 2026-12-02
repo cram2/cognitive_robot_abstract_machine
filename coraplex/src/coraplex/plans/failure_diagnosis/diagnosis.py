@@ -457,21 +457,16 @@ class FailureDiagnoser:
             return [], counterfactual
         return left_by_earlier, counterfactual
 
-    def innermost_action_run_at(
-        self, *, tick: float, excluding: NodeRun
-    ) -> NodeRun | None:
+    def innermost_action_run_at(self, *, tick: float) -> NodeRun | None:
         """
         :param tick: A tick.
-        :param excluding: A run not to count.
         :return: The run of the most deeply nested action running at `tick`; None if
             no action was running.
         """
         running = [
             run
             for run in self.runs.all_runs
-            if run is not excluding
-            and isinstance(run.node, Action)
-            and run.start_tick <= tick <= run.last_tick
+            if isinstance(run.node, Action) and run.start_tick <= tick <= run.last_tick
         ]
         return max(running, key=lambda run: len(run.node.path), default=None)
 
