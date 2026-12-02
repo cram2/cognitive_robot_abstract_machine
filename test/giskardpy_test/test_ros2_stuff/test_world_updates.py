@@ -38,7 +38,7 @@ from krrood.adapters.json_serializer import to_json
 from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
@@ -51,6 +51,8 @@ from semantic_digital_twin.world_description.world_entity import Body
 from giskardpy.motion_control import MotionControl
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
+
+from .test_motion_server import giskard_node_states_publisher
 
 # %% mimics of the synchronizers
 
@@ -440,7 +442,7 @@ def add_moving_connection(world: World) -> None:
         world.add_connection(
             ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
                 world=world,
                 parent=parent_body,
@@ -454,6 +456,10 @@ def add_moving_connection(world: World) -> None:
 
 @pytest.fixture()
 def control_loop(init_background_node) -> ControlLoopFixture:
+    """
+    :return: A control loop running a motion goal in a world that follows a remote
+        world and defers the updates it receives from it.
+    """
     controlled_world = World(name="controlled")
     remote_world = World(name="remote")
     controlled_synchronizer = WorldSynchronizer(
@@ -511,6 +517,7 @@ def control_loop(init_background_node) -> ControlLoopFixture:
                 outgoing_world_updates=OutgoingWorldUpdates(
                     world_synchronizer=controlled_synchronizer
                 ),
+                node_states_publisher=giskard_node_states_publisher(),
             ),
             inputs=WorldStateInputs(world=controlled_world),
             cycle_counter=CycleCounter(),
@@ -654,6 +661,7 @@ def local_control_loop(init_background_node) -> ControlLoop:
             outgoing_world_updates=OutgoingWorldUpdates(
                 world_synchronizer=PublishingSynchronizerMimic()
             ),
+            node_states_publisher=giskard_node_states_publisher(),
         ),
         inputs=WorldStateInputs(world=world),
         cycle_counter=CycleCounter(),

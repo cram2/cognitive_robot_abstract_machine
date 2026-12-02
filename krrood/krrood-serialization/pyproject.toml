@@ -25,7 +25,7 @@ authors = [
     {name = "Tom Schierenbeck", email = "tom_sch@uni-bremen.de"}
 ]
 dependencies = [
-    "krrood-core==26.10.0",
+    "krrood-core==26.11.0",
     "numpy",
     "scipy",
 ]
@@ -45,3 +45,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.adapters._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/adapters/_version.py" },
+]

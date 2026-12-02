@@ -9,7 +9,7 @@ into terms -- independently of how any task suite happens to phrase it.
 import pytest
 from krrood.entity_query_language.factories import and_, exists, for_all, not_, or_
 from krrood.parametrization.exceptions import WhereExpressionIsFirstOrder
-from random_events.product_algebra import Event
+from krrood.random_events.product_algebra import Event
 
 from experiments.random_events_experiments.task_condition_survey.condition_event_translation import (
     ConditionEventTranslator,

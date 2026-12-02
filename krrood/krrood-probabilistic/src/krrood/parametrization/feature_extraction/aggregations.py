@@ -1,3 +1,7 @@
+"""
+Statistics that aggregate the values of a feature over many objects.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -16,7 +20,7 @@ from krrood.parametrization.feature_extraction.exceptions import (
     OutOfDomainValueError,
 )
 from krrood.patterns.role import Role
-from random_events.variable import Variable, Symbolic
+from krrood.random_events.variable import Variable, Symbolic
 from krrood.entity_query_language.factories import variable
 from krrood.utils import recursive_subclasses, get_generic_type_parameters
 

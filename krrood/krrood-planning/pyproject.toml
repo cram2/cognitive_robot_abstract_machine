@@ -25,8 +25,8 @@ authors = [
     {name = "Abdelrhman Bassiouny", email = "abassiou@uni-bremen.de"}
 ]
 dependencies = [
-    "krrood-core==26.10.0",
-    "krrood-eql==26.10.0",
+    "krrood-core==26.11.0",
+    "krrood-eql==26.11.0",
 ]
 
 [project.urls]
@@ -44,3 +44,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.planning._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/planning/_version.py" },
+]
