@@ -40,7 +40,6 @@ from experiments.causal_structure_learning.metrics import (
     GraphScores,
     IdentificationOutcome,
     IdentificationShares,
-    InterventionalErrors,
     InterventionalEstimator,
     QuestionChoice,
 )
@@ -48,7 +47,7 @@ from experiments.causal_structure_learning.records import BenchmarkRun, OutputDi
 from experiments.causal_structure_learning.report import BenchmarkReport
 from experiments.causal_structure_learning.rows import StructureRun
 from experiments.causal_structure_learning.truth import GraphTruth
-from experiments.experiment_definitions import ExperimentsTable, RunStatus
+from experiments.experiment_definitions import RunStatus
 
 # %% grids of datasets
 

@@ -28,7 +28,6 @@ from krrood.probabilistic_models.causal_structure.graph import (
     GraphNode,
 )
 from krrood.probabilistic_models.causal_structure.identification import (
-    AdjustmentSelector,
     AdjustmentSet,
     IdentifiedEffect,
     Identification,
