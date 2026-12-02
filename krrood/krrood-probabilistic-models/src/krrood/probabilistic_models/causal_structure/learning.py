@@ -1,7 +1,7 @@
 """
 Learning a causal graph from the rows a model is fitted on, with the Peter-Clark
 algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation,
-best order score search or fast causal inference of causal-learn
+best order score search, exact search or fast causal inference of causal-learn
 :cite:p:`zheng2024causal`, from a flat table or from the tables a relational circuit is
 fitted on.
 """
@@ -20,6 +20,7 @@ from enum import IntEnum, StrEnum
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from causallearn.graph.Dag import Dag
 from causallearn.graph.GeneralGraph import GeneralGraph
 from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
@@ -29,6 +30,7 @@ from causallearn.search.PermutationBased.BOSS import boss as best_order_score_se
 from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
+from causallearn.search.ScoreBased.ExactSearch import bic_exact_search
 from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
 from causallearn.score.LocalScoreFunction import (
     local_score_BDeu,
@@ -76,6 +78,7 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
+    KnownEdge,
 )
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.causal_structure.exceptions import (
@@ -84,8 +87,13 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     LearnedGraphViolatesEdgeConstraints,
     NonNumericColumns,
     QuerySpansSeveralParts,
+    RequiredEdgesFormACycle,
     TooFewVariablesToScore,
+    TooManyVariablesToSearchExactly,
     UnsupportedKnowledgeUnderLatentConfounding,
+)
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
@@ -850,6 +858,136 @@ class BestOrderScoreSearchStructureLearner(PermutationBasedStructureLearner):
                 node_names=names,
             )
         )
+
+
+class ExactSearchMethod(StrEnum):
+    """
+    How an exact search finds the graph of the best score, by the name causal-learn
+    gives it.
+    """
+
+    A_STAR = "astar"
+    """
+    The A* search for a shortest path through the orders of the variables
+    :cite:p:`yuan2013learning`.
+    """
+
+    DYNAMIC_PROGRAMMING = "dp"
+    """
+    Dynamic programming over the subsets of the variables :cite:p:`silander2006simple`.
+    """
+
+
+@dataclass(kw_only=True)
+class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
+    """
+    Exact search for the directed acyclic graph of the best Bayesian information
+    criterion among those obeying the tiers and the required and forbidden edges, and
+    its equivalence class oriented by them :cite:p:`yuan2013learning,silander2006simple`.
+
+    .. note::
+        The search finds the score's global optimum; the criterion, whose penalty is
+        always Schwarz's, is consistent for linear Gaussian columns without hidden
+        common causes. Time and memory grow exponentially with the variables.
+    """
+
+    search_method: ExactSearchMethod = ExactSearchMethod.A_STAR
+    """
+    How the best graph is found.
+    """
+
+    maximum_parent_count: int | None = None
+    """
+    The most parents a variable may have; with a cap the graph is the best only among
+    the graphs that obey it.
+    """
+
+    maximum_variable_count: int = 15
+    """
+    The most variables a search is attempted over.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the criterion rates linear models of numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises TooManyVariablesToSearchExactly: If there are more nodes than
+            :attr:`maximum_variable_count`.
+        :raises RequiredEdgesFormACycle: If the required edges contain a directed cycle.
+        """
+        if len(nodes) > self.maximum_variable_count:
+            raise TooManyVariablesToSearchExactly(
+                variable_count=len(nodes),
+                maximum_variable_count=self.maximum_variable_count,
+            )
+        index_of = {node.name: index for index, node in enumerate(nodes)}
+        required = np.zeros((len(nodes), len(nodes)))
+        for parent, child in domain_knowledge.required_rules_specs:
+            required[index_of[parent.get_name()], index_of[child.get_name()]] = 1
+        if not Dag.is_dag(required):
+            raise RequiredEdgesFormACycle(
+                required_edges=[
+                    KnownEdge(parent=parent.get_name(), child=child.get_name())
+                    for parent, child in domain_knowledge.required_rules_specs
+                ]
+            )
+        dag, _ = bic_exact_search(
+            levels,
+            super_graph=self.allowed_edges(
+                domain_knowledge=domain_knowledge, index_of=index_of
+            ),
+            include_graph=required,
+            search_method=self.search_method,
+            max_parents=self.maximum_parent_count,
+        )
+        return self.edges_oriented_by_knowledge(
+            equivalence_class=dag2cpdag(
+                DirectedGraphWithHiddenNodes(
+                    directed=[
+                        (nodes[parent].name, nodes[child].name)
+                        for parent, child in np.argwhere(dag != 0)
+                    ],
+                    isolated=[node.name for node in nodes],
+                ).causal_learn_graph()
+            ),
+            nodes=nodes,
+            domain_knowledge=domain_knowledge,
+        )
+
+    @staticmethod
+    def allowed_edges(
+        *, domain_knowledge: CausalLearnKnowledge, index_of: dict[str, int]
+    ) -> npt.NDArray:
+        """
+        :param domain_knowledge: What is known about the nodes in advance.
+        :param index_of: Each node's position, by its name.
+        :return: Entry ``[i, j]`` is one where node ``i`` may be a parent of node ``j``:
+            never itself, a node of a later tier or the parent of a forbidden edge.
+        """
+        allowed = np.ones((len(index_of), len(index_of)))
+        np.fill_diagonal(allowed, 0)
+        for parent, child in domain_knowledge.forbidden_rules_specs:
+            allowed[index_of[parent.get_name()], index_of[child.get_name()]] = 0
+        tier_of = {
+            node.get_name(): tier
+            for node, tier in domain_knowledge.tier_value_map.items()
+        }
+        for parent, parent_tier in tier_of.items():
+            for child, child_tier in tier_of.items():
+                if parent_tier > child_tier:
+                    allowed[index_of[parent], index_of[child]] = 0
+        return allowed
 
 
 @dataclass(kw_only=True)
