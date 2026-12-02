@@ -594,7 +594,7 @@ def test_the_separation_expression_follows_the_fingers_as_they_move(
     with world.reset_state_context():
         for state_type in (GripperState.OPEN, GripperState.CLOSE):
             pr2_gripper.get_joint_state_by_type(state_type).apply_to(world)
-            readings[state_type] = float(separation.evaluate())
+            readings[state_type] = float(separation.evaluate().item())
 
     assert readings == {
         GripperState.OPEN: pytest.approx(pr2_gripper.separation_in(GripperState.OPEN)),

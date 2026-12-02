@@ -56,6 +56,7 @@ from semantic_digital_twin.specifications.semantic_annotations import (
     SemanticAnnotationWithRootSpecification,
 )
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -110,7 +111,9 @@ def grasp_of_a_carton() -> tuple[GraspingAction, list]:
         root_specification=BodySpecification.box(
             "milk",
             Scale(0.07, 0.07, 0.2),
-            parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0.5, z=0.6),
+            parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=0.5, z=0.6
+            ),
             connection_specification=Connection6DoFSpecification(),
         ),
     ).spawn(world)
@@ -206,6 +209,23 @@ def test_a_grasp_closed_without_a_finger_joint_goal_is_watched_from_its_closing_
     assert still_grasping.closing_step is grasp.nodes[-1]
 
 
+def test_a_grasp_of_an_object_without_collision_is_not_watched(
+    grasp_of_a_carton,
+) -> None:
+    """
+    An object without collision shapes has no width to tell holding it from missing it.
+    """
+    grasp, extensions = grasp_of_a_carton
+    root = grasp.grasp_candidate.graspable.root
+    root.collision = ShapeCollection([], reference_frame=root)
+
+    statechart = prepared_statechart(
+        ExecutorWhoseFingersStopAtObjects, grasp, extensions
+    )
+
+    assert [node for node in statechart.nodes if isinstance(node, StillGrasping)] == []
+
+
 def test_a_kinematic_executor_watches_no_grasp(grasp_of_a_carton) -> None:
     """
     Kinematically simulated fingers close past what they grasp, so nothing is watched.
@@ -299,7 +319,9 @@ def test_a_cause_that_is_a_pose_reads_as_its_position_in_its_frame(
 ) -> None:
     grasp, _ = grasp_of_a_carton
     milk = grasp.grasp_candidate.graspable
-    pose = Pose3Dimensional.from_xyz_rpy(x=0.01, y=0.02, z=0.03, reference_frame=milk.root)
+    pose = Pose3Dimensional.from_xyz_rpy(
+        x=0.01, y=0.02, z=0.03, reference_frame=milk.root
+    )
 
     assert (
         DeclaredCause.describe_value(value=pose)

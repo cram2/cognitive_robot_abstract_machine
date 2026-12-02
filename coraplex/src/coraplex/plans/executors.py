@@ -290,7 +290,8 @@ class PlanExecutor(Executor, ABC):
 
         .. note::
             Only the grasps a plan node holds when it is compiled are watched, and only
-            those whose fingers close past the object with nothing between them.
+            those of an object with a width to measure, whose fingers close past it with
+            nothing between them.
 
         :param statechart: The statechart the plan was added to, which expanded it.
         """
@@ -299,6 +300,7 @@ class PlanExecutor(Executor, ABC):
                 if not (
                     isinstance(grasp, GraspingAction)
                     and isinstance(grasp.arm.end_effector, HasTwoFingers)
+                    and grasp.grasp_candidate.graspable.root.has_collision()
                 ):
                     continue
                 still_grasping = StillGrasping.watching(

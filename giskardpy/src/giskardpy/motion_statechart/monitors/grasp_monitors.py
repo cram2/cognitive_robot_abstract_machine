@@ -28,13 +28,14 @@ from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class StillGrasping(
+    MotionStatechartNode,
     SucceedsOnObservingTrue,
     EndedByOwner,
-    MotionStatechartNode,
     HasTwoFingerGripperParameter,
 ):
     """
     Watches a two-finger gripper once :attr:`closing_step` closed it on an object:
+
     observes ``False`` once the fingertips close nearly to :attr:`empty_separation`, so
     they do not hold it, and ``True``, which ends this monitor, once they open wider
     than it. :meth:`cancel_motion` aborts a motion whose gripper does not hold it.
@@ -155,7 +156,7 @@ class StillGrasping(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class HoldingObject(SucceedsOnObservingTrue, MotionStatechartNode):
+class HoldingObject(MotionStatechartNode, SucceedsOnObservingTrue):
     """
     Observes ``True``, which ends it, once the closing step of :attr:`still_grasping`
     succeeded with the fingertips wider than where it counts them as not holding.
