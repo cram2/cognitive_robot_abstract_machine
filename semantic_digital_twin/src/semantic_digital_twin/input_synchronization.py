@@ -1,3 +1,7 @@
+"""
+Inputs that keep the world state in sync with external sources of truth.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -137,11 +141,12 @@ class WorldStateInputs:
         Write all inputs into the world state and announce the change.
 
         Nothing is announced when no input wrote, because announcing recomputes the
-        forward kinematics and reaches every observer of the world.
+        forward kinematics and reaches every observer of the world. Inputs that announce
+        what they write themselves are part of the one announcement.
         """
-        if not self.apply_inputs():
-            return
-        self.announce_state()
+        with self.world.batch_state_changes():
+            if self.apply_inputs():
+                self.announce_state()
 
     def synchronize_and_announce(self) -> None:
         """
@@ -149,10 +154,11 @@ class WorldStateInputs:
         wrote.
 
         Use this where nothing else announces, so that the observers of the world do not
-        go stale.
+        go stale. As in :meth:`synchronize`, there is one announcement for all inputs.
         """
-        self.apply_inputs()
-        self.announce_state()
+        with self.world.batch_state_changes():
+            self.apply_inputs()
+            self.announce_state()
 
     def announce_state(self) -> None:
         """

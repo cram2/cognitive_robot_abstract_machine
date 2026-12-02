@@ -1,3 +1,7 @@
+"""
+Inputs that write ROS topics and tf frames into the world state.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -64,6 +68,31 @@ class TopicInputSynchronizer(
 # %% joint states
 
 
+@dataclass(kw_only=True)
+class JointSelection:
+    """
+    The joints of a joint state message that a synchronizer writes.
+
+    Holds for every message that reports the same joints in the same order, until the
+    model of the world changes.
+    """
+
+    reported_joint_names: list[str]
+    """
+    The names of the joints the message reports a position for, in its order.
+    """
+
+    world_model_version: int
+    """
+    The version of the world model the connections belong to.
+    """
+
+    connections: dict[int, ActiveConnection1DOF]
+    """
+    The connections to write, by the index of their position in the message.
+    """
+
+
 @dataclass
 class JointStateInputSynchronizer(TopicInputSynchronizer[JointState], ABC):
     """
@@ -74,16 +103,47 @@ class JointStateInputSynchronizer(TopicInputSynchronizer[JointState], ABC):
     message put them.
     """
 
+    _joint_selection: JointSelection | None = field(
+        init=False, default=None, repr=False, compare=False
+    )
+    """
+    The selection of the last message that was written.
+    """
+
     def apply_message(self, message: JointState) -> None:
-        for joint_name, position in zip(message.name, message.position):
-            connection: ActiveConnection1DOF = self.world.get_connection_by_name(
-                joint_name
-            )
-            if not self.writes(connection):
-                continue
+        reported_joint_names = message.name[: len(message.position)]
+        selection = self._joint_selection
+        if (
+            selection is None
+            or selection.world_model_version
+            != self.world.get_world_model_manager().version
+            or selection.reported_joint_names != reported_joint_names
+        ):
+            selection = self.select_joints(reported_joint_names=reported_joint_names)
+            self._joint_selection = selection
+        for index, connection in selection.connections.items():
             self.world.state[connection.raw_dof.id].position = (
-                position - connection.offset
+                message.position[index] - connection.offset
             ) / connection.multiplier
+
+    def select_joints(self, *, reported_joint_names: list[str]) -> JointSelection:
+        """
+        Find the connections this synchronizer writes among the reported joints.
+
+        :param reported_joint_names: The names of the joints a message reports a
+            position for, in its order.
+        :return: The connections to write, for the current model of the world.
+        """
+        connections = {}
+        for index, joint_name in enumerate(reported_joint_names):
+            connection = self.world.get_connection_by_name(joint_name)
+            if self.writes(connection):
+                connections[index] = connection
+        return JointSelection(
+            reported_joint_names=reported_joint_names,
+            world_model_version=self.world.get_world_model_manager().version,
+            connections=connections,
+        )
 
     def writes(self, connection: ActiveConnection1DOF) -> bool:
         """
@@ -262,7 +322,7 @@ class TfFrameSynchronizer(InputSynchronizer, HasROS2Node):
             tf_child_frame,
         ) in self.connection_to_frames.items():
             parent_T_child = self.tf_wrapper.lookup_pose(
-                tf_parent_frame, tf_child_frame
+                target_frame=tf_parent_frame, source_frame=tf_child_frame
             ).pose
             connection.origin = HomogeneousTransformationMatrix.from_xyz_quaternion(
                 pos_x=parent_T_child.position.x,
