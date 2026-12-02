@@ -9,6 +9,7 @@ from nav_msgs.msg import Odometry
 from cramph.executor import NoPacing, Pacer, RealTimePacer
 from semantic_digital_twin.adapters.ros import background_node
 from giskardpy.middleware.ros2.command_publishing import (
+    DriveDeadBand,
     DriveVelocityCommandPublisher,
     Float64MultiArrayFormat,
     DriveCommandFormat,
@@ -255,6 +256,7 @@ class ClosedLoopRobotInterfaceConfig(RobotInterfaceConfig, ABC):
         minimum_linear_velocity: float = 0.0,
         minimum_angular_velocity: float = 0.0,
         command_format: DriveCommandFormat | None = None,
+        dead_band: DriveDeadBand | None = None,
     ) -> None:
         """
         Tell Giskard to send the velocity of a drive to a topic.
@@ -269,6 +271,8 @@ class ClosedLoopRobotInterfaceConfig(RobotInterfaceConfig, ABC):
             are raised to. ``0.0`` disables raising.
         :param command_format: message format the drive controller consumes; defaults to
             :class:`~giskardpy.middleware.ros2.command_publishing.TwistFormat`.
+        :param dead_band: commands too small to send, sent as standing still instead;
+            none if ``None``.
         :raises NoUniqueDriveError: If ``drive`` is ``None`` and the world does not hold
             exactly one drive.
         """
@@ -294,6 +298,7 @@ class ClosedLoopRobotInterfaceConfig(RobotInterfaceConfig, ABC):
                     magnitude=minimum_angular_velocity
                 ),
                 command_format=command_format,
+                dead_band=dead_band or DriveDeadBand(),
             )
         )
 

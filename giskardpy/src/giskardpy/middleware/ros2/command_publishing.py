@@ -155,6 +155,43 @@ class JointMinimumVelocities:
             )
 
 
+# %% dead band of a drive
+
+
+@dataclass(kw_only=True)
+class DriveDeadBand:
+    """
+    Commanded drive velocities too small to send: a drive command whose translation and
+    rotation are both below their thresholds is sent as standing still, so a controller
+    that steers its wheels after the commanded direction is not steered by noise.
+    """
+
+    linear_velocity: float = 0.0
+    """
+    Speed of translation, in m/s, below which the translation counts as standing still.
+    ``0.0`` disables the dead band.
+    """
+
+    angular_velocity: float = 0.0
+    """
+    Speed of rotation, in rad/s, below which the rotation counts as standing still.
+    ``0.0`` disables the dead band.
+    """
+
+    def contains(
+        self, *, linear_velocities: list[float], angular_velocity: float
+    ) -> bool:
+        """
+        :param linear_velocities: The commanded velocities along the drivable axes.
+        :param angular_velocity: The commanded rotational velocity.
+        :return: Whether the command is too small to send.
+        """
+        return (
+            math.hypot(*linear_velocities) < self.linear_velocity
+            and abs(angular_velocity) < self.angular_velocity
+        )
+
+
 # %% reading the commanded velocities
 
 
@@ -526,6 +563,11 @@ class DriveVelocityCommandPublisher(CommandPublisher):
     Message format the controller on ``command_topic`` consumes.
     """
 
+    dead_band: DriveDeadBand = field(default_factory=DriveDeadBand)
+    """
+    Commands too small to send, which are sent as standing still instead.
+    """
+
     velocity_reader: StateVelocityReader = field(init=False)
     """
     Reads the commanded velocities of the drivable axes, rotation last.
@@ -571,6 +613,11 @@ class DriveVelocityCommandPublisher(CommandPublisher):
 
     def publish(self) -> None:
         velocities = self.velocity_reader.velocities()
+        if self.dead_band.contains(
+            linear_velocities=velocities[:-1], angular_velocity=velocities[-1]
+        ):
+            self.stop()
+            return
         linear_velocities = self.minimum_linear_velocity.enforce_on_vector(
             velocities=velocities[:-1]
         )

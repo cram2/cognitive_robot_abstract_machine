@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from giskardpy.middleware.ros2.command_publishing import (
+    DriveDeadBand,
     DriveVelocityCommandPublisher,
     JointGroupVelocityCommandPublisher,
     MultiDOFCommandFormat,
@@ -46,13 +47,40 @@ def set_up_pr2_velocity_interface(
     Closed-loop control needs live joint states, so this covers initialisation rather
     than motion.
     """
+    return set_up(
+        interface=pr2_velocity_interface, world_specification=pr2_world_specification
+    )
+
+
+def set_up(
+    *, interface: PR2VelocityInterface, world_specification: WorldSpecification
+) -> PR2VelocityInterface:
+    """
+    :return: `interface`, set up by a Giskard against the robot `world_specification`
+        describes.
+    """
     Giskard(
-        world_source=pr2_world_specification,
-        robot_interface_config=pr2_velocity_interface,
+        world_source=world_specification,
+        robot_interface_config=interface,
         server_config=GiskardServerConfig(),
         qp_controller_config=QPControllerConfig(target_frequency=20),
     ).setup()
-    return pr2_velocity_interface
+    return interface
+
+
+def drive_publisher_of(
+    *, interface: PR2VelocityInterface
+) -> DriveVelocityCommandPublisher:
+    """
+    :param interface: An interface that is set up.
+    :return: The publisher of the base's velocity.
+    """
+    [drive_publisher] = [
+        publisher
+        for publisher in interface.control_loop.command_publishers
+        if isinstance(publisher, DriveVelocityCommandPublisher)
+    ]
+    return drive_publisher
 
 
 def joint_group_publishers(
@@ -101,11 +129,7 @@ def test_velocity_interface_commands_every_controller_of_the_pr2(
     groups their joints in the order the controllers expect.
     """
     interface = set_up_pr2_velocity_interface
-    [drive_publisher] = [
-        publisher
-        for publisher in interface.control_loop.command_publishers
-        if isinstance(publisher, DriveVelocityCommandPublisher)
-    ]
+    drive_publisher = drive_publisher_of(interface=interface)
     assert drive_publisher.command_topic == PR2CommandTopic.BASE
     assert (
         drive_publisher.connection
@@ -161,3 +185,27 @@ def test_velocity_interface_localizes_the_odometry_frame_in_the_map(
         set_up_pr2_velocity_interface.tf_frame_synchronizer.connection_to_frames.values()
     )
     assert frames == (PR2LocalizationFrame.MAP, PR2MobileBase.odometry_body_name)
+
+
+# %% base dead band
+
+
+def test_the_base_dead_band_of_the_velocity_interface_applies_to_the_base_command(
+    init_background_node, pr2_world_specification: WorldSpecification
+) -> None:
+    dead_band = DriveDeadBand(linear_velocity=0.005, angular_velocity=0.01)
+
+    interface = set_up(
+        interface=PR2VelocityInterface(base_dead_band=dead_band),
+        world_specification=pr2_world_specification,
+    )
+
+    assert drive_publisher_of(interface=interface).dead_band == dead_band
+
+
+def test_the_velocity_interface_has_no_base_dead_band_unless_given_one(
+    set_up_pr2_velocity_interface: PR2VelocityInterface,
+) -> None:
+    assert drive_publisher_of(interface=set_up_pr2_velocity_interface).dead_band == (
+        DriveDeadBand()
+    )
