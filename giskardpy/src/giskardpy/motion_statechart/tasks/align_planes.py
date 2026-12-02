@@ -139,7 +139,8 @@ class KeepHeldBodyUpright(AlignPlanes, HasRootLinkParameter):
 
     tip_normal: Vector3Dimensional = field(init=False)
     """
-    The z-axis of the held body, before its pose in the tool frame is applied.
+    The z-axis of the held body, before its pose in the tool frame is applied; in no
+    frame, since the held body is bound only when this task starts.
     """
 
     _tool_T_held_body: ForwardKinematicsBinding = field(init=False, repr=False)
@@ -161,7 +162,7 @@ class KeepHeldBodyUpright(AlignPlanes, HasRootLinkParameter):
             float_variable_data=self.context.float_variable_data,
         )
         self._tool_T_held_body.bind(world=self.context.world)
-        self.tip_normal = Vector3Dimensional.Z(reference_frame=tool_frame)
+        self.tip_normal = Vector3Dimensional.Z()
 
     def express_tip_normal_in_tip(self) -> Vector3Dimensional:
         """

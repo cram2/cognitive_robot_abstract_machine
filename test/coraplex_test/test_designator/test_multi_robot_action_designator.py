@@ -1109,7 +1109,10 @@ def place_robot_inside_an_obstacle_margin(
     table = Point2Dimensional.from_pose(
         pose=world.get_body_by_name("table_area_main").global_pose
     )
-    edge = world.transform(navigable_space.nearest_free_point(point=table), world.root)
+    edge = world.transform(
+        navigable_space.nearest_free_point(point=table).to_point_3_dimensional(),
+        world.root,
+    )
     towards_the_table = table.to_np()[:2] - edge.to_np()[:2]
     inside_the_margin = edge.to_np()[:2] + 0.01 * towards_the_table / np.linalg.norm(
         towards_the_table

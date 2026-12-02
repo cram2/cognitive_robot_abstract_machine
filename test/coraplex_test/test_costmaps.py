@@ -665,7 +665,7 @@ def test_a_sampled_candidate_faces_the_maps_origin(pr2_apartment_context):
     assert len(sampled) == 5
     for candidate in sampled:
         facing = (
-            RotationMatrix.from_quaternion(candidate.quaternion)
+            RotationMatrix.from_quaternion(candidate.quaternion).to_coordinate_change()
             @ Vector3Dimensional.X()
         )
         to_origin = ring.origin.position - candidate.pose.position
@@ -685,7 +685,7 @@ def test_a_candidate_faces_the_maps_origin_from_every_side(pr2_apartment_context
     facing = (
         RotationMatrix.from_quaternion(
             ring._orientation_facing_origin(position=position)
-        )
+        ).to_coordinate_change()
         @ Vector3Dimensional.X()
     )
 
