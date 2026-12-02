@@ -9,10 +9,22 @@ import enum
 import json
 import pathlib
 import statistics
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import StrEnum
 
-from typing_extensions import Any
+from datetime import timedelta
+from pathlib import Path
+
+from krrood.entity_query_language.factories import an, entity, variable
+from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.eql_interface import eql_to_sql
+from krrood.ormatic.utils import create_engine
+import sqlalchemy
+from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
+from sqlalchemy import Table
+from sqlalchemy.orm import sessionmaker
+from typing_extensions import Any, TypeVar
+
 
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.exceptions import DataclassException
@@ -24,6 +36,12 @@ from krrood.class_diagrams.attribute_introspector import (
     AttributeIntrospector,
     DiscoveredAttribute,
 )
+
+
+RecordType = TypeVar("RecordType")
+"""
+A class the ORM of the experiments maps.
+"""
 
 
 class Unit(StrEnum):
@@ -458,40 +476,87 @@ class TypstRenderer:
 
 
 @dataclass(kw_only=True)
-class MarkdownRenderer:
+class ExperimentDatabase:
     """
-    Writes an :class:`ExperimentsTable` as a GitHub-flavoured markdown table, its cells
-    as :meth:`TypstRenderer.render_cell` writes them.
-    """
-
-    experiments_table: ExperimentsTable
-    """
-    The experiments to render.
+    An SQLite database of the rows and records of one experiment, shared by every
+    process of a run, through the ORM interface of the experiments.
     """
 
-    reported_decimals: int = 2
+    path: Path
     """
-    Number of decimals a measured quantity is reported to.
+    The file of the database, created with its tables on first use.
     """
 
-    def render_table(self) -> str:
+    lock_timeout: timedelta = timedelta(minutes=10)
+    """
+    How long a process waits for another one to finish writing.
+    """
+
+    record_types: list[type] | None = None
+    """
+    The classes whose objects the database keeps, whose tables alone it creates;
+    ``None`` for every table of the ORM interface of the experiments.
+    """
+
+    session_maker: sessionmaker = field(init=False)
+    """
+    The maker of the sessions on the database.
+    """
+
+    def __post_init__(self) -> None:
         """
-        :return: The table's header row, its separator and one line per row.
+        Create the tables that do not exist yet.
         """
-        row_class = self.experiments_table.row_class
-        if not row_class:
-            return ""
-        cells = TypstRenderer(
-            self.experiments_table, reported_decimals=self.reported_decimals
+        # the interface maps the classes of this package, so it only exists after them
+        from experiments.orm.ormatic_interface import Base
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        engine = create_engine(
+            f"sqlite:///{self.path}",
+            connect_args={"timeout": self.lock_timeout.total_seconds()},
         )
-        headers = [name.replace("_", " ") for name in row_class.get_column_names()]
-        lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
-        for row in self.experiments_table.experiments:
-            lines.append(
-                "| "
-                + " | ".join(
-                    cells.render_cell(value) for value in row.get_column_values()
-                )
-                + " |"
-            )
-        return "\n".join(lines)
+        Base.metadata.create_all(
+            bind=engine,
+            tables=None if self.record_types is None else self.tables_of_record_types(),
+        )
+        self.session_maker = sessionmaker(engine)
+
+    def tables_of_record_types(self) -> list[Table]:
+        """
+        :return: The tables the objects of :attr:`record_types` are stored in, with
+            every table these refer to.
+        """
+        pending = [
+            get_data_access_object_class(record_type).__table__
+            for record_type in self.record_types
+        ]
+        tables = []
+        while pending:
+            table = pending.pop()
+            if table in tables:
+                continue
+            tables.append(table)
+            pending.extend(key.column.table for key in table.foreign_keys)
+        return tables
+
+    def store(self, *, records: list[Any]) -> None:
+        """
+        :param records: Objects the ORM of the experiments maps, written in one
+            transaction.
+        """
+        with self.session_maker() as session:
+            session.add_all([to_dao(record) for record in records])
+            session.commit()
+
+    def stored(self, *, record_type: type[RecordType]) -> list[RecordType]:
+        """
+        :param record_type: A class the ORM of the experiments maps.
+        :return: Every stored object of the class, in the order they were stored.
+        """
+        record = variable(record_type, domain=None)
+        with self.session_maker() as session:
+            stored = eql_to_sql(an(entity(record)), session).evaluate()
+            return [
+                dao.from_dao()
+                for dao in sorted(stored, key=lambda dao: dao.database_id)
+            ]

@@ -13,12 +13,16 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
 
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
+
 from experiments.causal_structure_learning.datasets import (
     Dataset,
     DatasetGenerator,
     DatasetSpecification,
-    LinearMechanism,
     Mechanism,
+)
+from experiments.causal_structure_learning.structural_causal_models import (
+    LinearMechanism,
     NoiseDistribution,
     NoisyOrMechanism,
     StructuralCausalModel,
@@ -38,7 +42,7 @@ def specification_of(
         node_count=8,
         hidden_count=hidden_count,
         sample_count=200,
-        seed=3,
+        seed_sequence=ComparableSeedSequence(entropy=(3,)),
     )
 
 

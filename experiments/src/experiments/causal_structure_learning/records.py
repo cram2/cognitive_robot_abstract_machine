@@ -5,15 +5,12 @@ consists of and where their output goes.
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 
 from experiments.causal_structure_learning.datasets import (
     Dataset,
     DatasetSpecification,
-    Mechanism,
 )
 from experiments.causal_structure_learning.learners import (
     BenchmarkLearner,
@@ -30,20 +27,21 @@ from experiments.experiment_definitions import RunStatus
 # %% the output directory
 
 
-class OutputDirectory(StrEnum):
+class OutputFile(StrEnum):
     """
-    The directories of a benchmark's output directory.
+    The files and directories of a benchmark's output directory.
     """
 
-    RUNS = "runs"
+    DATABASE = "results.sqlite"
     LOGS = "logs"
+    REPORT = "tables.typ"
 
 
 # %% one run
 
 
 @dataclass(kw_only=True, frozen=True)
-class BenchmarkRun:
+class StructureLearningRun:
     """
     One learner, given one kind of knowledge, on one dataset.
     """
@@ -73,53 +71,24 @@ class BenchmarkRun:
             f".{self.specification.key}"
         )
 
-    def row_file(self, *, output: Path) -> Path:
-        """
-        :param output: The benchmark's output directory.
-        :return: The file the run's row is written to.
-        """
-        return output / OutputDirectory.RUNS / f"{self.key}.json"
-
-    def arguments(self) -> list[str]:
-        """
-        :return: The command line arguments that name the run.
-        """
-        return [
-            "--learner",
-            self.learner.name,
-            "--knowledge",
-            self.knowledge.name,
-            "--mechanism",
-            self.specification.mechanism.name,
-            "--node-count",
-            str(self.specification.node_count),
-            "--hidden-count",
-            str(self.specification.hidden_count),
-            "--sample-count",
-            str(self.specification.sample_count),
-            "--seed",
-            str(self.specification.seed),
-            "--expected-parent-count",
-            str(self.specification.expected_parent_count),
-        ]
-
     @classmethod
-    def from_arguments(cls, *, arguments: argparse.Namespace) -> BenchmarkRun:
+    def from_row(cls, *, row: StructureRun) -> StructureLearningRun:
         """
-        :param arguments: The parsed command line arguments of :meth:`arguments`.
-        :return: The run they name.
+        :param row: A run's row.
+        :return: The run.
         """
         return cls(
             specification=DatasetSpecification(
-                mechanism=Mechanism[arguments.mechanism],
-                node_count=arguments.node_count,
-                hidden_count=arguments.hidden_count,
-                sample_count=arguments.sample_count,
-                seed=arguments.seed,
-                expected_parent_count=arguments.expected_parent_count,
+                mechanism=row.mechanism,
+                node_count=row.node_count,
+                hidden_count=row.hidden_count,
+                sample_count=row.sample_count,
+                seed_sequence=row.seed_sequence,
+                expected_parent_count=row.expected_parent_count,
+                network=row.network,
             ),
-            learner=BenchmarkLearner[arguments.learner],
-            knowledge=KnowledgeCondition[arguments.knowledge],
+            learner=row.learner,
+            knowledge=row.knowledge,
         )
 
     def row(
@@ -143,8 +112,9 @@ class BenchmarkRun:
             node_count=self.specification.node_count,
             hidden_count=self.specification.hidden_count,
             expected_parent_count=self.specification.expected_parent_count,
+            network=self.specification.network,
             sample_count=self.specification.sample_count,
-            seed=self.specification.seed,
+            seed_sequence=self.specification.seed_sequence,
             assumptions_hold=self.learner.assumptions_hold(
                 specification=self.specification
             ),

@@ -6,23 +6,21 @@ the learner, the knowledge it was given, how the run ended and what it measured.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 from experiments.causal_structure_learning.datasets import Mechanism
 from experiments.causal_structure_learning.learners import (
     BenchmarkLearner,
     KnowledgeCondition,
 )
+from experiments.causal_structure_learning.networks import BayesianNetworkName
 from experiments.causal_structure_learning.metrics import (
     GraphScores,
     IdentificationShares,
     InterventionalErrors,
 )
-from experiments.experiment_definitions import (
-    ExperimentResult,
-    ExperimentsTable,
-    RunStatus,
-)
+from experiments.experiment_definitions import ExperimentResult, RunStatus
 
 # %% one run
 
@@ -48,7 +46,7 @@ class StructureRun(ExperimentResult):
     How every child depends on its parents.
     """
 
-    node_count: int
+    node_count: int | None
     """
     How many nodes the true graph has, hidden ones included.
     """
@@ -63,14 +61,19 @@ class StructureRun(ExperimentResult):
     How many parents a node of the true graph has on average.
     """
 
+    network: BayesianNetworkName | None
+    """
+    The network the dataset was drawn from; ``None`` for a random graph.
+    """
+
     sample_count: int
     """
     How many rows the learner saw.
     """
 
-    seed: int
+    seed_sequence: ComparableSeedSequence
     """
-    The seed of the dataset.
+    The seed sequence of the dataset.
     """
 
     assumptions_hold: bool
@@ -114,10 +117,3 @@ class StructureRun(ExperimentResult):
     """
     How far the effects estimated with its adjustment sets are from the truth.
     """
-
-    def write(self, *, path: Path) -> None:
-        """
-        Write the row as the manifest of a table of it alone.
-        """
-        path.parent.mkdir(parents=True, exist_ok=True)
-        ExperimentsTable([self]).write_manifest(path.parent, path.name)

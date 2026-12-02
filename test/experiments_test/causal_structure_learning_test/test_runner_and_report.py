@@ -1,5 +1,5 @@
 """
-Tests for running the benchmark and reporting its results.
+Tests for running the benchmark into its database and reporting its rows.
 """
 
 from __future__ import annotations
@@ -7,96 +7,104 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 from experiments.causal_structure_learning.datasets import Mechanism
 from experiments.causal_structure_learning.learners import (
     BenchmarkLearner,
     KnowledgeCondition,
 )
-from experiments.causal_structure_learning.records import OutputDirectory
-from experiments.causal_structure_learning.report import (
-    AggregatedCell,
-    BenchmarkReport,
-    LearnerResults,
-    Measurement,
-    MeasurementSummary,
-    ResultFile,
+from experiments.causal_structure_learning.metrics import (
+    GraphScores,
+    IdentificationShares,
+    InterventionalErrors,
 )
-from experiments.causal_structure_learning.runner import BenchmarkRunner, Grid
+from experiments.causal_structure_learning.report import BenchmarkReport
+from experiments.causal_structure_learning.rows import StructureRun
+from experiments.causal_structure_learning.runner import (
+    Grid,
+    StructureLearningBenchmark,
+    StructureLearningRunExecution,
+)
+from experiments.experiment_definitions import RunStatus
 
 # %% running
 
 
-def test_the_quick_grid_writes_one_row_per_run_and_resumes(
+def test_a_benchmark_with_every_row_stored_starts_no_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    runner = BenchmarkRunner(
+    benchmark = StructureLearningBenchmark(
         grid=Grid.QUICK,
         learners=[BenchmarkLearner.PETER_CLARK_G_SQUARED],
         output=tmp_path,
-        maximum_parallel_runs=2,
     )
-    runner.run()
-    written = sorted(path.name for path in (tmp_path / OutputDirectory.RUNS).iterdir())
+    benchmark.database.store(
+        records=[
+            StructureLearningRunExecution(run=run).execute() for run in benchmark.runs()
+        ]
+    )
     monkeypatch.setattr(
-        BenchmarkRunner,
+        StructureLearningBenchmark,
         "start",
-        lambda *args, **kwargs: pytest.fail("a run with a row started again"),
+        lambda *args, **kwargs: pytest.fail("a run with a stored row started again"),
     )
 
-    runner.run()
+    benchmark.run()
 
-    assert written == sorted(
-        run.row_file(output=tmp_path).name for run in runner.runs()
-    )
+    assert benchmark.stored_keys() == {run.key for run in benchmark.runs()}
 
 
 # %% reporting
 
 
-def results_of(learner: BenchmarkLearner, adjacency_f1: float) -> LearnerResults:
+def row_of(learner: BenchmarkLearner, adjacency_recall: float) -> StructureRun:
     """
-    :return: Results of one cell of two finished runs with the given mean adjacency F1.
+    :return: A finished run on a noisy-or dataset whose assumptions hold, with only its
+        adjacency scores measured.
     """
-    return LearnerResults(
+    return StructureRun(
         learner=learner,
-        cells=[
-            AggregatedCell(
-                learner=learner,
-                knowledge=KnowledgeCondition.NONE,
-                mechanism=Mechanism.NOISY_OR,
-                node_count=6,
-                hidden_count=0,
-                sample_count=500,
-                assumptions_hold=True,
-                run_count=2,
-                finished_count=2,
-                summaries=[
-                    MeasurementSummary(
-                        measurement=Measurement.ADJACENCY_F1,
-                        mean=adjacency_f1,
-                        standard_deviation=0.1,
-                        count=2,
-                    )
-                ],
-            )
-        ],
-        paired_values=[],
+        knowledge=KnowledgeCondition.NONE,
+        mechanism=Mechanism.NOISY_OR,
+        node_count=6,
+        hidden_count=0,
+        expected_parent_count=1.5,
+        network=None,
+        sample_count=500,
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        assumptions_hold=True,
+        variance_sortability=None,
+        coefficient_of_determination_sortability=None,
+        status=RunStatus.FINISHED,
+        learning_seconds=1.0,
+        graph_scores=GraphScores(
+            adjacency_precision=1.0,
+            adjacency_recall=adjacency_recall,
+            arrowhead_precision=None,
+            arrowhead_recall=None,
+            structural_hamming_distance=None,
+        ),
+        identification=IdentificationShares.absent(),
+        interventional=InterventionalErrors.absent(),
     )
 
 
-def test_the_report_writes_one_graph_row_per_learner(tmp_path: Path):
-    results = tmp_path / "results"
-    for learner, adjacency_f1 in zip(BenchmarkLearner, (0.5, 0.75)):
-        results_of(learner, adjacency_f1).write(
-            path=results / f"{learner.name.lower()}{ResultFile.LEARNER_SUFFIX}"
-        )
+def test_the_report_summarizes_each_learners_runs_in_one_row():
+    report = BenchmarkReport(
+        rows=[
+            row_of(BenchmarkLearner.PETER_CLARK_G_SQUARED, 1.0),
+            row_of(BenchmarkLearner.PETER_CLARK_G_SQUARED, 0.0),
+            row_of(BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET, 1.0),
+        ]
+    )
 
-    BenchmarkReport(runs=tmp_path / OutputDirectory.RUNS, results=results).write()
+    [graph_section, *_] = report.sections()
 
-    graph_table = (results / ResultFile.RESULTS).read_text().split("## ")[1]
-    assert graph_table.strip().splitlines()[-2:] == [
-        "| Peter Clark G Squared | None | Noisy Or | 500 | 2/2 | 0.5 ± 0.1 | -- | -- |",
-        "| Greedy Equivalence Search Bayesian Dirichlet | None | Noisy Or | 500 | 2/2 "
-        "| 0.75 ± 0.1 | -- | -- |",
+    assert [
+        (row.group.learner, row.group.finished, row.adjacency_f1.mean)
+        for row in graph_section.table.experiments
+    ] == [
+        (BenchmarkLearner.PETER_CLARK_G_SQUARED, "2/2", 0.5),
+        (BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET, "1/1", 1.0),
     ]

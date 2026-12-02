@@ -9,7 +9,7 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
 
-from experiments.causal_structure_learning.datasets import (
+from experiments.causal_structure_learning.structural_causal_models import (
     NoisyOrMechanism,
     StructuralCausalModel,
 )

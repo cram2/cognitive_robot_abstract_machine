@@ -48,7 +48,9 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit imp
     MarginalDeterminismTreeNode,
 )
 
-from experiments.causal_structure_learning.datasets import StructuralCausalModel
+from experiments.causal_structure_learning.structural_causal_models import (
+    StructuralCausalModel,
+)
 from experiments.causal_structure_learning.truth import GraphTruth
 from experiments.experiment_definitions import ExperimentResult
 
@@ -371,6 +373,12 @@ class InterventionalErrors(ExperimentResult):
     The mean error without adjustment, over every effect.
     """
 
+    truth_standard_error: float | None
+    """
+    The largest Monte Carlo standard error of a true probability; zero where every truth
+    is exact.
+    """
+
     @classmethod
     def absent(cls) -> InterventionalErrors:
         """
@@ -382,6 +390,7 @@ class InterventionalErrors(ExperimentResult):
             learned_error=None,
             oracle_error=None,
             unadjusted_error=None,
+            truth_standard_error=None,
         )
 
 
@@ -395,6 +404,11 @@ class InterventionalEstimator:
     minimum_samples_per_leaf: int = 20
     """
     The fewest rows a leaf of the tree is fitted on.
+    """
+
+    truth_seed: int = 0
+    """
+    The seed of a true distribution that is sampled rather than computed exactly.
     """
 
     def distributions(
@@ -518,19 +532,17 @@ class InterventionalEstimator:
         :param questions: The effects to estimate.
         :return: The mean absolute errors over the cause levels the rows hold.
         """
-        learned, oracle, unadjusted = [], [], []
+        learned, oracle, unadjusted, standard_errors = [], [], [], []
         for question in questions:
             cause, effect = question.cause.name, question.effect.name
             cause_level_count = model.mechanisms[cause].level_count
             effect_level_count = model.mechanisms[effect].level_count
-            truth = np.stack(
-                [
-                    model.interventional_distribution(
-                        cause=cause, level=level, effect=effect
-                    )
-                    for level in range(cause_level_count)
-                ]
+            truth = model.interventional_truth(
+                cause=cause,
+                effect=effect,
+                generator=np.random.default_rng(self.truth_seed),
             )
+            standard_errors.append(truth.standard_error)
             adjustments = [question.oracle_adjustment.names, []]
             if question.learned_adjustment is not None:
                 adjustments.append(question.learned_adjustment.names)
@@ -543,7 +555,9 @@ class InterventionalEstimator:
                 effect_level_count=effect_level_count,
             )
             seen = np.isin(np.arange(cause_level_count), rows[cause].unique())
-            errors = [float(np.abs(table - truth)[seen].mean()) for table in tables]
+            errors = [
+                float(np.abs(table - truth.table)[seen].mean()) for table in tables
+            ]
             oracle.append(errors[0])
             unadjusted.append(errors[1])
             if question.learned_adjustment is not None:
@@ -554,6 +568,7 @@ class InterventionalEstimator:
             learned_error=float(np.mean(learned)) if learned else None,
             oracle_error=float(np.mean(oracle)) if oracle else None,
             unadjusted_error=float(np.mean(unadjusted)) if unadjusted else None,
+            truth_standard_error=max(standard_errors) if standard_errors else None,
         )
 
 

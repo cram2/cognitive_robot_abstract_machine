@@ -7,6 +7,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
+
 from experiments.causal_structure_learning.datasets import (
     DatasetSpecification,
     Mechanism,
@@ -35,7 +37,7 @@ def test_discrete_learners_assume_discrete_columns_and_no_hidden_cause(
         node_count=6,
         hidden_count=hidden_count,
         sample_count=250,
-        seed=0,
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
     )
 
     assert learner.assumptions_hold(specification=specification) is holds

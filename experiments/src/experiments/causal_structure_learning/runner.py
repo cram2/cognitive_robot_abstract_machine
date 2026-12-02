@@ -1,15 +1,16 @@
 """
 Runs the causal structure learning benchmark: every learner, in every knowledge
 condition it takes, on every dataset of a grid, each run in a process of its own with a
-time and a memory limit.
+time and a memory limit, its row stored in the benchmark's database.
 
-A restarted benchmark skips the runs whose rows it already wrote.
+A restarted benchmark skips the runs whose rows are stored.
 """
 
 from __future__ import annotations
 
 import argparse
-import resource
+import functools
+import json
 import subprocess
 import sys
 import time
@@ -18,12 +19,20 @@ from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 
+import psutil
+from krrood.adapters.json_serializer import from_json, to_json
+from krrood.entity_query_language.backends import (
+    EntityQueryLanguageGenerativeBackend,
+)
+from krrood.entity_query_language.factories import a, variable_from
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
+from krrood.probabilistic_models.causal_structure.graph import GraphNode
 from krrood.probabilistic_models.causal_structure.identification import (
     AdjustmentSelector,
 )
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 from krrood_compute_resources.workers import WorkerPool
 
 from experiments.causal_structure_learning.datasets import (
@@ -43,11 +52,15 @@ from experiments.causal_structure_learning.metrics import (
     InterventionalEstimator,
     QuestionChoice,
 )
-from experiments.causal_structure_learning.records import BenchmarkRun, OutputDirectory
+from experiments.causal_structure_learning.networks import BayesianNetworkName
+from experiments.causal_structure_learning.records import (
+    OutputFile,
+    StructureLearningRun,
+)
 from experiments.causal_structure_learning.report import BenchmarkReport
 from experiments.causal_structure_learning.rows import StructureRun
 from experiments.causal_structure_learning.truth import GraphTruth
-from experiments.experiment_definitions import RunStatus
+from experiments.experiment_definitions import ExperimentDatabase, RunStatus
 
 # %% grids of datasets
 
@@ -59,13 +72,20 @@ class Grid(StrEnum):
 
     QUICK = "quick"
     """
-    One small dataset per mechanism used in the continuous integration tests.
+    Two small random datasets, one discrete and one continuous with a hidden node, for
+    the continuous integration tests.
+    """
+
+    NETWORKS = "networks"
+    """
+    Every bnlearn network with one and two hidden nodes, three sample counts and five
+    seeds.
     """
 
     FULL = "full"
     """
-    Every mechanism over three graph sizes, three hidden node counts, three sample
-    counts and ten seeds.
+    Random graphs of every mechanism over three sizes, three hidden node counts, three
+    sample counts and ten seeds, for the mechanisms and hidden nodes no network has.
     """
 
     def specifications(self) -> list[DatasetSpecification]:
@@ -76,42 +96,60 @@ class Grid(StrEnum):
             case Grid.QUICK:
                 return [
                     DatasetSpecification(
-                        mechanism=mechanism,
+                        mechanism=Mechanism.NOISY_OR,
                         node_count=5,
-                        hidden_count=hidden_count,
+                        hidden_count=0,
                         sample_count=500,
-                        seed=0,
-                    )
-                    for mechanism in (Mechanism.NOISY_OR, Mechanism.LINEAR_NON_GAUSSIAN)
-                    for hidden_count in (0, 1)
-                ]
-            case Grid.FULL:
-                return [
+                        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+                    ),
                     DatasetSpecification(
-                        mechanism=mechanism,
-                        node_count=node_count,
-                        hidden_count=hidden_count,
-                        sample_count=sample_count,
-                        seed=seed,
-                    )
-                    for mechanism in Mechanism
-                    for node_count in (6, 10, 15)
-                    for hidden_count in (0, 1, 2)
-                    for sample_count in (250, 1000, 4000)
-                    for seed in range(10)
+                        mechanism=Mechanism.LINEAR_NON_GAUSSIAN,
+                        node_count=5,
+                        hidden_count=1,
+                        sample_count=500,
+                        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+                    ),
                 ]
+            case Grid.NETWORKS:
+                specifications = a(DatasetSpecification)(
+                    mechanism=variable_from((Mechanism.CATEGORICAL,)),
+                    node_count=variable_from((None,)),
+                    network=variable_from(tuple(BayesianNetworkName)),
+                    hidden_count=variable_from((1, 2)),
+                    sample_count=variable_from((1000, 5000, 20000)),
+                    seed_sequence=variable_from(self.seed_sequences(count=5)),
+                )
+            case Grid.FULL:
+                specifications = a(DatasetSpecification)(
+                    mechanism=variable_from(tuple(Mechanism)),
+                    node_count=variable_from((6, 10, 15)),
+                    hidden_count=variable_from((0, 1, 2)),
+                    sample_count=variable_from((250, 1000, 4000)),
+                    seed_sequence=variable_from(self.seed_sequences(count=10)),
+                )
+        return list(
+            specifications.evaluate(backend=EntityQueryLanguageGenerativeBackend())
+        )
+
+    @staticmethod
+    def seed_sequences(*, count: int) -> tuple[ComparableSeedSequence, ...]:
+        """
+        :param count: How many seeds a configuration is drawn with.
+        :return: That many seed sequences, one per seed.
+        """
+        return tuple(ComparableSeedSequence(entropy=(seed,)) for seed in range(count))
 
 
 # %% one run
 
 
 @dataclass(kw_only=True)
-class RunExecution:
+class StructureLearningRunExecution:
     """
     Carries out one run in the current process.
     """
 
-    run: BenchmarkRun
+    run: StructureLearningRun
     """
     The run.
     """
@@ -120,6 +158,28 @@ class RunExecution:
     """
     The largest adjustment set the selector and the oracle consider.
     """
+
+    maximum_network_pair_count: int = 25
+    """
+    How many ancestral pairs of a network's dataset are asked about at most, drawn by
+    the dataset's seed sequence.
+    """
+
+    def asked_pairs(self, *, truth: GraphTruth) -> list[tuple[GraphNode, GraphNode]]:
+        """
+        :return: Every ancestral pair of the truth; for a network, at most
+            :attr:`maximum_network_pair_count` of them, drawn at random.
+        """
+        pairs = truth.ancestral_pairs()
+        if (
+            self.run.specification.network is None
+            or len(pairs) <= self.maximum_network_pair_count
+        ):
+            return pairs
+        chosen = self.run.specification.seed_sequence.random_number_generator().choice(
+            len(pairs), size=self.maximum_network_pair_count, replace=False
+        )
+        return [pairs[index] for index in sorted(chosen)]
 
     def knowledge_of(self, *, dataset: Dataset) -> DomainCausalKnowledge:
         """
@@ -151,7 +211,7 @@ class RunExecution:
             (cause, effect): selector.identify(
                 cause, effect, set(truth.observed_nodes), rows
             )
-            for cause, effect in truth.ancestral_pairs()
+            for cause, effect in self.asked_pairs(truth=truth)
         }
         interventional = None
         if self.run.specification.mechanism.is_discrete:
@@ -189,12 +249,12 @@ class RunExecution:
 
 
 @dataclass(kw_only=True)
-class RunInProgress:
+class StructureLearningRunInProgress:
     """
     A run carried out by a process of its own.
     """
 
-    run: BenchmarkRun
+    run: StructureLearningRun
     """
     The run.
     """
@@ -211,7 +271,7 @@ class RunInProgress:
 
 
 @dataclass(kw_only=True)
-class BenchmarkRunner:
+class StructureLearningBenchmark:
     """
     Runs every run of a grid that has no row yet, several processes at once.
     """
@@ -238,7 +298,7 @@ class BenchmarkRunner:
 
     memory_per_run: int = 4 * 1024**3
     """
-    The most memory a run may take, in bytes.
+    The most resident memory a run's processes may hold together, in bytes.
     """
 
     maximum_parallel_runs: int = 8
@@ -251,17 +311,26 @@ class BenchmarkRunner:
     How often running runs are checked.
     """
 
-    running: list[RunInProgress] = field(default_factory=list)
+    running: list[StructureLearningRunInProgress] = field(default_factory=list)
     """
     The runs going on.
     """
 
-    def runs(self) -> list[BenchmarkRun]:
+    @functools.cached_property
+    def database(self) -> ExperimentDatabase:
+        """
+        :return: The database of the output directory.
+        """
+        return ExperimentDatabase(
+            path=self.output / OutputFile.DATABASE, record_types=[StructureRun]
+        )
+
+    def runs(self) -> list[StructureLearningRun]:
         """
         :return: Every run of the grid, the learners' supported datasets only.
         """
         return [
-            BenchmarkRun(
+            StructureLearningRun(
                 specification=specification, learner=learner, knowledge=knowledge
             )
             for specification in self.grid.specifications()
@@ -270,21 +339,22 @@ class BenchmarkRunner:
             for knowledge in learner.conditions()
         ]
 
-    def log_file(self, *, run: BenchmarkRun) -> Path:
+    def stored_keys(self) -> set[str]:
+        """
+        :return: The keys of the runs whose rows are stored.
+        """
+        return {
+            StructureLearningRun.from_row(row=row).key
+            for row in self.database.stored(record_type=StructureRun)
+        }
+
+    def log_file(self, *, run: StructureLearningRun) -> Path:
         """
         :return: The file the run's output is written to.
         """
-        return self.output / OutputDirectory.LOGS / f"{run.key}.log"
+        return self.output / OutputFile.LOGS / f"{run.key}.log"
 
-    def limit_memory(self) -> None:
-        """
-        Limit the address space of the current process to :attr:`memory_per_run`.
-        """
-        resource.setrlimit(
-            resource.RLIMIT_AS, (self.memory_per_run, self.memory_per_run)
-        )
-
-    def start(self, *, run: BenchmarkRun) -> RunInProgress:
+    def start(self, *, run: StructureLearningRun) -> StructureLearningRunInProgress:
         """
         :return: The run, started in a process of its own.
         """
@@ -298,44 +368,72 @@ class BenchmarkRunner:
                 Command.EXECUTE,
                 "--output",
                 str(self.output),
-                *run.arguments(),
+                "--run",
+                json.dumps(to_json(run)),
             ],
             stdout=log.open("w"),
             stderr=subprocess.STDOUT,
-            preexec_fn=self.limit_memory,
         )
-        return RunInProgress(run=run, process=process, start=time.perf_counter())
+        return StructureLearningRunInProgress(
+            run=run, process=process, start=time.perf_counter()
+        )
 
-    def ended_status(self, *, running: RunInProgress) -> RunStatus | None:
+    def ended_status(
+        self, *, running: StructureLearningRunInProgress
+    ) -> RunStatus | None:
         """
-        :return: How the run ended, stopping it if it ran out of time, ``None`` while it
-            keeps running.
+        :return: How the run ended, stopping it if it ran out of time or its processes
+            hold more than :attr:`memory_per_run` resident, ``None`` while it keeps
+            running.
         """
         exit_code = running.process.poll()
         if exit_code is not None:
             return RunStatus.FINISHED if exit_code == 0 else RunStatus.FAILED
         if time.perf_counter() - running.start > self.timeout.total_seconds():
-            running.process.kill()
-            running.process.wait()
+            self.stop(running=running)
             return RunStatus.TIMED_OUT
+        processes = self.processes_of(running=running)
+        if (
+            sum(process.memory_info().rss for process in processes)
+            > self.memory_per_run
+        ):
+            self.stop(running=running)
+            return RunStatus.OUT_OF_MEMORY
         return None
 
-    def record_unfinished(self, *, run: BenchmarkRun, status: RunStatus) -> None:
+    @staticmethod
+    def processes_of(
+        *, running: StructureLearningRunInProgress
+    ) -> list[psutil.Process]:
         """
-        Write the row of a run that did not finish.
+        :return: The run's process and every process it started.
+        """
+        process = psutil.Process(running.process.pid)
+        return [process, *process.children(recursive=True)]
+
+    def stop(self, *, running: StructureLearningRunInProgress) -> None:
+        """
+        Kill the run's process and every process it started.
+        """
+        for process in reversed(self.processes_of(running=running)):
+            process.kill()
+        running.process.wait()
+
+    def record_unfinished(
+        self, *, run: StructureLearningRun, status: RunStatus
+    ) -> None:
+        """
+        Store the row of a run that did not finish.
         """
         dataset = DatasetGenerator().dataset(specification=run.specification)
-        run.row(dataset=dataset, status=status).write(
-            path=run.row_file(output=self.output)
-        )
+        self.database.store(records=[run.row(dataset=dataset, status=status)])
 
     def run(self) -> None:
         """
-        Carry out every run without a row.
+        Carry out every run without a stored row.
         """
-        pending = [
-            run for run in self.runs() if not run.row_file(output=self.output).exists()
-        ]
+        stored = self.stored_keys()
+        pending = [run for run in self.runs() if run.key not in stored]
         parallel = WorkerPool(
             number_of_workers=self.maximum_parallel_runs,
             memory_per_worker=self.memory_per_run,
@@ -381,37 +479,31 @@ def main() -> None:
         choices=[learner.name for learner in BenchmarkLearner],
         default=[learner.name for learner in BenchmarkLearner],
     )
-    parser.add_argument("--results", type=Path)
-    parser.add_argument("--learner")
-    parser.add_argument("--knowledge")
-    parser.add_argument("--mechanism")
-    parser.add_argument("--node-count", type=int)
-    parser.add_argument("--hidden-count", type=int)
-    parser.add_argument("--sample-count", type=int)
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--expected-parent-count", type=float)
+    parser.add_argument("--run")
     parser.add_argument("--maximum-parallel-runs", type=int, default=8)
     parser.add_argument("--timeout-minutes", type=float, default=10.0)
+    parser.add_argument("--memory-per-run-gigabytes", type=float, default=4.0)
     arguments = parser.parse_args()
+    database = ExperimentDatabase(
+        path=arguments.output / OutputFile.DATABASE, record_types=[StructureRun]
+    )
     match Command(arguments.command):
         case Command.EXECUTE:
-            run = BenchmarkRun.from_arguments(arguments=arguments)
-            RunExecution(run=run).execute().write(
-                path=run.row_file(output=arguments.output)
-            )
+            run = from_json(json.loads(arguments.run))
+            database.store(records=[StructureLearningRunExecution(run=run).execute()])
         case Command.RUN:
-            BenchmarkRunner(
+            StructureLearningBenchmark(
                 grid=Grid[arguments.grid],
                 learners=[BenchmarkLearner[name] for name in arguments.learners],
                 output=arguments.output,
                 timeout=timedelta(minutes=arguments.timeout_minutes),
                 maximum_parallel_runs=arguments.maximum_parallel_runs,
+                memory_per_run=int(arguments.memory_per_run_gigabytes * 1024**3),
             ).run()
         case Command.REPORT:
-            BenchmarkReport(
-                runs=arguments.output / OutputDirectory.RUNS,
-                results=arguments.results,
-            ).write()
+            BenchmarkReport(rows=database.stored(record_type=StructureRun)).write(
+                path=arguments.output / OutputFile.REPORT
+            )
 
 
 if __name__ == "__main__":

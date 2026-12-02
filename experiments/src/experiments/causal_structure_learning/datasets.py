@@ -7,11 +7,10 @@ from them, and how strongly their columns' scale reveals the causal order.
 from __future__ import annotations
 
 import itertools
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from enum import StrEnum
 
-import networkx
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
@@ -23,8 +22,24 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
 
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
+
+from experiments.causal_structure_learning.networks import (
+    BayesianNetworkFile,
+    BayesianNetworkName,
+)
 from experiments.causal_structure_learning.exceptions import (
     NoGraphWithEnoughHiddenCauses,
+)
+from experiments.causal_structure_learning.structural_causal_models import (
+    AdditiveMechanism,
+    CategoricalMechanism,
+    LinearMechanism,
+    NodeMechanism,
+    NoiseDistribution,
+    NoisyOrMechanism,
+    ParentFunction,
+    StructuralCausalModel,
 )
 
 # %% mechanisms
@@ -72,231 +87,6 @@ class Mechanism(StrEnum):
         return self in (Mechanism.NOISY_OR, Mechanism.CATEGORICAL)
 
 
-@dataclass(kw_only=True)
-class NodeMechanism(ABC):
-    """
-    How one node's values follow from its parents' values.
-    """
-
-    parents: list[str]
-    """
-    The names of the node's parents, in the order the mechanism reads them.
-    """
-
-    @abstractmethod
-    def sample(
-        self,
-        *,
-        parent_values: list[npt.NDArray],
-        generator: np.random.Generator,
-        count: int,
-    ) -> npt.NDArray:
-        """
-        :param parent_values: One array of values per parent, in the order of
-            :attr:`parents`, each of length ``count``.
-        :param generator: The source of randomness.
-        :param count: How many values to draw.
-        :return: The node's values.
-        """
-
-
-@dataclass(kw_only=True)
-class DiscreteNodeMechanism(NodeMechanism, ABC):
-    """
-    A mechanism over the levels ``0, ..., level_count - 1``, whose conditional
-    probabilities are known exactly.
-    """
-
-    @property
-    @abstractmethod
-    def level_count(self) -> int:
-        """
-        :return: How many levels the node takes.
-        """
-
-    @abstractmethod
-    def probabilities(self, *, parent_values: list[npt.NDArray]) -> npt.NDArray:
-        """
-        :param parent_values: One array of levels per parent, all of one length.
-        :return: One row per entry of the arrays: the probability of each level.
-        """
-
-    def sample(
-        self,
-        *,
-        parent_values: list[npt.NDArray],
-        generator: np.random.Generator,
-        count: int,
-    ) -> npt.NDArray:
-        probabilities = np.broadcast_to(
-            self.probabilities(parent_values=parent_values),
-            (count, self.level_count),
-        )
-        draws = generator.random(count)[:, None]
-        return np.minimum(
-            (draws > probabilities.cumsum(axis=1)).sum(axis=1), self.level_count - 1
-        )
-
-
-@dataclass(kw_only=True)
-class NoisyOrMechanism(DiscreteNodeMechanism):
-    """
-    Pearl's noisy-or: the node is off only if the leak and every active parent fail to
-    turn it on, each independently.
-    """
-
-    strengths: list[float]
-    """
-    The probability that each parent, when on, turns the node on.
-    """
-
-    leak: float
-    """
-    The probability that the node turns on with every parent off.
-    """
-
-    @property
-    def level_count(self) -> int:
-        return 2
-
-    def probabilities(self, *, parent_values: list[npt.NDArray]) -> npt.NDArray:
-        off = np.full(len(parent_values[0]) if parent_values else 1, 1.0 - self.leak)
-        for values, strength in zip(parent_values, self.strengths):
-            off = off * np.where(values == 1, 1.0 - strength, 1.0)
-        return np.stack([off, 1.0 - off], axis=1)
-
-
-@dataclass(kw_only=True)
-class CategoricalMechanism(DiscreteNodeMechanism):
-    """
-    A conditional probability table.
-    """
-
-    table: npt.NDArray
-    """
-    The probabilities of the node's levels, indexed by the parents' levels first.
-    """
-
-    @property
-    def level_count(self) -> int:
-        return self.table.shape[-1]
-
-    def probabilities(self, *, parent_values: list[npt.NDArray]) -> npt.NDArray:
-        if not parent_values:
-            return self.table[None, :]
-        return self.table[tuple(parent_values)]
-
-
-class NoiseDistribution(StrEnum):
-    """
-    The distribution of a continuous node's noise, each of unit variance.
-    """
-
-    GAUSSIAN = "gaussian"
-    UNIFORM = "uniform"
-    LAPLACE = "laplace"
-
-    def sample(self, *, generator: np.random.Generator, count: int) -> npt.NDArray:
-        """
-        :param generator: The source of randomness.
-        :param count: How many values to draw.
-        :return: Draws of zero mean and unit variance.
-        """
-        match self:
-            case NoiseDistribution.GAUSSIAN:
-                return generator.standard_normal(count)
-            case NoiseDistribution.UNIFORM:
-                return generator.uniform(-np.sqrt(3.0), np.sqrt(3.0), count)
-            case NoiseDistribution.LAPLACE:
-                return generator.laplace(0.0, 1.0 / np.sqrt(2.0), count)
-
-
-@dataclass(kw_only=True)
-class LinearMechanism(NodeMechanism):
-    """
-    A weighted sum of the parents plus noise.
-    """
-
-    weights: list[float]
-    """
-    The weight of each parent.
-    """
-
-    noise: NoiseDistribution
-    """
-    The distribution of the noise.
-    """
-
-    def sample(
-        self,
-        *,
-        parent_values: list[npt.NDArray],
-        generator: np.random.Generator,
-        count: int,
-    ) -> npt.NDArray:
-        return sum(
-            (weight * values for weight, values in zip(self.weights, parent_values)),
-            self.noise.sample(generator=generator, count=count),
-        )
-
-
-class ParentFunction(StrEnum):
-    """
-    A nonlinear function of one parent in an additive mechanism.
-    """
-
-    HYPERBOLIC_TANGENT = "tanh"
-    SINE = "sin"
-    SQUARE = "square"
-
-    def apply(self, *, values: npt.NDArray) -> npt.NDArray:
-        """
-        :param values: A parent's values.
-        :return: The function of them.
-        """
-        match self:
-            case ParentFunction.HYPERBOLIC_TANGENT:
-                return np.tanh(values)
-            case ParentFunction.SINE:
-                return np.sin(values)
-            case ParentFunction.SQUARE:
-                return values**2
-
-
-@dataclass(kw_only=True)
-class AdditiveMechanism(NodeMechanism):
-    """
-    A sum of one weighted nonlinear function per parent plus Gaussian noise.
-    """
-
-    weights: list[float]
-    """
-    The weight of each parent's function.
-    """
-
-    functions: list[ParentFunction]
-    """
-    The function of each parent.
-    """
-
-    def sample(
-        self,
-        *,
-        parent_values: list[npt.NDArray],
-        generator: np.random.Generator,
-        count: int,
-    ) -> npt.NDArray:
-        return sum(
-            (
-                weight * function.apply(values=values)
-                for weight, function, values in zip(
-                    self.weights, self.functions, parent_values
-                )
-            ),
-            NoiseDistribution.GAUSSIAN.sample(generator=generator, count=count),
-        )
-
-
 # %% what a dataset is drawn from
 
 
@@ -312,9 +102,10 @@ class DatasetSpecification:
     How every child depends on its parents.
     """
 
-    node_count: int
+    node_count: int | None
     """
-    How many nodes the graph has, hidden ones included.
+    How many nodes a random graph has, hidden ones included; ``None`` for a network,
+    which has its own.
     """
 
     hidden_count: int
@@ -327,9 +118,9 @@ class DatasetSpecification:
     How many rows are drawn.
     """
 
-    seed: int
+    seed_sequence: ComparableSeedSequence
     """
-    The seed of the graph, its mechanisms and its rows.
+    The seed sequence the graph, its mechanisms and its rows are drawn from.
     """
 
     expected_parent_count: float = 1.5
@@ -337,159 +128,51 @@ class DatasetSpecification:
     How many parents a node has on average.
     """
 
+    network: BayesianNetworkName | None = None
+    """
+    The network whose graph and tables the dataset is drawn from, with :attr:`mechanism`
+    categorical; ``None`` for a random graph.
+    """
+
     @property
     def key(self) -> str:
         """
         :return: A name of the dataset unique within a benchmark, usable as a file name.
         """
+        seed = "-".join(str(word) for word in self.seed_sequence.entropy)
+        if self.network is not None:
+            return (
+                f"{self.network.value}.hidden{self.hidden_count}"
+                f".rows{self.sample_count}.seed{seed}"
+            )
         return (
             f"{self.mechanism.name.lower()}.nodes{self.node_count}"
             f".hidden{self.hidden_count}.parents{self.expected_parent_count}"
-            f".rows{self.sample_count}.seed{self.seed}"
+            f".rows{self.sample_count}.seed{seed}"
         )
 
-    def generator(self) -> np.random.Generator:
+    def model_seed_sequence(self) -> ComparableSeedSequence:
         """
-        :return: The source of randomness of the graph and its mechanisms, the same for
-            every sample count, so datasets of more rows share their model.
+        :return: The seed sequence of the graph and its mechanisms, the same for every
+            sample count, so datasets of more rows share their model.
         """
-        return np.random.default_rng(
-            [
-                self.seed,
-                self.node_count,
-                self.hidden_count,
-                list(Mechanism).index(self.mechanism),
-                int(self.expected_parent_count * 1000),
-            ]
-        )
-
-
-# %% the model a dataset is drawn from
-
-
-@dataclass(kw_only=True)
-class StructuralCausalModel:
-    """
-    A directed acyclic graph with hidden nodes and one mechanism per node.
-    """
-
-    graph: DirectedGraphWithHiddenNodes
-    """
-    The graph.
-    """
-
-    mechanisms: dict[str, NodeMechanism]
-    """
-    The mechanism of each node, by its name.
-    """
-
-    order: list[str] = field(init=False)
-    """
-    The nodes in a topological order of the graph.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Order the nodes topologically, ties broken by name.
-        """
-        directed = networkx.DiGraph()
-        directed.add_nodes_from(self.graph.names)
-        directed.add_edges_from(self.graph.directed)
-        self.order = list(networkx.lexicographical_topological_sort(directed))
-
-    def sample(
-        self,
-        *,
-        count: int,
-        generator: np.random.Generator,
-        intervention: dict[str, float] | None = None,
-    ) -> pd.DataFrame:
-        """
-        :param count: How many rows to draw.
-        :param generator: The source of randomness.
-        :param intervention: Values the nodes it names are set to, cutting them off
-            from their parents.
-        :return: One column per node, hidden ones included.
-        """
-        intervention = intervention or {}
-        values: dict[str, npt.NDArray] = {}
-        for name in self.order:
-            if name in intervention:
-                values[name] = np.full(count, intervention[name])
-                continue
-            mechanism = self.mechanisms[name]
-            values[name] = mechanism.sample(
-                parent_values=[values[parent] for parent in mechanism.parents],
-                generator=generator,
-                count=count,
-            )
-        return pd.DataFrame({name: values[name] for name in self.graph.names})
-
-    def ancestors_of(self, *, name: str) -> set[str]:
-        """
-        :param name: A node's name.
-        :return: The names of its ancestors.
-        """
-        ancestors, frontier = set(), [name]
-        while frontier:
-            parents = self.mechanisms[frontier.pop()].parents
-            frontier.extend(set(parents) - ancestors)
-            ancestors |= set(parents)
-        return ancestors
-
-    def interventional_distribution(
-        self, *, cause: str, level: int, effect: str
-    ) -> npt.NDArray:
-        """
-        :param cause: The node intervened on.
-        :param level: The level it is set to.
-        :param effect: The node whose distribution is asked for.
-        :return: P(effect | do(cause = level)), exactly, by the truncated factorization
-            :cite:p:`pearl2009causality` over the effect's ancestors.
-        """
-        names = [
-            name
-            for name in self.order
-            if name in self.ancestors_of(name=effect) | {effect} and name != cause
+        entropy = [
+            *self.seed_sequence.entropy,
+            self.node_count or 0,
+            self.hidden_count,
+            list(Mechanism).index(self.mechanism),
+            int(self.expected_parent_count * 1000),
         ]
-        mechanisms = {name: self.mechanisms[name] for name in names}
-        assignments = np.indices(
-            [mechanisms[name].level_count for name in names]
-        ).reshape(len(names), -1)
-        value_of = {name: assignments[index] for index, name in enumerate(names)}
-        value_of[cause] = np.full(assignments.shape[1], level)
-        weight = np.ones(assignments.shape[1])
-        for name in names:
-            mechanism = mechanisms[name]
-            probabilities = mechanism.probabilities(
-                parent_values=[value_of[parent] for parent in mechanism.parents]
-            )
-            weight = (
-                weight
-                * np.broadcast_to(
-                    probabilities, (assignments.shape[1], mechanism.level_count)
-                )[np.arange(assignments.shape[1]), value_of[name]]
-            )
-        return np.bincount(
-            value_of[effect],
-            weights=weight,
-            minlength=mechanisms[effect].level_count,
-        )
+        if self.network is not None:
+            entropy.append(list(BayesianNetworkName).index(self.network))
+        return ComparableSeedSequence(entropy=tuple(entropy))
 
-    def joint_state_count(self, *, effect: str, cause: str) -> int:
+    def rows_seed_sequence(self) -> ComparableSeedSequence:
         """
-        :param effect: The node whose interventional distribution is asked for.
-        :param cause: The node intervened on.
-        :return: How many joint states :meth:`interventional_distribution` enumerates.
+        :return: The seed sequence of the rows.
         """
-        return int(
-            np.prod(
-                [
-                    self.mechanisms[name].level_count
-                    for name in self.ancestors_of(name=effect) | {effect}
-                    if name != cause
-                ]
-            )
+        return ComparableSeedSequence(
+            entropy=(*self.seed_sequence.entropy, self.sample_count)
         )
 
 
@@ -525,6 +208,15 @@ class DatasetGenerator:
     maximum_graph_attempts: int = 1000
     """
     How many graphs are drawn at most to find one with enough nodes that can be hidden.
+    """
+
+    network_cache_directory: Path = field(
+        default_factory=lambda: (
+            Path.home() / ".cache" / "experiments" / "causal_structure_learning"
+        )
+    )
+    """
+    The directory the downloaded networks are kept in.
     """
 
     maximum_hidden_draws: int = 100
@@ -654,8 +346,11 @@ class DatasetGenerator:
     def model(self, *, specification: DatasetSpecification) -> StructuralCausalModel:
         """
         :return: The model the specification's dataset is drawn from.
+        :raises NoGraphWithEnoughHiddenCauses: If a network has too few nodes to hide.
         """
-        generator = specification.generator()
+        generator = specification.model_seed_sequence().random_number_generator()
+        if specification.network is not None:
+            return self.network_model(specification=specification, generator=generator)
         graph = self.graph(specification=specification, generator=generator)
         return StructuralCausalModel(
             graph=graph,
@@ -671,6 +366,34 @@ class DatasetGenerator:
             },
         )
 
+    def network_model(
+        self, *, specification: DatasetSpecification, generator: np.random.Generator
+    ) -> StructuralCausalModel:
+        """
+        :return: The specification's network, with nodes hidden that each keep at least
+            two observed children.
+        :raises NoGraphWithEnoughHiddenCauses: If the network has too few such nodes.
+        """
+        network = BayesianNetworkFile(
+            name=specification.network, cache_directory=self.network_cache_directory
+        ).model()
+        hidden = self.hidden_nodes(
+            directed=network.graph.directed,
+            names=network.graph.names,
+            count=specification.hidden_count,
+            generator=generator,
+        )
+        if hidden is None:
+            raise NoGraphWithEnoughHiddenCauses(
+                hidden_count=specification.hidden_count,
+                node_count=len(network.graph.names),
+                attempts=1,
+            )
+        return StructuralCausalModel(
+            graph=replace(network.graph, hidden=hidden),
+            mechanisms=network.mechanisms,
+        )
+
     def dataset(self, *, specification: DatasetSpecification) -> Dataset:
         """
         :return: The specification's dataset.
@@ -678,9 +401,7 @@ class DatasetGenerator:
         model = self.model(specification=specification)
         rows = model.sample(
             count=specification.sample_count,
-            generator=np.random.default_rng(
-                [specification.seed, specification.sample_count]
-            ),
+            generator=specification.rows_seed_sequence().random_number_generator(),
         )
         return Dataset(specification=specification, model=model, all_rows=rows)
 
