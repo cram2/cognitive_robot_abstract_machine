@@ -16,6 +16,7 @@ from semantic_digital_twin.world_description.exceptions import (
     ArrayShapeError,
     AsymmetricInertiaTensorError,
     NegativeMomentOfInertiaError,
+    ShapesEncloseNoVolume,
 )
 
 if TYPE_CHECKING:
@@ -292,8 +293,11 @@ class Inertial:
         :param shapes: The shapes of a body, in its frame.
         :return: The inertial of the body filled with the material: the shapes' volume
             times the density, about the center of mass of their meshes.
+        :raises ShapesEncloseNoVolume: If their combined mesh encloses no volume.
         """
         mesh = shapes.combined_mesh
+        if mesh.volume <= 0:
+            raise ShapesEncloseNoVolume(mesh_volume=float(mesh.volume))
         mass = density * sum(shape.volume for shape in shapes)
         return cls(
             mass=mass,

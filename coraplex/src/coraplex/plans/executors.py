@@ -284,11 +284,13 @@ class PlanExecutor(Executor, ABC):
 
     def _watch_grasps(self, *, statechart: Statechart) -> None:
         """
-        Cancel the statechart once a grasp does not hold its object: each grasp of a
-        two-finger gripper is watched by a :class:`StillGrasping` from when its closing
-        step succeeded until the gripper lets the object go.
+        Cancel the statechart once a grasp of a two-finger gripper does not hold its
+        object, watched by :meth:`StillGrasping.watching` and its
+        :meth:`~StillGrasping.holding` monitor.
 
-        Only the grasps a plan node holds when it is compiled are watched.
+        .. note::
+            Only the grasps a plan node holds when it is compiled are watched, and only
+            those whose fingers close past the object with nothing between them.
 
         :param statechart: The statechart the plan was added to, which expanded it.
         """
@@ -299,14 +301,17 @@ class PlanExecutor(Executor, ABC):
                     and isinstance(grasp.arm.end_effector, HasTwoFingers)
                 ):
                     continue
-                still_grasping = StillGrasping(
+                still_grasping = StillGrasping.watching(
                     two_finger_gripper=grasp.arm.end_effector,
                     object_width=grasp.grasp_candidate.width_along_closing_axis,
                     closing_step=CloseFingersToObjectWidth.closing_step(
                         plan_node=grasp
                     ),
                 )
+                if not still_grasping.tells_holding_from_missing:
+                    continue
                 statechart.add_node(node=still_grasping)
+                statechart.add_node(node=still_grasping.holding())
                 statechart.add_node(node=still_grasping.cancel_motion())
 
     def _add_end_of_plan(self, *, statechart: Statechart) -> None:

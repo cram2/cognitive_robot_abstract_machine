@@ -94,6 +94,28 @@ class AsymmetricInertiaTensorError(DataclassException, ValueError):
         return "Give equal products of inertia above and below the diagonal."
 
 
+@dataclass(kw_only=True)
+class ShapesEncloseNoVolume(DataclassException, ValueError):
+    """
+    Shapes to be filled with a material whose combined mesh encloses no volume, being
+    open or degenerate, so no inertia follows from it.
+    """
+
+    mesh_volume: float
+    """
+    The volume the combined mesh encloses, in cubic metres.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The shapes' combined mesh encloses a volume of {self.mesh_volume} m³, so "
+            "filling them with a material gives no inertia."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give the body closed collision meshes, or an inertial of its own."
+
+
 # %% Mesh files
 
 

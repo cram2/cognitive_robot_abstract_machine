@@ -16,12 +16,14 @@ from coraplex.plans.failure_diagnosis.counterfactual import StallCounterfactual
 from coraplex.plans.failures import PlanFailure
 from coraplex.robot_plans.actions.base import Action
 from cramph.composites import StatementNode
+from cramph.data_types import LifeCycleValue
 from cramph.node import StatechartNode
 from cramph.state_history import NodeRun
 from cramph.world_access import WorldAccess
 from coraplex.datastructures.enums import GraspOutcome
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from giskardpy.motion_statechart.exceptions import ObjectNotHeldError
+from giskardpy.motion_statechart.monitors.grasp_monitors import HoldingObject
 from krrood.parametrization.causal_relation import (
     CausalEndpoint,
     FieldChainEndpoint,
@@ -423,6 +425,12 @@ class GraspDidNotHoldObject(FailureDiagnosis):
     none was.
     """
 
+    was_held: bool
+    """
+    Whether the fingers held the object at some point before the origin saw them not
+    hold it, as the grasp's :class:`HoldingObject` monitor succeeding records.
+    """
+
     declared_causes: list[DeclaredCause]
     """
     The causes of the object being held that the actions of the causing runs declare,
@@ -472,6 +480,13 @@ class GraspDidNotHoldObject(FailureDiagnosis):
             running_action_run=diagnoser.innermost_action_run_at(
                 tick=origin_run.last_tick
             ),
+            was_held=any(
+                isinstance(run.node, HoldingObject)
+                and run.node.still_grasping is not_held.still_grasping
+                and run.final_state is LifeCycleValue.SUCCEEDED
+                and run.last_tick <= origin_run.last_tick
+                for run in diagnoser.runs.all_runs
+            ),
             declared_causes=DeclaredCause.all_of(
                 outcome=GraspOutcome.OBJECT_HELD, actions=actions
             ),
@@ -484,13 +499,10 @@ class GraspDidNotHoldObject(FailureDiagnosis):
     @property
     def never_held(self) -> bool:
         """
-        :return: Whether the fingers closed without the object before :attr:`grasp`
-            ended, so they never held it, rather than letting it slip out afterwards.
+        :return: Whether the fingers never held the object, rather than letting it slip
+            out after holding it.
         """
-        if self.grasp is None or self.running_action_run is None:
-            return False
-        running = self.running_action_run.node
-        return running is self.grasp or self.grasp in running.path
+        return not self.was_held
 
     def error_message(self) -> str:
         """

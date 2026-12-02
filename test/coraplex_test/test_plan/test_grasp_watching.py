@@ -26,7 +26,10 @@ from cramph.context import StatechartContext
 from cramph.node import StatechartNode
 from cramph.nodes_for_testing import ConstTrueNode
 from cramph.statechart import Statechart
-from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
+from giskardpy.motion_statechart.monitors.grasp_monitors import (
+    HoldingObject,
+    StillGrasping,
+)
 from giskardpy.motion_statechart.tasks.gripper import MovesGripperToConfiguration
 from krrood.parametrization.causal_relation import OutcomeEndpoint
 from krrood.patterns.classproperty import classproperty
@@ -169,6 +172,22 @@ def test_a_grasp_is_watched_from_its_closing_step_for_its_objects_width(
         grasp.grasp_candidate.width_along_closing_axis,
         closing_step,
     )
+
+
+def test_a_watched_grasp_is_also_watched_for_when_it_first_held(
+    grasp_of_a_carton,
+) -> None:
+    grasp, extensions = grasp_of_a_carton
+
+    statechart = prepared_statechart(
+        ExecutorWhoseFingersStopAtObjects, grasp, extensions
+    )
+
+    [still_grasping] = [
+        node for node in statechart.nodes if isinstance(node, StillGrasping)
+    ]
+    [holding] = [node for node in statechart.nodes if isinstance(node, HoldingObject)]
+    assert holding.still_grasping is still_grasping
 
 
 def test_a_grasp_closed_without_a_finger_joint_goal_is_watched_from_its_closing_step(

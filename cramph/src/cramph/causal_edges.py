@@ -14,7 +14,7 @@ from uuid import UUID
 from typing_extensions import Iterable
 
 from cramph.data_types import TransitionKind
-from cramph.node import ConditionVariable, StatechartNode
+from cramph.node import NodeStateVariable, StatechartNode
 from cramph.node_runs import StatechartRuns
 from cramph.state_history import NodeRun
 from cramph.world_access import WorldAccess
@@ -230,9 +230,9 @@ class ConditionEdges(CausalEdgeFinder):
 @dataclass(kw_only=True)
 class ObservationEdges(CausalEdgeFinder):
     """
-    Each run of a node is acted on by the runs of the other nodes its observation reads
-    the state of, except the nodes it holds or is held by: those that had started when
-    it ended.
+    Each run of a node is acted on by the runs of the other nodes whose state its
+    observation reads, any part of it, except the nodes it holds or is held by: those
+    that had started when it ended.
     """
 
     def find_edges(
@@ -245,7 +245,7 @@ class ObservationEdges(CausalEdgeFinder):
             read_nodes = {
                 variable.statechart_node
                 for variable in node.artifacts.observation.free_variables()
-                if isinstance(variable, ConditionVariable)
+                if isinstance(variable, NodeStateVariable)
             }
             for read_node in read_nodes:
                 if node.is_ancestor_or_descendant_of(other=read_node):

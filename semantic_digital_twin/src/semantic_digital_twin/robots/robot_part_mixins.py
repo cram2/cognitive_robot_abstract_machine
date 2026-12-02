@@ -217,7 +217,17 @@ class Fingertips:
 
         Negative where the surfaces already overlap, as a fully closed gripper's may.
         """
-        return float(self.separation_expression.evaluate().item())
+        tool_P_finger, tool_P_thumb = (
+            self._world.transform(target_frame=self.tool_frame, spatial_object=point)
+            for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
+        )
+        return float(
+            self.separation_between(
+                tool_P_finger=tool_P_finger, tool_P_thumb=tool_P_thumb
+            )
+            .to_np()
+            .item()
+        )
 
     @property
     def separation_expression(self) -> sm.Scalar:
@@ -232,6 +242,18 @@ class Fingertips:
             @ point
             for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
         )
+        return self.separation_between(
+            tool_P_finger=tool_P_finger, tool_P_thumb=tool_P_thumb
+        )
+
+    def separation_between(
+        self, *, tool_P_finger: Point3, tool_P_thumb: Point3
+    ) -> sm.Scalar:
+        """
+        :param tool_P_finger: The finger's facing point in :attr:`tool_frame`.
+        :param tool_P_thumb: The thumb's facing point in :attr:`tool_frame`.
+        :return: How far apart the two stand along :attr:`tool_V_finger_to_thumb`.
+        """
         return (tool_P_thumb - tool_P_finger) @ self.tool_V_finger_to_thumb
 
     @property

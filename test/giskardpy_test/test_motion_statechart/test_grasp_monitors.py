@@ -14,7 +14,10 @@ from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import ObjectNotHeldError
 from giskardpy.motion_statechart.graph_node import EndMotion
-from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
+from giskardpy.motion_statechart.monitors.grasp_monitors import (
+    HoldingObject,
+    StillGrasping,
+)
 from giskardpy.motion_statechart.tasks.gripper import (
     MoveFingers,
     MoveFingersToJointState,
@@ -49,7 +52,8 @@ def _close_on_then_move(
 ) -> StillGrasping:
     """
     Close the fingertips of ``gripper`` on an object ``object_width`` wide, then run
-    ``fingers``, while a monitor watches the grasp from the closing on.
+    ``fingers``, while a monitor watches the grasp from the closing on, as if the
+    fingers shut fully with nothing between them.
 
     :return: The monitor, once the fingers reached their goal.
     """
@@ -57,11 +61,15 @@ def _close_on_then_move(
     closing = MoveGripper(two_finger_gripper=gripper, width=object_width)
     motion = Sequence(nodes=[closing, fingers])
     still_grasping = StillGrasping(
-        two_finger_gripper=gripper, object_width=object_width, closing_step=closing
+        two_finger_gripper=gripper,
+        object_width=object_width,
+        closing_step=closing,
+        empty_separation=gripper.separation_in(GripperState.CLOSE),
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(node=motion)
     statechart.add_node(node=still_grasping)
+    statechart.add_node(node=still_grasping.holding())
     statechart.add_node(node=still_grasping.cancel_motion())
     statechart.add_node(node=EndMotion.when_true(node=motion))
     executor.compile(statechart=statechart)
@@ -109,10 +117,10 @@ def test_not_holding_the_object_reports_the_fingertips_near_where_they_stop_empt
         )
 
     monitor = raised.value.still_grasping
-    margin = monitor.separation_margin_fraction * (
-        object_width - monitor.empty_separation
+    assert (
+        raised.value.fingertip_separation
+        < monitor.empty_separation + monitor.separation_margin
     )
-    assert raised.value.fingertip_separation < monitor.empty_separation + margin
 
 
 def test_fingers_opening_wider_than_the_object_end_the_watch_as_released(
@@ -156,11 +164,7 @@ def test_fingers_curling_further_around_a_held_object_raise_no_alarm(
     """
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
-    empty_separation = StillGrasping(
-        two_finger_gripper=gripper,
-        object_width=object_width,
-        closing_step=MoveGripper(two_finger_gripper=gripper, width=object_width),
-    ).empty_separation
+    empty_separation = gripper.separation_in(GripperState.CLOSE)
     curled = empty_separation + 0.4 * (object_width - empty_separation)
 
     still_grasping = _close_on_then_move(
@@ -168,3 +172,78 @@ def test_fingers_curling_further_around_a_held_object_raise_no_alarm(
     )
 
     assert still_grasping.life_cycle_state == LifeCycleValue.RUNNING
+
+
+# %% where the fingers stop with nothing between them
+
+
+def test_a_closing_goal_sends_empty_fingers_to_its_width(pr2_world_state_reset) -> None:
+    gripper = _left_gripper(pr2_world_state_reset)
+    object_width = gripper.separation_when_open / 2
+    closing = MoveGripper(two_finger_gripper=gripper, width=object_width / 2)
+
+    still_grasping = StillGrasping.watching(
+        two_finger_gripper=gripper, object_width=object_width, closing_step=closing
+    )
+
+    assert (
+        still_grasping.empty_separation,
+        still_grasping.tells_holding_from_missing,
+    ) == (closing.width, True)
+
+
+def test_a_closing_without_a_width_goal_shuts_the_fingers_fully(
+    pr2_world_state_reset,
+) -> None:
+    gripper = _left_gripper(pr2_world_state_reset)
+
+    still_grasping = StillGrasping.watching(
+        two_finger_gripper=gripper,
+        object_width=gripper.separation_when_open / 2,
+        closing_step=_into_state(gripper, GripperState.CLOSE),
+    )
+
+    assert still_grasping.empty_separation == gripper.separation_in(GripperState.CLOSE)
+
+
+def test_fingers_sent_to_the_objects_width_cannot_tell_holding_from_missing(
+    pr2_world_state_reset,
+) -> None:
+    gripper = _left_gripper(pr2_world_state_reset)
+    object_width = gripper.separation_when_open / 2
+
+    still_grasping = StillGrasping.watching(
+        two_finger_gripper=gripper,
+        object_width=object_width,
+        closing_step=MoveGripper(two_finger_gripper=gripper, width=object_width),
+    )
+
+    assert not still_grasping.tells_holding_from_missing
+
+
+# %% whether the fingers ever held the object
+
+
+def _holding_of(still_grasping: StillGrasping) -> HoldingObject:
+    """
+    :return: The holding monitor of ``still_grasping`` in its statechart.
+    """
+    [holding] = [
+        node
+        for node in still_grasping.statechart.nodes
+        if isinstance(node, HoldingObject)
+    ]
+    return holding
+
+
+def test_fingers_kept_at_the_objects_width_held_it(pr2_world_state_reset) -> None:
+    gripper = _left_gripper(pr2_world_state_reset)
+    object_width = gripper.separation_when_open / 2
+
+    still_grasping = _close_on_then_move(
+        gripper,
+        object_width,
+        MoveGripper(two_finger_gripper=gripper, width=object_width),
+    )
+
+    assert _holding_of(still_grasping).life_cycle_state == LifeCycleValue.SUCCEEDED

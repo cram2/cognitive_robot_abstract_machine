@@ -345,24 +345,39 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
         """
         Differs from :attr:`~semantic_digital_twin.world_description.world_entity.SemanticAnnotation.mass`
         in weighing a body without an inertial by the material of the annotations rooted
-        at it, see :meth:`material_inertial`.
+        at it, see :meth:`material_of`.
         """
-        return sum(
-            inertial.mass
-            for body in self._distinct_bodies()
-            if (inertial := self.material_inertial(body=body)) is not None
-        )
+        masses = []
+        for body in self._distinct_bodies():
+            if body.inertial is not None:
+                masses.append(body.inertial.mass)
+            elif (material := self.material_of(body=body)) is not None:
+                masses.append(material.mass_when_filling(shapes=body.collision))
+        return sum(masses)
 
     @staticmethod
     def material_inertial(*, body: Body) -> Inertial | None:
         """
         :param body: A body.
         :return: Its own inertial; else that of its collision shapes filled with the
-            material the annotations rooted at it state; ``None`` if it states neither.
+            material of :meth:`material_of`; ``None`` if it states neither.
         :raises ConflictingMassDensities: If those annotations state different densities.
         """
         if body.inertial is not None:
             return body.inertial
+        material = HasRootBody.material_of(body=body)
+        if material is None:
+            return None
+        return material.inertial_when_filling(shapes=body.collision)
+
+    @staticmethod
+    def material_of(*, body: Body) -> HasRootBody | None:
+        """
+        :param body: A body.
+        :return: An annotation rooted at it that states the density of its material;
+            ``None`` if none does or it has no collision shapes to fill.
+        :raises ConflictingMassDensities: If those annotations state different densities.
+        """
         materials = [
             annotation
             for annotation in body._world.get_semantic_annotations_by_type(HasRootBody)
@@ -377,7 +392,7 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
             raise ConflictingMassDensities(
                 body_name=str(body.name), densities=densities
             )
-        return materials[0].inertial_when_filling(shapes=body.collision)
+        return materials[0]
 
     @classmethod
     def create_with_new_body_in_world(

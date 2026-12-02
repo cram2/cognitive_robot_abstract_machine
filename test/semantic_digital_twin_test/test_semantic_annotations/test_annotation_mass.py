@@ -17,6 +17,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Milk,
 )
 from semantic_digital_twin.world_description.contact import ContactParameters
+from semantic_digital_twin.world_description.exceptions import ShapesEncloseNoVolume
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
@@ -128,6 +129,22 @@ def test_shapes_filled_with_an_annotations_material_weigh_its_density_times_thei
     assert inertial.mass == pytest.approx(
         milk.mass_density.value.center() * body.collision[0].volume
     )
+
+
+def test_the_mass_of_filled_shapes_is_that_of_their_inertial():
+    body = _box_body("carton", BODY_SCALE)
+    milk = Milk(root=body)
+
+    assert milk.mass_when_filling(shapes=body.collision) == pytest.approx(
+        milk.inertial_when_filling(shapes=body.collision).mass
+    )
+
+
+def test_shapes_enclosing_no_volume_have_no_inertia():
+    body = _box_body("sheet", Scale(0.1, 0.1, 0.0))
+
+    with pytest.raises(ShapesEncloseNoVolume):
+        Inertial.from_uniform_density(density=1000.0, shapes=body.collision)
 
 
 def test_shapes_filled_with_a_material_of_unknown_density_have_no_inertial():

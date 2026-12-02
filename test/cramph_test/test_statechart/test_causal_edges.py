@@ -5,6 +5,8 @@ edges :mod:`cramph.causal_edges` reads from the statechart.
 
 from __future__ import annotations
 
+import krrood.symbolic_math.symbolic_math as sm
+
 from cramph.causal_edges import (
     ContainmentEdge,
     ContainmentEdges,
@@ -127,6 +129,40 @@ def test_an_observation_reading_another_node_is_an_observation_edge(
     step = CountTicks(ticks=1)
     sequence = Sequence(nodes=[step])
     observer = NodeSucceedingOnObservingAnExpression(observation=step.is_succeeded)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_nodes(nodes=[sequence, observer])
+    statechart.add_node(node=EndStatechart.when_true(node=observer))
+
+    runs = ran_to_its_end(executor=statechart_executor, statechart=statechart)
+    edges = ObservationEdges().find_edges(
+        runs=runs, access=WorldAccessOfNodes(runs=runs)
+    )
+
+    assert edges == [
+        ObservationEdge(
+            cause=runs.latest_run_of_node(node=step),
+            effect=runs.latest_run_of_node(node=observer),
+        )
+    ]
+
+
+def test_an_observation_reading_another_nodes_life_cycle_is_an_observation_edge(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    """
+    A node whose observation reads the raw life cycle of a node inside a sequence is
+    acted on by the run of that node, as one reading whether it succeeded is.
+    """
+    step = CountTicks(ticks=1)
+    sequence = Sequence(nodes=[step])
+    observer = NodeSucceedingOnObservingAnExpression(
+        observation=sm.if_eq(
+            step.life_cycle_variable,
+            float(LifeCycleValue.SUCCEEDED),
+            sm.Scalar.const_true(),
+            sm.Scalar.const_trinary_unknown(),
+        )
+    )
     statechart = Statechart(context=statechart_executor.context)
     statechart.add_nodes(nodes=[sequence, observer])
     statechart.add_node(node=EndStatechart.when_true(node=observer))

@@ -79,6 +79,17 @@ class HasMassDensity(HasQualities, Mixin):
             density=self.mass_density.value.center(), shapes=shapes
         )
 
+    def mass_when_filling(self, *, shapes: ShapeCollection) -> float | None:
+        """
+        :param shapes: Shapes in the frame of a body.
+        :return: The mass of the shapes filled with this annotation's material at the
+            middle of its :attr:`mass_density`, from their volume alone; ``None`` if
+            that is unknown.
+        """
+        if self.mass_density is None:
+            return None
+        return self.mass_density.value.center() * sum(shape.volume for shape in shapes)
+
 
 @dataclass(eq=False, kw_only=True)
 class HasMaterialElasticity(HasMassDensity, Mixin):
