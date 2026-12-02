@@ -55,7 +55,7 @@ class PairedTest(ExperimentResult):
 
     holm_adjusted_p_value: float
     """
-    The p-value corrected for the other tests of the table :cite:p:`holm1979simple`.
+    The p-value corrected for the other tests of the table by Holm's step-down method.
     """
 
 
