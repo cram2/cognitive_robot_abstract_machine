@@ -58,7 +58,7 @@ from experiments.causal_structure_learning.records import (
     StructureLearningRun,
 )
 from experiments.causal_structure_learning.report import BenchmarkReport
-from experiments.causal_structure_learning.rows import StructureRun
+from experiments.causal_structure_learning.rows import RefusalReason, StructureRun
 from experiments.causal_structure_learning.truth import GraphTruth
 from experiments.experiment_definitions import ExperimentDatabase, RunStatus
 
@@ -420,13 +420,19 @@ class StructureLearningBenchmark:
         running.process.wait()
 
     def record_unfinished(
-        self, *, run: StructureLearningRun, status: RunStatus
+        self,
+        *,
+        run: StructureLearningRun,
+        status: RunStatus,
+        refusal: RefusalReason | None,
     ) -> None:
         """
-        Store the row of a run that did not finish.
+        Store the row of a run that did not finish, with why it was refused if it was.
         """
         dataset = DatasetGenerator().dataset(specification=run.specification)
-        self.database.store(records=[run.row(dataset=dataset, status=status)])
+        self.database.store(
+            records=[run.row(dataset=dataset, status=status, refusal=refusal)]
+        )
 
     def run(self) -> None:
         """
@@ -444,8 +450,17 @@ class StructureLearningBenchmark:
                 if status is None:
                     continue
                 self.running.remove(current)
+                refusal = None
+                if status is RunStatus.FAILED:
+                    refusal = RefusalReason.found_in(
+                        output=self.log_file(run=current.run).read_text()[-5000:]
+                    )
+                if refusal is not None:
+                    status = RunStatus.REFUSED
                 if status is not RunStatus.FINISHED:
-                    self.record_unfinished(run=current.run, status=status)
+                    self.record_unfinished(
+                        run=current.run, status=status, refusal=refusal
+                    )
                 print(f"{status} {current.run.key}", flush=True)
             while pending and len(self.running) < parallel:
                 self.running.append(self.start(run=pending.pop(0)))

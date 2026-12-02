@@ -76,6 +76,7 @@ class RunStatus(StrEnum):
     TIMED_OUT = "timed_out"
     OUT_OF_MEMORY = "out_of_memory"
     SKIPPED = "skipped"
+    REFUSED = "refused"
 
 
 @dataclass

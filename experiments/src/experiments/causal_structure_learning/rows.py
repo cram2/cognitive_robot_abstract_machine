@@ -20,9 +20,34 @@ from experiments.causal_structure_learning.metrics import (
     IdentificationShares,
     InterventionalErrors,
 )
+from enum import StrEnum
+
+from krrood.probabilistic_models.causal_structure.exceptions import (
+    EquivalenceClassTooLarge,
+)
+
 from experiments.experiment_definitions import ExperimentResult, RunStatus
 
 # %% one run
+
+
+class RefusalReason(StrEnum):
+    """
+    Why a run's learner or selector refused its input, by the exception that says so.
+    """
+
+    EQUIVALENCE_CLASS_TOO_LARGE = EquivalenceClassTooLarge.__name__
+    """
+    The learned graph stands for more directed graphs than identification enumerates.
+    """
+
+    @classmethod
+    def found_in(cls, *, output: str) -> RefusalReason | None:
+        """
+        :param output: The end of a failed run's output.
+        :return: The refusal it ended with, ``None`` if it ended otherwise.
+        """
+        return next((reason for reason in cls if reason.value in output), None)
 
 
 @dataclass(kw_only=True)
@@ -96,6 +121,11 @@ class StructureRun(ExperimentResult):
     status: RunStatus
     """
     How the run ended.
+    """
+
+    refusal: RefusalReason | None
+    """
+    Why the learner or the selector refused the dataset, for a refused run.
     """
 
     learning_seconds: float | None

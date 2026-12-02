@@ -20,7 +20,7 @@ from experiments.causal_structure_learning.metrics import (
     InterventionalErrors,
 )
 from experiments.causal_structure_learning.report import BenchmarkReport
-from experiments.causal_structure_learning.rows import StructureRun
+from experiments.causal_structure_learning.rows import RefusalReason, StructureRun
 from experiments.causal_structure_learning.runner import (
     Grid,
     StructureLearningBenchmark,
@@ -77,6 +77,7 @@ def row_of(learner: BenchmarkLearner, adjacency_recall: float) -> StructureRun:
         variance_sortability=None,
         coefficient_of_determination_sortability=None,
         status=RunStatus.FINISHED,
+        refusal=None,
         learning_seconds=1.0,
         graph_scores=GraphScores(
             adjacency_precision=1.0,
@@ -108,3 +109,12 @@ def test_the_report_summarizes_each_learners_runs_in_one_row():
         (BenchmarkLearner.PETER_CLARK_G_SQUARED, "2/2", 0.5),
         (BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET, "1/1", 1.0),
     ]
+
+
+def test_a_run_ending_with_a_known_refusal_is_read_as_refused():
+    output = "raise EquivalenceClassTooLarge(self.maximum_member_graphs)\n"
+
+    assert (
+        RefusalReason.found_in(output=output)
+        is RefusalReason.EQUIVALENCE_CLASS_TOO_LARGE
+    )

@@ -21,7 +21,7 @@ from experiments.causal_structure_learning.metrics import (
     IdentificationShares,
     InterventionalErrors,
 )
-from experiments.causal_structure_learning.rows import StructureRun
+from experiments.causal_structure_learning.rows import RefusalReason, StructureRun
 from experiments.experiment_definitions import RunStatus
 
 # %% the output directory
@@ -96,6 +96,7 @@ class StructureLearningRun:
         *,
         dataset: Dataset,
         status: RunStatus,
+        refusal: RefusalReason | None = None,
         learning_seconds: float | None = None,
         graph_scores: GraphScores | None = None,
         identification: IdentificationShares | None = None,
@@ -127,6 +128,7 @@ class StructureLearningRun:
                 else None
             ),
             status=status,
+            refusal=refusal,
             learning_seconds=learning_seconds,
             graph_scores=graph_scores or GraphScores.absent(),
             identification=identification or IdentificationShares.absent(),

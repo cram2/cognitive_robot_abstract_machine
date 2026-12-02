@@ -195,6 +195,12 @@ class RunGroup:
         finished = (self.runs["status"] == RunStatus.FINISHED.name).sum()
         return f"{finished}/{len(self.runs)}"
 
+    def refused(self) -> int:
+        """
+        :return: How many runs the learner or the selector refused.
+        """
+        return int((self.runs["status"] == RunStatus.REFUSED.name).sum())
+
     def summarize(self, *, measurement: Measurement) -> MeanAndStandardDeviation | None:
         """
         :return: The measurement over the finished runs that have it, ``None`` if none
@@ -243,6 +249,11 @@ class GroupColumns(ExperimentResult):
     How many runs finished, of how many.
     """
 
+    refused: int
+    """
+    How many of them the learner or the selector refused.
+    """
+
     @classmethod
     def from_group(cls, *, group: RunGroup) -> GroupColumns:
         """
@@ -255,6 +266,7 @@ class GroupColumns(ExperimentResult):
             mechanism=group.mechanism,
             rows=group.sample_count,
             finished=group.finished(),
+            refused=group.refused(),
         )
 
 
