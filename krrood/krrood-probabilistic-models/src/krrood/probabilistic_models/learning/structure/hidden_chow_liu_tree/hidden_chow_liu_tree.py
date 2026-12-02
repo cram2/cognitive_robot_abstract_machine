@@ -250,7 +250,7 @@ class RandomInitialParameters(InitialParameters, DependsOnSeedSequence):
         :return: The generator that every parameter of these initial parameters is
             drawn from, in the order they are asked for.
         """
-        return self.random_number_generator()
+        return self.seed_sequence.random_number_generator()
 
     def symbolic_probabilities(self, *, variable_index: int) -> npt.NDArray[np.float64]:
         probabilities = self.weight_range.sample(

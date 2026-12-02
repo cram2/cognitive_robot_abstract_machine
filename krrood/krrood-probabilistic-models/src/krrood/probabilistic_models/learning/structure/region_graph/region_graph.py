@@ -157,7 +157,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(69)
+        default_factory=lambda: ComparableSeedSequence(entropy=69)
     )
     """
     The seed sequence of the graph and of the initial parameters of its circuits, each
@@ -202,8 +202,8 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
 
         :return: This region graph.
         """
-        [partition_seed_sequence, _] = self.child_seed_sequences(number=2)
-        random_number_generator = np.random.default_rng(partition_seed_sequence)
+        [partition_seed_sequence, _] = self.seed_sequence.children(number=2)
+        random_number_generator = partition_seed_sequence.random_number_generator()
         root = VariableRegion(variables=self.variables)
         self.add_node(root)
         for _ in range(self.repetitions):
@@ -298,8 +298,8 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             raise PredictedVariableInRegionGraphError(
                 predicted_variable=predicted_variable
             )
-        [_, parameter_seed_sequence] = self.child_seed_sequences(number=2)
-        random_number_generator = np.random.default_rng(parameter_seed_sequence)
+        [_, parameter_seed_sequence] = self.seed_sequence.children(number=2)
+        random_number_generator = parameter_seed_sequence.random_number_generator()
         variables = SortedSet(self.variables)
         number_of_root_units = 1
         if predicted_variable is not None:

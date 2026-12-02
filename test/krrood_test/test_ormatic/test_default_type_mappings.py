@@ -101,56 +101,21 @@ def test_value_survives_a_database_round_trip(original, session, database):
     assert type(reconstructed.value) is type(original.value)
 
 
-def seed_sequence_state(seed_sequence: np.random.SeedSequence) -> tuple:
-    """
-    :param seed_sequence: A seed sequence, which compares by identity.
-    :return: What the numbers of the sequence and of its children depend on.
-    """
-    return (
-        seed_sequence.entropy,
-        seed_sequence.spawn_key,
-        seed_sequence.pool_size,
-        seed_sequence.n_children_spawned,
-    )
-
-
 @pytest.mark.parametrize(
     "seed_sequence",
     [
-        np.random.SeedSequence(69),
-        np.random.SeedSequence(),
-        np.random.SeedSequence([1, 2, 3], spawn_key=(4, 5)),
-        np.random.SeedSequence(69).spawn(3)[2],
+        ComparableSeedSequence(entropy=69),
+        ComparableSeedSequence(entropy=(1, 2, 3), spawn_key=(4, 5), pool_size=8),
     ],
-    ids=["integer", "entropy of the system", "list of integers", "spawned child"],
+    ids=["integer entropy", "entropy words, spawn key and pool size"],
 )
 def test_seed_sequence_survives_a_database_round_trip(seed_sequence, session, database):
     """
-    A seed sequence compares by identity, so the round trip is checked on its state and
-    on the numbers it generates.
+    A seed sequence is stored as a value of its row and loaded equal to the original.
     """
     reconstructed = store_and_load(StoredSeedSequence(value=seed_sequence), session)
 
-    assert type(reconstructed.value) is np.random.SeedSequence
-    assert seed_sequence_state(reconstructed.value) == seed_sequence_state(
-        seed_sequence
-    )
-    np.testing.assert_array_equal(
-        reconstructed.value.generate_state(4), seed_sequence.generate_state(4)
-    )
-
-
-def test_comparable_seed_sequence_is_loaded_as_itself(session, database):
-    """
-    The stored JSON names the class, so a comparable seed sequence is loaded as one and
-    equals the one stored.
-    """
-    original = ComparableSeedSequence(69, spawn_key=(1,))
-
-    reconstructed = store_and_load(StoredSeedSequence(value=original), session)
-
-    assert type(reconstructed.value) is ComparableSeedSequence
-    assert reconstructed.value == original
+    assert reconstructed.value == seed_sequence
 
 
 def test_timezone_keeps_its_name(session, database):

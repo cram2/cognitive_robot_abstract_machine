@@ -21,6 +21,7 @@ import numpy as np
 from sqlalchemy import Dialect, TypeDecorator, types
 
 from krrood.adapters.json_serializer import JSONData, from_json, to_json
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 from krrood.ormatic.exceptions import ZoneInfoWithoutKey
 from krrood.utils import (
     get_generic_type_parameters,
@@ -485,20 +486,20 @@ class Datetime64Type(TextValueType[np.datetime64]):
     cache_ok = True
 
 
-class SeedSequenceType(ValueType[np.random.SeedSequence]):
+class SeedSequenceType(ValueType[ComparableSeedSequence]):
     """
-    Column type for numpy seed sequences, stored as their JSON, which names their class
-    so that a subclass is loaded as itself.
+    Column type for seed sequences, stored as their JSON, so that a seed sequence is a
+    value of the row that holds it instead of a row of its own.
     """
 
     impl = types.Text
     cache_ok = True
 
     def process_bind_param(
-        self, value: np.random.SeedSequence | None, dialect: Dialect
+        self, value: ComparableSeedSequence | None, dialect: Dialect
     ) -> str | None:
         """
-        :return: The JSON text of the seed sequence, naming its class.
+        :return: The JSON text of the seed sequence.
         """
         if value is None:
             return None
@@ -506,9 +507,9 @@ class SeedSequenceType(ValueType[np.random.SeedSequence]):
 
     def process_result_value(
         self, value: str | None, dialect: Dialect
-    ) -> np.random.SeedSequence | None:
+    ) -> ComparableSeedSequence | None:
         """
-        :return: The seed sequence of the class the JSON text names.
+        :return: The seed sequence the JSON text holds.
         """
         if value is None:
             return None

@@ -99,7 +99,7 @@ def test_region_graphs_with_the_same_seed_build_circuits_with_the_same_parameter
             variables=continuous_variables(6),
             depth=2,
             repetitions=3,
-            seed_sequence=ComparableSeedSequence(3),
+            seed_sequence=ComparableSeedSequence(entropy=3),
         )
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=4, sum_units=3)

@@ -18,9 +18,6 @@ from krrood_compute_resources.devices import Device
 from krrood.random_events.variable import Symbolic
 from sklearn.cluster import KMeans
 
-from krrood.probabilistic_models.depends_on_seed_sequence import (
-    DependsOnSeedSequence,
-)
 from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
     TorchDeviceType,
 )
@@ -341,18 +338,16 @@ class LatentVariableDistillation:
             values visible, shape (#rows, #variables).
         """
         [autoencoder_seed_sequence, sample_seed_sequence, clustering_seed_sequence] = (
-            self.structure.child_seed_sequences(number=3)
+            self.structure.seed_sequence.children(number=3)
         )
         values = self.autoencoder_inputs(data=data)
         model = self.autoencoder.trained_autoencoder(
             values=values,
             number_of_states=self.number_of_states,
-            seed=DependsOnSeedSequence.integer_seed(
-                seed_sequence=autoencoder_seed_sequence
-            ),
+            seed=autoencoder_seed_sequence.integer_seed(),
         )
         model.eval()
-        sample = np.random.default_rng(sample_seed_sequence).choice(
+        sample = sample_seed_sequence.random_number_generator().choice(
             len(values), size=min(self.clustering_rows, len(values)), replace=False
         )
         sample_embeddings = np.concatenate(
@@ -366,9 +361,7 @@ class LatentVariableDistillation:
         clusterings = [
             KMeans(
                 n_clusters=self.structure.hidden_states,
-                random_state=DependsOnSeedSequence.integer_seed(
-                    seed_sequence=clustering_seed_sequence
-                ),
+                random_state=clustering_seed_sequence.integer_seed(),
             ).fit(sample_embeddings[:, index])
             for index in range(len(self.structure.variables))
         ]

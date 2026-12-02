@@ -62,7 +62,7 @@ def train_on_split_batches() -> SplitBatchTrainingResult:
     training = gradient_descent.start_training(
         arguments=(data,),
         mini_batches=MiniBatches(
-            batch_size=100, seed_sequence=ComparableSeedSequence(0)
+            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=0)
         ),
     )
     epoch_losses = [training.train_one_epoch() for _ in range(4)]

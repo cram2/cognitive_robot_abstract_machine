@@ -20,6 +20,7 @@ import numpy as np
 import sqlalchemy
 
 from krrood.adapters.json_serializer import JSONData, SubclassJSONSerializer
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 from krrood.ormatic.custom_types import (
     ByteArrayType,
     ComplexType,
@@ -125,4 +126,4 @@ class DefaultTypeMapping(TypeMapping, enum.Enum):
     NUMPY_UINT32 = np.uint32, NumpyUInt32Type
     NUMPY_BOOL = np.bool_, NumpyBoolType
     NUMPY_DATETIME64 = np.datetime64, Datetime64Type
-    NUMPY_SEED_SEQUENCE = np.random.SeedSequence, SeedSequenceType
+    SEED_SEQUENCE = ComparableSeedSequence, SeedSequenceType

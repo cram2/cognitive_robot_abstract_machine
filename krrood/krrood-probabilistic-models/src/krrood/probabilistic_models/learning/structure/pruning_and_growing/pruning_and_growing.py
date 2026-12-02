@@ -446,7 +446,7 @@ class PruningAndGrowing(DependsOnSeedSequence):
         :return: The circuit before the first iteration that did not raise the
             validation log-likelihood.
         """
-        random_number_generator = self.random_number_generator()
+        random_number_generator = self.seed_sequence.random_number_generator()
         best = circuit
         validation_log_likelihoods = [
             relearning.validation_log_likelihood(circuit=circuit)

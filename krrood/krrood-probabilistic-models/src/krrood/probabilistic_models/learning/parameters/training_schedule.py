@@ -287,7 +287,7 @@ class MiniBatches(DependsOnSeedSequence):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(69)
+        default_factory=lambda: ComparableSeedSequence(entropy=69)
     )
     """
     The seed sequence of the shuffling; every training starts a new generator from it.
@@ -390,7 +390,7 @@ class MiniBatchTraining(ABC):
         :return: The generator that shuffles the rows of every epoch of this training,
             started from the seed sequence of :attr:`mini_batches`.
         """
-        return self.mini_batches.random_number_generator()
+        return self.mini_batches.seed_sequence.random_number_generator()
 
     @abstractmethod
     def step_on_batch(self, *, batch: tuple[BackendArray, ...]) -> float | BackendArray:

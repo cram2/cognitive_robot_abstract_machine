@@ -15,6 +15,8 @@ import zoneinfo
 from dataclasses import dataclass
 
 import numpy as np
+
+from krrood.adapters.seed_sequence import ComparableSeedSequence
 from numpy.typing import NDArray
 
 # %% standard library values with a native SQL type
@@ -466,10 +468,10 @@ class StoredDatetime64:
 @dataclass(kw_only=True)
 class StoredSeedSequence:
     """
-    Holds a numpy seed sequence.
+    Holds a seed sequence.
     """
 
-    value: np.random.SeedSequence
+    value: ComparableSeedSequence
     """
     The stored seed sequence.
     """

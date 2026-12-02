@@ -66,7 +66,7 @@ def distillation_of(
         structure=HiddenChowLiuTree(
             variables=bits.variables,
             hidden_states=3,
-            seed_sequence=ComparableSeedSequence(seed),
+            seed_sequence=ComparableSeedSequence(entropy=seed),
         ),
         autoencoder=training,
     )

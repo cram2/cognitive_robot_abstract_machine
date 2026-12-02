@@ -168,7 +168,7 @@ def test_same_seed_gives_the_same_circuit_and_another_seed_another(bits):
             HiddenChowLiuTree(
                 variables=bits.variables,
                 hidden_states=3,
-                seed_sequence=ComparableSeedSequence(seed),
+                seed_sequence=ComparableSeedSequence(entropy=seed),
             )
             .build_circuit(data=rows)
             .log_likelihood(events=rows)

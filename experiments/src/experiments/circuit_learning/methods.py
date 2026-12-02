@@ -326,7 +326,7 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(69)
+        default_factory=lambda: ComparableSeedSequence(entropy=69)
     )
     """
     The seed sequence of the structure, the initial parameters and the order of the
@@ -339,7 +339,7 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
         :return: The child of :attr:`seed_sequence` that the structure and the initial
             parameters are drawn from.
         """
-        [structure_seed_sequence, _] = self.child_seed_sequences(number=2)
+        [structure_seed_sequence, _] = self.seed_sequence.children(number=2)
         return structure_seed_sequence
 
     @property
@@ -348,7 +348,7 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
         :return: The child of :attr:`seed_sequence` that the order of the rows is drawn
             from.
         """
-        [_, row_order_seed_sequence] = self.child_seed_sequences(number=2)
+        [_, row_order_seed_sequence] = self.seed_sequence.children(number=2)
         return row_order_seed_sequence
 
     @property

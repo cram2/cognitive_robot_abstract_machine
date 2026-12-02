@@ -609,7 +609,7 @@ class LearnSumProductNetwork(
             for column, variable in enumerate(self.variables)
             if isinstance(variable, Integer)
         }
-        self.row_order_generator = self.random_number_generator()
+        self.row_order_generator = self.seed_sequence.random_number_generator()
         self.learn_structure(
             root=RowsAndVariablesToLearn(
                 rows=np.arange(len(data)), columns=np.arange(len(self.variables))

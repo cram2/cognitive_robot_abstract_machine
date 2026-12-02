@@ -483,11 +483,11 @@ def test_the_row_indices_of_an_epoch_select_the_rows_of_its_batches():
 
     row_indices = mini_batches.row_indices_of_epoch(
         number_of_rows=10,
-        random_number_generator=mini_batches.random_number_generator(),
+        random_number_generator=mini_batches.seed_sequence.random_number_generator(),
     )
     batches = mini_batches.batches_of_epoch(
         arguments=(data, labels),
-        random_number_generator=mini_batches.random_number_generator(),
+        random_number_generator=mini_batches.seed_sequence.random_number_generator(),
     )
 
     for rows, (batch_data, batch_labels) in zip(row_indices, batches, strict=True):
@@ -666,7 +666,7 @@ def torch_parameters_after_training(
     training = trainer.start_training(
         arguments=(data,),
         mini_batches=MiniBatches(
-            batch_size=100, seed_sequence=ComparableSeedSequence(0)
+            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=0)
         ),
     )
     for epoch in range(4):
@@ -750,7 +750,7 @@ def circuit_with_symbolic_leaves() -> LayeredProbabilisticCircuit:
         variables=variables,
         depth=2,
         repetitions=2,
-        seed_sequence=ComparableSeedSequence(0),
+        seed_sequence=ComparableSeedSequence(entropy=0),
     ).create_random_region_graph()
     np.random.seed(0)
     return region_graph.to_probabilistic_circuit(input_units=4, sum_units=4)

@@ -1,48 +1,77 @@
 """
-A numpy seed sequence that compares by the numbers it generates instead of by identity,
-so that the configurations holding one compare by value.
+The state of a numpy seed sequence as a value, which compares, hashes and serializes by
+what the numbers it generates depend on.
 """
 
 from __future__ import annotations
 
 # %% imports
+from dataclasses import dataclass
+
 import numpy as np
-from typing_extensions import Any
+from typing_extensions import Self
 
 
 # %% seed sequences
 
 
-class ComparableSeedSequence(np.random.SeedSequence):
+@dataclass(kw_only=True, frozen=True)
+class ComparableSeedSequence:
     """
-    A :class:`numpy.random.SeedSequence` that equals every seed sequence with the same
-    entropy, spawn key and pool size, the state its numbers and children depend on.
+    The entropy, spawn key and pool size of a :class:`numpy.random.SeedSequence`, all
+    that its numbers and its children depend on.
 
-    .. note:: It is not a dataclass, since numpy's extension class holds its state.
+    Two equal instances generate the same numbers.
     """
 
-    def comparison_key(self) -> tuple[Any, ...]:
+    entropy: int | tuple[int, ...]
+    """
+    The entropy the numbers are derived from, one integer or several words.
+    """
+
+    spawn_key: tuple[int, ...] = ()
+    """
+    The indices of the children of the root sequence that lead to this sequence.
+    """
+
+    pool_size: int = 4
+    """
+    The number of 32 bit words of the sequence's entropy pool.
+    """
+
+    def numpy_seed_sequence(self) -> np.random.SeedSequence:
         """
-        :return: The entropy, spawn key and pool size, with a list of entropy words as a
-            tuple so that the key is hashable.
+        :return: A new numpy seed sequence in this state.
         """
-        entropy = self.entropy
-        return (
-            entropy if np.ndim(entropy) == 0 else tuple(entropy),
-            tuple(self.spawn_key),
-            self.pool_size,
+        return np.random.SeedSequence(
+            self.entropy, spawn_key=self.spawn_key, pool_size=self.pool_size
         )
 
-    def __eq__(self, other: object) -> bool:
+    def random_number_generator(self) -> np.random.Generator:
         """
-        :return: Whether the other seed sequence has the same :meth:`comparison_key`.
+        :return: A new generator at the start of the numbers of this sequence.
         """
-        if not isinstance(other, np.random.SeedSequence):
-            return NotImplemented
-        return self.comparison_key() == ComparableSeedSequence.comparison_key(other)
+        return np.random.default_rng(self.numpy_seed_sequence())
 
-    def __hash__(self) -> int:
+    def children(self, *, number: int) -> list[Self]:
         """
-        :return: The hash of :meth:`comparison_key`.
+        :param number: The number of children.
+        :return: The first children, whose numbers are independent of each other and of
+            this sequence's own; the children :meth:`numpy.random.SeedSequence.spawn`
+            gives first.
         """
-        return hash(self.comparison_key())
+        return [
+            type(self)(
+                entropy=self.entropy,
+                spawn_key=(*self.spawn_key, index),
+                pool_size=self.pool_size,
+            )
+            for index in range(number)
+        ]
+
+    def integer_seed(self) -> int:
+        """
+        :return: A seed derived from this sequence, for a library that is seeded with an
+            integer, such as :func:`torch.manual_seed` or scikit-learn.
+        """
+        return int(self.numpy_seed_sequence().generate_state(1)[0])

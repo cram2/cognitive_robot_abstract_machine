@@ -258,7 +258,7 @@ class QueryMeasurement(DependsOnSeedSequence):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(69)
+        default_factory=lambda: ComparableSeedSequence(entropy=69)
     )
     """
     The seed sequence of the observations and events.
@@ -269,7 +269,7 @@ class QueryMeasurement(DependsOnSeedSequence):
         """
         :return: The generator of the observations and events of this measurement.
         """
-        return self.random_number_generator()
+        return self.seed_sequence.random_number_generator()
 
     def run(self) -> list[ExperimentResult]:
         """

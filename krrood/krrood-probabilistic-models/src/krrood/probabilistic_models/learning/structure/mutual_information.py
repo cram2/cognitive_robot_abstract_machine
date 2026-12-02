@@ -195,7 +195,7 @@ class NearestNeighbourMutualInformation(
         if self.maximum_rows is None or len(data) <= self.maximum_rows:
             return data
         return data[
-            self.random_number_generator().choice(
+            self.seed_sequence.random_number_generator().choice(
                 len(data), size=self.maximum_rows, replace=False
             )
         ]
@@ -204,7 +204,7 @@ class NearestNeighbourMutualInformation(
         self, *, variables: SortedSet, data: npt.NDArray[np.float64]
     ) -> npt.NDArray[np.float64]:
         rows = self.rows_to_estimate_on(data=data)
-        [noise_seed_sequence] = self.child_seed_sequences(number=1)
+        [noise_seed_sequence] = self.seed_sequence.children(number=1)
         symbolic = np.array(
             [not isinstance(variable, Continuous) for variable in variables]
         )
@@ -218,7 +218,7 @@ class NearestNeighbourMutualInformation(
                     columns[:, index],
                     discrete_features=symbolic,
                     n_neighbors=self.neighbours,
-                    random_state=self.integer_seed(seed_sequence=noise_seed_sequence),
+                    random_state=noise_seed_sequence.integer_seed(),
                 )
                 for index in range(len(variables))
             ]

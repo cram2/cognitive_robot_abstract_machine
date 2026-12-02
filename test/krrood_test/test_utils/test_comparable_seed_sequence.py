@@ -1,5 +1,5 @@
 """
-Tests of the seed sequence that compares by value.
+Tests of the seed sequence that is a value.
 """
 
 from __future__ import annotations
@@ -13,27 +13,77 @@ from krrood.adapters.seed_sequence import ComparableSeedSequence
 # %% equality
 
 
-def test_seed_sequences_of_the_same_entropy_and_spawn_key_are_equal():
+def test_equal_seed_sequences_generate_the_same_numbers():
     """
-    Equal seed sequences generate the same numbers, so they compare and hash alike.
+    Equal seed sequences compare and hash alike and start the same numbers.
     """
-    first = ComparableSeedSequence([1, 2], spawn_key=(3,))
-    second = ComparableSeedSequence([1, 2], spawn_key=(3,))
+    first = ComparableSeedSequence(entropy=(1, 2), spawn_key=(3,))
+    second = ComparableSeedSequence(entropy=(1, 2), spawn_key=(3,))
 
     assert first == second
     assert hash(first) == hash(second)
-    np.testing.assert_array_equal(first.generate_state(4), second.generate_state(4))
+    np.testing.assert_array_equal(
+        first.random_number_generator().random(4),
+        second.random_number_generator().random(4),
+    )
 
 
-def test_seed_sequences_of_another_spawn_key_differ():
-    """
-    A child of a seed sequence generates other numbers than its parent, so it differs.
-    """
-    assert ComparableSeedSequence(1) != ComparableSeedSequence(1, spawn_key=(0,))
+# %% numpy
 
 
-def test_a_comparable_seed_sequence_equals_a_numpy_one_of_the_same_state():
+def test_the_numpy_seed_sequence_generates_the_numbers_numpy_does():
     """
-    The comparison reads the state of any numpy seed sequence.
+    The state is the one numpy reads, so the numbers are numpy's for the same arguments.
     """
-    assert ComparableSeedSequence(1) == np.random.SeedSequence(1)
+    seed_sequence = ComparableSeedSequence(entropy=(1, 2), spawn_key=(3,), pool_size=8)
+
+    np.testing.assert_array_equal(
+        seed_sequence.numpy_seed_sequence().generate_state(4),
+        np.random.SeedSequence([1, 2], spawn_key=(3,), pool_size=8).generate_state(4),
+    )
+
+
+def test_every_generator_starts_at_the_same_numbers():
+    """
+    A new generator repeats the numbers of the one before it.
+    """
+    seed_sequence = ComparableSeedSequence(entropy=3)
+
+    np.testing.assert_array_equal(
+        seed_sequence.random_number_generator().random(4),
+        seed_sequence.random_number_generator().random(4),
+    )
+
+
+# %% children
+
+
+def test_the_children_are_the_ones_numpy_spawns_first():
+    """
+    The children generate the numbers of the first children numpy spawns.
+    """
+    children = ComparableSeedSequence(entropy=3).children(number=2)
+    spawned = np.random.SeedSequence(3).spawn(2)
+
+    for child, numpy_child in zip(children, spawned, strict=True):
+        np.testing.assert_array_equal(
+            child.numpy_seed_sequence().generate_state(4), numpy_child.generate_state(4)
+        )
+
+
+def test_the_children_are_the_same_on_every_call():
+    """
+    Deriving children leaves nothing behind that changes the next call.
+    """
+    seed_sequence = ComparableSeedSequence(entropy=3)
+
+    assert seed_sequence.children(number=2) == seed_sequence.children(number=2)
+
+
+def test_the_children_generate_other_numbers_than_each_other():
+    """
+    Every child is an independent stream.
+    """
+    [first, second] = ComparableSeedSequence(entropy=3).children(number=2)
+
+    assert first.integer_seed() != second.integer_seed()
