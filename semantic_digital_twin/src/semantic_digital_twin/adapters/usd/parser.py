@@ -257,7 +257,7 @@ class USDAxis(StrEnum):
     Y = "Y"
     Z = "Z"
 
-    def vector(self, reference_frame: Body) -> Vector3Dimensional:
+    def vector(self, *, reference_frame: Body) -> Vector3Dimensional:
         """
         :param reference_frame: The frame the returned vector is expressed in.
         :return: The unit vector this axis token denotes.

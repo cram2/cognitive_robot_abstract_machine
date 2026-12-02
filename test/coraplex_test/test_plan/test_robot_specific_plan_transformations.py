@@ -265,7 +265,7 @@ def test_stretch_drives_every_leg_of_a_path_with_its_differential_drive(
     navigation's threshold, the last leg ending at the target.
     """
     world, robot, extensions = stretch_apartment_context
-    target = Pose2Dimensional.from_xy_yaw(2.0, 2.0, reference_frame=world.root)
+    target = Pose2Dimensional.from_xy_yaw(x=2.0, y=2.0, reference_frame=world.root)
     unchanged = prepared(
         PathPlanningNavigateAction(planar_goal_pose=target),
         simulated_executor(extensions, robot_adaptations=[]),
@@ -733,7 +733,7 @@ def test_stretch_holds_the_orientation_of_its_base_only_once_it_drove_there(
 
     action = prepared(
         MoveToReach(
-            target_pose_offset_robot=Pose2Dimensional.from_xy_yaw(0.2, -0.55),
+            target_pose_offset_robot=Pose2Dimensional.from_xy_yaw(x=0.2, y=-0.55),
             reference_T_grasp=Pose3Dimensional.from_xyz_rpy(
                 x=0.7, y=-1.3, z=0.9, reference_frame=world.root
             ),

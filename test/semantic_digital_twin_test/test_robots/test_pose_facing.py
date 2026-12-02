@@ -248,7 +248,7 @@ def test_a_planar_heading_places_the_base_as_its_pose_does(
     """
     mobile_base = spawn(robot_type)
     heading = Pose2Dimensional.from_xy_yaw(
-        1.3, 2.0, yaw=0.3, reference_frame=mobile_base.root._world.root
+        x=1.3, y=2.0, yaw=0.3, reference_frame=mobile_base.root._world.root
     )
 
     np.testing.assert_allclose(

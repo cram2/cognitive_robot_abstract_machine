@@ -374,7 +374,7 @@ class NavigateActionServerTask(
         )
 
         position_error = root_T_goal.position.euclidean_distance(
-            root_T_current.position
+            other=root_T_current.position
         )
         rotation_error = root_T_goal.rotation_matrix.rotational_distance(
             root_T_current.rotation_matrix

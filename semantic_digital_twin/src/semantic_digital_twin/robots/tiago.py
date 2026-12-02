@@ -875,6 +875,10 @@ class TiagoMujocoLeftGripper(
     HasTwoFingers[TiagoMujocoLeftThumb, TiagoMujocoLeftIndexFinger],
     ServoedByItsMujocoModel,
 ):
+    """
+    The left gripper of the TIAGo MuJoCo model, actuated by the model itself.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -929,6 +933,10 @@ class TiagoMujocoRightGripper(
     HasTwoFingers[TiagoMujocoRightThumb, TiagoMujocoRightIndexFinger],
     ServoedByItsMujocoModel,
 ):
+    """
+    The right gripper of the TIAGo MuJoCo model, actuated by the model itself.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -1153,6 +1161,10 @@ class TiagoMujocoTorso(
 
 @dataclass(eq=False)
 class TiagoMujocoMobileBase(MobileBase[DifferentialDrive], HasTorso[TiagoMujocoTorso]):
+    """
+    The differential drive base of the TIAGo MuJoCo model, with its torso.
+    """
+
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.X()

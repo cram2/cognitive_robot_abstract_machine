@@ -1,3 +1,7 @@
+"""
+Soft trunks and arms, made of sections that bend continuously.
+"""
+
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing_extensions import TYPE_CHECKING

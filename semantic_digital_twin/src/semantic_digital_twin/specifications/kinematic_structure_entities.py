@@ -421,7 +421,7 @@ class KinematicStructureEntitySpecification(
             shapes=BoundingBoxCollection.from_event(
                 VolumetricBoundingBox, anchor, event
             )
-            .as_shapes()
+            .to_shape_collection()
             .copy_without_reference_frame(),
             child_specifications=(child_specifications or []),
             parent_T_self=(

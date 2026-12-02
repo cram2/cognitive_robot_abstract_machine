@@ -58,8 +58,8 @@ sphere_origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                                                    quat_w=1.)
 sphere = Sphere(origin=sphere_origin, radius=0.4)
 
-cylinder_origin = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(point=Point3Dimensional.from_iterable([1, -1, 2]),
-                                                                  rotation_matrix=RotationMatrix.from_axis_angle(AxisAngle(Vector3Dimensional.from_iterable([1., 0., 0.]), 0.8)),)
+cylinder_origin = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(point=Point3Dimensional.from_iterable(data=[1, -1, 2]),
+                                                                  rotation_matrix=RotationMatrix.from_axis_angle(AxisAngle(Vector3Dimensional.from_iterable(data=[1., 0., 0.]), 0.8)),)
 cylinder = Cylinder(origin=cylinder_origin, width=0.05, height=0.5)
 
 mesh = Mesh(origin=HomogeneousTransformationMatrix3Dimensional(),

@@ -611,7 +611,7 @@ class TestFactories(unittest.TestCase):
             VolumetricBoundingBox,
             table.root,
             table_scale.to_simple_event().as_composite_set(),
-        ).as_shapes()
+        ).to_shape_collection()
         table.root.visual = table.root.collision
 
         with world.modify_world():
@@ -637,7 +637,7 @@ class TestFactories(unittest.TestCase):
             VolumetricBoundingBox,
             table.root,
             table_scale.to_simple_event().as_composite_set(),
-        ).as_shapes()
+        ).to_shape_collection()
         table.root.visual = table.root.collision
 
         with world.modify_world():
@@ -688,10 +688,10 @@ class TestFactories(unittest.TestCase):
             surface.global_transform.position.to_np()[:3], expected, atol=1e-9
         )
         surface_box = surface.area.bounding_box_collection_in_frame(
-            world.root
+            reference_frame=world.root
         ).bounding_box()
         table_box = table.root.collision.bounding_box_collection_in_frame(
-            world.root
+            reference_frame=world.root
         ).bounding_box()
         np.testing.assert_allclose(
             [

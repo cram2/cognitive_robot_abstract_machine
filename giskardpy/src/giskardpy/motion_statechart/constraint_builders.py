@@ -139,13 +139,13 @@ class GeometricConstraintBuilder:
         :param frame_V_goal: a vector describing a 3D vector
         :param cruise_velocity: rad/s
         """
-        angle = sm.safe_acos(frame_V_current.dot(frame_V_goal))
+        angle = sm.safe_acos(frame_V_current.dot(other=frame_V_goal))
         # step at most VelocityScale.ROTATION, read as an angle, towards the goal,
         # so the error stays tangential and away from the singularity at pi
         angle_limited = sm.min(angle, VelocityScale.ROTATION)
         angle_limited = angle_limited.safe_division(other=angle)
         root_V_goal_normal_intermediate = frame_V_current.slerp(
-            frame_V_goal, angle_limited
+            other=frame_V_goal, t=angle_limited
         )
 
         error = root_V_goal_normal_intermediate - frame_V_current
@@ -255,7 +255,7 @@ class GeometricConstraintBuilder:
         current_quaternion = frame_R_current.quaternion
         goal_quaternion = frame_R_goal.quaternion
         goal_quaternion = sm.if_less(
-            goal_quaternion.dot(current_quaternion),
+            goal_quaternion.dot(other=current_quaternion),
             0,
             -goal_quaternion,
             goal_quaternion,

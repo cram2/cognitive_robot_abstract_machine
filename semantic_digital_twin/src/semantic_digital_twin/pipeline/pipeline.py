@@ -1,3 +1,7 @@
+"""
+Pipelines of steps that transform a world, one after another.
+"""
+
 from __future__ import annotations
 
 import logging

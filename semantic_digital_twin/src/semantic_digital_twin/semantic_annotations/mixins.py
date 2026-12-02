@@ -184,8 +184,11 @@ class HasRootKinematicStructureEntity(
     def min_max_points(
         self,
     ) -> tuple[Point3Dimensional, Point3Dimensional]:
-        lower = Point3Dimensional.from_iterable(self.root.combined_mesh.bounds[0])
-        upper = Point3Dimensional.from_iterable(self.root.combined_mesh.bounds[1])
+        """
+        The lower and the upper corner of the axis-aligned bounds of the root's mesh.
+        """
+        lower = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[0])
+        upper = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[1])
         return lower, upper
 
     def __hash__(self):
@@ -313,6 +316,9 @@ class HasRootKinematicStructureEntity(
 
     @property
     def global_transform(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The pose of the root in the world's root frame.
+        """
         return self.root.global_transform
 
     @property
@@ -522,8 +528,10 @@ class IsGraspable(HasRootBody, Mixin):
         start, end = (lowest + highest) / 2, (lowest + highest) / 2
         start[axis_index], end[axis_index] = lowest[axis_index], highest[axis_index]
         return LineSegment3Dimensional(
-            start=Point3Dimensional.from_iterable(start, reference_frame=self.root),
-            end=Point3Dimensional.from_iterable(end, reference_frame=self.root),
+            start=Point3Dimensional.from_iterable(
+                data=start, reference_frame=self.root
+            ),
+            end=Point3Dimensional.from_iterable(data=end, reference_frame=self.root),
         )
 
     def grasped_part(self) -> IsGraspable:
@@ -986,7 +994,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         event_2d = event.marginal(variables=SpatialVariables.xy)
         for obj in self.objects:
             bounding_box = obj.root.collision.bounding_box_collection_in_frame(
-                self.supporting_surface
+                reference_frame=self.supporting_surface
             ).bounding_box()
             bounding_box.enlarge_all(object_bloat)
             object_event = bounding_box.simple_event.as_composite_set()
@@ -1090,7 +1098,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if color is None:
             color = Color.from_rgba(red=0.5, green=1.0, blue=0.5, opacity=0.5)
 
-        shapes = boxes.as_shapes()
+        shapes = boxes.to_shape_collection()
         shapes.dye_shapes(color)
         region = Region.from_shape_collection(name, shapes)
 
@@ -1155,7 +1163,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             reference_frame=self.supporting_surface
         )
         surface_box = self.supporting_surface.area.bounding_box_collection_at_origin(
-            origin
+            origin=origin
         ).bounding_box()
 
         surface_top = surface_box.max_z + 2 * obstacle_height_clearance
@@ -1217,7 +1225,7 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
                 you can put something into the drawer.
         """
         return Vector3Dimensional.from_iterable(
-            self._hole_direction_axis.to_np(), reference_frame=self.root
+            data=self._hole_direction_axis.to_np(), reference_frame=self.root
         )
 
     @classmethod

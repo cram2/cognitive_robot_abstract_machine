@@ -64,7 +64,7 @@ def _pose_in_front_of_the_robot(world, robot) -> Pose2Dimensional:
         the robot stands now.
     """
     return Pose2Dimensional.from_pose(
-        world.transform(
+        pose=world.transform(
             Pose3Dimensional.from_xyz_rpy(x=0.05, reference_frame=robot.root),
             world.root,
         )

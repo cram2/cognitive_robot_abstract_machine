@@ -222,7 +222,9 @@ class PathPlanningNavigateAction(
         :return: The floor's bounding box in the world's root frame.
         """
         return floor.bounding_box_collection_at_origin(
-            HomogeneousTransformationMatrix3Dimensional(reference_frame=self.world.root)
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=self.world.root
+            )
         ).bounding_box()
 
     def _stands_on(self, *, floor: Floor) -> bool:
@@ -280,10 +282,10 @@ class PathPlanningNavigateAction(
             robot=self.robot, margin=self.obstacle_clearance
         )
         return navigable_space.path_from_to(
-            navigable_space.nearest_free_point(
-                point=Point2Dimensional.from_pose(self.robot.root.global_pose)
+            start=navigable_space.nearest_free_point(
+                point=Point2Dimensional.from_pose(pose=self.robot.root.global_pose)
             ),
-            self.planar_goal_pose.position,
+            goal=self.planar_goal_pose.position,
         )
 
 

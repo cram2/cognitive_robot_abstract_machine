@@ -322,7 +322,7 @@ def test_screwdriver_tool_alignment_uses_tip_body_and_target_frame() -> None:
     assert screwdriver.get_tool_frame() is tip_body
 
     for target in (target_body, Pose3Dimensional(reference_frame=target_body)):
-        pairs = screwdriver.tool_alignment(target)
+        pairs = screwdriver.tool_alignment(target=target)
         assert len(pairs) == 1
         assert pairs[0].tip_normal.reference_frame is tip_body
         assert pairs[0].reference_normal.reference_frame is target_body
@@ -348,7 +348,7 @@ def test_screwdriver_tool_alignment_falls_back_to_root_without_tip_body() -> Non
         world.add_semantic_annotations([screwdriver])
 
     assert screwdriver.get_tool_frame() is handle_body
-    pairs = screwdriver.tool_alignment(target_body)
+    pairs = screwdriver.tool_alignment(target=target_body)
     assert len(pairs) == 1
     assert pairs[0].tip_normal.reference_frame is handle_body
     assert pairs[0].reference_normal.reference_frame is target_body

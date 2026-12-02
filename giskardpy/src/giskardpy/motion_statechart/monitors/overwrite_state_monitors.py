@@ -135,6 +135,10 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
         return drive_connections[0]
 
     def on_start(self) -> None:
+        """
+        Sets the odometry connection so that the robot's base stands at
+        :attr:`base_pose`.
+        """
         parent_T_pose_ref = HomogeneousTransformationMatrix3Dimensional(
             self.context.world.compute_forward_kinematics_np(
                 self.odom_connection.parent, self.base_pose.reference_frame

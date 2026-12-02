@@ -255,7 +255,7 @@ def _counter_top_surface(world: World, counter: CounterTop) -> CounterSurface:
     surface_boxes = [
         box
         for box in counter.bounding_box_collection_in_frame(
-            world.root
+            reference_frame=world.root
         ).bounding_boxes
         if box.max_z < 2.0
     ]
@@ -292,7 +292,7 @@ def _largest_counter_top(world: World) -> CounterTop:
         :return: The counter's footprint area.
         """
         bounding_box = counter.bounding_box_collection_in_frame(
-            world.root
+            reference_frame=world.root
         ).bounding_box()
         return bounding_box.width * bounding_box.depth
 
@@ -331,7 +331,9 @@ def _spawn_robot_and_prepare_pick_up(
     apple_body = apple_world.bodies_with_collision[0]
     apple_name = apple_body.name
     apple_half_height = (
-        apple_body.collision.bounding_box_collection_in_frame(apple_world.root)
+        apple_body.collision.bounding_box_collection_in_frame(
+            reference_frame=apple_world.root
+        )
         .bounding_box()
         .height
         / 2

@@ -1572,10 +1572,14 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_bodies_by_global_position(
         self, world_P_body: Point3Dimensional, maximum_distance: float = 1e-6
     ) -> list[Body]:
+        """
+        :return: The bodies whose origin lies within ``maximum_distance`` of
+            ``world_P_body``.
+        """
         return [
             body
             for body in self.bodies
-            if body.global_pose.position.euclidean_distance(world_P_body)
+            if body.global_pose.position.euclidean_distance(other=world_P_body)
             <= maximum_distance
         ]
 

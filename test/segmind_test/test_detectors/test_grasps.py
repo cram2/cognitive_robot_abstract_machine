@@ -84,7 +84,9 @@ def _bottom_of(body: Body) -> float:
     """
     :return: How low the bottom of ``body``'s collision geometry hangs in the world.
     """
-    boxes = body.collision.bounding_box_collection_in_frame(body._world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(
+        reference_frame=body._world.root
+    )
     return min(box.min_z for box in boxes)
 
 

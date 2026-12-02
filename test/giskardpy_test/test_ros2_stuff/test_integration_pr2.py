@@ -344,7 +344,7 @@ def test_buffer_zone_scaling_sent_to_the_server_shrinks_the_buffer_zone_near_the
     factor = scaling.scale_factor(
         world=world,
         root_P_contact_point=Point3Dimensional.from_iterable(
-            contact.root_P_point_on_body_a[:3], reference_frame=world.root
+            data=contact.root_P_point_on_body_a[:3], reference_frame=world.root
         ),
     ).evaluate()[0]
     assert 0 < contact.distance < buffer_zone_distance / 2

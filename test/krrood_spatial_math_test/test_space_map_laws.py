@@ -77,7 +77,9 @@ def test_project_after_unproject_restores_the_target_point(
     space_map, target_point = space_map_case.space_map, space_map_case.target_point
 
     round_trip = space_map.project(
-        space_map.unproject(target_point, position_along_line)
+        point=space_map.unproject(
+            point=target_point, position_along_line=position_along_line
+        )
     )
 
     np.testing.assert_allclose(round_trip.to_np(), target_point.to_np())
@@ -92,9 +94,11 @@ def test_unproject_lies_at_its_position_on_the_projection_line(
     point as its position along the line.
     """
     space_map, target_point = space_map_case.space_map, space_map_case.target_point
-    projection_line = space_map.projection_line(target_point)
+    projection_line = space_map.projection_line(point=target_point)
 
-    unprojected = space_map.unproject(target_point, position_along_line)
+    unprojected = space_map.unproject(
+        point=target_point, position_along_line=position_along_line
+    )
 
     np.testing.assert_allclose(
         unprojected.to_np(),
@@ -149,7 +153,7 @@ def test_an_orthogonal_projection_declares_only_its_plane_and_where_points_lie_o
 
 def test_every_projection_line_of_an_orthogonal_projection_runs_along_the_plane_normal():
     projection = EmbeddedPlaneProjection(plane_frame=None)
-    line = projection.projection_line(Point2Dimensional(1.0, 2.0))
+    line = projection.projection_line(point=Point2Dimensional(1.0, 2.0))
 
     np.testing.assert_array_equal(
         line.direction.to_np(), projection.plane_normal.to_np()

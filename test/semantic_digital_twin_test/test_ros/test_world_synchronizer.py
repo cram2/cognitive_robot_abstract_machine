@@ -654,7 +654,7 @@ def test_ChangeDifHasHardwareInterface(rclpy_node):
             w1.add_degree_of_freedom(dof)
             connection = ScrewAxisConnection(
                 screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                    axis=Vector3Dimensional.unit_vector(1, 1, 1)
+                    axis=Vector3Dimensional.unit_vector(x=1, y=1, z=1)
                 ),
                 raw_dof=dof,
                 parent=body1,

@@ -1,3 +1,8 @@
+"""
+The scenes, frames, camera information and object poses of the GraspClutter6D
+dataset.
+"""
+
 from __future__ import annotations
 
 import json
@@ -83,6 +88,10 @@ class GraspClutter6DCameraInfo:
 
     @classmethod
     def from_json(cls, data: dict) -> Self:
+        """
+        :param data: The camera entry of a scene's ``scene_camera.json``.
+        :return: The camera's intrinsics and, when given, its pose in the world, in metres.
+        """
         rotation = data.get("cam_R_w2c")
         translation = data.get("cam_t_w2c")
         camera_T_world = None
@@ -131,6 +140,10 @@ class GraspClutter6DObjectPose:
 
     @classmethod
     def from_json(cls, data: dict) -> Self:
+        """
+        :param data: An object entry of a scene's ``scene_gt.json``.
+        :return: The object's identifier and its pose in the camera's frame, in metres.
+        """
         return cls(
             object_id=int(data["obj_id"]),
             camera_T_object=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(

@@ -54,7 +54,7 @@ def test_root_reaches_a_world_pose_through_a_displaced_odom():
         1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root
     )
 
-    robot.set_root_pose(target)
+    robot.set_root_pose(pose=target)
 
     np.testing.assert_allclose(
         robot.root.global_pose.to_np(), target.to_np(), atol=1e-9
@@ -67,7 +67,7 @@ def test_root_reaches_a_world_pose_through_an_undisplaced_odom():
         1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root
     )
 
-    robot.set_root_pose(target)
+    robot.set_root_pose(pose=target)
 
     np.testing.assert_allclose(
         robot.root.global_pose.to_np(), target.to_np(), atol=1e-9
@@ -84,7 +84,7 @@ def test_pose_in_the_root_connection_parent_frame_is_applied_unchanged():
         1.3, 2.0, 0.0, yaw=0.25, reference_frame=connection.parent
     )
 
-    robot.set_root_pose(target)
+    robot.set_root_pose(pose=target)
 
     np.testing.assert_allclose(connection.origin.to_np(), target.to_np(), atol=1e-9)
 

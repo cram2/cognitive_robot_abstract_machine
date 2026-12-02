@@ -1,3 +1,7 @@
+"""
+Measurements of an object's mesh, and the position correction they imply.
+"""
+
 from __future__ import annotations
 
 import math

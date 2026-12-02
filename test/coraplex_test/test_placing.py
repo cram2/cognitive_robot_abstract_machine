@@ -123,7 +123,7 @@ def test_a_place_runs_the_grasp_backwards(pr2_holding_milk):
     end_effector = robot.left_arm.end_effector
     grasp = GraspCandidate(milk, end_effector.held_body_T_grasp)
     poses = place.grasp_pose_sequence(
-        reference_T_grasp=grasp.moved_to(target),
+        reference_T_grasp=grasp.moved_to(reference_T_object=target),
         end_effector=end_effector,
         grasp_candidate=grasp,
     )

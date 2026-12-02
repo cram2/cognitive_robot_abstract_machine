@@ -1212,7 +1212,7 @@ def _contacts_with_data(
             lower_error=float(constraint.lower_bound.evaluate()[0]),
             distance=float(manager.get_contact_distance_symbol(contact).evaluate()[0]),
             root_P_point_on_robot=Point3Dimensional.from_iterable(
-                manager.closest_points_of(contact).root_P_point_on_body_a[:3],
+                data=manager.closest_points_of(contact).root_P_point_on_body_a[:3],
                 reference_frame=executor.context.world.root,
             ),
         )
@@ -1383,7 +1383,7 @@ def test_scaled_buffer_zone_lets_the_bot_come_closer_to_an_obstacle_at_its_goal(
     factor = scaling.scale_factor(
         world=world,
         root_P_contact_point=Point3Dimensional.from_iterable(
-            contact.root_P_point_on_body_a[:3], reference_frame=world.root
+            data=contact.root_P_point_on_body_a[:3], reference_frame=world.root
         ),
     ).evaluate()[0]
     assert factor < 0.5

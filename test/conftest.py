@@ -718,7 +718,7 @@ def _apartment_world_setup():
                 root=apartment_world.root, _world=apartment_world
             )
             .bounding_box_collection_at_origin(
-                HomogeneousTransformationMatrix3Dimensional(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=apartment_world.root
                 )
             )

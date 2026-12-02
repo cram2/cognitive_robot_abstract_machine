@@ -47,7 +47,7 @@ class Pointing(
         tip_V_pointing_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.tip, spatial_object=self.pointing_axis
         )
-        tip_V_pointing_axis.scale(1)
+        tip_V_pointing_axis.scale(a=1)
 
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
@@ -56,13 +56,13 @@ class Pointing(
         root_P_goal_point = self.root_T_goal_reference_frame @ self.goal_point
 
         root_V_goal_axis = root_P_goal_point - root_T_tip.position
-        root_V_goal_axis.scale(1)
+        root_V_goal_axis.scale(a=1)
         root_V_pointing_axis = root_T_tip @ tip_V_pointing_axis
         root_V_pointing_axis.visualisation_frame = self.kinematic_chain.tip
         root_V_goal_axis.visualisation_frame = self.kinematic_chain.tip
 
         tip_V_goal_axis = root_T_tip.inverse() @ root_V_goal_axis
-        tip_V_goal_axis.scale(1)
+        tip_V_goal_axis.scale(a=1)
         artifacts.geometry.add_vector_goal_constraints(
             frame_V_current=tip_V_goal_axis,
             frame_V_goal=tip_V_pointing_axis,
@@ -73,7 +73,7 @@ class Pointing(
             artifacts=artifacts, goal=root_V_goal_axis, current=root_V_pointing_axis
         )
 
-        artifacts.error = root_V_pointing_axis.angle_between(root_V_goal_axis)
+        artifacts.error = root_V_pointing_axis.angle_between(other=root_V_goal_axis)
         return artifacts
 
 
@@ -109,7 +109,7 @@ class PointingCone(
         tip_V_pointing_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.tip, spatial_object=self.pointing_axis
         )
-        tip_V_pointing_axis.scale(1)
+        tip_V_pointing_axis.scale(a=1)
 
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
@@ -118,14 +118,14 @@ class PointingCone(
         root_P_goal_point = self.root_T_goal_reference_frame @ self.goal_point
 
         root_V_goal_axis = root_P_goal_point - root_T_tip.position
-        root_V_goal_axis.scale(1)
+        root_V_goal_axis.scale(a=1)
         root_V_pointing_axis = root_T_tip.dot(other=tip_V_pointing_axis)
         root_V_pointing_axis.visualisation_frame = self.kinematic_chain.tip
 
         root_V_goal_axis.visualisation_frame = self.kinematic_chain.tip
 
         root_V_goal_axis_proj = root_V_pointing_axis.project_to_cone(
-            root_V_goal_axis, self.cone_theta
+            frame_V_cone_axis=root_V_goal_axis, cone_theta=self.cone_theta
         )
         root_V_goal_axis_proj.visualisation_frame = self.kinematic_chain.tip
 
@@ -141,5 +141,7 @@ class PointingCone(
             current=root_V_pointing_axis,
         )
 
-        artifacts.error = root_V_pointing_axis.angle_between(root_V_goal_axis_proj)
+        artifacts.error = root_V_pointing_axis.angle_between(
+            other=root_V_goal_axis_proj
+        )
         return artifacts

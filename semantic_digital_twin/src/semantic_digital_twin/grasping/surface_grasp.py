@@ -75,9 +75,9 @@ class SurfaceGrasp(ObjectRelativeGrasp):
             self.pitch
         ) - root_V_outward * math.sin(self.pitch)
         root_V_across = root_V_outward - root_V_approach * root_V_outward.dot(
-            root_V_approach
+            other=root_V_approach
         )
-        root_V_across.scale(1)
+        root_V_across.scale(a=1)
         root_V_closing = root_V_across * math.cos(self.roll) + root_V_approach.cross(
             other=root_V_across
         ) * math.sin(self.roll)

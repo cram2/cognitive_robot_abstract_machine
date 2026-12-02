@@ -199,7 +199,7 @@ class BaseHeading(DrivenBaseRotation):
         parent_V_base_to_goal = self.parent_T_goal.position - self.parent_P_viewpoint(
             parent_T_base=parent_T_base
         )
-        parent_V_base_to_goal.scale(1)
+        parent_V_base_to_goal.scale(a=1)
         return RotationMatrix.from_vectors(
             x=parent_V_base_to_goal,
             z=Vector3Dimensional.Z(reference_frame=self.drive_parent),
@@ -262,6 +262,9 @@ class BaseTurnTowardsGoalPosition(BaseHeading):
     def parent_P_viewpoint(
         self, *, parent_T_base: HomogeneousTransformationMatrix3Dimensional
     ) -> Point3Dimensional:
+        """
+        :return: The base's position when the task started, which the base turns about.
+        """
         return self._parent_T_start_binding.root_T_tip.position
 
 
@@ -396,7 +399,7 @@ class DrivenBaseGoal(
         """
         self.root_T_goal_reference_frame = (
             HomogeneousTransformationMatrix3Dimensional.create_with_variables(
-                str(self._goal_reference_frame_name)
+                name=str(self._goal_reference_frame_name)
             )
         )
         self._create_motion(

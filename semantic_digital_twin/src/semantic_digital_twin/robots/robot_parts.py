@@ -639,7 +639,7 @@ class RobotKinematicChain(
                     isinstance(connection, ScrewAxisConnection)
                     and connection.behaves_like_a_prismatic_connection
                 )
-                else parent_pose.position.euclidean_distance(child_pose.position)
+                else parent_pose.position.euclidean_distance(other=child_pose.position)
             )
             length += dist
         return length
@@ -881,7 +881,7 @@ class EndEffector(AbstractRobotPart, ABC):
             reference_frame=self.tool_frame,
         )
 
-    def tool_frame_goal(self, grasp_pose: Pose3Dimensional) -> Pose3Dimensional:
+    def tool_frame_goal(self, *, grasp_pose: Pose3Dimensional) -> Pose3Dimensional:
         """
         Express a grasp frame as a goal for this end effector's tool frame.
 
@@ -901,7 +901,7 @@ class EndEffector(AbstractRobotPart, ABC):
         )
 
     def tool_frame_goal_for_point(
-        self, tool_P_point: Point3Dimensional, grasp_pose: Pose3Dimensional
+        self, *, tool_P_point: Point3Dimensional, grasp_pose: Pose3Dimensional
     ) -> Pose3Dimensional:
         """
         Express a grasp frame as the goal that puts a point of this gripper on it, where
@@ -911,7 +911,7 @@ class EndEffector(AbstractRobotPart, ABC):
         :param grasp_pose: The grasp frame to reach.
         :return: The pose the tool frame has to reach, in ``grasp_pose``'s frame.
         """
-        oriented = self.tool_frame_goal(grasp_pose)
+        oriented = self.tool_frame_goal(grasp_pose=grasp_pose)
         return Pose3Dimensional(
             position=grasp_pose.position
             - oriented.rotation_matrix.to_coordinate_change() @ tool_P_point.vector3,
@@ -935,7 +935,9 @@ class EndEffector(AbstractRobotPart, ABC):
             raise MoreThanOneBodyHeld(self, children)
         return children[0]
 
-    def held_body_T_grasp_at(self, tool_P_point: Point3Dimensional) -> Pose3Dimensional:
+    def held_body_T_grasp_at(
+        self, *, tool_P_point: Point3Dimensional
+    ) -> Pose3Dimensional:
         """
         The grasp this gripper has on the body it holds, read off the transform between
         the tool frame and that body, with the grasp sitting at a given point of the
@@ -1223,8 +1225,11 @@ class MobileBase(
 
     @property
     def bounding_box(self) -> VolumetricBoundingBox:
+        """
+        The bounding box of the base's root body's collision, in the world's root frame.
+        """
         return self.root.collision.bounding_box_collection_in_frame(
-            self._world.root
+            reference_frame=self._world.root
         ).bounding_box()
 
     @property
@@ -1518,7 +1523,7 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
             return parent_connection
         return None
 
-    def set_root_pose(self, pose: Pose3Dimensional) -> None:
+    def set_root_pose(self, *, pose: Pose3Dimensional) -> None:
         """
         Place the robot's root at ``pose``.
 

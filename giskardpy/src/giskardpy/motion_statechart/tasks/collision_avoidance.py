@@ -407,7 +407,7 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
                 self.context.world.root, contact.group.root
             )
             root_P_point_on_group = (
-                root_T_group @ manager.get_group_a_P_point_on_a_symbol(contact)
+                root_T_group @ manager.get_group_a_P_point_on_a_symbol(contact=contact)
             )
             root_V_contact_normal = manager.get_root_V_contact_normal_symbol(contact)
             artifacts.constraints.add_inequality_constraint(
@@ -676,6 +676,10 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
         return super().build()
 
     def build_artifacts(self) -> MotionNodeArtifacts:
+        """
+        Builds one inequality constraint per avoided self-contact, keeping the distance
+        between its two bodies above the contact's buffer distance.
+        """
         artifacts = MotionNodeArtifacts()
         manager = self.collision_variable_manager
         for contact in self.avoided_contacts:
@@ -687,10 +691,12 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
                 )
             )
             group_b_P_point_on_a = (
-                group_b_T_group_a @ manager.get_group_a_P_point_on_a_symbol(contact)
+                group_b_T_group_a
+                @ manager.get_group_a_P_point_on_a_symbol(contact=contact)
             )
             group_b_V_point_on_b_to_point_on_a = (
-                group_b_P_point_on_a - manager.get_group_b_P_point_on_b_symbol(contact)
+                group_b_P_point_on_a
+                - manager.get_group_b_P_point_on_b_symbol(contact=contact)
             )
             group_b_V_contact_normal = manager.get_group_b_V_contact_normal_symbol(
                 contact

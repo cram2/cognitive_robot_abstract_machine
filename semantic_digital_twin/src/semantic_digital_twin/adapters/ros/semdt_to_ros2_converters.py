@@ -38,6 +38,10 @@ class HomogeneousTransformationMatrix3DimensionalToRos2Converter(
         HomogeneousTransformationMatrix3Dimensional, geometry_msgs.TransformStamped
     ]
 ):
+    """
+    Converts a transformation into a ROS transform between the names of its frames.
+    """
+
     @classmethod
     def convert(
         cls, data: HomogeneousTransformationMatrix3Dimensional
@@ -65,6 +69,10 @@ class HomogeneousTransformationMatrix3DimensionalToRos2Converter(
 class PoseToRos2StampedConverter(
     SemDTToRos2Converter[Pose3Dimensional, geometry_msgs.PoseStamped]
 ):
+    """
+    Converts a pose into a stamped ROS pose, stamped with its frame's name.
+    """
+
     @classmethod
     def convert(cls, data: Pose3Dimensional) -> geometry_msgs.PoseStamped:
         result = geometry_msgs.PoseStamped()
@@ -86,6 +94,10 @@ class PoseToRos2StampedConverter(
 
 @dataclass
 class PoseToRos2Converter(SemDTToRos2Converter[Pose3Dimensional, geometry_msgs.Pose]):
+    """
+    Converts a pose into a ROS pose, dropping its frame.
+    """
+
     @classmethod
     def convert(cls, data: Pose3Dimensional) -> geometry_msgs.Pose:
         result = geometry_msgs.Pose()
@@ -107,6 +119,10 @@ class PoseToRos2Converter(SemDTToRos2Converter[Pose3Dimensional, geometry_msgs.P
 class Point3DimensionalToRos2Converter(
     SemDTToRos2Converter[Point3Dimensional, geometry_msgs.PointStamped]
 ):
+    """
+    Converts a point into a stamped ROS point, stamped with its frame's name.
+    """
+
     @classmethod
     def convert(cls, data: Point3Dimensional) -> geometry_msgs.PointStamped:
         point_stamped = geometry_msgs.PointStamped()
@@ -123,6 +139,10 @@ class Point3DimensionalToRos2Converter(
 class Vector3ToRos2Converter(
     SemDTToRos2Converter[Vector3Dimensional, geometry_msgs.Vector3Stamped]
 ):
+    """
+    Converts a vector into a stamped ROS vector, stamped with its frame's name.
+    """
+
     @classmethod
     def convert(cls, data: Vector3Dimensional) -> geometry_msgs.Vector3Stamped:
         vector_stamped = geometry_msgs.Vector3Stamped()

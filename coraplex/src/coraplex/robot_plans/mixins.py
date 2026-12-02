@@ -434,7 +434,7 @@ class HasGraspApproach(
             outside of; ``None`` keeps only :attr:`approach_clearance`.
         :return: The tool frame goals around the grasp.
         """
-        tool_goal = end_effector.tool_frame_goal_for_grasp(reference_T_grasp)
+        tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose=reference_T_grasp)
         return GraspPoseSequence(
             pre_grasp=self.pre_grasp_pose(
                 reference_T_grasp=reference_T_grasp,
@@ -467,7 +467,9 @@ class HasGraspApproach(
             x=-distance
         )
         return end_effector.tool_frame_goal_for_grasp(
-            (reference_T_grasp.to_coordinate_change() @ grasp_T_pre_grasp).pose
+            grasp_pose=(
+                reference_T_grasp.to_coordinate_change() @ grasp_T_pre_grasp
+            ).pose
         )
 
     def _approach_distance(self, *, grasp_candidate: GraspCandidate | None) -> float:
@@ -505,7 +507,7 @@ class HasGraspApproach(
             box.
         """
         bounding_box = body.collision.bounding_box_collection_in_frame(
-            body
+            reference_frame=body
         ).bounding_box()
 
         body_T_grasp = body._world.transform(reference_T_grasp, body).to_np()
@@ -691,7 +693,7 @@ class HasVariablePoses(Action, ABC):
         """
         reference_T_pose = (
             HomogeneousTransformationMatrix3Dimensional.create_with_variables(
-                f"{self.name}/{name}"
+                name=f"{self.name}/{name}"
             )
         )
         reference_T_pose.reference_frame = reference_frame

@@ -390,7 +390,7 @@ class MJCFParser(WorldModelParser):
 
         return Inertial(
             mass=mujoco_body.mass,
-            center_of_mass=Point3Dimensional.from_iterable(mujoco_body.ipos),
+            center_of_mass=Point3Dimensional.from_iterable(data=mujoco_body.ipos),
             inertia=inertia_tensor,
         )
 

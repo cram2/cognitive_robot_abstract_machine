@@ -265,7 +265,7 @@ class GraphOfBoundingBoxes(
         :return: The node that contains the point or None if no node contains the point.
         """
         for node in self.graph.nodes():
-            if node.contains(point):
+            if node.contains(point=point):
                 return node
         return None
 
@@ -281,7 +281,7 @@ class GraphOfBoundingBoxes(
             its free-space nodes.
         """
         point_in_search_space = self._express_in_search_space(point=point)
-        if not self.search_space.contains(point_in_search_space):
+        if not self.search_space.contains(point=point_in_search_space):
             raise PointOutsideSearchSpaceError(point, self.search_space.bounding_box())
         node = self._node_of_point(point_in_search_space)
         if node is None:
@@ -296,7 +296,7 @@ class GraphOfBoundingBoxes(
         """
         point_in_search_space = self._express_in_search_space(point=point)
         return (
-            self.search_space.contains(point_in_search_space)
+            self.search_space.contains(point=point_in_search_space)
             and self._node_of_point(point_in_search_space) is not None
         )
 
@@ -745,7 +745,7 @@ class PlanarGraphOfBoundingBoxes(
         if point.reference_frame == self.search_space.reference_frame:
             return point
         return Point2Dimensional.from_point_3_dimensional(
-            self.world.transform(
+            point=self.world.transform(
                 point.to_point_3_dimensional(), self.search_space.reference_frame
             )
         )

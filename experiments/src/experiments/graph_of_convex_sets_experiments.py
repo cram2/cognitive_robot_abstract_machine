@@ -443,7 +443,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
             self._box_volume(box) for box in free_space_collection
         )
 
-        sampler = MonteCarloFreeSpaceSampler.for_obstacle_shapes(
+        sampler = MonteCarloFreeSpaceSampler.from_obstacle_shapes(
             search_space_bounding_box=search_space_box,
             obstacle_shapes=obstacle_shapes,
             target_frame=world.root,
@@ -557,7 +557,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
         """
         annotation = SemanticEnvironmentAnnotation(root=world.root, _world=world)
         origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
-        return list(annotation.bounding_box_collection_at_origin(origin))
+        return list(annotation.bounding_box_collection_at_origin(origin=origin))
 
     @staticmethod
     def _collect_obstacle_shapes(world: World) -> list[Shape]:

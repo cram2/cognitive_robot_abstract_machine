@@ -1259,7 +1259,7 @@ def test_a_move_and_pick_up_whose_grasps_are_on_several_objects_is_opened_per_ca
     standing_pose = Pose3Dimensional(reference_frame=world.root)
     move_and_pick_up = a(MoveAndPickUpAction)(
         navigate=NavigateAction(
-            planar_goal_pose=Pose2Dimensional.from_pose(standing_pose)
+            planar_goal_pose=Pose2Dimensional.from_pose(pose=standing_pose)
         ),
         face_and_look_at=FaceAndLookAtAction(
             face_at=FaceAtAction(look_target=standing_pose),

@@ -203,7 +203,7 @@ class PieceGrip:
             closed fingers meet.
         """
         tool_frame_above_the_meeting_point = -float(
-            gripper.tool_P_grasp_when_closed.vector3.dot(gripper.approach_axis)
+            gripper.tool_P_grasp_when_closed.vector3.dot(other=gripper.approach_axis)
         )
         return (
             self.closed_pad_clearance

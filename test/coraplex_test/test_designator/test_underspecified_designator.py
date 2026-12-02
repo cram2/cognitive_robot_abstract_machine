@@ -352,8 +352,8 @@ def test_underspecified_action(apartment_world_pr2_copy_with_context):
     action = a(NavigateAction)(
         planar_goal_pose=variable_from(
             [
-                Pose2Dimensional.from_xy_yaw(1, -1, reference_frame=world.root),
-                Pose2Dimensional.from_xy_yaw(2, -1, reference_frame=world.root),
+                Pose2Dimensional.from_xy_yaw(x=1, y=-1, reference_frame=world.root),
+                Pose2Dimensional.from_xy_yaw(x=2, y=-1, reference_frame=world.root),
             ]
         ),
     )
@@ -398,10 +398,10 @@ def test_underspecified_language(apartment_world_pr2_copy_with_context):
                     target_locations := variable_from(
                         [
                             Pose2Dimensional.from_xy_yaw(
-                                1, 0, reference_frame=world.root
+                                x=1, y=0, reference_frame=world.root
                             ),
                             Pose2Dimensional.from_xy_yaw(
-                                2, 0, reference_frame=world.root
+                                x=2, y=0, reference_frame=world.root
                             ),
                         ]
                     )
@@ -1058,7 +1058,7 @@ def test_a_trial_tries_an_action_that_already_belongs_to_a_plan(
     node the run publishes through, which a trial must not try to copy.
     """
     world, robot, executor = debugging_executor
-    stand_where_it_is = Pose2Dimensional.from_pose(robot.root.global_pose)
+    stand_where_it_is = Pose2Dimensional.from_pose(pose=robot.root.global_pose)
     action = NavigateAction(planar_goal_pose=stand_where_it_is)
     statechart_of(executor, Sequence(nodes=[action]))
     trial = ActionTrial(

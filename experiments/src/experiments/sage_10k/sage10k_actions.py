@@ -65,7 +65,9 @@ class Sage10kOpenDoor(SequentialAction):
 
         # Find a node in free space that is near the pre-grasp pose. gcs is planar, so
         # the query point is its floor-plane projection, not the full 3D position.
-        target_node = gcs.node_of_point(Point2Dimensional.from_pose(pre_grasp_pose))
+        target_node = gcs.node_of_point(
+            Point2Dimensional.from_pose(pose=pre_grasp_pose)
+        )
 
         gcs = gcs.create_subgraph(
             list(

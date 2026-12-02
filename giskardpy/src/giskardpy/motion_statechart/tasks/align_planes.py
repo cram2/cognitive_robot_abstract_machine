@@ -59,17 +59,17 @@ class AlignPlanes(
         """
         artifacts = MotionNodeArtifacts()
         tip_V_tip_normal = self.express_tip_normal_in_tip()
-        tip_V_tip_normal.scale(1)
+        tip_V_tip_normal.scale(a=1)
         root_V_root_normal = self.context.world.transform(
             target_frame=self.kinematic_chain.root, spatial_object=self.reference_normal
         )
-        root_V_root_normal.scale(1)
+        root_V_root_normal.scale(a=1)
 
         root_R_tip = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
         ).rotation
         root_V_tip_normal = root_R_tip @ tip_V_tip_normal
-        root_V_tip_normal.scale(1)
+        root_V_tip_normal.scale(a=1)
 
         root_V_tip_normal.visualisation_frame = self.kinematic_chain.tip
         current_normal_debug_expression = DebugExpression(
@@ -79,7 +79,7 @@ class AlignPlanes(
         )
         # a copy, as transforming returns the reference normal itself when it is in the root
         root_V_reference_normal_at_tip = Vector3Dimensional.from_iterable(
-            root_V_root_normal
+            data=root_V_root_normal
         )
         root_V_reference_normal_at_tip.visualisation_frame = self.kinematic_chain.tip
         reference_normal_debug_expression = DebugExpression(
@@ -96,7 +96,7 @@ class AlignPlanes(
             cruise_velocity=self.cruise_angular_velocity,
             quadratic_weight=self.weight,
         )
-        artifacts.error = root_V_tip_normal.angle_between(root_V_root_normal)
+        artifacts.error = root_V_tip_normal.angle_between(other=root_V_root_normal)
         return artifacts
 
     def express_tip_normal_in_tip(self) -> Vector3Dimensional:

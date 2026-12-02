@@ -1,3 +1,7 @@
+"""
+Extracts the shelves of SAGE-10k scenes and the objects standing on them.
+"""
+
 from __future__ import annotations
 
 import math
@@ -56,6 +60,11 @@ if TYPE_CHECKING:
 # %% preprocessing's own raw-object representation
 @dataclass
 class PreprocessedObject:
+    """
+    An object of a SAGE-10k scene, with the measurements of its mesh and the shelf it
+    stands on.
+    """
+
     id: str
     """
     Unique identifier of the object in the dataset.

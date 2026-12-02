@@ -125,6 +125,7 @@ class HomogeneousTransformationMatrix2Dimensional(
     @classmethod
     def from_xy_yaw(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         yaw: sm.ScalarData = 0,
@@ -247,9 +248,12 @@ class HomogeneousTransformationMatrix2Dimensional(
     # %% JSON serialization
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs: Any) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        x, y, yaw = data["data"]
         return cls.from_xy_yaw(
-            *data["data"],
+            x=x,
+            y=y,
+            yaw=yaw,
             reference_frame=cls._parse_optional_frame_from_json(
                 data, frame=SpatialFrameKey.REFERENCE, **kwargs
             ),
@@ -259,6 +263,9 @@ class HomogeneousTransformationMatrix2Dimensional(
         )
 
     def _constant_to_json(self) -> dict[str, Any]:
+        """
+        :return: The json of a constant planar transformation: its x, y and yaw.
+        """
         return {
             "data": [
                 float(self.x.to_np()[0]),
@@ -268,6 +275,10 @@ class HomogeneousTransformationMatrix2Dimensional(
         }
 
     def __hash__(self) -> int:
+        """
+        :return: The hash of the numbers and frames of a constant transformation; a
+            symbolic one hashes as its expression does.
+        """
         if self.is_constant():
             return hash(
                 (
@@ -311,18 +322,30 @@ class Vector2Dimensional(
 
     @property
     def x(self) -> sm.Scalar:
+        """
+        The x-coordinate of the vector.
+        """
         return self[0]
 
     @x.setter
     def x(self, value: sm.ScalarData) -> None:
+        """
+        Sets the x-coordinate of the vector.
+        """
         self[0] = value
 
     @property
     def y(self) -> sm.Scalar:
+        """
+        The y-coordinate of the vector.
+        """
         return self[1]
 
     @y.setter
     def y(self, value: sm.ScalarData) -> None:
+        """
+        Sets the y-coordinate of the vector.
+        """
         self[1] = value
 
     def _verify_type(self) -> None:
@@ -332,7 +355,7 @@ class Vector2Dimensional(
             )
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs: Any) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
@@ -345,7 +368,9 @@ class Vector2Dimensional(
         """
         if not isinstance(other, Vector2Dimensional):
             return NotImplemented
-        self.ensure_same_reference_frame(other, "the added Vector2Dimensional")
+        self.ensure_same_reference_frame(
+            other=other, context="the added Vector2Dimensional"
+        )
         return Vector2Dimensional(
             self.x + other.x, self.y + other.y, reference_frame=self.reference_frame
         )
@@ -356,12 +381,17 @@ class Vector2Dimensional(
         """
         if not isinstance(other, Vector2Dimensional):
             return NotImplemented
-        self.ensure_same_reference_frame(other, "the subtracted Vector2Dimensional")
+        self.ensure_same_reference_frame(
+            other=other, context="the subtracted Vector2Dimensional"
+        )
         return Vector2Dimensional(
             self.x - other.x, self.y - other.y, reference_frame=self.reference_frame
         )
 
     def __mul__(self, factor: sm.ScalarData) -> Vector2Dimensional:
+        """
+        :return: The vector scaled by ``factor``, in the same frame.
+        """
         if not isinstance(factor, sm.ScalarData):
             return NotImplemented
         return Vector2Dimensional(
@@ -399,18 +429,30 @@ class Point2Dimensional(
 
     @property
     def x(self) -> sm.Scalar:
+        """
+        The x-coordinate of the point.
+        """
         return self[0]
 
     @x.setter
     def x(self, value: sm.ScalarData) -> None:
+        """
+        Sets the x-coordinate of the point.
+        """
         self[0] = value
 
     @property
     def y(self) -> sm.Scalar:
+        """
+        The y-coordinate of the point.
+        """
         return self[1]
 
     @y.setter
     def y(self, value: sm.ScalarData) -> None:
+        """
+        Sets the y-coordinate of the point.
+        """
         self[1] = value
 
     def _verify_type(self) -> None:
@@ -422,6 +464,7 @@ class Point2Dimensional(
     @classmethod
     def from_point_3_dimensional(
         cls,
+        *,
         point: Point3Dimensional,
         plane_frame: CartesianFrame3Dimensional | None = None,
     ) -> Point2Dimensional:
@@ -435,11 +478,12 @@ class Point2Dimensional(
         :return: The point on the plane directly below or above ``point``.
         """
         frame = plane_frame if plane_frame is not None else point.reference_frame
-        return EmbeddedPlaneProjection(plane_frame=frame).project(point)
+        return EmbeddedPlaneProjection(plane_frame=frame).project(point=point)
 
     @classmethod
     def from_pose(
         cls,
+        *,
         pose: Pose3Dimensional,
         plane_frame: CartesianFrame3Dimensional | None = None,
     ) -> Point2Dimensional:
@@ -451,9 +495,11 @@ class Point2Dimensional(
             ``pose``'s reference frame.
         :return: The point on the plane directly below or above ``pose``.
         """
-        return cls.from_point_3_dimensional(pose.position, plane_frame)
+        return cls.from_point_3_dimensional(
+            point=pose.position, plane_frame=plane_frame
+        )
 
-    def to_point_3_dimensional(self, height: sm.ScalarData = 0) -> Point3Dimensional:
+    def to_point_3_dimensional(self, *, height: sm.ScalarData = 0) -> Point3Dimensional:
         """
         The :meth:`EmbeddedPlaneProjection.unproject` of this point into its own
         reference frame.
@@ -462,11 +508,11 @@ class Point2Dimensional(
         :return: The 3D point at ``height`` above this point.
         """
         return EmbeddedPlaneProjection(plane_frame=self.reference_frame).unproject(
-            self, height
+            point=self, position_along_line=height
         )
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs: Any) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
@@ -479,7 +525,9 @@ class Point2Dimensional(
         """
         if not isinstance(vector, Vector2Dimensional):
             return NotImplemented
-        self.ensure_same_reference_frame(vector, "the added Vector2Dimensional")
+        self.ensure_same_reference_frame(
+            other=vector, context="the added Vector2Dimensional"
+        )
         return Point2Dimensional(
             self.x + vector.x, self.y + vector.y, reference_frame=self.reference_frame
         )
@@ -490,12 +538,18 @@ class Point2Dimensional(
         """
         if not isinstance(other, Point2Dimensional):
             return NotImplemented
-        self.ensure_same_reference_frame(other, "the subtracted Point2Dimensional")
+        self.ensure_same_reference_frame(
+            other=other, context="the subtracted Point2Dimensional"
+        )
         return Vector2Dimensional(
             self.x - other.x, self.y - other.y, reference_frame=self.reference_frame
         )
 
     def __hash__(self) -> int:
+        """
+        :return: The hash of the coordinates and frame of a constant point; a symbolic one
+            hashes as its expression does.
+        """
         if self.is_constant():
             return hash((*self.to_np().tolist(), self.reference_frame))
         return super().__hash__()
@@ -530,7 +584,7 @@ class EmbeddedPlaneProjection(
     frame to each other.
     """
 
-    def project(self, point: Point3Dimensional) -> Point2Dimensional:
+    def project(self, *, point: Point3Dimensional) -> Point2Dimensional:
         """
         :raises ReferenceFrameMismatchError: If exactly one of ``point`` and this
             projection has no reference frame.
@@ -613,26 +667,44 @@ class Pose2Dimensional(
 
     @property
     def x(self) -> sm.Scalar:
+        """
+        The x-coordinate of the pose's position.
+        """
         return self[0]
 
     @x.setter
     def x(self, value: sm.ScalarData) -> None:
+        """
+        Sets the x-coordinate of the pose's position.
+        """
         self[0] = value
 
     @property
     def y(self) -> sm.Scalar:
+        """
+        The y-coordinate of the pose's position.
+        """
         return self[1]
 
     @y.setter
     def y(self, value: sm.ScalarData) -> None:
+        """
+        Sets the y-coordinate of the pose's position.
+        """
         self[1] = value
 
     @property
     def yaw(self) -> sm.Scalar:
+        """
+        The angle the pose is turned by about the plane's normal, in radians.
+        """
         return self[2]
 
     @yaw.setter
     def yaw(self, value: sm.ScalarData) -> None:
+        """
+        Sets the angle the pose is turned by about the plane's normal.
+        """
         self[2] = value
 
     # %% Conversion to 3D
@@ -663,10 +735,16 @@ class Pose2Dimensional(
 
     @property
     def orientation(self) -> Quaternion:
+        """
+        The orientation of the pose, as the quaternion of :attr:`quaternion`.
+        """
         return self.quaternion
 
     @property
     def quaternion(self) -> Quaternion:
+        """
+        The rotation about the plane's normal by :attr:`yaw`, as a quaternion.
+        """
         return self.pose.quaternion
 
     @property
@@ -681,6 +759,7 @@ class Pose2Dimensional(
     @classmethod
     def from_pose(
         cls,
+        *,
         pose: Pose3Dimensional,
         plane_frame: CartesianFrame3Dimensional | None = None,
     ) -> Pose2Dimensional:
@@ -729,6 +808,7 @@ class Pose2Dimensional(
     @classmethod
     def from_xy_yaw(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         yaw: sm.ScalarData = 0,
@@ -752,13 +832,18 @@ class Pose2Dimensional(
     # %% JSON serialization
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs: Any) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
-        return cls.from_xy_yaw(*data["data"], reference_frame=reference_frame)
+        x, y, yaw = data["data"]
+        return cls.from_xy_yaw(x=x, y=y, yaw=yaw, reference_frame=reference_frame)
 
     def __hash__(self) -> int:
+        """
+        :return: The hash of the coordinates and frame of a constant pose; a symbolic one
+            hashes as its expression does.
+        """
         if self.is_constant():
             return hash((*self.to_np().tolist(), self.reference_frame))
         return super().__hash__()

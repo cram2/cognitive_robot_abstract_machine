@@ -386,7 +386,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                     ParkArmsAction(arms=robot.all_arms),
                     NavigateAction(
                         planar_goal_pose=Pose2Dimensional.from_pose(
-                            ScenePose.GARMI_AT_DRAWER.value.pose(
+                            pose=ScenePose.GARMI_AT_DRAWER.value.pose(
                                 reference_frame=world.root
                             )
                         )
@@ -470,7 +470,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                             ParkArmsAction(arms=robot.all_arms),
                             NavigateAction(
                                 planar_goal_pose=Pose2Dimensional.from_pose(
-                                    ScenePose.GARMI_AT_COUNTER.value.pose(
+                                    pose=ScenePose.GARMI_AT_COUNTER.value.pose(
                                         reference_frame=world.root
                                     )
                                 )
@@ -611,7 +611,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
             return laying_down
         right_hand = right_arm.end_effector
         tool_at_place = right_hand.tool_frame_goal_for_grasp(
-            milk_grasp.moved_to(milk_in_drawer)
+            grasp_pose=milk_grasp.moved_to(reference_T_object=milk_in_drawer)
         )
         tool_above_place = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(

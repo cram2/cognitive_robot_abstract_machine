@@ -77,7 +77,9 @@ def main() -> None:
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             NavigateAction(
                 planar_goal_pose=Pose2Dimensional.from_xy_yaw(
-                    *BASE_POSITION_XYZ[:2], reference_frame=world.root
+                    x=BASE_POSITION_XYZ[0],
+                    y=BASE_POSITION_XYZ[1],
+                    reference_frame=world.root,
                 )
             ),
             PouringAction(

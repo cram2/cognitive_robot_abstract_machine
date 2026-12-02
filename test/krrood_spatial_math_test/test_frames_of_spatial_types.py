@@ -364,7 +364,7 @@ def test_a_point_projected_onto_another_frames_plane_is_expressed_in_that_frame(
     projection = EmbeddedPlaneProjection(plane_frame=shelf_frame)
 
     point_on_shelf = projection.project(
-        Point3Dimensional(1, 2, 3, reference_frame=table_frame)
+        point=Point3Dimensional(1, 2, 3, reference_frame=table_frame)
     )
 
     assert point_on_shelf.reference_frame is shelf_frame
@@ -380,7 +380,9 @@ def test_a_pose_flattened_onto_another_frames_plane_is_expressed_in_that_frame(
         x=3, y=2, z=5, yaw=0.5, reference_frame=table_frame
     )
 
-    pose_on_shelf = Pose2Dimensional.from_pose(pose_in_table, plane_frame=shelf_frame)
+    pose_on_shelf = Pose2Dimensional.from_pose(
+        pose=pose_in_table, plane_frame=shelf_frame
+    )
 
     assert pose_on_shelf.reference_frame is shelf_frame
     assert np.allclose(
@@ -458,7 +460,9 @@ def test_a_frame_cannot_express_a_value_of_another_space(table_frame):
 
 
 def test_a_pose_with_its_variables_substituted_keeps_its_frame(table_frame):
-    pose = HomogeneousTransformationMatrix3Dimensional.create_with_variables("goal").pose
+    pose = HomogeneousTransformationMatrix3Dimensional.create_with_variables(
+        name="goal"
+    ).pose
     pose.reference_frame = table_frame
     variables = pose.free_variables()
 
@@ -475,7 +479,9 @@ def test_a_pose_with_its_variables_substituted_keeps_its_frame(table_frame):
 def test_a_transformation_with_its_variables_substituted_keeps_both_frames(
     table_frame, camera_frame
 ):
-    table_T_camera = HomogeneousTransformationMatrix3Dimensional.create_with_variables("camera")
+    table_T_camera = HomogeneousTransformationMatrix3Dimensional.create_with_variables(
+        name="camera"
+    )
     table_T_camera.reference_frame = table_frame
     table_T_camera.child_frame = camera_frame
     variables = table_T_camera.free_variables()

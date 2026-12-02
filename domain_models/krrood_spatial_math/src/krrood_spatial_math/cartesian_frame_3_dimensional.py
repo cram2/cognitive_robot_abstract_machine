@@ -121,7 +121,7 @@ class CartesianFrame3DimensionalResolver(Interface):
     """
 
     @abstractmethod
-    def get(self, key: UUID, name: Any = None) -> CartesianFrame3Dimensional:
+    def get(self, *, key: UUID, name: Any = None) -> CartesianFrame3Dimensional:
         """
         :param key: The identifier the document refers to the frame with.
         :param name: The name the reference to the frame went by, which says which frame

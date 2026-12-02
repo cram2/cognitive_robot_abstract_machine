@@ -323,6 +323,10 @@ class Armar7LeftGripper(
         Armar7LeftIndexFinger,
     ],
 ):
+    """
+    The left hand of the ARMAR-7, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -376,6 +380,10 @@ class Armar7RightGripper(
         Armar7RightIndexFinger,
     ],
 ):
+    """
+    The right hand of the ARMAR-7, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -476,6 +484,10 @@ class Armar7RightArm(Arm[Armar7RightGripper]):
 
 @dataclass(eq=False)
 class AzureKinectRGB(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The RGB camera of the ARMAR-7's Azure Kinect.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -568,6 +580,10 @@ class Armar7Torso(
 
 @dataclass(eq=False)
 class Armar7MobileBase(MobileBase[OmniDrive], HasTorso[Armar7Torso]):
+    """
+    The omnidirectional base of the ARMAR-7, driving forward along its y-axis.
+    """
+
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.Y()

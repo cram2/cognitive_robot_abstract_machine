@@ -259,6 +259,10 @@ class UnitreeG1LeftHand(
         UnitreeG1LeftMiddleFinger,
     ],
 ):
+    """
+    The left hand of the Unitree G1, with three fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -310,6 +314,10 @@ class UnitreeG1RightHand(
         UnitreeG1RightMiddleFinger,
     ],
 ):
+    """
+    The right hand of the Unitree G1, with three fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -412,6 +420,10 @@ class UnitreeG1RightArm(Arm[UnitreeG1RightHand]):
 
 @dataclass(eq=False)
 class D435(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The Intel RealSense D435 camera of the Unitree G1.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -478,6 +490,10 @@ class UnitreeG1Torso(
 
 @dataclass(eq=False)
 class UnitreeG1MobileBase(MobileBase[OmniDrive]):
+    """
+    The base of the Unitree G1, moved as an omnidirectional drive.
+    """
+
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.X()

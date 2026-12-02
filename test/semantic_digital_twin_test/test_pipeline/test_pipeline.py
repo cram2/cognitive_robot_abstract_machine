@@ -86,7 +86,9 @@ class PipelineTestCase(unittest.TestCase):
 
         original_bounding_boxes = [
             body.collision.bounding_box_collection_at_origin(
-                HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=world.root
+                )
             ).bounding_boxes[0]
             for body in world.bodies_with_collision
         ]
@@ -110,7 +112,7 @@ class PipelineTestCase(unittest.TestCase):
 
         new_bounding_boxes = [
             body.collision.bounding_box_collection_at_origin(
-                HomogeneousTransformationMatrix3Dimensional(
+                origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=centered_world.root
                 )
             ).bounding_boxes[0]

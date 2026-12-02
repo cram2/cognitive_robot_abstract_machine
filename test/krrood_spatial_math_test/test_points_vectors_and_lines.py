@@ -112,7 +112,7 @@ def test_points_of_a_space_that_is_not_euclidean_have_no_distance():
     point = ScalablePlanePoint(x=1.0, y=2.0, coordinate_system=None)
 
     with pytest.raises(SpaceMeasuresNoLengthsError):
-        point.euclidean_distance(point)
+        point.euclidean_distance(other=point)
 
 
 def test_a_point_is_given_in_the_kind_of_frame_of_its_vector_type():
@@ -312,7 +312,7 @@ def test_a_vectors_length_is_the_square_root_of_its_inner_product_with_itself():
     A vector is as long as the norm its inner product with itself induces.
     """
     vector = Vector3Dimensional(3, 4, 0)
-    assert float(vector.norm()) == float(vector.dot(vector)) ** 0.5 == 5.0
+    assert float(vector.norm()) == float(vector.dot(other=vector)) ** 0.5 == 5.0
 
 
 def test_a_euclidean_space_multiplies_the_coordinates_of_a_cartesian_frame():
@@ -344,7 +344,7 @@ def test_a_symbolic_vectors_inner_product_is_its_euclidean_spaces():
     A symbolic vector computes the same inner product its Euclidean space does.
     """
     first, second = Vector3Dimensional(1, 0, 2), Vector3Dimensional(3, 1, 1)
-    assert float(first.dot(second)) == float(
+    assert float(first.dot(other=second)) == float(
         EuclideanSpace.inner_product(first=first, second=second)
     )
 
@@ -364,7 +364,7 @@ def test_vectors_of_two_frames_have_no_inner_product():
     first = Vector3Dimensional(1, 0, 0, reference_frame=NamedFrame(name="table"))
     second = Vector3Dimensional(1, 0, 0, reference_frame=NamedFrame(name="gripper"))
     with pytest.raises(ReferenceFrameMismatchError):
-        first.dot(second)
+        first.dot(other=second)
 
 
 def test_the_distance_between_two_points_is_the_length_of_their_difference():
@@ -373,7 +373,9 @@ def test_the_distance_between_two_points_is_the_length_of_their_difference():
     """
     first, second = Point3Dimensional(4, 6, 3), Point3Dimensional(1, 2, 3)
     assert (
-        float(first.euclidean_distance(second)) == float((first - second).norm()) == 5.0
+        float(first.euclidean_distance(other=second))
+        == float((first - second).norm())
+        == 5.0
     )
 
 

@@ -64,7 +64,7 @@ class TestPoint2DimensionalToPoint3:
         np.testing.assert_allclose(
             unprojected.to_np(),
             EmbeddedPlaneProjection(plane_frame=frame)
-            .unproject(point, position_along_line=5.0)
+            .unproject(point=point, position_along_line=5.0)
             .to_np(),
         )
 
@@ -73,7 +73,7 @@ class TestPoint2DimensionalToPoint3:
 
         np.testing.assert_allclose(
             point.to_point_3_dimensional().to_np(),
-            EmbeddedPlaneProjection(plane_frame=None).unproject(point).to_np(),
+            EmbeddedPlaneProjection(plane_frame=None).unproject(point=point).to_np(),
         )
 
 
@@ -82,12 +82,12 @@ class TestPoint2DimensionalFromPoint3:
         frame = NamedFrame("world")
         point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=frame)
 
-        projected = Point2Dimensional.from_point_3_dimensional(point)
+        projected = Point2Dimensional.from_point_3_dimensional(point=point)
 
         assert projected.reference_frame is frame
         np.testing.assert_allclose(
             projected.to_np(),
-            EmbeddedPlaneProjection(plane_frame=frame).project(point).to_np(),
+            EmbeddedPlaneProjection(plane_frame=frame).project(point=point).to_np(),
         )
 
 
@@ -98,12 +98,14 @@ class TestPoint2DimensionalFromPose:
             x=1.5, y=-2.5, z=3.0, roll=0.1, pitch=0.2, yaw=0.3, reference_frame=frame
         )
 
-        projected = Point2Dimensional.from_pose(pose)
+        projected = Point2Dimensional.from_pose(pose=pose)
 
         assert projected.reference_frame is frame
         np.testing.assert_allclose(
             projected.to_np(),
-            EmbeddedPlaneProjection(plane_frame=frame).project(pose.position).to_np(),
+            EmbeddedPlaneProjection(plane_frame=frame)
+            .project(point=pose.position)
+            .to_np(),
         )
 
 

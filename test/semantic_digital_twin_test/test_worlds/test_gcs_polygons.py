@@ -152,7 +152,7 @@ class TestGraphOfConvexPolygons:
         start = Point3Dimensional(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
         goal = Point3Dimensional(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
 
-        path = unit_box_graph_of_convex_polygons.path_from_to(start, goal)
+        path = unit_box_graph_of_convex_polygons.path_from_to(start=start, goal=goal)
 
         assert path is not None
         assert path[0] is start
@@ -167,7 +167,7 @@ class TestGraphOfConvexPolygons:
         occupied = Point3Dimensional(0.0, 0.0, 0.0, reference_frame=unit_box_world.root)
         free = Point3Dimensional(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
         with pytest.raises(PointOccupiedError):
-            unit_box_graph_of_convex_polygons.path_from_to(occupied, free)
+            unit_box_graph_of_convex_polygons.path_from_to(start=occupied, goal=free)
 
     def test_path_from_to_raises_for_an_occupied_goal(
         self,
@@ -177,7 +177,7 @@ class TestGraphOfConvexPolygons:
         occupied = Point3Dimensional(0.0, 0.0, 0.0, reference_frame=unit_box_world.root)
         free = Point3Dimensional(-1.5, -1.5, 0.0, reference_frame=unit_box_world.root)
         with pytest.raises(PointOccupiedError):
-            unit_box_graph_of_convex_polygons.path_from_to(free, occupied)
+            unit_box_graph_of_convex_polygons.path_from_to(start=free, goal=occupied)
 
     def test_repeated_queries_reuse_the_persistent_region_subgraph(
         self,
@@ -188,7 +188,9 @@ class TestGraphOfConvexPolygons:
         goal = Point3Dimensional(2.5, 2.5, 0.0, reference_frame=unit_box_world.root)
 
         for start, goal in [(start, goal), (goal, start), (start, goal)]:
-            path = unit_box_graph_of_convex_polygons.path_from_to(start, goal)
+            path = unit_box_graph_of_convex_polygons.path_from_to(
+                start=start, goal=goal
+            )
             assert path is not None
             # region subgraph + one source + one target subgraph, regardless of how
             # many queries have already been solved.
@@ -260,8 +262,8 @@ class TestGraphOfConvexPolygons:
         )
         with pytest.raises(PointOccupiedError):
             graph_of_convex_polygons.path_from_to(
-                center,
-                Point3Dimensional(
+                start=center,
+                goal=Point3Dimensional(
                     2.5, 2.5, 0.0, reference_frame=non_convex_ring_world.root
                 ),
             )

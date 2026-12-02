@@ -102,7 +102,7 @@ class ConnectionModificationTestCase(unittest.TestCase):
                 parent=b1,
                 child=b2,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3Dimensional.from_iterable([0, 0, 1])
+                    axis=Vector3Dimensional.from_iterable(data=[0, 0, 1])
                 ),
                 raw_dof=dof,
             )
@@ -131,7 +131,7 @@ class ConnectionModificationTestCase(unittest.TestCase):
             world.add_connection(
                 ScrewAxisConnection(
                     screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                        axis=Vector3Dimensional.from_iterable([0, 0, 1])
+                        axis=Vector3Dimensional.from_iterable(data=[0, 0, 1])
                     ),
                     parent=b2,
                     child=b3,
@@ -494,7 +494,7 @@ def test_revert_add_degree_of_freedom():
             parent=b1,
             child=b2,
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                axis=Vector3Dimensional.from_iterable([0, 0, 1])
+                axis=Vector3Dimensional.from_iterable(data=[0, 0, 1])
             ),
             raw_dof=dof,
         )
@@ -532,7 +532,7 @@ def test_revert_remove_degree_of_freedom():
             parent=b1,
             child=b2,
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                axis=Vector3Dimensional.from_iterable([0, 0, 1])
+                axis=Vector3Dimensional.from_iterable(data=[0, 0, 1])
             ),
             raw_dof=dof,
         )
@@ -665,7 +665,7 @@ def test_revert_set_dofs_has_hardware_interface_restores_per_dof_previous_value(
                 parent=b1,
                 child=b2,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3Dimensional.from_iterable([0, 0, 1])
+                    axis=Vector3Dimensional.from_iterable(data=[0, 0, 1])
                 ),
                 raw_dof=dof1,
             )
@@ -675,7 +675,7 @@ def test_revert_set_dofs_has_hardware_interface_restores_per_dof_previous_value(
                 parent=b2,
                 child=b3,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3Dimensional.from_iterable([0, 0, 1])
+                    axis=Vector3Dimensional.from_iterable(data=[0, 0, 1])
                 ),
                 raw_dof=dof2,
             )

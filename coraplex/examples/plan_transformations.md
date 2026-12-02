@@ -365,7 +365,7 @@ class ParkArmsBeforeLongDrives(ParkArmsBeforeNavigating):
         navigate = plan_node
         target = navigate.world.transform(navigate.planar_goal_pose, navigate.world.root)
         distance = navigate.robot.root.global_pose.position.euclidean_distance(
-            target.pose.position
+            other=target.pose.position
         )
         return float(distance) > self.minimum_distance
 ```
@@ -373,7 +373,7 @@ class ParkArmsBeforeLongDrives(ParkArmsBeforeNavigating):
 ```python
 plan_transformations = [ParkArmsBeforeLongDrives()]
 
-navigate = expand(Sequence(nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pr2.root.global_pose))]))
+navigate = expand(Sequence(nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=pr2.root.global_pose))]))
 
 show(navigate)
 ```

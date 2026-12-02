@@ -1,3 +1,7 @@
+"""
+Decomposes a mesh into boxes by merging the cells of its voxel occupancy.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

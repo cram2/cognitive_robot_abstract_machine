@@ -649,7 +649,7 @@ with hinge_world.modify_world():
         screw_axis=ScrewAxis(
             rotation_per_unit_position=Vector3Dimensional.Z(),
             translation_per_unit_position=Vector3Dimensional.from_iterable(
-                -np.cross([0.0, 0.0, 1.0], hinge_point)
+                data=-np.cross([0.0, 0.0, 1.0], hinge_point)
             ),
         ),
     )

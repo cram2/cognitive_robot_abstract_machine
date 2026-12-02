@@ -1,3 +1,7 @@
+"""
+Spatial predicates between bodies, points and regions of a world.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -154,7 +158,7 @@ def compute_euclidean_planar_distance(
         body1_position.z = 0.0
         body2_position.z = 0.0
 
-    return body1_position.euclidean_distance(body2_position)
+    return body1_position.euclidean_distance(other=body2_position)
 
 
 @dataclass(eq=False)
@@ -477,8 +481,8 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
             reference_frame=self.point_of_view.reference_frame,
         )
 
-        s_body = front_norm.dot(self.point.vector3)
-        s_other = front_norm.dot(self.other.vector3)
+        s_body = front_norm.dot(other=self.point.vector3)
+        s_other = front_norm.dot(other=self.other.vector3)
         return (s_body - s_other).compile()()
 
 

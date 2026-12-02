@@ -353,7 +353,7 @@ def test_the_euclidean_distance_between_two_dimensional_points_is_measured_on_th
     origin = Point2Dimensional(1, 2)
     other = Point2Dimensional(4, 6)
 
-    assert float(origin.euclidean_distance(other)) == 5.0
+    assert float(origin.euclidean_distance(other=other)) == 5.0
 
 
 def test_a_two_dimensional_point_stores_its_coordinates_as_symbolic_scalars():
@@ -438,7 +438,7 @@ def test_the_length_of_a_two_dimensional_vector_is_measured_on_its_plane():
 
 
 def test_the_dot_product_of_perpendicular_vectors_on_a_plane_is_zero():
-    assert float(Vector2Dimensional(1, 2).dot(Vector2Dimensional(-2, 1))) == 0.0
+    assert float(Vector2Dimensional(1, 2).dot(other=Vector2Dimensional(-2, 1))) == 0.0
 
 
 # %% changes that keep a frame's plane
@@ -772,7 +772,7 @@ def test_a_planar_transformation_moves_a_point_as_its_change_does(
     )
 
     expected = Point2Dimensional.from_point_3_dimensional(
-        floor_T_robot_base @ point.to_point_3_dimensional()
+        point=floor_T_robot_base @ point.to_point_3_dimensional()
     )
     assert np.allclose(point_on_floor.to_np(), expected.to_np())
 
@@ -813,7 +813,7 @@ def test_a_flattened_pose_faces_the_way_its_x_axis_points_on_the_plane(floor_fra
         x=1, y=2, z=3, roll=0.3, pitch=0.2, yaw=0.5, reference_frame=floor_frame
     )
 
-    pose_on_floor = Pose2Dimensional.from_pose(pose)
+    pose_on_floor = Pose2Dimensional.from_pose(pose=pose)
 
     x_axis = pose.rotation_matrix.to_np()[:2, 0]
     assert np.allclose(
@@ -828,4 +828,4 @@ def test_a_pose_whose_x_axis_is_normal_to_the_plane_cannot_be_flattened(
     pose = Pose3Dimensional.from_xyz_rpy(pitch=np.pi / 2, reference_frame=floor_frame)
 
     with pytest.raises(XAxisNormalToPlaneError):
-        Pose2Dimensional.from_pose(pose)
+        Pose2Dimensional.from_pose(pose=pose)

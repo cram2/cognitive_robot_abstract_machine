@@ -74,10 +74,10 @@ class StayOnLineTask(
             target_frame=self.kinematic_chain.tip, spatial_object=self.tip_P_tool
         )
         distance_to_line, root_P_on_line = root_P_tool.distance_to_line_segment(
-            self.context.world.transform(
+            line_start=self.context.world.transform(
                 target_frame=self.kinematic_chain.root, spatial_object=self.root_P_start
             ),
-            self.context.world.transform(
+            line_end=self.context.world.transform(
                 target_frame=self.kinematic_chain.root, spatial_object=self.root_P_end
             ),
         )

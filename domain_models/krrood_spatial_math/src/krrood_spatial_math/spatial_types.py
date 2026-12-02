@@ -137,7 +137,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
         )
 
     def ensure_same_reference_frame(
-        self, other: SymbolicSpatialType, context: str
+        self, *, other: SymbolicSpatialType, context: str
     ) -> None:
         """
         :param other: A value combined with this one, whose coordinates must be given in
@@ -163,7 +163,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
         numbers if it is constant and as the expression computing it otherwise.
         """
         result = super().to_json(**kwargs)
-        self._frames_to_json(result)
+        self._frames_to_json(data=result)
         if self.is_constant():
             result.update(self._constant_to_json())
         else:
@@ -172,7 +172,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
             )
         return result
 
-    def _frames_to_json(self, data: dict[str, Any]) -> None:
+    def _frames_to_json(self, *, data: dict[str, Any]) -> None:
         """
         Put references to the frames this value is expressed in into its json.
 
@@ -203,10 +203,10 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
         result = sm.ExpressionGraph.from_json(
             data=data[sm.SymbolicMathJSONKey.EXPRESSION], **kwargs
         ).to_expression(expression_type=cls)
-        result._frames_from_json(data, **kwargs)
+        result._frames_from_json(data=data, **kwargs)
         return result
 
-    def _frames_from_json(self, data: dict[str, Any], **kwargs) -> None:
+    def _frames_from_json(self, *, data: dict[str, Any], **kwargs: Any) -> None:
         """
         Set the frames this value is expressed in from references in its json.
 
@@ -281,7 +281,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
                     )
         return reference_frame
 
-    def _copy_with_data(self, data: ca.SX) -> Self:
+    def _copy_with_data(self, *, data: ca.SX) -> Self:
         """
         Build a copy of this spatial object around already-copied matrix data.
 
@@ -308,7 +308,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
         if id(self) in memo:
             return memo[id(self)]
         with sm.CasadiLock():
-            result = self._copy_with_data(deepcopy(self.casadi_sx))
+            result = self._copy_with_data(data=deepcopy(self.casadi_sx))
         memo[id(self)] = result
         return result
 
@@ -351,21 +351,33 @@ class SymbolicSpatialChange(
         :return: The same change, between the frames of this kind that its frames fix.
         """
 
-    def _frames_to_json(self, data: dict[str, Any]) -> None:
-        super()._frames_to_json(data)
+    def _frames_to_json(self, *, data: dict[str, Any]) -> None:
+        """
+        Differs from :meth:`SymbolicSpatialType._frames_to_json` by also writing a reference
+        to :attr:`child_frame`, when there is one.
+        """
+        super()._frames_to_json(data=data)
         if self.child_frame is not None:
             CartesianFrame3DimensionalReference(subject=SpatialFrameKey.CHILD).write(
                 data=data, identified_object=self.child_frame
             )
 
-    def _frames_from_json(self, data: dict[str, Any], **kwargs: Any) -> None:
-        super()._frames_from_json(data, **kwargs)
+    def _frames_from_json(self, *, data: dict[str, Any], **kwargs: Any) -> None:
+        """
+        Differs from :meth:`SymbolicSpatialType._frames_from_json` by also reading
+        :attr:`child_frame`.
+        """
+        super()._frames_from_json(data=data, **kwargs)
         self.child_frame = self._parse_optional_frame_from_json(
             data, frame=SpatialFrameKey.CHILD, **kwargs
         )
 
-    def _copy_with_data(self, data: ca.SX) -> Self:
-        result = super()._copy_with_data(data)
+    def _copy_with_data(self, *, data: ca.SX) -> Self:
+        """
+        Differs from :meth:`SymbolicSpatialType._copy_with_data` by keeping
+        :attr:`child_frame` on the copy.
+        """
+        result = super()._copy_with_data(data=data)
         result.child_frame = self.child_frame
         return result
 
@@ -567,7 +579,7 @@ class SymbolicSpatialVector(SymbolicSpatialValue[GenericCoordinateChange], Vecto
         return sm.Scalar.from_casadi_sx(casadi_sx=ca.norm_2(self.casadi_sx))
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class HomogeneousTransformationMatrix3Dimensional(
     SymbolicSpatialChange[CartesianFrame3Dimensional],
 ):
@@ -603,10 +615,16 @@ class HomogeneousTransformationMatrix3Dimensional(
 
     @property
     def source_coordinate_system(self) -> CartesianFrame3Dimensional | None:
+        """
+        The frame this change takes coordinates from: its :attr:`child_frame`.
+        """
         return self.child_frame
 
     @property
     def target_coordinate_system(self) -> CartesianFrame3Dimensional | None:
+        """
+        The frame this change takes coordinates into: its :attr:`reference_frame`.
+        """
         return self.reference_frame
 
     def _verify_type(self):
@@ -810,7 +828,7 @@ class HomogeneousTransformationMatrix3Dimensional(
         if axis is None:
             axis = Vector3Dimensional(0, 0, 1)
         elif not isinstance(axis, Vector3Dimensional):
-            axis = Vector3Dimensional.from_iterable(axis)
+            axis = Vector3Dimensional.from_iterable(data=axis)
         rotation_matrix = RotationMatrix.from_axis_angle(
             AxisAngle(axis=axis, angle=angle)
         )
@@ -1040,7 +1058,7 @@ class RotationMatrix(
         """
         return cls.from_quaternion(
             Quaternion.from_iterable(
-                data["quaternion"],
+                data=data["quaternion"],
                 reference_frame=cls._parse_optional_frame_from_json(
                     data, frame=SpatialFrameKey.REFERENCE, **kwargs
                 ),
@@ -1152,6 +1170,10 @@ class RotationMatrix(
         )
 
     def x_vector(self) -> Vector3Dimensional:
+        """
+        :return: The first column of the matrix: the x-axis of the oriented frame, given in
+            :attr:`reference_frame`.
+        """
         return Vector3Dimensional(
             x=self[0, 0],
             y=self[1, 0],
@@ -1160,6 +1182,10 @@ class RotationMatrix(
         )
 
     def y_vector(self) -> Vector3Dimensional:
+        """
+        :return: The second column of the matrix: the y-axis of the oriented frame, given
+            in :attr:`reference_frame`.
+        """
         return Vector3Dimensional(
             x=self[0, 1],
             y=self[1, 1],
@@ -1168,6 +1194,10 @@ class RotationMatrix(
         )
 
     def z_vector(self) -> Vector3Dimensional:
+        """
+        :return: The third column of the matrix: the z-axis of the oriented frame, given in
+            :attr:`reference_frame`.
+        """
         return Vector3Dimensional(
             x=self[0, 2],
             y=self[1, 2],
@@ -1234,9 +1264,9 @@ class RotationMatrix(
             y = z.cross(other=x)
         elif x is None and y is not None and z is not None:
             x = y.cross(other=z)
-        x.scale(1)
-        y.scale(1)
-        z.scale(1)
+        x.scale(a=1)
+        y.scale(a=1)
+        z.scale(a=1)
         R = cls(
             data=[
                 [x[0], y[0], z[0], 0],
@@ -1269,7 +1299,7 @@ class RotationMatrix(
         frame_V_cross_x = x_vector.cross(other=Vector3Dimensional.X())
         frame_V_cross_y = x_vector.cross(other=Vector3Dimensional.Y())
         y = Vector3Dimensional.from_iterable(
-            [
+            data=[
                 sm.if_greater(
                     frame_V_cross_x.norm(),
                     frame_V_cross_y.norm(),
@@ -1386,7 +1416,7 @@ class RotationMatrix(
         return RotationMatrix(ca.mtimes(self.casadi_sx, other.casadi_sx.T)).angle
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class Vector3Dimensional(
     SymbolicSpatialVector[HomogeneousTransformationMatrix3Dimensional],
 ):
@@ -1397,6 +1427,9 @@ class Vector3Dimensional(
     """
 
     visualisation_frame: CartesianFrame3Dimensional = field(default=None)
+    """
+    The frame a visualization draws the vector at; it takes no part in any computation.
+    """
 
     def __init__(
         self,
@@ -1432,12 +1465,12 @@ class Vector3Dimensional(
         self._casadi_sx[3] = 0
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs: Any) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_iterable(
-            data["data"][:3],
+            data=data["data"][:3],
             reference_frame=reference_frame,
         )
 
@@ -1468,50 +1501,73 @@ class Vector3Dimensional(
 
     @classmethod
     def X(
-        cls, reference_frame: CartesianFrame3Dimensional | None = None
+        cls, *, reference_frame: CartesianFrame3Dimensional | None = None
     ) -> Vector3Dimensional:
+        """
+        :return: The unit vector along the x-axis of ``reference_frame``.
+        """
         return cls(x=1, y=0, z=0, reference_frame=reference_frame)
 
     @classmethod
     def Y(
-        cls, reference_frame: CartesianFrame3Dimensional | None = None
+        cls, *, reference_frame: CartesianFrame3Dimensional | None = None
     ) -> Vector3Dimensional:
+        """
+        :return: The unit vector along the y-axis of ``reference_frame``.
+        """
         return cls(x=0, y=1, z=0, reference_frame=reference_frame)
 
     @classmethod
     def Z(
-        cls, reference_frame: CartesianFrame3Dimensional | None = None
+        cls, *, reference_frame: CartesianFrame3Dimensional | None = None
     ) -> Vector3Dimensional:
+        """
+        :return: The unit vector along the z-axis of ``reference_frame``.
+        """
         return cls(x=0, y=0, z=1, reference_frame=reference_frame)
 
     @classmethod
     def NEGATIVE_X(
-        cls, reference_frame: CartesianFrame3Dimensional | None = None
+        cls, *, reference_frame: CartesianFrame3Dimensional | None = None
     ) -> Vector3Dimensional:
+        """
+        :return: The unit vector against the x-axis of ``reference_frame``.
+        """
         return cls(x=-1, y=0, z=0, reference_frame=reference_frame)
 
     @classmethod
     def NEGATIVE_Y(
-        cls, reference_frame: CartesianFrame3Dimensional | None = None
+        cls, *, reference_frame: CartesianFrame3Dimensional | None = None
     ) -> Vector3Dimensional:
+        """
+        :return: The unit vector against the y-axis of ``reference_frame``.
+        """
         return cls(x=0, y=-1, z=0, reference_frame=reference_frame)
 
     @classmethod
     def NEGATIVE_Z(
-        cls, reference_frame: CartesianFrame3Dimensional | None = None
+        cls, *, reference_frame: CartesianFrame3Dimensional | None = None
     ) -> Vector3Dimensional:
+        """
+        :return: The unit vector against the z-axis of ``reference_frame``.
+        """
         return cls(x=0, y=0, z=-1, reference_frame=reference_frame)
 
     @classmethod
     def unit_vector(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         z: sm.ScalarData = 0,
         reference_frame: CartesianFrame3Dimensional | None = None,
     ) -> Vector3Dimensional:
+        """
+        :return: The vector of the given coordinates scaled to length one, assuming it is
+            not the zero vector.
+        """
         v = cls(x=x, y=y, z=z, reference_frame=reference_frame)
-        v.scale(1, unsafe=True)
+        v.scale(a=1, unsafe=True)
         return v
 
     @classmethod
@@ -1542,18 +1598,30 @@ class Vector3Dimensional(
 
     @property
     def x(self) -> sm.Scalar:
+        """
+        The x-coordinate of the vector.
+        """
         return self[0]
 
     @x.setter
     def x(self, value: sm.ScalarData) -> None:
+        """
+        Sets the x-coordinate of the vector.
+        """
         self[0] = value
 
     @property
     def y(self) -> sm.Scalar:
+        """
+        The y-coordinate of the vector.
+        """
         return self[1]
 
     @y.setter
     def y(self, value: sm.ScalarData) -> None:
+        """
+        Sets the y-coordinate of the vector.
+        """
         self[1] = value
 
     @property
@@ -1569,7 +1637,9 @@ class Vector3Dimensional(
         :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
         if isinstance(other, Vector3Dimensional):
-            self.ensure_same_reference_frame(other, "the added Vector3Dimensional")
+            self.ensure_same_reference_frame(
+                other=other, context="the added Vector3Dimensional"
+            )
             result = Vector3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_ADD, self.casadi_sx, other.casadi_sx)
             )
@@ -1583,7 +1653,9 @@ class Vector3Dimensional(
         :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
         if isinstance(other, Vector3Dimensional):
-            self.ensure_same_reference_frame(other, "the subtracted Vector3Dimensional")
+            self.ensure_same_reference_frame(
+                other=other, context="the subtracted Vector3Dimensional"
+            )
             result = Vector3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_SUB, self.casadi_sx, other.casadi_sx)
             )
@@ -1593,6 +1665,9 @@ class Vector3Dimensional(
         return result
 
     def __mul__(self, other: sm.ScalarData) -> Vector3Dimensional:
+        """
+        :return: The vector scaled by ``other``, in the same frame.
+        """
         if isinstance(other, sm.ScalarData):
             result = Vector3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_MUL, self.casadi_sx, sm.to_sx(other))
@@ -1603,6 +1678,9 @@ class Vector3Dimensional(
         return result
 
     def __rmul__(self, other: float) -> Vector3Dimensional:
+        """
+        :return: The vector scaled by ``other``, in the same frame.
+        """
         if isinstance(other, (int, float)):
             result = Vector3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_MUL, self.casadi_sx, sm.to_sx(other))
@@ -1613,6 +1691,9 @@ class Vector3Dimensional(
         return result
 
     def __truediv__(self, other: sm.ScalarData) -> Vector3Dimensional:
+        """
+        :return: The vector divided by ``other``, in the same frame.
+        """
         if isinstance(other, sm.ScalarData):
             result = Vector3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_DIV, self.casadi_sx, sm.to_sx(other))
@@ -1642,6 +1723,9 @@ class Vector3Dimensional(
         )
 
     def __neg__(self) -> Vector3Dimensional:
+        """
+        :return: The vector pointing the opposite way, in the same frame.
+        """
         result = Vector3Dimensional.from_casadi_sx(
             casadi_sx=ca.SX.unary(ca.OP_NEG, self.casadi_sx)
         )
@@ -1649,7 +1733,10 @@ class Vector3Dimensional(
         return result
 
     def __matmul__(self, other: Vector3Dimensional) -> sm.Scalar:
-        return self.dot(other)
+        """
+        :return: The dot product of this vector and ``other``, as :meth:`dot` computes it.
+        """
+        return self.dot(other=other)
 
     def cross(self, *, other: Vector3Dimensional) -> Vector3Dimensional:
         """
@@ -1662,11 +1749,17 @@ class Vector3Dimensional(
         """
         self.ensure_same_coordinate_system(other=other, context="the crossed vector")
         result = ca.cross(self.casadi_sx[:3], other.casadi_sx[:3])
-        result = self.__class__.from_iterable(result)
+        result = self.__class__.from_iterable(data=result)
         result.reference_frame = self.reference_frame
         return result
 
-    def scale(self, a: sm.ScalarData, unsafe: bool = False) -> None:
+    def scale(self, *, a: sm.ScalarData, unsafe: bool = False) -> None:
+        """
+        Scales the vector in place to length ``a``.
+
+        :param a: The length the vector gets.
+        :param unsafe: Whether to divide by the norm without guarding against the zero vector.
+        """
         if unsafe:
             self.casadi_sx = ((self / self.norm()) * a).casadi_sx
         else:
@@ -1674,6 +1767,7 @@ class Vector3Dimensional(
 
     def project_to_cone(
         self,
+        *,
         frame_V_cone_axis: Vector3Dimensional,
         cone_theta: sm.ScalarData,
     ) -> Vector3Dimensional:
@@ -1687,14 +1781,14 @@ class Vector3Dimensional(
         """
         frame_V_current = self
         frame_V_cone_axis_normed = copy(frame_V_cone_axis)
-        frame_V_cone_axis_normed.scale(1)
+        frame_V_cone_axis_normed.scale(a=1)
         beta = frame_V_current @ frame_V_cone_axis_normed
         norm_v = frame_V_current.norm()
 
         # Compute the perpendicular component.
         v_perp = frame_V_current - (frame_V_cone_axis_normed * beta)
         norm_v_perp = v_perp.norm()
-        v_perp.scale(1)
+        v_perp.scale(a=1)
 
         s = beta * sm.cos(cone_theta) + norm_v_perp * sm.sin(cone_theta)
         projected_vector = (
@@ -1716,7 +1810,10 @@ class Vector3Dimensional(
             else_result=project_on_cone_boundary,
         )
 
-    def angle_between(self, other: Vector3Dimensional) -> sm.Scalar:
+    def angle_between(self, *, other: Vector3Dimensional) -> sm.Scalar:
+        """
+        :return: The angle between this vector and ``other``, in radians from 0 to pi.
+        """
         return sm.acos(
             sm.limit(
                 self @ other / (self.norm() * other.norm()),
@@ -1725,7 +1822,9 @@ class Vector3Dimensional(
             )
         )
 
-    def slerp(self, other: Vector3Dimensional, t: sm.ScalarData) -> Vector3Dimensional:
+    def slerp(
+        self, *, other: Vector3Dimensional, t: sm.ScalarData
+    ) -> Vector3Dimensional:
         """
         spherical linear interpolation
         :param other: vector of same length as self
@@ -1751,7 +1850,7 @@ class Vector3Dimensional(
         return result
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class Point3Dimensional(
     SymbolicSpatialValue,
     Point[Vector3Dimensional],
@@ -1768,7 +1867,7 @@ class Point3Dimensional(
         y: sm.ScalarData = 0,
         z: sm.ScalarData = 0,
         reference_frame: CartesianFrame3Dimensional | None = None,
-    ):
+    ) -> None:
         """
 
         :param x: X-coordinate of the point. Defaults to 0.
@@ -1780,7 +1879,7 @@ class Point3Dimensional(
         self.reference_frame = reference_frame
         super().__post_init__()
 
-    def _verify_type(self):
+    def _verify_type(self) -> None:
         if self.shape == (3, 1):
             casadi_sx = ca.SX.zeros(4)
             casadi_sx[:3, 0] = self._casadi_sx
@@ -1794,6 +1893,7 @@ class Point3Dimensional(
     @classmethod
     def from_iterable(
         cls,
+        *,
         data: sm.VectorData,
         reference_frame: CartesianFrame3Dimensional | None = None,
     ) -> Point3Dimensional:
@@ -1812,18 +1912,21 @@ class Point3Dimensional(
         return result
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs: Any) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_iterable(
-            data["data"][:3],
+            data=data["data"][:3],
             reference_frame=reference_frame,
         )
 
     @classmethod
     def create_with_variables(
-        cls, name: str, resolver: Callable[[], list[float] | np.ndarray] | None = None
+        cls,
+        *,
+        name: str,
+        resolver: Callable[[], list[float] | np.ndarray] | None = None,
     ) -> Self:
         """
         Creates a Vector3Dimensional object with float variables in all relevant entries.
@@ -1848,30 +1951,51 @@ class Point3Dimensional(
         return result
 
     def norm(self) -> sm.Scalar:
+        """
+        :return: The distance of the point from the origin of its frame.
+        """
         return sm.Scalar.from_casadi_sx(casadi_sx=ca.norm_2(self[:3].casadi_sx))
 
     @property
     def x(self) -> sm.Scalar:
+        """
+        The x-coordinate of the point.
+        """
         return self[0]
 
     @x.setter
-    def x(self, value: sm.ScalarData):
+    def x(self, value: sm.ScalarData) -> None:
+        """
+        Sets the x-coordinate of the point.
+        """
         self[0] = value
 
     @property
     def y(self) -> sm.Scalar:
+        """
+        The y-coordinate of the point.
+        """
         return self[1]
 
     @y.setter
-    def y(self, value: sm.ScalarData):
+    def y(self, value: sm.ScalarData) -> None:
+        """
+        Sets the y-coordinate of the point.
+        """
         self[1] = value
 
     @property
     def z(self) -> sm.Scalar:
+        """
+        The z-coordinate of the point.
+        """
         return self[2]
 
     @z.setter
-    def z(self, value: sm.ScalarData):
+    def z(self, value: sm.ScalarData) -> None:
+        """
+        Sets the z-coordinate of the point.
+        """
         self[2] = value
 
     def __add__(self, other: Vector3Dimensional) -> Point3Dimensional:
@@ -1879,7 +2003,9 @@ class Point3Dimensional(
         :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
         if isinstance(other, Vector3Dimensional):
-            self.ensure_same_reference_frame(other, "the added Vector3Dimensional")
+            self.ensure_same_reference_frame(
+                other=other, context="the added Vector3Dimensional"
+            )
             result = Point3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_ADD, self.casadi_sx, other.casadi_sx)
             )
@@ -1889,22 +2015,32 @@ class Point3Dimensional(
         return result
 
     @overload
-    def __sub__(self, other: Point3Dimensional) -> Vector3Dimensional: ...
+    def __sub__(self, other: Point3Dimensional) -> Vector3Dimensional:
+        """
+        :return: The vector from ``other`` to this point.
+        """
 
     @overload
-    def __sub__(self, other: Vector3Dimensional) -> Point3Dimensional: ...
+    def __sub__(self, other: Vector3Dimensional) -> Point3Dimensional:
+        """
+        :return: This point moved back by ``other``.
+        """
 
     def __sub__(self, other):
         """
         :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
         if isinstance(other, Point3Dimensional):
-            self.ensure_same_reference_frame(other, "the subtracted Point3Dimensional")
+            self.ensure_same_reference_frame(
+                other=other, context="the subtracted Point3Dimensional"
+            )
             result = Vector3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_SUB, self.casadi_sx, other.casadi_sx)
             )
         elif isinstance(other, Vector3Dimensional):
-            self.ensure_same_reference_frame(other, "the subtracted Vector3Dimensional")
+            self.ensure_same_reference_frame(
+                other=other, context="the subtracted Vector3Dimensional"
+            )
             result = Point3Dimensional.from_casadi_sx(
                 casadi_sx=ca.SX.binary(ca.OP_SUB, self.casadi_sx, other.casadi_sx)
             )
@@ -1914,6 +2050,9 @@ class Point3Dimensional(
         return result
 
     def __neg__(self) -> Point3Dimensional:
+        """
+        :return: The point mirrored through the origin of its frame, in the same frame.
+        """
         result = Point3Dimensional.from_casadi_sx(
             casadi_sx=ca.SX.unary(ca.OP_NEG, self.casadi_sx)
         )
@@ -1922,6 +2061,7 @@ class Point3Dimensional(
 
     def project_to_plane(
         self,
+        *,
         frame_V_plane_vector1: Vector3Dimensional,
         frame_V_plane_vector2: Vector3Dimensional,
     ) -> tuple[Point3Dimensional, sm.Scalar]:
@@ -1937,7 +2077,7 @@ class Point3Dimensional(
             plane)
         """
         normal = frame_V_plane_vector1.cross(other=frame_V_plane_vector2)
-        normal.scale(1)
+        normal.scale(a=1)
         frame_V_current = self.vector3
         d = normal @ frame_V_current
         v: Vector3Dimensional = normal * d
@@ -1945,7 +2085,7 @@ class Point3Dimensional(
         return projection, d
 
     def project_to_line(
-        self, line_point: Point3Dimensional, line_direction: Vector3Dimensional
+        self, *, line_point: Point3Dimensional, line_direction: Vector3Dimensional
     ) -> tuple[Point3Dimensional, sm.Scalar]:
         """
         :param line_point: a point that the line intersects, must have the same reference frame as self
@@ -1964,6 +2104,7 @@ class Point3Dimensional(
 
     def distance_to_line_segment(
         self,
+        *,
         line_start: Point3Dimensional,
         line_end: Point3Dimensional,
     ) -> tuple[sm.Scalar, Point3Dimensional]:
@@ -1989,7 +2130,7 @@ class Point3Dimensional(
         frame_P_nearest = frame_P_line_start + frame_V_offset
         return dist, frame_P_nearest
 
-    def midpoint(self, other: Point3Dimensional) -> Point3Dimensional:
+    def midpoint(self, *, other: Point3Dimensional) -> Point3Dimensional:
         """
         :param other: The point to meet halfway.
         :return: The point midway between this one and ``other``.
@@ -2052,7 +2193,7 @@ class LineSegment3Dimensional(LineSegment[Line3Dimensional]):
         :return: The unit vector from :attr:`start` towards :attr:`end`.
         """
         direction = self.end - self.start
-        direction.scale(1)
+        direction.scale(a=1)
         return direction
 
 
@@ -2102,7 +2243,10 @@ class Quaternion(
             )
 
     def __neg__(self) -> Quaternion:
-        return Quaternion.from_iterable(self.casadi_sx.__neg__())
+        """
+        :return: The quaternion of opposite sign, which encodes the same rotation.
+        """
+        return Quaternion.from_iterable(data=self.casadi_sx.__neg__())
 
     @classmethod
     def _from_constant_json(cls, data: dict[str, Any], **kwargs) -> Self:
@@ -2110,7 +2254,7 @@ class Quaternion(
             data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_iterable(
-            data["data"],
+            data=data["data"],
             reference_frame=reference_frame,
         )
 
@@ -2258,7 +2402,7 @@ class Quaternion(
             matrix `r`.
         """
         q = rotation_matrix_to_quaternion(r.generic_matrix)
-        return cls.from_iterable(q, reference_frame=r.reference_frame)
+        return cls.from_iterable(data=q, reference_frame=r.reference_frame)
 
     def conjugate(self) -> Quaternion:
         return Quaternion(
@@ -2351,7 +2495,7 @@ class Quaternion(
         :return: The angle between the two orientations, 0 when they describe the same
             rotation.
         """
-        return 2 * sm.safe_acos(abs(self.dot(other)))
+        return 2 * sm.safe_acos(abs(self.dot(other=other)))
 
     def slerp(self, other: Quaternion, t: sm.ScalarData) -> Quaternion:
         """
@@ -2363,7 +2507,7 @@ class Quaternion(
         :return: 4x1 Matrix; Return spherical linear interpolation between two
             quaternions.
         """
-        cos_half_theta = self.dot(other)
+        cos_half_theta = self.dot(other=other)
 
         if0 = -cos_half_theta
         other = sm.if_greater_zero(if0, -other, other)
@@ -2384,10 +2528,10 @@ class Quaternion(
         ratio_b = sm.sin(t * half_theta).safe_division(other=sin_half_theta)
 
         mid_quaternion = Quaternion.from_iterable(
-            self.generic_vector * 0.5 + other.generic_vector * 0.5
+            data=self.generic_vector * 0.5 + other.generic_vector * 0.5
         )
         slerped_quaternion = Quaternion.from_iterable(
-            self.generic_vector * ratio_a + other.generic_vector * ratio_b
+            data=self.generic_vector * ratio_a + other.generic_vector * ratio_b
         )
 
         return sm.if_greater_eq_zero(
@@ -2650,7 +2794,9 @@ class VectorPair(
         """
         return {
             self._rotational_part_name: self._rotational_part.to_np()[:3].tolist(),
-            self._translational_part_name: self._translational_part.to_np()[:3].tolist(),
+            self._translational_part_name: self._translational_part.to_np()[
+                :3
+            ].tolist(),
         }
 
     @property
@@ -2759,7 +2905,7 @@ class Displacement(VectorPair):
             origin and moves that origin by :attr:`translation`, from the reference
             frame to itself.
         """
-        angle = sm.sqrt(self.rotation_vector.dot(self.rotation_vector))
+        angle = sm.sqrt(self.rotation_vector.dot(other=self.rotation_vector))
         divisor = sm.if_eq_zero(angle, sm.Scalar(1), angle)
         return HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle(
             x=self.translation.x,
@@ -2888,7 +3034,7 @@ class RigidMotionRate(VectorPair, ABC):
             :meth:`_second_order_coefficient`. This is the left Jacobian of :math:`r`
             applied to :math:`t` :cite:p:`eade2017lie` (section 3.2, equation (83)).
         """
-        angle_squared = rotation.dot(rotation)
+        angle_squared = rotation.dot(other=rotation)
         first_order = rotation.cross(other=translation)
         second_order = rotation.cross(other=first_order)
         return (
@@ -3141,10 +3287,10 @@ class ScrewAxis(RigidMotionRate):
             Infinite, as there, if the body does not turn.
         """
         rotation = self.rotation_per_unit_position
-        squared_angle_per_unit_position = rotation.dot(rotation)
+        squared_angle_per_unit_position = rotation.dot(other=rotation)
         return sm.if_greater_zero(
             squared_angle_per_unit_position,
-            rotation.dot(self.translation_per_unit_position)
+            rotation.dot(other=self.translation_per_unit_position)
             / squared_angle_per_unit_position,
             sm.Scalar(np.inf),
         )
@@ -3163,7 +3309,7 @@ class ScrewAxis(RigidMotionRate):
         rotation = self.rotation_per_unit_position
         result = (
             rotation.cross(other=self.translation_per_unit_position)
-            .safe_division(other=rotation.dot(rotation))
+            .safe_division(other=rotation.dot(other=rotation))
             .point_3_dimensional
         )
         result.reference_frame = self.reference_frame
@@ -3342,7 +3488,7 @@ class Pose3Dimensional(
         if axis is None:
             axis = Vector3Dimensional(0, 0, 1)
         elif not isinstance(axis, Vector3Dimensional):
-            axis = Vector3Dimensional.from_iterable(axis)
+            axis = Vector3Dimensional.from_iterable(data=axis)
         rotation_matrix = Quaternion.from_axis_angle(AxisAngle(axis=axis, angle=angle))
         point = Point3Dimensional(x=x, y=y, z=z)
         return cls(
@@ -3389,6 +3535,9 @@ class Pose3Dimensional(
 
     @property
     def position(self) -> Point3Dimensional:
+        """
+        The origin of the pose, given in :attr:`reference_frame`.
+        """
         result = Point3Dimensional.from_casadi_sx(casadi_sx=self.casadi_sx[:4, 3])
         result.reference_frame = self.reference_frame
         return result

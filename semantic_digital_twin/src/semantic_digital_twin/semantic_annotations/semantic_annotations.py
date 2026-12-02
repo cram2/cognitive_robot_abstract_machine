@@ -227,13 +227,15 @@ class Handle(IsGraspable):
             raise NoGraspGeometry(self)
         mesh = self.root.combined_mesh
         bar_axis = np.argmax(mesh.extents)
-        bar_direction = Vector3Dimensional.from_iterable(np.eye(3)[bar_axis])
+        bar_direction = Vector3Dimensional.from_iterable(data=np.eye(3)[bar_axis])
         across_bar = np.delete(np.eye(3), bar_axis, axis=0)
         return [
             GraspCandidate(
                 self,
                 Pose3Dimensional(
-                    position=Point3Dimensional.from_iterable(mesh.bounds.mean(axis=0)),
+                    position=Point3Dimensional.from_iterable(
+                        data=mesh.bounds.mean(axis=0)
+                    ),
                     orientation=RotationMatrix.from_vectors(
                         x=approach, y=bar_direction.cross(other=approach)
                     ).quaternion,
@@ -290,9 +292,14 @@ class Aperture(HasRootRegion):
         body: Body,
         parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Self:
+        """
+        Creates the aperture with a new region as large as the bounding box of ``body``.
+
+        :return: The aperture.
+        """
         world.update_forward_kinematics()
         body_scale = (
-            body.collision.bounding_box_collection_in_frame(body)
+            body.collision.bounding_box_collection_in_frame(reference_frame=body)
             .bounding_box()
             .scale
         )
@@ -330,15 +337,15 @@ class Aperture(HasRootRegion):
         world = parent._world
         world.update_forward_kinematics()
         hole_event = self.root.area.bounding_box_collection_in_frame(
-            parent.root
+            reference_frame=parent.root
         ).event
         wall_event = parent.root.collision.bounding_box_collection_in_frame(
-            parent.root
+            reference_frame=parent.root
         ).event
         new_wall_event = wall_event - hole_event
         new_bounding_box_collection = BoundingBoxCollection.from_event(
             VolumetricBoundingBox, parent.root, new_wall_event
-        ).as_shapes()
+        ).to_shape_collection()
 
         parent.root.collision = new_bounding_box_collection
         parent.root.visual = new_bounding_box_collection
@@ -619,6 +626,10 @@ class DoubleDoor(SemanticAnnotation):
 
 @dataclass(eq=False)
 class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
+    """
+    A drawer of a piece of furniture, sliding out of its case.
+    """
+
     @classproperty
     def _hole_direction_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.Z()
@@ -738,6 +749,10 @@ class KitchenIsland(Furniture, HasRootBody, HasCabinets, HasCounterTop, HasDoors
 
 @dataclass(eq=False)
 class Cabinet(Furniture, HasCaseAsRootBody, HasDoors, HasDrawers):
+    """
+    A cabinet holding doors and drawers.
+    """
+
     @classproperty
     def _hole_direction_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.NEGATIVE_X()
@@ -796,7 +811,9 @@ class Floor(HasSupportingSurface):
         if not isinstance(robot, HasMobileBase):
             raise MissingMobileBaseError(robot_part=robot)
         return self.planar_free_space(
-            max_height=robot.bounding_box_collection_in_frame(robot.root)
+            max_height=robot.bounding_box_collection_in_frame(
+                reference_frame=robot.root
+            )
             .bounding_box()
             .scale.z,
             bloat_obstacles=robot.mobile_base.base_radius + margin,
@@ -1010,7 +1027,9 @@ class Wall(HasApertures):
                     if bounding_box.width > bounding_box.depth
                     else bounding_box.bloat(0, bloat_amount, obstacle_height_clearance)
                 )
-                for bounding_box in self.bounding_box_collection_at_origin(origin)
+                for bounding_box in self.bounding_box_collection_at_origin(
+                    origin=origin
+                )
             ],
             origin.reference_frame,
         )
@@ -2338,7 +2357,7 @@ class Cutlery(HasHandle, Tableware):
         if not self.root.has_collision():
             raise NoGraspGeometry(self)
         bounding_box = self.root.collision.bounding_box_collection_in_frame(
-            self.root
+            reference_frame=self.root
         ).bounding_box()
         along_x = bounding_box.x_interval.upper - bounding_box.x_interval.lower
         along_y = bounding_box.y_interval.upper - bounding_box.y_interval.lower
@@ -2425,7 +2444,9 @@ class ShapeSortingPiece(IsGraspable):
         if not self.root.has_collision():
             raise NoGraspGeometry(self)
         bottom_face = (
-            self.root.collision.bounding_box_collection_in_frame(self.root)
+            self.root.collision.bounding_box_collection_in_frame(
+                reference_frame=self.root
+            )
             .bounding_box()
             .min_z
         )
@@ -2487,10 +2508,14 @@ def _axial_top_down_grasp_candidates(
         GraspCandidate(
             graspable=graspable,
             grasp_pose=Pose3Dimensional(
-                position=Point3Dimensional(0.0, 0.0, 0.0, reference_frame=graspable.root),
+                position=Point3Dimensional(
+                    0.0, 0.0, 0.0, reference_frame=graspable.root
+                ),
                 orientation=RotationMatrix.from_vectors(
                     x=Vector3Dimensional(-1, 0, 0),
-                    y=Vector3Dimensional(0.0, float(np.cos(angle)), float(np.sin(angle))),
+                    y=Vector3Dimensional(
+                        0.0, float(np.cos(angle)), float(np.sin(angle))
+                    ),
                 ).quaternion,
                 reference_frame=graspable.root,
             ),
@@ -2674,7 +2699,7 @@ class SemanticEnvironmentAnnotation(HasRootBody):
         )
 
         collections = (
-            entity.collision.bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin=origin)
             for entity in entities_to_consider
         )
         obstacle_bounding_boxes = BoundingBoxCollection.merge_all(
@@ -2784,7 +2809,7 @@ class Tool(IsGraspable, ABC):
         return end_effector
 
     @abstractmethod
-    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         """
         :param target: The body or pose the tool acts on.
         :return: The normal pairs that must stay aligned while the tool acts on the
@@ -2810,6 +2835,9 @@ class ToolWithHandle(Tool, HasHandle, ABC):
         self._create_end_effector_body()
 
     def _create_end_effector_body(self):
+        """
+        Adds the tool's end effector as a body fixed to its root at the tool's tip.
+        """
         world = self.root._world
         tip_body = Body(name=self._end_effector_name())
         with world.modify_world():
@@ -2834,7 +2862,7 @@ class Whisk(ToolWithHandle):
     A whisk for mixing the contents of containers.
     """
 
-    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
                 tip_normal=Vector3Dimensional(-1, 0, 0, reference_frame=self.root),
@@ -2869,7 +2897,7 @@ class CuttingKnife(ToolWithHandle):
     The elasticity of the steel the knife is made of.
     """
 
-    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
                 tip_normal=Vector3Dimensional(1, 0, 0, reference_frame=self.root),
@@ -2888,7 +2916,7 @@ class PouringCup(Tool, Container):
     A cup for pouring liquids into containers.
     """
 
-    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
                 tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
@@ -2916,7 +2944,7 @@ class Sponge(Tool):
     The mass density of the polyurethane foam the sponge is made of.
     """
 
-    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         if isinstance(target, Body):
             return [
                 AlignmentPair(
@@ -2929,11 +2957,11 @@ class Sponge(Tool):
         return [
             AlignmentPair(
                 tip_normal=Vector3Dimensional(0, 0, -1, reference_frame=self.root),
-                reference_normal=self._pose_surface_normal(target),
+                reference_normal=self._pose_surface_normal(pose=target),
             )
         ]
 
-    def _pose_surface_normal(self, pose: Pose3Dimensional) -> Vector3Dimensional:
+    def _pose_surface_normal(self, *, pose: Pose3Dimensional) -> Vector3Dimensional:
         """
         :param pose: The pose whose surface normal is computed.
         :return: The pose's local Z axis expressed in the pose's reference frame.
@@ -2943,7 +2971,7 @@ class Sponge(Tool):
         )
         rotation = pose.rotation_matrix.to_np()[:3, :3]
         return Vector3Dimensional.from_iterable(
-            rotation @ np.array([0.0, 0.0, 1.0]),
+            data=rotation @ np.array([0.0, 0.0, 1.0]),
             reference_frame=reference_frame,
         )
 
@@ -2966,7 +2994,9 @@ class Screwdriver(Tool):
         return [
             AlignmentPair(
                 tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=tip_body),
-                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target_frame),
+                reference_normal=Vector3Dimensional(
+                    0, 0, 1, reference_frame=target_frame
+                ),
             )
         ]
 

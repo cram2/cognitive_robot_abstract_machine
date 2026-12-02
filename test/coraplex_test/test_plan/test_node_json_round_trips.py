@@ -194,7 +194,9 @@ def _navigate(world: World) -> NavigateAction:
     :param world: The world the goal is taken from.
     :return: A navigation to the shared test pose.
     """
-    return NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(_pose(world)))
+    return NavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_pose(pose=_pose(world))
+    )
 
 
 def _face_and_look_at(world: World) -> FaceAndLookAtAction:
@@ -338,7 +340,9 @@ def _robot_body_cases() -> list[ActionRoundTripCase]:
             node_type=MoveToReach,
             build_nodes=lambda world: [
                 MoveToReach(
-                    target_pose_offset_robot=Pose2Dimensional.from_xy_yaw(0.2, -0.55),
+                    target_pose_offset_robot=Pose2Dimensional.from_xy_yaw(
+                        x=0.2, y=-0.55
+                    ),
                     reference_T_grasp=_pose(world),
                     hip_rotation=0.0,
                     arm=_arm(world),
@@ -366,7 +370,7 @@ def _navigation_and_perception_cases() -> list[ActionRoundTripCase]:
             node_type=PathPlanningNavigateAction,
             build_nodes=lambda world: [
                 PathPlanningNavigateAction(
-                    planar_goal_pose=Pose2Dimensional.from_pose(_pose(world))
+                    planar_goal_pose=Pose2Dimensional.from_pose(pose=_pose(world))
                 )
             ],
         ),

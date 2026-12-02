@@ -83,7 +83,7 @@ class Point(AxisCoordinates, Generic[GenericVector]):
             coordinate_system=self.coordinate_system,
         )
 
-    def euclidean_distance(self, other: Self) -> GenericCoordinate:
+    def euclidean_distance(self, *, other: Self) -> GenericCoordinate:
         """
         :param other: A point given in the same frame.
         :return: The straight-line distance between this point and ``other``: the
