@@ -43,7 +43,11 @@ def places(reach: float) -> list[Place]:
     """
     A place inside reach, one at its edge and one beyond it.
     """
-    return [Place(reach - 1), Place(reach), Place(reach + 1)]
+    return [
+        Place(distance=reach - 1),
+        Place(distance=reach),
+        Place(distance=reach + 1),
+    ]
 
 
 @pytest.fixture
@@ -51,7 +55,7 @@ def visits(places: list[Place]) -> list[Visit]:
     """
     Two visits to each place.
     """
-    return [Visit(place) for place in places for _ in range(2)]
+    return [Visit(place=place) for place in places for _ in range(2)]
 
 
 def times_asked(places: list[Place]) -> list[int]:
@@ -71,7 +75,9 @@ def test_predicate_is_called_once_per_distinct_argument(visits, places, reach):
     """
     visit = variable(Visit, domain=visits)
 
-    answers = an(entity(visit).where(IsWithinReach(visit.place, reach))).tolist()
+    answers = an(
+        entity(visit).where(IsWithinReach(place=visit.place, reach=reach))
+    ).tolist()
 
     assert answers == [v for v in visits if v.place.distance <= reach]
     assert times_asked(places) == [1, 1, 1]
@@ -82,7 +88,7 @@ def test_predicate_is_called_again_in_a_new_evaluation(visits, places, reach):
     Each evaluation calls the predicate afresh.
     """
     visit = variable(Visit, domain=visits)
-    reachable = an(entity(visit).where(IsWithinReach(visit.place, reach)))
+    reachable = an(entity(visit).where(IsWithinReach(place=visit.place, reach=reach)))
 
     reachable.tolist()
     reachable.tolist()
@@ -95,12 +101,12 @@ def test_state_assigned_predicate_is_read_from_the_state(visits, places, reach):
     A predicate the state assigns is read from the state and never called.
     """
     farthest = places[-1]
-    state = State().with_facts(IsWithinReach(literal(farthest), reach))
+    state = State().add_facts(IsWithinReach(place=literal(farthest), reach=reach))
     visit = variable(Visit, domain=visits)
 
-    answers = an(entity(visit).where(IsWithinReach(visit.place, reach))).tolist(
-        state=state
-    )
+    answers = an(
+        entity(visit).where(IsWithinReach(place=visit.place, reach=reach))
+    ).tolist(state=state)
 
     assert answers == visits
     assert farthest.times_asked == 0
@@ -119,7 +125,10 @@ def test_query_started_during_an_evaluation_reuses_its_calls(visits, places, rea
         :return: Whether a query finds the place of *visited* within reach.
         """
         place = variable(Place, domain=[visited.place])
-        return an(entity(place).where(IsWithinReach(place, reach))).tolist() != []
+        return (
+            an(entity(place).where(IsWithinReach(place=place, reach=reach))).tolist()
+            != []
+        )
 
     visit = variable(Visit, domain=visits)
 
@@ -140,7 +149,7 @@ def test_symbolic_function_class_is_called_once_per_distinct_argument(
     """
     visit = variable(Visit, domain=visits)
 
-    answers = an(entity(visit).where(TravelTime(visit.place) < reach)).tolist()
+    answers = an(entity(visit).where(TravelTime(place=visit.place) < reach)).tolist()
 
     assert answers == [v for v in visits if v.place.distance < reach]
     assert times_asked(places) == [1, 1, 1]

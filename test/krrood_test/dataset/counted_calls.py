@@ -25,7 +25,7 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
 # %% places and visits
 
 
-@dataclass(eq=False)
+@dataclass(kw_only=True, eq=False)
 class Place:
     """
     A place the counted procedures are asked about.
@@ -44,7 +44,7 @@ class Place:
     """
 
 
-@dataclass(eq=False)
+@dataclass(kw_only=True, eq=False)
 class Visit:
     """
     A visit to a place; several visits can share one place.
@@ -59,7 +59,7 @@ class Visit:
 # %% counted procedures
 
 
-@dataclass(eq=False)
+@dataclass(kw_only=True, eq=False)
 class IsWithinReach(Predicate):
     """
     Whether a place is at most a given distance away.
@@ -84,7 +84,7 @@ class IsWithinReach(Predicate):
         return FunctionVerbalizationTemplates.possessive(cls, *fields.values())
 
 
-@dataclass(eq=False)
+@dataclass(kw_only=True, eq=False)
 class TravelTime(SymbolicFunction):
     """
     The time it takes to travel to a place at unit speed.

@@ -82,7 +82,7 @@ The grounded designator is carried out. If it fails (e.g., object moved, pose bl
 
 An action designator that takes hold of an object takes one of the grasps that annotation offers 
 (`annotation.grasp_candidates()`) as its `grasp` argument, and the grasp names the object it is on; 
-one that releases an object it already holds, such as placing, takes the annotation itself as its `object_designator` argument.
+one that releases an object it already holds, such as placing, takes the `arm` holding it, which is enough to tell what it holds.
 
 ## How designators fit into a plan
 
@@ -95,6 +95,10 @@ Key Points:
 - Plans are trees of steps. Some steps organize flow (sequence, parallel, try alternatives); others perform work.
 - When a plan step encounters a description, it grounds it using the current world and robot.
 - If a step fails, the plan can try the next candidate, choose a fallback, or escalate to recovery.
+
+How an underspecified `a(...)` statement is grounded while the plan runs - on its own, together with the statements
+that start beside it in a parallel, and again after its action failed - is described in
+[Grounding Underspecified Statements](underspecified_grounding.md).
 
 ## Benefits you get
 

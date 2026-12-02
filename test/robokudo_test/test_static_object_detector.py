@@ -5,6 +5,8 @@ Tests for the static object detector.
 from __future__ import annotations
 
 # %% Imports
+from dataclasses import dataclass
+
 import numpy as np
 import open3d
 import pytest
@@ -47,7 +49,8 @@ def detector_on_half_resolution_depth(
 
     depth_height, depth_width = 20, 40
     detector.get_cas().set(
-        CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio(horizontal=0.5, vertical=0.5)
+        view_name=CASViews.COLOR_TO_DEPTH_RATIO,
+        value=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
     )
     detector.depth = np.full((depth_height, depth_width), 1000, dtype=np.uint16)
     detector.camera_model = PinholeCameraModel(
@@ -65,6 +68,10 @@ def detector_on_half_resolution_depth(
 def test_bounding_box_cloud_covers_box_on_depth_resolution(
     detector_on_half_resolution_depth: StaticObjectDetectorAnnotator,
 ):
+    """
+    With a depth image at half the color resolution, the bounding box cloud has one
+    point per depth pixel the scaled box covers.
+    """
     detector = detector_on_half_resolution_depth
     parameters = detector.descriptor.parameters
     parameters.bounding_box_x = 4
@@ -73,21 +80,47 @@ def test_bounding_box_cloud_covers_box_on_depth_resolution(
     parameters.bounding_box_height = 8
     color_rgb = np.zeros((*detector.depth.shape, 3), dtype=np.uint8)
 
-    cloud = detector.get_cloud_from_2d_bb_roi(color_rgb)
+    cloud = detector.get_cloud_from_2d_bb_roi(color_rgb=color_rgb)
 
     depth_box_area = (7 - 2) * (7 - 3)
     assert len(cloud.points) == depth_box_area
 
 
 # %% Body-relative bounding boxes
-@pytest.mark.parametrize("explicit_camera_transform", [False, True])
-def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
+@dataclass(kw_only=True)
+class ObservedOffsetBody:
+    """
+    A body whose box is offset from its origin, in view of the detector's camera.
+    """
+
+    detector: StaticObjectDetectorAnnotator
+    """
+    The detector whose CAS holds the camera observation of the body.
+    """
+
+    body: Body
+    """
+    The observed body.
+    """
+
+    shape: Box
+    """
+    The box of the body, offset from the body's origin.
+    """
+
+    world_T_camera: HomogeneousTransformationMatrix
+    """
+    The pose of the camera's optical frame in the world.
+    """
+
+
+@pytest.fixture
+def observed_offset_body(
     detector_on_half_resolution_depth: StaticObjectDetectorAnnotator,
     world_with_two_bodies: tuple[World, Body, Body],
-    explicit_camera_transform: bool,
-) -> None:
+) -> ObservedOffsetBody:
     """
-    Camera and body poses place an offset bounding box in the optical frame.
+    A rotated, offset body whose box projects into the detector's camera image.
     """
     detector = detector_on_half_resolution_depth
     world, root, body = world_with_two_bodies
@@ -127,18 +160,37 @@ def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
         world_T_camera=world_T_camera,
         timestamp_nanoseconds=0,
     )
-    detector.get_cas().set(CASViews.COLOR_IMAGE, np.zeros((40, 80, 3), dtype=np.uint8))
+    detector.get_cas().set(
+        view_name=CASViews.COLOR_IMAGE, value=np.zeros((40, 80, 3), dtype=np.uint8)
+    )
     detector.get_cas().pointcloud_camera_model = detector.camera_model
     detector.cloud = open3d.geometry.PointCloud(
         open3d.utility.Vector3dVector([[1.0, -1.0, 6.0], [1.0, -1.0, 8.0]])
     )
     detector.descriptor.parameters.create_pose_annotation = True
     detector.descriptor.parameters.create_bounding_box_annotation = True
+    return ObservedOffsetBody(
+        detector=detector, body=body, shape=shape, world_T_camera=world_T_camera
+    )
+
+
+@pytest.mark.parametrize("explicit_camera_transform", [False, True])
+def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
+    observed_offset_body: ObservedOffsetBody,
+    explicit_camera_transform: bool,
+) -> None:
+    """
+    Camera and body poses place an offset bounding box in the optical frame.
+    """
+    detector = observed_offset_body.detector
+    body = observed_offset_body.body
+    shape = observed_offset_body.shape
+    world_T_camera = observed_offset_body.world_T_camera
 
     hypothesis = (
-        detector.detect_from_body(body, camera_T_world=world_T_camera.inverse())
+        detector.detect_from_body(body=body, camera_T_world=world_T_camera.inverse())
         if explicit_camera_transform
-        else detector.detect_from_body(body)
+        else detector.detect_from_body(body=body)
     )
 
     assert isinstance(hypothesis, ObjectHypothesis)
@@ -163,3 +215,37 @@ def test_body_detection_transforms_offset_bounding_box_into_camera_frame(
         shape.scale.to_np(),
     )
     np.testing.assert_allclose(np.asarray(hypothesis.points.points), [[1.0, -1.0, 6.0]])
+
+
+# %% Annotation source
+
+
+def test_renamed_bounding_box_detection_names_detector_class(
+    detector_on_half_resolution_depth: StaticObjectDetectorAnnotator,
+    renamed_annotator_name: str,
+) -> None:
+    """
+    A hypothesis from the configured bounding box records the detector class.
+    """
+    detector = detector_on_half_resolution_depth
+    detector.name = renamed_annotator_name
+    color_rgb = np.zeros((*detector.depth.shape, 3), dtype=np.uint8)
+
+    hypothesis = detector.detect_from_bb_descriptor(color_rgb=color_rgb)
+
+    assert hypothesis.source == StaticObjectDetectorAnnotator.get_class_name()
+
+
+def test_renamed_body_detection_names_detector_class(
+    observed_offset_body: ObservedOffsetBody,
+    renamed_annotator_name: str,
+) -> None:
+    """
+    A hypothesis from a body's geometry records the detector class.
+    """
+    detector = observed_offset_body.detector
+    detector.name = renamed_annotator_name
+
+    hypothesis = detector.detect_from_body(body=observed_offset_body.body)
+
+    assert hypothesis.source == StaticObjectDetectorAnnotator.get_class_name()

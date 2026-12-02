@@ -1,3 +1,7 @@
+"""
+Collections of shapes and of bounding boxes.
+"""
+
 from __future__ import annotations
 
 import itertools
@@ -13,7 +17,7 @@ from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
-from random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from semantic_digital_twin.exceptions import MismatchingWorld
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
 from semantic_digital_twin.world_description.geometry import (
@@ -202,10 +206,10 @@ class ShapeCollection(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         """
-        The collection belongs to the frame all its shapes are expressed in, which is the
-        entity it was written from, such as a body whose shapes are replaced.
+        The collection belongs to the frame all its shapes are expressed in, which is
+        the entity it was written from, such as a body whose shapes are replaced.
         """
         shapes = [from_json(d, **kwargs) for d in data["shapes"]]
         frames = {

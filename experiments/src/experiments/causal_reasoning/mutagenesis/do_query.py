@@ -17,8 +17,8 @@ import numpy as np
 from krrood.entity_query_language.factories import a, cause, confounder, variable
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Variable
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Variable
 from typing_extensions import Any
 
 from experiments.causal_reasoning.do_query import CauseRegion, DoQueryAnswer
@@ -29,12 +29,12 @@ from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisMolecule,
     MutagenesisMoleculeAggregations,
 )
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.learning_method import StratifiedLearning
-from probabilistic_model.probabilistic_circuit.relational.causal import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 
@@ -545,7 +545,9 @@ class MutagenesisDoQuery:
         model.fit(training_molecules)
         registry = RelationalCircuitRegistry(relational_probabilistic_circuit=model)
         np.random.seed(self.random_seed)
-        return registry.get_model(UnderspecifiedParameters(self.question.build()))
+        return registry.get_model(
+            parameters=UnderspecifiedParameters(statement=self.question.build())
+        )
 
     def _adjustment_variables(
         self, causal_circuit: RelationalCausalCircuit
@@ -573,12 +575,14 @@ class MutagenesisDoQuery:
         :return: The truncated circuit's probability of the effect's value.
         """
         truncated_circuit = interventional_circuit.truncated(
-            region.fill_missing_variables_pure(interventional_circuit.variables)
+            region.fill_missing_variables_pure(
+                variables=interventional_circuit.variables
+            )
         ).distribution
 
         effect = (
             SimpleEvent.from_data({effect_variable: self.question.effect_value})
             .as_composite_set()
-            .fill_missing_variables_pure(truncated_circuit.variables)
+            .fill_missing_variables_pure(variables=truncated_circuit.variables)
         )
         return float(truncated_circuit.probability(effect))

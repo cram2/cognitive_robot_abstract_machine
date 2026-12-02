@@ -1,3 +1,7 @@
+"""
+The parts a robot is made of: kinematic chains, sensors, cameras, fingers and the like.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -16,7 +20,6 @@ from typing_extensions import (
     TypeVar,
     Union,
     Unpack,
-    cast,
     get_args,
     get_origin,
 )
@@ -28,7 +31,7 @@ from krrood.class_diagrams.attribute_introspector import (
     DataclassOnlyIntrospector,
 )
 from krrood.entity_query_language.factories import a, contains, entity, variable
-from krrood.ormatic.utils import classproperty
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
 from semantic_digital_twin.datastructures.camera_model import (
@@ -65,6 +68,7 @@ from semantic_digital_twin.exceptions import (
 from semantic_digital_twin.input_synchronization import InputSynchronizer
 from semantic_digital_twin.robots.exceptions import (
     MissingDriveConnectionError,
+    RobotDescriptionMissingError,
 )
 from semantic_digital_twin.robots.input_source import (
     BasePoseSource,
@@ -77,7 +81,6 @@ from semantic_digital_twin.robots.robot_part_mixins import (
     HasEndEffector,
     HasInputSource,
     HasLeftRightArm,
-    HasMobileBase,
     HasSensors,
     RobotPartMixin,
     TGenericEndEffector,
@@ -97,24 +100,26 @@ from krrood_spatial_math.spatial_types import (
     Vector3,
 )
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
-from krrood_spatial_math.spatial_types import Point3, Pose
+from krrood_spatial_math.spatial_types import Point3, Pose, Pose2D
 from semantic_digital_twin.world_description.connection_properties import JointServo
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection,
     ActiveConnection1DOF,
     FixedConnection,
-    PrismaticConnection,
+    ScrewAxisConnection,
     WheeledDrive,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedom,
 )
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.geometry import (
     Scale,
     VolumetricBoundingBox,
 )
 from semantic_digital_twin.world_description.connection_properties import (
     DriveServos,
+    DriveVelocityLimits,
     JointDrive,
     JointServo,
 )
@@ -181,7 +186,7 @@ class HasRobotParts(ABC):
             seen.add(self.id)
             robot_parts.append(self)
 
-        for field_ in introspector.discover(self.__class__):
+        for field_ in introspector.discover(owner_cls=self.__class__):
             value = getattr(self, field_.public_name)
 
             if isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value):
@@ -201,7 +206,7 @@ class HasRobotParts(ABC):
         """
         introspector = DataclassOnlyIntrospector()
 
-        for attr in introspector.discover(self.__class__):
+        for attr in introspector.discover(owner_cls=self.__class__):
             field_name = attr.public_name
             field_type = attr.field.type
 
@@ -411,7 +416,9 @@ class AbstractRobotPart(HasRootBody, HasRobotParts, ABC):
         """
         for robot_part in self._robot_parts:
             for connection in robot_part.active_connections:
-                connection.has_hardware_interface = True
+                self._world.set_dofs_has_hardware_interface(
+                    connection.active_dofs, True
+                )
 
     @property
     def active_connections(self) -> list[ActiveConnection]:
@@ -517,13 +524,28 @@ class ServoedRobotPart(AbstractRobotPart, ABC):
 
 
 @dataclass(eq=False)
-class KinematicChain(AbstractRobotPart, HasInputSource[JointPositionSource], ABC):
+class HasGripperActionServers(AbstractRobotPart, ABC):
     """
-    A kinematic chain is a robot part that consists of a chain of bodies and connections
-    between them.
+    A gripper whose real hardware moves through ROS actions its driver serves, rather
+    than through commands for its joints.
+    """
 
-    It has a root body and a tip body, and the connections between them can be computed
-    using the world description.
+    @abstractmethod
+    def action_topic_serving(self, state_type: JointStateType | None) -> str | None:
+        """
+        :param state_type: The state to bring the gripper into.
+        :return: The name the driver serves the action bringing the gripper into
+            `state_type` under, None if it serves none for that state.
+        """
+
+
+@dataclass(eq=False)
+class RobotKinematicChain(
+    AbstractRobotPart, HasInputSource[JointPositionSource], KinematicChain, ABC
+):
+    """
+    A robot part that consists of the chain of bodies and connections from its root body
+    to its tip body, so it can stand wherever a :class:`KinematicChain` is taken.
     """
 
     tip: Body = field(kw_only=True)
@@ -600,7 +622,8 @@ class KinematicChain(AbstractRobotPart, HasInputSource[JointPositionSource], ABC
     def approximate_length(self) -> float:
         """
         Approximates the length of the kinematic chain by adding up  the distance
-        between each body pair along the chain. For Prismatic Connections the upper
+        between each body pair along the chain. For a :class:`ScrewAxisConnection` that
+        :attr:`~ScrewAxisConnection.behaves_like_a_prismatic_connection`, the upper
         limit of the connection is used, so the function returns the maximum length.
 
         :return: the approximate length of the kinematic chain
@@ -611,7 +634,10 @@ class KinematicChain(AbstractRobotPart, HasInputSource[JointPositionSource], ABC
             child_pose = connection.child.global_pose
             dist = (
                 connection.dof.limits.upper.position
-                if isinstance(connection, PrismaticConnection)
+                if (
+                    isinstance(connection, ScrewAxisConnection)
+                    and connection.behaves_like_a_prismatic_connection
+                )
                 else parent_pose.position.euclidean_distance(child_pose.position)
             )
             length += dist
@@ -761,7 +787,7 @@ class RobotCamera(Camera[TCameraModel], AbstractRobotPart, Generic[TCameraModel]
 
 
 @dataclass(eq=False)
-class Finger(KinematicChain, ABC):
+class Finger(RobotKinematicChain, ABC):
     """
     A finger is a kinematic chain attached to a gripper to manipulate objects.
     """
@@ -822,7 +848,7 @@ class EndEffector(AbstractRobotPart, ABC):
         :attr:`tool_frame`.
 
         It is the x-axis of the grasp frame
-        :meth:`~semantic_digital_twin.semantic_annotations.mixins.HasGraspCandidates.grasp_candidates`
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.grasp_candidates`
         describes.
         """
 
@@ -833,7 +859,7 @@ class EndEffector(AbstractRobotPart, ABC):
         The axis the fingers close along, expressed in :attr:`tool_frame`.
 
         It is the y-axis of the grasp frame
-        :meth:`~semantic_digital_twin.semantic_annotations.mixins.HasGraspCandidates.grasp_candidates`
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.grasp_candidates`
         describes, and has to be perpendicular to :attr:`approach_axis`.
         """
 
@@ -912,9 +938,20 @@ class EndEffector(AbstractRobotPart, ABC):
         body = self.held_body
         if body is None:
             raise NothingHeld(self)
+        return self.body_T_grasp(body=body, tool_P_grasp=tool_P_point)
+
+    def body_T_grasp(self, *, body: Body, tool_P_grasp: Point3) -> Pose:
+        """
+        The grasp this gripper has on `body` as both stand now, whether or not `body`
+        hangs off the tool frame.
+
+        :param body: The body the grasp is on.
+        :param tool_P_grasp: The point of the gripper the grasp sits at.
+        :return: The grasp frame, in the frame of `body`.
+        """
         body_T_tool = self._world.transform(self.tool_frame.global_transform, body)
         return HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            point=body_T_tool @ tool_P_point,
+            point=body_T_tool @ tool_P_grasp,
             rotation_matrix=body_T_tool.rotation_matrix @ self.tool_R_grasp,
             reference_frame=body,
         ).pose
@@ -937,7 +974,7 @@ class EndEffector(AbstractRobotPart, ABC):
 
 
 @dataclass(eq=False)
-class Torso(KinematicChain, ABC):
+class Torso(RobotKinematicChain, ABC):
     """
     The torso of a robot, which is a kinematic chain providing additional shared degrees
     of freedom to its attachments, such as arms or the neck.
@@ -945,7 +982,7 @@ class Torso(KinematicChain, ABC):
 
 
 @dataclass(eq=False)
-class Arm(KinematicChain, HasEndEffector[TGenericEndEffector], ABC):
+class Arm(RobotKinematicChain, HasEndEffector[TGenericEndEffector], ABC):
     """
     An arm is a kinematic chain that has an end effector attached to it.
     """
@@ -953,7 +990,7 @@ class Arm(KinematicChain, HasEndEffector[TGenericEndEffector], ABC):
 
 @dataclass(eq=False)
 class Neck(
-    KinematicChain,
+    RobotKinematicChain,
     HasSensors[Unpack[TGenericSensors]],
     ABC,
 ):
@@ -1059,6 +1096,45 @@ class MobileBase(
         """
         return None
 
+    @classproperty
+    def odometry_body_name(cls) -> str:
+        """
+        The name of the frame the real robot reports the odometry of this base relative
+        to.
+        """
+        return "odom"
+
+    @classproperty
+    def drive_velocity_limits(cls) -> DriveVelocityLimits:
+        """
+        How fast the drive of the real robot may move this base.
+        """
+        return DriveVelocityLimits(translation=0.2, rotation=0.2)
+
+    @classmethod
+    def create_drive(
+        cls,
+        world: World,
+        parent: KinematicStructureEntity,
+        child: KinematicStructureEntity,
+    ) -> TGenericDrive:
+        """
+        Create the drive this base declares, limited to :attr:`drive_velocity_limits`.
+
+        :param world: The world the drive's degrees of freedom are added to.
+        :param parent: The body the base drives relative to.
+        :param child: The root of the base's robot.
+        :return: The created drive.
+        """
+        limits = cls.drive_velocity_limits
+        return cls.get_drive_connection_type().create_with_dofs(
+            world=world,
+            parent=parent,
+            child=child,
+            translation_velocity_limits=limits.translation,
+            rotation_velocity_limits=limits.rotation,
+        )
+
     def _setup_servos(self) -> None:
         drive = self._robot.drive
         if drive is None:
@@ -1102,7 +1178,7 @@ class MobileBase(
         """
         return RotationMatrix.from_vectors(x=self.forward_axis, z=Vector3.Z())
 
-    def pose_facing(self, heading: Pose) -> Pose:
+    def pose_facing(self, *, heading: Pose | Pose2D) -> Pose:
         """
         The base pose whose :attr:`forward_axis` points along ``heading``.
 
@@ -1110,9 +1186,10 @@ class MobileBase(
         its x-axis, so the same heading serves bases modelled with different axes. Its
         position is kept as it is.
         """
+        reference_T_heading = heading.homogeneous_matrix
         return HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            heading.position,
-            heading.rotation_matrix @ self.base_R_front.inverse(),
+            reference_T_heading.position,
+            reference_T_heading.rotation_matrix @ self.base_R_front.inverse(),
             reference_frame=heading.reference_frame,
         ).pose
 
@@ -1223,6 +1300,21 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
             if contact.body_a in own_bodies or contact.body_b in own_bodies
         )
 
+    @property
+    def is_within_an_external_buffer_zone(self) -> bool:
+        """
+        :return: Whether any body of this robot is closer to a body outside it than the
+            buffer-zone distance the active collision rules keep between the two.
+        """
+        own_bodies = set(self.bodies_with_collision)
+        collision_manager = self._world.collision_manager
+        return any(
+            contact.distance
+            < collision_manager.get_buffer_zone_distance(contact.body_a, contact.body_b)
+            for contact in collision_manager.compute_collisions().contacts
+            if (contact.body_a in own_bodies) != (contact.body_b in own_bodies)
+        )
+
     @classmethod
     @abstractmethod
     def get_ros_file_path(cls) -> str:
@@ -1262,10 +1354,15 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         :return: This robot, in a world holding nothing but it, read from its own
             description: the URDF :meth:`get_ros_file_path` points to, unless the robot
             is described in another format.
+        :raises RobotDescriptionMissingError: If this robot declares no description
+            file.
         """
+        description_file_path = cls.get_ros_file_path()
+        if not description_file_path:
+            raise RobotDescriptionMissingError(robot_class=cls)
         return cls.from_world(
             URDFParser.from_file(
-                cls.get_ros_file_path(),
+                description_file_path,
                 use_visual_as_collision_backup=cls.uses_visual_as_collision_backup,
             ).create_world()
         )
@@ -1277,21 +1374,6 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         Returns the name of the root body of the robot in the world, which serves as the
         entry point for traversing the robot's kinematic structure.
         """
-
-    @classmethod
-    def get_drive_connection_type(cls) -> type[Connection]:
-        """
-        The connection type attaching this robot to its ``odom`` frame.
-
-        :return: The mobile base's drive connection type, or :class:`FixedConnection`
-            when the robot has no mobile base and is therefore rigidly attached.
-        """
-        if not issubclass(cls, HasMobileBase):
-            return FixedConnection
-        mobile_base_type = cast(
-            MobileBase, get_generic_type_parameters(cls, HasMobileBase)[0]
-        )
-        return mobile_base_type.get_drive_connection_type()
 
     def setup_robot_part_semantic_annotations(self) -> None:
         """

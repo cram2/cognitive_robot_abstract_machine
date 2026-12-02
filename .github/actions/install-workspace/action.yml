@@ -1,0 +1,26 @@
+name: Install the workspace
+description: >
+  Installs the system libraries the tests need and every workspace package with its dev
+  extra into the CI image's environment, from a checkout in cognitive_robot_abstract_machine.
+inputs:
+  optional-packages:
+    description: Comma-separated packages whose optional dependencies are installed.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Install dependencies
+      shell: bash -ieo pipefail {0}
+      env:
+        OPTIONAL_PACKAGES: ${{ inputs.optional-packages }}
+        # Keep uv's cache on the same filesystem as the target venv (/opt/ros/cram-env) so uv can
+        # hardlink packages into site-packages instead of full-copying them. The default cache
+        # (~/.cache/uv under the mounted /github/home volume) is a different filesystem, which
+        # forces a full copy of every wheel and stores each package twice -- exhausting the runner
+        # disk ("No space left on device") during install.
+        UV_CACHE_DIR: /opt/ros/.uv_cache
+      run: |
+        cd cognitive_robot_abstract_machine
+        source /opt/ros/cram-env/bin/activate
+        bash scripts/install_dependencies.sh default "$OPTIONAL_PACKAGES"
+        python -c "import sys; print(sys.executable)"

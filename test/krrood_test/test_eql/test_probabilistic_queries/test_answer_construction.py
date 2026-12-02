@@ -1,21 +1,25 @@
+"""
+Building the answers of a probabilistic backend from model samples.
+"""
+
 import enum
 from dataclasses import dataclass
 
 import numpy as np
 import pytest
 
-from probabilistic_model.distributions.distributions import (
+from krrood.probabilistic_models.distributions.distributions import (
     IntegerDistribution,
     SymbolicDistribution,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     leaf,
 )
-from probabilistic_model.utils import MissingDict
+from krrood.probabilistic_models.utils import MissingDict
 
-from krrood.entity_query_language.backends import ProbabilisticBackend
+from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import (
     AbstractMatchExpression,
@@ -47,12 +51,12 @@ class LargeNumber(enum.IntEnum):
     SECOND = 2**53 + 1
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Counter:
     number: LargeNumber
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Die:
     face: int
     color: Color
@@ -67,7 +71,7 @@ def backend_of_dice() -> ProbabilisticBackend:
     :return: A backend whose model gives the faces 1 and 6 and both colors, built over
         the variables the backend creates for :func:`die_query`.
     """
-    variables = UnderspecifiedParameters(die_query()).variables
+    variables = UnderspecifiedParameters(statement=die_query()).variables
     face, color = variables["Die.face"], variables["Die.color"]
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
@@ -90,7 +94,7 @@ def backend_of_dice() -> ProbabilisticBackend:
             circuit,
         )
     )
-    return ProbabilisticBackend(model_registry=DictRegistry({Die: circuit}))
+    return ProbabilisticBackend(model_registry=DictRegistry(models={Die: circuit}))
 
 
 def test_integer_attributes_are_answered_as_integers():
@@ -118,7 +122,7 @@ def number_of_match_walks_for(amount: int, monkeypatch) -> int:
 
     backend = backend_of_dice()
     query = die_query()
-    query.limit(amount)
+    query.limit(n=amount)
     monkeypatch.setattr(
         AbstractMatchExpression, "_matches_with_variables_", property(counted)
     )
@@ -139,20 +143,24 @@ def test_a_variable_named_like_several_attributes_is_refused(monkeypatch):
     The attributes of a query have distinct names, so two of them are given the same
     name here.
     """
-    parameters = UnderspecifiedParameters(die_query())
+    parameters = UnderspecifiedParameters(statement=die_query())
     variable = parameters.variables["Die.face"]
     monkeypatch.setattr(
         AttributeMatch, "name_from_variable_access_path", property(lambda _: "Die.face")
     )
     with pytest.raises(AmbiguousVariableName) as error:
-        list(parameters.bindings_from_model_samples([variable], np.array([[1.0]])))
+        list(
+            parameters.bindings_from_model_samples(
+                variables=[variable], samples=np.array([[1.0]])
+            )
+        )
     assert error.value.variable is variable
     assert len(error.value.attribute_matches) == 2
 
 
 def test_domain_elements_that_samples_cannot_tell_apart_are_refused():
     query = a(Counter)(number=...)
-    number = UnderspecifiedParameters(query).variables["Counter.number"]
+    number = UnderspecifiedParameters(statement=query).variables["Counter.number"]
     circuit = ProbabilisticCircuit()
     leaf(
         SymbolicDistribution(
@@ -161,7 +169,9 @@ def test_domain_elements_that_samples_cannot_tell_apart_are_refused():
         ),
         circuit,
     )
-    backend = ProbabilisticBackend(model_registry=DictRegistry({Counter: circuit}))
+    backend = ProbabilisticBackend(
+        model_registry=DictRegistry(models={Counter: circuit})
+    )
     with pytest.raises(DomainElementsIndistinguishableInSamples) as error:
         list(query.evaluate(backend=backend))
     assert error.value.variable == number

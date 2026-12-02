@@ -1,5 +1,12 @@
+"""
+Statecharts and their nodes survive being stored through cramph's ORM interface.
+"""
+
 import pytest
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import (
+    get_data_access_object_class,
+    to_dao,
+)
 from krrood.ormatic.utils import create_engine
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,15 +14,27 @@ from sqlalchemy.orm import Session
 from cramph.composites import Sequence
 from cramph.executor import StatechartExecutor
 from cramph.monitors import CountTicks
-from cramph.node import EndStatechart
-from cramph.orm.ormatic_interface import Base, CountTicksDAO
+from cramph.node import CancelStatechart, EndStatechart
+from cramph.nodes_for_testing import (
+    ConstFalseNode,
+    ConstTrueNode,
+    NodeAssertionError,
+    NodeAssertionErrorNamingANode,
+)
 from cramph.statechart import Statechart
+from cramph.visualization import RvizVisualization
 
 # %% fixtures
 
 
 @pytest.fixture
 def session():
+    """
+    :return: A session on an in-memory database holding cramph's tables, which are dropped
+        again after the test.
+    """
+    from cramph.orm.ormatic_interface import Base
+
     session = Session(create_engine("sqlite:///:memory:"))
     Base.metadata.create_all(bind=session.bind)
     yield session
@@ -41,11 +60,24 @@ def statechart_run_to_its_end(statechart_executor: StatechartExecutor) -> Statec
         ]
     )
     statechart = Statechart(context=statechart_executor.context)
-    statechart.add_node(steps)
-    statechart.add_node(EndStatechart.when_true(steps))
-    statechart_executor.compile(statechart)
+    statechart.add_node(node=steps)
+    statechart.add_node(node=EndStatechart.when_true(node=steps))
+    statechart_executor.compile(statechart=statechart)
     statechart_executor.tick_until_end(timeout=100)
     return statechart
+
+
+def store_and_read_back(session: Session, statechart: Statechart) -> Statechart:
+    """
+    :param session: The session to store `statechart` through.
+    :param statechart: The statechart to store.
+    :return: `statechart` as read back from the database.
+    """
+    stored = to_dao(statechart)
+    session.add(stored)
+    session.commit()
+    session.expunge_all()
+    return session.scalars(select(type(stored))).one().from_dao()
 
 
 @pytest.fixture
@@ -53,11 +85,34 @@ def statechart_read_back(session, statechart_run_to_its_end: Statechart) -> Stat
     """
     :return: :func:`statechart_run_to_its_end` as read back from the database.
     """
-    stored = to_dao(statechart_run_to_its_end)
-    session.add(stored)
-    session.commit()
-    session.expunge_all()
-    return session.scalars(select(type(stored))).one().from_dao()
+    return store_and_read_back(session, statechart_run_to_its_end)
+
+
+@pytest.fixture
+def cancelled_statechart(statechart_executor: StatechartExecutor) -> Statechart:
+    """
+    :return: A statechart with a node still running, ticked until a cancel node ended
+        it with an error naming that node.
+    """
+    running = ConstFalseNode()
+    trigger = ConstTrueNode()
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_nodes(
+        nodes=[
+            running,
+            trigger,
+            CancelStatechart.when_true(
+                node=trigger,
+                exception=NodeAssertionErrorNamingANode(
+                    reason="cancelled", node=running
+                ),
+            ),
+        ]
+    )
+    statechart_executor.compile(statechart=statechart)
+    with pytest.raises(NodeAssertionError):
+        statechart_executor.tick_until_end(timeout=100)
+    return statechart
 
 
 # %% statechart node persistence
@@ -69,8 +124,10 @@ class TestStatechartNodeSurvivesRoundTrip:
     """
 
     def test_node_fields_are_read_back_unchanged(
-        self, session, tick_counting_node
+        self, *, session, tick_counting_node
     ) -> None:
+        from cramph.orm.ormatic_interface import CountTicksDAO
+
         session.add(to_dao(tick_counting_node))
         session.commit()
         session.expunge_all()
@@ -91,7 +148,7 @@ class TestStatechartSurvivesRoundTrip:
     """
 
     def test_nodes_are_read_back_in_index_order(
-        self, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
+        self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
     ) -> None:
         assert [
             (type(node), node.name, node.parent_node_index)
@@ -102,7 +159,7 @@ class TestStatechartSurvivesRoundTrip:
         ]
 
     def test_transitions_connect_the_same_nodes(
-        self, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
+        self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
     ) -> None:
         def transitions(statechart: Statechart) -> list[tuple[int, int, str]]:
             graph = statechart.rx_graph
@@ -116,7 +173,7 @@ class TestStatechartSurvivesRoundTrip:
         )
 
     def test_state_history_is_read_back(
-        self, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
+        self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
     ) -> None:
         def history(statechart: Statechart) -> list[tuple[int, list, list]]:
             return [
@@ -131,7 +188,7 @@ class TestStatechartSurvivesRoundTrip:
         assert history(statechart_read_back) == history(statechart_run_to_its_end)
 
     def test_current_state_is_the_last_one_recorded(
-        self, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
+        self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
     ) -> None:
         assert (
             statechart_read_back.life_cycle_state
@@ -141,3 +198,41 @@ class TestStatechartSurvivesRoundTrip:
             statechart_read_back.observation_state
             == statechart_run_to_its_end.observation_state
         )
+
+    def test_cancelling_node_is_read_back(
+        self, *, session, cancelled_statechart: Statechart
+    ) -> None:
+        read_back = store_and_read_back(session, cancelled_statechart)
+
+        assert [
+            None if item.cancelled_by is None else item.cancelled_by.index
+            for item in read_back.state_history.items
+        ] == [
+            None if item.cancelled_by is None else item.cancelled_by.index
+            for item in cancelled_statechart.state_history.items
+        ]
+
+    def test_cancellation_error_is_read_back_with_a_copy_of_the_node_it_names(
+        self, *, session, cancelled_statechart: Statechart
+    ) -> None:
+        read_back = store_and_read_back(session, cancelled_statechart)
+
+        original = cancelled_statechart.state_history.latest_item.cancellation_error
+        error = read_back.state_history.latest_item.cancellation_error
+        assert (type(error), error.reason, type(error.node), error.node.name) == (
+            type(original),
+            original.reason,
+            type(original.node),
+            original.node.name,
+        )
+
+
+# %% classes the schema leaves out
+
+
+def test_rviz_visualization_has_no_table() -> None:
+    """
+    The RViz visualization wraps a ROS node rather than holding data, so the schema
+    leaves it out, and generating the schema needs no ROS.
+    """
+    assert get_data_access_object_class(RvizVisualization) is None
