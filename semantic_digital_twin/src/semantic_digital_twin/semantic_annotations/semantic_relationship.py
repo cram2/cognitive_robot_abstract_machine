@@ -146,8 +146,8 @@ class HasSemanticRelationships(SemanticAnnotation, Mixin):
         """
         :param entity: The entity this annotation may be related to.
         :param relationship_type: The kind of relationship.
-        :return: The first field of ``relationship_type`` whose value is ``entity`` or,
-            for a list field, contains it; ``None`` when no such field holds it.
+        :return: The first field of ``relationship_type`` that holds ``entity``, as its
+            value or as an element of its list. ``None`` when no field holds it.
         """
         for wrapped_field in self.semantic_relationship_fields(
             relationship_type=relationship_type
@@ -173,8 +173,9 @@ class HasSemanticRelationships(SemanticAnnotation, Mixin):
 
     def _remove_from_field(self, *, entity: Any, wrapped_field: WrappedField) -> None:
         """
-        Take ``entity`` out of ``wrapped_field``: removed when the field holds a list,
-        cleared to ``None`` otherwise.
+        Take ``entity`` out of ``wrapped_field``.
+
+        A list field drops the element, and any other field is set to ``None``.
         """
         if wrapped_field.is_many_to_many_relationship:
             getattr(self, wrapped_field.field.name).remove(entity)

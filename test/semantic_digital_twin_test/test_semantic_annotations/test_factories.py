@@ -1498,7 +1498,9 @@ def test_containment_only_annotation_has_no_add():
 def test_remove_hangs_bottle_cap_from_world_root_on_free_joint() -> None:
     """
     Removing a cap screwed onto a bottle leaves the bottle open and hangs the cap from
-    the world root on a free joint, where it was.
+    the world root on a free joint.
+
+    The cap keeps its pose.
     """
     world = _world_with_root()
     with world.modify_world():
@@ -1537,8 +1539,9 @@ def test_remove_hangs_bottle_cap_from_world_root_on_free_joint() -> None:
 
 def test_remove_takes_drawer_out_of_list_field() -> None:
     """
-    Removing a drawer from a fridge takes it out of the fridge's drawers, while the
-    fridge keeps its door.
+    Removing a drawer from a fridge takes it out of the fridge's drawers.
+
+    The fridge keeps its door.
     """
     world = _world_with_root()
     with world.modify_world():
@@ -1561,8 +1564,8 @@ def test_remove_takes_drawer_out_of_list_field() -> None:
 
 def test_remove_raises_for_annotation_that_is_not_a_part() -> None:
     """
-    Removing an annotation that is not a part of the whole raises PartNotInWhole and
-    leaves the annotation on the connection it hangs from.
+    Removing an annotation that is not a part of the whole raises
+    :class:`PartNotInWhole`. The annotation stays on the connection it hangs from.
     """
     world = _world_with_root()
     with world.modify_world():
@@ -1581,8 +1584,8 @@ def test_remove_raises_for_annotation_that_is_not_a_part() -> None:
 
 def test_remove_takes_part_out_of_the_field_that_holds_it() -> None:
     """
-    Removing a part that more than one part-whole relationship field accepts takes it
-    out of the field it was added to.
+    When more than one part-whole relationship field accepts a part, removing the part
+    clears the field it was added to.
     """
     world = _world_with_root()
     with world.modify_world():
@@ -1601,41 +1604,33 @@ def test_remove_takes_part_out_of_the_field_that_holds_it() -> None:
     assert whole.parts == []
 
 
-def test_remove_aperture_restores_the_geometry_of_the_wall() -> None:
+def test_remove_door_takes_its_entry_way_out_of_the_cabinet() -> None:
     """
-    Removing an aperture that was cut out of a wall fills the hole back in and hangs the
-    aperture from the world root.
+    Removing a door from a cabinet also moves the door's entry way off the cabinet.
+
+    The entry way keeps its pose.
     """
     world = _world_with_root()
     with world.modify_world():
-        wall = Wall.create_with_new_body_in_world(
-            name="wall", scale=Scale(0.1, 4, 2), world=world
+        cabinet = Cabinet.create_with_new_body_in_world(
+            name="cabinet", world=world, scale=Scale(0.5, 0.5, 1.0)
         )
         door = Door.create_with_new_body_in_world(
-            name="door", scale=Scale(0.03, 1, 2), world=world
+            name="door", scale=Scale(0.03, 0.5, 1.0), world=world
         )
-        aperture = Aperture.create_with_new_region_in_world_from_body(
-            name="aperture", world=world, body=door.root
-        )
-    uncut_wall_event = wall.root.collision.bounding_box_collection_in_frame(
-        reference_frame=wall.root
-    ).event
-    with world.modify_world():
-        wall.add(part=aperture)
-    cut_wall_event = wall.root.collision.bounding_box_collection_in_frame(
-        reference_frame=wall.root
-    ).event
-    assert not (uncut_wall_event - cut_wall_event).is_empty()
+        cabinet.add(part=door)
+    assert door.entry_way.root.parent_kinematic_structure_entity == cabinet.root
+    world_T_entry_way = door.entry_way.root.global_transform.to_np()
 
     with world.modify_world():
-        wall.remove(part=aperture)
+        cabinet.remove(part=door)
 
-    restored_wall_event = wall.root.collision.bounding_box_collection_in_frame(
-        reference_frame=wall.root
-    ).event
-    assert (restored_wall_event - uncut_wall_event).is_empty()
-    assert (uncut_wall_event - restored_wall_event).is_empty()
-    assert aperture.root.parent_kinematic_structure_entity == world.root
+    assert cabinet.doors == []
+    assert door.root.parent_kinematic_structure_entity == world.root
+    assert door.entry_way.root.parent_kinematic_structure_entity == world.root
+    np.testing.assert_allclose(
+        door.entry_way.root.global_transform.to_np(), world_T_entry_way
+    )
 
 
 # %% movable joints
