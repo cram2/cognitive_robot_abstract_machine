@@ -1,3 +1,7 @@
+"""
+The world entities deserialized from one JSON document, tracked by their identifier.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

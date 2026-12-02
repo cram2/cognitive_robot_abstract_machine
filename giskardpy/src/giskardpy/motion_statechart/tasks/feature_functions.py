@@ -71,8 +71,8 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
         """
         Return the controlled and reference features.
 
-        :return: Tuple (controlled_feature, reference_feature), each a Point3Dimensional or
-            Vector3Dimensional.
+        :return: Tuple (controlled_feature, reference_feature), each a Point3Dimensional
+            or Vector3Dimensional.
         """
         raise NotImplementedError
 
@@ -154,7 +154,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
         :return: A copy of `root_V_feature` drawn from the visualisation frame of
             `feature`, or from the tip of :attr:`kinematic_chain` if it has none.
         """
-        vector_to_draw = Vector3Dimensional.from_iterable(root_V_feature)
+        vector_to_draw = Vector3Dimensional.from_iterable(data=root_V_feature)
         vector_to_draw.visualisation_frame = (
             feature.visualisation_frame
             if feature.visualisation_frame is not None
@@ -342,7 +342,7 @@ class ReachPoint(
             quadratic_weight=self.weight,
         )
         artifacts.error = self.root_P_controlled_feature.euclidean_distance(
-            self.root_P_reference_feature
+            other=self.root_P_reference_feature
         )
         return artifacts
 
@@ -378,7 +378,7 @@ class AngleGoal(
         """
         artifacts = MotionNodeArtifacts()
         expr = self.root_V_reference_feature.angle_between(
-            self.root_V_controlled_feature
+            other=self.root_V_controlled_feature
         )
 
         artifacts.constraints.add_inequality_constraint(

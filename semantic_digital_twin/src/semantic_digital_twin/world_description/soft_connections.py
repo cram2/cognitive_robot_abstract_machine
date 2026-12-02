@@ -1,3 +1,7 @@
+"""
+Connections that bend a soft section continuously, by its curvature.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

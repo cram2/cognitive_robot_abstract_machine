@@ -186,7 +186,7 @@ class IrisSeedingSettings:
     """
 
     def coverage_grid_seeds(
-        self, lower: Point3Dimensional, upper: Point3Dimensional
+        self, *, lower: Point3Dimensional, upper: Point3Dimensional
     ) -> list[Point3Dimensional]:
         """
         Build a regular grid of candidate seed points strictly inside the axis-aligned
@@ -396,7 +396,7 @@ class GraphOfConvexPolygons(
 
         search_box = result.search_space.bounding_boxes[0]
         seeds = list(extra_seed_points) + settings.coverage_grid_seeds(
-            search_box.lower, search_box.upper
+            lower=search_box.lower, upper=search_box.upper
         )
 
         regions: list[HPolyhedron] = []
@@ -418,7 +418,7 @@ class GraphOfConvexPolygons(
         return result
 
     def path_from_to(
-        self, start: Point3Dimensional, goal: Point3Dimensional
+        self, *, start: Point3Dimensional, goal: Point3Dimensional
     ) -> list[Point3Dimensional] | None:
         """
         Calculate a connected path from a start pose to a goal pose.

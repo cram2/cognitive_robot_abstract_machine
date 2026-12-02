@@ -259,11 +259,11 @@ class MilkTransportDemonstration(RobotDemonstration):
             edge nearest the robot's start and turned the way the robot faces it.
         """
         world = surface._world
-        surface_box = surface.collision.as_bounding_box_collection_in_frame(
-            world.root
+        surface_box = surface.collision.bounding_box_collection_in_frame(
+            reference_frame=world.root
         ).bounding_box()
-        milk_box = milk.root.collision.as_bounding_box_collection_in_frame(
-            milk.root
+        milk_box = milk.root.collision.bounding_box_collection_in_frame(
+            reference_frame=milk.root
         ).bounding_box()
         if surface_box.min_x > 0:
             x, yaw = surface_box.min_x + self.milk_depth, 0.0
@@ -283,7 +283,7 @@ class MilkTransportDemonstration(RobotDemonstration):
             :attr:`standing_distance` before it and facing it.
         """
         return Pose2Dimensional.from_pose(
-            (
+            pose=(
                 milk_pose.to_coordinate_change()
                 @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=-self.standing_distance

@@ -309,7 +309,7 @@ class Costmap(Location):
                 )
 
                 yield Pose2Dimensional.from_pose(
-                    Pose3Dimensional(
+                    pose=Pose3Dimensional(
                         position,
                         self._orientation_facing_origin(position=position),
                         self.world.root,
@@ -527,8 +527,15 @@ class VisibilityCostmap(Costmap):
     maximum_height: float
 
     target_object: Body | Pose3Dimensional | None = None
+    """
+    The body or pose the robot has to see; ``None`` leaves the visibility unconstrained.
+    """
 
     def __post_init__(self) -> None:
+        """
+        Places the costmap at the world's root when no :attr:`origin` is given, then
+        builds the map.
+        """
         self.origin: Pose3Dimensional = (
             Pose3Dimensional(reference_frame=self.world.root)
             if not self.origin

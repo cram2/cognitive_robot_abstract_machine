@@ -353,7 +353,7 @@ def _raised(grasp: GraspCandidate, height: float) -> GraspCandidate:
     return GraspCandidate(
         grasp.graspable,
         Pose3Dimensional(
-            position=Point3Dimensional.from_iterable(root_P_grasp),
+            position=Point3Dimensional.from_iterable(data=root_P_grasp),
             orientation=grasp.grasp_pose.quaternion,
             reference_frame=grasp.graspable.root,
         ),
@@ -371,7 +371,7 @@ def _turned_around(grasp: GraspCandidate, nearer_by: float = 0.0) -> GraspCandid
     return GraspCandidate(
         grasp.graspable,
         Pose3Dimensional(
-            position=Point3Dimensional.from_iterable(root_P_grasp),
+            position=Point3Dimensional.from_iterable(data=root_P_grasp),
             orientation=(
                 grasp_pose.rotation_matrix.to_coordinate_change()
                 @ RotationMatrix.from_rpy(yaw=np.pi)
@@ -1014,7 +1014,9 @@ def _standing_pose(world: World) -> Pose2Dimensional:
     :param world: The world the pose is expressed in.
     :return: The pose the robot is sent to before it faces a target.
     """
-    return Pose2Dimensional.from_xy_yaw(*STANDING_POSITION, reference_frame=world.root)
+    return Pose2Dimensional.from_xy_yaw(
+        x=STANDING_POSITION[0], y=STANDING_POSITION[1], reference_frame=world.root
+    )
 
 
 def _placing_the_held_milk(

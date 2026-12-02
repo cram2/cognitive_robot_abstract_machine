@@ -1,3 +1,9 @@
+"""
+Parsers of mesh files into worlds, one per file format.
+"""
+
+from __future__ import annotations
+
 import os
 from dataclasses import dataclass
 

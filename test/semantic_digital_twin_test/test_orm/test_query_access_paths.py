@@ -46,7 +46,7 @@ axes = [
     Vector3Dimensional(0.0, 0.0, 1.0),
     Vector3Dimensional(0.0, 1.0, 0.0),
     Vector3Dimensional(1.0, 0.0, 0.0),
-    Vector3Dimensional.unit_vector(1.0, 1.0, 1.0),
+    Vector3Dimensional.unit_vector(x=1.0, y=1.0, z=1.0),
 ]
 angles = np.linspace(0.2, 2.8, 12)
 

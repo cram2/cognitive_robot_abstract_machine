@@ -40,7 +40,7 @@ def simple_plan(pr2_apartment_context):
         nodes=[
             NavigateAction(
                 planar_goal_pose=Pose2Dimensional.from_xy_yaw(
-                    1.6, 1.9, reference_frame=world.root
+                    x=1.6, y=1.9, reference_frame=world.root
                 )
             ),
             MoveTorsoAction(torso_state=TorsoState.HIGH),

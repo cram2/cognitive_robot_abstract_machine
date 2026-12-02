@@ -5,6 +5,7 @@ array backend that trains.
 
 from __future__ import annotations
 
+import functools
 import math
 import time
 from abc import ABC, abstractmethod
@@ -17,6 +18,10 @@ from typing_extensions import Iterator, Self
 
 from krrood_compute_resources.memory import DeviceMemory
 
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
+    DependsOnSeedSequence,
+)
 from krrood.probabilistic_models.learning.parameters.step_memory import StepMemory
 from krrood.probabilistic_models.learning.parameters.exceptions import (
     NotEnoughMemoryError,
@@ -271,7 +276,7 @@ class LearningRatePlateau:
 
 
 @dataclass(kw_only=True)
-class MiniBatches:
+class MiniBatches(DependsOnSeedSequence):
     """
     Splits the rows of the training arrays into shuffled mini-batches, anew every epoch.
     """
@@ -281,30 +286,20 @@ class MiniBatches:
     The number of rows of every batch but the last, all rows if ``None``.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+    )
     """
-    The seed of the shuffling.
+    The seed sequence of the shuffling; every training starts a new generator from it.
     """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator that shuffles the rows of every epoch.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Seed :attr:`random_number_generator` with :attr:`seed`.
-        """
-        self.random_number_generator = np.random.default_rng(self.seed)
 
     @classmethod
     def fitting_in_memory(
-        cls, *, memory: DeviceMemory, step_memory: StepMemory, seed: int = 69
+        cls, *, memory: DeviceMemory, step_memory: StepMemory
     ) -> Self:
         """
         :param memory: The memory of the device that trains.
         :param step_memory: The memory one training step allocates.
-        :param seed: The seed of the shuffling.
         :return: Mini-batches of the most rows whose steps fit in the free memory.
         :raises NotEnoughMemoryError: If not even a step on one row fits.
         """
@@ -316,27 +311,39 @@ class MiniBatches:
                 fixed_bytes=step_memory.fixed_bytes,
                 bytes_per_row=step_memory.bytes_per_row,
             )
-        return cls(batch_size=batch_size, seed=seed)
+        return cls(batch_size=batch_size)
 
-    def row_indices_of_epoch(self, *, number_of_rows: int) -> Iterator[SampleRows]:
+    def row_indices_of_epoch(
+        self, *, number_of_rows: int, random_number_generator: np.random.Generator
+    ) -> Iterator[SampleRows]:
         """
         :param number_of_rows: The number of rows of every training array.
+        :param random_number_generator: The generator that shuffles the rows, one of
+            :meth:`random_number_generator` that every epoch of a training continues.
         :return: The indices of the rows of every batch of one epoch, together every
             row once.
         """
-        order = self.random_number_generator.permutation(number_of_rows)
+        order = random_number_generator.permutation(number_of_rows)
         step = number_of_rows if self.batch_size is None else self.batch_size
         for start in range(0, number_of_rows, step):
             yield order[start : start + step]
 
     def batches_of_epoch(
-        self, *, arguments: tuple[BackendArray, ...]
+        self,
+        *,
+        arguments: tuple[BackendArray, ...],
+        random_number_generator: np.random.Generator,
     ) -> Iterator[tuple[BackendArray, ...]]:
         """
         :param arguments: The training arrays, one row per training example each.
+        :param random_number_generator: The generator that shuffles the rows, see
+            :meth:`row_indices_of_epoch`.
         :return: The batches of one epoch, each holding the same rows of every array.
         """
-        for rows in self.row_indices_of_epoch(number_of_rows=arguments[0].shape[0]):
+        for rows in self.row_indices_of_epoch(
+            number_of_rows=arguments[0].shape[0],
+            random_number_generator=random_number_generator,
+        ):
             yield self.selected_rows(arguments=arguments, rows=rows)
 
     @staticmethod
@@ -376,6 +383,14 @@ class MiniBatchTraining(ABC):
     """
     How the rows of :attr:`arguments` are split into the batches of every epoch.
     """
+
+    @functools.cached_property
+    def row_order_generator(self) -> np.random.Generator:
+        """
+        :return: The generator that shuffles the rows of every epoch of this training,
+            started from the seed sequence of :attr:`mini_batches`.
+        """
+        return self.mini_batches.seed_sequence.random_number_generator()
 
     @abstractmethod
     def step_on_batch(self, *, batch: tuple[BackendArray, ...]) -> float | BackendArray:
@@ -420,7 +435,8 @@ class MiniBatchTraining(ABC):
         """
         total_loss = 0.0
         for rows in self.mini_batches.row_indices_of_epoch(
-            number_of_rows=self.arguments[0].shape[0]
+            number_of_rows=self.arguments[0].shape[0],
+            random_number_generator=self.row_order_generator,
         ):
             total_loss += self.step_on_rows(rows=rows) * rows.shape[0]
         return float(total_loss) / self.arguments[0].shape[0]

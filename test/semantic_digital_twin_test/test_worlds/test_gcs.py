@@ -132,7 +132,7 @@ def test_reachability(
     )
 
     path = graph_of_convex_sets_unit_box.graph_of_convex_sets.path_from_to(
-        start_point, target_point
+        start=start_point, goal=target_point
     )
     # Shortcutting collapses the two waypoints hugging the box's corner into one,
     # since a straight line from start_point to (0, 2, 0.5) already clears the box.
@@ -183,7 +183,7 @@ def test_from_world(table_world: World):
     start = Point3Dimensional(-4.5, -0.5, 0.4, reference_frame=table_world.root)
     target = Point3Dimensional(-2.5, 1.5, 0.9, reference_frame=table_world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, target)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=target)
 
     assert path is not None
     assert len(path) > 1
@@ -195,7 +195,9 @@ def test_from_world(table_world: World):
         target_unsearched = Point3Dimensional(
             10, 10, 10, reference_frame=table_world.root
         )
-        graph_of_convex_sets.path_from_to(start_unsearched, target_unsearched)
+        graph_of_convex_sets.path_from_to(
+            start=start_unsearched, goal=target_unsearched
+        )
 
 
 def test_a_body_left_out_of_the_obstacles_leaves_its_space_free(table_world: World):
@@ -221,7 +223,7 @@ def test_a_body_left_out_of_the_obstacles_leaves_its_space_free(table_world: Wor
     )
     top = table_world.get_body_by_name("top")
     inside_the_top = (
-        top.collision.as_bounding_box_collection_in_frame(table_world.root)
+        top.collision.bounding_box_collection_in_frame(reference_frame=table_world.root)
         .bounding_box()
         .center
     )
@@ -409,7 +411,7 @@ def test_navigation_map_path_returns_point_2_dimensional_waypoints(
 
     start = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
     goal = Point2Dimensional(-2.5, 1.5, reference_frame=table_world.root)
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     assert path is not None
     assert len(path) > 1
@@ -485,12 +487,12 @@ def test_from_world_with_rotated_box():
     start = Point3Dimensional(-1, 0, 0.5, reference_frame=world.root)
     target = Point3Dimensional(4, 0, 0.5, reference_frame=world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, target)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=target)
     assert path is not None
 
     for bounding_box in graph_of_convex_sets.graph.nodes():
         bounding_box_T_world: Pose3Dimensional = world.transform(
-            bounding_box.as_shape().origin, world.root
+            bounding_box.to_box().origin, world.root
         ).pose
 
         assert bounding_box_T_world.roll == 0
@@ -542,7 +544,7 @@ def test_path_from_to_prefers_shorter_distance_over_fewer_hops():
     start = Point3Dimensional(0.5, 0.5, 0.5, reference_frame=world.root)
     goal = Point3Dimensional(10.5, 0.5, 0.5, reference_frame=world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     total_length = sum(
         float(np.linalg.norm(a.to_np()[:3] - b.to_np()[:3]))
@@ -578,7 +580,7 @@ def test_path_from_to_shortcuts_redundant_waypoints():
     start = Point3Dimensional(0.5, 0.5, 0.5, reference_frame=world.root)
     goal = Point3Dimensional(10.5, 0.5, 0.5, reference_frame=world.root)
 
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     # Every intermediate waypoint is redundant: the straight line from start to goal
     # never leaves the corridor, so it should be shortcut down to just the endpoints.
@@ -620,7 +622,7 @@ def test_path_from_to_scales_to_a_real_apartment_scene():
 
     start = Point3Dimensional(0.8, 1.0, 0.6, reference_frame=world.root)
     goal = Point3Dimensional(0.8, 2.3, 0.6, reference_frame=world.root)
-    path = graph_of_convex_sets.path_from_to(start, goal)
+    path = graph_of_convex_sets.path_from_to(start=start, goal=goal)
 
     assert path is not None
     assert len(path) > 1
@@ -735,8 +737,8 @@ def test_planar_free_space_computes_a_missing_supporting_surface():
 
     graph = floor.planar_free_space(max_height=2.0)
 
-    surface_box = floor.supporting_surface.area.as_bounding_box_collection_at_origin(
-        HomogeneousTransformationMatrix3Dimensional(reference_frame=floor.root)
+    surface_box = floor.supporting_surface.area.bounding_box_collection_at_origin(
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=floor.root)
     ).bounding_box()
     search_box = graph.search_space.bounding_box()
     assert search_box.min_x == pytest.approx(surface_box.min_x)
@@ -754,15 +756,17 @@ def test_planar_free_space_lays_its_path_on_the_surface_top():
     floor = _floor_with_an_obstacle_standing_on_it()
     world = floor._world
     floor_top = (
-        floor.root.collision.as_bounding_box_collection_in_frame(world.root)
+        floor.root.collision.bounding_box_collection_in_frame(
+            reference_frame=world.root
+        )
         .bounding_box()
         .max_z
     )
 
     graph = floor.planar_free_space(max_height=2.0)
     path = graph.path_from_to(
-        Point2Dimensional(-1.5, 0.0, reference_frame=world.root),
-        Point2Dimensional(1.5, 0.0, reference_frame=world.root),
+        start=Point2Dimensional(-1.5, 0.0, reference_frame=world.root),
+        goal=Point2Dimensional(1.5, 0.0, reference_frame=world.root),
     )
 
     for waypoint in path:
@@ -826,7 +830,8 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
 
     world_P_start = Point2Dimensional(8.0, 0.0, reference_frame=world.root)
     path = graph.path_from_to(
-        world_P_start, Point2Dimensional(12.0, 0.0, reference_frame=world.root)
+        start=world_P_start,
+        goal=Point2Dimensional(12.0, 0.0, reference_frame=world.root),
     )
 
     # The wall forces a detour, so the path carries waypoints beyond its two endpoints.
@@ -850,7 +855,7 @@ def _footprint_in_frame(
     :return: The projection of ``point`` onto the plane of ``frame``.
     """
     return Point2Dimensional.from_point_3_dimensional(
-        world.transform(point.to_point_3_dimensional(), frame)
+        point=world.transform(point.to_point_3_dimensional(), frame)
     )
 
 
@@ -895,7 +900,7 @@ def test_path_from_to_rejects_a_point_outside_the_search_space(table_world: Worl
     unsearched = Point2Dimensional(10, 10, reference_frame=table_world.root)
 
     with pytest.raises(PointOutsideSearchSpaceError) as raised:
-        navigation_map.path_from_to(free, unsearched)
+        navigation_map.path_from_to(start=free, goal=unsearched)
 
     assert raised.value.point is unsearched
     assert raised.value.search_space == navigation_map.search_space.bounding_box()
@@ -911,7 +916,7 @@ def test_path_from_to_rejects_a_point_inside_an_obstacle(table_world: World):
     under_the_table = Point2Dimensional(-3.5, 0.5, reference_frame=table_world.root)
 
     with pytest.raises(PointOccupiedError):
-        navigation_map.path_from_to(free, under_the_table)
+        navigation_map.path_from_to(start=free, goal=under_the_table)
 
 
 def test_path_from_to_accepts_points_in_another_reference_frame(table_world: World):
@@ -926,8 +931,12 @@ def test_path_from_to_accepts_points_in_another_reference_frame(table_world: Wor
     world_P_goal = Point2Dimensional(-2.5, 1.5, reference_frame=table_world.root)
 
     path = navigation_map.path_from_to(
-        _footprint_in_frame(world=table_world, point=world_P_start, frame=table_top),
-        _footprint_in_frame(world=table_world, point=world_P_goal, frame=table_top),
+        start=_footprint_in_frame(
+            world=table_world, point=world_P_start, frame=table_top
+        ),
+        goal=_footprint_in_frame(
+            world=table_world, point=world_P_goal, frame=table_top
+        ),
     )
 
     assert all(
@@ -955,7 +964,7 @@ def test_node_of_point_answers_with_the_free_box_a_point_falls_into(
 
     free = Point2Dimensional(-4.5, -0.5, reference_frame=table_world.root)
 
-    assert navigation_map.node_of_point(free).contains(free)
+    assert navigation_map.node_of_point(free).contains(point=free)
 
 
 def test_node_of_point_rejects_a_point_no_free_box_covers(table_world: World):
@@ -1159,5 +1168,5 @@ def test_free_space_from_world_keeps_the_given_height_clearance_off_obstacles():
     with pytest.raises(PointOccupiedError):
         graph_of_convex_sets.node_of_point(within_the_clearance)
     assert graph_of_convex_sets.node_of_point(above_the_clearance).contains(
-        above_the_clearance
+        point=above_the_clearance
     )

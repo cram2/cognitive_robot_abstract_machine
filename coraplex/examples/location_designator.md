@@ -164,7 +164,7 @@ location samples at most `number_of_samples` candidates. It draws them with the 
 from krrood_spatial_math.spatial_types import Point3Dimensional
 
 location = VisibilityLocation(
-    target_pose=Pose3Dimensional(Point3Dimensional.from_iterable([-1, 0, 1.2]), reference_frame=world.root),
+    target_pose=Pose3Dimensional(Point3Dimensional.from_iterable(data=[-1, 0, 1.2]), reference_frame=world.root),
     context=context,
     number_of_samples=5,
 )

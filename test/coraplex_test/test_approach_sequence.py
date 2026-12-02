@@ -246,7 +246,7 @@ def test_grasp_pose_is_the_middle_of_the_sequence(boxed_pr2_world):
 
     np.testing.assert_allclose(
         poses.grasp.to_np(),
-        end_effector.tool_frame_goal_for_grasp(grasp.grasp_pose).to_np(),
+        end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp.grasp_pose).to_np(),
         atol=1e-9,
     )
 
@@ -391,7 +391,7 @@ def test_a_grasp_is_aimed_at_the_point_the_fingers_meet_at(boxed_pr2_world):
 
     np.testing.assert_allclose(
         poses.grasp.to_np(),
-        end_effector.tool_frame_goal_for_grasp(grasp.grasp_pose).to_np(),
+        end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp.grasp_pose).to_np(),
         atol=1e-9,
     )
 

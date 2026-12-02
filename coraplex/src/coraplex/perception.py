@@ -12,10 +12,10 @@ from datetime import timedelta
 import numpy as np
 
 from krrood.patterns.classproperty import classproperty
+from coraplex.ticked_node import CoraplexTickedNode
 from cramph.node import EndedByOwner, FailsOnObservingFalse
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
-from cramph.node import StatechartNode
 from giskardpy.motion_statechart.ros_context import RosContextExtension
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from rclpy.action import ActionClient
@@ -116,7 +116,7 @@ class PerceptionQuery(SubclassJSONSerializer):
         region_bodies = [
             body
             for body in bodies
-            if self.region.contains(body.global_transform.position)
+            if self.region.contains(point=body.global_transform.position)
         ]
 
         robot_camera = self.robot.get_default_camera()
@@ -231,7 +231,7 @@ class Detection:
         root_V_target = root_P_target - root_T_frame.position
 
         flip_z = root_T_frame[2, 2] < 0
-        flip_x = root_T_frame.rotation_matrix.x_vector().dot(root_V_target) > 0
+        flip_x = root_T_frame.rotation_matrix.x_vector().dot(other=root_V_target) > 0
 
         return root_T_frame @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             roll=np.pi if flip_z and not flip_x else 0,
@@ -451,7 +451,7 @@ class RoboKudoPerception(PerceptionInterface):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class PerceptionTask(EndedByOwner, FailsOnObservingFalse, StatechartNode):
+class PerceptionTask(CoraplexTickedNode, EndedByOwner, FailsOnObservingFalse):
     """
     Statechart node that answers a perception query and writes what it saw into the
     world.

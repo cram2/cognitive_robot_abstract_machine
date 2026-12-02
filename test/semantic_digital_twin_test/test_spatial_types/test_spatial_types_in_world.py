@@ -67,12 +67,14 @@ class TestPoint2DimensionalFromPoint3InWorld:
         root, tip = rotated_mini_world.root, rotated_mini_world.bodies[1]
         point = Point3Dimensional(1.0, 0.0, 2.0, reference_frame=tip)
 
-        projected = Point2Dimensional.from_point_3_dimensional(point, plane_frame=root)
+        projected = Point2Dimensional.from_point_3_dimensional(
+            point=point, plane_frame=root
+        )
 
         assert projected.reference_frame is root
         np.testing.assert_allclose(
             projected.to_np(),
-            EmbeddedPlaneProjection(plane_frame=root).project(point).to_np(),
+            EmbeddedPlaneProjection(plane_frame=root).project(point=point).to_np(),
             atol=1e-12,
         )
 
@@ -82,12 +84,14 @@ class TestPoint2DimensionalFromPoseInWorld:
         root, tip = rotated_mini_world.root, rotated_mini_world.bodies[1]
         pose = Pose3Dimensional.from_xyz_rpy(x=1.0, z=2.0, yaw=0.3, reference_frame=tip)
 
-        projected = Point2Dimensional.from_pose(pose, plane_frame=root)
+        projected = Point2Dimensional.from_pose(pose=pose, plane_frame=root)
 
         assert projected.reference_frame is root
         np.testing.assert_allclose(
             projected.to_np(),
-            EmbeddedPlaneProjection(plane_frame=root).project(pose.position).to_np(),
+            EmbeddedPlaneProjection(plane_frame=root)
+            .project(point=pose.position)
+            .to_np(),
             atol=1e-12,
         )
 
@@ -104,12 +108,14 @@ class TestPose2DimensionalFromPoseInWorld:
             1, 0, 2, 0, 0, 0.3, reference_frame=tip
         )
 
-        p2 = Pose2Dimensional.from_pose(tip_pose, plane_frame=root)
+        p2 = Pose2Dimensional.from_pose(pose=tip_pose, plane_frame=root)
 
         assert p2.reference_frame is root
         np.testing.assert_allclose(
             p2.to_np(),
-            Pose2Dimensional.from_pose(mini_world.transform(tip_pose, root)).to_np(),
+            Pose2Dimensional.from_pose(
+                pose=mini_world.transform(tip_pose, root)
+            ).to_np(),
             atol=1e-12,
         )
 
@@ -122,7 +128,7 @@ class TestOrthogonalProjectionInWorld:
         tip_P_point = Point3Dimensional(1, 0, 2, reference_frame=tip)
         root_P_point = tilted_world.transform(tip_P_point, root)
 
-        projected = EmbeddedPlaneProjection(plane_frame=root).project(tip_P_point)
+        projected = EmbeddedPlaneProjection(plane_frame=root).project(point=tip_P_point)
 
         assert projected.reference_frame is root
         np.testing.assert_allclose(

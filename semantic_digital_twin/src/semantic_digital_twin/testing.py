@@ -235,6 +235,9 @@ def world_setup_simple():
 
 @pytest.fixture()
 def ray_test_world():
+    """
+    :return: A world of a few boxes to cast rays at.
+    """
     world = World()
     root = Body(name=PrefixedName(name="root", prefix="world"))
     body1 = Body(

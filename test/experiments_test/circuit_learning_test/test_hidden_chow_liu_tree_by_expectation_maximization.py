@@ -101,7 +101,7 @@ def test_every_phase_trains_and_raises_the_training_log_likelihood(
     untrained = HiddenChowLiuTree(
         variables=dataset.variables,
         hidden_states=method.hidden_states,
-        seed=method.seed,
+        seed_sequence=method.structure_seed_sequence,
     ).build_circuit(data=rows)
 
     with jax.enable_x64(True):

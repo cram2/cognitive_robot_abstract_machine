@@ -182,7 +182,7 @@ class TestPose2DimensionalFromPose:
     def test_roundtrip(self):
         original = Pose2Dimensional.from_xy_yaw(x=1.5, y=-2.5, yaw=0.7)
         pose3d = original.pose
-        recovered = Pose2Dimensional.from_pose(pose3d)
+        recovered = Pose2Dimensional.from_pose(pose=pose3d)
         assert recovered.x.to_np() == pytest.approx(1.5, abs=1e-6)
         assert recovered.y.to_np() == pytest.approx(-2.5, abs=1e-6)
         assert recovered.yaw.to_np() == pytest.approx(0.7, abs=1e-6)
@@ -190,7 +190,7 @@ class TestPose2DimensionalFromPose:
     def test_from_pose_inherits_reference_frame(self):
         frame = NamedFrame("base")
         pose = Pose3Dimensional.from_xyz_rpy(1, 2, 3, 0, 0, 0.5, reference_frame=frame)
-        p2 = Pose2Dimensional.from_pose(pose)
+        p2 = Pose2Dimensional.from_pose(pose=pose)
         assert p2.reference_frame is frame
 
 

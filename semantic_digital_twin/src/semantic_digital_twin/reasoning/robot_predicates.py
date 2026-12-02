@@ -1,3 +1,7 @@
+"""
+Predicates about a robot: what it holds, sees and collides with.
+"""
+
 # %% Imports
 from __future__ import annotations
 
@@ -198,6 +202,10 @@ def is_gripper_holding_something(gripper: EndEffector) -> bool:
 
 @symbolic_function
 def is_pose_free_for_robot(robot: AbstractRobot, pose: Pose3Dimensional) -> bool:
+    """
+    :return: Whether the robot's base, placed at ``pose``, collides with no body other
+        than the robot's own and the floor.
+    """
     return not PlaceIsOccupied(
         box=robot.mobile_base.bounding_box,
         pose=pose,

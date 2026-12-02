@@ -48,3 +48,11 @@ workspace = [
     "krrood-random-events",
     "semantic_digital_twin",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/experiments/_version.py" },
+]

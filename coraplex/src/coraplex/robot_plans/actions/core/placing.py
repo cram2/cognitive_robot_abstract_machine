@@ -164,7 +164,7 @@ class PlaceAction(
             ),
         )
         place_sequence = self.grasp_pose_sequence(
-            reference_T_grasp=grasp.moved_to(self.goal_pose),
+            reference_T_grasp=grasp.moved_to(reference_T_object=self.goal_pose),
             end_effector=end_effector,
             grasp_candidate=grasp,
         )

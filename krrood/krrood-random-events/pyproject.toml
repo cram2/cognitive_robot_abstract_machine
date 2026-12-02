@@ -91,3 +91,11 @@ dependencies = [
 workspace = [
     "krrood-serialization",
 ]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/random_events/_version.py" },
+]

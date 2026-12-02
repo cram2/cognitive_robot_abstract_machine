@@ -14,6 +14,7 @@ import numpy as np
 import krrood.symbolic_math.symbolic_math as sm
 from cramph.composites import Parallel
 from cramph.data_types import ObservationStateValue
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import StatechartNode
 from cramph.world_access import WorldAccess
 from giskardpy.motion_statechart.forward_kinematics_binding import (
@@ -177,7 +178,7 @@ class CartesianPosition(
             artifacts=artifacts, goal=root_P_goal, current=root_P_current
         )
 
-        artifacts.error = root_P_goal.euclidean_distance(root_P_current)
+        artifacts.error = root_P_goal.euclidean_distance(other=root_P_current)
         return artifacts
 
 
@@ -522,7 +523,7 @@ class CartesianPositionTrajectory(
         """
         self.goal_reference_frame_P_current_target_point = (
             Point3Dimensional.create_with_variables(
-                "goal_reference_frame_P_current_target_point"
+                name="goal_reference_frame_P_current_target_point"
             )
         )
         self.goal_reference_frame_P_current_target_point.reference_frame = (
@@ -609,7 +610,7 @@ class CartesianPositionStraight(
         root_V_line = root_P_goal - root_P_line_start
         # scale normalizes in place, so the length has to be read before it
         line_length = root_V_line.norm()
-        root_V_line.scale(1)
+        root_V_line.scale(a=1)
         root_R_line = RotationMatrix.from_x_axis(root_V_line)
         line_V_travelled = root_R_line.inverse().to_coordinate_change() @ (
             root_P_tip - root_P_line_start
@@ -645,7 +646,7 @@ class CartesianPositionStraight(
             artifacts=artifacts, goal=root_P_goal, current=root_P_tip
         )
 
-        artifacts.error = root_P_goal.euclidean_distance(root_P_tip)
+        artifacts.error = root_P_goal.euclidean_distance(other=root_P_tip)
         return artifacts
 
 
@@ -705,6 +706,7 @@ class CartesianOrientation(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class CartesianPose(
+    GiskardTickedNode,
     Parallel,
     HasKinematicChainParameter,
     HasGoalPoseParameter,
@@ -865,7 +867,7 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
             quadratic_weight=self.weight,
             name="position",
         )
-        return root_P_tip_when_started.euclidean_distance(root_P_tip) <= threshold
+        return root_P_tip_when_started.euclidean_distance(other=root_P_tip) <= threshold
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

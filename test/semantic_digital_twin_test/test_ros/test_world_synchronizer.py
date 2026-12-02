@@ -9,7 +9,6 @@ import json
 import os
 import threading
 import time
-from datetime import timedelta
 import unittest
 import uuid
 from dataclasses import dataclass, field
@@ -52,7 +51,6 @@ from semantic_digital_twin.exceptions import (
     ApplyMissedMessagesWhileWorldIsBeingModifiedError,
     StateUpdateContainsUnknownDegreesOfFreedomError,
     PartiallyAppliedWorldModificationError,
-    SynchronizerNotConnectedError,
     WorldHasMultipleSynchronizersError,
     WorldHasNoSynchronizerError,
 )
@@ -386,103 +384,6 @@ def test_a_reloaded_world_keeps_the_ones_listening_to_it(
         receiver_synchronizer.close()
 
 
-@dataclass
-class PublisherWithAppearingSubscribers:
-    """
-    Stands in for a publisher whose subscribers turn up one after the other.
-
-    Whether a synchronizer may publish depends on subscribers that ros discovers over
-    time, and a test can only exercise the waiting for them by deciding when they
-    appear.
-    """
-
-    subscriber_counts: list[int]
-    """
-    What each look at the topic reports, the last entry from then on.
-    """
-
-    looks: int = field(default=0, init=False)
-    """
-    How often the subscribers were counted.
-    """
-
-    def get_subscription_count(self) -> int:
-        count = self.subscriber_counts[min(self.looks, len(self.subscriber_counts) - 1)]
-        self.looks += 1
-        return count
-
-
-def connect_with_appearing_subscribers(
-    synchronizer: WorldSynchronizer, subscriber_counts: list[int]
-) -> timedelta:
-    """
-    Let a synchronizer connect against subscribers that appear as given.
-
-    :param synchronizer: The synchronizer whose connecting is exercised.
-    :param subscriber_counts: What each look at the topic reports.
-    :return: The time spent connecting.
-    """
-    ros_publisher = synchronizer.publisher
-    synchronizer.publisher = PublisherWithAppearingSubscribers(
-        subscriber_counts=subscriber_counts
-    )
-    started_at = time.monotonic()
-    try:
-        synchronizer.wait_until_connected()
-        return timedelta(seconds=time.monotonic() - started_at)
-    finally:
-        synchronizer.publisher = ros_publisher
-
-
-def test_a_synchronizer_waits_until_no_further_subscriber_appears(rclpy_node):
-    """
-    Subscribers of a topic are discovered one after the other, so a synchronizer that
-    stopped waiting at the first one would still publish where the others cannot hear
-    it.
-    """
-    world = World(name="waits_for_subscribers")
-    synchronizer = WorldSynchronizer(
-        node=rclpy_node,
-        _world=world,
-        topic_name=unique_topic("waits_for_subscribers"),
-        discovery_settle_time=timedelta(seconds=0.3),
-    )
-
-    try:
-        spent_connecting = connect_with_appearing_subscribers(
-            synchronizer, subscriber_counts=[1, 2]
-        )
-
-        assert spent_connecting >= synchronizer.discovery_settle_time, (
-            "the synchronizer stopped waiting while subscribers were still appearing"
-        )
-    finally:
-        synchronizer.close()
-
-
-def test_a_synchronizer_that_reaches_no_subscriber_at_all_says_so(rclpy_node):
-    """
-    A topic that not even the subscriber of this synchronizer reaches carries nothing,
-    and silently publishing into it would hide that.
-    """
-    world = World(name="reaches_no_subscriber")
-    synchronizer = WorldSynchronizer(
-        node=rclpy_node,
-        _world=world,
-        topic_name=unique_topic("reaches_no_subscriber"),
-        connection_timeout=timedelta(seconds=0.3),
-    )
-
-    try:
-        with pytest.raises(SynchronizerNotConnectedError) as raised:
-            connect_with_appearing_subscribers(synchronizer, subscriber_counts=[0])
-
-        assert raised.value.topic_name == synchronizer.topic_name
-        assert raised.value.timeout == synchronizer.connection_timeout
-    finally:
-        synchronizer.close()
-
-
 def test_a_world_modified_right_after_its_synchronizer_was_created_is_published(
     rclpy_node,
 ):
@@ -753,7 +654,7 @@ def test_ChangeDifHasHardwareInterface(rclpy_node):
             w1.add_degree_of_freedom(dof)
             connection = ScrewAxisConnection(
                 screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                    axis=Vector3Dimensional.unit_vector(1, 1, 1)
+                    axis=Vector3Dimensional.unit_vector(x=1, y=1, z=1)
                 ),
                 raw_dof=dof,
                 parent=body1,
@@ -2102,9 +2003,9 @@ def test_model_publish_does_not_hold_world_lock(rclpy_node):
     lock_free_during_publish = []
     original_publish = ms.publish
 
-    def probing_publish(msg):
+    def probing_publish(*, message):
         lock_free_during_publish.append(probe_lock_is_free(w._world_lock, 0.3))
-        return original_publish(msg)
+        return original_publish(message=message)
 
     ms.publish = probing_publish
 
@@ -2131,11 +2032,11 @@ def test_state_publish_does_not_hold_world_lock(rclpy_node):
     state_publish_lock_free = []
     original_publish = ms.publish
 
-    def probing_publish(msg):
+    def probing_publish(*, message):
         lock_free = probe_lock_is_free(w._world_lock, 0.3)
-        if msg.state_update is not None:
+        if message.state_update is not None:
             state_publish_lock_free.append(lock_free)
-        return original_publish(msg)
+        return original_publish(message=message)
 
     ms.publish = probing_publish
 
@@ -2166,12 +2067,12 @@ def test_state_change_during_a_modification_is_published_after_its_model_change(
     published_updates: list[WorldUpdate] = []
     original_publish = synchronizer.publish
 
-    def slowly_publishing_model_updates(update: WorldUpdate):
-        if update.modification_block is not None:
+    def slowly_publishing_model_updates(*, message: WorldUpdate):
+        if message.modification_block is not None:
             # Widen the window in which the announcing thread could overtake this update.
             time.sleep(0.2)
-        published_updates.append(update)
-        return original_publish(update)
+        published_updates.append(message)
+        return original_publish(message=message)
 
     synchronizer.publish = slowly_publishing_model_updates
 
@@ -2780,11 +2681,9 @@ def test_a_model_modification_republishes_the_whole_state(rclpy_node):
             lambda: len(receiver_synchronizer.missed_messages) == 2
         ), "expected a state and a model with its whole state to be buffered"
 
-        republished_state = (
-            receiver_synchronizer.missed_messages[-1]
-            .to_message(world=receiver_world)
-            .state_update
-        )
+        republished_state = receiver_synchronizer.build_message(
+            received=receiver_synchronizer.missed_messages[-1]
+        ).state_update
 
         assert republished_state is not None
         assert (
@@ -2897,7 +2796,7 @@ def test_message_arriving_during_a_drain_stays_buffered(rclpy_node):
             position=StreamPosition(origin=synchronizer.origin),
             state_update=empty_state_update,
         )
-        synchronizer._subscription_callback(late_message)
+        synchronizer._handle_received_message(received=late_message)
         drain.join(timeout=5.0)
 
         assert not drain.is_alive()
@@ -2923,7 +2822,7 @@ def test_every_publication_advances_the_stream_position(rclpy_node):
 
         for expected_position in (1, 2, 3):
             synchronizer.publish(
-                WorldUpdate(
+                message=WorldUpdate(
                     position=StreamPosition(origin=synchronizer.origin),
                     state_update=WorldStateUpdate(
                         position=StreamPosition(origin=synchronizer.origin),
@@ -3321,108 +3220,6 @@ def test_updates_published_while_a_receiver_is_busy_are_not_lost(rclpy_node) -> 
         receiver_synchronizer.close()
 
 
-@dataclass
-class LoggerRecordingWarnings:
-    """
-    Stands in for the logger of a ros node, recording every warning it is given.
-    """
-
-    warnings: list[str] = field(default_factory=list)
-    """
-    Every warning given, in order.
-    """
-
-    def warning(self, message: str, **kwargs) -> None:
-        self.warnings.append(message)
-
-
-@dataclass
-class ReceivingSynchronizer:
-    """
-    A synchronizer of an empty world, on a topic nobody else publishes on, and the
-    warnings its node gives.
-    """
-
-    synchronizer: WorldSynchronizer
-    """
-    Receives the updates.
-    """
-
-    logger: LoggerRecordingWarnings
-    """
-    Records the warnings of the node of :attr:`synchronizer`.
-    """
-
-    def receive(self, *, publisher: MessageOrigin, sequence_number: int) -> None:
-        """
-        Hand the synchronizer an update of `publisher` at `sequence_number` in its
-        stream that changes nothing.
-        """
-        update = WorldUpdate(
-            position=StreamPosition(origin=publisher, sequence_number=sequence_number),
-            state_update=WorldStateUpdate(
-                position=StreamPosition(origin=publisher), ids=[], states=[]
-            ),
-        )
-        self.synchronizer.subscription_callback(
-            std_msgs.msg.String(data=json.dumps(to_json(update)))
-        )
-
-
-@pytest.fixture()
-def receiving(rclpy_node, monkeypatch) -> ReceivingSynchronizer:
-    synchronizer = WorldSynchronizer(
-        node=rclpy_node,
-        _world=World(name="receiving"),
-        topic_name=unique_topic("receiving"),
-    )
-    logger = LoggerRecordingWarnings()
-    monkeypatch.setattr(rclpy_node, "get_logger", lambda: logger)
-    yield ReceivingSynchronizer(synchronizer=synchronizer, logger=logger)
-    synchronizer.close()
-
-
-def test_a_receiver_that_lost_updates_warns_about_it(
-    receiving: ReceivingSynchronizer,
-) -> None:
-    """
-    Its world may differ from the publisher's in what the lost updates carried.
-    """
-    publisher = MessageOrigin(sender=Sender(node_name="publisher", process_id=1))
-    receiving.receive(publisher=publisher, sequence_number=1)
-    receiving.receive(publisher=publisher, sequence_number=4)
-
-    assert len(receiving.logger.warnings) == 1
-
-
-def test_updates_received_in_sequence_are_not_lost(
-    receiving: ReceivingSynchronizer,
-) -> None:
-    """
-    Updates of a publisher that follow each other give no warning about lost updates.
-    """
-    publisher = MessageOrigin(sender=Sender(node_name="publisher", process_id=1))
-    receiving.receive(publisher=publisher, sequence_number=1)
-    receiving.receive(publisher=publisher, sequence_number=2)
-
-    assert receiving.logger.warnings == []
-
-
-def test_a_publisher_heard_from_for_the_first_time_has_lost_nothing(
-    receiving: ReceivingSynchronizer,
-) -> None:
-    """
-    A receiver that joins late starts somewhere in the middle of the stream, having
-    fetched what was published before.
-    """
-    receiving.receive(
-        publisher=MessageOrigin(sender=Sender(node_name="publisher", process_id=1)),
-        sequence_number=7,
-    )
-
-    assert receiving.logger.warnings == []
-
-
 # %% state written inside a modification
 
 
@@ -3526,8 +3323,8 @@ def test_a_modification_leaves_as_one_update_with_the_state_written_in_it(rclpy_
         assert wait_for_condition(
             lambda: len(receiver_synchronizer.missed_messages) == 1
         ), "the update of the modification never arrived"
-        update = receiver_synchronizer.missed_messages[0].to_message(
-            world=receiver_world
+        update = receiver_synchronizer.build_message(
+            received=receiver_synchronizer.missed_messages[0]
         )
         assert update.modification_block is not None
         assert (

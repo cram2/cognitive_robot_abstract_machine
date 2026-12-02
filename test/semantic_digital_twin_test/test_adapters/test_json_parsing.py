@@ -494,7 +494,7 @@ def test_joint_state_resolves_the_connection_it_was_built_from():
             1.0, 2.0, 3.0, 0.1, 0.2, 0.3
         ),
         Pose3Dimensional.from_xyz_quaternion(1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1.0),
-        Pose2Dimensional.from_xy_yaw(1.0, 2.0, 0.3),
+        Pose2Dimensional.from_xy_yaw(x=1.0, y=2.0, yaw=0.3),
     ],
 )
 def test_a_spatial_type_survives_a_json_round_trip(spatial_type):
@@ -592,7 +592,9 @@ def symbolic_pose(variable: FloatVariable, frame: Body) -> Pose3Dimensional:
 
 
 def symbolic_pose2d(variable: FloatVariable, frame: Body) -> Pose2Dimensional:
-    return Pose2Dimensional.from_xy_yaw(variable, 2.0, variable, reference_frame=frame)
+    return Pose2Dimensional.from_xy_yaw(
+        x=variable, y=2.0, yaw=variable, reference_frame=frame
+    )
 
 
 @pytest.mark.parametrize(

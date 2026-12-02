@@ -1,3 +1,8 @@
+"""
+Shelves, their layers and the planar objects on them, as the relational circuit
+experiments read them.
+"""
+
 from __future__ import annotations
 
 import dataclasses

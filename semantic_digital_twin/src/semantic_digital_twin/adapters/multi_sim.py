@@ -1160,14 +1160,14 @@ class MujocoCamera(MultiSimCamera):
         :return: The camera's world-frame orientation.
         """
         forward = target_position - camera_position
-        forward.scale(1)
+        forward.scale(a=1)
         up_hint = Vector3Dimensional.Z()
-        if abs(float(forward.dot(up_hint).to_np().item())) > 0.99:
+        if abs(float(forward.dot(other=up_hint).to_np().item())) > 0.99:
             up_hint = Vector3Dimensional.Y()
 
         z_axis = -forward
         x_axis = up_hint.cross(other=z_axis)
-        x_axis.scale(1)
+        x_axis.scale(a=1)
         return RotationMatrix.from_vectors(x=x_axis, z=z_axis)
 
     @classmethod
@@ -1186,14 +1186,14 @@ class MujocoCamera(MultiSimCamera):
         :param distance_factor: Multiplier applied to the box's bounding diagonal to place the camera.
         :return: The framing camera's world-frame pose.
         """
-        minimum = Point3Dimensional.from_iterable(bounds[0])
-        maximum = Point3Dimensional.from_iterable(bounds[1])
+        minimum = Point3Dimensional.from_iterable(data=bounds[0])
+        maximum = Point3Dimensional.from_iterable(data=bounds[1])
         diagonal_vector = maximum - minimum
         center = minimum + diagonal_vector * 0.5
         diagonal = float(diagonal_vector.norm().to_np().item())
         distance = max(diagonal, minimum_distance) * distance_factor
-        direction = Vector3Dimensional.from_iterable([1.0, -1.0, 1.0])
-        direction.scale(1)
+        direction = Vector3Dimensional.from_iterable(data=[1.0, -1.0, 1.0])
+        direction.scale(a=1)
         position = center + direction * distance
         rotation = cls._look_at_rotation(position, center)
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
@@ -4240,6 +4240,10 @@ class MujocoServoCommands:
 
 @dataclass(eq=False)
 class MujocoSynchronizer(MultiSimSynchronizer):
+    """
+    Synchronizes a world with a running MuJoCo simulation.
+    """
+
     simulator: MujocoSimulator
     entity_converter: type[EntityConverter] = field(default=MujocoConverter)
     entity_spawner: type[EntitySpawner] = field(default=MujocoEntitySpawner)

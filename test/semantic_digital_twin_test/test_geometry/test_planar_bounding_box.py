@@ -131,7 +131,7 @@ def test_planar_bounding_box_contains():
 
     point = Point2Dimensional(0, 0, reference_frame=world.root)
 
-    assert bb.contains(point)
+    assert bb.contains(point=point)
 
 
 def test_planar_bounding_box_does_not_contain_a_point_outside():
@@ -149,7 +149,7 @@ def test_planar_bounding_box_does_not_contain_a_point_outside():
 
     point = Point2Dimensional(10, 10, reference_frame=world.root)
 
-    assert not bb.contains(point)
+    assert not bb.contains(point=point)
 
 
 def test_planar_bounding_box_center():

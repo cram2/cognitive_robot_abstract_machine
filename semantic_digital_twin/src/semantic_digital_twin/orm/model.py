@@ -93,6 +93,10 @@ class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the world's state, spatial types and entities first.
+        """
         return [WorldState, SymbolicSpatialType, WorldEntity]
 
     __hash__ = AlternativeMapping.__hash__
@@ -225,6 +229,9 @@ class AxisAngleMapping(AlternativeMapping[AxisAngle]):
     """
 
     axis: Vector3Dimensional
+    """
+    The axis of the rotation, given in :attr:`reference_frame`.
+    """
     angle: float
     reference_frame: KinematicStructureEntity | None
 
@@ -243,13 +250,28 @@ class AxisAngleMapping(AlternativeMapping[AxisAngle]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the axis's vector first.
+        """
         return [Vector3Dimensional]
 
 
 @dataclass(eq=False)
 class DisplacementMapping(AlternativeMapping[Displacement]):
+    """
+    The translation and rotation vector of a :class:`Displacement`, and the frame they
+    are given in.
+    """
+
     translation: Vector3Dimensional
+    """
+    The translation of the displacement.
+    """
     rotation_vector: Vector3Dimensional
+    """
+    The rotation of the displacement, as an axis scaled by its angle.
+    """
     reference_frame: KinematicStructureEntity | None
 
     @classmethod
@@ -269,6 +291,10 @@ class DisplacementMapping(AlternativeMapping[Displacement]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the vectors first.
+        """
         return [Vector3Dimensional]
 
 
@@ -375,6 +401,9 @@ class HomogeneousTransformationMatrix3DimensionalMapping(
     """
 
     position: Point3Dimensional
+    """
+    The origin of the child frame, given in the reference frame.
+    """
     axis_angle: AxisAngle
 
     reference_frame: KinematicStructureEntity | None
@@ -401,6 +430,10 @@ class HomogeneousTransformationMatrix3DimensionalMapping(
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the position and the rotation first.
+        """
         return [Point3Dimensional, AxisAngle]
 
 
@@ -440,7 +473,15 @@ class RotationMatrixMapping(AlternativeMapping[RotationMatrix]):
 
 @dataclass(eq=False, kw_only=True)
 class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
+    """
+    The position of a :class:`Pose3Dimensional`, its rotation as an axis-angle, and the
+    frame it is given in.
+    """
+
     position: Point3Dimensional
+    """
+    The position of the pose.
+    """
     axis_angle: AxisAngle
     reference_frame: KinematicStructureEntity | None = field(default=None, kw_only=True)
 
@@ -481,6 +522,10 @@ class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the position and the rotation first.
+        """
         return [Point3Dimensional, AxisAngle]
 
 
@@ -520,6 +565,9 @@ class Pose2DimensionalMapping(AlternativeMapping[Pose2Dimensional]):
     """
 
     position: Point2Dimensional
+    """
+    The position of the pose on its plane.
+    """
     yaw: float
     reference_frame: KinematicStructureEntity | None = field(default=None, kw_only=True)
 
@@ -538,6 +586,10 @@ class Pose2DimensionalMapping(AlternativeMapping[Pose2Dimensional]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the position first.
+        """
         return [Point2Dimensional]
 
 

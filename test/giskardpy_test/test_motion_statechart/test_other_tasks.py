@@ -586,11 +586,11 @@ class TestFeatureFunctions:
         root_V_tip_normal = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=tip_normal
         )
-        root_V_tip_normal.scale(1)
+        root_V_tip_normal.scale(a=1)
         root_V_ref_normal = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=reference_normal
         )
-        root_V_ref_normal.scale(1)
+        root_V_ref_normal.scale(a=1)
 
         v_tip_normal = root_V_tip_normal.to_np()[:3]
         v_ref_normal = root_V_ref_normal.to_np()[:3]
@@ -771,7 +771,7 @@ def test_pointing_cone(pr2_world_state_reset: World):
     statechart = Statechart(context=executor.context)
 
     goal_point = Point3Dimensional(-1, 0, 5, reference_frame=root)
-    pointing_axis = Vector3Dimensional.X(tip)
+    pointing_axis = Vector3Dimensional.X(reference_frame=tip)
     cone_theta = radians(20)
     pointing_cone = PointingCone(
         kinematic_chain=KinematicChain(root=root, tip=tip),
@@ -791,7 +791,7 @@ def test_pointing_cone(pr2_world_state_reset: World):
     root_V_pointing_axis = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=pointing_axis
     )
-    root_V_pointing_axis.scale(1)
+    root_V_pointing_axis.scale(a=1)
     v_pointing = root_V_pointing_axis.to_np()[:3]
 
     root_P_goal = pr2_world_state_reset.transform(
@@ -802,7 +802,7 @@ def test_pointing_cone(pr2_world_state_reset: World):
         spatial_object=Point3Dimensional(0, 0, 0, reference_frame=tip),
     )
     root_V_goal_axis = root_P_goal - tip_origin_in_root
-    root_V_goal_axis.scale(1)
+    root_V_goal_axis.scale(a=1)
     v_goal = root_V_goal_axis.to_np()[:3]
 
     eps = 1e-9
@@ -853,11 +853,11 @@ def test_align_planes(pr2_world_state_reset: World):
     root_V_reference_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=reference_normal
     )
-    root_V_reference_normal.scale(1)
+    root_V_reference_normal.scale(a=1)
     root_V_tip_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_normal
     )
-    root_V_tip_normal.scale(1)
+    root_V_tip_normal.scale(a=1)
     v_tip = root_V_tip_normal.to_np()[:3]
     v_goal = root_V_reference_normal.to_np()[:3]
 
@@ -1002,11 +1002,11 @@ def test_align_perpendicular(pr2_world_state_reset: World):
     root_V_reference_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=reference_normal
     )
-    root_V_reference_normal.scale(1)
+    root_V_reference_normal.scale(a=1)
     root_V_tip_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_normal
     )
-    root_V_tip_normal.scale(1)
+    root_V_tip_normal.scale(a=1)
 
     v_tip = root_V_tip_normal.to_np()[:3]
     v_goal = root_V_reference_normal.to_np()[:3]
@@ -1063,11 +1063,11 @@ def test_angle_goal(pr2_world_state_reset: World):
     root_V_tip = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_vector
     )
-    root_V_tip.scale(1)
+    root_V_tip.scale(a=1)
     root_V_ref = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=reference_vector
     )
-    root_V_ref.scale(1)
+    root_V_ref.scale(a=1)
 
     v_tip = root_V_tip.to_np()[:3]
     v_ref = root_V_ref.to_np()[:3]

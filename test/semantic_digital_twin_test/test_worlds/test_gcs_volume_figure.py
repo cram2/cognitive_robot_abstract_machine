@@ -184,10 +184,10 @@ def navigation_scene_of(
     """
     origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
     query = hardest_path_query(graph)
-    waypoints = graph.path_from_to(query.start, query.goal)
+    waypoints = graph.path_from_to(start=query.start, goal=query.goal)
     obstacles = SemanticEnvironmentAnnotation(
         root=world.root, _world=world
-    ).as_bounding_box_collection_at_origin(origin)
+    ).bounding_box_collection_at_origin(origin=origin)
     return NavigationScene(
         graph_of_convex_sets=graph,
         environment_name="barrier",

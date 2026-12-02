@@ -335,7 +335,7 @@ class Sage10kTVStudioDemo(Sage10kAbstractDemoHSRB):
             arm=self.arm,
         )
         present_book = NavigateAction(
-            planar_goal_pose=Pose2Dimensional.from_pose(self.robot_starting_pose)
+            planar_goal_pose=Pose2Dimensional.from_pose(pose=self.robot_starting_pose)
         )
 
         return Sequence(nodes=[open_door, mpa, present_book])
@@ -454,7 +454,10 @@ class Sage10kTropicalWarehouse(Sage10kAbstractDemoHSRB):
         def planar_distance(
             point1: Point3Dimensional, point2: Point3Dimensional
         ) -> Scalar:
-            return point1.euclidean_distance(point2)
+            """
+            :return: The straight-line distance between the two points.
+            """
+            return point1.euclidean_distance(other=point2)
 
         point_guess = Pose3Dimensional.from_xyz_rpy(
             x=2.19, y=7.64, z=0.35, reference_frame=self.world.root
@@ -499,7 +502,7 @@ class Sage10kTropicalWarehouse(Sage10kAbstractDemoHSRB):
         open_door = Sage10kOpenDoor(door=self.main_entrance)
         park_arms = ParkArmsAction(arms=[self.arm])
         present = NavigateAction(
-            planar_goal_pose=Pose2Dimensional.from_pose(self.robot_starting_pose)
+            planar_goal_pose=Pose2Dimensional.from_pose(pose=self.robot_starting_pose)
         )
 
         return Sequence(
@@ -537,7 +540,10 @@ class Sage10kVaporwave(Sage10kAbstractDemoHSRB):
         def planar_distance(
             point1: Point3Dimensional, point2: Point3Dimensional
         ) -> Scalar:
-            return point1.euclidean_distance(point2)
+            """
+            :return: The straight-line distance between the two points.
+            """
+            return point1.euclidean_distance(other=point2)
 
         point_guess = Pose3Dimensional.from_xyz_rpy(
             x=0.468, y=4.87, z=0.528, reference_frame=self.world.root
@@ -617,7 +623,10 @@ class Sage10kEclecticResidence(Sage10kAbstractDemoHSRB):
         def planar_distance(
             point1: Point3Dimensional, point2: Point3Dimensional
         ) -> Scalar:
-            return point1.euclidean_distance(point2)
+            """
+            :return: The straight-line distance between the two points.
+            """
+            return point1.euclidean_distance(other=point2)
 
         point_guess = Pose3Dimensional.from_xyz_rpy(
             x=2.66, y=4.35, z=0.442, reference_frame=self.world.root
@@ -662,7 +671,7 @@ class Sage10kEclecticResidence(Sage10kAbstractDemoHSRB):
         open_door = Sage10kOpenDoor(door=self.main_entrance)
         park_arms = ParkArmsAction(arms=[self.arm])
         present = NavigateAction(
-            planar_goal_pose=Pose2Dimensional.from_pose(self.robot_starting_pose)
+            planar_goal_pose=Pose2Dimensional.from_pose(pose=self.robot_starting_pose)
         )
 
         return Sequence(
@@ -736,7 +745,10 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
         def planar_distance(
             point1: Point3Dimensional, point2: Point3Dimensional
         ) -> Scalar:
-            return point1.euclidean_distance(point2)
+            """
+            :return: The straight-line distance between the two points.
+            """
+            return point1.euclidean_distance(other=point2)
 
         near_pose = Pose3Dimensional.from_xyz_rpy(
             x=1.7, y=0.49, z=1.17, reference_frame=self.world.root
@@ -865,7 +877,10 @@ class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
         def planar_distance(
             point1: Point3Dimensional, point2: Point3Dimensional
         ) -> Scalar:
-            return point1.euclidean_distance(point2)
+            """
+            :return: The straight-line distance between the two points.
+            """
+            return point1.euclidean_distance(other=point2)
 
         near_pose = Pose3Dimensional.from_xyz_rpy(
             x=8.28, y=0.35, z=0.69, reference_frame=self.world.root
@@ -978,7 +993,10 @@ class Sage10kAmericanBuffetDemo(Sage10kAbstractDemoHSRB):
         def planar_distance(
             point1: Point3Dimensional, point2: Point3Dimensional
         ) -> Scalar:
-            return point1.euclidean_distance(point2)
+            """
+            :return: The straight-line distance between the two points.
+            """
+            return point1.euclidean_distance(other=point2)
 
         pose = Pose3Dimensional.from_xyz_rpy(
             x=4.06, y=8.64, reference_frame=self.world.root

@@ -1,3 +1,7 @@
+"""
+A player of episodes recorded as CSV files.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -57,7 +61,9 @@ class CSVEpisodePlayer(FilePlayer):
         Resumes the episode player.
         """
 
-    def get_objects_poses(self, frame_data: FrameData) -> dict[Body, Pose3Dimensional]:
+    def get_objects_poses(
+        self, *, frame_data: FrameData
+    ) -> dict[Body, Pose3Dimensional]:
         """
         Extracts the poses of the objects from the frame data.
 

@@ -32,7 +32,7 @@ from krrood_spatial_math.spatial_types import Point3Dimensional, Vector3Dimensio
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class FeatureFunctionMonitor(
-    EndedByOwner, MotionStatechartNode, HasKinematicChainParameter
+    MotionStatechartNode, EndedByOwner, HasKinematicChainParameter
 ):
     """
     Base for monitors that compare a controlled feature, attached to the tip of
@@ -94,6 +94,11 @@ class HeightMonitor(
     """
 
     def build_artifacts(self) -> NodeArtifacts:
+        """
+        Differs from :meth:`FeatureFunctionMonitor.build_artifacts` by observing whether
+        the tip point's height above the reference point, along the root's z-axis, lies
+        between the limits.
+        """
         self.reference_feature = self.reference_point
         self.controlled_feature = self.tip_point
         artifacts = super().build_artifacts()
@@ -172,12 +177,17 @@ class AngleMonitor(
     """
 
     def build_artifacts(self) -> NodeArtifacts:
+        """
+        Differs from :meth:`FeatureFunctionMonitor.build_artifacts` by observing whether
+        the angle between the tip vector and the reference vector lies between the
+        limits.
+        """
         self.reference_feature = self.reference_vector
         self.controlled_feature = self.tip_vector
         artifacts = super().build_artifacts()
 
         expr = self.root_V_reference_feature.angle_between(
-            self.root_V_controlled_feature
+            other=self.root_V_controlled_feature
         )
         artifacts.observation = sm.logic_and(
             expr > self.lower_angle, expr < self.upper_angle

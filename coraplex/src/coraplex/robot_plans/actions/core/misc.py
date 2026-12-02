@@ -183,7 +183,7 @@ class MoveToReach(
             NavigateAction(planar_goal_pose=self.standing_pose),
             MoveManipulatorAction(
                 goal_pose=self.arm.end_effector.tool_frame_goal_for_grasp(
-                    self.reference_T_grasp
+                    grasp_pose=self.reference_T_grasp
                 ),
                 arm=self.arm,
                 allow_gripper_collision=False,
@@ -203,7 +203,7 @@ class MoveToReach(
         target_V_robot = -Vector3Dimensional(
             x=self.target_pose_offset_robot.x, y=self.target_pose_offset_robot.y
         )
-        target_V_robot.scale(1.0)
+        target_V_robot.scale(a=1.0)
         world_z = Vector3Dimensional.Z()
         target_R_robot_pointing_to_target = RotationMatrix.from_vectors(
             x=target_V_robot, z=world_z
@@ -221,4 +221,4 @@ class MoveToReach(
         )
         reference_T_robot = reference_T_target @ target_T_robot
         world_T_robot = self.world.transform(reference_T_robot.pose, self.world.root)
-        return Pose2Dimensional.from_pose(world_T_robot)
+        return Pose2Dimensional.from_pose(pose=world_T_robot)

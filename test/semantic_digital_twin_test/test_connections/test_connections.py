@@ -755,10 +755,10 @@ def _screw_axis_along(
     """
     return ScrewAxis(
         rotation_per_unit_position=Vector3Dimensional.from_iterable(
-            axis * rotation_per_position
+            data=axis * rotation_per_position
         ),
         translation_per_unit_position=Vector3Dimensional.from_iterable(
-            axis * translation_per_position
+            data=axis * translation_per_position
         ),
     )
 
@@ -921,9 +921,9 @@ def _screw_axis_through(
         the unit vector ``direction`` and advances ``translation_per_radian`` along it.
     """
     return ScrewAxis(
-        rotation_per_unit_position=Vector3Dimensional.from_iterable(direction),
+        rotation_per_unit_position=Vector3Dimensional.from_iterable(data=direction),
         translation_per_unit_position=Vector3Dimensional.from_iterable(
-            -np.cross(direction, point) + translation_per_radian * direction
+            data=-np.cross(direction, point) + translation_per_radian * direction
         ),
     )
 
@@ -1128,13 +1128,13 @@ def test_moving_the_connection_frame_of_a_connection_already_on_its_axis_changes
     "screw_axis",
     [
         ScrewAxisConnection.create_prismatic_screw_axis(
-            axis=Vector3Dimensional.unit_vector(1, 2, 2)
+            axis=Vector3Dimensional.unit_vector(x=1, y=2, z=2)
         ),
         ScrewAxisConnection.create_helical_screw_axis(
-            axis=Vector3Dimensional.unit_vector(1, 2, 2), pitch=0.02
+            axis=Vector3Dimensional.unit_vector(x=1, y=2, z=2), pitch=0.02
         ),
         ScrewAxisConnection.create_helical_screw_axis(
-            axis=Vector3Dimensional.unit_vector(1, 2, 2), pitch=-0.02
+            axis=Vector3Dimensional.unit_vector(x=1, y=2, z=2), pitch=-0.02
         ),
     ],
     ids=["prismatic", "right-handed helical", "left-handed helical"],

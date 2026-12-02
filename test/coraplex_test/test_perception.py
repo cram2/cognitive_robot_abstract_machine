@@ -1200,7 +1200,7 @@ def test_a_detection_without_a_box_looks_as_far_to_every_side_of_the_robot(
 
     for x, y in [(distance, 0), (-distance, 0), (0, distance), (0, -distance)]:
         assert task.query.region.contains(
-            Point3Dimensional(x, y, distance, reference_frame=view.root)
+            point=Point3Dimensional(x, y, distance, reference_frame=view.root)
         )
 
 

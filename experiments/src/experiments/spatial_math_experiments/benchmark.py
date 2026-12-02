@@ -198,13 +198,13 @@ class SpatialOperands:
             case SpatialOperation.MOVE_POINT:
                 return self.point + self.vector
             case SpatialOperation.MULTIPLY_VECTORS:
-                return self.vector.dot(self.other_vector)
+                return self.vector.dot(other=self.other_vector)
             case SpatialOperation.CROSS_VECTORS:
                 return self.vector.cross(other=self.other_vector)
             case SpatialOperation.MEASURE_VECTOR:
                 return self.vector.norm()
             case SpatialOperation.MEASURE_DISTANCE:
-                return self.point.euclidean_distance(self.other_point)
+                return self.point.euclidean_distance(other=self.other_point)
             case SpatialOperation.CHANGE_BETWEEN_PLANAR_FRAMES:
                 return HomogeneousTransformationMatrix2Dimensional(
                     reference_frame=self.map_body, child_frame=self.base

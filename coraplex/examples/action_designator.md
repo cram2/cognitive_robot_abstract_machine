@@ -96,7 +96,7 @@ world in which the designator are executed as well as the robot which executes t
 ```python
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 
-pose = Pose2Dimensional.from_xy_yaw(1.3, 2, reference_frame=world.root)
+pose = Pose2Dimensional.from_xy_yaw(x=1.3, y=2, reference_frame=world.root)
 
 # This is the Designator Description
 plan = NavigateAction(planar_goal_pose=pose)
@@ -283,7 +283,7 @@ with world.modify_world():
 run(Sequence(nodes=[
     MoveTorsoAction(torso_state=TorsoState.HIGH),
     ParkArmsAction(arms=pr2.all_arms),
-    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(Pose3Dimensional.from_xyz_quaternion(1.7074915981292725, 2.6873629093170166, 0.0, -0.0, 0.0, 0.5253598267689507, -0.850880163370435, reference_frame=world.root))),
+    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=Pose3Dimensional.from_xyz_quaternion(1.7074915981292725, 2.6873629093170166, 0.0, -0.0, 0.0, 0.5253598267689507, -0.850880163370435, reference_frame=world.root))),
     OpenAction.from_handle(handle=handle, arm=pr2.right_arm)]))
 ```
 
@@ -301,6 +301,6 @@ from cramph.composites import Sequence
 run(Sequence(nodes=[
     MoveTorsoAction(torso_state=TorsoState.HIGH),
     ParkArmsAction(arms=pr2.all_arms),
-    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(Pose3Dimensional.from_xyz_quaternion(1.72, 2.65, 0.0, -0.0, 0.0, 0.5253598267689507, -0.850880163370435, reference_frame=world.root))),
+    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=Pose3Dimensional.from_xyz_quaternion(1.72, 2.65, 0.0, -0.0, 0.0, 0.5253598267689507, -0.850880163370435, reference_frame=world.root))),
     CloseAction.from_handle(handle=handle, arm=pr2.right_arm)]))
 ```

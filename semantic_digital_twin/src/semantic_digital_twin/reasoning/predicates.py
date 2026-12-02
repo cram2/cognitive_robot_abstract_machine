@@ -1,3 +1,7 @@
+"""
+Spatial predicates between bodies, points and regions of a world.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -154,7 +158,7 @@ def compute_euclidean_planar_distance(
         body1_position.z = 0.0
         body2_position.z = 0.0
 
-    return body1_position.euclidean_distance(body2_position)
+    return body1_position.euclidean_distance(other=body2_position)
 
 
 @dataclass(eq=False)
@@ -477,8 +481,8 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
             reference_frame=self.point_of_view.reference_frame,
         )
 
-        s_body = front_norm.dot(self.point.vector3)
-        s_other = front_norm.dot(self.other.vector3)
+        s_body = front_norm.dot(other=self.point.vector3)
+        s_other = front_norm.dot(other=self.other.vector3)
         return (s_body - s_other).compile()()
 
 
@@ -694,7 +698,7 @@ class PlaceIsOccupied(Predicate):
         ignored = set(self.allowed_bodies or [])
 
         # Build a mesh for the region box at its current pose
-        region_box_shape = self.box.as_shape()  # returns a Box centered at the region
+        region_box_shape = self.box.to_box()  # returns a Box centered at the region
         region_mesh = region_box_shape.mesh.copy()
         region_mesh.apply_transform(
             self.world.transform(self.pose, self.world.root).to_np()

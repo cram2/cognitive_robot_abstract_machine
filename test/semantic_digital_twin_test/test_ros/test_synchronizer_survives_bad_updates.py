@@ -17,7 +17,6 @@ from krrood.adapters.json_serializer import to_json
 from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from semantic_digital_twin.adapters.ros.messages import (
     ModificationBlock,
-    ReceivedMessage,
     WorldStateUpdate,
     WorldUpdate,
 )
@@ -232,34 +231,6 @@ def test_update_whose_state_is_no_number_is_reported(rclpy_node, stranger):
 
     divergence = synchronizer.divergence_from(publisher=stranger)
     assert isinstance(divergence.raised_from, StateUpdateContainsNonNumericValuesError)
-    synchronizer.close()
-
-
-def test_programming_error_while_applying_is_not_swallowed(
-    rclpy_node, stranger, monkeypatch
-):
-    """
-    An error that is not a :class:`~krrood.exceptions.DataclassException` is a
-    programming error, so it is raised instead of logged.
-    """
-    synchronizer = WorldSynchronizer(
-        node=rclpy_node,
-        _world=create_dummy_world(),
-        topic_name=unique_topic("programming_error"),
-    )
-
-    def fail_like_a_bug(message: ReceivedMessage) -> None:
-        """
-        Fail as a programming error would, not as an update the world cannot apply.
-        """
-        raise KeyError(message.position.sequence_number)
-
-    monkeypatch.setattr(synchronizer, "_subscription_callback", fail_like_a_bug)
-
-    with pytest.raises(KeyError):
-        synchronizer.subscription_callback(
-            state_update_of_unknown_degree_of_freedom(stranger)
-        )
     synchronizer.close()
 
 

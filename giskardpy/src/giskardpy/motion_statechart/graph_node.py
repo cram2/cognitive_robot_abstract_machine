@@ -15,6 +15,7 @@ import numpy as np
 from typing_extensions import Self
 
 import krrood.symbolic_math.symbolic_math as sm
+from giskardpy.ticked_node import GiskardTickedNode
 from giskardpy.motion_statechart.binding_policy import GoalBindingPolicy
 from giskardpy.motion_statechart.forward_kinematics_binding import (
     ForwardKinematicsBinding,
@@ -50,7 +51,7 @@ from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 
-from cramph.node import NodeArtifacts, StatechartNode, EndStatechart
+from cramph.node import NodeArtifacts, EndStatechart
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from cramph.world_access import WorldAccess
 
@@ -148,7 +149,7 @@ class MotionNodeArtifacts(NodeArtifacts):
 
 
 @dataclass(repr=False, eq=False, kw_only=True)
-class MotionStatechartNode(StatechartNode):
+class MotionStatechartNode(GiskardTickedNode):
     """
     A node of a motion statechart, which may contribute constraints, an error signal and
     debug expressions to motion control.
@@ -302,7 +303,7 @@ def velocity_convergence_expression(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class StructureCopyMotionStatechartNode(EndedByOwner, MotionStatechartNode):
+class StructureCopyMotionStatechartNode(MotionStatechartNode, EndedByOwner):
     """
     Stands in for a motion statechart node in a structure copy, see
     :meth:`~cramph.statechart.Statechart.create_structure_copy`.
@@ -310,7 +311,7 @@ class StructureCopyMotionStatechartNode(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class Task(EndedByOwner, MotionStatechartNode, HasWeightParameter):
+class Task(MotionStatechartNode, EndedByOwner, HasWeightParameter):
     """
     Tasks are MotionStatechartNodes that add motion constraints.
 
@@ -400,7 +401,7 @@ class ConvergingTask(Task, HasThresholdParameter, ABC):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class BindsGoalReferenceFrame(StatechartNode, HasGoalBindingPolicyParameter, ABC):
+class BindsGoalReferenceFrame(GiskardTickedNode, HasGoalBindingPolicyParameter, ABC):
     """
     A node whose goal is given in a frame that may move, and which reads where that
     frame lies as :attr:`goal_binding_policy` says.

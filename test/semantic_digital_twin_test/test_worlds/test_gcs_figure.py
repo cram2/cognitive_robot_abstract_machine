@@ -172,10 +172,10 @@ def room_scene_of(world: World, clearance: float = CLEARANCE) -> NavigationScene
         world=world, search_space=search_space, bloat_obstacles=clearance
     )
     query = hardest_path_query(graph)
-    waypoints = graph.path_from_to(query.start, query.goal)
+    waypoints = graph.path_from_to(start=query.start, goal=query.goal)
     obstacles = SemanticEnvironmentAnnotation(
         root=world.root, _world=world
-    ).as_bounding_box_collection_at_origin(origin)
+    ).bounding_box_collection_at_origin(origin=origin)
     return NavigationScene(
         graph_of_convex_sets=graph,
         environment_name="room",
@@ -332,7 +332,7 @@ def test_adjacency_is_drawn_through_the_portal_the_sets_share(
         )
     )
 
-    assert floor_plan.coordinates(adjacency.points).tolist() == [
+    assert floor_plan.coordinates(points=adjacency.points).tolist() == [
         [0.5, 0.5],
         [1.0, 0.5],
         [1.5, 0.5],
@@ -350,7 +350,7 @@ def test_the_floor_plan_projects_3d_points_and_keeps_points_on_it():
     floor_plan = FloorPlan(projection=EmbeddedPlaneProjection(plane_frame=world.root))
 
     coordinates = floor_plan.coordinates(
-        [
+        points=[
             Point3Dimensional(1.0, 2.0, 3.0, reference_frame=world.root),
             Point2Dimensional(4.0, 5.0, reference_frame=world.root),
         ]
@@ -422,7 +422,7 @@ def test_query_measures_distance_along_the_graph_not_across_it():
 
     assert (float(query.start.x), float(query.start.y)) == (0.5, 0.5)
     assert (float(query.goal.x), float(query.goal.y)) == (2.5, 0.5)
-    assert float(query.start.euclidean_distance(query.goal)) == pytest.approx(2.0)
+    assert float(query.start.euclidean_distance(other=query.goal)) == pytest.approx(2.0)
 
 
 # %% the scene
@@ -508,7 +508,7 @@ def test_navigation_scene_derives_a_planar_obstacle_collection_for_a_planar_grap
         world=room_world, search_space=search_space, bloat_obstacles=CLEARANCE
     )
     query = hardest_path_query(graph)
-    waypoints = graph.path_from_to(query.start, query.goal)
+    waypoints = graph.path_from_to(start=query.start, goal=query.goal)
 
     scene = NavigationScene(
         graph_of_convex_sets=graph,

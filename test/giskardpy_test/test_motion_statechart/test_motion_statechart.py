@@ -574,8 +574,8 @@ def test_constraint_collection(pr2_world_state_reset: World):
     )
     root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
 
-    expr = Vector3Dimensional.X(tip).angle_between(
-        tip.express_in_own_frame(value=Vector3Dimensional.Y(root))
+    expr = Vector3Dimensional.X(reference_frame=tip).angle_between(
+        other=tip.express_in_own_frame(value=Vector3Dimensional.Y(reference_frame=root))
     )
 
     GeometricConstraintBuilder(collection=col).add_point_goal_constraints(

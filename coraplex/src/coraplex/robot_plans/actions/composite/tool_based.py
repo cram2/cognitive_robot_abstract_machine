@@ -164,7 +164,7 @@ class ToolMotionAction(
         target = self._alignment_target
         if target is None:
             return []
-        return self.tool.tool_alignment(target)
+        return self.tool.tool_alignment(target=target)
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
@@ -487,8 +487,8 @@ class PouringAction(
             tool_frame, self.source_container.root
         )
         bounding_box = (
-            self.source_container.root.visual.as_bounding_box_collection_in_frame(
-                self.source_container.root
+            self.source_container.root.visual.bounding_box_collection_in_frame(
+                reference_frame=self.source_container.root
             ).bounding_box()
         )
         mouth_in_source = np.array(

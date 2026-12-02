@@ -399,7 +399,7 @@ class ScrewAxisConnection(ActiveConnection1DOF):
         if not self._advances_child:
             raise ScrewAxisWithoutTranslationError(screw_axis=self.screw_axis)
         translation_per_position = self.screw_axis.translation_per_unit_position.dot(
-            self.screw_axis.unit_direction
+            other=self.screw_axis.unit_direction
         )
         return distance / float(translation_per_position)
 
@@ -664,6 +664,9 @@ class Connection6DoF(Connection):
 
     @property
     def origin(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The transformation from the parent to the child.
+        """
         return super().origin
 
     @origin.setter
@@ -741,6 +744,9 @@ class WheeledDrive(ActiveConnection, HasUpdateState, ABC):
 
     @property
     def origin(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The transformation from the parent to the child.
+        """
         return super().origin
 
     @origin.setter

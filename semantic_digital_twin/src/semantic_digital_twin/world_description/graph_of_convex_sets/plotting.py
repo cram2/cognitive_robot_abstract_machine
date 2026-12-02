@@ -298,7 +298,7 @@ class NavigationPath:
         :return: The distance travelled along the path.
         """
         return sum(
-            float(current.euclidean_distance(following))
+            float(current.euclidean_distance(other=following))
             for current, following in zip(self.waypoints, self.waypoints[1:])
         )
 
@@ -387,10 +387,10 @@ class FloorPlan:
         :return: The point on the plane, a 3D point projected onto it.
         """
         if isinstance(point, Point3Dimensional):
-            return self.projection.project(point)
+            return self.projection.project(point=point)
         return point
 
-    def coordinates(self, points: Iterable[Point]) -> np.ndarray:
+    def coordinates(self, *, points: Iterable[Point]) -> np.ndarray:
         """
         :param points: Points on the plane, or 3D points in any frame of its world.
         :return: The points' coordinates on the plane as an array of x-y rows, in the
@@ -666,7 +666,7 @@ class AdjacencyLayer(SceneLayer):
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         for adjacency in scene.adjacencies:
-            coordinates = scene.floor_plan.coordinates(adjacency.points)
+            coordinates = scene.floor_plan.coordinates(points=adjacency.points)
             axes.plot(
                 coordinates[:, 0],
                 coordinates[:, 1],
@@ -677,7 +677,7 @@ class AdjacencyLayer(SceneLayer):
                 zorder=4,
             )
         centers = scene.floor_plan.coordinates(
-            convex_set.center for convex_set in scene.convex_sets
+            points=(convex_set.center for convex_set in scene.convex_sets)
         )
         axes.plot(
             centers[:, 0],
@@ -710,7 +710,7 @@ class PathLayer(SceneLayer):
     def draw(
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
-        coordinates = scene.floor_plan.coordinates(scene.path.waypoints)
+        coordinates = scene.floor_plan.coordinates(points=scene.path.waypoints)
         line = axes.plot(
             coordinates[:, 0],
             coordinates[:, 1],

@@ -170,4 +170,4 @@ def test_contains(pr2_apartment_state_reset):
 
     point = Point3Dimensional(0, 0, 0, reference_frame=pr2_apartment_state_reset.root)
 
-    assert bb.contains(point)
+    assert bb.contains(point=point)

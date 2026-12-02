@@ -284,7 +284,7 @@ class NudgeWhileClosing(ParallelInsertion[GraspingAction]):
                 name="nudge",
                 body=body,
                 displacement=Vector3Dimensional.from_iterable(
-                    approach * self.distance,
+                    data=approach * self.distance,
                     reference_frame=body.parent_connection.parent,
                 ),
                 nudged_runs=self.nudges,

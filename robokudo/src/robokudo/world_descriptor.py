@@ -49,6 +49,10 @@ class ObjectSpec:
 
     name: str
     pose: HomogeneousTransformationMatrix3Dimensional
+    """
+    The pose of the object in its parent's frame.
+    """
+
     mesh_path: Path | None = None
     box_scale: Scale | None = None
     cylinder_width: float | None = None
@@ -72,6 +76,10 @@ class RegionSpec:
 
     name: str
     pose: HomogeneousTransformationMatrix3Dimensional
+    """
+    The pose of the object in its parent's frame.
+    """
+
     box_scale: Scale
     parent_name: str | None = None
     color: Color = field(default_factory=Color)
@@ -162,7 +170,7 @@ class BaseWorldDescriptor:
                     )
                     if spec.center_mesh:
                         self._center_mesh_origin(mesh=mesh)
-                    box = mesh.local_frame_bounding_box.as_shape()
+                    box = mesh.local_frame_bounding_box.to_box()
                     shapes = [box, mesh]
                     collision = ShapeCollection([box])
                 else:

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import (
     CompositeNode,
     EndedByOwner,
@@ -73,10 +74,10 @@ class StayOnLineTask(
             target_frame=self.kinematic_chain.tip, spatial_object=self.tip_P_tool
         )
         distance_to_line, root_P_on_line = root_P_tool.distance_to_line_segment(
-            self.context.world.transform(
+            line_start=self.context.world.transform(
                 target_frame=self.kinematic_chain.root, spatial_object=self.root_P_start
             ),
-            self.context.world.transform(
+            line_end=self.context.world.transform(
                 target_frame=self.kinematic_chain.root, spatial_object=self.root_P_end
             ),
         )
@@ -97,6 +98,7 @@ class StayOnLineTask(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class InsertCylinder(
+    GiskardTickedNode,
     EndedByOwner,
     CompositeNode,
     HasTipLinkParameter,

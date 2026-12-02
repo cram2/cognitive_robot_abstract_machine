@@ -55,14 +55,14 @@ class SpaceMap(
     """
 
     @abstractmethod
-    def project(self, point: GenericSourcePoint) -> GenericTargetPoint:
+    def project(self, *, point: GenericSourcePoint) -> GenericTargetPoint:
         """
         :param point: A point of the source space.
         :return: The point of the target space ``point`` is sent to.
         """
 
     @abstractmethod
-    def projection_line(self, point: GenericTargetPoint) -> GenericProjectionLine:
+    def projection_line(self, *, point: GenericTargetPoint) -> GenericProjectionLine:
         """
         :param point: A point of the target space.
         :return: The line of every source point :meth:`project` sends to ``point``.
@@ -70,7 +70,7 @@ class SpaceMap(
 
     @abstractmethod
     def unproject(
-        self, point: GenericTargetPoint, position_along_line: GenericCoordinate
+        self, *, point: GenericTargetPoint, position_along_line: GenericCoordinate
     ) -> GenericSourcePoint:
         """
         :param point: A point of the target space.
@@ -110,14 +110,14 @@ class OrthogonalProjection(
         :return: The same point, given as a point of the space the plane lies in.
         """
 
-    def projection_line(self, point: GenericTargetPoint) -> GenericProjectionLine:
+    def projection_line(self, *, point: GenericTargetPoint) -> GenericProjectionLine:
         line_type = self.get_type_of_generic_parameter(parameter=GenericProjectionLine)
         return line_type(
             point=self.embed_planar_point(point=point), direction=self.plane_normal
         )
 
     def unproject(
-        self, point: GenericTargetPoint, position_along_line: GenericCoordinate = 0
+        self, *, point: GenericTargetPoint, position_along_line: GenericCoordinate = 0
     ) -> GenericSourcePoint:
         """
         Differs from :meth:`SpaceMap.unproject` in defaulting ``position_along_line`` to

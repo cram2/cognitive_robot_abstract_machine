@@ -481,6 +481,10 @@ class Scale:
         extend_result_in_direction: Vector3Dimensional | None = None,
         amount: float = 0.0,
     ) -> SimpleEvent:
+        """
+        :return: The box of this scale centred at the origin, as an event over the spatial
+            variables, extended by ``amount`` along ``extend_result_in_direction``.
+        """
         simple_event = SimpleEvent.from_data(
             {
                 SpatialVariables.x.value: closed(-self.x / 2, self.x / 2),
@@ -534,6 +538,9 @@ class Scale:
         return simple_event
 
     def to_bounding_box(self) -> VolumetricBoundingBox:
+        """
+        :return: The box of this scale centred at the origin of no frame.
+        """
         min_point = Point3Dimensional(-self.x / 2, -self.y / 2, -self.z / 2)
         max_point = Point3Dimensional(self.x / 2, self.y / 2, self.z / 2)
         return VolumetricBoundingBox.from_min_max(min_point, max_point, None)
@@ -555,6 +562,9 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
     origin: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=HomogeneousTransformationMatrix3Dimensional
     )
+    """
+    The pose of the shape in its body's frame.
+    """
 
     color: Color = field(default_factory=Color)
 
@@ -1875,7 +1885,7 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
             self.origin,
         )
 
-    def contains(self, point: Point3Dimensional) -> bool:
+    def contains(self, *, point: Point3Dimensional) -> bool:
         """
         Check if the bounding box contains a point.
         """
@@ -1999,7 +2009,10 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         )
         return cls(*min_point.to_np()[:3], *max_point.to_np()[:3], origin=origin)
 
-    def as_shape(self) -> Box:
+    def to_box(self) -> Box:
+        """
+        :return: The box this bounding box spans, placed at its origin.
+        """
         scale = Scale(
             x=self.max_x - self.min_x,
             y=self.max_y - self.min_y,
@@ -2134,7 +2147,7 @@ class PlanarBoundingBox(AxisAlignedBox[Point2Dimensional]):
             self.origin,
         )
 
-    def contains(self, point: Point2Dimensional) -> bool:
+    def contains(self, *, point: Point2Dimensional) -> bool:
         """
         Check if the bounding box contains a point.
         """

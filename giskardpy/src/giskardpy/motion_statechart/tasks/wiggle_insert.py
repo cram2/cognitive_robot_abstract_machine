@@ -164,7 +164,7 @@ class WiggleInsert(
         self._vector_momentum = np.zeros(3)
 
         self._random_translation = Vector3Dimensional.create_with_variables(
-            f"{self.name}_rand_translation"
+            name=f"{self.name}_rand_translation"
         )
         self._random_translation.reference_frame = self.kinematic_chain.root
         self.context.float_variable_data.register_expression(
@@ -235,7 +235,7 @@ class WiggleInsert(
             )
         )
 
-        artifacts.error = root_P_current.euclidean_distance(root_P_hole)
+        artifacts.error = root_P_current.euclidean_distance(other=root_P_hole)
         return artifacts
 
     def on_tick(self) -> ObservationStateValue | None:

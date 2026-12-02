@@ -972,7 +972,7 @@ def test_axes_centered_on_the_bounding_box_start_at_its_center_in_the_mesh_orien
     visualization.center_axes_on_bounding_box = True
     pose = object_pose_at_depth(0.5)
 
-    axes = visualization.axes_pose(shape, pose).to_np()
+    axes = visualization.axes_pose(shape=shape, pose=pose).to_np()
 
     camera_T_mesh = pose.to_coordinate_change().to_np()
     box_center = shape.mesh.bounding_box_oriented.primitive.transform[:3, 3]

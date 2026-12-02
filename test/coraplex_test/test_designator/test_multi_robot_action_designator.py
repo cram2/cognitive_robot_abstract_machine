@@ -92,7 +92,10 @@ from krrood_spatial_math.spatial_types import (
     Quaternion,
     Vector3Dimensional,
 )
-from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
+)
 from krrood_spatial_math.testing.orientation_comparison import (
     assert_same_axis_angle,
     assert_same_orientation,
@@ -375,7 +378,7 @@ def test_navigate_multi(multiple_robot_apartment_context, rclpy_node):
 
     plan = NavigateAction(
         planar_goal_pose=Pose2Dimensional.from_xy_yaw(
-            *target_position[:2], reference_frame=world.root
+            x=target_position[0], y=target_position[1], reference_frame=world.root
         )
     )
 
@@ -476,7 +479,9 @@ def test_reach_action_multi(multiple_robot_apartment_context):
     end_effector_pose = left_arm.end_effector.tool_frame.global_transform
     end_effector_orientation = end_effector_pose.quaternion.to_np()
 
-    target_orientation = left_arm.end_effector.tool_frame_goal(grasp_pose).quaternion
+    target_orientation = left_arm.end_effector.tool_frame_goal(
+        grasp_pose=grasp_pose
+    ).quaternion
 
     assert grasp_point_of(left_arm) == pytest.approx([1, -2, 0.8], abs=0.01)
     assert_same_orientation(
@@ -659,7 +664,7 @@ def test_place_multi(multiple_robot_apartment_context):
                 arm=left_or_only_arm(view),
                 graspable=world.get_semantic_annotations_by_type(Milk)[0],
                 goal_pose=Pose3Dimensional(
-                    Point3Dimensional.from_iterable([1, -2.2, 0.6]),
+                    Point3Dimensional.from_iterable(data=[1, -2.2, 0.6]),
                     reference_frame=world.root,
                 ),
             ),
@@ -685,13 +690,13 @@ def test_look_at(multiple_robot_apartment_context):
     world, robot_view, extensions = multiple_robot_apartment_context
     description = LookAtAction(
         look_target=Pose3Dimensional(
-            Point3Dimensional.from_iterable([3, 0, 1]), reference_frame=world.root
+            Point3Dimensional.from_iterable(data=[3, 0, 1]), reference_frame=world.root
         )
     )
     assert np.allclose(
         description.look_target.to_np(),
         Pose3Dimensional(
-            Point3Dimensional.from_iterable([3, 0, 1]), reference_frame=world.root
+            Point3Dimensional.from_iterable(data=[3, 0, 1]), reference_frame=world.root
         ).to_np(),
         atol=1e-3,
     )
@@ -748,9 +753,9 @@ def test_open(multiple_robot_apartment_context):
             ParkArmsAction(arms=robot.all_arms),
             NavigateAction(
                 planar_goal_pose=Pose2Dimensional.from_pose(
-                    Pose3Dimensional(
-                        Point3Dimensional.from_iterable([1.6, 1.9, 0]),
-                        Quaternion.from_iterable([0, 0, 0.3, 1]),
+                    pose=Pose3Dimensional(
+                        Point3Dimensional.from_iterable(data=[1.6, 1.9, 0]),
+                        Quaternion.from_iterable(data=[0, 0, 0.3, 1]),
                         reference_frame=world.root,
                     )
                 )
@@ -787,7 +792,7 @@ def test_close(multiple_robot_apartment_context, rclpy_node):
             ParkArmsAction(arms=robot.all_arms),
             NavigateAction(
                 planar_goal_pose=Pose2Dimensional.from_pose(
-                    heading_towards(
+                    pose=heading_towards(
                         navigate_position,
                         handle.root.global_pose.position.to_np(),
                         world,
@@ -833,8 +838,8 @@ def test_transport(multiple_robot_apartment_context, rclpy_node):
     description = TransportAction.from_graspable_by_closest_grasps(
         graspable=world.get_semantic_annotations_by_type(Milk)[0],
         goal_pose=Pose3Dimensional(
-            Point3Dimensional.from_iterable([3.1, 2.2, 0.95]),
-            Quaternion.from_iterable([0.0, 0.0, 1.0, 0.0]),
+            Point3Dimensional.from_iterable(data=[3.1, 2.2, 0.95]),
+            Quaternion.from_iterable(data=[0.0, 0.0, 1.0, 0.0]),
             reference_frame=world.root,
         ),
         arm=right_or_only_arm(robot),
@@ -855,9 +860,9 @@ def test_move_to_reach(multiple_robot_apartment_context, rclpy_node):
     # a Stretch keeps its heading while it reaches, so it stands behind the grasp,
     # where its arm already points along the approach
     stand_offset = (
-        Pose2Dimensional.from_xy_yaw(-0.55, 0.0)
+        Pose2Dimensional.from_xy_yaw(x=-0.55, y=0.0)
         if isinstance(robot, Stretch)
-        else Pose2Dimensional.from_xy_yaw(0.2, -0.55)
+        else Pose2Dimensional.from_xy_yaw(x=0.2, y=-0.55)
     )
     move_to_reach = MoveToReach(
         target_pose_offset_robot=stand_offset,
@@ -909,7 +914,7 @@ def test_multi_robot_gcs_navigation(multiple_robot_apartment_context, rclpy_node
 
     plan = PathPlanningNavigateAction(
         planar_goal_pose=Pose2Dimensional.from_xy_yaw(
-            *target_position, reference_frame=world.root
+            x=target_position[0], y=target_position[1], reference_frame=world.root
         )
     )
 
@@ -974,8 +979,8 @@ def test_gcs_navigation_plans_on_the_floor_the_robot_stands_on(
     assert floor in world.get_semantic_annotations_by_type(Floor)
 
     base_pose = robot.root.global_pose
-    floor_box = floor.as_bounding_box_collection_at_origin(
-        HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
+    floor_box = floor.bounding_box_collection_at_origin(
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
     ).bounding_box()
     assert floor_box.min_x <= float(base_pose.x) <= floor_box.max_x
     assert floor_box.min_y <= float(base_pose.y) <= floor_box.max_y
@@ -1012,6 +1017,177 @@ def test_gcs_navigation_takes_a_waypoints_height_from_that_waypoints_frame(
         assert float(pose.reference_frame.global_pose.z) == pytest.approx(
             float(base_in_pose_frame.reference_frame.global_pose.z)
         )
+
+
+def floor_sunk_into_by(*, world: World, robot: AbstractRobot, depth: float) -> Floor:
+    """
+    :param world: The world the robot stands in.
+    :param robot: The robot to lay the floor under.
+    :param depth: How far the floor's top lies above the robot's base, in m.
+    :return: A thin floor spanning the apartment around the robot.
+    """
+    base_position = robot.root.global_pose.to_np()[:3, 3]
+    thickness = 0.01
+    span = 20.0
+    with world.modify_world():
+        return Floor.create_with_new_body_in_world(
+            name="mat",
+            world=world,
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                base_position[0],
+                base_position[1],
+                base_position[2] + depth - thickness / 2,
+                reference_frame=world.root,
+            ),
+            scale=Scale(span, span, thickness),
+        )
+
+
+def test_gcs_navigation_plans_on_the_floor_a_robot_has_sunk_into(
+    multiple_robot_apartment_context,
+):
+    """
+    A simulated base settles a little into the floor it stands on, which leaves it
+    standing on that floor rather than on what lies below it.
+
+    The target lies a metre ahead of the robot, where even the widest base reaches on
+    the mat.
+    """
+    world, robot, extensions = multiple_robot_apartment_context
+    action = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=1.5, y=3, reference_frame=world.root
+        )
+    )
+    mat = floor_sunk_into_by(
+        world=world, robot=robot, depth=action.floor_top_tolerance / 2
+    )
+    attach_to_statechart(action, extensions)
+
+    assert action._floor is mat
+
+
+def test_gcs_navigation_does_not_plan_on_a_floor_above_the_robot(
+    multiple_robot_apartment_context,
+):
+    """
+    A floor whose top lies further above the base than the tolerance is one the robot
+    stands below, not on.
+
+    The floor is laid after the action is expanded, since it blocks the path from where
+    the robot stands.
+    """
+    world, robot, extensions = multiple_robot_apartment_context
+    action = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=5, y=1, reference_frame=world.root
+        )
+    )
+    attach_to_statechart(action, extensions)
+    mat = floor_sunk_into_by(
+        world=world, robot=robot, depth=action.floor_top_tolerance * 2
+    )
+
+    assert action._floor is not mat
+
+
+def place_robot_inside_an_obstacle_margin(
+    *, world: World, robot: AbstractRobot, action: PathPlanningNavigateAction
+) -> Point2Dimensional:
+    """
+    Stands the robot 1 cm closer to the apartment's main table than its navigable space
+    allows.
+
+    :param world: The apartment world.
+    :param robot: The robot to move.
+    :param action: The navigation whose navigable space the robot is placed outside of.
+    :return: The free point nearest where the robot now stands, in the world's frame.
+    """
+    navigable_space = action._floor.navigable_space(
+        robot=robot, margin=action.obstacle_clearance
+    )
+    table = Point2Dimensional.from_pose(
+        pose=world.get_body_by_name("table_area_main").global_pose
+    )
+    edge = world.transform(
+        navigable_space.nearest_free_point(point=table).to_point_3_dimensional(),
+        world.root,
+    )
+    towards_the_table = table.to_np()[:2] - edge.to_np()[:2]
+    inside_the_margin = edge.to_np()[:2] + 0.01 * towards_the_table / np.linalg.norm(
+        towards_the_table
+    )
+    robot.root.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            *inside_the_margin,
+            float(robot.root.global_pose.z),
+            reference_frame=world.root,
+        )
+    )
+    world.notify_state_change()
+    return edge
+
+
+def test_gcs_navigation_leaves_from_the_free_point_nearest_a_robot_too_close_to_an_obstacle(
+    multiple_robot_apartment_context,
+):
+    """
+    A robot that stopped closer to furniture than its base radius still drives off, from
+    the free point nearest where it stands.
+    """
+    world, robot, extensions = multiple_robot_apartment_context
+    action = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=5, y=1, reference_frame=world.root
+        )
+    )
+    attach_to_statechart(action, extensions)
+    edge = place_robot_inside_an_obstacle_margin(
+        world=world, robot=robot, action=action
+    )
+
+    first_waypoint = world.transform(
+        action._waypoints()[0].to_point_3_dimensional(), world.root
+    )
+
+    assert first_waypoint.to_np()[:2] == pytest.approx(edge.to_np()[:2], abs=1e-6)
+
+
+def test_gcs_navigation_keeps_the_obstacle_clearance(
+    multiple_robot_apartment_context,
+):
+    """
+    The base keeps the clearance beyond its radius, so a robot that stands within it but
+    beyond its radius leaves from the edge of the clearance, not from where it stands.
+
+    With the clearance, the widest base reaches the table only from the far side of the
+    apartment, so the navigation is attached once the robot stands at the table, and
+    drives to a target on that side.
+    """
+    world, robot, extensions = multiple_robot_apartment_context
+    placing = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=1.5, y=3, reference_frame=world.root
+        ),
+        obstacle_clearance=0.1,
+    )
+    attach_to_statechart(placing, extensions)
+    edge = place_robot_inside_an_obstacle_margin(
+        world=world, robot=robot, action=placing
+    )
+    action = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=4.5, y=2, reference_frame=world.root
+        ),
+        obstacle_clearance=placing.obstacle_clearance,
+    )
+    attach_to_statechart(action, extensions)
+
+    first_waypoint = world.transform(
+        action._waypoints()[0].to_point_3_dimensional(), world.root
+    )
+
+    assert first_waypoint.to_np()[:2] == pytest.approx(edge.to_np()[:2], abs=1e-6)
 
 
 def test_gcs_navigation_needs_a_floor_below_the_robot(
@@ -1320,7 +1496,7 @@ def test_a_search_tries_the_looks_it_is_given_in_turn(
     )
     search = SearchAction(
         navigate=NavigateAction(
-            planar_goal_pose=Pose2Dimensional.from_pose(robot.root.global_pose)
+            planar_goal_pose=Pose2Dimensional.from_pose(pose=robot.root.global_pose)
         ),
         looks=[look_up],
     )

@@ -141,8 +141,8 @@ def standing_pose_in_front_of(pose: Pose3Dimensional, world: World) -> Pose2Dime
     """
     yaw = float(pose.yaw)
     return Pose2Dimensional.from_xy_yaw(
-        pose.x - STANDING_DISTANCE * np.cos(yaw),
-        pose.y - STANDING_DISTANCE * np.sin(yaw),
+        x=pose.x - STANDING_DISTANCE * np.cos(yaw),
+        y=pose.y - STANDING_DISTANCE * np.sin(yaw),
         yaw=yaw,
         reference_frame=world.root,
     )
@@ -212,7 +212,7 @@ def lowest_collision_point_of(robot: UnitreeG1, world: World) -> float:
     :return: The height of the robot's lowest collision geometry above the world's floor.
     """
     return min(
-        body.collision.as_bounding_box_collection_in_frame(world.root)
+        body.collision.bounding_box_collection_in_frame(reference_frame=world.root)
         .bounding_box()
         .min_z
         for body in world.get_kinematic_structure_entities_of_branch(robot.root)

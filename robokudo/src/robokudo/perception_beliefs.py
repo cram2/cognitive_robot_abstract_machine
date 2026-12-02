@@ -345,7 +345,10 @@ class ObjectMatcher:
         ]
         distances = np.array(
             [
-                [float(belief.center.euclidean_distance(center)) for center in centers]
+                [
+                    float(belief.center.euclidean_distance(other=center))
+                    for center in centers
+                ]
                 for belief in beliefs
             ]
         )
@@ -399,8 +402,8 @@ class ObjectMatcher:
         root_T_body = body.global_transform
         if not body.visual.shapes:
             return root_T_body.position
-        bounding_box = body.visual.as_bounding_box_collection_in_frame(
-            body
+        bounding_box = body.visual.bounding_box_collection_in_frame(
+            reference_frame=body
         ).bounding_box()
         return root_T_body @ bounding_box.center
 

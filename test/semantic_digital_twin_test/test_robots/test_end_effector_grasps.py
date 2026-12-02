@@ -237,7 +237,7 @@ def test_every_robot_states_its_axes_in_the_frame_they_belong_to(
 def test_tool_frame_goal_keeps_the_grasp_position(pr2_gripper, graspable_box) -> None:
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
-    goal = pr2_gripper.tool_frame_goal(grasp)
+    goal = pr2_gripper.tool_frame_goal(grasp_pose=grasp)
 
     np.testing.assert_allclose(goal.to_np()[:3, 3], grasp.to_np()[:3, 3], atol=1e-9)
 
@@ -251,7 +251,7 @@ def test_tool_frame_goal_applies_the_end_effectors_own_orientation(
     """
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
-    goal = pr2_gripper.tool_frame_goal(grasp)
+    goal = pr2_gripper.tool_frame_goal(grasp_pose=grasp)
 
     expected = (
         grasp.rotation_matrix.to_coordinate_change()
@@ -334,7 +334,9 @@ def test_the_held_grasp_can_be_read_at_any_point_of_the_gripper(pr2_gripper):
     hold_body(pr2_gripper)
 
     body_T_grasp = pr2_gripper.held_body_T_grasp_at(
-        Point3Dimensional(0.0, 0.0, 0.0, reference_frame=pr2_gripper.tool_frame)
+        tool_P_point=Point3Dimensional(
+            0.0, 0.0, 0.0, reference_frame=pr2_gripper.tool_frame
+        )
     )
 
     np.testing.assert_allclose(
@@ -432,7 +434,7 @@ def test_the_tool_frame_goal_for_a_grasp_puts_the_grasp_point_on_it(
     """
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
-    goal = pr2_gripper.tool_frame_goal_for_grasp(grasp)
+    goal = pr2_gripper.tool_frame_goal_for_grasp(grasp_pose=grasp)
 
     reached = goal.to_coordinate_change().to_np()
     grasp_point_once_reached = (
@@ -450,8 +452,8 @@ def test_the_goal_for_a_grasp_turns_the_gripper_the_same_way_as_the_tool_frame_g
     grasp = graspable_box.grasp_candidates()[0].grasp_pose
 
     np.testing.assert_allclose(
-        pr2_gripper.tool_frame_goal_for_grasp(grasp).rotation_matrix.to_np(),
-        pr2_gripper.tool_frame_goal(grasp).rotation_matrix.to_np(),
+        pr2_gripper.tool_frame_goal_for_grasp(grasp_pose=grasp).rotation_matrix.to_np(),
+        pr2_gripper.tool_frame_goal(grasp_pose=grasp).rotation_matrix.to_np(),
         atol=1e-9,
     )
 
@@ -465,7 +467,7 @@ def test_the_finger_to_thumb_axis_points_from_the_finger_to_the_thumb(
     fingertips = pr2_gripper.fingertips
     thumb, finger = (
         fingertips._bounding_box(tip).center.vector3.dot(
-            fingertips.tool_V_finger_to_thumb
+            other=fingertips.tool_V_finger_to_thumb
         )
         for tip in fingertips.both
     )
@@ -541,7 +543,7 @@ def test_the_travel_is_read_between_the_grippers_own_open_and_closed_states(
             pr2_gripper.get_joint_state_by_type(state_type).apply_to(world)
             reached.append(pr2_gripper.fingertips.tool_P_grasp)
     open_P_grasp, closed_P_grasp = reached
-    expected = (closed_P_grasp - open_P_grasp).dot(pr2_gripper.approach_axis)
+    expected = (closed_P_grasp - open_P_grasp).dot(other=pr2_gripper.approach_axis)
 
     assert pr2_gripper.travel_when_closing == pytest.approx(float(expected))
 

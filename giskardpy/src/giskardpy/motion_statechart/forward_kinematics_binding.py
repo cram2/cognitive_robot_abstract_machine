@@ -74,7 +74,7 @@ class ForwardKinematicsBinding(HasKinematicChainParameter):
         if self.root_T_tip is None:
             self.root_T_tip = (
                 HomogeneousTransformationMatrix3Dimensional.create_with_variables(
-                    str(self.name)
+                    name=str(self.name)
                 )
             )
         self.root_T_tip.reference_frame = self.kinematic_chain.root

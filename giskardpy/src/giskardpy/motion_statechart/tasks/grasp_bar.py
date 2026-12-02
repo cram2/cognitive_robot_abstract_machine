@@ -71,12 +71,12 @@ class GraspBar(
         tip_V_tip_grasp_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.tip, spatial_object=self.tip_grasp_axis
         )
-        tip_V_tip_grasp_axis.scale(1)
+        tip_V_tip_grasp_axis.scale(a=1)
 
         root_V_bar_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.root, spatial_object=self.bar_axis
         )
-        root_V_bar_axis.scale(1)
+        root_V_bar_axis.scale(a=1)
 
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
@@ -96,7 +96,7 @@ class GraspBar(
         root_P_line_end = root_P_bar_center - root_V_bar_axis * self.bar_length / 2
 
         distance, nearest = root_P_tip.distance_to_line_segment(
-            root_P_line_start, root_P_line_end
+            line_start=root_P_line_start, line_end=root_P_line_end
         )
 
         artifacts.geometry.add_point_goal_constraints(

@@ -862,7 +862,7 @@ def test_builder_puts_a_hinge_off_the_connection_origin_on_its_axis(tmp_path):
             screw_axis=ScrewAxis(
                 rotation_per_unit_position=Vector3Dimensional.Z(),
                 translation_per_unit_position=Vector3Dimensional.from_iterable(
-                    -numpy.cross([0.0, 0.0, 1.0], hinge_point)
+                    data=-numpy.cross([0.0, 0.0, 1.0], hinge_point)
                 ),
             ),
         )

@@ -99,9 +99,9 @@ class Vector(
             not Euclidean.
         :raises FrameMeasuresNoLengthsError: If its kind of frame is not Cartesian.
         """
-        return self.dot(self) ** 0.5
+        return self.dot(other=self) ** 0.5
 
-    def dot(self, other: Self) -> GenericCoordinate:
+    def dot(self, *, other: Self) -> GenericCoordinate:
         """
         :param other: A vector given in the same frame.
         :return: The product of both lengths and the cosine of the angle between them,

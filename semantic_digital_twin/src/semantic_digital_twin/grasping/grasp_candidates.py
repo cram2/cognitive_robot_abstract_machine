@@ -80,8 +80,8 @@ class GraspCandidate:
         body = self.graspable.root
         if not body.has_collision():
             raise ObjectHasNoWidthWithoutCollision(body.name)
-        bounding_box = body.collision.as_bounding_box_collection_in_frame(
-            body
+        bounding_box = body.collision.bounding_box_collection_in_frame(
+            reference_frame=body
         ).bounding_box()
         extents = np.array(
             [
@@ -104,7 +104,7 @@ class GraspCandidate:
         world = self.graspable.root._world
         return world.transform(self.grasp_pose, world.root)
 
-    def moved_to(self, reference_T_object: Pose3Dimensional) -> Pose3Dimensional:
+    def moved_to(self, *, reference_T_object: Pose3Dimensional) -> Pose3Dimensional:
         """
         Transform this grasp candidate to where it would be, once the object is placed.
 

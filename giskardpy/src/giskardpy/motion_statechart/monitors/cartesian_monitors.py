@@ -35,8 +35,8 @@ from semantic_digital_twin.world_description.world_entity import (
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class RootRelativeGoalMonitor(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     BindsGoalReferenceFrame,
     HasKinematicChainParameter,
     ABC,
@@ -78,7 +78,7 @@ class PoseReached(
             self.kinematic_chain.root, self.kinematic_chain.tip
         )
         distance_to_goal = root_T_goal.position.euclidean_distance(
-            root_T_current.position
+            other=root_T_current.position
         )
         position_reached = distance_to_goal < self.position_threshold
 
@@ -114,7 +114,7 @@ class PositionReached(
         root_P_current = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
         ).position
-        distance_to_goal = root_P_goal.euclidean_distance(root_P_current)
+        distance_to_goal = root_P_goal.euclidean_distance(other=root_P_current)
         return NodeArtifacts(observation=distance_to_goal < self.threshold)
 
 
@@ -149,8 +149,8 @@ class OrientationReached(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class PointingAt(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     HasKinematicChainParameter,
     HasGoalPointParameter,
     HasPointingAxisParameter,
@@ -173,7 +173,7 @@ class PointingAt(
         tip_V_pointing_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.tip, spatial_object=self.pointing_axis
         )
-        tip_V_pointing_axis.scale(1)
+        tip_V_pointing_axis.scale(a=1)
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
         )
@@ -188,8 +188,8 @@ class PointingAt(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class VectorsAligned(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     HasKinematicChainParameter,
     HasTipNormalParameter,
     HasReferenceNormalParameter,
@@ -208,25 +208,25 @@ class VectorsAligned(
         tip_V_tip_normal = self.context.world.transform(
             target_frame=self.kinematic_chain.tip, spatial_object=self.tip_normal
         )
-        tip_V_tip_normal.scale(1)
+        tip_V_tip_normal.scale(a=1)
 
         root_V_root_normal = self.context.world.transform(
             target_frame=self.kinematic_chain.root, spatial_object=self.reference_normal
         )
-        root_V_root_normal.scale(1)
+        root_V_root_normal.scale(a=1)
 
         root_R_tip = self.context.world.compose_forward_kinematics_expression(
             self.kinematic_chain.root, self.kinematic_chain.tip
         ).rotation
         root_V_tip_normal = root_R_tip.dot(other=tip_V_tip_normal)
-        error = root_V_tip_normal.angle_between(root_V_root_normal)
+        error = root_V_tip_normal.angle_between(other=root_V_root_normal)
         return NodeArtifacts(observation=error < self.threshold)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class DistanceToLine(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     HasKinematicChainParameter,
     HasThresholdParameter,
 ):
@@ -261,7 +261,7 @@ class DistanceToLine(
         root_V_line_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.root, spatial_object=self.line_axis
         )
-        root_V_line_axis.scale(1)
+        root_V_line_axis.scale(a=1)
         root_P_center = self.context.world.transform(
             target_frame=self.kinematic_chain.root, spatial_object=self.center_point
         )
@@ -269,6 +269,6 @@ class DistanceToLine(
         root_P_line_end = root_P_center - root_V_line_axis * (self.line_length / 2)
 
         distance, _ = root_P_current.distance_to_line_segment(
-            root_P_line_start, root_P_line_end
+            line_start=root_P_line_start, line_end=root_P_line_end
         )
         return NodeArtifacts(observation=distance < self.threshold)

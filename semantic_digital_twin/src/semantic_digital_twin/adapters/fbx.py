@@ -1,3 +1,7 @@
+"""
+A parser of FBX scenes into worlds.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

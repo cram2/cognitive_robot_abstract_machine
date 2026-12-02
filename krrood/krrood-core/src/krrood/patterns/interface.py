@@ -19,10 +19,9 @@ from krrood.patterns.exceptions import (
 
 class Interface(ABC):
     """
-    A class that declares the typed attributes and methods its subclasses provide, but
-    not how they are stored: each subclass decides whether an attribute is a field or a
-    property. It cannot be instantiated, and a class implementing all of its abstract
-    methods must declare every attribute its interfaces declare.
+    Declares the typed attributes and methods its subclasses provide, each subclass
+    storing an attribute as a field or a property. It cannot be instantiated; a class
+    implementing its abstract methods declares every attribute its interfaces declare.
 
     .. note::
         Never make an interface a dataclass. Only a class naming :class:`Interface`
@@ -38,6 +37,10 @@ class Interface(ABC):
         return super().__new__(cls)
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        :raises MissingInterfaceAttributesError: If a class implementing every abstract
+            method lacks an attribute one of its interfaces declares.
+        """
         super().__init_subclass__(**kwargs)
         if Interface.is_interface(class_=cls) or Interface.is_abstract(class_=cls):
             return

@@ -28,7 +28,7 @@ from giskardpy.motion_statechart.tasks.joint_tasks import JointState
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetSeedConfiguration(SucceedsOnObservingTrue, MotionStatechartNode):
+class SetSeedConfiguration(MotionStatechartNode, SucceedsOnObservingTrue):
     """
     Overwrite the configuration of the world to allow starting the planning from a
     different state.
@@ -53,7 +53,7 @@ class SetSeedConfiguration(SucceedsOnObservingTrue, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetOdometry(SucceedsOnObservingTrue, MotionStatechartNode, MobileBasePoseGoal):
+class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseGoal):
     """
     Sets the odometry of the robot to the given pose.
     """
@@ -135,6 +135,10 @@ class SetOdometry(SucceedsOnObservingTrue, MotionStatechartNode, MobileBasePoseG
         return drive_connections[0]
 
     def on_start(self) -> None:
+        """
+        Sets the odometry connection so that the robot's base stands at
+        :attr:`base_pose`.
+        """
         parent_T_pose_ref = HomogeneousTransformationMatrix3Dimensional(
             self.context.world.compute_forward_kinematics_np(
                 self.odom_connection.parent, self.base_pose.reference_frame

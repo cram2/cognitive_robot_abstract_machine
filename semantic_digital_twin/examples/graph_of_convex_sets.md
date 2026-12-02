@@ -94,7 +94,7 @@ from krrood_spatial_math.spatial_types import Point3Dimensional
 
 start = Point3Dimensional(-0.75, 0, 0.15, reference_frame=box_world.root)
 goal = Point3Dimensional(0.75, 0, 0.15, reference_frame=box_world.root)
-path = graph_of_bounding_boxes.path_from_to(start, goal)
+path = graph_of_bounding_boxes.path_from_to(start=start, goal=goal)
 print("A potential path is", [(point.x, point.y) for point in path])
 ```
 
@@ -143,7 +143,7 @@ Finally, let's find a way from here to there:
 ```{code-cell} ipython3
 start = Point3Dimensional(-0.75, 0, 1.15, reference_frame=world.root)
 goal = Point3Dimensional(0.75, 0, 1.15, reference_frame=world.root)
-path = graph_of_bounding_boxes.path_from_to(start, goal)
+path = graph_of_bounding_boxes.path_from_to(start=start, goal=goal)
 print("A potential path is", [(point.x, point.y, point.z) for point in path])
 ```
 

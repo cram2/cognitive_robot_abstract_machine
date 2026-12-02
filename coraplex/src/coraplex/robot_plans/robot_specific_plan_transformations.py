@@ -72,8 +72,8 @@ class KeepTheTorsoUprightWhileUsingATool(ParallelInsertion[ToolMotionAction]):
         return [
             AlignPlanes(
                 kinematic_chain=KinematicChain(root=root, tip=torso_tip),
-                tip_normal=Vector3Dimensional.X(torso_tip),
-                reference_normal=Vector3Dimensional.Z(root),
+                tip_normal=Vector3Dimensional.X(reference_frame=torso_tip),
+                reference_normal=Vector3Dimensional.Z(reference_frame=root),
                 weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE.value,
             )
         ]
@@ -251,8 +251,10 @@ class KeepStretchInFrontOfTheContainerItCloses(PlanTransformation[CloseAction]):
                         kinematic_chain=KinematicChain(
                             root=plan_node.world.root, tip=robot_root
                         ),
-                        reference_normal=Vector3Dimensional.X(handle),
-                        tip_normal=Vector3Dimensional.NEGATIVE_Y(robot_root),
+                        reference_normal=Vector3Dimensional.X(reference_frame=handle),
+                        tip_normal=Vector3Dimensional.NEGATIVE_Y(
+                            reference_frame=robot_root
+                        ),
                     ),
                     ArticulateGraspedMechanism(
                         tip_link=tool_frame,

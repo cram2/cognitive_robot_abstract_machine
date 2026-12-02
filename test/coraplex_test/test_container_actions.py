@@ -115,7 +115,7 @@ def test_back_off_pose_clears_the_grasp_by_the_release_clearance(pr2_at_drawer):
     )
     grasp_pose = Pose3Dimensional(reference_frame=handle.root)
 
-    tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose)
+    tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose)
     back_off = action.back_off_pose(grasp_pose=grasp_pose, end_effector=end_effector)
 
     np.testing.assert_allclose(
@@ -152,7 +152,7 @@ def test_back_off_pose_clears_the_drawer_of_a_grasp_from_above(pr2_at_drawer):
     action = OpenAction(grasp_candidate=GraspCandidate(handle, grasp_pose), arm=arm)
 
     tool_goal = world.transform(
-        arm.end_effector.tool_frame_goal_for_grasp(grasp_pose), world.root
+        arm.end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose), world.root
     )
     back_off = world.transform(
         action.back_off_pose(grasp_pose=grasp_pose, end_effector=arm.end_effector),
@@ -160,7 +160,7 @@ def test_back_off_pose_clears_the_drawer_of_a_grasp_from_above(pr2_at_drawer):
     )
     drawer = world.get_body_by_name(ApartmentBody.DRAWER)
     drawer_top = (
-        drawer.collision.as_bounding_box_collection_in_frame(world.root)
+        drawer.collision.bounding_box_collection_in_frame(reference_frame=world.root)
         .bounding_box()
         .z_interval.upper
     )

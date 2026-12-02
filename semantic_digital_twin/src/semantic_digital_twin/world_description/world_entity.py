@@ -285,11 +285,18 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
         def _resolve_frame(
             frame: CartesianFrame3Dimensional | None, world: World
         ) -> CartesianFrame3Dimensional | None:
+            """
+            :return: The entity of ``world`` that ``frame`` names, or ``frame`` itself when it is
+                no entity.
+            """
             if isinstance(frame, KinematicStructureEntity):
                 return world.get_kinematic_structure_entity_by_id(frame.id)
             return frame
 
         def _resolve_item(item: Any, world: World) -> Any:
+            """
+            :return: The counterpart of ``item`` in ``world``.
+            """
             if isinstance(item, WorldEntityWithID):
                 return world.get_world_entity_with_id_by_id(item.id)
             elif isinstance(item, JointState):
@@ -912,8 +919,8 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         """
         return list({body.id: body for body in self.bodies}.values())
 
-    def as_bounding_box_collection_at_origin(
-        self, origin: HomogeneousTransformationMatrix3Dimensional
+    def bounding_box_collection_at_origin(
+        self, *, origin: HomogeneousTransformationMatrix3Dimensional
     ) -> BoundingBoxCollection:
         """
         Returns a bounding box collection that contains the bounding boxes of all bodies
@@ -923,13 +930,13 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         :returns: A collection of bounding boxes in world-space coordinates.
         """
         collections = (
-            entity.collision.as_bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin=origin)
             for entity in self.bodies_with_collision
         )
         return BoundingBoxCollection.merge_all(collections, origin.reference_frame)
 
-    def as_bounding_box_collection_in_frame(
-        self, reference_frame: KinematicStructureEntity
+    def bounding_box_collection_in_frame(
+        self, *, reference_frame: KinematicStructureEntity
     ) -> BoundingBoxCollection:
         """
         Provides the bounding box collection for this entity in the given reference
@@ -938,8 +945,10 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         :param reference_frame: The reference frame to express the bounding boxes in.
         :returns: A collection of bounding boxes in world-space coordinates.
         """
-        return self.as_bounding_box_collection_at_origin(
-            HomogeneousTransformationMatrix3Dimensional(reference_frame=reference_frame)
+        return self.bounding_box_collection_at_origin(
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=reference_frame
+            )
         )
 
     def _referenced_semantic_annotations(
@@ -1010,6 +1019,10 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
     _kinematics: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=HomogeneousTransformationMatrix3Dimensional, init=False
     )
+    """
+    The transformation the connection's degrees of freedom add between
+    :attr:`parent_T_connection_expression` and :attr:`connection_T_child_expression`.
+    """
     connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional = field(
         default=None
     )
@@ -1165,6 +1178,9 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
     @property
     def origin_expression(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The expression of the transformation from the parent to the child.
+        """
         return (
             self.parent_T_connection_expression
             @ self._kinematics
@@ -1241,7 +1257,8 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         )
 
     @staticmethod
-    def _as_position_quaternion(
+    def _stack_position_and_quaternion(
+        *,
         parent_T_child: HomogeneousTransformationMatrix3Dimensional,
     ) -> Matrix:
         """
@@ -1254,7 +1271,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         return Matrix.vstack(list_of_matrices=[position, orientation]).T
 
     def origin_as_position_quaternion(self) -> Matrix:
-        return self._as_position_quaternion(self.origin_expression)
+        """
+        :return: The position and quaternion of :attr:`origin_expression` in one row.
+        """
+        return self._stack_position_and_quaternion(
+            parent_T_child=self.origin_expression
+        )
 
     def reference_origin_as_position_quaternion(self) -> Matrix:
         """
@@ -1264,7 +1286,9 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
         :return: A 1x7 matrix of ``[x, y, z, qx, qy, qz, qw]``.
         """
-        return self._as_position_quaternion(self.reference_origin_expression)
+        return self._stack_position_and_quaternion(
+            parent_T_child=self.reference_origin_expression
+        )
 
     @property
     def dofs(self) -> list[DegreeOfFreedom]:

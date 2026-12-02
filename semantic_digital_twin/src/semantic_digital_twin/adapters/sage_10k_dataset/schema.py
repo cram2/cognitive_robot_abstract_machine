@@ -299,6 +299,11 @@ class Sage10kWall(Sage10kWithID):
         return wall_length, yaw
 
     def create_in_world(self, world: World, directory: Path, parent: Body) -> Wall:
+        """
+        Adds the wall as a box between its two end points, below ``parent``.
+
+        :return: The annotation of the wall.
+        """
         wall_length, yaw = self.wall_length_and_yaw
 
         wall_scale = Scale(x=self.thickness, y=wall_length, z=self.height)
@@ -431,6 +436,11 @@ class Sage10kObject(Sage10kWithID):
         parent: KinematicStructureEntity,
         **kwargs,
     ) -> Body:
+        """
+        Adds the object, with its textured mesh, at its position below ``parent``.
+
+        :return: The body of the object.
+        """
         ply_file = directory / "objects" / f"{self.source_id}.ply"
         texture_file = directory / "objects" / f"{self.source_id}_texture.png"
         body = Body()
@@ -693,8 +703,8 @@ class Sage10kDoor(Sage10kWithID):
         )
 
         door_T_world = world.transform(door_T_handle, world.root)
-        floor_bounding_box = floor.root.collision.as_bounding_box_collection_at_origin(
-            world.root.global_pose
+        floor_bounding_box = floor.root.collision.bounding_box_collection_at_origin(
+            origin=world.root.global_pose
         )
         is_handle_in_room = floor_bounding_box.event.marginal(
             variables=SpatialVariables.xy
@@ -858,6 +868,11 @@ class Sage10kRoom(Sage10kWithID):
         parent: KinematicStructureEntity,
         **kwargs,
     ) -> Body:
+        """
+        Adds the room's floor, walls, doors and objects below ``parent``.
+
+        :return: The body of the room's floor.
+        """
         floor_annotation = self._create_floor(world, directory, parent)
 
         walls_of_room = []

@@ -67,9 +67,9 @@ class AxialGrasp(ObjectRelativeGrasp):
             else Vector3Dimensional.NEGATIVE_Z()
         )
         root_V_reference = root_V_reference - root_V_axis * root_V_reference.dot(
-            root_V_axis
+            other=root_V_axis
         )
-        root_V_reference.scale(1)
+        root_V_reference.scale(a=1)
         root_V_approach = root_V_reference * math.cos(self.angle) + root_V_axis.cross(
             other=root_V_reference
         ) * math.sin(self.angle)

@@ -665,11 +665,13 @@ def test_a_sampled_candidate_faces_the_maps_origin(pr2_apartment_context):
     assert len(sampled) == 5
     for candidate in sampled:
         facing = (
-            RotationMatrix.from_quaternion(candidate.quaternion)
+            RotationMatrix.from_quaternion(candidate.quaternion).to_coordinate_change()
             @ Vector3Dimensional.X()
         )
         to_origin = ring.origin.position - candidate.pose.position
-        assert float(facing.angle_between(to_origin)) == pytest.approx(0, abs=1e-6)
+        assert float(facing.angle_between(other=to_origin)) == pytest.approx(
+            0, abs=1e-6
+        )
 
 
 @pytest.mark.parametrize(
@@ -683,12 +685,12 @@ def test_a_candidate_faces_the_maps_origin_from_every_side(pr2_apartment_context
     facing = (
         RotationMatrix.from_quaternion(
             ring._orientation_facing_origin(position=position)
-        )
+        ).to_coordinate_change()
         @ Vector3Dimensional.X()
     )
 
     to_origin = ring.origin.position - position
-    assert float(facing.angle_between(to_origin)) == pytest.approx(0, abs=1e-6)
+    assert float(facing.angle_between(other=to_origin)) == pytest.approx(0, abs=1e-6)
 
 
 def test_a_candidate_at_the_maps_origin_still_has_an_orientation(

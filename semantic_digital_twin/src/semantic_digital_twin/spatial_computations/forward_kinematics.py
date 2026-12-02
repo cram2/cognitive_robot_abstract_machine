@@ -65,6 +65,10 @@ class ForwardKinematicsManager(ModelChangeCallback):
     root_T_kse_expression_cache: dict[
         UUID, HomogeneousTransformationMatrix3Dimensional
     ] = field(init=False, repr=False)
+    """
+    The expression of each entity's transformation from the world's root, by the
+    entity's identifier.
+    """
 
     body_id_to_all_fk_index: dict[UUID, int] = field(init=False, repr=False)
 
@@ -99,6 +103,10 @@ class ForwardKinematicsManager(ModelChangeCallback):
         )
 
     def update_root_T_kse_expression_cache(self):
+        """
+        Rebuilds :attr:`root_T_kse_expression_cache` by composing the connections from
+        the root outward.
+        """
         self.root_T_kse_expression_cache = {
             self._world.root.id: HomogeneousTransformationMatrix3Dimensional()
         }
