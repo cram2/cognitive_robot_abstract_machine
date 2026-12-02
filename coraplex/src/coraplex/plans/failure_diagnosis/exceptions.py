@@ -247,21 +247,11 @@ class DeclaredCause:
 
     def __str__(self) -> str:
         """
-        :return: The cause, the object bearing it, its value and what it acts on, in
-            words.
+        :return: The cause, the object bearing it and its value, in words.
         """
-        value = self.describe_value(value=self.value)
-        effects = ", ".join(
-            (
-                effect.variable_name
-                if isinstance(effect, FieldChainEndpoint)
-                else effect.name
-            ).replace("_", " ")
-            for effect in self.effects
-        )
         return (
-            f"{self.endpoint.variable_name.replace('_', ' ')} of {self.bearer_name} "
-            f"= {value}, acts on {effects}"
+            f"{self.endpoint.variable_name.replace('_', ' ')} of {self.bearer_name}: "
+            f"{self.describe_value(value=self.value)}"
         )
 
 
@@ -496,36 +486,102 @@ class GraspDidNotHoldObject(FailureDiagnosis):
         running = self.running_action_run.node
         return running is self.grasp or self.grasp in running.path
 
-    def report_lines(self) -> list[str]:
+    def error_message(self) -> str:
         """
-        Differs from :meth:`FailureDiagnosis.report_lines` in adding where the
-        fingertips stood, when the object was not held, and each declared cause of it
-        being held with its value.
+        Differs from :meth:`FailureDiagnosis.error_message` in saying in plain sentences
+        what happened to the object, where the fingertips stood, which step set up the
+        grasp, and each declared cause of the object being held with its value, the
+        causes acting through another one listed under it.
         """
         monitor = self.not_held.still_grasping
         held_object = (
             "object"
             if self.grasp is None
-            else self.grasp.grasp_candidate.graspable.name
+            else str(self.grasp.grasp_candidate.graspable.name)
         )
-        lines = [
-            *super().report_lines(),
-            f"fingers  closed to {self.not_held.fingertip_separation * 100:.1f} cm on "
-            f"the {monitor.object_width * 100:.1f} cm wide {held_object}; with nothing "
-            f"between them they close to {monitor.empty_separation * 100:.1f} cm",
-        ]
-        if self.running_action_run is not None:
-            running = self.describe_run(run=self.running_action_run)
-            lines.append(
-                f"when     during {running}: "
-                + (
-                    "the fingers closed without ever holding it"
-                    if self.never_held
-                    else "it slipped out after the grasp had held it"
-                )
-            )
+        lines = [f"What happened   {self.what_happened(held_object=held_object)}"]
         lines.append(
-            f"declared causes of {GraspOutcome.OBJECT_HELD.value}, with their values:"
+            f"Fingers         They closed to "
+            f"{self.not_held.fingertip_separation * 100:.1f} cm on the "
+            f"{monitor.object_width * 100:.1f} cm wide {held_object}; with nothing "
+            f"between them they close to {monitor.empty_separation * 100:.1f} cm."
         )
-        lines.extend(f"         {cause}" for cause in self.declared_causes)
+        lines.extend(
+            f"Where it began  {self.describe_causing_run(run=root.causing_run)} set up "
+            f"the grasp that {monitor.name} watched."
+            for root in self.root_causes
+        )
+        lines.append(
+            f"What decides whether the {held_object} is held, with this run's values:"
+        )
+        lines.extend(
+            self.cause_lines(
+                effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD), depth=1
+            )
+        )
+        lines.append(self.suggest_correction())
+        return "\n".join(lines)
+
+    def describe_causing_run(self, *, run: NodeRun) -> str:
+        """
+        :param run: A run that caused the failure.
+        :return: The run as the closing step of :attr:`grasp` if it is one, else as
+            :meth:`FailureDiagnosis.describe_run` describes it.
+        """
+        if (
+            self.grasp is None
+            or run.node is not self.not_held.still_grasping.closing_step
+        ):
+            return self.describe_run(run=run)
+        return (
+            f"The closing step of {self.grasp.name} (ticks {run.start_tick}-"
+            f"{run.last_tick})"
+        )
+
+    def what_happened(self, *, held_object: str) -> str:
+        """
+        :param held_object: The name of the object the fingers closed on.
+        :return: Whether the fingers never held the object or it slipped out, and during
+            which action, as one sentence.
+        """
+        during = (
+            ""
+            if self.running_action_run is None
+            else f", during {self.running_action_run.node.name}"
+        )
+        if self.never_held:
+            return f"The fingers closed without ever holding the {held_object}{during}."
+        return (
+            f"The {held_object} slipped out of the fingers{during}, after the grasp "
+            f"had held it."
+        )
+
+    def cause_lines(self, *, effect: CausalEndpoint, depth: int) -> list[str]:
+        """
+        :param effect: A declared outcome or cause.
+        :param depth: How far to indent the causes of ``effect``.
+        :return: One line per declared cause of ``effect``, each followed by the lines
+            of its own causes, indented one level further.
+        """
+        lines = []
+        for cause in self.declared_causes:
+            if effect not in cause.effects:
+                continue
+            lines.append(f"{'    ' * depth}- {cause}")
+            lines.extend(self.cause_lines(effect=cause.endpoint, depth=depth + 1))
         return lines
+
+    def suggest_correction(self) -> str:
+        """
+        Differs from :meth:`FailureDiagnosis.suggest_correction` in pointing at the
+        declared causes rather than at a node to repair.
+        """
+        if self.never_held:
+            return (
+                "The fingers never held it, so check first where they closed: the "
+                "grasp pose above."
+            )
+        return (
+            "One run cannot tell which of these to change: compare runs that differ in "
+            "one of them."
+        )

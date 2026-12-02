@@ -320,3 +320,24 @@ def test_fingers_closing_past_the_object_within_the_grasp_never_held_it(
     _, diagnosis = diagnosis_of_closing_past(grasp, extensions)
 
     assert diagnosis.never_held
+
+
+def test_a_cause_acting_through_another_is_listed_under_it(grasp_of_a_carton) -> None:
+    grasp, extensions = grasp_of_a_carton
+    _, diagnosis = diagnosis_of_closing_past(grasp, extensions)
+    [mass] = [
+        cause
+        for cause in diagnosis.declared_causes
+        if cause.endpoint.variable_name == "mass"
+    ]
+    [mass_density] = [
+        cause
+        for cause in diagnosis.declared_causes
+        if cause.endpoint.variable_name == "mass_density"
+    ]
+
+    lines = diagnosis.cause_lines(
+        effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD), depth=0
+    )
+
+    assert lines[lines.index(f"- {mass}") + 1] == f"    - {mass_density}"
