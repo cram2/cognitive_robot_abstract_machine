@@ -84,6 +84,16 @@ class GraphTruth:
         """
         return self.graph.maximal_ancestral_graph()
 
+    @cached_property
+    def observed_graph(self) -> CausalGraph | None:
+        """
+        :return: The true graph over the observed nodes; ``None`` with hidden nodes,
+            whose effects no graph over the observed nodes shows.
+        """
+        if self.graph.hidden:
+            return None
+        return self.graph.causal_graph()
+
     def equivalence_class(self, *, knowledge: DomainCausalKnowledge) -> CausalGraph:
         """
         :param knowledge: What a learner is told in advance.

@@ -24,6 +24,7 @@ from krrood.probabilistic_models.causal_structure.identification import (
     UnidentifiedReason,
 )
 
+from experiments.causal_structure_learning.learners import BenchmarkLearner
 from experiments.causal_structure_learning.metrics import (
     EffectQuestion,
     GraphScores,
@@ -52,6 +53,7 @@ def test_the_true_equivalence_class_scores_perfectly():
 
     scores = GraphScores.between(
         learned=truth.equivalence_class(knowledge=DomainCausalKnowledge()),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )
@@ -77,6 +79,7 @@ def test_one_reversed_edge_counts_once():
                 GraphEdge.directed_edge(parent=c, child=b),
             ],
         ),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )
@@ -89,11 +92,38 @@ def test_a_graph_without_edges_has_no_adjacency_precision():
 
     scores = GraphScores.between(
         learned=CausalGraph.from_edges(nodes=truth.observed_nodes, edges=[]),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )
 
     assert (scores.adjacency_precision, scores.adjacency_recall) == (None, 0.0)
+
+
+def test_a_learner_identifying_the_graph_is_scored_against_the_graph_itself():
+    """
+    The true chain is perfect for DirectLiNGAM, which identifies its directions, and two
+    wrongly oriented edges for the Peter-Clark algorithm, whose equivalence class leaves
+    them undirected.
+    """
+    truth = GraphTruth(
+        graph=DirectedGraphWithHiddenNodes(directed=[("A", "B"), ("B", "C")])
+    )
+
+    distances = [
+        GraphScores.between(
+            learned=truth.observed_graph,
+            learner=learner,
+            truth=truth,
+            knowledge=DomainCausalKnowledge(),
+        ).structural_hamming_distance
+        for learner in (
+            BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN,
+            BenchmarkLearner.PETER_CLARK_G_SQUARED,
+        )
+    ]
+
+    assert distances == [0, 2]
 
 
 def test_the_scores_leave_out_the_context():
@@ -115,6 +145,7 @@ def test_the_scores_leave_out_the_context():
                 GraphEdge.directed_edge(parent=a, child=b),
             ],
         ),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )

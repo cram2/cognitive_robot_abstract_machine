@@ -1,7 +1,8 @@
 """
 Learning a causal graph from the rows a model is fitted on with causal-learn
-:cite:p:`zheng2024causal`, by a constraint-based, score-based, exact or context-aware
-search, from a flat table or from the tables a relational circuit is fitted on.
+:cite:p:`zheng2024causal`, by a constraint-based, score-based, exact, context-aware or
+linear non-Gaussian search, from a flat table or from the tables a relational circuit is
+fitted on.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from causallearn.search.ConstraintBased.CDNOD import (
     cdnod as changing_distribution_discovery,
 )
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
+from causallearn.search.FCMBased.lingam import DirectLiNGAM
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
 from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
 from causallearn.search.PermutationBased.GRaSP import (
@@ -85,6 +87,7 @@ from krrood.probabilistic_models.causal_structure.discretization import Discreti
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EdgeConstraintViolation,
     EdgeConstraintViolationKind,
+    FewValuedColumns,
     LearnedGraphViolatesEdgeConstraints,
     NonNumericColumns,
     QuerySpansSeveralParts,
@@ -93,6 +96,7 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     TooManyVariablesToSearchExactly,
     UnknownGraphNode,
     UnsupportedKnowledgeUnderLatentConfounding,
+    UnsupportedRequiredOrForbiddenEdges,
 )
 from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
@@ -253,6 +257,11 @@ class KnowledgeKind(StrEnum):
     TIERS = "tiers"
     """
     Tiers that order the variables, none caused by a later one.
+    """
+
+    REQUIRED_EDGES = "required edges"
+    """
+    Pairs of variables of which the first directly causes the second.
     """
 
     FORBIDDEN_EDGES = "forbidden edges"
@@ -546,6 +555,23 @@ class DiscretizedTableStructureLearner(
             )
             for first, second in np.argwhere(np.triu(graph != 0, k=1))
         ]
+
+    @staticmethod
+    def later_tier_pairs(
+        *, domain_knowledge: CausalLearnKnowledge, nodes: list[GraphNode]
+    ) -> npt.NDArray[np.bool_]:
+        """
+        :param domain_knowledge: The tiers of the nodes.
+        :param nodes: The nodes, in the order of the matrix.
+        :return: Entry ``[i, j]`` is true where node ``i`` lies in a later tier than node
+            ``j``, false where either has no tier.
+        """
+        tier_of = {
+            node.get_name(): tier
+            for node, tier in domain_knowledge.tier_value_map.items()
+        }
+        tiers = np.array([tier_of.get(node.name, np.nan) for node in nodes])
+        return tiers[:, np.newaxis] > tiers[np.newaxis, :]
 
 
 @dataclass(kw_only=True)
@@ -1058,7 +1084,7 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
         dag, _ = bic_exact_search(
             levels,
             super_graph=self.allowed_edges(
-                domain_knowledge=domain_knowledge, index_of=index_of
+                domain_knowledge=domain_knowledge, nodes=nodes
             ),
             include_graph=required,
             search_method=self.search_method,
@@ -1078,29 +1104,112 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
             domain_knowledge=domain_knowledge,
         )
 
-    @staticmethod
+    @classmethod
     def allowed_edges(
-        *, domain_knowledge: CausalLearnKnowledge, index_of: dict[str, int]
+        cls, *, domain_knowledge: CausalLearnKnowledge, nodes: list[GraphNode]
     ) -> npt.NDArray:
         """
         :param domain_knowledge: What is known about the nodes in advance.
-        :param index_of: Each node's position, by its name.
+        :param nodes: The nodes, in the order of the matrix.
         :return: Entry ``[i, j]`` is one where node ``i`` may be a parent of node ``j``:
             never itself, a node of a later tier or the parent of a forbidden edge.
         """
-        allowed = np.ones((len(index_of), len(index_of)))
+        index_of = {node.name: index for index, node in enumerate(nodes)}
+        allowed = np.ones((len(nodes), len(nodes)))
         np.fill_diagonal(allowed, 0)
         for parent, child in domain_knowledge.forbidden_rules_specs:
             allowed[index_of[parent.get_name()], index_of[child.get_name()]] = 0
-        tier_of = {
-            node.get_name(): tier
-            for node, tier in domain_knowledge.tier_value_map.items()
-        }
-        for parent, parent_tier in tier_of.items():
-            for child, child_tier in tier_of.items():
-                if parent_tier > child_tier:
-                    allowed[index_of[parent], index_of[child]] = 0
+        allowed[
+            cls.later_tier_pairs(domain_knowledge=domain_knowledge, nodes=nodes)
+        ] = 0
         return allowed
+
+
+@dataclass(kw_only=True)
+class DirectLinearNonGaussianStructureLearner(
+    DiscretizedTableStructureLearner[CausalGraph]
+):
+    """
+    DirectLiNGAM :cite:p:`shimizu2011directlingam`, which finds the causal order of
+    linear relations with non-Gaussian noise one exogenous variable at a time, and
+    prunes the edges by adaptive lasso, giving one directed acyclic graph.
+
+    .. note::
+        It assumes linear relations, an acyclic graph, continuous and mutually
+        independent non-Gaussian noise, and no hidden common cause; under them the graph
+        itself, not only its equivalence class, is identified. It reads tiers as no
+        directed path leading from a later tier to an earlier one, and cannot take
+        required or forbidden edges, which name direct edges.
+    """
+
+    maximum_refused_value_count: int = 10
+    """
+    The most distinct values a column may hold and still be refused as not continuous.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the learner runs on numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises FewValuedColumns: If a column holds at most
+            :attr:`maximum_refused_value_count` distinct values.
+        :raises UnsupportedRequiredOrForbiddenEdges: If there are required or forbidden
+            edges.
+        """
+        few_valued = [
+            node.name
+            for index, node in enumerate(nodes)
+            if len(np.unique(levels[:, index])) <= self.maximum_refused_value_count
+        ]
+        if few_valued:
+            raise FewValuedColumns(
+                column_names=few_valued,
+                maximum_value_count=self.maximum_refused_value_count,
+            )
+        if domain_knowledge.required_rules_specs:
+            raise UnsupportedRequiredOrForbiddenEdges(kind=KnowledgeKind.REQUIRED_EDGES)
+        if domain_knowledge.forbidden_rules_specs:
+            raise UnsupportedRequiredOrForbiddenEdges(
+                kind=KnowledgeKind.FORBIDDEN_EDGES
+            )
+        model = DirectLiNGAM(
+            prior_knowledge=self.forbidden_paths(
+                domain_knowledge=domain_knowledge, nodes=nodes
+            )
+        )
+        model.fit(levels)
+        return [
+            GraphEdge.directed_edge(parent=nodes[cause], child=nodes[effect])
+            for effect, cause in np.argwhere(model.adjacency_matrix_ != 0)
+        ]
+
+    @classmethod
+    def forbidden_paths(
+        cls, *, domain_knowledge: CausalLearnKnowledge, nodes: list[GraphNode]
+    ) -> npt.NDArray[np.integer] | None:
+        """
+        :param domain_knowledge: The tiers of the nodes.
+        :param nodes: The nodes, in the order of the matrix.
+        :return: Entry ``[i, j]`` is zero where no directed path may lead from node
+            ``j`` to node ``i``, as from a later tier to an earlier one, and minus one,
+            unknown, elsewhere; ``None`` without tiers. DirectLiNGAM takes this matrix
+            as its prior knowledge.
+        """
+        if not domain_knowledge.tier_value_map:
+            return None
+        later = cls.later_tier_pairs(domain_knowledge=domain_knowledge, nodes=nodes)
+        return np.where(later.T, 0, -1)
 
 
 @dataclass(kw_only=True)

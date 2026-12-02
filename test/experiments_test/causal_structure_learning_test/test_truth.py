@@ -72,6 +72,12 @@ def test_a_causal_graph_has_no_true_graph_with_hidden_nodes():
     )
 
 
+def test_the_true_graph_over_the_observed_nodes_is_undefined_with_hidden_nodes():
+    truth = GraphTruth(graph=noisy_or_fork(hidden=["Z"]).graph)
+
+    assert truth.observed_graph is None
+
+
 def test_an_ancestral_graph_is_compared_with_the_partial_ancestral_graph():
     graph = noisy_or_fork(hidden=["Z"]).graph
     truth = GraphTruth(graph=graph)
