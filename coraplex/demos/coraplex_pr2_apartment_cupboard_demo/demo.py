@@ -13,8 +13,7 @@ from enum import StrEnum
 
 from coraplex.demonstrations import RobotDemonstration
 from coraplex.plans.context_extensions import RobotAccess
-from coraplex.plans.executors import PlanExecutor
-from coraplex.pr2_grippers import RealPR2PlanExecutor
+from coraplex.plans.executors import PlanExecutor, RealRobotPlanExecutor
 from coraplex.robot_plans.actions.core.container import OpenAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.robot_body import (
@@ -170,7 +169,7 @@ class PR2ApartmentCupboardDemonstration(RobotDemonstration):
 
 
 def main(
-    executor_type: type[PlanExecutor] = RealPR2PlanExecutor,
+    executor_type: type[PlanExecutor] = RealRobotPlanExecutor,
 ) -> World:
     """
     Run the demonstration.
