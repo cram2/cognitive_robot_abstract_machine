@@ -58,18 +58,6 @@ class Quality(ABC):
             lower=lower, upper=upper, left=Bound.CLOSED, right=Bound.CLOSED
         )
 
-    @staticmethod
-    def describe_range(*, value: SimpleInterval, unit: str) -> str:
-        """
-        :param value: A value of a quality.
-        :param unit: The unit the value is measured in.
-        :return: The value to four significant digits followed by ``unit``, as one
-            number when measured once and as its least and greatest values otherwise.
-        """
-        if value.lower == value.upper:
-            return f"{value.lower:.4g} {unit}"
-        return f"{value.lower:.4g} to {value.upper:.4g} {unit}"
-
 
 # %% Ripeness
 
@@ -193,7 +181,7 @@ class MassDensity(PhysicsQuality):
         """
         :return: The mass density in kilograms per cubic metre.
         """
-        return self.describe_range(value=self.value, unit="kg/m³")
+        return self.value.verbalize(unit="kg/m³")
 
     @classproperty
     def scale(cls) -> SimpleInterval:
@@ -305,13 +293,10 @@ class MaterialElasticity(PhysicsQuality):
         :return: The Young's modulus in pascals, and the Poisson's ratio if it was
             measured.
         """
-        stiffness = f"Young's modulus {self.describe_range(value=self.youngs_modulus, unit='Pa')}"
+        stiffness = f"Young's modulus {self.youngs_modulus.verbalize(unit='Pa')}"
         if self.poissons_ratio is None:
             return stiffness
-        return (
-            f"{stiffness}, Poisson's ratio "
-            f"{self.describe_range(value=self.poissons_ratio, unit='')}".rstrip()
-        )
+        return f"{stiffness}, Poisson's ratio {self.poissons_ratio.verbalize()}"
 
     @classproperty
     def youngs_modulus_scale(cls) -> SimpleInterval:
@@ -383,7 +368,7 @@ class PhysicalThickness(PhysicsQuality):
         """
         :return: The thickness in metres.
         """
-        return self.describe_range(value=self.value, unit="m")
+        return self.value.verbalize(unit="m")
 
     @classproperty
     def scale(cls) -> SimpleInterval:
