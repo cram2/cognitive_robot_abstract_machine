@@ -48,6 +48,18 @@ class Unit(StrEnum):
         }.get(self)
 
 
+class RunStatus(StrEnum):
+    """
+    How a run ended.
+    """
+
+    FINISHED = "finished"
+    FAILED = "failed"
+    TIMED_OUT = "timed_out"
+    OUT_OF_MEMORY = "out_of_memory"
+    SKIPPED = "skipped"
+
+
 @dataclass
 class IncompatibleUnitConversionError(DataclassException):
     """
@@ -443,3 +455,36 @@ class TypstRenderer:
         :return: Typst markup for a captioned figure.
         """
         return f"#figure(\n{self.render_table()},\n  caption: [{caption}]\n)"
+
+
+@dataclass(kw_only=True)
+class MarkdownRenderer:
+    """
+    Writes an :class:`ExperimentsTable` as a GitHub-flavoured markdown table, its cells
+    as :meth:`TypstRenderer.render_cell` writes them.
+    """
+
+    experiments_table: ExperimentsTable
+    """
+    The experiments to render.
+    """
+
+    def render_table(self) -> str:
+        """
+        :return: The table's header row, its separator and one line per row.
+        """
+        row_class = self.experiments_table.row_class
+        if not row_class:
+            return ""
+        cells = TypstRenderer(self.experiments_table)
+        headers = [name.replace("_", " ") for name in row_class.get_column_names()]
+        lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+        for row in self.experiments_table.experiments:
+            lines.append(
+                "| "
+                + " | ".join(
+                    cells.render_cell(value) for value in row.get_column_values()
+                )
+                + " |"
+            )
+        return "\n".join(lines)

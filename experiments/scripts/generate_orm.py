@@ -16,6 +16,17 @@ from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.utils import classes_of_module
 import experiments.control_loop_experiments.control_loop_profiler
 import experiments.spatial_math_experiments.benchmark
+from experiments.causal_structure_learning import (
+    datasets,
+    learners,
+    metrics,
+    records,
+    report,
+    rows,
+    runner,
+    statistics,
+    truth,
+)
 
 # benchmarking measures a running system instead of describing it
 ignored_classes = set(classes_of_module(experiments.control_loop_experiments.scenarios))
@@ -28,6 +39,20 @@ ignored_classes |= set(
 ignored_classes |= set(
     classes_of_module(experiments.spatial_math_experiments.benchmark)
 )
+
+# the causal structure learning benchmark writes its rows as JSON files
+for module in (
+    datasets,
+    learners,
+    metrics,
+    records,
+    report,
+    rows,
+    runner,
+    statistics,
+    truth,
+):
+    ignored_classes |= set(classes_of_module(module))
 
 # Create an ORMatic object with the classes to be mapped
 ormatic = ORMatic.from_package(

@@ -1,0 +1,621 @@
+"""
+What the benchmark measures of a learned graph: how close it is to the true graph, how
+the effects it identifies hold up in the true graph, and how far the effects estimated
+with its adjustment sets are from the true interventional distributions.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from enum import StrEnum
+
+import numpy as np
+import numpy.typing as npt
+import pandas as pd
+from causallearn.graph.AdjacencyConfusion import AdjacencyConfusion
+from causallearn.graph.ArrowConfusion import ArrowConfusion
+from causallearn.graph.SHD import SHD
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.variable import Variable
+
+from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
+    DomainCausalKnowledge,
+)
+from krrood.probabilistic_models.causal_structure.graph import (
+    EdgeMarkedGraph,
+    GraphNode,
+)
+from krrood.probabilistic_models.causal_structure.identification import (
+    AdjustmentSelector,
+    AdjustmentSet,
+    IdentifiedEffect,
+    Identification,
+    PartiallyIdentifiedEffect,
+)
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.learning.structure.jpt.jpt import (
+    JointProbabilityTree,
+)
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
+    infer_variables_from_dataframe,
+)
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
+    CausalCircuit,
+    MarginalDeterminismTreeNode,
+)
+
+from experiments.causal_structure_learning.datasets import StructuralCausalModel
+from experiments.causal_structure_learning.truth import GraphTruth
+from experiments.experiment_definitions import ExperimentResult
+
+# %% the graph against the true graph
+
+
+@dataclass(kw_only=True)
+class GraphScores(ExperimentResult):
+    """
+    How a learned graph's adjacencies, arrowheads and marks compare with the truth.
+    """
+
+    adjacency_precision: float | None
+    """
+    The share of learned adjacencies that the true maximal ancestral graph has; ``None``
+    without learned adjacencies.
+    """
+
+    adjacency_recall: float | None
+    """
+    The share of the true adjacencies that were learned; ``None`` without true ones.
+    """
+
+    arrowhead_precision: float | None
+    """
+    The share of learned arrowheads that the true maximal ancestral graph has.
+    """
+
+    arrowhead_recall: float | None
+    """
+    The share of the true arrowheads that were learned.
+    """
+
+    structural_hamming_distance: int | None
+    """
+    How many pairs of nodes show other marks than in the true graph of the learned
+    graph's class :cite:p:`tsamardinos2006max`, a reversed edge counting once; ``None``
+    where that class has no true graph.
+    """
+
+    @classmethod
+    def between(
+        cls,
+        *,
+        learned: EdgeMarkedGraph,
+        truth: GraphTruth,
+        knowledge: DomainCausalKnowledge,
+    ) -> GraphScores:
+        """
+        :param learned: The learned graph over the observed nodes.
+        :param truth: The truth of the dataset it was learned from.
+        :param knowledge: What its learner was told in advance.
+        :return: Its scores.
+        """
+        learned_graph = learned.to_causal_learn_graph()
+        maximal = truth.maximal_ancestral_graph.to_causal_learn_graph()
+        adjacencies = AdjacencyConfusion(maximal, learned_graph)
+        arrowheads = ArrowConfusion(maximal, learned_graph)
+        target = truth.graph_in_class_of(learned=learned, knowledge=knowledge)
+        return cls(
+            adjacency_precision=cls.share(
+                hits=adjacencies.get_adj_tp(),
+                misses=adjacencies.get_adj_fp(),
+            ),
+            adjacency_recall=cls.share(
+                hits=adjacencies.get_adj_tp(),
+                misses=adjacencies.get_adj_fn(),
+            ),
+            arrowhead_precision=cls.share(
+                hits=arrowheads.get_arrows_tp(), misses=arrowheads.get_arrows_fp()
+            ),
+            arrowhead_recall=cls.share(
+                hits=arrowheads.get_arrows_tp(), misses=arrowheads.get_arrows_fn()
+            ),
+            structural_hamming_distance=(
+                None
+                if target is None
+                else SHD(target.to_causal_learn_graph(), learned_graph).get_shd()
+            ),
+        )
+
+    @classmethod
+    def absent(cls) -> GraphScores:
+        """
+        :return: The scores of a run that learned no graph.
+        """
+        return cls(
+            adjacency_precision=None,
+            adjacency_recall=None,
+            arrowhead_precision=None,
+            arrowhead_recall=None,
+            structural_hamming_distance=None,
+        )
+
+    @staticmethod
+    def share(*, hits: float, misses: float) -> float | None:
+        """
+        :return: The share of hits among hits and misses; ``None`` without either.
+        """
+        if hits + misses == 0:
+            return None
+        return float(hits / (hits + misses))
+
+
+# %% identified effects against the true graph
+
+
+class IdentificationOutcome(StrEnum):
+    """
+    How the answer a learned graph gives for an effect holds up in the true graph.
+    """
+
+    IDENTIFIED_VALID = "identified, valid"
+    """
+    One adjustment set, valid in the true graph.
+    """
+
+    IDENTIFIED_INVALID = "identified, invalid"
+    """
+    One adjustment set, invalid in the true graph: a confidently wrong answer.
+    """
+
+    PARTIAL_COVERS_VALID = "partial, covers a valid set"
+    """
+    Several candidate sets, at least one valid in the true graph.
+    """
+
+    PARTIAL_ALL_INVALID = "partial, all invalid"
+    """
+    Several candidate sets, none valid in the true graph.
+    """
+
+    REFUSED_WHERE_VALID_SET_EXISTS = "refused, a valid set exists"
+    """
+    No answer, though the true graph has a valid set of observed nodes small enough for
+    the selector.
+    """
+
+    REFUSED_CORRECTLY = "refused correctly"
+    """
+    No answer, and the true graph has no valid set of observed nodes the selector could
+    have chosen.
+    """
+
+    @classmethod
+    def classify(
+        cls,
+        *,
+        identification: Identification,
+        truth: GraphTruth,
+        cause: GraphNode,
+        effect: GraphNode,
+        maximum_adjustment_size: int,
+    ) -> IdentificationOutcome:
+        """
+        :param identification: What a learned graph says about the effect.
+        :param truth: The truth of the dataset the graph was learned from.
+        :param cause: The cause.
+        :param effect: The effect.
+        :param maximum_adjustment_size: The largest set the selector considers.
+        :return: How the answer holds up in the true graph.
+        """
+        valid = [
+            truth.is_valid_adjustment(cause=cause, effect=effect, adjustment=adjustment)
+            for adjustment in identification.candidate_adjustments
+        ]
+        if isinstance(identification, IdentifiedEffect):
+            return cls.IDENTIFIED_VALID if all(valid) else cls.IDENTIFIED_INVALID
+        if isinstance(identification, PartiallyIdentifiedEffect):
+            return cls.PARTIAL_COVERS_VALID if any(valid) else cls.PARTIAL_ALL_INVALID
+        if (
+            truth.smallest_valid_adjustment(
+                cause=cause,
+                effect=effect,
+                maximum_adjustment_size=maximum_adjustment_size,
+            )
+            is None
+        ):
+            return cls.REFUSED_CORRECTLY
+        return cls.REFUSED_WHERE_VALID_SET_EXISTS
+
+
+@dataclass(kw_only=True)
+class IdentificationShares(ExperimentResult):
+    """
+    The share of each identification outcome over every ordered pair of observed nodes
+    of which the first is an ancestor of the second in the true graph.
+
+    In the manner of the adjustment identification distance
+    :cite:p:`henckel2024adjustment`, but for cram's selector, and checked in the true
+    graph with its hidden nodes.
+    """
+
+    pair_count: int | None
+    """
+    How many pairs were asked about; ``None`` for a run that learned no graph.
+    """
+
+    identified_valid: float | None
+    """
+    The share of :attr:`IdentificationOutcome.IDENTIFIED_VALID`; ``None`` without pairs.
+    """
+
+    identified_invalid: float | None
+    """
+    The share of :attr:`IdentificationOutcome.IDENTIFIED_INVALID`.
+    """
+
+    partial_covers_valid: float | None
+    """
+    The share of :attr:`IdentificationOutcome.PARTIAL_COVERS_VALID`.
+    """
+
+    partial_all_invalid: float | None
+    """
+    The share of :attr:`IdentificationOutcome.PARTIAL_ALL_INVALID`.
+    """
+
+    refused_where_valid_set_exists: float | None
+    """
+    The share of :attr:`IdentificationOutcome.REFUSED_WHERE_VALID_SET_EXISTS`.
+    """
+
+    refused_correctly: float | None
+    """
+    The share of :attr:`IdentificationOutcome.REFUSED_CORRECTLY`.
+    """
+
+    @classmethod
+    def absent(cls) -> IdentificationShares:
+        """
+        :return: The shares of a run that learned no graph.
+        """
+        return cls(
+            pair_count=None,
+            **{outcome.name.lower(): None for outcome in IdentificationOutcome},
+        )
+
+    @classmethod
+    def from_outcomes(
+        cls, *, outcomes: list[IdentificationOutcome]
+    ) -> IdentificationShares:
+        """
+        :param outcomes: The outcome of every pair.
+        :return: The share of each outcome.
+        """
+        counts = Counter(outcomes)
+        return cls(
+            pair_count=len(outcomes),
+            **{
+                outcome.name.lower(): (
+                    counts[outcome] / len(outcomes) if outcomes else None
+                )
+                for outcome in IdentificationOutcome
+            },
+        )
+
+
+# %% estimated effects against the true effects
+
+
+@dataclass(kw_only=True)
+class EffectQuestion:
+    """
+    One effect the interventional error is measured on, with the adjustment sets it is
+    estimated with.
+    """
+
+    cause: GraphNode
+    """
+    The cause.
+    """
+
+    effect: GraphNode
+    """
+    The effect.
+    """
+
+    oracle_adjustment: AdjustmentSet
+    """
+    The smallest set of observed nodes that is valid in the true graph.
+    """
+
+    learned_adjustment: AdjustmentSet | None
+    """
+    The set the learned graph identifies the effect with; ``None`` if it does not.
+    """
+
+
+@dataclass(kw_only=True)
+class InterventionalErrors(ExperimentResult):
+    """
+    The mean absolute error of P(effect | do(cause)) against the truth, estimated from
+    one circuit per question with the learned set, the oracle set and no set, so only
+    the adjustment set differs :cite:p:`pearl2009causality`.
+    """
+
+    question_count: int | None
+    """
+    How many effects were estimated; ``None`` where none were.
+    """
+
+    learned_question_count: int | None
+    """
+    How many of them the learned graph identified.
+    """
+
+    learned_error: float | None
+    """
+    The mean error with the learned set, over the effects it identified.
+    """
+
+    oracle_error: float | None
+    """
+    The mean error with the oracle set, over every effect.
+    """
+
+    unadjusted_error: float | None
+    """
+    The mean error without adjustment, over every effect.
+    """
+
+    @classmethod
+    def absent(cls) -> InterventionalErrors:
+        """
+        :return: The errors of a run that estimated no effect.
+        """
+        return cls(
+            question_count=None,
+            learned_question_count=None,
+            learned_error=None,
+            oracle_error=None,
+            unadjusted_error=None,
+        )
+
+
+@dataclass(kw_only=True)
+class InterventionalEstimator:
+    """
+    Estimates interventional distributions of discrete columns from a joint probability
+    tree stratified on the cause and every adjustment variable.
+    """
+
+    minimum_samples_per_leaf: int = 20
+    """
+    The fewest rows a leaf of the tree is fitted on.
+    """
+
+    def distributions(
+        self,
+        *,
+        rows: pd.DataFrame,
+        cause: str,
+        effect: str,
+        adjustments: list[list[str]],
+        cause_level_count: int,
+        effect_level_count: int,
+    ) -> list[npt.NDArray]:
+        """
+        :param rows: The training rows.
+        :param cause: The cause's column.
+        :param effect: The effect's column.
+        :param adjustments: The adjustment sets, each as its columns.
+        :param cause_level_count: How many levels the cause takes.
+        :param effect_level_count: How many levels the effect takes.
+        :return: Per adjustment set, the table P(effect = y | do(cause = x)) indexed by
+            ``[x, y]``, from one circuit fitted once for all sets; a row of zeros for a
+            level of the cause no row has.
+        """
+        adjusted = sorted({name for adjustment in adjustments for name in adjustment})
+        columns = [cause, *adjusted, effect]
+        annotated_variables = infer_variables_from_dataframe(rows[columns])
+        variable_of = {
+            annotated.variable.name: annotated.variable
+            for annotated in annotated_variables
+        }
+        causes = [variable_of[name] for name in [cause, *adjusted]]
+        circuit = StratifiedLearning(
+            variables=[cause, *adjusted],
+            method=JointProbabilityTree(
+                minimum_samples_per_leaf=self.minimum_samples_per_leaf
+            ),
+        ).fit(rows[columns], annotated_variables)
+        causal_circuit = CausalCircuit.from_probabilistic_circuit(
+            circuit,
+            MarginalDeterminismTreeNode.from_variable_order(causes),
+            causes,
+            [variable_of[effect]],
+        )
+        return [
+            self.table_of(
+                interventional=causal_circuit.backdoor_adjustment(
+                    variable_of[cause],
+                    variable_of[effect],
+                    [variable_of[name] for name in adjustment],
+                ),
+                cause=variable_of[cause],
+                effect=variable_of[effect],
+                cause_level_count=cause_level_count,
+                effect_level_count=effect_level_count,
+            )
+            for adjustment in adjustments
+        ]
+
+    @classmethod
+    def table_of(
+        cls,
+        *,
+        interventional: ProbabilisticCircuit,
+        cause: Variable,
+        effect: Variable,
+        cause_level_count: int,
+        effect_level_count: int,
+    ) -> npt.NDArray:
+        """
+        :param interventional: A circuit over the joint P(effect, do(cause)).
+        :return: Its table P(effect = y | do(cause = x)), indexed by ``[x, y]``.
+        """
+        table = np.zeros((cause_level_count, effect_level_count))
+        for level in range(cause_level_count):
+            cause_probability = cls.probability_of(
+                circuit=interventional, values={cause: level}
+            )
+            if cause_probability == 0:
+                continue
+            for effect_level in range(effect_level_count):
+                table[level, effect_level] = (
+                    cls.probability_of(
+                        circuit=interventional,
+                        values={cause: level, effect: effect_level},
+                    )
+                    / cause_probability
+                )
+        return table
+
+    @staticmethod
+    def probability_of(
+        *, circuit: ProbabilisticCircuit, values: dict[Variable, int]
+    ) -> float:
+        """
+        :param circuit: A circuit over integer levels.
+        :param values: A level per variable.
+        :return: The probability that every variable takes its level.
+        """
+        event = SimpleEvent.from_data(
+            {
+                variable: closed(level - 0.5, level + 0.5)
+                for variable, level in values.items()
+            }
+        ).as_composite_set()
+        return float(
+            circuit.probability(
+                event.fill_missing_variables_pure(variables=circuit.variables)
+            )
+        )
+
+    def errors(
+        self,
+        *,
+        rows: pd.DataFrame,
+        model: StructuralCausalModel,
+        questions: list[EffectQuestion],
+    ) -> InterventionalErrors:
+        """
+        :param rows: The training rows.
+        :param model: The model they were drawn from, which gives the true effects.
+        :param questions: The effects to estimate.
+        :return: The mean absolute errors over the cause levels the rows hold.
+        """
+        learned, oracle, unadjusted = [], [], []
+        for question in questions:
+            cause, effect = question.cause.name, question.effect.name
+            cause_level_count = model.mechanisms[cause].level_count
+            effect_level_count = model.mechanisms[effect].level_count
+            truth = np.stack(
+                [
+                    model.interventional_distribution(
+                        cause=cause, level=level, effect=effect
+                    )
+                    for level in range(cause_level_count)
+                ]
+            )
+            adjustments = [question.oracle_adjustment.names, []]
+            if question.learned_adjustment is not None:
+                adjustments.append(question.learned_adjustment.names)
+            tables = self.distributions(
+                rows=rows,
+                cause=cause,
+                effect=effect,
+                adjustments=adjustments,
+                cause_level_count=cause_level_count,
+                effect_level_count=effect_level_count,
+            )
+            seen = np.isin(np.arange(cause_level_count), rows[cause].unique())
+            errors = [float(np.abs(table - truth)[seen].mean()) for table in tables]
+            oracle.append(errors[0])
+            unadjusted.append(errors[1])
+            if question.learned_adjustment is not None:
+                learned.append(errors[2])
+        return InterventionalErrors(
+            question_count=len(questions),
+            learned_question_count=len(learned),
+            learned_error=float(np.mean(learned)) if learned else None,
+            oracle_error=float(np.mean(oracle)) if oracle else None,
+            unadjusted_error=float(np.mean(unadjusted)) if unadjusted else None,
+        )
+
+
+# %% choosing the questions
+
+
+@dataclass(kw_only=True)
+class QuestionChoice:
+    """
+    Chooses the effects the interventional error is measured on.
+    """
+
+    maximum_question_count: int = 3
+    """
+    How many effects are estimated per dataset at most.
+    """
+
+    maximum_adjustment_size: int = 3
+    """
+    The largest adjustment set the selector and the oracle consider.
+    """
+
+    def questions(
+        self,
+        *,
+        truth: GraphTruth,
+        identifications: dict[tuple[GraphNode, GraphNode], Identification],
+    ) -> list[EffectQuestion]:
+        """
+        :param truth: The truth of the dataset.
+        :param identifications: What the learned graph says about each ancestral pair.
+        :return: Up to :attr:`maximum_question_count` pairs with a valid set of observed
+            nodes in the true graph, those that need a non-empty set first, in the order
+            of their names.
+        """
+        questions = []
+        for (cause, effect), identification in identifications.items():
+            oracle = truth.smallest_valid_adjustment(
+                cause=cause,
+                effect=effect,
+                maximum_adjustment_size=self.maximum_adjustment_size,
+            )
+            if oracle is None:
+                continue
+            questions.append(
+                EffectQuestion(
+                    cause=cause,
+                    effect=effect,
+                    oracle_adjustment=oracle,
+                    learned_adjustment=(
+                        identification.adjustment
+                        if isinstance(identification, IdentifiedEffect)
+                        else None
+                    ),
+                )
+            )
+        questions.sort(
+            key=lambda question: (
+                not question.oracle_adjustment.nodes,
+                question.cause.name,
+                question.effect.name,
+            )
+        )
+        return questions[: self.maximum_question_count]

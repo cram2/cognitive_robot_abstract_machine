@@ -1,0 +1,123 @@
+"""
+The rows of the causal structure learning benchmark: one per run, holding the dataset,
+the learner, the knowledge it was given, how the run ended and what it measured.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from experiments.causal_structure_learning.datasets import Mechanism
+from experiments.causal_structure_learning.learners import (
+    BenchmarkLearner,
+    KnowledgeCondition,
+)
+from experiments.causal_structure_learning.metrics import (
+    GraphScores,
+    IdentificationShares,
+    InterventionalErrors,
+)
+from experiments.experiment_definitions import (
+    ExperimentResult,
+    ExperimentsTable,
+    RunStatus,
+)
+
+# %% one run
+
+
+@dataclass(kw_only=True)
+class StructureRun(ExperimentResult):
+    """
+    One learner, given one kind of knowledge, on one dataset.
+    """
+
+    learner: BenchmarkLearner
+    """
+    The learner configuration.
+    """
+
+    knowledge: KnowledgeCondition
+    """
+    What the learner was told in advance.
+    """
+
+    mechanism: Mechanism
+    """
+    How every child depends on its parents.
+    """
+
+    node_count: int
+    """
+    How many nodes the true graph has, hidden ones included.
+    """
+
+    hidden_count: int
+    """
+    How many of them the rows leave out.
+    """
+
+    expected_parent_count: float
+    """
+    How many parents a node of the true graph has on average.
+    """
+
+    sample_count: int
+    """
+    How many rows the learner saw.
+    """
+
+    seed: int
+    """
+    The seed of the dataset.
+    """
+
+    assumptions_hold: bool
+    """
+    Whether every assumption of the learner's source paper holds for the dataset.
+    """
+
+    variance_sortability: float | None
+    """
+    The share of directed paths along which the unscaled variance grows; ``None`` for
+    discrete columns or a graph without edges.
+    """
+
+    coefficient_of_determination_sortability: float | None
+    """
+    The share of directed paths along which a node's coefficient of determination from
+    all others grows; ``None`` for discrete columns or a graph without edges.
+    """
+
+    status: RunStatus
+    """
+    How the run ended.
+    """
+
+    learning_seconds: float | None
+    """
+    How long learning the graph took; ``None`` for a run that did not finish.
+    """
+
+    graph_scores: GraphScores
+    """
+    How the learned graph compares with the true graph.
+    """
+
+    identification: IdentificationShares
+    """
+    How the effects the learned graph identifies hold up in the true graph.
+    """
+
+    interventional: InterventionalErrors
+    """
+    How far the effects estimated with its adjustment sets are from the truth.
+    """
+
+    def write(self, *, path: Path) -> None:
+        """
+        Write the row as the manifest of a table of it alone.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ExperimentsTable([self]).write_manifest(path.parent, path.name)

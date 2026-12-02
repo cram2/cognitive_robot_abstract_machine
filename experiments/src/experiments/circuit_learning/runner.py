@@ -50,9 +50,9 @@ from experiments.circuit_learning.records import (
     BenchmarkRun,
     RunKind,
     RunRecord,
-    RunStatus,
 )
 from experiments.circuit_learning.rows import BenchmarkConfiguration
+from experiments.experiment_definitions import RunStatus
 from experiments.circuit_learning.settings import (
     ArrayLibrary,
     ComputationSetting,
