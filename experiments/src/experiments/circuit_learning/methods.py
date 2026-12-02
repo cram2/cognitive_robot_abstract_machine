@@ -1057,7 +1057,19 @@ class PruningAndGrowingFromHiddenChowLiuTree(
     pruning_and_growing: PruningAndGrowing = field(default_factory=PruningAndGrowing)
     """
     The iterations of pruning, growing and relearning.
+
+    Learning replaces its seed sequence by :attr:`growing_seed_sequence`.
     """
+
+    @property
+    def growing_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the noise of the growing is
+            drawn from, independent of :attr:`structure_seed_sequence` and
+            :attr:`row_order_seed_sequence`.
+        """
+        [_, _, growing_seed_sequence] = self.seed_sequence.children(number=3)
+        return growing_seed_sequence
 
     @property
     def name(self) -> LearningMethod:
@@ -1089,7 +1101,9 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         trained = relearning.relearned_circuit(
             circuit=self.initial_circuit(dataset=dataset, setting=setting)
         )
-        run = self.pruning_and_growing.fit(circuit=trained, relearning=relearning)
+        run = dataclasses.replace(
+            self.pruning_and_growing, seed_sequence=self.growing_seed_sequence
+        ).fit(circuit=trained, relearning=relearning)
         return LearnedCircuit(
             circuit=run.circuit,
             history=ConvergenceHistory.from_consecutive(histories=relearning.histories),
