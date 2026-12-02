@@ -1,13 +1,18 @@
+"""
+Tests of extracting features from spatial types and their data access objects.
+"""
+
+from __future__ import annotations
+
 import pytest
 
-import semantic_digital_twin.orm.ormatic_interface  # type: ignore  # noqa: F401
 from krrood.ormatic.data_access_objects.helper import to_dao
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.symbolic_math.symbolic_math import FloatVariable
 from krrood_spatial_math.spatial_types import (
     AxisAngle,
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Pose3Dimensional,
     Quaternion,
     RotationMatrix,
@@ -47,7 +52,7 @@ def test_features_of_a_pose_are_read_from_the_pose_itself():
 @pytest.mark.parametrize(
     "instance",
     [
-        CartesianPoint3Dimensional(1.0, 2.0, 3.0),
+        Point3Dimensional(1.0, 2.0, 3.0),
         Vector3Dimensional(1.0, 2.0, 3.0),
         Quaternion(0.0, 0.0, 0.0, 1.0),
         AxisAngle(axis=Vector3Dimensional(0.0, 1.0, 0.0), angle=0.4),
@@ -77,7 +82,7 @@ def test_features_of_a_domain_object_match_those_of_its_data_access_object(insta
 
 
 def test_a_symbolic_expression_with_free_variables_is_not_a_feature():
-    point = CartesianPoint3Dimensional(FloatVariable(name="x"), 2.0, 3.0)
+    point = Point3Dimensional(FloatVariable(name="x"), 2.0, 3.0)
 
     extractor = FeatureExtractor.from_instances(instances=[point])
 

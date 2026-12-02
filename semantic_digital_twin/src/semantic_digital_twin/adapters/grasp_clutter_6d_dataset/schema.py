@@ -1,3 +1,8 @@
+"""
+The scenes, frames, camera information and object poses of the GraspClutter6D
+dataset.
+"""
+
 from __future__ import annotations
 
 import json
@@ -22,7 +27,7 @@ from semantic_digital_twin.semantic_annotations.natural_language import (
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
 )
 from semantic_digital_twin.world import World
@@ -83,15 +88,17 @@ class GraspClutter6DCameraInfo:
 
     @classmethod
     def from_json(cls, data: dict) -> Self:
+        """
+        :param data: The camera entry of a scene's ``scene_camera.json``.
+        :return: The camera's intrinsics and, when given, its pose in the world, in metres.
+        """
         rotation = data.get("cam_R_w2c")
         translation = data.get("cam_t_w2c")
         camera_T_world = None
         if rotation is not None and translation is not None:
             camera_T_world = (
                 HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                    point=CartesianPoint3Dimensional(
-                        *_millimeters_to_meters(translation)
-                    ),
+                    point=Point3Dimensional(*_millimeters_to_meters(translation)),
                     rotation_matrix=RotationMatrix(
                         data=np.array(rotation, dtype=float).reshape(3, 3)
                     ),
@@ -133,12 +140,14 @@ class GraspClutter6DObjectPose:
 
     @classmethod
     def from_json(cls, data: dict) -> Self:
+        """
+        :param data: An object entry of a scene's ``scene_gt.json``.
+        :return: The object's identifier and its pose in the camera's frame, in metres.
+        """
         return cls(
             object_id=int(data["obj_id"]),
             camera_T_object=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                point=CartesianPoint3Dimensional(
-                    *_millimeters_to_meters(data["cam_t_m2c"])
-                ),
+                point=Point3Dimensional(*_millimeters_to_meters(data["cam_t_m2c"])),
                 rotation_matrix=RotationMatrix(
                     data=np.array(data["cam_R_m2c"], dtype=float).reshape(3, 3)
                 ),

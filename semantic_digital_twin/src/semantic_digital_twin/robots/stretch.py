@@ -151,6 +151,10 @@ class StretchRightFinger(Finger):
 
 @dataclass(eq=False)
 class StretchGripper(EndEffector, HasTwoFingers[StretchLeftFinger, StretchRightFinger]):
+    """
+    The two-fingered gripper at the end of the Stretch's arm.
+    """
+
     @classproperty
     def fingers_are_modelled_like_the_real_ones(cls) -> bool:
         return False
@@ -470,6 +474,10 @@ class StretchMobileBase(
     HasTorso[StretchTorso],
     HasLidar[StretchBaseLidar],
 ):
+    """
+    The differential drive base of the Stretch, with its torso and base lidar.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """

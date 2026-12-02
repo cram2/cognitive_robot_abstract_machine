@@ -7,6 +7,7 @@ sampling, conditioning and truncation queries.
 from __future__ import annotations
 
 # %% imports
+import functools
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -14,16 +15,16 @@ from datetime import timedelta
 import jax
 import numpy as np
 import torch
-from array_api_compat import array_namespace, device
-from random_events.interval import closed_open
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Symbolic
+from krrood.random_events.interval import closed_open
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.memory import HostMemory
 from typing_extensions import Any, Callable
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
+from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
 from experiments.circuit_learning.methods import (
     BenchmarkMethod,
     TrainingContext,
@@ -44,69 +45,19 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.has_parameter_arrays import (
-    HasParameterArrays,
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
+    DependsOnSeedSequence,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.base import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-
-# %% evaluation
-
-
-@dataclass(kw_only=True)
-class ChunkedLogLikelihoodEvaluation:
-    """
-    Computes the log-likelihood of many rows in chunks, in the setting of the circuit.
-    """
-
-    circuit: LayeredProbabilisticCircuit
-    """
-    The circuit, of any backend.
-    """
-
-    chunk_rows: int = 4096
-    """
-    The number of rows evaluated at once.
-    """
-
-    def compute_log_likelihoods(self, *, rows: np.ndarray) -> np.ndarray:
-        """
-        :param rows: Rows whose symbolic values are hashes of domain elements.
-        :return: The log-likelihood of every row, on the host.
-        """
-        return np.concatenate(
-            [
-                self.compute_chunk_log_likelihoods(
-                    chunk=rows[start : start + self.chunk_rows]
-                )
-                for start in range(0, len(rows), self.chunk_rows)
-            ]
-        )
-
-    def compute_chunk_log_likelihoods(self, *, chunk: np.ndarray) -> np.ndarray:
-        """
-        :param chunk: At most :attr:`chunk_rows` rows.
-        :return: Their log-likelihoods, on the host.
-        """
-        parameter = self.circuit.parameters[0]
-        data = array_namespace(parameter).asarray(
-            self.circuit.encoded(chunk),
-            dtype=parameter.dtype,
-            device=device(parameter),
-        )
-        return np.asarray(
-            HasParameterArrays.host_copy(
-                self.circuit.root.log_likelihood_of_nodes(data)[:, 0]
-            )
-        )
-
 
 # %% training
 
@@ -183,13 +134,18 @@ class TrainingMeasurement:
                 learning_method=self.method.name,
                 dataset=self.dataset.name,
                 setting=self.setting,
-                seed=self.method.seed,
+                seed_sequence=self.method.seed_sequence,
             ),
             training_duration=training_duration,
             epochs_until_convergence=(
                 None if learned.history is None else learned.history.epochs
             ),
             converged=None if learned.history is None else learned.history.converged,
+            average_epoch_duration=(
+                None
+                if learned.history is None
+                else learned.history.average_epoch_duration
+            ),
             peak_memory_bytes=peak_memory_bytes,
             number_of_parameters=int(circuit.number_of_parameters),
             number_of_edges=int(
@@ -250,7 +206,7 @@ class QueryTiming:
 
 
 @dataclass(kw_only=True)
-class QueryMeasurement:
+class QueryMeasurement(DependsOnSeedSequence):
     """
     Measures the queries of a stored circuit in one setting: the likelihood in every
     setting, and sampling, conditioning, truncation and exactness on the host.
@@ -301,21 +257,19 @@ class QueryMeasurement:
     The number of conditionings and truncations per size.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+    )
     """
-    The seed of the observations and events.
-    """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator of the observations and events.
+    The seed sequence of the observations and events.
     """
 
-    def __post_init__(self) -> None:
+    @functools.cached_property
+    def query_generator(self) -> np.random.Generator:
         """
-        Seed :attr:`random_number_generator`.
+        :return: The generator of the observations and events of this measurement.
         """
-        self.random_number_generator = np.random.default_rng(self.seed)
+        return self.seed_sequence.random_number_generator()
 
     def run(self) -> list[ExperimentResult]:
         """
@@ -401,8 +355,8 @@ class QueryMeasurement:
                 break
             milliseconds = []
             for _ in range(self.repetitions):
-                row = test.iloc[int(self.random_number_generator.integers(len(test)))]
-                observed = self.random_number_generator.choice(
+                row = test.iloc[int(self.query_generator.integers(len(test)))]
+                observed = self.query_generator.choice(
                     len(variables), size=size, replace=False
                 )
                 point = {
@@ -468,13 +422,13 @@ class QueryMeasurement:
         test = self.dataset.test
         cells: dict[tuple, SimpleEvent] = {}
         chosen = []
-        for index in self.random_number_generator.permutation(len(circuit.variables)):
+        for index in self.query_generator.permutation(len(circuit.variables)):
             chosen.append(circuit.variables[int(index)])
             cells = self.distinct_cells(variables=chosen, bins=bins)
             if len(cells) >= number_of_cells:
                 break
         keys = list(cells)
-        picked = self.random_number_generator.choice(
+        picked = self.query_generator.choice(
             len(keys), size=min(number_of_cells, len(keys)), replace=False
         )
         return Event.from_simple_sets(*[cells[keys[int(index)]] for index in picked])
@@ -551,7 +505,9 @@ class QueryMeasurement:
             if not isinstance(layer, SumLayer) or 0 not in layer.variables:
                 continue
             for node in layer.component_supports(circuit.variables):
-                supports = [support.marginal(cause) for support in node.supports]
+                supports = [
+                    support.marginal(variables=cause) for support in node.supports
+                ]
                 if len(supports) > 1 and not SumLayer.are_pairwise_disjoint(supports):
                     return False
         return True

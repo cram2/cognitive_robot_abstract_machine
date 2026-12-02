@@ -1,3 +1,7 @@
+"""
+Forward kinematics of a world: where each of its entities lies relative to another.
+"""
+
 from __future__ import absolute_import, annotations
 
 from dataclasses import dataclass, field
@@ -61,6 +65,10 @@ class ForwardKinematicsManager(ModelChangeCallback):
     root_T_kse_expression_cache: dict[
         UUID, HomogeneousTransformationMatrix3Dimensional
     ] = field(init=False, repr=False)
+    """
+    The expression of each entity's transformation from the world's root, by the
+    entity's identifier.
+    """
 
     body_id_to_all_fk_index: dict[UUID, int] = field(init=False, repr=False)
 
@@ -95,6 +103,10 @@ class ForwardKinematicsManager(ModelChangeCallback):
         )
 
     def update_root_T_kse_expression_cache(self):
+        """
+        Rebuilds :attr:`root_T_kse_expression_cache` by composing the connections from
+        the root outward.
+        """
         self.root_T_kse_expression_cache = {
             self._world.root.id: HomogeneousTransformationMatrix3Dimensional()
         }
@@ -162,9 +174,9 @@ class ForwardKinematicsManager(ModelChangeCallback):
             connection: Connection
             for connection in root_chain:
                 tip_T_root = connection.origin_expression.inverse()
-                fk = fk.dot(tip_T_root)
+                fk = fk.dot(other=tip_T_root)
             for connection in tip_chain:
-                fk = fk.dot(connection.origin_expression)
+                fk = fk.dot(other=connection.origin_expression)
         fk.reference_frame = root
         fk.child_frame = tip
         return fk
@@ -186,7 +198,7 @@ class ForwardKinematicsManager(ModelChangeCallback):
             KinematicStructureEntity with respect to the root KinematicStructureEntity.
         """
         return HomogeneousTransformationMatrix3Dimensional(
-            data=self.compute_np(root, tip), reference_frame=root
+            data=self.compute_np(root, tip), reference_frame=root, child_frame=tip
         )
 
     @memoize

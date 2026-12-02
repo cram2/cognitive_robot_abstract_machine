@@ -11,10 +11,9 @@ import random
 
 import numpy as np
 import pytest
-from random_events.interval import open
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import open
+from krrood.random_events.product_algebra import SimpleEvent
 
-import semantic_digital_twin.orm.ormatic_interface  # type: ignore  # noqa: F401
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import (
     a,
@@ -28,15 +27,17 @@ from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import ConditionParameters
-from probabilistic_model.learning.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood_spatial_math.spatial_types import (
     AxisAngle,
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint2Dimensional,
     Pose3Dimensional,
-    Pose2Dimensional,
     RotationMatrix,
     Vector3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
 )
 
 # %% rotated instances of every spatial type that stores its rotation as an axis angle
@@ -45,7 +46,7 @@ axes = [
     Vector3Dimensional(0.0, 0.0, 1.0),
     Vector3Dimensional(0.0, 1.0, 0.0),
     Vector3Dimensional(1.0, 0.0, 0.0),
-    Vector3Dimensional.unit_vector(1.0, 1.0, 1.0),
+    Vector3Dimensional.unit_vector(x=1.0, y=1.0, z=1.0),
 ]
 angles = np.linspace(0.2, 2.8, 12)
 
@@ -183,7 +184,7 @@ def scattered_poses_2d() -> list[Pose2Dimensional]:
     generator = random.Random(0)
     return [
         Pose2Dimensional(
-            position=CartesianPoint2Dimensional(
+            position=Point2Dimensional(
                 x=generator.uniform(0.0, 1.0), y=generator.uniform(10.0, 11.0)
             ),
             yaw=generator.uniform(-1.0, 1.0),
@@ -216,7 +217,7 @@ def test_a_pose_2d_built_by_a_query_takes_the_values_sampled_from_the_learned_mo
         number_of_samples=1,
     ).evaluate(
         expression=a(Pose2Dimensional)(
-            position=a(CartesianPoint2Dimensional)(x=..., y=...), yaw=...
+            position=a(Point2Dimensional)(x=..., y=...), yaw=...
         )
     )
 

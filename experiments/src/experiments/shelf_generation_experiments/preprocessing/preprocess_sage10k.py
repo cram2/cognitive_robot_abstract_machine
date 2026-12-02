@@ -1,3 +1,7 @@
+"""
+Extracts the shelves of SAGE-10k scenes and the objects standing on them.
+"""
+
 from __future__ import annotations
 
 import math
@@ -38,8 +42,10 @@ from experiments.shelf_generation_experiments.shelf_schema import (
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint2Dimensional,
     Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
     Pose2Dimensional,
 )
 from semantic_digital_twin.world_description.geometry import (
@@ -54,6 +60,11 @@ if TYPE_CHECKING:
 # %% preprocessing's own raw-object representation
 @dataclass
 class PreprocessedObject:
+    """
+    An object of a SAGE-10k scene, with the measurements of its mesh and the shelf it
+    stands on.
+    """
+
     id: str
     """
     Unique identifier of the object in the dataset.
@@ -139,7 +150,7 @@ class PreprocessedObject:
         """
         corrected = measurements.corrected_position(
             source_id=sage10k_object.source_id,
-            position=CartesianPoint2Dimensional(
+            position=Point2Dimensional(
                 x=sage10k_object.position.x, y=sage10k_object.position.y
             ),
             yaw_degrees=sage10k_object.rotation.z,
@@ -440,7 +451,7 @@ class ShelfExtractor:
 
     @staticmethod
     def _is_within_shelf_footprint(
-        position: CartesianPoint2Dimensional,
+        position: Point2Dimensional,
         shelf: PreprocessedObject,
         maximum_relative_x: float,
         maximum_relative_y: float,
@@ -460,7 +471,7 @@ class ShelfExtractor:
         :param maximum_relative_y: Half the shelf's length, inset by the margin.
         :return: Whether the position falls within the inset footprint.
         """
-        world_offset = CartesianPoint2Dimensional(
+        world_offset = Point2Dimensional(
             x=position.x - shelf.pose.x, y=position.y - shelf.pose.y
         )
         shelf_T_world = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -508,7 +519,7 @@ class ShelfExtractor:
         content_frame_yaw_radians = RelationalCircuitExperimentShelf.content_frame_yaw(
             float(shelf.pose.yaw)
         )
-        world_offset = CartesianPoint2Dimensional(
+        world_offset = Point2Dimensional(
             x=object_.pose.x - shelf.pose.x, y=object_.pose.y - shelf.pose.y
         )
         content_T_world = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -623,7 +634,7 @@ class ShelfExtractor:
             for object_ in members
             if object_.position_is_mesh_corrected
             and ShelfExtractor._is_within_shelf_footprint(
-                CartesianPoint2Dimensional(x=object_.pose.x, y=object_.pose.y),
+                Point2Dimensional(x=object_.pose.x, y=object_.pose.y),
                 shelf,
                 maximum_relative_x,
                 maximum_relative_y,

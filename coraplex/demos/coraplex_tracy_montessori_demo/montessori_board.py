@@ -16,13 +16,13 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from random_events.interval import Bound, SimpleInterval
+from krrood.random_events.interval import Bound, SimpleInterval
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint2Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Mesh,
@@ -66,7 +66,7 @@ class HoleShape(StrEnum):
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class HoleOutline:
     """
     The closed outline of a hole where the lid is sliced through, in the board's own
@@ -105,7 +105,7 @@ class HoleOutline:
         return float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum() / 2)
 
     @property
-    def centroid(self) -> CartesianPoint2Dimensional:
+    def centroid(self) -> Point2Dimensional:
         """
         The point the enclosed area balances about, which for a triangle is not the
         middle of its bounding box.
@@ -113,7 +113,7 @@ class HoleOutline:
         x, y = self.points[:, 0], self.points[:, 1]
         x_next, y_next = np.roll(x, -1), np.roll(y, -1)
         cross = x * y_next - x_next * y
-        return CartesianPoint2Dimensional(
+        return Point2Dimensional(
             float(((x + x_next) * cross).sum() / (6 * self.signed_area)),
             float(((y + y_next) * cross).sum() / (6 * self.signed_area)),
         )
@@ -133,7 +133,7 @@ class HoleOutline:
         return max(self.bounds.dimensions) / min(self.bounds.dimensions)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class HoleShapeClassifier:
     """
     Tells a hole's shape from how its outline was tessellated, how much of its bounding
@@ -163,7 +163,7 @@ class HoleShapeClassifier:
     A box-shaped outline more elongated than this is a rectangle rather than a square.
     """
 
-    def shape_of(self, outline: HoleOutline) -> HoleShape:
+    def shape_of(self, *, outline: HoleOutline) -> HoleShape:
         """
         :param outline: The outline of a hole.
         :return: What the hole is shaped like.
@@ -179,7 +179,7 @@ class HoleShapeClassifier:
         return HoleShape.SQUARE
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class BoardHole:
     """
     One hole cut through the board's lid, in the board's own frame.
@@ -190,7 +190,7 @@ class BoardHole:
     What the hole is shaped like.
     """
 
-    center: CartesianPoint2Dimensional
+    center: Point2Dimensional
     """
     Where the hole's area balances, which for the triangle is not the middle of its
     bounding box.
@@ -205,7 +205,7 @@ class BoardHole:
 # %% the board's geometry
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class BoardGeometry:
     """
     Everything the board's mesh says about the board.
@@ -240,6 +240,7 @@ class BoardGeometry:
     @classmethod
     def from_mesh(
         cls,
+        *,
         path: Path = BoardResource.MESH.value,
         classifier: HoleShapeClassifier = HoleShapeClassifier(),
     ) -> BoardGeometry:
@@ -255,14 +256,14 @@ class BoardGeometry:
         return cls(
             lid_top=float(lid.bounds[1][2]),
             bottom=float(min(part.bounds[0][2] for part in parts)),
-            holes=cls.holes_through(lid, classifier),
+            holes=cls.holes_through(lid=lid, classifier=classifier),
             solid_parts=[part for part in parts if part is not lid],
             lid=lid,
         )
 
     @staticmethod
     def holes_through(
-        lid: trimesh.Trimesh, classifier: HoleShapeClassifier
+        *, lid: trimesh.Trimesh, classifier: HoleShapeClassifier
     ) -> list[BoardHole]:
         """
         Slice the lid half way through its thickness and read every inner loop as a hole.
@@ -275,14 +276,16 @@ class BoardGeometry:
         section = lid.section(
             plane_origin=[0.0, 0.0, middle], plane_normal=[0.0, 0.0, 1.0]
         )
-        outlines = [HoleOutline(np.asarray(loop)[:, :2]) for loop in section.discrete]
+        outlines = [
+            HoleOutline(points=np.asarray(loop)[:, :2]) for loop in section.discrete
+        ]
         rim = max(
             outlines,
             key=lambda outline: outline.bounds.area,
         )
         holes = [
             BoardHole(
-                shape=classifier.shape_of(outline),
+                shape=classifier.shape_of(outline=outline),
                 center=outline.centroid,
                 bounds=outline.bounds,
             )
@@ -319,7 +322,7 @@ class BoardGeometry:
         """
         return max(self.solid_parts, key=lambda part: part.extents[0] * part.extents[1])
 
-    def hole_of_shape(self, shape: HoleShape) -> BoardHole:
+    def hole_of_shape(self, *, shape: HoleShape) -> BoardHole:
         """
         :param shape: The shape asked for.
         :return: The first hole of ``shape``, in the order the holes are read off the
@@ -339,7 +342,10 @@ class BoardGeometry:
         )
         return [
             SimpleInterval.from_data(
-                upper_of_left, lower_of_right, Bound.CLOSED, Bound.CLOSED
+                lower=upper_of_left,
+                upper=lower_of_right,
+                left=Bound.CLOSED,
+                right=Bound.CLOSED,
             )
             for (_, upper_of_left), (lower_of_right, _) in zip(dividers, dividers[1:])
         ]
@@ -348,7 +354,7 @@ class BoardGeometry:
 # %% the board as a body
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeSortingBoard:
     """
     The board as a body: its mesh to look at, and boxes to collide with.
@@ -403,7 +409,7 @@ class ShapeSortingBoard:
     hole edges almost coincide.
     """
 
-    def body(self, name: PrefixedName) -> Body:
+    def body(self, *, name: PrefixedName) -> Body:
         """
         :param name: What the body is called.
         :return: The board's body.
@@ -417,13 +423,13 @@ class ShapeSortingBoard:
                 + self.handles()
             ),
             collision=ShapeCollection(
-                [self.box_around(part) for part in self.geometry.solid_parts]
+                [self.box_around(part=part) for part in self.geometry.solid_parts]
                 + self.lid_around_its_holes()
-                + [self.copy_of(front) for front in drawer_fronts]
+                + [self.copy_of(box=front) for front in drawer_fronts]
             ),
         )
 
-    def box_around(self, part: trimesh.Trimesh) -> Box:
+    def box_around(self, *, part: trimesh.Trimesh) -> Box:
         """
         :param part: A part of the mesh that is a box.
         :return: That box.
@@ -478,7 +484,7 @@ class ShapeSortingBoard:
             for cell in cells
             if not any(
                 hole.bounds.simple_event.contains(
-                    (float(cell.center.x), float(cell.center.y))
+                    item=(float(cell.center.x), float(cell.center.y))
                 )
                 for hole in holes
             )
@@ -529,7 +535,7 @@ class ShapeSortingBoard:
         ]
 
     @staticmethod
-    def copy_of(box: Box) -> Box:
+    def copy_of(*, box: Box) -> Box:
         """
         :param box: A box of the board's visual geometry.
         :return: A second box like ``box``, so the visual and the collision geometry do

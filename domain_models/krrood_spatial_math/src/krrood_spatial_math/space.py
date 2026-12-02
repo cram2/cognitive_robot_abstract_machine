@@ -1,13 +1,16 @@
 """
-Spaces: the sets of points that coordinate systems chart, with their dimension.
+Spaces: the sets of points that coordinate systems chart.
 """
 
 from __future__ import annotations
 
-from abc import abstractmethod
+from typing_extensions import TYPE_CHECKING
 
-from krrood.patterns.classproperty import classproperty
 from krrood.patterns.interface import Interface
+
+if TYPE_CHECKING:
+    from krrood_spatial_math.coordinate_system import GenericCoordinate
+    from krrood_spatial_math.vector import Vector
 
 # %% sets of points and their geometry
 
@@ -30,34 +33,17 @@ class EuclideanSpace(Space, Interface):
     coordinate systems, such as affine pixel frames, related by other changes.
     """
 
-    @classproperty
-    @abstractmethod
-    def dimension(cls) -> int:
+    @classmethod
+    def inner_product(cls, *, first: Vector, second: Vector) -> GenericCoordinate:
         """
-        The number of independent directions in this space, which is how many
-        coordinates a Cartesian frame on it gives each point.
+        :param first: A translation of this kind of space, given in a Cartesian frame.
+        :param second: A translation given in the same frame.
+        :return: The product of both lengths and the cosine of the angle between them:
+            the sum of the products of their coordinates.
         """
-
-
-# %% Euclidean spaces of a fixed dimension
-
-
-class EuclideanSpace2Dimensional(EuclideanSpace, Interface):
-    """
-    A two-dimensional Euclidean space, such as the floor a robot drives on.
-    """
-
-    @classproperty
-    def dimension(cls) -> int:
-        return 2
-
-
-class EuclideanSpace3Dimensional(EuclideanSpace, Interface):
-    """
-    A three-dimensional Euclidean space, such as the physical space a robot's bodies are
-    in.
-    """
-
-    @classproperty
-    def dimension(cls) -> int:
-        return 3
+        return sum(
+            first_coordinate * second_coordinate
+            for first_coordinate, second_coordinate in zip(
+                first.coordinates, second.coordinates, strict=True
+            )
+        )

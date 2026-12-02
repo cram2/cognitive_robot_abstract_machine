@@ -83,8 +83,9 @@ class ObstacleContainmentChecker:
     """
 
     @classmethod
-    def for_shape(
+    def from_shape(
         cls,
+        *,
         shape: Shape,
         target_frame: KinematicStructureEntity,
         mesh_decomposer: MeshDecomposer | None = None,
@@ -175,8 +176,9 @@ class MonteCarloFreeSpaceSampler:
     """
 
     @classmethod
-    def for_obstacle_shapes(
+    def from_obstacle_shapes(
         cls,
+        *,
         search_space_bounding_box: VolumetricBoundingBox,
         obstacle_shapes: Sequence[Shape],
         target_frame: KinematicStructureEntity,
@@ -200,7 +202,9 @@ class MonteCarloFreeSpaceSampler:
         return cls(
             search_space_bounding_box=search_space_bounding_box,
             obstacle_containment_checkers=[
-                ObstacleContainmentChecker.for_shape(shape, target_frame)
+                ObstacleContainmentChecker.from_shape(
+                    shape=shape, target_frame=target_frame
+                )
                 for shape in obstacle_shapes
             ],
             sample_count=sample_count,

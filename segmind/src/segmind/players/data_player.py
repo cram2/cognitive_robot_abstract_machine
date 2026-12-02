@@ -1,3 +1,7 @@
+"""
+Players that replay recorded frames of object poses into a world.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -127,15 +131,17 @@ class DataPlayer(EpisodePlayer, ABC):
 
         :param frame_data: The frame data.
         """
-        objects_poses = self.get_objects_poses(frame_data)
+        objects_poses = self.get_objects_poses(frame_data=frame_data)
         if not objects_poses:
             return
         for obj in self.world.bodies_with_collision:
             if obj in objects_poses:
-                obj.parent_connection.origin = objects_poses[obj].homogeneous_matrix
+                obj.parent_connection.origin = objects_poses[obj].to_coordinate_change()
 
     @abstractmethod
-    def get_objects_poses(self, frame_data: FrameData) -> dict[Body, Pose3Dimensional]:
+    def get_objects_poses(
+        self, *, frame_data: FrameData
+    ) -> dict[Body, Pose3Dimensional]:
         """
         Get the poses of the objects.
 

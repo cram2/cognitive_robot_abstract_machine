@@ -9,11 +9,13 @@ import pytest
 
 import krrood.symbolic_math.symbolic_math as sm
 from krrood_spatial_math.spatial_types import (
-    CartesianPoint2Dimensional,
-    Pose2Dimensional,
     Pose3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Quaternion,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
 )
 from krrood_spatial_math.spatial_types import RotationMatrix
 from krrood_spatial_math.testing.orientation_comparison import assert_same_orientation
@@ -37,8 +39,8 @@ class TestPose2DimensionalConstruction:
 
     def test_has_no_height_or_tilt(self):
         """
-        A 2D pose has no height or tilt of its own, so :class:`Pose2Dimensional` does not carry
-        ``z``, ``roll`` or ``pitch`` at all.
+        A 2D pose has no height or tilt of its own, so :class:`Pose2Dimensional` does
+        not carry ``z``, ``roll`` or ``pitch`` at all.
         """
         p = Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0.5)
         with pytest.raises(AttributeError):
@@ -102,7 +104,7 @@ class TestPose2DimensionalToPose:
     def test_position_of_its_pose(self):
         p2 = Pose2Dimensional.from_xy_yaw(x=2.0, y=-3.0, yaw=0)
         pt = p2.pose.position
-        assert isinstance(pt, CartesianPoint3Dimensional)
+        assert isinstance(pt, Point3Dimensional)
         assert pt.x.to_np() == pytest.approx(2.0)
         assert pt.y.to_np() == pytest.approx(-3.0)
         assert pt.z.to_np() == pytest.approx(0.0)
@@ -127,7 +129,7 @@ class TestPose2DimensionalToPose:
         )
 
         p2 = Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0)
-        m = p2.homogeneous_matrix
+        m = p2.pose.to_coordinate_change()
         assert isinstance(m, HomogeneousTransformationMatrix3Dimensional)
         assert m[0, 3].to_np() == pytest.approx(1.0)
         assert m[1, 3].to_np() == pytest.approx(2.0)
@@ -135,7 +137,7 @@ class TestPose2DimensionalToPose:
     def test_position_property(self):
         p2 = Pose2Dimensional.from_xy_yaw(x=5, y=6, yaw=0.3)
         pt = p2.position
-        assert isinstance(pt, CartesianPoint2Dimensional)
+        assert isinstance(pt, Point2Dimensional)
         assert pt.x.to_np() == pytest.approx(5.0)
         assert pt.y.to_np() == pytest.approx(6.0)
 
@@ -156,7 +158,7 @@ class TestPose2DimensionalToPose:
 
 class TestPose2DimensionalFromPosition:
     def test_composes_position_and_yaw(self):
-        position = CartesianPoint2Dimensional(x=1.5, y=-2.5)
+        position = Point2Dimensional(x=1.5, y=-2.5)
         p2 = Pose2Dimensional(position, yaw=0.7)
         assert p2.x.to_np() == pytest.approx(1.5)
         assert p2.y.to_np() == pytest.approx(-2.5)
@@ -164,14 +166,14 @@ class TestPose2DimensionalFromPosition:
 
     def test_inherits_position_reference_frame(self):
         frame = NamedFrame("world")
-        position = CartesianPoint2Dimensional(x=1.0, y=2.0, reference_frame=frame)
+        position = Point2Dimensional(x=1.0, y=2.0, reference_frame=frame)
         p2 = Pose2Dimensional(position, yaw=0.0)
         assert p2.reference_frame is frame
 
     def test_override_reference_frame(self):
         frame = NamedFrame("world")
         other_frame = NamedFrame("other")
-        position = CartesianPoint2Dimensional(x=1.0, y=2.0, reference_frame=frame)
+        position = Point2Dimensional(x=1.0, y=2.0, reference_frame=frame)
         p2 = Pose2Dimensional(position, yaw=0.0, reference_frame=other_frame)
         assert p2.reference_frame is other_frame
 
@@ -180,7 +182,7 @@ class TestPose2DimensionalFromPose:
     def test_roundtrip(self):
         original = Pose2Dimensional.from_xy_yaw(x=1.5, y=-2.5, yaw=0.7)
         pose3d = original.pose
-        recovered = Pose2Dimensional.from_pose(pose3d)
+        recovered = Pose2Dimensional.from_pose(pose=pose3d)
         assert recovered.x.to_np() == pytest.approx(1.5, abs=1e-6)
         assert recovered.y.to_np() == pytest.approx(-2.5, abs=1e-6)
         assert recovered.yaw.to_np() == pytest.approx(0.7, abs=1e-6)
@@ -188,7 +190,7 @@ class TestPose2DimensionalFromPose:
     def test_from_pose_inherits_reference_frame(self):
         frame = NamedFrame("base")
         pose = Pose3Dimensional.from_xyz_rpy(1, 2, 3, 0, 0, 0.5, reference_frame=frame)
-        p2 = Pose2Dimensional.from_pose(pose)
+        p2 = Pose2Dimensional.from_pose(pose=pose)
         assert p2.reference_frame is frame
 
 

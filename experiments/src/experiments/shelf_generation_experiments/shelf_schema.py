@@ -1,3 +1,8 @@
+"""
+Shelves, their layers and the planar objects on them, as the relational circuit
+experiments read them.
+"""
+
 from __future__ import annotations
 
 import dataclasses
@@ -23,8 +28,8 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    Pose2Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import (
@@ -739,7 +744,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         corpus_pose = (
             corpus_pose_in_content_frame
             if parent_T_self is None
-            else parent_T_self.dot(corpus_pose_in_content_frame)
+            else parent_T_self.dot(other=corpus_pose_in_content_frame)
         )
         corpus_annotation = Cabinet.get_annotation_specification(
             name or self.name or "shelf_corpus",
@@ -770,7 +775,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
             layer_pose = (
                 layer_pose_in_content_frame
                 if parent_T_self is None
-                else parent_T_self.dot(layer_pose_in_content_frame)
+                else parent_T_self.dot(other=layer_pose_in_content_frame)
             )
             layer.spawn(
                 world,

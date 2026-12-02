@@ -6,7 +6,7 @@ observation states, transition kinds and predicates.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import IntEnum, Enum, auto
+from enum import IntEnum, Enum, StrEnum, auto
 from functools import cache
 
 from cramph.exceptions import TransitionHasNoOutcomeError
@@ -387,3 +387,34 @@ class ObservationPredicate(ObservationPredicateDefinition, Enum):
             it inside a condition.
         """
         return self.name.lower()
+
+
+# %% frameworks
+
+
+class Framework(StrEnum):
+    """
+    The frameworks that tick statechart nodes. Every framework reading a statechart
+    imports this enum, so a node names the framework that ticks it without the reader
+    importing anything of that framework.
+    """
+
+    CORAPLEX = "coraplex"
+    """
+    Ticks the nodes of plans.
+    """
+
+    GISKARDPY = "giskardpy"
+    """
+    Ticks the nodes that move the robot.
+    """
+
+    ROBOKUDO = "robokudo"
+    """
+    Ticks the nodes that perceive the scene.
+    """
+
+    SEGMIND = "segmind"
+    """
+    Ticks the nodes that segment and detect events.
+    """

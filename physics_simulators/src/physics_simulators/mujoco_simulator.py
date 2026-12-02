@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 
+"""
+A simulator that runs a MuJoCo model and serves its bodies, joints, actuators and cameras.
+"""
+
 import os
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, InitVar
@@ -593,7 +597,10 @@ class MujocoSimulator(BaseSimulator):
         result = [
             self._mj_model.joint(joint_id).name
             for joint_id in range(self._mj_model.njnt)
-            if self._mj_model.joint(joint_id).type in joint_types
+            if any(
+                self._mj_model.jnt_type[joint_id] == joint_type
+                for joint_type in joint_types
+            )
         ]
         return SimulatorCallbackResult(
             type=SimulatorCallbackResult.ResultType.SUCCESS_WITHOUT_EXECUTION,
@@ -625,7 +632,10 @@ class MujocoSimulator(BaseSimulator):
                 type=SimulatorCallbackResult.ResultType.FAILURE_WITHOUT_EXECUTION,
                 info=f"Joint {joint_name} not found",
             )
-        if self._mj_model.joint(joint_id).type not in joint_types:
+        if not any(
+            self._mj_model.jnt_type[joint_id] == joint_type
+            for joint_type in joint_types
+        ):
             return SimulatorCallbackResult(
                 type=SimulatorCallbackResult.ResultType.FAILURE_WITHOUT_EXECUTION,
                 info=f"Joint {joint_name} does not have allowed joint types {joint_types}",
@@ -1201,7 +1211,7 @@ class MujocoSimulator(BaseSimulator):
         :param including_children: whether to include children or not
         :param contact_style: contact style. Only
             `SimulatorCallbackResult.OutputType.PYBULLET` is currently supported, which
-            returns contact points in a PyBullet\-compatible format.
+            returns contact points in a PyBullet-compatible format.
         :return: A SimulatorCallbackResult indicating the success or failure of the
             operation. On success, the result contains a list of contact points in the
             specified format.
@@ -1313,14 +1323,14 @@ class MujocoSimulator(BaseSimulator):
         ) = SimulatorCallbackResult.OutputType.PYBULLET,
     ) -> SimulatorCallbackResult:
         """
-        Cast a ray in the scene and return intersections in a PyBullet\-style format.
+        Cast a ray in the scene and return intersections in a PyBullet-style format.
 
-        :param ray_from_position: Start position of the ray as a list \[x, y, z\].
-        :param ray_to_position: End position of the ray as a list \[x, y, z\].
+        :param ray_from_position: Start position of the ray as a list ``[x, y, z]``.
+        :param ray_to_position: End position of the ray as a list ``[x, y, z]``.
         :param ray_style: Output style. Only
             `SimulatorCallbackResult.OutputType.PYBULLET` is currently supported.
         :return: A `SimulatorCallbackResult` indicating success or failure. On success,
-            the result contains a list of hit records in PyBullet\-compatible format.
+            the result contains a list of hit records in PyBullet-compatible format.
         """
         if isinstance(ray_style, str):
             ray_style = SimulatorCallbackResult.OutputType(ray_style)
@@ -1390,16 +1400,16 @@ class MujocoSimulator(BaseSimulator):
         """
         Cast a batch of rays from a single origin to multiple end positions.
 
-        :param ray_from_position: A list \[x, y, z\] representing the ray origin in
+        :param ray_from_position: A list ``[x, y, z]`` representing the ray origin in
             world coordinates.
-        :param ray_to_positions: A list of \[x, y, z\] lists representing ray end points
+        :param ray_to_positions: A list of ``[x, y, z]`` lists representing ray end points
             in world coordinates.
         :param parent_link_name: Optional name of a link the rays are conceptually
             attached to (for compatibility).
         :param ray_style: Output style, must be
             `SimulatorCallbackResult.OutputType.PYBULLET`.
         :return: A SimulatorCallbackResult whose `result` is a list of hit results in
-            PyBullet\-style dicts.
+            PyBullet-style dicts.
         """
         if isinstance(ray_style, str):
             ray_style = SimulatorCallbackResult.OutputType(ray_style)

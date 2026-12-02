@@ -100,21 +100,20 @@ from krrood_spatial_math.spatial_types import (
     Vector3Dimensional,
 )
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
-from krrood_spatial_math.spatial_types import (
-    CartesianPoint3Dimensional,
-    Pose3Dimensional,
-)
+from krrood_spatial_math.spatial_types import Point3Dimensional, Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world_description.connection_properties import JointServo
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection,
     ActiveConnection1DOF,
     FixedConnection,
-    PrismaticConnection,
+    ScrewAxisConnection,
     WheeledDrive,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedom,
 )
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.geometry import (
     Scale,
     VolumetricBoundingBox,
@@ -542,13 +541,12 @@ class HasGripperActionServers(AbstractRobotPart, ABC):
 
 
 @dataclass(eq=False)
-class KinematicChain(AbstractRobotPart, HasInputSource[JointPositionSource], ABC):
+class RobotKinematicChain(
+    AbstractRobotPart, HasInputSource[JointPositionSource], KinematicChain, ABC
+):
     """
-    A kinematic chain is a robot part that consists of a chain of bodies and connections
-    between them.
-
-    It has a root body and a tip body, and the connections between them can be computed
-    using the world description.
+    A robot part that consists of the chain of bodies and connections from its root body
+    to its tip body, so it can stand wherever a :class:`KinematicChain` is taken.
     """
 
     tip: Body = field(kw_only=True)
@@ -625,7 +623,8 @@ class KinematicChain(AbstractRobotPart, HasInputSource[JointPositionSource], ABC
     def approximate_length(self) -> float:
         """
         Approximates the length of the kinematic chain by adding up  the distance
-        between each body pair along the chain. For Prismatic Connections the upper
+        between each body pair along the chain. For a :class:`ScrewAxisConnection` that
+        :attr:`~ScrewAxisConnection.behaves_like_a_prismatic_connection`, the upper
         limit of the connection is used, so the function returns the maximum length.
 
         :return: the approximate length of the kinematic chain
@@ -636,8 +635,11 @@ class KinematicChain(AbstractRobotPart, HasInputSource[JointPositionSource], ABC
             child_pose = connection.child.global_pose
             dist = (
                 connection.dof.limits.upper.position
-                if isinstance(connection, PrismaticConnection)
-                else parent_pose.position.euclidean_distance(child_pose.position)
+                if (
+                    isinstance(connection, ScrewAxisConnection)
+                    and connection.behaves_like_a_prismatic_connection
+                )
+                else parent_pose.position.euclidean_distance(other=child_pose.position)
             )
             length += dist
         return length
@@ -791,7 +793,7 @@ class RobotCamera(Camera[TCameraModel], AbstractRobotPart, Generic[TCameraModel]
 
 
 @dataclass(eq=False)
-class Finger(KinematicChain, ABC):
+class Finger(RobotKinematicChain, ABC):
     """
     A finger is a kinematic chain attached to a gripper to manipulate objects.
     """
@@ -852,7 +854,7 @@ class EndEffector(AbstractRobotPart, ABC):
         :attr:`tool_frame`.
 
         It is the x-axis of the grasp frame
-        :meth:`~semantic_digital_twin.semantic_annotations.mixins.HasGraspCandidates.grasp_candidates`
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.grasp_candidates`
         describes.
         """
 
@@ -863,7 +865,7 @@ class EndEffector(AbstractRobotPart, ABC):
         The axis the fingers close along, expressed in :attr:`tool_frame`.
 
         It is the y-axis of the grasp frame
-        :meth:`~semantic_digital_twin.semantic_annotations.mixins.HasGraspCandidates.grasp_candidates`
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.grasp_candidates`
         describes, and has to be perpendicular to :attr:`approach_axis`.
         """
 
@@ -879,7 +881,7 @@ class EndEffector(AbstractRobotPart, ABC):
             reference_frame=self.tool_frame,
         )
 
-    def tool_frame_goal(self, grasp_pose: Pose3Dimensional) -> Pose3Dimensional:
+    def tool_frame_goal(self, *, grasp_pose: Pose3Dimensional) -> Pose3Dimensional:
         """
         Express a grasp frame as a goal for this end effector's tool frame.
 
@@ -892,12 +894,14 @@ class EndEffector(AbstractRobotPart, ABC):
         grasp_R_tool = self.tool_R_grasp.inverse()
         return Pose3Dimensional(
             position=grasp_pose.position,
-            orientation=(grasp_pose.rotation_matrix @ grasp_R_tool).quaternion,
+            orientation=(
+                grasp_pose.rotation_matrix.to_coordinate_change() @ grasp_R_tool
+            ).quaternion,
             reference_frame=grasp_pose.reference_frame,
         )
 
     def tool_frame_goal_for_point(
-        self, tool_P_point: CartesianPoint3Dimensional, grasp_pose: Pose3Dimensional
+        self, *, tool_P_point: Point3Dimensional, grasp_pose: Pose3Dimensional
     ) -> Pose3Dimensional:
         """
         Express a grasp frame as the goal that puts a point of this gripper on it, where
@@ -907,10 +911,10 @@ class EndEffector(AbstractRobotPart, ABC):
         :param grasp_pose: The grasp frame to reach.
         :return: The pose the tool frame has to reach, in ``grasp_pose``'s frame.
         """
-        oriented = self.tool_frame_goal(grasp_pose)
+        oriented = self.tool_frame_goal(grasp_pose=grasp_pose)
         return Pose3Dimensional(
             position=grasp_pose.position
-            - oriented.rotation_matrix @ tool_P_point.vector3,
+            - oriented.rotation_matrix.to_coordinate_change() @ tool_P_point.vector3,
             orientation=oriented.quaternion,
             reference_frame=grasp_pose.reference_frame,
         )
@@ -932,7 +936,7 @@ class EndEffector(AbstractRobotPart, ABC):
         return children[0]
 
     def held_body_T_grasp_at(
-        self, tool_P_point: CartesianPoint3Dimensional
+        self, *, tool_P_point: Point3Dimensional
     ) -> Pose3Dimensional:
         """
         The grasp this gripper has on the body it holds, read off the transform between
@@ -949,7 +953,7 @@ class EndEffector(AbstractRobotPart, ABC):
         return self.body_T_grasp(body=body, tool_P_grasp=tool_P_point)
 
     def body_T_grasp(
-        self, *, body: Body, tool_P_grasp: CartesianPoint3Dimensional
+        self, *, body: Body, tool_P_grasp: Point3Dimensional
     ) -> Pose3Dimensional:
         """
         The grasp this gripper has on `body` as both stand now, whether or not `body`
@@ -962,7 +966,7 @@ class EndEffector(AbstractRobotPart, ABC):
         body_T_tool = self._world.transform(self.tool_frame.global_transform, body)
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
             point=body_T_tool @ tool_P_grasp,
-            rotation_matrix=body_T_tool.rotation_matrix @ self.tool_R_grasp,
+            rotation_matrix=body_T_tool.rotation @ self.tool_R_grasp,
             reference_frame=body,
         ).pose
 
@@ -984,7 +988,7 @@ class EndEffector(AbstractRobotPart, ABC):
 
 
 @dataclass(eq=False)
-class Torso(KinematicChain, ABC):
+class Torso(RobotKinematicChain, ABC):
     """
     The torso of a robot, which is a kinematic chain providing additional shared degrees
     of freedom to its attachments, such as arms or the neck.
@@ -992,7 +996,7 @@ class Torso(KinematicChain, ABC):
 
 
 @dataclass(eq=False)
-class Arm(KinematicChain, HasEndEffector[TGenericEndEffector], ABC):
+class Arm(RobotKinematicChain, HasEndEffector[TGenericEndEffector], ABC):
     """
     An arm is a kinematic chain that has an end effector attached to it.
     """
@@ -1000,7 +1004,7 @@ class Arm(KinematicChain, HasEndEffector[TGenericEndEffector], ABC):
 
 @dataclass(eq=False)
 class Neck(
-    KinematicChain,
+    RobotKinematicChain,
     HasSensors[Unpack[TGenericSensors]],
     ABC,
 ):
@@ -1190,7 +1194,9 @@ class MobileBase(
             x=self.forward_axis, z=Vector3Dimensional.Z()
         )
 
-    def pose_facing(self, heading: Pose3Dimensional) -> Pose3Dimensional:
+    def pose_facing(
+        self, *, heading: Pose3Dimensional | Pose2Dimensional
+    ) -> Pose3Dimensional:
         """
         The base pose whose :attr:`forward_axis` points along ``heading``.
 
@@ -1198,9 +1204,13 @@ class MobileBase(
         its x-axis, so the same heading serves bases modelled with different axes. Its
         position is kept as it is.
         """
+        heading_3_dimensional = (
+            heading.pose if isinstance(heading, Pose2Dimensional) else heading
+        )
+        reference_T_heading = heading_3_dimensional.to_coordinate_change()
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            heading.position,
-            heading.rotation_matrix @ self.base_R_front.inverse(),
+            reference_T_heading.position,
+            reference_T_heading.rotation @ self.base_R_front.inverse(),
             reference_frame=heading.reference_frame,
         ).pose
 
@@ -1215,8 +1225,11 @@ class MobileBase(
 
     @property
     def bounding_box(self) -> VolumetricBoundingBox:
-        return self.root.collision.as_bounding_box_collection_in_frame(
-            self._world.root
+        """
+        The bounding box of the base's root body's collision, in the world's root frame.
+        """
+        return self.root.collision.bounding_box_collection_in_frame(
+            reference_frame=self._world.root
         ).bounding_box()
 
     @property
@@ -1309,6 +1322,21 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
             < collision_manager.get_violated_distance(contact.body_a, contact.body_b)
             for contact in collision_manager.compute_collisions().contacts
             if contact.body_a in own_bodies or contact.body_b in own_bodies
+        )
+
+    @property
+    def is_within_an_external_buffer_zone(self) -> bool:
+        """
+        :return: Whether any body of this robot is closer to a body outside it than the
+            buffer-zone distance the active collision rules keep between the two.
+        """
+        own_bodies = set(self.bodies_with_collision)
+        collision_manager = self._world.collision_manager
+        return any(
+            contact.distance
+            < collision_manager.get_buffer_zone_distance(contact.body_a, contact.body_b)
+            for contact in collision_manager.compute_collisions().contacts
+            if (contact.body_a in own_bodies) != (contact.body_b in own_bodies)
         )
 
     @classmethod
@@ -1495,7 +1523,7 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
             return parent_connection
         return None
 
-    def set_root_pose(self, pose: Pose3Dimensional) -> None:
+    def set_root_pose(self, *, pose: Pose3Dimensional) -> None:
         """
         Place the robot's root at ``pose``.
 
@@ -1513,7 +1541,7 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         if pose.reference_frame is not parent_kinematic_structure_entity:
             pose = self._world.transform(pose, parent_kinematic_structure_entity)
 
-        connection.origin = pose.homogeneous_matrix
+        connection.origin = pose.to_coordinate_change()
 
     @property
     def _one_dof_connections(self) -> list[ActiveConnection1DOF]:

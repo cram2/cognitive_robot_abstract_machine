@@ -375,6 +375,10 @@ class ICub3LeftHand(
         ICub3LeftLittleFinger,
     ],
 ):
+    """
+    The left hand of the iCub 3, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -449,6 +453,10 @@ class ICub3RightHand(
         ICub3RightLittleFinger,
     ],
 ):
+    """
+    The right hand of the iCub 3, with five fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -564,6 +572,10 @@ class ICub3RightArm(Arm[ICub3RightHand]):
 
 @dataclass(eq=False)
 class ICub3Camera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The camera in the iCub 3's head.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -630,6 +642,10 @@ class ICub3Torso(
 
 @dataclass(eq=False)
 class ICub3MobileBase(MobileBase[OmniDrive]):
+    """
+    The base of the iCub 3, moved as an omnidirectional drive.
+    """
+
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.X()

@@ -41,7 +41,9 @@ def _world_with_box_obstacle(scale: Scale) -> tuple[World, Shape]:
         root = Body(name=PrefixedName("map"))
         world.add_kinematic_structure_entity(root)
         obstacle = Body(name=PrefixedName("obstacle"))
-        world.add_connection(FixedConnection.create_with_dofs(world, root, obstacle))
+        world.add_connection(
+            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+        )
         obstacle.collision.append(Box(scale=scale))
     return world, obstacle.collision.shapes[0]
 
@@ -51,7 +53,9 @@ def _world_with_box_obstacle(scale: Scale) -> tuple[World, Shape]:
 
 def test_watertight_mesh_containment_matches_the_real_geometry():
     world, shape = _world_with_box_obstacle(Scale(2.0, 2.0, 2.0))
-    containment_checker = ObstacleContainmentChecker.for_shape(shape, world.root)
+    containment_checker = ObstacleContainmentChecker.from_shape(
+        shape=shape, target_frame=world.root
+    )
 
     points = np.array([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]])
 
@@ -80,14 +84,18 @@ def test_non_watertight_mesh_is_convex_decomposed_instead_of_using_its_bounding_
         root = Body(name=PrefixedName("map"))
         world.add_kinematic_structure_entity(root)
         obstacle = Body(name=PrefixedName("ring"))
-        world.add_connection(FixedConnection.create_with_dofs(world, root, obstacle))
+        world.add_connection(
+            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+        )
         obstacle.collision.append(
             Mesh.from_trimesh(
                 mesh=_non_watertight_ring_mesh(), directory=tmp_path, file_type="stl"
             )
         )
     shape = obstacle.collision.shapes[0]
-    containment_checker = ObstacleContainmentChecker.for_shape(shape, world.root)
+    containment_checker = ObstacleContainmentChecker.from_shape(
+        shape=shape, target_frame=world.root
+    )
 
     # Unlike a bounding-box fallback, convex decomposition does not fill in the ring's
     # own hole at the center, so a point there is correctly reported as free.
@@ -112,15 +120,17 @@ def test_decomposition_yielding_no_pieces_falls_back_to_the_bounding_box(tmp_pat
         root = Body(name=PrefixedName("map"))
         world.add_kinematic_structure_entity(root)
         obstacle = Body(name=PrefixedName("ring"))
-        world.add_connection(FixedConnection.create_with_dofs(world, root, obstacle))
+        world.add_connection(
+            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+        )
         obstacle.collision.append(
             Mesh.from_trimesh(
                 mesh=_non_watertight_ring_mesh(), directory=tmp_path, file_type="stl"
             )
         )
     shape = obstacle.collision.shapes[0]
-    containment_checker = ObstacleContainmentChecker.for_shape(
-        shape, world.root, mesh_decomposer=_EmptyMeshDecomposer()
+    containment_checker = ObstacleContainmentChecker.from_shape(
+        shape=shape, target_frame=world.root, mesh_decomposer=_EmptyMeshDecomposer()
     )
 
     center_and_outside = np.array([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]])
@@ -185,7 +195,7 @@ def test_free_volume_bound_of_a_fully_occupied_scene_is_zero_at_the_lower_end():
     sampler = MonteCarloFreeSpaceSampler(
         search_space_bounding_box=_search_space_box(world),
         obstacle_containment_checkers=[
-            ObstacleContainmentChecker.for_shape(shape, world.root)
+            ObstacleContainmentChecker.from_shape(shape=shape, target_frame=world.root)
         ],
         sample_count=2000,
         random_seed=0,

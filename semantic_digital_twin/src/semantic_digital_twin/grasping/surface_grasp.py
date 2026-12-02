@@ -1,3 +1,7 @@
+"""
+Grasps of an object at a point on its surface.
+"""
+
 from __future__ import annotations
 
 import math
@@ -8,7 +12,7 @@ from typing_extensions import TYPE_CHECKING
 
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
     Vector3Dimensional,
 )
@@ -17,7 +21,7 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.grasping.object_relative_grasp import ObjectRelativeGrasp
 
 if TYPE_CHECKING:
-    from semantic_digital_twin.semantic_annotations.mixins import HasGraspCandidates
+    from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 
 # %% grasps on an object's surface
 
@@ -62,7 +66,7 @@ class SurfaceGrasp(ObjectRelativeGrasp):
     How far the closing direction is turned about the direction of approach, in radians.
     """
 
-    def grasp_candidate(self, graspable: HasGraspCandidates) -> GraspCandidate:
+    def grasp_candidate(self, *, graspable: IsGraspable) -> GraspCandidate:
         root_V_outward = self._outward_direction()
         root_P_surface = self._surface_point(graspable, root_V_outward)
         if root_P_surface is None:
@@ -71,11 +75,11 @@ class SurfaceGrasp(ObjectRelativeGrasp):
             self.pitch
         ) - root_V_outward * math.sin(self.pitch)
         root_V_across = root_V_outward - root_V_approach * root_V_outward.dot(
-            root_V_approach
+            other=root_V_approach
         )
-        root_V_across.scale(1)
+        root_V_across.scale(a=1)
         root_V_closing = root_V_across * math.cos(self.roll) + root_V_approach.cross(
-            root_V_across
+            other=root_V_across
         ) * math.sin(self.roll)
         root_T_grasp = (
             HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
@@ -88,7 +92,7 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         )
         return GraspCandidate(graspable, root_T_grasp.pose)
 
-    def reaches_surface_of(self, graspable: HasGraspCandidates) -> bool:
+    def reaches_surface_of(self, *, graspable: IsGraspable) -> bool:
         """
         :return: Whether the object's grasp surface reaches ``root_P_surface``.
         """
@@ -101,8 +105,8 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         return Vector3Dimensional(math.cos(self.yaw), math.sin(self.yaw), 0.0)
 
     def _surface_point(
-        self, graspable: HasGraspCandidates, root_V_outward: Vector3Dimensional
-    ) -> CartesianPoint3Dimensional | None:
+        self, graspable: IsGraspable, root_V_outward: Vector3Dimensional
+    ) -> Point3Dimensional | None:
         """
         :param graspable: The object whose grasp surface the ray is cast against.
         :param root_V_outward: The horizontal direction the ray comes from.
@@ -120,6 +124,6 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         )
         if len(locations) == 0:
             return None
-        return CartesianPoint3Dimensional(
+        return Point3Dimensional(
             *locations[int(np.argmin(np.linalg.norm(locations - origin, axis=1)))]
         )

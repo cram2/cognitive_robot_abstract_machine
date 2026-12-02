@@ -252,6 +252,10 @@ class TracyLeftGripper(
     Robotiq85Gripper[TracyLeftGripperLeftFinger, TracyLeftGripperRightFinger],
     HasParallelGripperCommandServer,
 ):
+    """
+    The Robotiq 85 gripper on Tracy's left arm.
+    """
+
     @classproperty
     def parallel_gripper_command_topic(cls) -> str:
         return TracyParallelGripperCommandTopic.LEFT_GRIPPER
@@ -317,6 +321,10 @@ class TracyRightGripper(
     Robotiq85Gripper[TracyRightGripperLeftFinger, TracyRightGripperRightFinger],
     HasParallelGripperCommandServer,
 ):
+    """
+    The Robotiq 85 gripper on Tracy's right arm.
+    """
+
     @classproperty
     def parallel_gripper_command_topic(cls) -> str:
         return TracyParallelGripperCommandTopic.RIGHT_GRIPPER

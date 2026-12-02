@@ -194,6 +194,10 @@ class DAiSyLeftGripper(
     GriplinkGripper,
     HasTwoFingers[DAiSyLeftGripperLeftFinger, DAiSyLeftGripperRightFinger],
 ):
+    """
+    The left gripper of the DAiSy, commanded through Griplink.
+    """
+
     @classproperty
     def griplink_endpoints(cls) -> Mapping[GripperState, GriplinkEndpoint]:
         """
@@ -269,6 +273,10 @@ class DAiSyRightGripper(
     GriplinkGripper,
     HasTwoFingers[DAiSyRightGripperLeftFinger, DAiSyRightGripperRightFinger],
 ):
+    """
+    The right gripper of the DAiSy, commanded through Griplink.
+    """
+
     @classproperty
     def griplink_endpoints(cls) -> Mapping[GripperState, GriplinkEndpoint]:
         """

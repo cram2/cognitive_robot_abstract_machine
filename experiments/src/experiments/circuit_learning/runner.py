@@ -13,6 +13,7 @@ import argparse
 import dataclasses
 import functools
 import json
+import math
 import os
 import subprocess
 import sys
@@ -30,7 +31,10 @@ from krrood_compute_resources.machine import Machine, MachineDivision, MachineSh
 from krrood_compute_resources.torch_memory import TorchDeviceMemory
 from krrood.adapters.json_serializer import from_json, to_json
 
-from experiments.circuit_learning.database import BenchmarkDatabase
+from experiments.circuit_learning.database import (
+    BenchmarkDatabase,
+    TrainedCircuitFiles,
+)
 from experiments.circuit_learning.datasets import DatasetName, PreparedDatasets
 from experiments.circuit_learning.exceptions import NoShareForRunError
 from experiments.circuit_learning.measurements import (
@@ -47,7 +51,6 @@ from experiments.circuit_learning.records import (
     RunKind,
     RunRecord,
     RunStatus,
-    TrainedCircuit,
 )
 from experiments.circuit_learning.rows import BenchmarkConfiguration
 from experiments.circuit_learning.settings import (
@@ -55,21 +58,18 @@ from experiments.circuit_learning.settings import (
     ComputationSetting,
     Device,
 )
-from probabilistic_model.learning.torch_gradient_descent import TorchDeviceType
-from probabilistic_model.learning.training_schedule import Convergence
+from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
+    CompilerOption,
+    CompilerVariable,
+)
+from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
+    TorchDeviceType,
+)
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
 
 # %% names
-
-
-class CompilerVariable(StrEnum):
-    """
-    The environment variables that configure the compilers of a run.
-    """
-
-    ACCELERATED_LINEAR_ALGEBRA_OPTIONS = "XLA_FLAGS"
-    """
-    The options of the XLA compiler.
-    """
 
 
 class OutputFile(StrEnum):
@@ -79,6 +79,7 @@ class OutputFile(StrEnum):
 
     DATABASE = "results.sqlite"
     LOGS = "logs"
+    CIRCUITS = "circuits"
 
 
 # %% limits
@@ -148,6 +149,11 @@ class RunExecution:
     The database of the benchmark.
     """
 
+    circuits: TrainedCircuitFiles
+    """
+    The files of the circuits the training runs learned.
+    """
+
     cache_directory: Path
     """
     The directory of the downloaded and prepared datasets.
@@ -160,8 +166,8 @@ class RunExecution:
 
     def execute(self) -> None:
         """
-        Measure, and store the rows, and the learned circuit of a training run, in one
-        transaction.
+        Measure and store the rows; a training run also writes the circuit it learned to
+        its file.
         """
         jax.config.update("jax_enable_x64", True)
         dataset = PreparedDatasets(cache_directory=self.cache_directory).load(
@@ -176,10 +182,10 @@ class RunExecution:
                         learning_method=self.run.method,
                         dataset=self.run.dataset,
                         setting=self.run.setting,
-                        seed=method.seed,
+                        seed_sequence=method.seed_sequence,
                     ),
                     setting=self.run.setting,
-                    circuit=self.database.trained_circuit(run=self.run.training_run()),
+                    circuit=self.circuits.read(training_run=self.run.training_run()),
                 ).run()
             )
             return
@@ -192,14 +198,10 @@ class RunExecution:
                 memory_budget_bytes=self.limits.memory_budget_bytes,
             ),
         ).run()
-        self.database.store(
-            records=[
-                measured.result,
-                TrainedCircuit(
-                    training_run=self.run, circuit=measured.circuit.to_namespace(np)
-                ),
-            ]
+        self.circuits.write(
+            training_run=self.run, circuit=measured.circuit.to_namespace(np)
         )
+        self.database.store(records=[measured.result])
 
 
 # %% scheduling
@@ -429,15 +431,32 @@ class BenchmarkRunner:
         )
         print(f"{status} {run.key} {duration}", flush=True)
 
+    def run_environment(self, *, share: MachineShare) -> dict[str, str]:
+        """
+        :param share: The share of the machine a run computes on.
+        :return: The environment of the process of the run, whose jax divides the
+            processor cores of a share without the GPU into as many devices as the
+            largest power of two of at most its number of cores.
+        """
+        environment = share.process_environment(environment=dict(os.environ))
+        # autotuning makes compiling a step take minutes on large batches
+        options = [CompilerOption.GRAPHICS_PROCESSOR_AUTOTUNE_LEVEL.to_flag(value=0)]
+        if share.device is Device.CENTRAL_PROCESSOR:
+            # a power of two splits the batch sizes of the methods evenly
+            devices = 2 ** int(math.log2(len(share.processor_cores)))
+            options.append(
+                CompilerOption.HOST_PLATFORM_DEVICE_COUNT.to_flag(value=devices)
+            )
+        environment[CompilerVariable.ACCELERATED_LINEAR_ALGEBRA_OPTIONS] = " ".join(
+            options
+        )
+        return environment
+
     def start(self, *, run: BenchmarkRun, share: MachineShare) -> RunInProgress:
         """
         :return: The run, started in a process of its own on the share.
         """
-        environment = share.process_environment(environment=dict(os.environ))
-        # autotuning makes compiling a step take minutes on large batches
-        environment[CompilerVariable.ACCELERATED_LINEAR_ALGEBRA_OPTIONS] = (
-            "--xla_gpu_autotune_level=0"
-        )
+        environment = self.run_environment(share=share)
         limits = dataclasses.replace(
             self.limits, memory_budget_bytes=share.memory_budget_bytes
         )
@@ -612,6 +631,9 @@ def main() -> None:
         RunExecution(
             run=from_json(json.loads(arguments.run)),
             database=BenchmarkDatabase(path=arguments.output / OutputFile.DATABASE),
+            circuits=TrainedCircuitFiles(
+                directory=arguments.output / OutputFile.CIRCUITS
+            ),
             cache_directory=arguments.cache_directory,
             limits=limits,
         ).execute()

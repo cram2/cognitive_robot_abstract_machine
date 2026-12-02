@@ -4,11 +4,13 @@ import pytest
 from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
 from krrood_spatial_math.spatial_types import (
     Line3Dimensional,
-    EmbeddedPlaneProjection,
-    CartesianPoint2Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Pose3Dimensional,
     Vector3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    EmbeddedPlaneProjection,
+    Point2Dimensional,
 )
 from .dataset.frames import NamedFrame
 
@@ -21,11 +23,11 @@ from .dataset.frames import NamedFrame
 class TestProject:
     def test_drops_height_in_the_plane_frame(self):
         frame = NamedFrame("world")
-        point = CartesianPoint3Dimensional(1.5, -2.5, 3.0, reference_frame=frame)
+        point = Point3Dimensional(1.5, -2.5, 3.0, reference_frame=frame)
 
-        projected = EmbeddedPlaneProjection(plane_frame=frame).project(point)
+        projected = EmbeddedPlaneProjection(plane_frame=frame).project(point=point)
 
-        assert isinstance(projected, CartesianPoint2Dimensional)
+        assert isinstance(projected, Point2Dimensional)
         assert projected.reference_frame is frame
         np.testing.assert_allclose(projected.to_np(), [1.5, -2.5])
 
@@ -35,7 +37,9 @@ class TestProject:
             x=1.5, y=-2.5, z=3.0, roll=0.1, pitch=0.2, yaw=0.3, reference_frame=frame
         )
 
-        projected = EmbeddedPlaneProjection(plane_frame=frame).project(pose.position)
+        projected = EmbeddedPlaneProjection(plane_frame=frame).project(
+            point=pose.position
+        )
 
         np.testing.assert_allclose(projected.to_np(), [1.5, -2.5])
 
@@ -46,19 +50,19 @@ class TestProject:
 class TestUnproject:
     def test_default_height_is_the_plane(self):
         frame = NamedFrame("world")
-        point = CartesianPoint2Dimensional(1.0, 2.0, reference_frame=frame)
+        point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
 
-        unprojected = EmbeddedPlaneProjection(plane_frame=frame).unproject(point)
+        unprojected = EmbeddedPlaneProjection(plane_frame=frame).unproject(point=point)
 
-        assert isinstance(unprojected, CartesianPoint3Dimensional)
+        assert isinstance(unprojected, Point3Dimensional)
         assert unprojected.reference_frame is frame
         np.testing.assert_allclose(unprojected.to_np()[:3], [1.0, 2.0, 0.0])
 
     def test_explicit_height(self):
-        point = CartesianPoint2Dimensional(1.0, 2.0)
+        point = Point2Dimensional(1.0, 2.0)
 
         unprojected = EmbeddedPlaneProjection(plane_frame=None).unproject(
-            point, position_along_line=5.0
+            point=point, position_along_line=5.0
         )
 
         np.testing.assert_allclose(unprojected.to_np()[:3], [1.0, 2.0, 5.0])
@@ -75,11 +79,11 @@ class TestInverseLaws:
 
     def test_project_after_unproject_restores_a_point_on_the_plane(self):
         frame = NamedFrame("world")
-        point = CartesianPoint2Dimensional(1.0, 2.0, reference_frame=frame)
+        point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
         projection = EmbeddedPlaneProjection(plane_frame=frame)
 
         round_trip = projection.project(
-            projection.unproject(point, position_along_line=4.0)
+            point=projection.unproject(point=point, position_along_line=4.0)
         )
 
         np.testing.assert_allclose(round_trip.to_np(), point.to_np())
@@ -87,18 +91,18 @@ class TestInverseLaws:
     def test_project_after_unproject_rejects_a_point_on_another_plane(self):
         frame = NamedFrame("world")
         other_frame = NamedFrame("other")
-        point = CartesianPoint2Dimensional(1.0, 2.0, reference_frame=other_frame)
+        point = Point2Dimensional(1.0, 2.0, reference_frame=other_frame)
 
         with pytest.raises(ReferenceFrameMismatchError):
-            EmbeddedPlaneProjection(plane_frame=frame).unproject(point)
+            EmbeddedPlaneProjection(plane_frame=frame).unproject(point=point)
 
     def test_unproject_after_project_restores_a_point_at_the_unprojection_height(self):
         frame = NamedFrame("world")
         projection = EmbeddedPlaneProjection(plane_frame=frame)
-        point = CartesianPoint3Dimensional(1.0, 2.0, 4.0, reference_frame=frame)
+        point = Point3Dimensional(1.0, 2.0, 4.0, reference_frame=frame)
 
         round_trip = projection.unproject(
-            projection.project(point), position_along_line=4.0
+            point=projection.project(point=point), position_along_line=4.0
         )
 
         np.testing.assert_allclose(round_trip.to_np(), point.to_np())
@@ -106,11 +110,11 @@ class TestInverseLaws:
     def test_unproject_after_project_moves_a_point_off_the_unprojection_height(self):
         frame = NamedFrame("world")
         projection = EmbeddedPlaneProjection(plane_frame=frame)
-        point = CartesianPoint3Dimensional(1.0, 2.0, 3.0, reference_frame=frame)
+        point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=frame)
         height = 4.0
 
         round_trip = projection.unproject(
-            projection.project(point), position_along_line=height
+            point=projection.project(point=point), position_along_line=height
         )
 
         np.testing.assert_allclose(round_trip.to_np()[:3], [*point.to_np()[:2], height])
@@ -126,35 +130,31 @@ class TestPlaneWithoutReferenceFrame:
     """
 
     def test_projects_a_point_without_reference_frame(self):
-        point = CartesianPoint3Dimensional(1.0, 2.0, 3.0)
+        point = Point3Dimensional(1.0, 2.0, 3.0)
 
-        projected = EmbeddedPlaneProjection(plane_frame=None).project(point)
+        projected = EmbeddedPlaneProjection(plane_frame=None).project(point=point)
 
         assert projected.reference_frame is None
         np.testing.assert_allclose(projected.to_np(), point.to_np()[:2])
 
     def test_rejects_projecting_a_point_with_reference_frame(self):
-        point = CartesianPoint3Dimensional(
-            1.0, 2.0, 3.0, reference_frame=NamedFrame("world")
-        )
+        point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=NamedFrame("world"))
 
         with pytest.raises(ReferenceFrameMismatchError):
-            EmbeddedPlaneProjection(plane_frame=None).project(point)
+            EmbeddedPlaneProjection(plane_frame=None).project(point=point)
 
     def test_rejects_unprojecting_a_point_with_reference_frame(self):
-        point = CartesianPoint2Dimensional(
-            1.0, 2.0, reference_frame=NamedFrame("world")
-        )
+        point = Point2Dimensional(1.0, 2.0, reference_frame=NamedFrame("world"))
 
         with pytest.raises(ReferenceFrameMismatchError):
-            EmbeddedPlaneProjection(plane_frame=None).unproject(point)
+            EmbeddedPlaneProjection(plane_frame=None).unproject(point=point)
 
     def test_plane_with_reference_frame_rejects_projecting_a_point_without_one(self):
         frame = NamedFrame("world")
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=frame).project(
-                CartesianPoint3Dimensional(1.0, 2.0, 3.0)
+                point=Point3Dimensional(1.0, 2.0, 3.0)
             )
 
     def test_plane_with_reference_frame_rejects_unprojecting_a_point_without_one(self):
@@ -162,7 +162,7 @@ class TestPlaneWithoutReferenceFrame:
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=frame).unproject(
-                CartesianPoint2Dimensional(1.0, 2.0)
+                point=Point2Dimensional(1.0, 2.0)
             )
 
 
@@ -172,14 +172,14 @@ class TestPlaneWithoutReferenceFrame:
 class TestProjectionLine:
     def test_is_the_vertical_line_through_the_unprojected_point(self):
         frame = NamedFrame("world")
-        point = CartesianPoint2Dimensional(1.0, 2.0, reference_frame=frame)
+        point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
         projection = EmbeddedPlaneProjection(plane_frame=frame)
 
-        line = projection.projection_line(point)
+        line = projection.projection_line(point=point)
 
         assert isinstance(line, Line3Dimensional)
         np.testing.assert_allclose(
-            line.point.to_np(), projection.unproject(point).to_np()
+            line.point.to_np(), projection.unproject(point=point).to_np()
         )
         np.testing.assert_allclose(
             line.direction.to_np(), Vector3Dimensional.Z(reference_frame=frame).to_np()
@@ -188,12 +188,12 @@ class TestProjectionLine:
 
     def test_every_point_of_the_line_projects_onto_the_point(self):
         frame = NamedFrame("world")
-        point = CartesianPoint2Dimensional(1.0, 2.0, reference_frame=frame)
+        point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
         projection = EmbeddedPlaneProjection(plane_frame=frame)
-        line = projection.projection_line(point)
+        line = projection.projection_line(point=point)
 
         point_on_line = line.point + line.direction * 7.0
 
         np.testing.assert_allclose(
-            projection.project(point_on_line).to_np(), point.to_np()
+            projection.project(point=point_on_line).to_np(), point.to_np()
         )

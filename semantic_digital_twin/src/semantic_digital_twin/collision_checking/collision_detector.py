@@ -1,3 +1,7 @@
+"""
+The interface of collision detectors and the results they compute.
+"""
+
 from __future__ import annotations
 
 import abc

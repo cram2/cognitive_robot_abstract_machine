@@ -27,7 +27,7 @@ from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.cas import CAS, CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.camera import CameraObservation
-from krrood_spatial_math.spatial_types import CartesianPoint2Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -49,7 +49,7 @@ def camera_model() -> PinholeCameraModel:
         image_resolution=CameraResolution(width=200, height=200),
         focal_length_x=100.0,
         focal_length_y=100.0,
-        principal_point=CartesianPoint2Dimensional(x=100.0, y=100.0),
+        principal_point=Point2Dimensional(x=100.0, y=100.0),
     )
 
 
@@ -97,10 +97,12 @@ def cas_with_cloud_at_world_origin(
         np.vstack([points_inside_the_crop, points_outside_the_crop])
     )
 
-    cas.set_ref(CASViews.CLOUD, cloud)
-    cas.set(CASViews.COLOR_IMAGE, np.zeros((200, 200, 3), dtype=np.uint8))
+    cas.set_ref(view_name=CASViews.CLOUD, value=cloud)
+    cas.set(
+        view_name=CASViews.COLOR_IMAGE, value=np.zeros((200, 200, 3), dtype=np.uint8)
+    )
     cas.pointcloud_camera_model = camera_model
-    cas.set(CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio())
+    cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
     return cas
 
 
@@ -142,9 +144,13 @@ def test_world_relative_crop_succeeds_when_the_transform_is_available(
 def test_world_relative_crop_actually_crops_the_cloud(
     crop_annotator_in_pipeline: PointcloudCropAnnotator,
 ):
+    """
+    Cropping relative to the world removes the points outside the box around the world
+    origin.
+    """
     crop_annotator_in_pipeline.update()
 
-    cropped_cloud = crop_annotator_in_pipeline.get_cas().get(CASViews.CLOUD)
+    cropped_cloud = crop_annotator_in_pipeline.get_cas().get(view_name=CASViews.CLOUD)
 
     assert len(cropped_cloud.points) == 2
 

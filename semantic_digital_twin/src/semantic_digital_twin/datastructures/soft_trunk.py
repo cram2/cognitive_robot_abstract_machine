@@ -1,6 +1,5 @@
 """
-Soft continuum arms made of bending sections, modelled with piecewise constant curvature
-or as Cosserat rods, and the end effectors they carry.
+Soft trunks and arms, made of sections that bend continuously.
 """
 
 from __future__ import annotations

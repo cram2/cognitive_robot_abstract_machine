@@ -14,13 +14,13 @@ from krrood_spatial_math.point import Point
 from krrood_spatial_math.line import Line
 from krrood_spatial_math.space_map import (
     OrthogonalProjection,
-    ProjectionLineT,
-    SourcePointT,
+    GenericProjectionLine,
+    GenericSourcePoint,
     SpaceMap,
-    TargetPointT,
+    GenericTargetPoint,
 )
-from krrood_spatial_math.spatial_types import (
-    CartesianPoint2Dimensional,
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
     EmbeddedPlaneProjection,
 )
 
@@ -29,7 +29,7 @@ from .dataset.frames import NamedFrame, Room
 # %% the space maps every law runs against
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SpaceMapCase:
     """
     A space map together with a target point it is tested at.
@@ -40,7 +40,7 @@ class SpaceMapCase:
     The space map under test.
     """
 
-    target_point: CartesianPoint2Dimensional
+    target_point: Point2Dimensional
     """
     A point of the space map's target space.
     """
@@ -57,7 +57,7 @@ def space_map_case(request: pytest.FixtureRequest) -> SpaceMapCase:
     frame = NamedFrame("plane", space=Room())
     return SpaceMapCase(
         space_map=request.param(plane_frame=frame),
-        target_point=CartesianPoint2Dimensional(1.5, -2.0, reference_frame=frame),
+        target_point=Point2Dimensional(1.5, -2.0, reference_frame=frame),
     )
 
 
@@ -77,7 +77,9 @@ def test_project_after_unproject_restores_the_target_point(
     space_map, target_point = space_map_case.space_map, space_map_case.target_point
 
     round_trip = space_map.project(
-        space_map.unproject(target_point, position_along_line)
+        point=space_map.unproject(
+            point=target_point, position_along_line=position_along_line
+        )
     )
 
     np.testing.assert_allclose(round_trip.to_np(), target_point.to_np())
@@ -92,9 +94,11 @@ def test_unproject_lies_at_its_position_on_the_projection_line(
     point as its position along the line.
     """
     space_map, target_point = space_map_case.space_map, space_map_case.target_point
-    projection_line = space_map.projection_line(target_point)
+    projection_line = space_map.projection_line(point=target_point)
 
-    unprojected = space_map.unproject(target_point, position_along_line)
+    unprojected = space_map.unproject(
+        point=target_point, position_along_line=position_along_line
+    )
 
     np.testing.assert_allclose(
         unprojected.to_np(),
@@ -115,7 +119,7 @@ def test_a_space_map_cannot_be_instantiated():
         SpaceMap()
 
 
-@pytest.mark.parametrize("point_parameter", [SourcePointT, TargetPointT])
+@pytest.mark.parametrize("point_parameter", [GenericSourcePoint, GenericTargetPoint])
 def test_a_space_map_sends_affine_points_to_affine_points(point_parameter: object):
     """
     Both the points a space map takes and those it gives are points given in a frame.
@@ -124,7 +128,7 @@ def test_a_space_map_sends_affine_points_to_affine_points(point_parameter: objec
 
 
 def test_a_space_map_sends_points_along_straight_lines():
-    assert ProjectionLineT.__bound__ is Line
+    assert GenericProjectionLine.__bound__ is Line
 
 
 # %% projections along the normal of a plane
@@ -149,14 +153,12 @@ def test_an_orthogonal_projection_declares_only_its_plane_and_where_points_lie_o
 
 def test_every_projection_line_of_an_orthogonal_projection_runs_along_the_plane_normal():
     projection = EmbeddedPlaneProjection(plane_frame=None)
-    line = projection.projection_line(CartesianPoint2Dimensional(1.0, 2.0))
+    line = projection.projection_line(point=Point2Dimensional(1.0, 2.0))
 
     np.testing.assert_array_equal(
         line.direction.to_np(), projection.plane_normal.to_np()
     )
     np.testing.assert_array_equal(
         line.point.to_np(),
-        projection.embed_planar_point(
-            point=CartesianPoint2Dimensional(1.0, 2.0)
-        ).to_np(),
+        projection.embed_planar_point(point=Point2Dimensional(1.0, 2.0)).to_np(),
     )

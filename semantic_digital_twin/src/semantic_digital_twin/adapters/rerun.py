@@ -1,4 +1,7 @@
-# Rerun visualization adapter. Requires the rerun-sdk dependency; does not require ROS.
+"""
+An adapter that visualizes a world in Rerun, without ROS.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

@@ -1,12 +1,16 @@
+"""
+Graphs of convex free-space regions a robot can move through.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
-from random_events.interval import Interval, SimpleInterval
-from random_events.product_algebra import Event
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import Interval, SimpleInterval
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.product_algebra import SimpleEvent
 from typing_extensions import Generic, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
@@ -14,7 +18,7 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
@@ -103,7 +107,7 @@ class GraphOfConvexSets(Generic[PointT, SearchSpaceT], SubClassSafeGeneric, ABC)
 
 def translate_event_to(
     event: Event,
-    position: CartesianPoint3Dimensional,
+    position: Point3Dimensional,
 ) -> Event:
     """
     Translates an event by a given position.

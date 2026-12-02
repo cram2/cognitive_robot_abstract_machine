@@ -1,3 +1,10 @@
+"""
+Tests of the entity query language's aggregations: counting, summing, averaging,
+extremes and grouping.
+"""
+
+from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import dataclass
 from types import NoneType
@@ -6,7 +13,7 @@ import pytest
 from typing_extensions import Any
 
 import krrood.entity_query_language.factories as eql
-from krrood import logger
+import logging
 from krrood.entity_query_language.exceptions import (
     NonAggregatedSelectedVariablesError,
     AggregatorInWhereConditionsError,
@@ -25,8 +32,10 @@ from krrood.entity_query_language.factories import (
 )
 from krrood.inheritance_path_length import inheritance_path_length
 
+logger = logging.getLogger(__name__)
+
 try:
-    from random_events.interval import SimpleInterval, Bound
+    from krrood.random_events.interval import SimpleInterval, Bound
 except ImportError as e:
     logger.debug(f"Could not import randome_events: {e}")
     SimpleInterval = NoneType

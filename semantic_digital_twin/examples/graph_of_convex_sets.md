@@ -62,7 +62,7 @@ To visualize the result in a better way, we limit the search space to a finite s
 be unable to fly by constraining the z-axis. Otherwise, he would get the idea to go over the box, which is not a good idea.
 
 ```{code-cell} ipython3
-from random_events.interval import SimpleInterval
+from krrood.random_events.interval import SimpleInterval
 from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import VolumetricGraphOfBoundingBoxes
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 
@@ -94,24 +94,21 @@ graph_of_bounding_boxes.draw()
 Let's use graph theory to find a path!
 
 ```{code-cell} ipython3
-from krrood_spatial_math.spatial_types import CartesianPoint3Dimensional
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
-start = CartesianPoint3Dimensional(-0.75, 0, 0.15, reference_frame=box_world.root)
-goal = CartesianPoint3Dimensional(0.75, 0, 0.15, reference_frame=box_world.root)
-path = graph_of_bounding_boxes.path_from_to(start, goal)
+start = Point3Dimensional(-0.75, 0, 0.15, reference_frame=box_world.root)
+goal = Point3Dimensional(0.75, 0, 0.15, reference_frame=box_world.root)
+path = graph_of_bounding_boxes.path_from_to(start=start, goal=goal)
 print("A potential path is", [(point.x, point.y) for point in path])
 ```
 
 This minimal example demonstrates a concept that can be applied to the entire belief state of the robot. Let's load a more complex environment and look at the connectivity of it.
 
 ```{code-cell} ipython3
-import os
-from importlib.resources import files
-from pathlib import Path
 import semantic_digital_twin
 from semantic_digital_twin.adapters.urdf import URDFParser
 
-apartment = os.path.realpath(os.path.join(Path(files("semantic_digital_twin")).parent.parent, "resources", "urdf", "kitchen.urdf"))
+apartment = "package://iai_kitchen/urdf_obj/kitchen_with_walls.urdf"
 
 apartment_parser = URDFParser.from_file(apartment)
 world = apartment_parser.create_world()
@@ -148,9 +145,9 @@ This allows the accessing of locations using a sequence of local problems put to
 Finally, let's find a way from here to there:
 
 ```{code-cell} ipython3
-start = CartesianPoint3Dimensional(-0.75, 0, 1.15, reference_frame=world.root)
-goal = CartesianPoint3Dimensional(0.75, 0, 1.15, reference_frame=world.root)
-path = graph_of_bounding_boxes.path_from_to(start, goal)
+start = Point3Dimensional(-0.75, 0, 1.15, reference_frame=world.root)
+goal = Point3Dimensional(0.75, 0, 1.15, reference_frame=world.root)
+path = graph_of_bounding_boxes.path_from_to(start=start, goal=goal)
 print("A potential path is", [(point.x, point.y, point.z) for point in path])
 ```
 

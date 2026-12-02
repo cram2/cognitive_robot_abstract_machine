@@ -9,15 +9,17 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from uuid import UUID
 
-from typing_extensions import Any
+from typing_extensions import TYPE_CHECKING, Any
 
 from krrood.adapters.json_serializer import from_json
 from krrood.adapters.object_reference import ObjectReference
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.identifier_and_name import NameT
 from krrood.patterns.interface import Interface
 from krrood_spatial_math.coordinate_system import (
+    FrameAxis,
     CartesianFrame,
-    CoordinateRepresentationT,
+    GenericCoordinateRepresentation,
 )
 from krrood_spatial_math.exceptions import (
     FrameOutsideSpaceError,
@@ -25,22 +27,46 @@ from krrood_spatial_math.exceptions import (
     MissingCartesianFrame3DimensionalResolver,
     MissingReferenceFrameError,
 )
-from krrood_spatial_math.space import EuclideanSpace3Dimensional
+from krrood_spatial_math.space import EuclideanSpace
+
+if TYPE_CHECKING:
+    from krrood_spatial_math.embedded_plane import EmbeddedPlane
+    from krrood_spatial_math.vector import Vector
 
 # %% frames that positions and directions are expressed in
 
 
-class CartesianFrame3Dimensional(
-    CartesianFrame[EuclideanSpace3Dimensional, NameT], Interface
-):
+class CartesianFrame3Dimensional(CartesianFrame[EuclideanSpace, NameT], Interface):
     """
     A right-handed Cartesian frame on a three-dimensional Euclidean space, in metres,
     such as the frame of a robot's body.
     """
 
+    @classproperty
+    def axes(cls) -> tuple[FrameAxis, ...]:
+        return (FrameAxis.X, FrameAxis.Y, FrameAxis.Z)
+
+    @classmethod
+    def from_frame_3_dimensional(
+        cls, *, frame: CartesianFrame3Dimensional
+    ) -> CartesianFrame3Dimensional:
+        """
+        :param frame: The reference frame of a value given in a frame of this kind.
+        :return: The frame of this kind that ``frame`` fixes, which is ``frame`` itself.
+        """
+        return frame
+
+    @property
+    def frame_3_dimensional(self) -> CartesianFrame3Dimensional:
+        """
+        The reference frame of the values given in this frame, which is this frame
+        itself.
+        """
+        return self
+
     def express_in_own_frame(
-        self, *, value: CoordinateRepresentationT
-    ) -> CoordinateRepresentationT:
+        self, *, value: GenericCoordinateRepresentation
+    ) -> GenericCoordinateRepresentation:
         """
         :param value: A value given in a frame of the same space as this frame.
         :return: The same value, given in this frame.
@@ -61,11 +87,28 @@ class CartesianFrame3Dimensional(
 
     @abstractmethod
     def transform_into_own_frame(
-        self, *, value: CoordinateRepresentationT
-    ) -> CoordinateRepresentationT:
+        self, *, value: GenericCoordinateRepresentation
+    ) -> GenericCoordinateRepresentation:
         """
         :param value: A value given in a frame of the same space as this frame.
         :return: The same value, given in this frame.
+        """
+
+    @property
+    @abstractmethod
+    def z_axis(self) -> Vector:
+        """
+        The unit vector along this frame's z-axis, given in this frame, which is the
+        normal of the plane its x- and y-axes span.
+        """
+
+    @property
+    @abstractmethod
+    def embedded_plane(self) -> EmbeddedPlane:
+        """
+        The plane this frame's x-y plane lies on, with its z-axis pointing the same way,
+        in every state of the space it charts; frames on one plane are related by a
+        rigid change on that plane.
         """
 
 
@@ -78,7 +121,7 @@ class CartesianFrame3DimensionalResolver(Interface):
     """
 
     @abstractmethod
-    def get(self, key: UUID, name: Any = None) -> CartesianFrame3Dimensional:
+    def get(self, *, key: UUID, name: Any = None) -> CartesianFrame3Dimensional:
         """
         :param key: The identifier the document refers to the frame with.
         :param name: The name the reference to the frame went by, which says which frame
@@ -90,14 +133,16 @@ class CartesianFrame3DimensionalResolver(Interface):
 # %% referring to a frame in a serialized coordinate representation
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CartesianFrame3DimensionalReference(ObjectReference):
     """
     How a serialized coordinate representation points at a
     :class:`CartesianFrame3Dimensional`.
     """
 
-    def resolve(self, *, data: dict[str, Any], **kwargs) -> CartesianFrame3Dimensional:
+    def resolve(
+        self, *, data: dict[str, Any], **kwargs: Any
+    ) -> CartesianFrame3Dimensional:
         """
         :param data: The serialized spatial type that refers to the frame.
         :param kwargs: The keyword arguments of the ``from_json`` call, which carry the

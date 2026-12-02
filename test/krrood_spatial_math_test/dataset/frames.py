@@ -13,15 +13,17 @@ from krrood_spatial_math.cartesian_frame_3_dimensional import (
     CartesianFrame3Dimensional,
     CartesianFrame3DimensionalResolver,
 )
-from krrood_spatial_math.coordinate_system import CoordinateRepresentationT
+from krrood_spatial_math.coordinate_system import GenericCoordinateRepresentation
+from krrood_spatial_math.embedded_plane import EmbeddedPlane
 from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
-from krrood_spatial_math.space import EuclideanSpace3Dimensional
+from krrood_spatial_math.space import EuclideanSpace
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 
 # %% a space frames chart
 
 
-@dataclass(eq=False)
-class Room(EuclideanSpace3Dimensional):
+@dataclass(eq=False, kw_only=True)
+class Room(EuclideanSpace):
     """
     A three-dimensional Euclidean space, told apart from other rooms only by identity.
     """
@@ -42,7 +44,7 @@ class NamedFrame(CartesianFrame3Dimensional[str]):
     What the frame is called.
     """
 
-    space: EuclideanSpace3Dimensional | None = None
+    space: EuclideanSpace | None = None
     """
     The space the frame charts.
     """
@@ -53,13 +55,24 @@ class NamedFrame(CartesianFrame3Dimensional[str]):
     """
 
     def transform_into_own_frame(
-        self, *, value: CoordinateRepresentationT
-    ) -> CoordinateRepresentationT:
+        self, *, value: GenericCoordinateRepresentation
+    ) -> GenericCoordinateRepresentation:
         if value.reference_frame is not self:
             raise ReferenceFrameMismatchError(
                 expected_frame=self, actual_frame=value.reference_frame
             )
         return value
+
+    @property
+    def z_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self)
+
+    @property
+    def embedded_plane(self) -> EmbeddedPlane:
+        """
+        The x-y plane of this frame itself, as it knows of no frame it moves with.
+        """
+        return EmbeddedPlane(frame_3_dimensional=self)
 
 
 # %% finding frames while deserializing
@@ -77,7 +90,7 @@ class KnownFrames(
 # %% frames that extend objects named before they are identified
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class NamedThing(HasName[str]):
     """
     An object that is named whether or not it has an identifier.
@@ -89,7 +102,7 @@ class NamedThing(HasName[str]):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class IdentifiedNamedThing(NamedThing, HasID):
     """
     A named object that also has an identifier, given after its name.
@@ -101,13 +114,13 @@ class IdentifiedNamedThing(NamedThing, HasID):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ThingFrame(IdentifiedNamedThing, CartesianFrame3Dimensional[str]):
     """
     A Cartesian frame that extends an object named before it is identified.
     """
 
-    space: EuclideanSpace3Dimensional | None = None
+    space: EuclideanSpace | None = None
     """
     The space the frame charts.
     """

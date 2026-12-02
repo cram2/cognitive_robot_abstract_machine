@@ -29,17 +29,20 @@ from typing_extensions import Any, Self, TYPE_CHECKING, TypeVar, Sequence
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.bounds import Bounds, BoundsInterface
 from krrood.patterns.classproperty import classproperty
-from random_events.interval import SimpleInterval, Bound, closed
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import SimpleInterval, Bound, closed
+from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from krrood_image.color import Color
 from semantic_digital_twin.mixin import HasSimulatorProperties
-from krrood_spatial_math.point import MetricPoint
+from krrood_spatial_math.point import Point
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint2Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Vector3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from semantic_digital_twin.world_description.exceptions import (
+    MeshFileNotPlaceableByAPose,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import (
     MeshFileSources,
@@ -222,6 +225,10 @@ class Scale:
         extend_result_in_direction: Vector3Dimensional | None = None,
         amount: float = 0.0,
     ) -> SimpleEvent:
+        """
+        :return: The box of this scale centred at the origin, as an event over the spatial
+            variables, extended by ``amount`` along ``extend_result_in_direction``.
+        """
         simple_event = SimpleEvent.from_data(
             {
                 SpatialVariables.x.value: closed(-self.x / 2, self.x / 2),
@@ -275,8 +282,11 @@ class Scale:
         return simple_event
 
     def to_bounding_box(self) -> VolumetricBoundingBox:
-        min_point = CartesianPoint3Dimensional(-self.x / 2, -self.y / 2, -self.z / 2)
-        max_point = CartesianPoint3Dimensional(self.x / 2, self.y / 2, self.z / 2)
+        """
+        :return: The box of this scale centred at the origin of no frame.
+        """
+        min_point = Point3Dimensional(-self.x / 2, -self.y / 2, -self.z / 2)
+        max_point = Point3Dimensional(self.x / 2, self.y / 2, self.z / 2)
         return VolumetricBoundingBox.from_min_max(min_point, max_point, None)
 
     def to_np(self) -> np.ndarray:
@@ -296,6 +306,9 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
     origin: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=HomogeneousTransformationMatrix3Dimensional
     )
+    """
+    The pose of the shape in its body's frame.
+    """
 
     color: Color = field(default_factory=Color)
 
@@ -384,24 +397,20 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
 
     def __eq__(self, other: Shape) -> bool:
         """
-        Custom equality comparison that handles TransformationMatrix equivalence.
+        Two shapes are equal when their fields are, a field holding a transformation
+        when its matrix is equal in value, whatever frames it names.
         """
         if not isinstance(other, self.__class__):
             return False
-
-        # Get all field names from the dataclass
-        field_names = [f.name for f in fields(self)]
-
-        for field_name in field_names:
-            self_value = getattr(self, field_name)
-            other_value = getattr(other, field_name)
-
-            if field_name != "origin":
-                if self_value != other_value:
-                    return False
-        if not np.allclose(self.origin.to_np(), other.origin.to_np()):
-            return False
-
+        for field_ in fields(self):
+            self_value = getattr(self, field_.name)
+            other_value = getattr(other, field_.name)
+            if isinstance(self_value, HomogeneousTransformationMatrix3Dimensional):
+                values_equal = np.allclose(self_value.to_np(), other_value.to_np())
+            else:
+                values_equal = self_value == other_value
+            if not values_equal:
+                return False
         return True
 
     def copy_without_reference_frame(self) -> Self:
@@ -446,7 +455,7 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         center_z = (bounding_box.min_z + bounding_box.max_z) / 2
         self.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                point=CartesianPoint3Dimensional(-center_x, -center_y, -center_z),
+                point=Point3Dimensional(-center_x, -center_y, -center_z),
                 rotation_matrix=self.origin.rotation_matrix,
                 reference_frame=self.origin.reference_frame,
             )
@@ -470,6 +479,38 @@ class Mesh(Shape):
     """
     Filename of the mesh.
     """
+
+    file_T_mesh: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=HomogeneousTransformationMatrix3Dimensional
+    )
+    """
+    The mesh's own frame in the coordinates its file stores the vertices in; the
+    vertices are taken relative to it before :attr:`scale` stretches them along its
+    axes. MJCF describes it by a mesh's ``refpos`` and ``refquat``.
+    """
+
+    @property
+    def file_origin(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        Where to place the file's vertices, once :attr:`scale` stretched them along the
+        file's axes, for them to lie where this mesh lies, relative to the frame
+        :attr:`origin` is given in.
+
+        :raises MeshFileNotPlaceableByAPose: If the mesh is turned within its file and
+            scaled unevenly.
+        """
+        file_T_mesh = self.file_T_mesh.to_np()
+        mesh_R_file = file_T_mesh[:3, :3].T
+        scale = self.scale.to_np()
+        if not np.allclose(mesh_R_file, np.eye(3)) and not np.allclose(scale, scale[0]):
+            raise MeshFileNotPlaceableByAPose(file_name=self.filename, scale=scale)
+        mesh_T_scaled_file = np.eye(4)
+        mesh_T_scaled_file[:3, :3] = mesh_R_file
+        mesh_T_scaled_file[:3, 3] = -scale * (mesh_R_file @ file_T_mesh[:3, 3])
+        return HomogeneousTransformationMatrix3Dimensional(
+            self.origin.to_np() @ mesh_T_scaled_file,
+            reference_frame=self.origin.reference_frame,
+        )
 
     @property
     def volume(self) -> float:
@@ -525,16 +566,27 @@ class Mesh(Shape):
     @classmethod
     def _serialized_fields(cls) -> list[Field]:
         """
-        A mesh carries its geometry rather than the file it was read from, which the
-        process reading the json may not have.
+        A mesh carries its package URI or its geometry, in its own frame, rather than the
+        file it was read from, which the process reading the json may not have.
         """
         return [
             field_
             for field_ in super()._serialized_fields()
-            if field_.name != "filename"
+            if field_.name not in ("filename", "file_T_mesh")
         ]
 
     def to_json(self, **kwargs) -> dict[str, Any]:
+        """
+        A mesh whose file lies in a ROS package is written as its :attr:`package_uri`
+        and without its geometry, which the reader resolves in its own install.
+        """
+        package_uri = self.package_uri
+        if package_uri is not None:
+            return {
+                **super().to_json(**kwargs),
+                "package_uri": package_uri,
+                "file_T_mesh": to_json(self.file_T_mesh, **kwargs),
+            }
         # Serialize the unscaled geometry and the scale separately. This is the same
         # mesh :attr:`mesh` exposes, so a deserialized mesh reproduces the original
         # rather than a differently tessellated version of the same file.
@@ -555,7 +607,16 @@ class Mesh(Shape):
         return {**super().to_json(**kwargs), "mesh": to_json(geometry, **kwargs)}
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Mesh:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Mesh:
+        """
+        Overrides :meth:`Shape._from_json` to read a mesh either from its package URI or
+        from its serialized geometry.
+        """
+        if "package_uri" in data:
+            mesh = super()._from_json(data=data, **kwargs)
+            mesh.filename = data["package_uri"]
+            mesh.file_T_mesh = from_json(data["file_T_mesh"], **kwargs)
+            return mesh
         geometry = from_json(data["mesh"], **kwargs)
         # Recreate the trimesh without processing to preserve exact topology
         mesh = trimesh.Trimesh(
@@ -619,6 +680,20 @@ class Mesh(Shape):
         return MeshFileSources().resolve(self.filename)
 
     @property
+    def package_uri(self) -> str | None:
+        """
+        The ``package://`` URI of the mesh's file, which every machine resolves in its
+        own install, or ``None`` when the file lies in no package's share directory.
+        """
+        if self.filename.startswith("package://"):
+            return self.filename
+        parts = self.local_file.parts
+        if "share" not in parts[:-2]:
+            return None
+        share_index = len(parts) - 1 - parts[::-1].index("share")
+        return "package://" + "/".join(parts[share_index + 1 :])
+
+    @property
     def stored_mesh(self) -> trimesh.Trimesh:
         """
         The mesh with exactly the vertices and faces its file stores, before this
@@ -629,10 +704,12 @@ class Mesh(Shape):
     @property
     def unscaled_mesh(self) -> trimesh.Trimesh:
         """
-        The mesh :attr:`stored_mesh` describes, with its duplicate vertices welded
-        unless it is coloured per vertex, before this shape's scale is applied.
+        The mesh :attr:`stored_mesh` describes, in the mesh's own frame
+        :attr:`file_T_mesh`, with its duplicate vertices welded unless it is coloured
+        per vertex, before this shape's scale is applied.
         """
         mesh = self.stored_mesh
+        mesh.apply_transform(np.linalg.inv(self.file_T_mesh.to_np()))
         if mesh.visual.kind != "vertex":
             # Welding duplicate vertices is what makes a mesh watertight, which volume
             # and boolean operations require; formats like STL give every face its own
@@ -888,7 +965,7 @@ class Mesh(Shape):
     @classmethod
     def from_3d_points(
         cls,
-        points_3d: list[CartesianPoint3Dimensional],
+        points_3d: list[Point3Dimensional],
         reference_frame: KinematicStructureEntity | None = None,
         minimum_thickness: float = 0.005,
         singular_value_ratio_tolerance: float = 1e-7,
@@ -1152,9 +1229,9 @@ class CoordinateBounds(Bounds[npt.NDArray[np.float64]]):
         against this region, using the slab method.
 
         .. note::
-            ``start``/``direction`` are plain arrays rather than :class:`CartesianPoint3Dimensional`/
+            ``start``/``direction`` are plain arrays rather than :class:`Point3Dimensional`/
             :class:`Vector3Dimensional` on purpose: this runs once per graph node on every
-            collision check, and :class:`CartesianPoint3Dimensional`/:class:`Vector3Dimensional` arithmetic pays a
+            collision check, and :class:`Point3Dimensional`/:class:`Vector3Dimensional` arithmetic pays a
             symbolic (casadi) cost on every access. Callers should convert to arrays
             once before looping, not per call.
 
@@ -1179,14 +1256,16 @@ class CoordinateBounds(Bounds[npt.NDArray[np.float64]]):
             t_max = min(t_max, t_exit)
             if t_min > t_max:
                 return None
-        return SimpleInterval.from_data(t_min, t_max, Bound.CLOSED, Bound.CLOSED)
+        return SimpleInterval.from_data(
+            lower=t_min, upper=t_max, left=Bound.CLOSED, right=Bound.CLOSED
+        )
 
 
-PointT = TypeVar("PointT", bound=MetricPoint)
+PointT = TypeVar("PointT", bound=Point)
 """
 The point type an :class:`AxisAlignedBox` subclass is asked about --
-:class:`~krrood_spatial_math.spatial_types.CartesianPoint3Dimensional` for a box expressed over
-three axes, :class:`~krrood_spatial_math.spatial_types.CartesianPoint2Dimensional` for one
+:class:`~krrood_spatial_math.spatial_types.Point3Dimensional` for a box expressed over
+three axes, :class:`~krrood_spatial_math.spatial_types_2_dimensional.Point2Dimensional` for one
 expressed over a plane.
 """
 
@@ -1214,10 +1293,10 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         :return: The absolute interval this axis spans.
         """
         return SimpleInterval.from_data(
-            float(origin_component + minimum),
-            float(origin_component + maximum),
-            Bound.CLOSED,
-            Bound.CLOSED,
+            lower=float(origin_component + minimum),
+            upper=float(origin_component + maximum),
+            left=Bound.CLOSED,
+            right=Bound.CLOSED,
         )
 
     @classmethod
@@ -1309,9 +1388,9 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         """
         Express this bounding box's lower and upper corners as plain-float vectors.
 
-        Array-based, not ``CartesianPoint3Dimensional``-based, for the same reason as
+        Array-based, not ``Point3Dimensional``-based, for the same reason as
         :meth:`from_array_bounds`: :meth:`~semantic_digital_twin.world_description.graph_of_convex_sets.boxes.GraphOfBoundingBoxes.calculate_connectivity`
-        reads these generically across dimensionality, and a 2D box has no ``CartesianPoint3Dimensional``
+        reads these generically across dimensionality, and a 2D box has no ``Point3Dimensional``
         corners of its own.
 
         :return: The corners, in the same frame as ``origin``.
@@ -1332,10 +1411,10 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         Rebuild a bounding box from the plain-float corners :meth:`to_array_bounds`
         returns.
 
-        Array-based rather than ``CartesianPoint3Dimensional``-based on purpose:
+        Array-based rather than ``Point3Dimensional``-based on purpose:
         :meth:`~semantic_digital_twin.world_description.graph_of_convex_sets.boxes.GraphOfBoundingBoxes.calculate_connectivity`
         uses this to rebuild a box generically across dimensionality, and a 2D box has
-        no ``CartesianPoint3Dimensional`` corners to build from.
+        no ``Point3Dimensional`` corners to build from.
 
         :param lower: The lower corner.
         :param upper: The upper corner.
@@ -1366,8 +1445,8 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
         list_self_T_corner = [
             HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                corner.to_cartesian_point_3_dimensional()
-                if isinstance(corner, CartesianPoint2Dimensional)
+                corner.to_point_3_dimensional()
+                if isinstance(corner, Point2Dimensional)
                 else corner
             ).to_np()
             for corner in self.get_points()
@@ -1400,14 +1479,16 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
             intersect.
         """
         other_in_same_frame = other.transform_to_origin(self.origin)
-        result = self.simple_event.intersection_with(other_in_same_frame.simple_event)
+        result = self.simple_event.intersection_with(
+            other=other_in_same_frame.simple_event
+        )
         if result.is_empty():
             return None
         return self.__class__.from_simple_event(result, self.origin)[0]
 
 
 @dataclass(eq=False)
-class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
+class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
     """
     An axis-aligned box in three-dimensional space.
     """
@@ -1516,11 +1597,11 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
         return [self.depth, self.width, self.height]
 
     @property
-    def center(self) -> CartesianPoint3Dimensional:
+    def center(self) -> Point3Dimensional:
         """
         :return: The center point of the bounding box, in the same frame as ``origin``.
         """
-        return CartesianPoint3Dimensional(
+        return Point3Dimensional(
             self.x_interval.center(),
             self.y_interval.center(),
             self.z_interval.center(),
@@ -1548,7 +1629,7 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
             self.origin,
         )
 
-    def contains(self, point: CartesianPoint3Dimensional) -> bool:
+    def contains(self, *, point: Point3Dimensional) -> bool:
         """
         Check if the bounding box contains a point.
         """
@@ -1556,7 +1637,7 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
             point, self.origin.reference_frame
         )
         x, y, z = (float(point_in_bb.x), float(point_in_bb.y), float(point_in_bb.z))
-        return self.simple_event.contains((x, y, z))
+        return self.simple_event.contains(item=(x, y, z))
 
     @classmethod
     def from_simple_event(
@@ -1641,14 +1722,14 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
             origin=origin,
         )
 
-    def get_points(self) -> list[CartesianPoint3Dimensional]:
+    def get_points(self) -> list[Point3Dimensional]:
         """
-        Get the 8 corners of the bounding box as CartesianPoint3Dimensional objects.
+        Get the 8 corners of the bounding box as Point3Dimensional objects.
 
-        :return: A list of CartesianPoint3Dimensional objects representing the corners of the bounding box.
+        :return: A list of Point3Dimensional objects representing the corners of the bounding box.
         """
         return [
-            CartesianPoint3Dimensional(x, y, z)
+            Point3Dimensional(x, y, z)
             for x in (self.min_x, self.max_x)
             for y in (self.min_y, self.max_y)
             for z in (self.min_z, self.max_z)
@@ -1657,8 +1738,8 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
     @classmethod
     def from_min_max(
         cls,
-        min_point: CartesianPoint3Dimensional,
-        max_point: CartesianPoint3Dimensional,
+        min_point: Point3Dimensional,
+        max_point: Point3Dimensional,
         origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> Self:
         """
@@ -1672,7 +1753,10 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
         )
         return cls(*min_point.to_np()[:3], *max_point.to_np()[:3], origin=origin)
 
-    def as_shape(self) -> Box:
+    def to_box(self) -> Box:
+        """
+        :return: The box this bounding box spans, placed at its origin.
+        """
         scale = Scale(
             x=self.max_x - self.min_x,
             y=self.max_y - self.min_y,
@@ -1699,7 +1783,7 @@ class VolumetricBoundingBox(AxisAlignedBox[CartesianPoint3Dimensional]):
 
 
 @dataclass(eq=False)
-class PlanarBoundingBox(AxisAlignedBox[CartesianPoint2Dimensional]):
+class PlanarBoundingBox(AxisAlignedBox[Point2Dimensional]):
     """
     An axis-aligned box in the x-y plane, with no z-extent.
 
@@ -1781,11 +1865,11 @@ class PlanarBoundingBox(AxisAlignedBox[CartesianPoint2Dimensional]):
         return self.depth * self.width
 
     @property
-    def center(self) -> CartesianPoint2Dimensional:
+    def center(self) -> Point2Dimensional:
         """
         :return: The center of the bounding box, in the same frame as ``origin``.
         """
-        return CartesianPoint2Dimensional(
+        return Point2Dimensional(
             self.x_interval.center(),
             self.y_interval.center(),
             reference_frame=self.origin.reference_frame,
@@ -1807,7 +1891,7 @@ class PlanarBoundingBox(AxisAlignedBox[CartesianPoint2Dimensional]):
             self.origin,
         )
 
-    def contains(self, point: CartesianPoint2Dimensional) -> bool:
+    def contains(self, *, point: Point2Dimensional) -> bool:
         """
         Check if the bounding box contains a point.
         """
@@ -1815,7 +1899,7 @@ class PlanarBoundingBox(AxisAlignedBox[CartesianPoint2Dimensional]):
             point, self.origin.reference_frame
         )
         x, y = float(point_in_box_frame.x), float(point_in_box_frame.y)
-        return self.simple_event.contains((x, y))
+        return self.simple_event.contains(item=(x, y))
 
     def extrude(self, half_height: float) -> VolumetricBoundingBox:
         """
@@ -1856,17 +1940,15 @@ class PlanarBoundingBox(AxisAlignedBox[CartesianPoint2Dimensional]):
             result.append(cls(x.lower, y.lower, x.upper, y.upper, origin))
         return result
 
-    def get_points(self) -> list[CartesianPoint2Dimensional]:
+    def get_points(self) -> list[Point2Dimensional]:
         """
-        Get the 4 corners of the bounding box as ``CartesianPoint2Dimensional`` objects, in the box's own
+        Get the 4 corners of the bounding box as ``Point2Dimensional`` objects, in the box's own
         local frame.
 
-        :return: A list of CartesianPoint2Dimensional objects representing the corners of the bounding box.
+        :return: A list of Point2Dimensional objects representing the corners of the bounding box.
         """
         return [
-            CartesianPoint2Dimensional(
-                x, y, reference_frame=self.origin.reference_frame
-            )
+            Point2Dimensional(x, y, reference_frame=self.origin.reference_frame)
             for x in (self.min_x, self.max_x)
             for y in (self.min_y, self.max_y)
         ]

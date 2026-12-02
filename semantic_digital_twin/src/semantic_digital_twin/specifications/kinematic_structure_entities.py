@@ -11,11 +11,11 @@ from typing_extensions import Self, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
-from random_events.product_algebra import Event
+from krrood.random_events.product_algebra import Event
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
 )
 from semantic_digital_twin.specifications.base import SpawnSpecification
 from semantic_digital_twin.specifications.connections import (
@@ -421,7 +421,7 @@ class KinematicStructureEntitySpecification(
             shapes=BoundingBoxCollection.from_event(
                 VolumetricBoundingBox, anchor, event
             )
-            .as_shapes()
+            .to_shape_collection()
             .copy_without_reference_frame(),
             child_specifications=(child_specifications or []),
             parent_T_self=(
@@ -434,7 +434,7 @@ class KinematicStructureEntitySpecification(
     def from_3d_points(
         cls,
         name: str,
-        points_3d: list[CartesianPoint3Dimensional],
+        points_3d: list[Point3Dimensional],
         minimum_thickness: float = 0.005,
         singular_value_ratio_tolerance: float = 1e-7,
         parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,

@@ -560,6 +560,10 @@ class HSRBBaseLidar(Lidar):
 class HSRBMobileBase(
     MobileBase[OmniDrive], HasTorso[HSRBTorso], HasLidar[HSRBBaseLidar]
 ):
+    """
+    The omnidirectional base of the HSR, with its torso and base lidar.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """

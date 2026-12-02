@@ -35,7 +35,7 @@ from semantic_digital_twin.datastructures.definitions import (
 from semantic_digital_twin.datastructures.lidar_reading import LidarReading
 from semantic_digital_twin.reasoning.predicates import LeftOf, RightOf
 from krrood_spatial_math.spatial_types import (
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Pose3Dimensional,
     Vector3Dimensional,
 )
@@ -192,7 +192,7 @@ class Fingertips:
     # %% where they meet
 
     @property
-    def tool_P_grasp(self) -> CartesianPoint3Dimensional:
+    def tool_P_grasp(self) -> Point3Dimensional:
         """
         Where the tips meet as the gripper stands, in :attr:`tool_frame`.
 
@@ -206,7 +206,7 @@ class Fingertips:
         state the gripper is not standing in.
         """
         thumb, finger = (self._bounding_box(tip).center for tip in self.both)
-        return thumb.midpoint(finger)
+        return thumb.midpoint(other=finger)
 
     # %% how wide they stand
 
@@ -224,7 +224,9 @@ class Fingertips:
             self._world.transform(target_frame=self.tool_frame, spatial_object=point)
             for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
         )
-        return float((tool_P_thumb - tool_P_finger).dot(self.tool_V_finger_to_thumb))
+        return float(
+            (tool_P_thumb - tool_P_finger).dot(other=self.tool_V_finger_to_thumb)
+        )
 
     @property
     def tool_V_finger_to_thumb(self) -> Vector3Dimensional:
@@ -233,7 +235,7 @@ class Fingertips:
         :attr:`tool_frame`.
         """
         thumb, finger = (
-            self._closing_axis_coordinate(self._bounding_box(tip).center)
+            self._closing_axis_coordinate(tool_P_point=self._bounding_box(tip).center)
             for tip in self.both
         )
         if thumb < finger:
@@ -241,20 +243,24 @@ class Fingertips:
         return self.closing_axis
 
     @property
-    def thumb_P_facing_point(self) -> CartesianPoint3Dimensional:
+    def thumb_P_facing_point(self) -> Point3Dimensional:
         """
         The point of the thumb's tip that reaches furthest towards the finger's along
         :attr:`closing_axis`, in the thumb tip's own frame.
         """
-        return self._facing_point(self.thumb, -self.tool_V_finger_to_thumb)
+        return self._facing_point(
+            tip=self.thumb, tool_V_towards_other_tip=-self.tool_V_finger_to_thumb
+        )
 
     @property
-    def finger_P_facing_point(self) -> CartesianPoint3Dimensional:
+    def finger_P_facing_point(self) -> Point3Dimensional:
         """
         The point of the finger's tip that reaches furthest towards the thumb's along
         :attr:`closing_axis`, in the finger tip's own frame.
         """
-        return self._facing_point(self.finger, self.tool_V_finger_to_thumb)
+        return self._facing_point(
+            tip=self.finger, tool_V_towards_other_tip=self.tool_V_finger_to_thumb
+        )
 
     # %% reading the geometry
 
@@ -266,8 +272,8 @@ class Fingertips:
         return self.thumb._world
 
     def _facing_point(
-        self, tip: Body, tool_V_towards_other_tip: Vector3Dimensional
-    ) -> CartesianPoint3Dimensional:
+        self, *, tip: Body, tool_V_towards_other_tip: Vector3Dimensional
+    ) -> Point3Dimensional:
         """
         :param tip: One of the two tips.
         :param tool_V_towards_other_tip: The direction towards the other tip, in
@@ -275,10 +281,12 @@ class Fingertips:
         :return: The corner of the tip's collision bounding box, taken in the tip's own
             frame, that reaches furthest in that direction, in the tip's own frame.
         """
-        box = tip.collision.as_bounding_box_collection_in_frame(tip).bounding_box()
+        box = tip.collision.bounding_box_collection_in_frame(
+            reference_frame=tip
+        ).bounding_box()
         tool_T_tip = self._world.compute_forward_kinematics(self.tool_frame, tip)
         corners = (
-            CartesianPoint3Dimensional(*corner, reference_frame=tip)
+            Point3Dimensional(*corner, reference_frame=tip)
             for corner in product(
                 (box.min_x, box.max_x), (box.min_y, box.max_y), (box.min_z, box.max_z)
             )
@@ -286,7 +294,7 @@ class Fingertips:
         return max(
             corners,
             key=lambda tip_P_corner: float(
-                (tool_T_tip @ tip_P_corner).vector3.dot(tool_V_towards_other_tip)
+                (tool_T_tip @ tip_P_corner).vector3.dot(other=tool_V_towards_other_tip)
             ),
         )
 
@@ -295,18 +303,16 @@ class Fingertips:
         :param tip: One of the two tips.
         :return: Its collision bounding box, in :attr:`tool_frame`.
         """
-        return tip.collision.as_bounding_box_collection_in_frame(
-            self.tool_frame
+        return tip.collision.bounding_box_collection_in_frame(
+            reference_frame=self.tool_frame
         ).bounding_box()
 
-    def _closing_axis_coordinate(
-        self, tool_P_point: CartesianPoint3Dimensional
-    ) -> float:
+    def _closing_axis_coordinate(self, *, tool_P_point: Point3Dimensional) -> float:
         """
         :param tool_P_point: A point in :attr:`tool_frame`.
         :return: Where it lies along :attr:`closing_axis`.
         """
-        return float(tool_P_point.vector3.dot(self.closing_axis))
+        return float(tool_P_point.vector3.dot(other=self.closing_axis))
 
 
 @dataclass(eq=False)
@@ -394,11 +400,11 @@ class HasTwoFingers(
                 for state_type in (GripperState.OPEN, GripperState.CLOSE)
             )
         travelled = closed_P_grasp - open_P_grasp
-        return float(travelled.dot(self.approach_axis))
+        return float(travelled.dot(other=self.approach_axis))
 
     def _meeting_point_in_state(
         self, fingertips: Fingertips, state_type: JointStateType
-    ) -> CartesianPoint3Dimensional:
+    ) -> Point3Dimensional:
         """
         :param fingertips: The tips to read.
         :param state_type: The state to stand the gripper in.
@@ -411,7 +417,7 @@ class HasTwoFingers(
         return fingertips.tool_P_grasp
 
     @cached_property
-    def tool_P_grasp_when_closed(self) -> CartesianPoint3Dimensional:
+    def tool_P_grasp_when_closed(self) -> Point3Dimensional:
         """
         Where the fingers meet once closed, in :attr:`tool_frame`.
 
@@ -472,7 +478,7 @@ class HasTwoFingers(
     # %% reaching and reading back a grasp
 
     def tool_frame_goal_for_grasp(
-        self, grasp_pose: Pose3Dimensional
+        self, *, grasp_pose: Pose3Dimensional
     ) -> Pose3Dimensional:
         """
         Express a grasp frame as the goal that puts :attr:`tool_P_grasp_when_closed` on
@@ -481,7 +487,9 @@ class HasTwoFingers(
         :param grasp_pose: The grasp frame to meet.
         :return: The pose the tool frame has to reach, in ``grasp_pose``'s frame.
         """
-        return self.tool_frame_goal_for_point(self.tool_P_grasp_when_closed, grasp_pose)
+        return self.tool_frame_goal_for_point(
+            tool_P_point=self.tool_P_grasp_when_closed, grasp_pose=grasp_pose
+        )
 
     @property
     def held_body_T_grasp(self) -> Pose3Dimensional:
@@ -491,7 +499,7 @@ class HasTwoFingers(
 
         :return: The grasp frame, in the held body's frame.
         """
-        return self.held_body_T_grasp_at(self.tool_P_grasp_when_closed)
+        return self.held_body_T_grasp_at(tool_P_point=self.tool_P_grasp_when_closed)
 
 
 @dataclass(eq=False)

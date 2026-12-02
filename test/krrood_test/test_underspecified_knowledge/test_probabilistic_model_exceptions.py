@@ -17,7 +17,7 @@ from krrood.parametrization.feature_extraction.exceptions import (
     OutOfDomainValueError,
     UnsupportedFeatureTypeError,
 )
-from probabilistic_model.exceptions import ProbabilisticModelException
+from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 
 # %% exceptions about a probabilistic model
 

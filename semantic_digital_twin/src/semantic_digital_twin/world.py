@@ -1,3 +1,7 @@
+"""
+The world: its kinematic structure, its state and the modifications made to it.
+"""
+
 from __future__ import absolute_import
 from __future__ import annotations
 
@@ -35,13 +39,14 @@ from typing_extensions import List
 from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospector
 from krrood.patterns.caching import memoize, clear_memoization_cache
+from krrood_spatial_math.embedded_plane import EmbeddedPlane
 from semantic_digital_twin.callbacks.callback import ModelChangeCallback
 from semantic_digital_twin.collision_checking.collision_manager import CollisionManager
 from semantic_digital_twin.collision_checking.pybullet_collision_detector import (
     BulletCollisionDetector,
 )
 from krrood_spatial_math.exceptions import MissingReferenceFrameError
-from krrood_spatial_math.space import EuclideanSpace3Dimensional
+from krrood_spatial_math.space import EuclideanSpace
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.types import NpMatrix4x4
 from semantic_digital_twin.exceptions import (
@@ -71,11 +76,10 @@ from semantic_digital_twin.mixin import (
 from semantic_digital_twin.spatial_computations.forward_kinematics import (
     ForwardKinematicsManager,
 )
-from semantic_digital_twin.spatial_computations.ik_solver import InverseKinematicsSolver
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
 )
 from semantic_digital_twin.world_description.derivatives import Derivatives
 from semantic_digital_twin.world_description.connections import (
@@ -311,7 +315,7 @@ class WorldModelUpdateContextManager:
                 # the modifications applied before the error are not rolled back,
                 # so cached queries must be invalidated
                 clear_memoization_cache(self.world)
-                if not model_manager._active_world_model_update_context_manager_ids:
+                if not model_manager.has_open_modification:
                     # discard publications buffered before the error; they must not be sent
                     model_manager.pending_publications.clear()
                     # discard the modifications of the failed block too, so that the
@@ -341,7 +345,7 @@ class WorldModelUpdateContextManager:
                 self._id
             )
             # if there are still open context managers dont publish yet
-            if model_manager._active_world_model_update_context_manager_ids:
+            if model_manager.has_open_modification:
                 return
 
             # a block that modified nothing leaves the model as it was, but announces
@@ -398,14 +402,20 @@ def atomic_world_modification(func=None, modification: type[WorldModification] =
     """
 
     def _decorate(func):
-
+        """
+        :return: ``func``, wrapped so that each call is recorded as a ``modification``.
+        """
         sig = inspect.signature(func)
 
         @wraps(func)
         def wrapper(current_world: World, *args, **kwargs):
+            """
+            Call ``func`` on ``current_world`` and record the call as a modification of
+            that world.
+            """
             if current_world._current_active_atomic_world_modification is not None:
                 raise AtomicWorldModificationNotAtomic(func, current_world)
-            if not current_world._model_manager._active_world_model_update_context_manager_ids:
+            if not current_world._model_manager.has_open_modification:
                 raise MissingWorldModificationContextError(func)
             current_world._current_active_atomic_world_modification = func
 
@@ -419,7 +429,7 @@ def atomic_world_modification(func=None, modification: type[WorldModification] =
             # Build a dict with all arguments (including positional), excluding 'self'
             bound_args = dict(bound.arguments)
             bound_args.pop("self", None)
-            recorded_modification = modification.from_kwargs(bound_args)
+            recorded_modification = modification.from_kwargs(kwargs=bound_args)
 
             try:
                 result = func(current_world, *args, **kwargs)
@@ -563,6 +573,13 @@ class WorldModelManager:
             yield
 
     @property
+    def has_open_modification(self) -> bool:
+        """
+        Whether a :meth:`World.modify_world` block of this world has not ended yet.
+        """
+        return bool(self._active_world_model_update_context_manager_ids)
+
+    @property
     def revision(self) -> ModelRevision:
         """
         :return: An identifier for the current state of the kinematic structure.
@@ -600,7 +617,7 @@ _LRU_CACHE_SIZE: int = 2048
 
 
 @dataclass
-class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
+class World(HasSimulatorProperties, EuclideanSpace):
     """
     The three-dimensional space the frames of its kinematic structure entities chart.
 
@@ -739,7 +756,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
                 _world=self, mesh_decomposer=self.mesh_decomposer
             ),
         )
-        self.collision_manager.add_to_world(self)
+        self.collision_manager.add_to_world(world=self)
 
     @classmethod
     def create_with_root_body(
@@ -1015,7 +1032,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
 
         :param connection: The connection to be added to the kinematic structure.
         """
-        connection.add_to_world(self)
+        connection.add_to_world(world=self)
         self.kinematic_structure.add_edge(
             connection.parent.index, connection.child.index, connection
         )
@@ -1056,7 +1073,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
 
         :param kinematic_structure_entity: The kinematic_structure_entity to add.
         """
-        kinematic_structure_entity.add_to_world(self)
+        kinematic_structure_entity.add_to_world(world=self)
         kinematic_structure_entity.index = self.kinematic_structure.add_node(
             kinematic_structure_entity
         )
@@ -1086,7 +1103,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         :param dof: The degree of freedom to be added to the system.
         :return: None
         """
-        dof.add_to_world(self)
+        dof.add_to_world(world=self)
         self.state.add_degree_of_freedom(dof)
         self.degrees_of_freedom.append(dof)
 
@@ -1155,7 +1172,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         The atomic method that adds a semantic annotation to the current list of
         semantic annotations.
         """
-        semantic_annotation.add_to_world(self)
+        semantic_annotation.add_to_world(world=self)
         self.semantic_annotations.append(semantic_annotation)
         self._world_entity_hash_table[hash(semantic_annotation)] = semantic_annotation
 
@@ -1187,7 +1204,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         :param actuator: The actuator to be added to the system.
         :return: None
         """
-        actuator.add_to_world(self)
+        actuator.add_to_world(world=self)
         self.actuators.append(actuator)
 
     def _raise_error_if_belongs_to_other_world(self, world_entity: WorldEntity):
@@ -1442,6 +1459,24 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         return self.kinematic_structure.get_edge_data(parent.index, child.index)
 
     @memoize
+    def compute_embedded_plane(
+        self, *, kinematic_structure_entity: KinematicStructureEntity
+    ) -> EmbeddedPlane:
+        """
+        :param kinematic_structure_entity: An entity of this world.
+        :return: The plane the entity's x-y plane lies on in every state: its parent's,
+            if its parent connection keeps it on the parent's plane, otherwise its own.
+        """
+        if (
+            kinematic_structure_entity is self.root
+            or not kinematic_structure_entity.parent_connection.keeps_child_on_parent_plane
+        ):
+            return EmbeddedPlane(frame_3_dimensional=kinematic_structure_entity)
+        return self.compute_embedded_plane(
+            kinematic_structure_entity=kinematic_structure_entity.parent_kinematic_structure_entity
+        )
+
+    @memoize
     def get_connections_by_type(
         self, connection_type: type[GenericConnection]
     ) -> list[GenericConnection]:
@@ -1535,12 +1570,16 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         return self._get_world_entity_by_name_from_iterable(name, self.bodies)
 
     def get_bodies_by_global_position(
-        self, world_P_body: CartesianPoint3Dimensional, maximum_distance: float = 1e-6
+        self, world_P_body: Point3Dimensional, maximum_distance: float = 1e-6
     ) -> list[Body]:
+        """
+        :return: The bodies whose origin lies within ``maximum_distance`` of
+            ``world_P_body``.
+        """
         return [
             body
             for body in self.bodies
-            if body.global_pose.position.euclidean_distance(world_P_body)
+            if body.global_pose.position.euclidean_distance(other=world_P_body)
             <= maximum_distance
         ]
 
@@ -1744,35 +1783,16 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
     def rebind_world_entities(self, obj: RelocatableType) -> RelocatableType:
         """
         Replace every world entity reachable from `obj` with this world's own instance
-        of it.
+        of it; one this world does not contain is left as it is. A spatial value or
+        change is copied with its frames rebound too.
 
-        `obj` is typically built against a different `World`, for example the one this
-        world was :func:`~copy.deepcopy`'d from, whose bodies and connections this world
-        rebuilt as separate objects. Reading through such a foreign reference is
-        harmless, since execution reads and writes whichever world its context points
-        at, but modifying the model is not: `move_branch` and its kind require the
-        entities they are given to belong to the world being modified.
-
-        Walks `obj` recursively through dataclass fields, list like classes and dict values.
-        A :class:`~semantic_digital_twin.world_description.world_entity.WorldEntityWithID`
-        is looked up here by its id. Anything else is deep-copied, so `obj` and the
-        result never share mutable state. Each object is rebound once, so objects that
-        refer to each other, or one object reached from several places, keep that shape
-        in the result. A type that defines how it is deep-copied is copied its own way
-        rather than walked.
-
-        An entity this world does not contain is left as it is: it is not this world's
-        state to rebind, and leaving it behaves exactly as not rebinding at all.
-
-        .. note:: An ``init=False`` field a dataclass derives from its other fields in
-            `__post_init__` is carried over as originally computed, not recomputed from
-            the rebound values.
+        .. note:: An ``init=False`` field derived from other fields in `__post_init__` is
+            carried over, not recomputed from the rebound values.
 
         :param obj: The object to rebind, or a value containing world entities.
-        :return: An equivalent, independent copy of `obj` referring to this world.
-        :raises WorldEntityWithIDBelongsToAnotherWorld: If this world's lookup answers with an
-            entity that reports belonging elsewhere, rather than letting it fail later
-            wherever it ends up being used.
+        :return: An independent copy of `obj` referring to this world.
+        :raises WorldEntityWithIDBelongsToAnotherWorld: If this world's lookup answers with
+            an entity that reports belonging elsewhere.
         """
         return WorldEntityRebinding(world=self).rebind(obj)
 
@@ -1924,7 +1944,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
             other_root_id = other.root.id
             other._clear_world_entities()
             for modification in other._model_manager.model_modification_blocks:
-                modification.apply(self)
+                modification.apply(world=self)
 
             self.state.merge_state(other_state)
 
@@ -2196,35 +2216,42 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         return new_world
 
     # %% Change Notifications
-    def notify_state_change(self, publish_changes: bool = True, **kwargs) -> None:
+    def notify_state_change(
+        self, *, publish_changes: bool = True, **kwargs: Any
+    ) -> None:
         """
-        If you have changed the state of the world, call this function to trigger
-        necessary events and increase the state version.
+        Announce a change of the state of this world to its state change callbacks.
 
-        Inside a :meth:`batch_state_changes` context the notification is collected and
-        emitted once when that context ends, with the ``publish_changes`` of that
-        context: the setters that write the state cannot know they are part of a batch,
-        so the batch is what decides whether its changes are published.
+        Within :meth:`batch_state_changes` the batch announces it once when it ends,
+        with its own ``publish_changes``. Within :meth:`modify_world` the outermost
+        block announces it when it ends.
         """
         if self._state_change_batch_depth > 0:
             self._state_change_batch_has_collected_change = True
             return
-        if not self.is_empty():
+        modification_is_open = self._model_manager.has_open_modification
+        # a block that changed the model has kinematics compiled for the old structure
+        if not self.is_empty() and (
+            not modification_is_open
+            or self._forward_kinematic_manager.matches_world_structure
+        ):
             self._forward_kinematic_manager.recompute()
+        if modification_is_open:
+            return
         self.state._notify_state_change(publish_changes=publish_changes, **kwargs)
 
-    def _notify_model_change(self, publish_changes: bool = True, **kwargs) -> None:
+    def _notify_model_change(
+        self, *, publish_changes: bool = True, **kwargs: Any
+    ) -> None:
         """
-        Notifies the system of a model change and updates the necessary states, caches,
-        and forward kinematics expressions while also triggering registered callbacks
-        for model changes.
+        Announce a change of the model of this world, first to its model change
+        callbacks and then to its state change callbacks, so a callback of both kinds
+        hears of the state after the model it belongs to.
         """
         self._model_manager.update_model_version_and_notify_callbacks(
             publish_changes=publish_changes, **kwargs
         )
-        self.notify_state_change(
-            publish_changes=publish_changes, force_republish=True, **kwargs
-        )
+        self.notify_state_change(publish_changes=publish_changes, **kwargs)
 
         for callback in list(self.state.state_change_callbacks):
             callback.update_previous_world_state()
@@ -2645,40 +2672,6 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
             parent_entity = parent_entity.parent_kinematic_structure_entity
         return future_root_T_self
 
-    # %% Inverse Kinematics
-    def compute_inverse_kinematics(
-        self,
-        root: KinematicStructureEntity,
-        tip: KinematicStructureEntity,
-        target: HomogeneousTransformationMatrix3Dimensional,
-        dt: float = 0.05,
-        max_iterations: int = 200,
-        translation_velocity: float = 0.2,
-        rotation_velocity: float = 0.2,
-    ) -> dict[DegreeOfFreedom, float]:
-        """
-        Compute inverse kinematics using quadratic programming.
-
-        :param root: Root KinematicStructureEntity of the kinematic chain.
-        :param tip: Tip KinematicStructureEntity of the kinematic chain.
-        :param target: Desired tip pose relative to the root KinematicStructureEntity.
-        :param dt: Time step for integration.
-        :param max_iterations: Maximum number of iterations.
-        :param translation_velocity: Maximum translation velocity.
-        :param rotation_velocity: Maximum rotation velocity.
-        :return: Dictionary mapping DOF names to their computed positions.
-        """
-        ik_solver = InverseKinematicsSolver(self)
-        return ik_solver.solve(
-            root,
-            tip,
-            target,
-            dt,
-            max_iterations,
-            translation_velocity,
-            rotation_velocity,
-        )
-
     # %% World Utils
     def clear(self):
         """
@@ -2887,7 +2880,7 @@ class World(HasSimulatorProperties, EuclideanSpace3Dimensional):
         )
         for block in blocks_to_roll_back:
             with self.modify_world():
-                block.revert(self)
+                block.revert(world=self)
         return blocks_to_roll_back
 
     def rollback_to_version(self, version: int) -> list[WorldModelModificationBlock]:

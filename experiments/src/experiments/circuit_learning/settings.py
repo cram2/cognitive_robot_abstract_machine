@@ -22,12 +22,16 @@ from krrood.entity_query_language.factories import a, variable_from
 from krrood_compute_resources.devices import Device
 from typing_extensions import Any, Self
 
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
+    TorchDeviceType,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    BlockEdgeMatrix,
     DenseEdgeMatrix,
     EdgeMatrix,
     SparseEdgeMatrix,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 
@@ -59,7 +63,19 @@ class EdgeRepresentation(StrEnum):
     """
 
     SPARSE = "sparse"
+    """
+    The row and the column of every edge, as :class:`SparseEdgeMatrix` stores them.
+    """
+
     DENSE = "dense"
+    """
+    Every entry of the matrix, as :class:`DenseEdgeMatrix` stores them.
+    """
+
+    BLOCK = "block"
+    """
+    Stacked full blocks, as :class:`BlockEdgeMatrix` stores them.
+    """
 
 
 # %% setting
@@ -95,13 +111,14 @@ class ComputationSetting:
     def reference(cls) -> Self:
         """
         :return: The setting every method that trains on the GPU is measured in first,
-            with dense edges since jax takes minutes to compile sparse ones.
+            with block edges, which jax compiles fast and which grow with the edges of a
+            folded circuit rather than with the square of its nodes.
         """
         return cls(
             array_library=ArrayLibrary.JAX,
             device=Device.GRAPHICS_PROCESSOR,
             floating_point_type=FloatingPointType.FLOAT32,
-            edge_representation=EdgeRepresentation.DENSE,
+            edge_representation=EdgeRepresentation.BLOCK,
         )
 
     @classmethod
@@ -180,9 +197,7 @@ class ComputationSetting:
         if self.array_library is ArrayLibrary.JAX:
             return jax.devices(self.device)[0]
         if self.array_library is ArrayLibrary.TORCH:
-            return torch.device(
-                "cuda" if self.device is Device.GRAPHICS_PROCESSOR else "cpu"
-            )
+            return torch.device(TorchDeviceType.from_device(device=self.device))
         return None
 
     @property
@@ -201,6 +216,8 @@ class ComputationSetting:
         """
         if self.edge_representation is EdgeRepresentation.DENSE:
             return DenseEdgeMatrix
+        if self.edge_representation is EdgeRepresentation.BLOCK:
+            return BlockEdgeMatrix
         return SparseEdgeMatrix
 
     def placed(
@@ -208,10 +225,10 @@ class ComputationSetting:
     ) -> LayeredProbabilisticCircuit:
         """
         :param circuit: A circuit with host parameters.
-        :return: A copy of the circuit with its edges and parameters stored as this
-            setting says.
+        :return: A folded copy of the circuit with its edges and parameters stored as
+            this setting says.
         """
-        host = circuit.to_namespace(np)
+        host = circuit.to_namespace(np).folded()
         host.store_edges_as(self.edge_matrix_type)
         return host.to_namespace(
             self.namespace, device=self.device_object, floating_point_type=self.dtype

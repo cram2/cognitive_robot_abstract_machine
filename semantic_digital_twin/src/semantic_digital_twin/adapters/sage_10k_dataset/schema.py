@@ -1,5 +1,11 @@
+"""
+The scenes of the SAGE-10k dataset as its JSON files describe them, and building worlds
+from them.
+"""
+
 from __future__ import annotations
 
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +30,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     DoorWithType,
 )
 from semantic_digital_twin.specifications.connections import (
-    RevoluteConnectionSpecification,
+    ScrewAxisConnectionSpecification,
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -293,6 +299,11 @@ class Sage10kWall(Sage10kWithID):
         return wall_length, yaw
 
     def create_in_world(self, world: World, directory: Path, parent: Body) -> Wall:
+        """
+        Adds the wall as a box between its two end points, below ``parent``.
+
+        :return: The annotation of the wall.
+        """
         wall_length, yaw = self.wall_length_and_yaw
 
         wall_scale = Scale(x=self.thickness, y=wall_length, z=self.height)
@@ -425,6 +436,11 @@ class Sage10kObject(Sage10kWithID):
         parent: KinematicStructureEntity,
         **kwargs,
     ) -> Body:
+        """
+        Adds the object, with its textured mesh, at its position below ``parent``.
+
+        :return: The body of the object.
+        """
         ply_file = directory / "objects" / f"{self.source_id}.ply"
         texture_file = directory / "objects" / f"{self.source_id}_texture.png"
         body = Body()
@@ -664,7 +680,7 @@ class Sage10kDoor(Sage10kWithID):
         body.visual = geometry_with_texture
 
         with world.modify_world():
-            wall_annotation.add(annotation.entry_way)
+            wall_annotation.add(part=annotation.entry_way)
 
         self._create_handle_in_world(world, annotation)
         self._create_hinge_in_world(annotation)
@@ -687,12 +703,12 @@ class Sage10kDoor(Sage10kWithID):
         )
 
         door_T_world = world.transform(door_T_handle, world.root)
-        floor_bounding_box = floor.root.collision.as_bounding_box_collection_at_origin(
-            world.root.global_pose
+        floor_bounding_box = floor.root.collision.bounding_box_collection_at_origin(
+            origin=world.root.global_pose
         )
         is_handle_in_room = floor_bounding_box.event.marginal(
-            SpatialVariables.xy
-        ).contains((door_T_world.x, door_T_world.y))
+            variables=SpatialVariables.xy
+        ).contains(item=(door_T_world.x, door_T_world.y))
 
         if is_handle_in_room and self.opens_inward:
             door_T_handle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -711,7 +727,7 @@ class Sage10kDoor(Sage10kWithID):
                 world_root_T_self=world_root_T_handle,
                 scale=Scale(0.05, 0.02, 0.2),
             )
-            door.add(handle)
+            door.add(part=handle)
         return handle
 
     def _create_hinge_in_world(self, door: Door) -> ActiveConnection1DOF:
@@ -731,8 +747,10 @@ class Sage10kDoor(Sage10kWithID):
             )
 
         return door.mount_on_movable_joint(
-            RevoluteConnectionSpecification(
-                axis=Vector3Dimensional.Z(),
+            ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 dof_limits=limits,
             )
         )
@@ -850,6 +868,11 @@ class Sage10kRoom(Sage10kWithID):
         parent: KinematicStructureEntity,
         **kwargs,
     ) -> Body:
+        """
+        Adds the room's floor, walls, doors and objects below ``parent``.
+
+        :return: The body of the room's floor.
+        """
         floor_annotation = self._create_floor(world, directory, parent)
 
         walls_of_room = []

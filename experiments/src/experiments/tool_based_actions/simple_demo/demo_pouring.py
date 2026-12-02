@@ -20,7 +20,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
-from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
 from coraplex.robot_plans.actions.composite.tool_based import PouringAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
@@ -69,15 +69,17 @@ def main() -> None:
     plan = Sequence(
         nodes=[
             SetGripperAction(
-                configuration=pr2.right_arm.end_effector.default_configuration(
+                gripper_configuration=pr2.right_arm.end_effector.default_configuration(
                     GripperState.CLOSE
                 )
             ),
             ParkArmsAction(arms=pr2.all_arms),
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             NavigateAction(
-                target_location=Pose3Dimensional.from_xyz_rpy(
-                    *BASE_POSITION_XYZ, reference_frame=world.root
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                    x=BASE_POSITION_XYZ[0],
+                    y=BASE_POSITION_XYZ[1],
+                    reference_frame=world.root,
                 )
             ),
             PouringAction(
@@ -86,7 +88,7 @@ def main() -> None:
         ]
     )
 
-    with RobotDemonstrationRosSession.start("pouring_demo") as ros_session:
+    with RobotDemonstrationRosSession.start(node_name="pouring_demo") as ros_session:
         executor = KinematicallySimulatedPlanExecutor(
             context=StatechartContext.with_extensions(
                 world=world, extensions=[RobotAccess(robot=pr2)]

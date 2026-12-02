@@ -288,6 +288,10 @@ class JustinLeftHand(
         JustinLeftRingFinger,
     ],
 ):
+    """
+    The left hand of Justin, with four fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -338,6 +342,10 @@ class JustinRightHand(
         JustinRightMiddleFinger,
     ],
 ):
+    """
+    The right hand of Justin, with four fingers.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -430,6 +438,10 @@ class JustinRightArm(Arm[JustinRightHand]):
 
 @dataclass(eq=False)
 class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The camera in Justin's head.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, robot_root: KinematicStructureEntity
@@ -496,6 +508,10 @@ class JustinTorso(
 
 @dataclass(eq=False)
 class JustinMobileBase(MobileBase[OmniDrive], HasTorso[JustinTorso]):
+    """
+    The omnidirectional base of Justin, with its torso.
+    """
+
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.X()

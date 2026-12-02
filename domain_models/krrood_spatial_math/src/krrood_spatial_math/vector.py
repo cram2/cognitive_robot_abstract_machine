@@ -4,109 +4,140 @@ Vectors of an affine space: the translations that move its points.
 
 from __future__ import annotations
 
-from abc import abstractmethod
+from dataclasses import dataclass
 
 from typing_extensions import Generic, Self, TypeVar
 
-from krrood.patterns.interface import Interface
-from krrood.patterns.mixin import Mixin
-from krrood.symbolic_math.exceptions import UnsupportedOperationError
-from krrood_spatial_math.coordinate_system import (
-    AffineFrameT,
-    CartesianFrameT,
-    CoordinateRepresentation,
-    CoordinateT,
+from krrood.patterns.classproperty import classproperty
+from krrood.symbolic_math.exceptions import (
+    MathematicalOperation,
+    UnsupportedOperationError,
 )
-from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
+from krrood_spatial_math.coordinate_system import (
+    AxisCoordinates,
+    CartesianFrame,
+    GenericAffineFrame,
+    GenericCoordinate,
+    GenericCoordinateSystem,
+)
+from krrood_spatial_math.exceptions import (
+    FrameMeasuresNoLengthsError,
+    SpaceMeasuresNoLengthsError,
+)
+from krrood_spatial_math.space import EuclideanSpace
 
 # %% vectors given in an affine frame
 
 
+@dataclass(kw_only=True, eq=False)
 class Vector(
-    CoordinateRepresentation[AffineFrameT],
-    Generic[AffineFrameT, CoordinateT],
-    Interface,
+    AxisCoordinates[GenericAffineFrame, GenericCoordinate],
+    Generic[GenericAffineFrame, GenericCoordinate],
 ):
     """
     A translation of an affine space, given by its amounts along the axes of an affine
-    frame.
+    frame, one per axis its kind of frame names, such as ``u`` and ``v``.
 
-    A vector has no position: a change of frame turns its axes but never shifts it.
+    .. note::
+        A vector has no position: it says how far and which way, not from where. A
+        change of frame turns it into the new axes but ignores where the two origins
+        are, so moving a frame's origin moves the points given in it, never the vectors.
+
+    .. note::
+        The type parameters are, in order, the kind of frame and the coordinate type.
     """
 
-    coordinates: tuple[CoordinateT, ...]
-    """
-    The amounts along the axes of the frame, one per axis, in the order of the axes.
-    """
+    @classproperty
+    def has_position(cls) -> bool:
+        return False
 
-    @abstractmethod
     def __add__(self, other: Self) -> Self:
         """
         :param other: A vector given in the same frame.
         :return: The translation by this vector followed by ``other``.
+        :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
+        self.ensure_same_coordinate_system(other=other, context="the added vector")
+        return self.from_coordinates(
+            coordinates=tuple(
+                own + others
+                for own, others in zip(self.coordinates, other.coordinates, strict=True)
+            ),
+            coordinate_system=self.coordinate_system,
+        )
 
-    @abstractmethod
     def __sub__(self, other: Self) -> Self:
         """
         :param other: A vector given in the same frame.
         :return: The vector that ``other`` has to be followed by to give this one.
+        :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
+        self.ensure_same_coordinate_system(other=other, context="the subtracted vector")
+        return self.from_coordinates(
+            coordinates=tuple(
+                own - others
+                for own, others in zip(self.coordinates, other.coordinates, strict=True)
+            ),
+            coordinate_system=self.coordinate_system,
+        )
 
-    @abstractmethod
-    def __mul__(self, factor: CoordinateT) -> Self:
+    def __mul__(self, factor: GenericCoordinate) -> Self:
         """
         :param factor: The number every coordinate is multiplied by.
         :return: This vector stretched by ``factor``.
         """
+        return self.from_coordinates(
+            coordinates=tuple(coordinate * factor for coordinate in self.coordinates),
+            coordinate_system=self.coordinate_system,
+        )
 
-
-VectorT = TypeVar("VectorT", bound=Vector)
-"""
-The kind of vector the points of an affine space are moved by.
-"""
-
-
-# %% vectors whose frame kind measures them
-
-
-class MetricVector(Vector[CartesianFrameT, CoordinateT], Mixin):
-    """
-    A vector given in a Cartesian frame, whose length and angles the kind of that frame
-    measures.
-
-    .. note::
-        :meth:`norm` and :meth:`dot` give the metric of
-        :class:`~krrood_spatial_math.coordinate_system.CartesianFrame` on the value
-        itself, so it reads like the vector's own.
-    """
-
-    def norm(self) -> CoordinateT:
+    def norm(self) -> GenericCoordinate:
         """
-        :return: The length of this vector.
+        :return: The length of this vector: the square root of its inner product with
+            itself.
+        :raises SpaceMeasuresNoLengthsError: If its kind of frame charts a space that is
+            not Euclidean.
+        :raises FrameMeasuresNoLengthsError: If its kind of frame is not Cartesian.
         """
-        frame_kind = self.get_type_of_generic_parameter(parameter=CartesianFrameT)
-        return frame_kind.norm(vector=self)
+        return self.dot(other=self) ** 0.5
 
-    def dot(self, other: Self) -> CoordinateT:
+    def dot(self, *, other: Self) -> GenericCoordinate:
         """
         :param other: A vector given in the same frame.
-        :return: The product of both lengths and the cosine of the angle between them.
+        :return: The product of both lengths and the cosine of the angle between them,
+            as the Euclidean space of its kind of frame measures it.
         :raises UnsupportedOperationError: If ``other`` is not a vector of this type.
         :raises ReferenceFrameMismatchError: If both vectors are given in a frame and the
             frames differ.
+        :raises SpaceMeasuresNoLengthsError: If its kind of frame charts a space that is
+            not Euclidean.
+        :raises FrameMeasuresNoLengthsError: If its kind of frame is not Cartesian.
         """
         if not isinstance(other, type(self)):
-            raise UnsupportedOperationError(operation="dot", left=self, right=other)
-        if (
-            self.coordinate_system is not None
-            and other.coordinate_system is not None
-            and other.coordinate_system.id != self.coordinate_system.id
-        ):
-            raise ReferenceFrameMismatchError(
-                expected_frame=self.coordinate_system,
-                actual_frame=other.coordinate_system,
-                context="the multiplied vector",
+            raise UnsupportedOperationError(
+                operation=MathematicalOperation.DOT_PRODUCT, left=self, right=other
             )
-        frame_kind = self.get_type_of_generic_parameter(parameter=CartesianFrameT)
-        return frame_kind.inner_product(first=self, second=other)
+        self.ensure_same_coordinate_system(other=other, context="the multiplied vector")
+        return self._measure_inner_product(other=other)
+
+    def _measure_inner_product(self, *, other: Self) -> GenericCoordinate:
+        """
+        :param other: A vector of this type, given in the same frame.
+        :return: The inner product of this vector and ``other``, which
+            :meth:`dot` checks the operands of.
+        :raises SpaceMeasuresNoLengthsError: If its kind of frame charts a space that is
+            not Euclidean.
+        :raises FrameMeasuresNoLengthsError: If its kind of frame is not Cartesian.
+        """
+        space_kind = self.frame_kind.space_kind
+        if not issubclass(space_kind, EuclideanSpace):
+            raise SpaceMeasuresNoLengthsError(space_kind=space_kind)
+        if not issubclass(self.frame_kind, CartesianFrame):
+            raise FrameMeasuresNoLengthsError(frame_kind=self.frame_kind)
+        return space_kind.inner_product(first=self, second=other)
+
+
+GenericVector = TypeVar("GenericVector", bound=Vector)
+"""
+The kind of vector the points of an affine space are moved by.
+"""

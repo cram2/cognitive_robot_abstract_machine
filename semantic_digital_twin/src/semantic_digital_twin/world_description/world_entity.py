@@ -1,3 +1,8 @@
+"""
+The entities a world is made of: bodies, regions and the connections between them,
+semantic annotations, and actuators.
+"""
+
 from __future__ import annotations
 
 import hashlib
@@ -31,7 +36,10 @@ from krrood.patterns.caching import memoize
 from krrood.symbolic_math.symbolic_math import Matrix
 from krrood.utils import get_full_class_name
 from krrood.patterns.identifier_and_name import HasID, HasName
-from krrood_spatial_math.cartesian_frame_3_dimensional import CartesianFrame3Dimensional
+from krrood_spatial_math.cartesian_frame_3_dimensional import (
+    CartesianFrame3Dimensional,
+)
+from krrood_spatial_math.embedded_plane import EmbeddedPlane
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityReference,
     WorldEntityWithIDKwargsTracker,
@@ -48,9 +56,10 @@ from semantic_digital_twin.world_description.connection_properties import (
 from krrood_spatial_math.spatial_types import (
     GenericSpatialType,
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Pose3Dimensional,
     SymbolicSpatialType,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world_description.geometry import Mesh
@@ -100,7 +109,7 @@ class WorldEntity(Symbol, HasName[PrefixedName]):
         if self.name is None:
             self.name = PrefixedName(f"{self.__class__.__name__}_{hash(self)}")
         if self._world is not None:
-            self.add_to_world(self._world)
+            self.add_to_world(world=self._world)
 
     def __eq__(self, other):
         if not isinstance(other, type(self)):
@@ -110,7 +119,7 @@ class WorldEntity(Symbol, HasName[PrefixedName]):
             return NotImplemented
         return hash(self) == hash(other)
 
-    def add_to_world(self, world: World):
+    def add_to_world(self, *, world: World):
         """
         Register this entity as part of the given world.
 
@@ -161,9 +170,6 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
 
     def __hash__(self):
         return self._hash
-
-    def add_to_world(self, world: World):
-        super().add_to_world(world)
 
     def to_json(self, **kwargs) -> dict[str, Any]:
         result = super().to_json(**kwargs)
@@ -279,11 +285,18 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
         def _resolve_frame(
             frame: CartesianFrame3Dimensional | None, world: World
         ) -> CartesianFrame3Dimensional | None:
+            """
+            :return: The entity of ``world`` that ``frame`` names, or ``frame`` itself when it is
+                no entity.
+            """
             if isinstance(frame, KinematicStructureEntity):
                 return world.get_kinematic_structure_entity_by_id(frame.id)
             return frame
 
         def _resolve_item(item: Any, world: World) -> Any:
+            """
+            :return: The counterpart of ``item`` in ``world``.
+            """
             if isinstance(item, WorldEntityWithID):
                 return world.get_world_entity_with_id_by_id(item.id)
             elif isinstance(item, JointState):
@@ -425,6 +438,16 @@ class KinematicStructureEntity(
         return self._world.transform(value, self)
 
     @property
+    def z_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self)
+
+    @property
+    def embedded_plane(self) -> EmbeddedPlane:
+        if self._world is None:
+            return EmbeddedPlane(frame_3_dimensional=self)
+        return self._world.compute_embedded_plane(kinematic_structure_entity=self)
+
+    @property
     @abstractmethod
     def combined_mesh(self) -> trimesh.Trimesh | None:
         """
@@ -432,14 +455,14 @@ class KinematicStructureEntity(
         """
 
     @property
-    def center_of_mass(self) -> CartesianPoint3Dimensional:
+    def center_of_mass(self) -> Point3Dimensional:
         """
         Computes the center of mass of this KinematicStructureEntity.
         """
         # Center of mass in the body's local frame (collision geometry)
         com_local: np.ndarray[np.float64] = self.combined_mesh.center_mass  # (3,)
         # Transform to world frame using the body's global pose
-        com = CartesianPoint3Dimensional(
+        com = Point3Dimensional(
             x=com_local[0],
             y=com_local[1],
             z=com_local[2],
@@ -513,7 +536,7 @@ class KinematicStructureEntity(
     def from_3d_points(
         cls,
         name: PrefixedName,
-        points_3d: list[CartesianPoint3Dimensional],
+        points_3d: list[Point3Dimensional],
         minimum_thickness: float = 0.005,
         singular_value_ratio_tolerance: float = 1e-7,
     ) -> Self:
@@ -896,8 +919,8 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         """
         return list({body.id: body for body in self.bodies}.values())
 
-    def as_bounding_box_collection_at_origin(
-        self, origin: HomogeneousTransformationMatrix3Dimensional
+    def bounding_box_collection_at_origin(
+        self, *, origin: HomogeneousTransformationMatrix3Dimensional
     ) -> BoundingBoxCollection:
         """
         Returns a bounding box collection that contains the bounding boxes of all bodies
@@ -907,13 +930,13 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         :returns: A collection of bounding boxes in world-space coordinates.
         """
         collections = (
-            entity.collision.as_bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin=origin)
             for entity in self.bodies_with_collision
         )
         return BoundingBoxCollection.merge_all(collections, origin.reference_frame)
 
-    def as_bounding_box_collection_in_frame(
-        self, reference_frame: KinematicStructureEntity
+    def bounding_box_collection_in_frame(
+        self, *, reference_frame: KinematicStructureEntity
     ) -> BoundingBoxCollection:
         """
         Provides the bounding box collection for this entity in the given reference
@@ -922,8 +945,10 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         :param reference_frame: The reference frame to express the bounding boxes in.
         :returns: A collection of bounding boxes in world-space coordinates.
         """
-        return self.as_bounding_box_collection_at_origin(
-            HomogeneousTransformationMatrix3Dimensional(reference_frame=reference_frame)
+        return self.bounding_box_collection_at_origin(
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=reference_frame
+            )
         )
 
     def _referenced_semantic_annotations(
@@ -994,6 +1019,10 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
     _kinematics: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=HomogeneousTransformationMatrix3Dimensional, init=False
     )
+    """
+    The transformation the connection's degrees of freedom add between
+    :attr:`parent_T_connection_expression` and :attr:`connection_T_child_expression`.
+    """
     connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional = field(
         default=None
     )
@@ -1014,6 +1043,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
     """
 
     def __post_init__(self):
+        """
+        Name the connection and keep its own copies of both constant offsets, given
+        between its parent and its child, leaving the offsets it was given unchanged.
+
+        :raises ReferenceFrameMismatchError: If an offset is given in other frames.
+        """
         self.id = uuid.uuid5(self.parent.id, str(self.child.id))
         self.name = self.name or self._generate_default_name(
             parent=self.parent, child=self.child
@@ -1041,7 +1076,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         self._validate_parent_T_connection_frame(
             parent_T_connection=self.parent_T_connection_expression
         )
-        self.parent_T_connection_expression.reference_frame = self.parent
+        self.parent_T_connection_expression = (
+            self.parent_T_connection_expression.copy_with_new_reference_frames(
+                new_reference_frame=self.parent,
+                new_child_frame=self.parent_T_connection_expression.child_frame,
+            )
+        )
         if (
             self.connection_T_child_expression.child_frame is not None
             and self.connection_T_child_expression.child_frame != self.child
@@ -1052,7 +1092,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
                 context=f"child frame of connection_T_child_expression of connection '{self.name}'",
             )
 
-        self.connection_T_child_expression.child_frame = self.child
+        self.connection_T_child_expression = (
+            self.connection_T_child_expression.copy_with_new_reference_frames(
+                new_reference_frame=self.connection_T_child_expression.reference_frame,
+                new_child_frame=self.child,
+            )
+        )
 
     @synchronized_attribute_modification
     def update_parent_T_connection(
@@ -1133,11 +1178,22 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
     @property
     def origin_expression(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The expression of the transformation from the parent to the child.
+        """
         return (
             self.parent_T_connection_expression
             @ self._kinematics
             @ self.connection_T_child_expression
         )
+
+    @property
+    def keeps_child_on_parent_plane(self) -> bool:
+        """
+        Whether the child's x-y plane lies on the parent's, z-axes pointing the same way,
+        in every state of this connection.
+        """
+        return self.origin_expression.keeps_x_y_plane
 
     @property
     def reference_origin_expression(
@@ -1201,7 +1257,8 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         )
 
     @staticmethod
-    def _as_position_quaternion(
+    def _stack_position_and_quaternion(
+        *,
         parent_T_child: HomogeneousTransformationMatrix3Dimensional,
     ) -> Matrix:
         """
@@ -1214,7 +1271,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         return Matrix.vstack(list_of_matrices=[position, orientation]).T
 
     def origin_as_position_quaternion(self) -> Matrix:
-        return self._as_position_quaternion(self.origin_expression)
+        """
+        :return: The position and quaternion of :attr:`origin_expression` in one row.
+        """
+        return self._stack_position_and_quaternion(
+            parent_T_child=self.origin_expression
+        )
 
     def reference_origin_as_position_quaternion(self) -> Matrix:
         """
@@ -1224,7 +1286,9 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
         :return: A 1x7 matrix of ``[x, y, z, qx, qy, qz, qw]``.
         """
-        return self._as_position_quaternion(self.reference_origin_expression)
+        return self._stack_position_and_quaternion(
+            parent_T_child=self.reference_origin_expression
+        )
 
     @property
     def dofs(self) -> list[DegreeOfFreedom]:
@@ -1238,10 +1302,10 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
     @abstractmethod
     def create_with_dofs(
         cls,
+        *,
         world: World,
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
-        *,
         name: PrefixedName | None = None,
         parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
         | None = None,

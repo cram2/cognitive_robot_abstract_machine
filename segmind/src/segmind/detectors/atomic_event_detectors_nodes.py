@@ -1,3 +1,7 @@
+"""
+Detectors of the contacts, translations and rotations of the bodies a run watches.
+"""
+
 from __future__ import annotations
 
 from abc import abstractmethod, ABC
@@ -166,7 +170,7 @@ class MotionDetector(AbstractDetector):
         """
         pass
 
-    def _is_moving(self, poses: list[Pose3Dimensional]) -> bool:
+    def _is_moving(self, *, poses: list[Pose3Dimensional]) -> bool:
         """
         Determines whether an object is moving by evaluating the distance between the
         first and the last recorded position of the window.
@@ -175,11 +179,11 @@ class MotionDetector(AbstractDetector):
         :return: True if the object is moving, False otherwise.
         """
         return (
-            poses[0].position.euclidean_distance(poses[-1].position)
+            poses[0].position.euclidean_distance(other=poses[-1].position)
             > self.distance_threshold
         )
 
-    def _is_rotating(self, poses: list[Pose3Dimensional]) -> bool:
+    def _is_rotating(self, *, poses: list[Pose3Dimensional]) -> bool:
         """
         Determines whether an object is rotating by evaluating the rotation error
         between the first and the last recorded pose of the window.
@@ -223,7 +227,7 @@ class TranslationDetector(MotionDetector):
         :return: A TranslationEvent, a StopTranslationEvent or None.
         """
         latest_motion_event = segmind_context.latest_motion_events.get(tracked_object)
-        if not self._is_moving(poses):
+        if not self._is_moving(poses=poses):
             if latest_motion_event is None:
                 return None
             segmind_context.latest_motion_events.pop(tracked_object)
@@ -276,7 +280,7 @@ class RotationDetector(MotionDetector):
         latest_rotation_event = segmind_context.latest_rotation_events.get(
             tracked_object
         )
-        if not self._is_rotating(poses):
+        if not self._is_rotating(poses=poses):
             if latest_rotation_event is None:
                 return None
             segmind_context.latest_rotation_events.pop(tracked_object)

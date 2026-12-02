@@ -1,6 +1,11 @@
+"""
+The feedback Giskard sends the action client about the motion statechart of the
+running goal.
+"""
+
 from __future__ import annotations
 
-from cramph.reported_statechart import StatechartPayloadKey
+from cramph.reported_statechart import NodeStatesPublisher, StatechartPayloadKey
 import json
 import time
 from dataclasses import dataclass, field
@@ -26,7 +31,7 @@ class MotionStatechartPayloadKey(StrEnum):
 
     WAITING_FOR_CHILD = "waiting_for_child"
     """
-    The nodes waiting for the client to choose their child, by index, each with the
+    The nodes waiting for the client to choose their child, by node id, each with the
     number of children it already holds.
     """
 
@@ -59,6 +64,12 @@ class ActionFeedbackPublisher:
     Tells which changes of Giskard's world the running goal published.
     """
 
+    node_states_publisher: NodeStatesPublisher
+    """
+    Numbers the node states of every feedback and result, so that the client takes over
+    none older than one it took over.
+    """
+
     child_request_repeat_period: float = 0.1
     """
     Seconds after which the feedback is sent again while a node waits for a child, so
@@ -71,9 +82,10 @@ class ActionFeedbackPublisher:
     changes.
     """
 
-    sent_node_count: int = field(init=False, default=0)
+    sent_change_block_count: int = field(init=False, default=0)
     """
-    How many nodes of the statechart the feedback sent the structure of so far.
+    How many change blocks of the statechart the feedback covered so far, by sending
+    either the structure or the blocks themselves.
     """
 
     _last_sent_time: float = field(init=False, default=-float("inf"))
@@ -96,7 +108,9 @@ class ActionFeedbackPublisher:
         )
         data[StatechartPayloadKey.GOAL_ID] = self.action_server.goal_id
         self.last_history_length = len(self.executor.statechart.state_history)
-        self.sent_node_count = len(self.executor.statechart.nodes)
+        self.sent_change_block_count = len(
+            self.executor.statechart.structure_change_recorder.change_blocks
+        )
         self.send(data=data)
 
     def publish_if_changed(self) -> None:
@@ -136,37 +150,41 @@ class ActionFeedbackPublisher:
 
     def publish(self) -> None:
         """
-        Send feedback regardless of whether anything changed, with the structure of the
-        nodes that joined the statechart since the structure was sent last.
+        Send feedback regardless of whether anything changed, with the change blocks the
+        statechart closed since the structure or the change blocks were sent last.
         """
         statechart = self.executor.statechart
         if statechart is None:
             return
         data = self.create_states()
         data[StatechartPayloadKey.GOAL_ID] = self.action_server.goal_id
-        if len(statechart.nodes) > self.sent_node_count:
-            data[StatechartPayloadKey.JOINED_NODES] = (
-                statechart.create_structure_copy().nodes_from_to_json(
-                    first_node_index=self.sent_node_count
-                )
+        unsent_change_blocks = statechart.structure_change_recorder.change_blocks[
+            self.sent_change_block_count :
+        ]
+        if unsent_change_blocks:
+            data[StatechartPayloadKey.CHANGE_BLOCKS] = [
+                change_block.create_structure_copy().to_json()
+                for change_block in unsent_change_blocks
+            ]
+            self.sent_change_block_count = len(
+                statechart.structure_change_recorder.change_blocks
             )
-            self.sent_node_count = len(statechart.nodes)
         self.send(data=data)
 
     def create_states(self) -> dict[str, Any]:
         """
-        Collect the life cycle, observation and last observation state of the motion
-        statechart, the tick they were taken at, the nodes waiting for a child, and how
-        far the changes of the goal were published.
+        Collect the states of the nodes of the motion statechart, the nodes waiting for
+        a child, and how far the changes of the goal were published.
         """
         motion_statechart = self.executor.statechart
         states = {
-            StatechartPayloadKey.TICK_COUNT: self.executor.tick_count,
-            StatechartPayloadKey.LIFE_CYCLE_STATE: motion_statechart.life_cycle_state.to_json(),
-            StatechartPayloadKey.OBSERVATION_STATE: motion_statechart.observation_state.to_json(),
-            StatechartPayloadKey.LAST_OBSERVATION_STATE: motion_statechart.last_observation_state.to_json(),
+            StatechartPayloadKey.NODE_STATES: to_json(
+                self.node_states_publisher.report(
+                    statechart=motion_statechart, tick_count=self.executor.tick_count
+                )
+            ),
             MotionStatechartPayloadKey.WAITING_FOR_CHILD: {
-                str(node.index): len(node.children)
+                node._node_id: len(node.children)
                 for node in self._nodes_waiting_for_a_child()
             },
         }

@@ -10,12 +10,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from pathlib import Path
 
 import mujoco
 import numpy as np
 
-from krrood.patterns.path_enumeration import PathEnumeration
 
 from coraplex.demonstrations import RobotDemonstration
 from coraplex.plans.context_extensions import RobotAccess
@@ -38,6 +36,7 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.specifications.connections import (
     Connection6DoFSpecification,
 )
@@ -57,12 +56,12 @@ from semantic_digital_twin.world_description.world_entity import Body
 # %% the scene
 
 
-class SceneFile(PathEnumeration):
+class SceneFile(StrEnum):
     """
-    The files the scene is built from, under the coraplex resources.
+    The files the scene is built from, as ``package://`` URIs.
     """
 
-    MILK = Path(__file__).resolve().parents[2] / "resources" / "objects" / "milk.stl"
+    MILK = "package://iai_objects/objects/milk.stl"
     """
     The mesh of the milk carton.
     """
@@ -82,7 +81,7 @@ class SceneBody(StrEnum):
 # %% the demonstration
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MilkTransportDemonstration(RobotDemonstration):
     """
     The HSR carries the milk from the counter in front of it to the table behind it.
@@ -175,10 +174,10 @@ class MilkTransportDemonstration(RobotDemonstration):
     def robot_specification(self) -> RobotSpecification:
         return RobotSpecification(self.used_robot)
 
-    def is_scene_populated(self, world: World) -> bool:
+    def is_scene_populated(self, *, world: World) -> bool:
         return world.is_kinematic_structure_entity_in_world_by_name(SceneBody.MILK)
 
-    def populate_scene(self, world: World) -> None:
+    def populate_scene(self, *, world: World) -> None:
         """
         Stand the milk on the counter, free to be picked up.
         """
@@ -187,23 +186,23 @@ class MilkTransportDemonstration(RobotDemonstration):
             semantic_annotation_type=Milk,
             root_specification=BodySpecification.mesh(
                 SceneBody.MILK,
-                str(SceneFile.MILK),
+                SceneFile.MILK,
                 connection_specification=Connection6DoFSpecification(),
             ),
         ).spawn(world)
         ContactParameters.create_for_grasped_object().apply_to([milk.root])
         milk.root.parent_connection.origin = self._milk_pose_on(
-            world.get_body_by_name(SceneBody.COUNTER), milk
-        ).homogeneous_matrix
+            surface=world.get_body_by_name(SceneBody.COUNTER), milk=milk
+        ).to_coordinate_change()
 
-    def build_context_extensions(self, world: World) -> list[ContextExtension]:
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         return [
             RobotAccess(
                 robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
             )
         ]
 
-    def build_statechart(self, context: StatechartContext) -> Statechart:
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         Raise the torso, park the arm, take the milk from the counter, carry it to the
         table and set it down there.
@@ -213,28 +212,37 @@ class MilkTransportDemonstration(RobotDemonstration):
         [milk] = world.get_semantic_annotations_by_type(Milk)
         [arm] = hsrb.all_arms
         taking_pose = self._standing_pose_facing(
-            self._milk_pose_on(world.get_body_by_name(SceneBody.COUNTER), milk)
+            milk_pose=self._milk_pose_on(
+                surface=world.get_body_by_name(SceneBody.COUNTER), milk=milk
+            )
         )
-        target = self._milk_pose_on(world.get_body_by_name(SceneBody.TABLE), milk)
+        target = self._milk_pose_on(
+            surface=world.get_body_by_name(SceneBody.TABLE), milk=milk
+        )
         statechart = Statechart(context=context)
         statechart.add_node(
             node=Sequence(
                 nodes=[
                     MoveTorsoAction(torso_state=TorsoState.HIGH),
                     ParkArmsAction(arms=hsrb.all_arms),
-                    NavigateAction(target_location=taking_pose),
-                    PickUpAction(grasp=self._grasp_from(taking_pose, milk), arm=arm),
-                    NavigateAction(target_location=self._standing_pose_facing(target)),
-                    PlaceAction(
-                        arm=arm, object_designator=milk, target_location=target
+                    NavigateAction(planar_goal_pose=taking_pose),
+                    PickUpAction(
+                        grasp_candidate=self._grasp_from(
+                            standing_pose=taking_pose, milk=milk
+                        ),
+                        arm=arm,
                     ),
+                    NavigateAction(
+                        planar_goal_pose=self._standing_pose_facing(milk_pose=target)
+                    ),
+                    PlaceAction(arm=arm, graspable=milk, goal_pose=target),
                     ParkArmsAction(arms=hsrb.all_arms),
                 ]
             )
         )
         return statechart
 
-    def build_simulation(self, world: World) -> MujocoSim:
+    def build_simulation(self, *, world: World) -> MujocoSim:
         return MujocoSim(
             world=world,
             headless=self.headless,
@@ -243,7 +251,7 @@ class MilkTransportDemonstration(RobotDemonstration):
             noslip_iterations=self.no_slip_iterations,
         )
 
-    def _milk_pose_on(self, surface: Body, milk: Milk) -> Pose3Dimensional:
+    def _milk_pose_on(self, *, surface: Body, milk: Milk) -> Pose3Dimensional:
         """
         :param surface: The counter or the table.
         :param milk: The milk.
@@ -251,11 +259,11 @@ class MilkTransportDemonstration(RobotDemonstration):
             edge nearest the robot's start and turned the way the robot faces it.
         """
         world = surface._world
-        surface_box = surface.collision.as_bounding_box_collection_in_frame(
-            world.root
+        surface_box = surface.collision.bounding_box_collection_in_frame(
+            reference_frame=world.root
         ).bounding_box()
-        milk_box = milk.root.collision.as_bounding_box_collection_in_frame(
-            milk.root
+        milk_box = milk.root.collision.bounding_box_collection_in_frame(
+            reference_frame=milk.root
         ).bounding_box()
         if surface_box.min_x > 0:
             x, yaw = surface_box.min_x + self.milk_depth, 0.0
@@ -268,21 +276,23 @@ class MilkTransportDemonstration(RobotDemonstration):
             reference_frame=world.root,
         )
 
-    def _standing_pose_facing(self, milk_pose: Pose3Dimensional) -> Pose3Dimensional:
+    def _standing_pose_facing(self, *, milk_pose: Pose3Dimensional) -> Pose2Dimensional:
         """
         :param milk_pose: Where the milk stands or is set down.
         :return: Where the robot's base stands on the floor to reach the milk there,
             :attr:`standing_distance` before it and facing it.
         """
-        return (
-            milk_pose.homogeneous_matrix
-            @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                x=-self.standing_distance, z=-float(milk_pose.z)
-            )
-        ).pose
+        return Pose2Dimensional.from_pose(
+            pose=(
+                milk_pose.to_coordinate_change()
+                @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=-self.standing_distance
+                )
+            ).pose
+        )
 
     def _grasp_from(
-        self, standing_pose: Pose3Dimensional, milk: Milk
+        self, *, standing_pose: Pose2Dimensional, milk: Milk
     ) -> GraspCandidate:
         """
         :param standing_pose: Where the robot stands to take the milk.
@@ -299,7 +309,7 @@ class MilkTransportDemonstration(RobotDemonstration):
             )
             @ milk.root._world.transform(
                 closest.grasp_pose, milk.root
-            ).homogeneous_matrix
+            ).to_coordinate_change()
         )
         return replace(closest, grasp_pose=milk_T_raised_grasp.pose)
 

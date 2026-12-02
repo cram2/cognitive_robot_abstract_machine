@@ -5,6 +5,7 @@ Errors of spatial types, frames and the spaces they chart.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from typing_extensions import TYPE_CHECKING
 
@@ -38,8 +39,19 @@ class InsufficientVectorsError(SpatialTypesError):
     """
 
     x: Vector3Dimensional | None
+    """
+    The vector given as the x axis, or ``None`` if it was not given.
+    """
+
     y: Vector3Dimensional | None
+    """
+    The vector given as the y axis, or ``None`` if it was not given.
+    """
+
     z: Vector3Dimensional | None
+    """
+    The vector given as the z axis, or ``None`` if it was not given.
+    """
 
     def error_message(self) -> str:
         return (
@@ -98,6 +110,77 @@ class ReferenceFrameMismatchError(SpatialTypesError):
             "express it in the expected frame first, with "
             "expected_frame.express_in_own_frame(value=value), or construct it with the "
             "expected frame."
+        )
+
+
+@dataclass(kw_only=True)
+class FrameMeasuresNoLengthsError(SpatialTypesError):
+    """
+    Raised when a length, an angle or a distance is asked of values given in a kind of
+    frame that is not Cartesian, such as a pixel frame of unknown pixel size.
+    """
+
+    frame_kind: type
+    """
+    The kind of frame the values are given in.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.frame_kind.__name__} is not a Cartesian frame, so its coordinates "
+            f"alone give no lengths or angles."
+        )
+
+    def suggest_correction(self) -> str:
+        return "change the values into a Cartesian frame first."
+
+
+@dataclass(kw_only=True)
+class SpaceMeasuresNoLengthsError(SpatialTypesError):
+    """
+    Raised when a length, an angle or a distance is asked of values of a space that is
+    not Euclidean, which has no inner product.
+    """
+
+    space_kind: type
+    """
+    The kind of space the values belong to.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.space_kind.__name__} has no inner product, so no lengths or angles."
+        )
+
+    def suggest_correction(self) -> str:
+        return "derive the space from EuclideanSpace if it has lengths and angles."
+
+
+@dataclass(kw_only=True)
+class MissingAxisCoordinatesError(SpatialTypesError):
+    """
+    Raised when a point or vector type is defined without an attribute for one of the
+    axes of its kind of frame, so it cannot hold a coordinate along that axis.
+    """
+
+    value_type: type
+    """
+    The point or vector type that was defined.
+    """
+
+    axes: tuple[StrEnum, ...]
+    """
+    The axes of its kind of frame that it holds no coordinate for.
+    """
+
+    def error_message(self) -> str:
+        missing = ", ".join(self.axes)
+        return f"{self.value_type.__name__} has no attribute for the axes {missing}."
+
+    def suggest_correction(self) -> str:
+        return (
+            "declare a field or property named after each axis of the frame kind, as "
+            "its axes classproperty names them."
         )
 
 
@@ -177,7 +260,7 @@ class FramesOfDifferentSpacesError(SpatialTypesError):
 # %% values and changes on the x-y plane of a frame
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoPlanarTransformationError(SpatialTypesError):
     """
     A change between two three-dimensional frames has no rigid counterpart between the
@@ -195,18 +278,18 @@ class NoPlanarTransformationError(SpatialTypesError):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FramesOnDifferentPlanesError(NoPlanarTransformationError):
     """
-    Raised when the x-y planes of two frames are different planes, so no change between
-    frames on one plane relates them.
+    Raised when two frames do not lie on one plane, with their z-axes pointing the same
+    way, in every state of their space, so no change on one plane relates them.
     """
 
     def error_message(self) -> str:
         return (
-            f"The x-y plane of {self.child_frame} is not the x-y plane of "
-            f"{self.reference_frame}: their z-axes are not parallel, or the child's "
-            f"origin is off the reference frame's plane."
+            f"{self.child_frame} and {self.reference_frame} do not lie on one plane in "
+            f"every state: one may leave the other's plane, faces its other side, or "
+            f"charts another space."
         )
 
     def suggest_correction(self) -> str:
@@ -216,28 +299,7 @@ class FramesOnDifferentPlanesError(NoPlanarTransformationError):
         )
 
 
-@dataclass
-class MirroredPlaneFramesError(NoPlanarTransformationError):
-    """
-    Raised when two frames span one plane but their z-axes point to opposite sides of
-    it, so the frames on that plane have opposite handedness and the change between them
-    is a reflection, not a rigid change.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{self.child_frame} and {self.reference_frame} span one x-y plane, but "
-            f"their z-axes point in opposite directions."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "relate frames whose z-axes point the same way, for instance by turning one "
-            "of them half a turn about its x-axis."
-        )
-
-
-@dataclass
+@dataclass(kw_only=True)
 class XAxisNormalToPlaneError(SpatialTypesError):
     """
     Raised when a pose is flattened onto a plane its x-axis is normal to, so the x-axis

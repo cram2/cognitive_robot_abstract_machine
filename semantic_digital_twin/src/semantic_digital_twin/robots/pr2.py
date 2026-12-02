@@ -308,6 +308,10 @@ class PR2Gripper(
 class PR2RightGripper(
     PR2Gripper[PR2RightGripperLeftFinger, PR2RightGripperRightFinger]
 ):
+    """
+    The gripper of the PR2's right arm.
+    """
+
     def setup_joint_states(self) -> list[JointState]:
         right_gripper_joints = self.active_connections
 
@@ -352,6 +356,10 @@ class PR2RightGripper(
 
 @dataclass(eq=False)
 class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFinger]):
+    """
+    The gripper of the PR2's left arm.
+    """
+
     def setup_joint_states(self) -> list[JointState]:
         left_gripper_joints = self.active_connections
         left_gripper_open = JointState.from_mapping(
@@ -643,6 +651,10 @@ class PR2Torso(
 
 @dataclass(eq=False)
 class PR2MobileBase(MobileBase[OmniDrive], HasTorso[PR2Torso], HasLidar[PR2BaseLidar]):
+    """
+    The omnidirectional base of the PR2, with its torso and base laser.
+    """
+
     @classproperty
     def odometry_body_name(cls) -> str:
         """

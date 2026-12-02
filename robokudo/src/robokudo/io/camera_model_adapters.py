@@ -16,7 +16,7 @@ from robokudo.io.exceptions import (
     CameraDistortionModelMissing,
     UnsupportedCameraDistortionModel,
 )
-from krrood_spatial_math.spatial_types import CartesianPoint2Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import (
     CameraDistortion,
     CameraDistortionModel,
@@ -28,14 +28,14 @@ from semantic_digital_twin.datastructures.camera_resolution import CameraResolut
 # %% ROS camera information
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RosCameraModelAdapter:
     """
     Convert pinhole calibration at the ROS message boundary.
     """
 
     @staticmethod
-    def from_camera_info(camera_info: CameraInfo) -> PinholeCameraModel:
+    def from_camera_info(*, camera_info: CameraInfo) -> PinholeCameraModel:
         """
         Return a semantic model parsed from a ROS camera-info message.
 
@@ -71,14 +71,13 @@ class RosCameraModelAdapter:
             ),
             focal_length_x=camera_info.k[0],
             focal_length_y=camera_info.k[4],
-            principal_point=CartesianPoint2Dimensional(
-                x=camera_info.k[2], y=camera_info.k[5]
-            ),
+            principal_point=Point2Dimensional(x=camera_info.k[2], y=camera_info.k[5]),
             distortion=distortion,
         )
 
     @staticmethod
     def to_camera_info(
+        *,
         camera_model: PinholeCameraModel,
         frame_id: str,
     ) -> CameraInfo:
@@ -121,7 +120,7 @@ class RosCameraModelAdapter:
 # %% Open3D camera information
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Open3DCameraModelAdapter:
     """
     Convert pinhole calibration at the Open3D boundary.
@@ -129,6 +128,7 @@ class Open3DCameraModelAdapter:
 
     @staticmethod
     def to_intrinsic(
+        *,
         camera_model: PinholeCameraModel,
     ) -> open3d.camera.PinholeCameraIntrinsic:
         """

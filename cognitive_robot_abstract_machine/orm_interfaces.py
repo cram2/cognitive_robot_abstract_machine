@@ -27,7 +27,7 @@ from cognitive_robot_abstract_machine.exceptions import (
     UnknownOrmPackageError,
     UnorderableOrmInterfacesError,
 )
-from krrood.utils import module_level_imports
+from krrood.source_analysis.import_scope import module_level_imports
 from krrood.class_diagrams.progress_report import (
     ClassDiagramProgress,
     ProgressEnvironmentVariable,
@@ -43,13 +43,27 @@ INTERFACE_FILE_NAME = "ormatic_interface.py"
 Name every package's generator writes its interface to.
 """
 
+
+class OrmScriptFileName(StrEnum):
+    """
+    The names of the scripts every package with an ORM interface keeps in its
+    ``scripts`` folder.
+    """
+
+    GENERATOR = "generate_orm.py"
+    """
+    The script generating the package's interface, whose module-level imports of other
+    interfaces declare the interfaces it builds on.
+    """
+
+
 SOURCE_FILE_PATTERN = "*.py"
 """
 What a module of a package is named like.
 """
 
 MAPPING_ENGINE_SOURCE_FOLDERS: tuple[Path, ...] = (
-    Path("krrood") / "src" / "krrood",
+    Path("krrood"),
     Path("cognitive_robot_abstract_machine"),
 )
 """
@@ -167,7 +181,7 @@ class OrmInterface:
 
     package_name: str
     """
-    Name of the package, which is also the name of its source folder and module.
+    Dotted name of the package's module, whose folder below ``src`` holds its modules.
     """
 
     repository_root: Path
@@ -180,6 +194,19 @@ class OrmInterface:
     Source folders of other packages, relative to :attr:`repository_root`, whose modules
     this interface also maps.
     """
+
+    member_directory: Path | None = None
+    """
+    Directory of the workspace member shipping the package, relative to
+    :attr:`repository_root`; a folder named like the package if none is given.
+    """
+
+    @property
+    def directory(self) -> Path:
+        """
+        The directory of the workspace member shipping the package.
+        """
+        return self.repository_root / (self.member_directory or self.package_name)
 
     @cached_property
     def dependencies(self) -> tuple[str, ...]:
@@ -204,7 +231,7 @@ class OrmInterface:
             dict.fromkeys(
                 package_name
                 for package_name in imported_interface_packages
-                if "." not in package_name and package_name != self.package_name
+                if package_name != self.package_name
             )
         )
 
@@ -213,28 +240,21 @@ class OrmInterface:
         """
         The script that generates this interface.
         """
-        return self.repository_root / self.package_name / "scripts" / "generate_orm.py"
+        return self.directory / "scripts" / OrmScriptFileName.GENERATOR
 
     @property
     def path(self) -> Path:
         """
         The generated interface file.
         """
-        return (
-            self.repository_root
-            / self.package_name
-            / "src"
-            / self.package_name
-            / "orm"
-            / INTERFACE_FILE_NAME
-        )
+        return self.sources / "orm" / INTERFACE_FILE_NAME
 
     @property
     def sources(self) -> Path:
         """
         The source folder holding the modules this interface maps.
         """
-        return self.repository_root / self.package_name / "src" / self.package_name
+        return self.directory.joinpath("src", *self.package_name.split("."))
 
     @property
     def further_sources(self) -> list[Path]:
@@ -546,9 +566,14 @@ class OrmPackage(StrEnum):
     The packages of this repository that generate an ORM interface.
     """
 
-    SEMANTIC_DIGITAL_TWIN = "semantic_digital_twin"
+    PROBABILISTIC_MODELS = "krrood.probabilistic_models"
     """
     Its interface builds on no other one.
+    """
+
+    SEMANTIC_DIGITAL_TWIN = "semantic_digital_twin"
+    """
+    Its interface builds on :attr:`PROBABILISTIC_MODELS`'s.
     """
 
     SEGMIND = "segmind"
@@ -579,6 +604,11 @@ class OrmPackage(StrEnum):
 
 WORKSPACE_ORM_INTERFACES = WorkspaceOrmInterfaces(
     (
+        OrmInterface(
+            package_name=OrmPackage.PROBABILISTIC_MODELS,
+            repository_root=REPOSITORY_ROOT,
+            member_directory=Path("krrood", "krrood-probabilistic-models"),
+        ),
         OrmInterface(
             package_name=OrmPackage.SEMANTIC_DIGITAL_TWIN,
             repository_root=REPOSITORY_ROOT,

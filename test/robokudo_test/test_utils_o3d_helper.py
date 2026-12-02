@@ -1,5 +1,10 @@
+"""
+Tests of the Open3D helper utilities.
+"""
+
 # %% Imports
 
+from __future__ import annotations
 import numpy as np
 import open3d
 import pytest
@@ -21,13 +26,17 @@ from robokudo.utils.o3d_helper import (
     create_line_for_visualization,
     create_sphere_from_translation,
 )
-from krrood_spatial_math.spatial_types import CartesianPoint2Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
 
 # %% Point cloud geometry
 class TestUtilsO3DHelper(object):
+    """
+    Tests of the Open3D helpers for bounding boxes, masks and point clouds.
+    """
+
     @pytest.fixture
     def cas(self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic) -> CAS:
         cas = robokudo.cas.CAS()
@@ -39,11 +48,11 @@ class TestUtilsO3DHelper(object):
             ),
             focal_length_x=intrinsic_matrix[0, 0],
             focal_length_y=intrinsic_matrix[1, 1],
-            principal_point=CartesianPoint2Dimensional(
+            principal_point=Point2Dimensional(
                 x=intrinsic_matrix[0, 2], y=intrinsic_matrix[1, 2]
             ),
         )
-        cas.set(CASViews.COLOR_TO_DEPTH_RATIO, ColorToDepthRatio())
+        cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
         return cas
 
     @pytest.fixture
@@ -275,8 +284,8 @@ class TestUtilsO3DHelper(object):
 
     def test_get_2d_corner_points_from_3d_bb_with_scaling(self, cas: CAS):
         cas.set(
-            robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
-            ColorToDepthRatio(horizontal=2.0, vertical=2.0),
+            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(horizontal=2.0, vertical=2.0),
         )
 
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
@@ -816,7 +825,7 @@ def test_masked_cloud_projects_depth_with_semantic_camera_model() -> None:
         image_resolution=CameraResolution(width=3, height=2),
         focal_length_x=2.0,
         focal_length_y=4.0,
-        principal_point=CartesianPoint2Dimensional(x=0.5, y=0.25),
+        principal_point=Point2Dimensional(x=0.5, y=0.25),
     )
     depth_image = np.zeros((2, 3), dtype=np.uint16)
     depth_image[1, 2] = 1000

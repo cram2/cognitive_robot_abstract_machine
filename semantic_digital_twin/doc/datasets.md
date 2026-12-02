@@ -57,6 +57,25 @@ task = loader.load_task("TurnOnMicrowave", layout_id=..., style_id=...)
 task.instruction          # e.g. "Press the start button on the microwave."
 task.manipulated_objects  # the bodies the task requires the robot to interact with
 task.robot_base_pose      # where to spawn the semantic_digital_twin-owned robot
+task.referenced_fixtures  # the fixtures the task refers to, e.g. the drawer to open
+```
+
+The task's world weighs its bodies and sets its joints as RoboCasa simulates them, and its floor
+is annotated as a `Floor`. A `seed` composes the same scene every time, and `fixture_updates`
+change the layout's fixtures. `RoboCasaLayout` computes the updates that lower a kitchen, so
+that its counters stand at the height a robot works at:
+
+```python
+from semantic_digital_twin.adapters.robocasa_dataset.layout import RoboCasaLayout
+
+layout = RoboCasaLayout.from_layout_type(layout=layout_id)
+task = loader.load_task(
+    "TurnOnMicrowave",
+    layout_id=layout_id,
+    style_id=style_id,
+    seed=0,
+    fixture_updates=layout.fixture_updates_for_counter_height(counter_height=0.75),
+)
 ```
 
 Note that this requires the `robocasa` and `robosuite` libraries to be installed (`robosuite` must be
@@ -81,8 +100,8 @@ obj.world  # one Body per rigid link
 ```
 
 Objects are USD stages parsed by `semantic_digital_twin.adapters.usd.parser.USDParser` (the USD counterpart to
-`URDFParser`/`MJCFParser`): `RevoluteConnection`/`PrismaticConnection` per USD Physics joint of the
-matching type, `FixedConnection` otherwise. The catalog is 450 objects across the 9 `ArtVipCategory`
+`URDFParser`/`MJCFParser`): a `ScrewAxisConnection` with a revolute or prismatic `screw_axis` per USD Physics
+joint of the matching type, `FixedConnection` otherwise. The catalog is 450 objects across the 9 `ArtVipCategory`
 values; `available_objects` returns each object's path relative to its category, occasionally nested a
 subcategory deeper (e.g. `major_appliances/refrigerator/fridge/fridge_01`).
 

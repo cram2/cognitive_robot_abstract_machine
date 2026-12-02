@@ -4,83 +4,98 @@ Points of an affine space, given by their coordinates in an affine frame.
 
 from __future__ import annotations
 
-from abc import abstractmethod
+from dataclasses import dataclass
 
 from typing_extensions import Generic, Self, TypeVar
 
-from krrood.patterns.interface import Interface
-from krrood.patterns.mixin import Mixin
+from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import DerivedGenericParameter
 from krrood_spatial_math.coordinate_system import (
-    AffineFrameT,
-    CartesianFrameT,
-    CoordinateRepresentation,
-    CoordinateT,
+    AxisCoordinates,
+    GenericCoordinateChange,
+    GenericCoordinate,
+    GenericAffineFrame,
 )
-from krrood_spatial_math.vector import VectorT
+from krrood_spatial_math.vector import GenericVector
 
 # %% points given in an affine frame
 
 
-class Point(
-    CoordinateRepresentation[AffineFrameT],
-    Generic[AffineFrameT, CoordinateT, VectorT],
-    Interface,
-):
+@dataclass(kw_only=True, eq=False)
+class Point(AxisCoordinates, Generic[GenericVector]):
     """
-    A point of an affine space, given by its amounts along an affine frame's axes from
-    the frame's origin. The difference of two points is a vector, and a point moved by a
-    vector is a point; two points never add up to a point.
+    A point of the affine space its vector type translates: the difference of two points
+    is such a vector, and adding one moves the point. It is given by its amounts along
+    the axes of an affine frame, one per axis its kind of frame names.
 
     .. note::
-        Each implementation binds every parameter once, so one kind of frame has one
-        point type. The frame's space fixes how many coordinates a point has.
+        The type parameter is the vector type, which fixes the kind of frame, the
+        coordinate type and, where the vector type binds one, the change that
+        re-expresses it, so a point and its vector always share them.
     """
 
-    coordinates: tuple[CoordinateT, ...]
-    """
-    The amounts along the axes of the frame from its origin, one per axis, in the order
-    of the axes.
-    """
+    @classproperty
+    def derived_generic_parameters(cls) -> tuple[DerivedGenericParameter, ...]:
+        """
+        The kind of frame, the coordinate type and the change type, read from the vector
+        type.
+        """
+        return (
+            DerivedGenericParameter(parameter=GenericAffineFrame, source=GenericVector),
+            DerivedGenericParameter(parameter=GenericCoordinate, source=GenericVector),
+            DerivedGenericParameter(
+                parameter=GenericCoordinateChange, source=GenericVector
+            ),
+        )
 
-    @abstractmethod
-    def __sub__(self, other: Self) -> VectorT:
+    @classproperty
+    def has_position(cls) -> bool:
+        return True
+
+    def __sub__(self, other: Self) -> GenericVector:
         """
         :param other: A point given in the same frame.
         :return: The vector that moves ``other`` onto this point.
+        :raises ReferenceFrameMismatchError: If ``other`` is given in another frame.
         """
+        self.ensure_same_coordinate_system(other=other, context="the subtracted point")
+        vector_type = self.get_type_of_generic_parameter(parameter=GenericVector)
+        return vector_type.from_coordinates(
+            coordinates=tuple(
+                own - others
+                for own, others in zip(self.coordinates, other.coordinates, strict=True)
+            ),
+            coordinate_system=self.coordinate_system,
+        )
 
-    @abstractmethod
-    def __add__(self, vector: VectorT) -> Self:
+    def __add__(self, vector: GenericVector) -> Self:
         """
         :param vector: A vector given in the same frame.
         :return: This point moved by ``vector``.
+        :raises ReferenceFrameMismatchError: If ``vector`` is given in another frame.
         """
+        self.ensure_same_coordinate_system(other=vector, context="the added vector")
+        return self.from_coordinates(
+            coordinates=tuple(
+                own + moved
+                for own, moved in zip(self.coordinates, vector.coordinates, strict=True)
+            ),
+            coordinate_system=self.coordinate_system,
+        )
+
+    def euclidean_distance(self, *, other: Self) -> GenericCoordinate:
+        """
+        :param other: A point given in the same frame.
+        :return: The straight-line distance between this point and ``other``: the
+            length of their difference.
+        :raises SpaceMeasuresNoLengthsError: If its kind of frame charts a space that is
+            not Euclidean.
+        :raises FrameMeasuresNoLengthsError: If its kind of frame is not Cartesian.
+        """
+        return (self - other).norm()
 
 
-PointT = TypeVar("PointT", bound=Point)
+GenericPoint = TypeVar("GenericPoint", bound=Point)
 """
 The kind of point of an affine space.
 """
-
-
-# %% points whose frame kind measures the distances between them
-
-
-class MetricPoint(Point[CartesianFrameT, CoordinateT, VectorT], Mixin):
-    """
-    A point given in a Cartesian frame, whose distances to other points the kind of that
-    frame measures.
-
-    .. note::
-        :meth:`euclidean_distance` gives the metric of
-        :class:`~krrood_spatial_math.coordinate_system.CartesianFrame` on the value
-        itself, so it reads like the point's own.
-    """
-
-    def euclidean_distance(self, other: Self) -> CoordinateT:
-        """
-        :param other: A point given in the same frame.
-        :return: The straight-line distance between this point and ``other``.
-        """
-        frame_kind = self.get_type_of_generic_parameter(parameter=CartesianFrameT)
-        return frame_kind.distance(first=self, second=other)

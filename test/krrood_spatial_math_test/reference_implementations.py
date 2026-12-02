@@ -1,3 +1,10 @@
+"""
+Plain numpy implementations of spatial math that the tests compare the symbolic spatial
+types against.
+"""
+
+from __future__ import annotations
+
 import numpy as np
 
 
@@ -249,3 +256,44 @@ def quaternion_slerp(q1, q2, t):
     if 0.001 > abs(sin_half_theta):
         return 0.5 * q1 + 0.5 * q2
     return ratio_a * q1 + ratio_b * q2
+
+
+def rigid_motion_rate_matrix(
+    *, rotation: np.ndarray, translation: np.ndarray
+) -> np.ndarray:
+    """
+    :param rotation: How a body turns per unit of a parameter.
+    :param translation: How the point of the body at the frame's origin moves per unit
+        of that parameter.
+    :return: The 4x4 matrix whose exponential times a change of the parameter is the
+        transformation of the body over that change.
+    """
+    matrix = np.zeros((4, 4))
+    matrix[:3, :3] = [
+        [0.0, -rotation[2], rotation[1]],
+        [rotation[2], 0.0, -rotation[0]],
+        [-rotation[1], rotation[0], 0.0],
+    ]
+    matrix[:3, 3] = translation
+    return matrix
+
+
+def adjoint_matrix_from_homogeneous_matrix(matrix: np.ndarray) -> np.ndarray:
+    """
+    :param matrix: A rigid 4x4 homogeneous transformation.
+    :return: The 6x6 matrix that moves a twist, angular part first, by the
+        transformation: ``[[R, 0], [p x R, R]]``.
+    """
+    rotation, shift = matrix[:3, :3], matrix[:3, 3]
+    shift_cross = np.array(
+        [
+            [0.0, -shift[2], shift[1]],
+            [shift[2], 0.0, -shift[0]],
+            [-shift[1], shift[0], 0.0],
+        ]
+    )
+    adjoint = np.zeros((6, 6))
+    adjoint[:3, :3] = rotation
+    adjoint[3:, :3] = shift_cross @ rotation
+    adjoint[3:, 3:] = rotation
+    return adjoint

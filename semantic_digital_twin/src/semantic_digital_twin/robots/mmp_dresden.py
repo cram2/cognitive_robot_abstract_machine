@@ -117,6 +117,10 @@ class MMPDresdenIndexFinger(Finger):
 class MMPDresdenGripper(
     EndEffector, HasTwoFingers[MMPDresdenThumb, MMPDresdenIndexFinger]
 ):
+    """
+    The two-fingered gripper of the MMP Dresden.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -250,6 +254,10 @@ class MMPDresdenTorso(Torso, HasOneArm[MMPDresdenArm], HasSensors[MMPDresdenCame
 
 @dataclass(eq=False)
 class MMPDresdenMobileBase(MobileBase[OmniDrive], HasTorso[MMPDresdenTorso]):
+    """
+    The omnidirectional base of the MMP Dresden, with its torso.
+    """
+
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.X()

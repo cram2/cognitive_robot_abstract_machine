@@ -15,14 +15,14 @@ from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     fully_factorized,
     multiply_distributions,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProductUnit,
 )
 from coraplex.plans.failures import (
@@ -37,22 +37,19 @@ from coraplex.robot_plans.actions.core.misc import MoveToReach
 from cramph.composites import StatementNode
 from cramph.node import StatechartNode
 from cramph.statechart import Statechart
-from random_events.interval import closed
-from random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
     VizMarkerPublisher,
 )
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.robots.robot_parts import (
-    EndEffector,
-    AbstractRobot,
-)
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.robots.pr2 import PR2
 from krrood_spatial_math.spatial_types import (
-    CartesianPoint2Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
     Pose2Dimensional,
 )
 from semantic_digital_twin.world import World
@@ -65,7 +62,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 TrainedAction = TypeVar("TrainedAction", bound=Action)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TrainingEpisode:
     """
     The underspecified action one episode of training executes, and the executor
@@ -83,7 +80,7 @@ class TrainingEpisode:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TrainingEnvironment(Generic[TrainedAction], SubClassSafeGeneric, ABC):
     """
     A training environment for generating data for the parameterization of the actions
@@ -119,7 +116,7 @@ class TrainingEnvironment(Generic[TrainedAction], SubClassSafeGeneric, ABC):
         """
 
     @abstractmethod
-    def setup_episode(self, limit: int = 10, **kwargs: Any) -> TrainingEpisode:
+    def setup_episode(self, *, limit: int = 10, **kwargs: Any) -> TrainingEpisode:
         """
         Create an underspecified action, in a world of its own, whose grounded variants
         the episode tries.
@@ -128,7 +125,7 @@ class TrainingEnvironment(Generic[TrainedAction], SubClassSafeGeneric, ABC):
         :return: The action and the executor executing it.
         """
 
-    def generate_episodes(self, number_of_actions: int = 10):
+    def generate_episodes(self, *, number_of_actions: int = 10) -> None:
         """
         Generate episodes until `number_of_actions` have been executed.
 
@@ -138,17 +135,17 @@ class TrainingEnvironment(Generic[TrainedAction], SubClassSafeGeneric, ABC):
         remaining_actions = number_of_actions
 
         while remaining_actions > 0:
-            executed_actions = self.generate_episode(remaining_actions)
+            executed_actions = self.generate_episode(limit=remaining_actions)
             remaining_actions -= executed_actions
 
-    def generate_episode(self, limit: int) -> int:
+    def generate_episode(self, *, limit: int) -> int:
         """
         Generate a single episode.
 
         :param limit: The maximum number of actions that should be executed.
         :return: The number of actions executed in the episode.
         """
-        episode = self.setup_episode(limit)
+        episode = self.setup_episode(limit=limit)
 
         if self.visualize:
             import rclpy
@@ -179,7 +176,7 @@ class TrainingEnvironment(Generic[TrainedAction], SubClassSafeGeneric, ABC):
         return number_of_executed_variants
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
     """
     Training environment for MoveToReach actions in an empty world using the PR2.
@@ -205,7 +202,7 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
             localization_body = Body(name=PrefixedName("odom_combined"))
 
             map_C_localization = Connection6DoF.create_with_dofs(
-                world_with_urdf, map, localization_body
+                world=world_with_urdf, parent=map, child=localization_body
             )
             world_with_urdf.add_connection(map_C_localization)
 
@@ -219,7 +216,7 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
 
         return world_with_urdf
 
-    def setup_episode(self, limit: int = 10, **kwargs: Any) -> TrainingEpisode:
+    def setup_episode(self, *, limit: int = 10, **kwargs: Any) -> TrainingEpisode:
 
         world = self.setup_world()
         [robot] = world.get_semantic_annotations_by_type(AbstractRobot)
@@ -233,23 +230,22 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
         move_to_reach = a(MoveToReach)(
             reference_T_grasp=target_pose,
             target_pose_offset_robot=a(Pose2Dimensional)(
-                position=a(CartesianPoint2Dimensional)(
-                    x=..., y=..., reference_frame=None
-                ),
+                position=a(Point2Dimensional)(x=..., y=..., reference_frame=None),
                 yaw=...,
                 reference_frame=None,
             ),
             hip_rotation=...,
-            end_effector=variable(EndEffector, world.semantic_annotations),
-            approach_clearance=...,
+            arm=variable(Arm, world.semantic_annotations),
         )
 
         move_to_reach.limit(n=limit)
 
         if self.model_path:
-            query_backend = self.setup_backend_from_path(move_to_reach)
+            query_backend = self.setup_backend_from_path(
+                underspecified_action=move_to_reach
+            )
         else:
-            query_backend = self.setup_backend(move_to_reach)
+            query_backend = self.setup_backend(underspecified_action=move_to_reach)
 
         executor = KinematicallySimulatedPlanExecutor(
             context=StatechartContext.with_extensions(
@@ -265,7 +261,7 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
             action=StatementNode(statement=move_to_reach), executor=executor
         )
 
-    def setup_backend(self, underspecified_action: Match) -> ProbabilisticBackend:
+    def setup_backend(self, *, underspecified_action: Match) -> ProbabilisticBackend:
         """
         Create a backend containing the best guesses as distribution for this action in
         this environment.
@@ -283,27 +279,19 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
         hip_rotation = parameters.variable_of(
             attribute=underspecified_action.hip_rotation
         )
-        approach_clearance = parameters.variable_of(
-            attribute=underspecified_action.approach_clearance
-        )
 
         distribution = fully_factorized(
-            means={approach_clearance: 0.05},
             variances={robot_x: 0.5, robot_y: 0.5, hip_rotation: 0.1},
             variables=parameters.variables.values(),
         )
-
-        hip_rotation_condition = SimpleEvent.from_data(
-            {approach_clearance: closed(0.0, 0.4)}
-        )
-        hip_rotation_condition.fill_missing_variables(distribution.variables)
-        distribution.log_truncated_of_simple_event_in_place(hip_rotation_condition)
 
         return ProbabilisticBackend(
             model_registry=DictRegistry(models={self.action_type: distribution})
         )
 
-    def setup_backend_from_path(self, underspecified_action: Match):
+    def setup_backend_from_path(
+        self, *, underspecified_action: Match
+    ) -> ProbabilisticBackend:
         """
         Setup a backend from a model file.
 

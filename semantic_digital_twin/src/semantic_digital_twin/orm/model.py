@@ -1,3 +1,10 @@
+"""
+The alternative mappings and column types semantic_digital_twin stores its non-dataclass
+types, such as the world and the spatial types, with.
+"""
+
+from __future__ import annotations
+
 from abc import ABC
 from dataclasses import dataclass, field
 from io import BytesIO
@@ -10,22 +17,26 @@ from sqlalchemy import TypeDecorator, types
 from typing_extensions import Self
 
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
-from krrood_spatial_math.point import MetricPoint
+from krrood_spatial_math.point import Point
 from semantic_digital_twin.mixin import HasSimulatorProperties
 from krrood_spatial_math.spatial_types import (
     RotationMatrix,
     Vector3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     HomogeneousTransformationMatrix3Dimensional,
 )
 from krrood_spatial_math.spatial_types import (
     Quaternion,
     Pose3Dimensional,
-    CartesianPoint2Dimensional,
-    Pose2Dimensional,
     AxisAngle,
     SymbolicSpatialType,
+    Displacement,
+    ScrewAxis,
     Twist,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection
@@ -43,6 +54,11 @@ from semantic_digital_twin.world_description.world_state import WorldState
 
 @dataclass(eq=False)
 class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
+    """
+    A world as ORMatic stores it: the modifications that build it again, its state and
+    its entities.
+    """
+
     kinematic_structure_entities: list[KinematicStructureEntity]
     connections: list[Connection]
     semantic_annotations: list[SemanticAnnotation]
@@ -69,7 +85,7 @@ class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
 
         with result.modify_world():
             for modification_block in self.modification_history:
-                modification_block.apply(result)
+                modification_block.apply(world=result)
 
             result.state = self.state
             result.state._world = result
@@ -77,6 +93,10 @@ class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the world's state, spatial types and entities first.
+        """
         return [WorldState, SymbolicSpatialType, WorldEntity]
 
     __hash__ = AlternativeMapping.__hash__
@@ -104,6 +124,11 @@ class WorldStateMapping(AlternativeMapping[WorldState]):
 
 @dataclass(eq=False)
 class Vector3DimensionalMapping(AlternativeMapping[Vector3Dimensional]):
+    """
+    The coordinates of a :class:`Vector3Dimensional`, as they evaluate in the world's
+    state when it is stored, and the frame it is expressed in.
+    """
+
     x: float
     y: float
     z: float
@@ -111,8 +136,8 @@ class Vector3DimensionalMapping(AlternativeMapping[Vector3Dimensional]):
     reference_frame: KinematicStructureEntity | None
 
     @classmethod
-    def from_domain_object(cls, *, obj: Vector3Dimensional):
-        x, y, z, _ = obj.to_np().tolist()
+    def from_domain_object(cls, *, obj: Vector3Dimensional) -> Self:
+        x, y, z, _ = obj.evaluate().tolist()
         result = cls(x=x, y=y, z=z, reference_frame=obj.reference_frame)
         return result
 
@@ -123,7 +148,7 @@ class Vector3DimensionalMapping(AlternativeMapping[Vector3Dimensional]):
 
 
 @dataclass(eq=False)
-class MetricPointMapping(AlternativeMapping[MetricPoint], ABC):
+class PointMapping(AlternativeMapping[Point], ABC):
     """
     What every stored point given in a Cartesian frame keeps, whatever its dimension.
     """
@@ -134,10 +159,8 @@ class MetricPointMapping(AlternativeMapping[MetricPoint], ABC):
     """
 
 
-@dataclass(eq=False)
-class CartesianPoint3DimensionalMapping(
-    MetricPointMapping, AlternativeMapping[CartesianPoint3Dimensional]
-):
+@dataclass(eq=False, kw_only=True)
+class Point3DimensionalMapping(PointMapping, AlternativeMapping[Point3Dimensional]):
     """
     A stored point given by three coordinates in its reference frame.
     """
@@ -158,22 +181,23 @@ class CartesianPoint3DimensionalMapping(
     """
 
     @classmethod
-    def from_domain_object(cls, *, obj: CartesianPoint3Dimensional) -> Self:
-        return cls(
-            x=float(obj.x),
-            y=float(obj.y),
-            z=float(obj.z),
-            reference_frame=obj.reference_frame,
-        )
+    def from_domain_object(cls, *, obj: Point3Dimensional) -> Self:
+        x, y, z, _ = obj.evaluate().tolist()
+        return cls(x=x, y=y, z=z, reference_frame=obj.reference_frame)
 
-    def to_domain_object(self) -> CartesianPoint3Dimensional:
-        return CartesianPoint3Dimensional(
+    def to_domain_object(self) -> Point3Dimensional:
+        return Point3Dimensional(
             x=self.x, y=self.y, z=self.z, reference_frame=self.reference_frame
         )
 
 
 @dataclass(eq=False)
 class QuaternionMapping(AlternativeMapping[Quaternion]):
+    """
+    The components of a :class:`Quaternion`, as they evaluate in the world's state when
+    it is stored, and the frame it is expressed in.
+    """
+
     x: float
     y: float
     z: float
@@ -183,7 +207,7 @@ class QuaternionMapping(AlternativeMapping[Quaternion]):
 
     @classmethod
     def from_domain_object(cls, *, obj: Quaternion):
-        x, y, z, w = float(obj.x), float(obj.y), float(obj.z), float(obj.w)
+        x, y, z, w = obj.evaluate().tolist()
         result = cls(x=x, y=y, z=z, w=w, reference_frame=obj.reference_frame)
         return result
 
@@ -199,14 +223,24 @@ class QuaternionMapping(AlternativeMapping[Quaternion]):
 
 @dataclass(eq=False)
 class AxisAngleMapping(AlternativeMapping[AxisAngle]):
+    """
+    The axis of an :class:`AxisAngle` and its angle, as the angle evaluates in the
+    world's state when it is stored, and the frame it is expressed in.
+    """
+
     axis: Vector3Dimensional
+    """
+    The axis of the rotation, given in :attr:`reference_frame`.
+    """
     angle: float
     reference_frame: KinematicStructureEntity | None
 
     @classmethod
     def from_domain_object(cls, *, obj: AxisAngle):
         return cls(
-            axis=obj.axis, angle=float(obj.angle), reference_frame=obj.reference_frame
+            axis=obj.axis,
+            angle=float(obj.angle.evaluate()[0]),
+            reference_frame=obj.reference_frame,
         )
 
     def to_domain_object(self) -> AxisAngle:
@@ -216,25 +250,40 @@ class AxisAngleMapping(AlternativeMapping[AxisAngle]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the axis's vector first.
+        """
         return [Vector3Dimensional]
 
 
 @dataclass(eq=False)
-class TwistMapping(AlternativeMapping[Twist]):
+class DisplacementMapping(AlternativeMapping[Displacement]):
+    """
+    The translation and rotation vector of a :class:`Displacement`, and the frame they
+    are given in.
+    """
+
     translation: Vector3Dimensional
+    """
+    The translation of the displacement.
+    """
     rotation_vector: Vector3Dimensional
+    """
+    The rotation of the displacement, as an axis scaled by its angle.
+    """
     reference_frame: KinematicStructureEntity | None
 
     @classmethod
-    def from_domain_object(cls, *, obj: Twist):
+    def from_domain_object(cls, *, obj: Displacement):
         return cls(
             translation=obj.translation,
             rotation_vector=obj.rotation_vector,
             reference_frame=obj.reference_frame,
         )
 
-    def to_domain_object(self) -> Twist:
-        return Twist(
+    def to_domain_object(self) -> Displacement:
+        return Displacement(
             translation=self.translation,
             rotation_vector=self.rotation_vector,
             reference_frame=self.reference_frame,
@@ -242,40 +291,128 @@ class TwistMapping(AlternativeMapping[Twist]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the vectors first.
+        """
         return [Vector3Dimensional]
 
 
-@dataclass(eq=False)
-class RotationMatrixMapping(AlternativeMapping[RotationMatrix]):
-    axis_angle: AxisAngle
+@dataclass(eq=False, kw_only=True)
+class TwistMapping(AlternativeMapping[Twist]):
+    """
+    A :class:`Twist` stored as its two velocities and its reference frame.
+    """
+
+    angular_velocity: Vector3Dimensional
+    """
+    The axis the body turns around, scaled by how fast it turns.
+    """
+
+    linear_velocity: Vector3Dimensional
+    """
+    How fast the point of the body at the origin of the reference frame moves.
+    """
+
     reference_frame: KinematicStructureEntity | None
+    """
+    The frame along whose axes both velocities are given.
+    """
 
     @classmethod
-    def from_domain_object(cls, *, obj: RotationMatrix):
-        return cls(axis_angle=obj.axis_angle, reference_frame=obj.reference_frame)
+    def from_domain_object(cls, *, obj: Twist) -> Self:
+        return cls(
+            angular_velocity=obj.angular_velocity,
+            linear_velocity=obj.linear_velocity,
+            reference_frame=obj.reference_frame,
+        )
 
-    def to_domain_object(self) -> RotationMatrix:
-        rotation_matrix = self.axis_angle.rotation_matrix
-        rotation_matrix.reference_frame = self.reference_frame
-        return rotation_matrix
+    def to_domain_object(self) -> Twist:
+        return Twist(
+            angular_velocity=self.angular_velocity,
+            linear_velocity=self.linear_velocity,
+            reference_frame=self.reference_frame,
+        )
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
-        return [AxisAngle]
+        """
+        Extends :meth:`AlternativeMapping.required_pre_build_classes` by the
+        :class:`Vector3Dimensional` both vectors are stored as.
+        """
+        return [Vector3Dimensional]
+
+
+@dataclass(eq=False, kw_only=True)
+class ScrewAxisMapping(AlternativeMapping[ScrewAxis]):
+    """
+    A :class:`ScrewAxis` stored as its rotation and translation per unit of position and
+    its reference frame.
+    """
+
+    rotation_per_unit_position: Vector3Dimensional
+    """
+    The axis the body turns around, scaled by the angle it turns by per unit of
+    position.
+    """
+
+    translation_per_unit_position: Vector3Dimensional
+    """
+    How far the point of the body at the origin of the reference frame moves per unit of
+    position.
+    """
+
+    reference_frame: KinematicStructureEntity | None
+    """
+    The frame along whose axes both parts are given.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: ScrewAxis) -> Self:
+        return cls(
+            rotation_per_unit_position=obj.rotation_per_unit_position,
+            translation_per_unit_position=obj.translation_per_unit_position,
+            reference_frame=obj.reference_frame,
+        )
+
+    def to_domain_object(self) -> ScrewAxis:
+        return ScrewAxis(
+            rotation_per_unit_position=self.rotation_per_unit_position,
+            translation_per_unit_position=self.translation_per_unit_position,
+            reference_frame=self.reference_frame,
+        )
+
+    @classmethod
+    def required_pre_build_classes(cls) -> list[type]:
+        """
+        Extends :meth:`AlternativeMapping.required_pre_build_classes` by the
+        :class:`Vector3Dimensional` both vectors are stored as.
+        """
+        return [Vector3Dimensional]
 
 
 @dataclass(eq=False)
 class HomogeneousTransformationMatrix3DimensionalMapping(
     AlternativeMapping[HomogeneousTransformationMatrix3Dimensional]
 ):
-    position: CartesianPoint3Dimensional
+    """
+    A stored transformation: where its child frame's origin lies, its rotation, and the
+    frames it changes between.
+    """
+
+    position: Point3Dimensional
+    """
+    The origin of the child frame, given in the reference frame.
+    """
     axis_angle: AxisAngle
 
     reference_frame: KinematicStructureEntity | None
     child_frame: KinematicStructureEntity | None
 
     @classmethod
-    def from_domain_object(cls, *, obj: HomogeneousTransformationMatrix3Dimensional):
+    def from_domain_object(
+        cls, *, obj: HomogeneousTransformationMatrix3Dimensional
+    ) -> Self:
         return cls(
             position=obj.position,
             axis_angle=obj.axis_angle,
@@ -286,24 +423,70 @@ class HomogeneousTransformationMatrix3DimensionalMapping(
     def to_domain_object(self) -> HomogeneousTransformationMatrix3Dimensional:
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
             point=self.position,
-            rotation_matrix=self.axis_angle.rotation_matrix,
+            rotation_matrix=RotationMatrix.from_axis_angle(self.axis_angle),
             reference_frame=self.reference_frame,
             child_frame=self.child_frame,
         )
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
-        return [CartesianPoint3Dimensional, AxisAngle]
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the position and the rotation first.
+        """
+        return [Point3Dimensional, AxisAngle]
 
 
 @dataclass(eq=False)
+class RotationMatrixMapping(AlternativeMapping[RotationMatrix]):
+    """
+    A stored orientation: the rotation of a :class:`RotationMatrix` and the frame it is
+    given in.
+    """
+
+    axis_angle: AxisAngle
+    """
+    The rotation, as an axis and the angle about it.
+    """
+
+    reference_frame: KinematicStructureEntity | None
+    """
+    The frame the orientation is given in, or *None* where it is given in no frame.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: RotationMatrix) -> Self:
+        return cls(axis_angle=obj.axis_angle, reference_frame=obj.reference_frame)
+
+    def to_domain_object(self) -> RotationMatrix:
+        rotation_matrix = RotationMatrix.from_axis_angle(self.axis_angle)
+        rotation_matrix.reference_frame = self.reference_frame
+        return rotation_matrix
+
+    @classmethod
+    def required_pre_build_classes(cls) -> list[type]:
+        """
+        :return: The axis-angle, which is stored before the orientation it gives.
+        """
+        return [AxisAngle]
+
+
+@dataclass(eq=False, kw_only=True)
 class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
-    position: CartesianPoint3Dimensional
+    """
+    The position of a :class:`Pose3Dimensional`, its rotation as an axis-angle, and the
+    frame it is given in.
+    """
+
+    position: Point3Dimensional
+    """
+    The position of the pose.
+    """
     axis_angle: AxisAngle
     reference_frame: KinematicStructureEntity | None = field(default=None, kw_only=True)
 
     @classmethod
-    def from_domain_object(cls, *, obj: Pose3Dimensional):
+    def from_domain_object(cls, *, obj: Pose3Dimensional) -> Self:
         result = cls(position=obj.position, axis_angle=obj.axis_angle)
         result.reference_frame = obj.reference_frame
         return result
@@ -318,27 +501,18 @@ class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
     @classmethod
     def from_point_mapping_quaternion_mapping(
         cls,
-        position: CartesianPoint3DimensionalMapping,
+        position: Point3DimensionalMapping,
         orientation: QuaternionMapping,
         reference_frame: KinematicStructureEntity,
     ) -> Pose3Dimensional:
         """
-        Creates a Pose3Dimensional instance from a CartesianPoint3DimensionalMapping and
-        a QuaternionMapping.
+        Creates a :class:`Pose3Dimensional` from the mappings of its position and
+        orientation.
 
-        This method constructs a Pose3Dimensional object by utilizing the provided
-        CartesianPoint3DimensionalMapping for the position and the QuaternionMapping for
-        the orientation. The resulting Pose3Dimensional is associated with the specified
-        reference frame.
-
-        :param position: A CartesianPoint3DimensionalMapping object that provides the
-            position data for the Pose3Dimensional.
-        :param orientation: A QuaternionMapping object that provides the orientation
-            data for the Pose3Dimensional.
-        :param reference_frame: The reference frame to which the Pose3Dimensional will
-            be associated.
-        :return: A Pose3Dimensional instance created from the given
-            CartesianPoint3DimensionalMapping and QuaternionMapping.
+        :param position: The mapping of the position.
+        :param orientation: The mapping of the orientation.
+        :param reference_frame: The frame the pose is given in.
+        :return: The pose with that position and orientation.
         """
         return Pose3Dimensional(
             position=position.to_domain_object(),
@@ -348,15 +522,18 @@ class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
-        return [CartesianPoint3Dimensional, AxisAngle]
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the position and the rotation first.
+        """
+        return [Point3Dimensional, AxisAngle]
 
 
 @dataclass(eq=False)
-class CartesianPoint2DimensionalMapping(
-    MetricPointMapping, AlternativeMapping[CartesianPoint2Dimensional]
-):
+class Point2DimensionalMapping(PointMapping, AlternativeMapping[Point2Dimensional]):
     """
-    A stored point given by two coordinates on the x-y plane of its reference frame.
+    A stored point given by two coordinates on the x-y plane of its reference frame, as
+    they evaluate in the world's state when it is stored.
     """
 
     x: float
@@ -370,24 +547,33 @@ class CartesianPoint2DimensionalMapping(
     """
 
     @classmethod
-    def from_domain_object(cls, *, obj: CartesianPoint2Dimensional) -> Self:
-        return cls(x=float(obj.x), y=float(obj.y), reference_frame=obj.reference_frame)
+    def from_domain_object(cls, *, obj: Point2Dimensional) -> Self:
+        x, y = obj.evaluate().tolist()[:2]
+        return cls(x=x, y=y, reference_frame=obj.reference_frame)
 
-    def to_domain_object(self) -> CartesianPoint2Dimensional:
-        return CartesianPoint2Dimensional(
+    def to_domain_object(self) -> Point2Dimensional:
+        return Point2Dimensional(
             x=self.x, y=self.y, reference_frame=self.reference_frame
         )
 
 
 @dataclass(eq=False)
 class Pose2DimensionalMapping(AlternativeMapping[Pose2Dimensional]):
-    position: CartesianPoint2Dimensional
+    """
+    The position of a :class:`Pose2Dimensional` and its yaw, as the yaw evaluates in the
+    world's state when it is stored, and the frame it is expressed in.
+    """
+
+    position: Point2Dimensional
+    """
+    The position of the pose on its plane.
+    """
     yaw: float
     reference_frame: KinematicStructureEntity | None = field(default=None, kw_only=True)
 
     @classmethod
-    def from_domain_object(cls, *, obj: Pose2Dimensional):
-        result = cls(position=obj.position, yaw=float(obj.yaw))
+    def from_domain_object(cls, *, obj: Pose2Dimensional) -> Self:
+        result = cls(position=obj.position, yaw=float(obj.yaw.evaluate()[0]))
         result.reference_frame = obj.reference_frame
         return result
 
@@ -400,7 +586,11 @@ class Pose2DimensionalMapping(AlternativeMapping[Pose2Dimensional]):
 
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
-        return [CartesianPoint2Dimensional]
+        """
+        Differs from :meth:`AlternativeMapping.required_pre_build_classes` by requiring
+        the position first.
+        """
+        return [Point2Dimensional]
 
 
 class TrimeshType(TypeDecorator):

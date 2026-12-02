@@ -54,7 +54,7 @@ def test_the_closed_pads_stay_clear_of_the_table_at_every_pieces_grasp(demo):
     scene = demo.MontessoriScene()
     world = scene.build_world()
     [tracy] = world.get_semantic_annotations_by_type(Tracy)
-    gripper = scene.sorting_arm(tracy).end_effector
+    gripper = scene.sorting_arm(tracy=tracy).end_effector
     approach_axis = gripper.approach_axis.to_np()[:3]
     with world.reset_state_context():
         gripper.get_joint_state_by_type(GripperState.CLOSE).apply_to(world)
@@ -63,8 +63,8 @@ def test_the_closed_pads_stay_clear_of_the_table_at_every_pieces_grasp(demo):
             for finger in (gripper.thumb, gripper.finger)
             for body in finger.bodies
             if body.has_collision()
-            for box in body.collision.as_bounding_box_collection_in_frame(
-                gripper.tool_frame
+            for box in body.collision.bounding_box_collection_in_frame(
+                reference_frame=gripper.tool_frame
             ).bounding_boxes
             for corner in box.get_points()
         )
@@ -73,7 +73,7 @@ def test_the_closed_pads_stay_clear_of_the_table_at_every_pieces_grasp(demo):
     for piece in world.get_semantic_annotations_by_type(ShapeSortingPiece):
         [grasp] = piece.grasp_candidates()
         world_T_tool = world.transform(
-            gripper.tool_frame_goal_for_grasp(grasp.grasp_pose), world.root
+            gripper.tool_frame_goal_for_grasp(grasp_pose=grasp.grasp_pose), world.root
         ).to_np()
         pad_ends.append(
             float(

@@ -219,16 +219,20 @@ class AbstractContactEvent(EventWithTrackedObjects, ABC):
     """
 
     def __post_init__(self):
+        """
+        Records the bounding boxes and poses of the tracked object and the object it is in
+        contact with, as they are when the event happens.
+        """
         self.bounding_box = VolumetricBoundingBox.from_mesh(
             self.tracked_object.collision.combined_mesh,
-            origin=self.tracked_object.global_pose.homogeneous_matrix,
+            origin=self.tracked_object.global_pose.to_coordinate_change(),
         )
         self.world_T_tracked_object = self.tracked_object.global_pose
 
         if self.with_object is not None:
             self.with_object_bounding_box = VolumetricBoundingBox.from_mesh(
                 self.with_object.collision.combined_mesh,
-                origin=self.with_object.global_pose.homogeneous_matrix,
+                origin=self.with_object.global_pose.to_coordinate_change(),
             )
             self.world_T_with_object = self.with_object.global_pose
 

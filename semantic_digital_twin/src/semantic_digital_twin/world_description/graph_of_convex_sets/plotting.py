@@ -39,10 +39,10 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 from typing_extensions import Iterable, Sequence, Self
 
-from krrood_spatial_math.point import MetricPoint
-from krrood_spatial_math.spatial_types import (
-    CartesianPoint2Dimensional,
-    CartesianPoint3Dimensional,
+from krrood_spatial_math.point import Point
+from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
     EmbeddedPlaneProjection,
 )
 from semantic_digital_twin.world_description.geometry import (
@@ -271,7 +271,7 @@ class NavigationPath:
     """
     A solved path through a graph of convex sets.
 
-    Kept as a class rather than a plain ``list[MetricPoint]``: :attr:`length`,
+    Kept as a class rather than a plain ``list[Point]``: :attr:`length`,
     :attr:`vertical_travel` and :attr:`spatial_coordinates` are each read from panels
     in both this module and
     :mod:`~semantic_digital_twin.world_description.graph_of_convex_sets.volume_figure`,
@@ -279,7 +279,7 @@ class NavigationPath:
     instead of recomputing it from a bare list.
     """
 
-    waypoints: list[MetricPoint]
+    waypoints: list[Point]
     """
     The points to navigate to, starting at the query's start and ending at its goal.
     """
@@ -290,7 +290,7 @@ class NavigationPath:
         :return: Whether these waypoints carry a z-coordinate, so the path is planned in
             3D rather than on a floor plan.
         """
-        return isinstance(self.waypoints[0], CartesianPoint3Dimensional)
+        return isinstance(self.waypoints[0], Point3Dimensional)
 
     @property
     def length(self) -> float:
@@ -298,7 +298,7 @@ class NavigationPath:
         :return: The distance travelled along the path.
         """
         return sum(
-            float(current.euclidean_distance(following))
+            float(current.euclidean_distance(other=following))
             for current, following in zip(self.waypoints, self.waypoints[1:])
         )
 
@@ -335,23 +335,23 @@ class ConvexSetAdjacency:
     convex set, through the portal the two sets share, to the center of the other.
     """
 
-    source_center: MetricPoint
+    source_center: Point
     """
     The center of the convex set the edge starts at.
     """
 
-    portal_center: MetricPoint
+    portal_center: Point
     """
     The center of the region where the two convex sets overlap.
     """
 
-    target_center: MetricPoint
+    target_center: Point
     """
     The center of the convex set the edge ends at.
     """
 
     @property
-    def points(self) -> tuple[MetricPoint, MetricPoint, MetricPoint]:
+    def points(self) -> tuple[Point, Point, Point]:
         """
         :return: The points the edge is drawn through, from source through portal to
             target.
@@ -369,7 +369,7 @@ class ConvexSetAdjacency:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FloorPlan:
     """
     The x-y plane of the search space's reference frame, which the top-down panels draw
@@ -381,16 +381,16 @@ class FloorPlan:
     The projection of 3D points onto the plane.
     """
 
-    def project_onto_plane(self, *, point: MetricPoint) -> CartesianPoint2Dimensional:
+    def project_onto_plane(self, *, point: Point) -> Point2Dimensional:
         """
         :param point: A point on the plane, or a 3D point in any frame of its world.
         :return: The point on the plane, a 3D point projected onto it.
         """
-        if isinstance(point, CartesianPoint3Dimensional):
-            return self.projection.project(point)
+        if isinstance(point, Point3Dimensional):
+            return self.projection.project(point=point)
         return point
 
-    def coordinates(self, points: Iterable[MetricPoint]) -> np.ndarray:
+    def coordinates(self, *, points: Iterable[Point]) -> np.ndarray:
         """
         :param points: Points on the plane, or 3D points in any frame of its world.
         :return: The points' coordinates on the plane as an array of x-y rows, in the
@@ -466,7 +466,9 @@ class NavigationScene:
         :return: The plane the top-down panels draw on.
         """
         return FloorPlan(
-            EmbeddedPlaneProjection(plane_frame=self.search_space.reference_frame)
+            projection=EmbeddedPlaneProjection(
+                plane_frame=self.search_space.reference_frame
+            )
         )
 
     @property
@@ -664,7 +666,7 @@ class AdjacencyLayer(SceneLayer):
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         for adjacency in scene.adjacencies:
-            coordinates = scene.floor_plan.coordinates(adjacency.points)
+            coordinates = scene.floor_plan.coordinates(points=adjacency.points)
             axes.plot(
                 coordinates[:, 0],
                 coordinates[:, 1],
@@ -675,7 +677,7 @@ class AdjacencyLayer(SceneLayer):
                 zorder=4,
             )
         centers = scene.floor_plan.coordinates(
-            convex_set.center for convex_set in scene.convex_sets
+            points=(convex_set.center for convex_set in scene.convex_sets)
         )
         axes.plot(
             centers[:, 0],
@@ -708,7 +710,7 @@ class PathLayer(SceneLayer):
     def draw(
         self, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
-        coordinates = scene.floor_plan.coordinates(scene.path.waypoints)
+        coordinates = scene.floor_plan.coordinates(points=scene.path.waypoints)
         line = axes.plot(
             coordinates[:, 0],
             coordinates[:, 1],
@@ -760,7 +762,7 @@ class EndpointsLayer(SceneLayer):
     def _draw_endpoint(
         self,
         axes: Axes,
-        endpoint: CartesianPoint2Dimensional,
+        endpoint: Point2Dimensional,
         label: str,
         marker: str,
         color: str,

@@ -1,32 +1,8 @@
 """
-This module exports RoboCasa's own ground truth for what a scene or a task admits, for a
-curated set of tasks.
-
-RoboCasa states this admissible information in whatever form its own implementation
-happens to use: a placement region as sampler parameters (a reference pose plus local
-ranges), a gripper exclusion zone as a body position and a threshold, a fixture's open
-or closed state as a normalized position on a MuJoCo joint, a device's state as an entry
-in a plain dictionary. Reading a candidate representation's fidelity directly off those
-forms would tie the ground truth to whatever RoboCasa happens to store internally.
-
-The two Cartesian tracks -- placement regions and gripper exclusion zones -- are
-therefore attached to a :class:`~semantic_digital_twin.world.World` as
-:class:`~semantic_digital_twin.world_description.world_entity.Region`\\ s, in exactly the
-shape model (:class:`~semantic_digital_twin.world_description.geometry.Box`,
-:class:`~semantic_digital_twin.world_description.geometry.Sphere`) the rest of that world
-already uses, via
-:mod:`semantic_digital_twin.adapters.robocasa_dataset.region_extraction`. The remaining
-two tracks -- joint openness and discrete device state -- are not shapes at all, so they
-are read directly into plain intervals and values instead.
-
-For placement regions, this module additionally measures how faithfully an axis-aligned
-:mod:`random_events` representation captures that ground truth: a region's oriented
-rectangle is compared, by intersection over union, against the smallest axis-aligned box
-that contains it -- the only shape :class:`~random_events.product_algebra.Event` can
-express. Gripper exclusion zones are spheres, which no union of axis-aligned boxes can
-represent tightly, and approximating those is deliberately left for a later step. Joint
-openness and discrete device state are not shapes at all, so they are read directly into
-plain intervals and values instead, with no approximation to measure.
+Exports RoboCasa's ground truth of what a scene or a task admits, for a curated set of
+tasks: placement regions and gripper exclusion zones as regions of a world, joint openness
+and device state as plain intervals and values. For a placement region it measures how
+much of its oriented rectangle its axis-aligned bounding box captures.
 """
 
 from __future__ import annotations
@@ -53,8 +29,8 @@ from experiments.experiment_definitions import (
     ExperimentsTable,
     TypstRenderer,
 )
-from random_events.interval import Bound, SimpleInterval
-from random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.interval import Bound, SimpleInterval
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from semantic_digital_twin.adapters.robocasa_dataset.loader import (
     RoboCasaDatasetLoader,
 )
@@ -64,7 +40,7 @@ from semantic_digital_twin.adapters.robocasa_dataset.region_extraction import (
     PlacementSamplerRegionReader,
 )
 from semantic_digital_twin.datastructures.variables import SpatialVariables
-from krrood_spatial_math.spatial_types import CartesianPoint3Dimensional
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
 ALL_LAYOUTS_AND_STYLES = -3
 """
@@ -322,7 +298,7 @@ class PlacementRegionFidelityMeasurer:
         start = time.perf_counter()
 
         local_corners = [
-            CartesianPoint3Dimensional(
+            Point3Dimensional(
                 region.local_center.x + x_sign * region.width / 2.0,
                 region.local_center.y + y_sign * region.depth / 2.0,
                 region.local_center.z + z_sign * region.thickness / 2.0,
@@ -331,7 +307,9 @@ class PlacementRegionFidelityMeasurer:
             for y_sign in (-1.0, 1.0)
             for z_sign in (-1.0, 1.0)
         ]
-        world_corners = [region.world_T_sampler.dot(corner) for corner in local_corners]
+        world_corners = [
+            region.world_T_sampler.dot(other=corner) for corner in local_corners
+        ]
         x_values = [float(corner.x) for corner in world_corners]
         y_values = [float(corner.y) for corner in world_corners]
         z_values = [float(corner.z) for corner in world_corners]
@@ -339,13 +317,22 @@ class PlacementRegionFidelityMeasurer:
         simple_event = SimpleEvent.from_data(
             {
                 SpatialVariables.x.value: SimpleInterval.from_data(
-                    min(x_values), max(x_values), Bound.CLOSED, Bound.CLOSED
+                    lower=min(x_values),
+                    upper=max(x_values),
+                    left=Bound.CLOSED,
+                    right=Bound.CLOSED,
                 ),
                 SpatialVariables.y.value: SimpleInterval.from_data(
-                    min(y_values), max(y_values), Bound.CLOSED, Bound.CLOSED
+                    lower=min(y_values),
+                    upper=max(y_values),
+                    left=Bound.CLOSED,
+                    right=Bound.CLOSED,
                 ),
                 SpatialVariables.z.value: SimpleInterval.from_data(
-                    min(z_values), max(z_values), Bound.CLOSED, Bound.CLOSED
+                    lower=min(z_values),
+                    upper=max(z_values),
+                    left=Bound.CLOSED,
+                    right=Bound.CLOSED,
                 ),
             }
         )
@@ -484,12 +471,8 @@ class ForbiddenZoneAttacher:
 @dataclass
 class JointOpennessInterval(ExperimentResult):
     """
-    The physical range of a fixture's door joint, together with the sub intervals of it
-    RoboCasa treats as open and as closed.
-
-    Unlike a placement region, a joint's admissible range is already a plain interval on
-    both the RoboCasa side and the :mod:`random_events` side, so no mesh or other
-    intermediate format is needed to compare them.
+    The physical range of a fixture's door joint, with the sub intervals of it RoboCasa
+    treats as open and as closed. Both sides state it as a plain interval.
     """
 
     task: str

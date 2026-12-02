@@ -1,5 +1,10 @@
+"""
+Tests of the JSON serialization of world entities, their references and shapes.
+"""
+
+from __future__ import annotations
+
 import json
-import os
 from copy import deepcopy
 
 import numpy as np
@@ -20,7 +25,7 @@ from semantic_digital_twin.exceptions import (
     MissingWorldError,
 )
 from krrood_spatial_math.spatial_types import (
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Vector3Dimensional,
     Quaternion,
     RotationMatrix,
@@ -28,15 +33,16 @@ from krrood_spatial_math.spatial_types import (
 from semantic_digital_twin.world_description.derivatives import Derivatives
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint2Dimensional,
     Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
     Pose2Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
-    ScrewConnection,
-    RevoluteConnection,
+    ScrewAxisConnection,
 )
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -124,14 +130,14 @@ def test_transformation_matrix_json_serialization():
     assert np.allclose(transform.to_np(), transform_copy.to_np())
 
 
-def test_cartesian_point_3_dimensional_json_serialization():
+def test_point_3_dimensional_json_serialization():
     body = Body(name=PrefixedName("body"))
-    point = CartesianPoint3Dimensional(1, 2, 3, reference_frame=body)
+    point = Point3Dimensional(1, 2, 3, reference_frame=body)
     json_data = point.to_json()
     kwargs = {}
     tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
     tracker.add(key=body.id, tracked_object=body)
-    point_copy = CartesianPoint3Dimensional.from_json(data=json_data, **kwargs)
+    point_copy = Point3Dimensional.from_json(data=json_data, **kwargs)
     assert point.reference_frame == point_copy.reference_frame
     assert id(point.reference_frame) == id(point_copy.reference_frame)
     assert np.allclose(point.to_np(), point_copy.to_np())
@@ -139,20 +145,20 @@ def test_cartesian_point_3_dimensional_json_serialization():
 
 def test_KinematicStructureEntityNotInKwargs():
     body = Body(name=PrefixedName("body"))
-    point = CartesianPoint3Dimensional(1, 2, 3, reference_frame=body)
+    point = Point3Dimensional(1, 2, 3, reference_frame=body)
     json_data = point.to_json()
     kwargs = {}
     with pytest.raises(MissingCartesianFrame3DimensionalResolver):
-        CartesianPoint3Dimensional.from_json(data=json_data, **kwargs)
+        Point3Dimensional.from_json(data=json_data, **kwargs)
 
 
 def test_KinematicStructureEntityNotInKwargs2():
     body = Body(name=PrefixedName("body"))
-    point = CartesianPoint3Dimensional(1, 2, 3, reference_frame=body)
+    point = Point3Dimensional(1, 2, 3, reference_frame=body)
     json_data = point.to_json()
     tracker = WorldEntityWithIDKwargsTracker.from_world(World())
     with pytest.raises(WorldEntityWithIDNotInKwargs) as raised:
-        CartesianPoint3Dimensional.from_json(data=json_data, **tracker.create_kwargs())
+        Point3Dimensional.from_json(data=json_data, **tracker.create_kwargs())
 
     assert raised.value.key == body.id
     assert raised.value.world_entity_name == body.name
@@ -269,11 +275,11 @@ def test_a_connection_written_as_a_reference_is_read_as_the_connection_of_the_wo
 
 def test_world_entity_missing_from_the_world_is_an_untracked_object():
     body = Body(name=PrefixedName("body"))
-    point = CartesianPoint3Dimensional(1, 2, 3, reference_frame=body)
+    point = Point3Dimensional(1, 2, 3, reference_frame=body)
     json_data = point.to_json()
     tracker = WorldEntityWithIDKwargsTracker.from_world(World())
     with pytest.raises(UntrackedObjectError):
-        CartesianPoint3Dimensional.from_json(data=json_data, **tracker.create_kwargs())
+        Point3Dimensional.from_json(data=json_data, **tracker.create_kwargs())
 
 
 def test_vector3_json_serialization():
@@ -374,12 +380,13 @@ def test_screw_connection_json_serialization_with_world():
     with world.modify_world():
         world.add_kinematic_structure_entity(body)
         world.add_kinematic_structure_entity(body2)
-        connection = ScrewConnection.create_with_dofs(
-            world,
-            body,
-            body2,
-            axis=Vector3Dimensional.Z(),
-            screw_pitch=screw_pitch,
+        connection = ScrewAxisConnection.create_with_dofs(
+            world=world,
+            parent=body,
+            child=body2,
+            screw_axis=ScrewAxisConnection.create_helical_screw_axis(
+                axis=Vector3Dimensional.Z(), pitch=screw_pitch
+            ),
             multiplier=2.0,
             offset=0.1,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -389,34 +396,26 @@ def test_screw_connection_json_serialization_with_world():
         world.add_connection(connection)
     json_data = connection.to_json()
     tracker = WorldEntityWithIDKwargsTracker.from_world(world)
-    restored_connection = ScrewConnection.from_json(
+    restored_connection = ScrewAxisConnection.from_json(
         data=json_data, **tracker.create_kwargs()
     )
     assert connection == restored_connection
-    assert restored_connection.screw_pitch == screw_pitch
+    assert np.allclose(
+        restored_connection.screw_axis.translation_per_unit_position,
+        restored_connection.screw_axis.rotation_per_unit_position
+        * (screw_pitch / (2 * np.pi)),
+    )
     assert restored_connection.multiplier == connection.multiplier
     assert restored_connection.offset == connection.offset
-    assert np.allclose(restored_connection.axis.to_np(), connection.axis.to_np())
+    assert np.allclose(restored_connection.screw_axis, connection.screw_axis)
     assert restored_connection.raw_dof.id == connection.raw_dof.id
 
 
 def test_json_serialization_with_mesh():
-    body: Body = (
-        STLParser(
-            os.path.join(
-                os.path.dirname(__file__),
-                "..",
-                "..",
-                "..",
-                "semantic_digital_twin",
-                "resources",
-                "stl",
-                "milk.stl",
-            )
-        )
-        .create_world()
-        .root
-    )
+    """
+    A body with a mesh keeps its geometry through a JSON round-trip.
+    """
+    body: Body = STLParser("package://iai_objects/objects/milk.stl").create_world().root
 
     json_data = to_json(body)
     body2 = from_json(json_data)
@@ -436,7 +435,7 @@ def test_json_serialization_with_mesh():
 
 
 def _world_with_two_equally_named_connections() -> tuple[
-    World, RevoluteConnection, RevoluteConnection
+    World, ScrewAxisConnection, ScrewAxisConnection
 ]:
     """
     A world holding two revolute connections that share one name.
@@ -449,11 +448,13 @@ def _world_with_two_equally_named_connections() -> tuple[
     for index in range(2):
         with world.modify_world():
             child = Body(name=PrefixedName("link", prefix=f"branch_{index}"))
-            connection = RevoluteConnection.create_with_dofs(
+            connection = ScrewAxisConnection.create_with_dofs(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z()
+                ),
                 world=world,
                 parent=world.root,
                 child=child,
-                axis=Vector3Dimensional.Z(),
                 name=PrefixedName("shared_joint"),
             )
             world.add_connection(connection)
@@ -484,8 +485,8 @@ def test_joint_state_resolves_the_connection_it_was_built_from():
 @pytest.mark.parametrize(
     "spatial_type",
     [
-        CartesianPoint3Dimensional(1.0, 2.0, 3.0),
-        CartesianPoint2Dimensional(1.0, 2.0),
+        Point3Dimensional(1.0, 2.0, 3.0),
+        Point2Dimensional(1.0, 2.0),
         Vector3Dimensional(1.0, 2.0, 3.0),
         Quaternion(0.0, 0.0, 0.0, 1.0),
         RotationMatrix.from_rpy(0.1, 0.2, 0.3),
@@ -493,7 +494,7 @@ def test_joint_state_resolves_the_connection_it_was_built_from():
             1.0, 2.0, 3.0, 0.1, 0.2, 0.3
         ),
         Pose3Dimensional.from_xyz_quaternion(1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1.0),
-        Pose2Dimensional.from_xy_yaw(1.0, 2.0, 0.3),
+        Pose2Dimensional.from_xy_yaw(x=1.0, y=2.0, yaw=0.3),
     ],
 )
 def test_a_spatial_type_survives_a_json_round_trip(spatial_type):
@@ -518,7 +519,7 @@ def test_a_spatial_type_carries_the_frame_it_is_expressed_in():
     travels with it and is resolved back to the entity of the reading world.
     """
     body = Body(name=PrefixedName("reference"))
-    point = CartesianPoint3Dimensional(1.0, 2.0, 3.0, reference_frame=body)
+    point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=body)
     payload = point.to_json()
 
     tracker = WorldEntityWithIDKwargsTracker.from_world(World())
@@ -552,16 +553,16 @@ def test_a_degree_of_freedom_survives_a_json_round_trip():
 # %% expressions over variables
 
 
-def symbolic_cartesian_point_3_dimensional(
+def symbolic_point_3_dimensional(
     variable: FloatVariable, frame: Body
-) -> CartesianPoint3Dimensional:
-    return CartesianPoint3Dimensional(variable, 2.0, 3.0, reference_frame=frame)
+) -> Point3Dimensional:
+    return Point3Dimensional(variable, 2.0, 3.0, reference_frame=frame)
 
 
-def symbolic_cartesian_point_2_dimensional(
+def symbolic_point_2_dimensional(
     variable: FloatVariable, frame: Body
-) -> CartesianPoint2Dimensional:
-    return CartesianPoint2Dimensional(variable, 2.0, reference_frame=frame)
+) -> Point2Dimensional:
+    return Point2Dimensional(variable, 2.0, reference_frame=frame)
 
 
 def symbolic_vector3(variable: FloatVariable, frame: Body) -> Vector3Dimensional:
@@ -591,14 +592,16 @@ def symbolic_pose(variable: FloatVariable, frame: Body) -> Pose3Dimensional:
 
 
 def symbolic_pose2d(variable: FloatVariable, frame: Body) -> Pose2Dimensional:
-    return Pose2Dimensional.from_xy_yaw(variable, 2.0, variable, reference_frame=frame)
+    return Pose2Dimensional.from_xy_yaw(
+        x=variable, y=2.0, yaw=variable, reference_frame=frame
+    )
 
 
 @pytest.mark.parametrize(
     "build_spatial_type",
     [
-        symbolic_cartesian_point_3_dimensional,
-        symbolic_cartesian_point_2_dimensional,
+        symbolic_point_3_dimensional,
+        symbolic_point_2_dimensional,
         symbolic_vector3,
         symbolic_quaternion,
         symbolic_rotation_matrix,

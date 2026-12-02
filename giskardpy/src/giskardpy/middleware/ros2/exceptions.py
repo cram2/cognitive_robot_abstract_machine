@@ -11,7 +11,7 @@ from giskardpy.exceptions import (
     GiskardException,
     SetupException,
 )
-from semantic_digital_twin.adapters.ros.messages import MetaData
+from krrood_synchronization.messages import Sender
 from semantic_digital_twin.world_description.connections import WheeledDrive
 
 
@@ -182,7 +182,7 @@ class ClientDisconnectedError(InterruptedExecutionException):
     its end.
     """
 
-    client: MetaData
+    client: Sender
     """
     The client that sent the goal and is now gone.
     """
@@ -491,35 +491,6 @@ class StatechartNotEndedByResultError(ExecutionException):
         return (
             "Check that the statechart Giskard ran holds the same nodes as the "
             "client's copy of it."
-        )
-
-
-@dataclass(kw_only=True)
-class StateUpdateAheadOfStatechartError(ExecutionException):
-    """
-    Raised when Giskard reports the states of more nodes than the client's copy of the
-    statechart holds.
-    """
-
-    node_count: int
-    """
-    How many nodes the client's copy holds.
-    """
-
-    reported_node_count: int
-    """
-    How many nodes Giskard reported a state for.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"Giskard reported the states of {self.reported_node_count} nodes, but the "
-            f"client's statechart holds {self.node_count}."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Apply the states only to the statechart that was sent as the running goal."
         )
 
 

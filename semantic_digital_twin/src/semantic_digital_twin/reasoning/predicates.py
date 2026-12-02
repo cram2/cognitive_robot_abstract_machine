@@ -1,3 +1,7 @@
+"""
+Spatial predicates between bodies, points and regions of a world.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -31,13 +35,9 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
 )
 from krrood.inheritance_path_length import inheritance_path_length
 from krrood.symbolic_math.symbolic_math import Scalar
-from semantic_digital_twin.spatial_computations.ik_solver import (
-    MaxIterationsException,
-    UnreachableException,
-)
 from krrood_spatial_math.spatial_types import (
     Vector3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -125,62 +125,6 @@ class InContactWith(Triple[TBody, TBody]):
         )
 
 
-@dataclass(eq=False)
-class Reachable(Predicate):
-    """
-    Whether a kinematic chain can put its tip at a pose, answered by inverse kinematics.
-    """
-
-    pose: HomogeneousTransformationMatrix3Dimensional
-    """
-    The pose to reach.
-    """
-
-    root: Body
-    """
-    The root of the kinematic chain.
-    """
-
-    tip: Body
-    """
-    The end of the kinematic chain that has to arrive at the pose.
-    """
-
-    maximum_iterations: int = 1000
-    """
-    How long the solver may search before the pose counts as out of reach.
-    """
-
-    def __call__(self) -> bool:
-        try:
-            self.root._world.compute_inverse_kinematics(
-                root=self.root,
-                tip=self.tip,
-                target=self.pose,
-                max_iterations=self.maximum_iterations,
-            )
-        except (MaxIterationsException, UnreachableException):
-            return False
-        return True
-
-    @classmethod
-    def _verbalization_fragment_(
-        cls, *, fields: RenderedFields
-    ) -> VerbalizationFragment:
-        """
-        Reads as *"the pose is reachable by the tip"*.
-
-        :param fields: The rendered fragment for each field, keyed by field name.
-        """
-        return clause(
-            Noun(content=fields["pose"]),
-            Copula(),
-            Adjective(word="reachable"),
-            Prepositions.BY,
-            Noun(content=fields["tip"]),
-        )
-
-
 @symbolic_function
 def compute_euclidean_planar_distance(
     body1: Body, body2: Body, ignore_dimension: Vector3Dimensional
@@ -214,7 +158,7 @@ def compute_euclidean_planar_distance(
         body1_position.z = 0.0
         body2_position.z = 0.0
 
-    return body1_position.euclidean_distance(body2_position)
+    return body1_position.euclidean_distance(other=body2_position)
 
 
 @dataclass(eq=False)
@@ -465,12 +409,12 @@ class PointSpatialRelation(Predicate, ABC):
     Check if the point is spatially related to the other point.
     """
 
-    point: CartesianPoint3Dimensional
+    point: Point3Dimensional
     """
     The point for which the check should be done.
     """
 
-    other: CartesianPoint3Dimensional
+    other: Point3Dimensional
     """
     The other point.
     """
@@ -537,8 +481,8 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
             reference_frame=self.point_of_view.reference_frame,
         )
 
-        s_body = front_norm.dot(self.point.vector3)
-        s_other = front_norm.dot(self.other.vector3)
+        s_body = front_norm.dot(other=self.point.vector3)
+        s_other = front_norm.dot(other=self.other.vector3)
         return (s_body - s_other).compile()()
 
 
@@ -754,7 +698,7 @@ class PlaceIsOccupied(Predicate):
         ignored = set(self.allowed_bodies or [])
 
         # Build a mesh for the region box at its current pose
-        region_box_shape = self.box.as_shape()  # returns a Box centered at the region
+        region_box_shape = self.box.to_box()  # returns a Box centered at the region
         region_mesh = region_box_shape.mesh.copy()
         region_mesh.apply_transform(
             self.world.transform(self.pose, self.world.root).to_np()

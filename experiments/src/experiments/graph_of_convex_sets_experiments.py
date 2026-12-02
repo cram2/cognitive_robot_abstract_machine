@@ -2,8 +2,8 @@
 End-to-end performance benchmark for the Graph of Convex Sets (GCS) free- space
 pipeline, covering three families of environments:
 
-  * **URDF environments** — rooms loaded from `semantic_digital_twin/resources/urdf`
-    via :class:`URDFParser`.
+  * **URDF environments** — the descriptions of :class:`BenchmarkedUrdfEnvironment`,
+    loaded from their ROS packages via :class:`URDFParser`.
 
   * **PartNet-Mobility scenes** — articulated objects loaded from
     ``~/partnet-mobility-dataset`` via :class:`PartNetMobilityDatasetLoader`.
@@ -49,6 +49,7 @@ import logging
 import random
 import time
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing_extensions import Callable
 from urllib.parse import urlparse
@@ -71,6 +72,7 @@ from semantic_digital_twin.adapters.sage_10k_dataset.loader import Sage10kDatase
 from semantic_digital_twin.adapters.sage_10k_dataset.utils import (
     Sage10kActionableScenes,
 )
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     SemanticEnvironmentAnnotation,
@@ -95,6 +97,20 @@ from semantic_digital_twin.world_description.shape_collection import (
 from semantic_digital_twin.world_description.world_entity import Body
 
 logger = logging.getLogger(__name__)
+
+
+# %% benchmarked URDF environments
+
+
+class BenchmarkedUrdfEnvironment(StrEnum):
+    """
+    The URDF descriptions the free-space benchmark runs on, as ``package://`` URIs.
+    """
+
+    APARTMENT = "package://iai_apartment/urdf/apartment.urdf"
+    KITCHEN = "package://iai_kitchen/urdf_obj/kitchen_with_walls.urdf"
+    SIMPLE_TWO_ARM_ROBOT = "package://iai_objects/urdf/simple_two_arm_robot.urdf"
+    TABLE = "package://iai_objects/urdf/table.urdf"
 
 
 @dataclass
@@ -374,7 +390,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
                 obstacle = bounding_box.simple_event.as_composite_set() & search_event
                 if not obstacle.is_empty():
                     free_space_accumulator = free_space_accumulator.subtract_disjoint(
-                        obstacle
+                        other=obstacle
                     )
             return free_space_accumulator
 
@@ -427,7 +443,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
             self._box_volume(box) for box in free_space_collection
         )
 
-        sampler = MonteCarloFreeSpaceSampler.for_obstacle_shapes(
+        sampler = MonteCarloFreeSpaceSampler.from_obstacle_shapes(
             search_space_bounding_box=search_space_box,
             obstacle_shapes=obstacle_shapes,
             target_frame=world.root,
@@ -541,7 +557,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
         """
         annotation = SemanticEnvironmentAnnotation(root=world.root, _world=world)
         origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
-        return list(annotation.as_bounding_box_collection_at_origin(origin))
+        return list(annotation.bounding_box_collection_at_origin(origin=origin))
 
     @staticmethod
     def _collect_obstacle_shapes(world: World) -> list[Shape]:
@@ -699,20 +715,13 @@ def main():
     """
     arguments = _parse_arguments()
 
-    urdf_directory_path = (
-        Path(__file__).parent
-        / ".."
-        / ".."
-        / ".."
-        / "semantic_digital_twin"
-        / "resources"
-        / "urdf"
-    )
+    urdf_files = [
+        Path(PackageUriResolver().resolve(environment))
+        for environment in BenchmarkedUrdfEnvironment
+    ]
 
     results = []
-    for urdf_file in (
-        pbar := tqdm.tqdm(list(sorted(urdf_directory_path.glob("*.urdf"))))
-    ):
+    for urdf_file in (pbar := tqdm.tqdm(urdf_files)):
         pbar.set_description(f"Running benchmark for {urdf_file.stem}")
         results.append(GraphOfConvexSetsFreespaceBenchmark.for_urdf(urdf_file).run())
 

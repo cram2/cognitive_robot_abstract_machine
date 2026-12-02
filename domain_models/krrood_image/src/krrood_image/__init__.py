@@ -3,4 +3,4 @@ Images, the planes they lie on, and the positions, boxes and colours on them, fr
 any robot or world model.
 """
 
-from ._version import __version__
+from krrood_image._version import __version__

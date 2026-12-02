@@ -16,9 +16,9 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     SemanticEnvironmentAnnotation,
 )
-from krrood_spatial_math.spatial_types import (
-    CartesianPoint2Dimensional,
-    CartesianPoint3Dimensional,
+from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
     EmbeddedPlaneProjection,
 )
 from krrood_spatial_math.spatial_types import (
@@ -101,9 +101,9 @@ def add_box_body(world: World, name: str, scale: Scale, x: float, y: float) -> B
     body = Body(name=PrefixedName(name))
     world.add_connection(
         FixedConnection.create_with_dofs(
-            world,
-            world.root,
-            body,
+            world=world,
+            parent=world.root,
+            child=body,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x, y, ROOM_HEIGHT / 2, reference_frame=world.root
             ),
@@ -172,10 +172,10 @@ def room_scene_of(world: World, clearance: float = CLEARANCE) -> NavigationScene
         world=world, search_space=search_space, bloat_obstacles=clearance
     )
     query = hardest_path_query(graph)
-    waypoints = graph.path_from_to(query.start, query.goal)
+    waypoints = graph.path_from_to(start=query.start, goal=query.goal)
     obstacles = SemanticEnvironmentAnnotation(
         root=world.root, _world=world
-    ).as_bounding_box_collection_at_origin(origin)
+    ).bounding_box_collection_at_origin(origin=origin)
     return NavigationScene(
         graph_of_convex_sets=graph,
         environment_name="room",
@@ -253,9 +253,9 @@ def test_navigation_path_length_sums_its_segments():
 
     corner_path = NavigationPath(
         [
-            CartesianPoint3Dimensional(0.0, 0.0, 0.0, reference_frame=world.root),
-            CartesianPoint3Dimensional(3.0, 0.0, 0.0, reference_frame=world.root),
-            CartesianPoint3Dimensional(3.0, 4.0, 0.0, reference_frame=world.root),
+            Point3Dimensional(0.0, 0.0, 0.0, reference_frame=world.root),
+            Point3Dimensional(3.0, 0.0, 0.0, reference_frame=world.root),
+            Point3Dimensional(3.0, 4.0, 0.0, reference_frame=world.root),
         ]
     )
 
@@ -273,15 +273,15 @@ def test_navigation_path_reports_how_much_of_it_is_vertical():
 
     climbing_path = NavigationPath(
         [
-            CartesianPoint3Dimensional(0.0, 0.0, 0.0, reference_frame=world.root),
-            CartesianPoint3Dimensional(0.0, 0.0, 2.0, reference_frame=world.root),
-            CartesianPoint3Dimensional(1.0, 0.0, 1.5, reference_frame=world.root),
+            Point3Dimensional(0.0, 0.0, 0.0, reference_frame=world.root),
+            Point3Dimensional(0.0, 0.0, 2.0, reference_frame=world.root),
+            Point3Dimensional(1.0, 0.0, 1.5, reference_frame=world.root),
         ]
     )
     level_path = NavigationPath(
         [
-            CartesianPoint3Dimensional(0.0, 0.0, 1.0, reference_frame=world.root),
-            CartesianPoint3Dimensional(5.0, 0.0, 1.0, reference_frame=world.root),
+            Point3Dimensional(0.0, 0.0, 1.0, reference_frame=world.root),
+            Point3Dimensional(5.0, 0.0, 1.0, reference_frame=world.root),
         ]
     )
 
@@ -327,10 +327,12 @@ def test_adjacency_is_drawn_through_the_portal_the_sets_share(
     )
 
     floor_plan = FloorPlan(
-        EmbeddedPlaneProjection(plane_frame=box_row.graph.search_space.reference_frame)
+        projection=EmbeddedPlaneProjection(
+            plane_frame=box_row.graph.search_space.reference_frame
+        )
     )
 
-    assert floor_plan.coordinates(adjacency.points).tolist() == [
+    assert floor_plan.coordinates(points=adjacency.points).tolist() == [
         [0.5, 0.5],
         [1.0, 0.5],
         [1.5, 0.5],
@@ -345,12 +347,12 @@ def test_the_floor_plan_projects_3d_points_and_keeps_points_on_it():
     world = World()
     with world.modify_world():
         world.add_kinematic_structure_entity(Body(name=PrefixedName("map")))
-    floor_plan = FloorPlan(EmbeddedPlaneProjection(plane_frame=world.root))
+    floor_plan = FloorPlan(projection=EmbeddedPlaneProjection(plane_frame=world.root))
 
     coordinates = floor_plan.coordinates(
-        [
-            CartesianPoint3Dimensional(1.0, 2.0, 3.0, reference_frame=world.root),
-            CartesianPoint2Dimensional(4.0, 5.0, reference_frame=world.root),
+        points=[
+            Point3Dimensional(1.0, 2.0, 3.0, reference_frame=world.root),
+            Point2Dimensional(4.0, 5.0, reference_frame=world.root),
         ]
     )
 
@@ -364,13 +366,13 @@ def test_the_floor_plan_projects_a_3d_point_onto_a_point_on_it():
     world = World()
     with world.modify_world():
         world.add_kinematic_structure_entity(Body(name=PrefixedName("map")))
-    floor_plan = FloorPlan(EmbeddedPlaneProjection(plane_frame=world.root))
+    floor_plan = FloorPlan(projection=EmbeddedPlaneProjection(plane_frame=world.root))
 
     point_on_plane = floor_plan.project_onto_plane(
-        point=CartesianPoint3Dimensional(1.0, 2.0, 3.0, reference_frame=world.root)
+        point=Point3Dimensional(1.0, 2.0, 3.0, reference_frame=world.root)
     )
 
-    assert isinstance(point_on_plane, CartesianPoint2Dimensional)
+    assert isinstance(point_on_plane, Point2Dimensional)
     assert point_on_plane.reference_frame is world.root
     assert (float(point_on_plane.x), float(point_on_plane.y)) == (1.0, 2.0)
 
@@ -420,7 +422,7 @@ def test_query_measures_distance_along_the_graph_not_across_it():
 
     assert (float(query.start.x), float(query.start.y)) == (0.5, 0.5)
     assert (float(query.goal.x), float(query.goal.y)) == (2.5, 0.5)
-    assert float(query.start.euclidean_distance(query.goal)) == pytest.approx(2.0)
+    assert float(query.start.euclidean_distance(other=query.goal)) == pytest.approx(2.0)
 
 
 # %% the scene
@@ -506,7 +508,7 @@ def test_navigation_scene_derives_a_planar_obstacle_collection_for_a_planar_grap
         world=room_world, search_space=search_space, bloat_obstacles=CLEARANCE
     )
     query = hardest_path_query(graph)
-    waypoints = graph.path_from_to(query.start, query.goal)
+    waypoints = graph.path_from_to(start=query.start, goal=query.goal)
 
     scene = NavigationScene(
         graph_of_convex_sets=graph,

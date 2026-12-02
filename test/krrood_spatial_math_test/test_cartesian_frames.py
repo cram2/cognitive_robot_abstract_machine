@@ -12,10 +12,10 @@ from krrood_spatial_math.cartesian_frame_3_dimensional import (
     CartesianFrame3Dimensional,
     CartesianFrame3DimensionalReference,
 )
-from krrood_spatial_math.coordinate_system import CartesianFrame, SpaceT
+from krrood_spatial_math.coordinate_system import CartesianFrame, GenericSpace
 from krrood_spatial_math.embedded_plane import EmbeddedPlane
 from krrood_spatial_math.exceptions import MissingCartesianFrame3DimensionalResolver
-from krrood_spatial_math.space import EuclideanSpace3Dimensional
+from krrood_spatial_math.space import EuclideanSpace
 
 from .dataset.frames import KnownFrames, ThingFrame
 
@@ -31,19 +31,25 @@ def test_a_three_dimensional_cartesian_frame_is_a_cartesian_frame():
     assert issubclass(CartesianFrame3Dimensional, CartesianFrame)
 
 
-def test_a_three_dimensional_cartesian_frame_charts_three_dimensional_euclidean_space():
+def test_a_three_dimensional_cartesian_frame_charts_a_euclidean_space():
+    """
+    The kind of space a body's frame charts is read back from the frame class.
+    """
     assert (
-        CartesianFrame3Dimensional.get_type_of_generic_parameter(parameter=SpaceT)
-        is EuclideanSpace3Dimensional
+        CartesianFrame3Dimensional.get_type_of_generic_parameter(parameter=GenericSpace)
+        is EuclideanSpace
     )
 
 
-def test_a_three_dimensional_cartesian_frame_declares_how_it_transforms_values_into_it():
+def test_a_three_dimensional_cartesian_frame_declares_what_it_computes_within_its_space():
     """
-    Checking the spaces is the frame interface's own; the change itself is the frame's.
+    Checking the spaces is the frame interface's own; changing a value, stating the
+    plane its x-y plane lies on and stating its z-axis are the frame's.
     """
     assert CartesianFrame3Dimensional.__abstractmethods__ == {
-        CartesianFrame3Dimensional.transform_into_own_frame.__name__
+        CartesianFrame3Dimensional.transform_into_own_frame.__name__,
+        "embedded_plane",
+        "z_axis",
     }
 
 
@@ -60,7 +66,7 @@ def test_a_two_dimensional_cartesian_frame_is_a_cartesian_frame():
 
 def test_a_two_dimensional_cartesian_frame_charts_a_plane_in_three_dimensional_space():
     assert (
-        CartesianFrame2Dimensional.get_type_of_generic_parameter(parameter=SpaceT)
+        CartesianFrame2Dimensional.get_type_of_generic_parameter(parameter=GenericSpace)
         is EmbeddedPlane
     )
 

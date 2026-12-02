@@ -1,3 +1,7 @@
+"""
+Exceptions raised while visualizing worlds and spatial types in ROS.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

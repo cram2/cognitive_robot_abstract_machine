@@ -14,10 +14,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import plotly.graph_objects as go
 import rustworkx as rx
-from random_events.interval import Bound, closed, Interval, SimpleInterval
-from random_events.plotting import EventPlotter
-from random_events.product_algebra import Event
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import Bound, closed, Interval, SimpleInterval
+from krrood.random_events.plotting import EventPlotter
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.product_algebra import SimpleEvent
 from rtree import index
 from typing_extensions import Generic, Iterable, Sequence, Self
 
@@ -35,9 +35,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint2Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
@@ -114,6 +114,14 @@ class GraphOfBoundingBoxes(
     @abstractmethod
     def _default_search_space(self) -> BoundingBoxCollection[BoxT]:
         raise NotImplementedError
+
+    @abstractmethod
+    def _express_in_search_space(self, *, point: PointT) -> PointT:
+        """
+        :param point: A point in any reference frame of this graph's world.
+        :return: The point this graph's boxes are compared with, in the search space's
+            reference frame.
+        """
 
     @classmethod
     def box_type(cls) -> type[BoxT]:
@@ -226,7 +234,7 @@ class GraphOfBoundingBoxes(
 
         :return: A list of traces that can be put into a plotly figure.
         """
-        return EventPlotter(self.free_space_event).plot(color="blue")
+        return EventPlotter(event=self.free_space_event).plot(color="blue")
 
     def plot_and_show_free_space(self) -> None:
         import plotly.graph_objects as go
@@ -243,7 +251,7 @@ class GraphOfBoundingBoxes(
             *[node.simple_event for node in self.graph.nodes()]
         )
         occupied_space = ~free_space & self.search_space.event
-        return EventPlotter(occupied_space).plot(color="red")
+        return EventPlotter(event=occupied_space).plot(color="red")
 
     def plot_and_show_occupied_space(self) -> None:
         import plotly.graph_objects as go
@@ -257,7 +265,7 @@ class GraphOfBoundingBoxes(
         :return: The node that contains the point or None if no node contains the point.
         """
         for node in self.graph.nodes():
-            if node.contains(point):
+            if node.contains(point=point):
                 return node
         return None
 
@@ -272,9 +280,10 @@ class GraphOfBoundingBoxes(
         :raises PointOccupiedError: If the point lies within that region but in none of
             its free-space nodes.
         """
-        if not self.search_space.contains(point):
+        point_in_search_space = self._express_in_search_space(point=point)
+        if not self.search_space.contains(point=point_in_search_space):
             raise PointOutsideSearchSpaceError(point, self.search_space.bounding_box())
-        node = self._node_of_point(point)
+        node = self._node_of_point(point_in_search_space)
         if node is None:
             raise PointOccupiedError(point)
         return node
@@ -285,8 +294,10 @@ class GraphOfBoundingBoxes(
         :return: Whether the point lies in one of this graph's free-space nodes; a
             point beyond the region this graph was built over is not.
         """
+        point_in_search_space = self._express_in_search_space(point=point)
         return (
-            self.search_space.contains(point) and self._node_of_point(point) is not None
+            self.search_space.contains(point=point_in_search_space)
+            and self._node_of_point(point_in_search_space) is not None
         )
 
     def nearest_free_point(self, *, point: PointT) -> PointT:
@@ -299,7 +310,7 @@ class GraphOfBoundingBoxes(
         if self.graph.num_nodes() == 0:
             raise NoFreeSpaceError(point=point)
         reference_frame = self.search_space.reference_frame
-        coordinates = self.world.transform(point, reference_frame).to_np()[
+        coordinates = self._express_in_search_space(point=point).to_np()[
             : self.dimensionality
         ]
         nearest = min(
@@ -337,9 +348,8 @@ class GraphOfBoundingBoxes(
         :raises PointOccupiedError: If either point lies within that region but in none
             of its free-space nodes.
         """
-        reference_frame = self.search_space.reference_frame
-        start = self.world.transform(start, reference_frame)
-        goal = self.world.transform(goal, reference_frame)
+        start = self._express_in_search_space(point=start)
+        goal = self._express_in_search_space(point=goal)
 
         start_node = self.node_of_point(start)
         goal_node = self.node_of_point(goal)
@@ -437,22 +447,10 @@ class GraphOfBoundingBoxes(
     def constrain_to_free_space(self, variable: MappedVariable) -> ConditionType:
         """
         Add a where condition to ``variable``'s query, restricting it to lie within this
-        graph's free space.
+        graph's free space: an ``OR`` over one ``AND`` per box of a lower and an upper
+        bound per coordinate of :attr:`free_space_event`.
 
-        The free space is a union of boxes, so the condition is an ``OR`` over one
-        ``AND`` per box, each conjoining a lower and an upper bound per coordinate.
-        Which coordinates that is -- x, y for a planar graph; x, y, z for a
-        volumetric one -- follows from :attr:`free_space_event` alone, so this one
-        implementation serves every :class:`GraphOfBoundingBoxes` subclass.
-
-        ``variable`` is rerooted onto its query's own ``selected_variable`` before
-        its fields are read: a query's own type does not resolve (what it selects
-        lives on ``selected_variable`` instead), and a condition built directly
-        against the selection is exactly what evaluates correctly per query result
-        without needing the query's own rerooting machinery to intervene.
-
-        :param variable: The eql variable to constrain, e.g. a Pose2Dimensional- or
-            CartesianPoint3Dimensional-typed attribute of a query, or the query itself.
+        :param variable: The eql variable to constrain, or the query itself.
         :return: The condition that was added.
         :raises NotNumberLikeFieldError: If ``variable`` has no number-like field for
             one of this graph's spatial coordinates.
@@ -548,16 +546,21 @@ class GraphOfBoundingBoxes(
 
 @dataclass
 class VolumetricGraphOfBoundingBoxes(
-    GraphOfBoundingBoxes[VolumetricBoundingBox, CartesianPoint3Dimensional]
+    GraphOfBoundingBoxes[VolumetricBoundingBox, Point3Dimensional]
 ):
     """
     A graph of convex sets whose nodes are axis-aligned bounding boxes, partitioning
     free space in all three dimensions.
     """
 
+    def _express_in_search_space(
+        self, *, point: Point3Dimensional
+    ) -> Point3Dimensional:
+        return self.world.transform(point, self.search_space.reference_frame)
+
     def _default_search_space(
         self,
-    ) -> BoundingBoxCollection[VolumetricBoundingBox, CartesianPoint3Dimensional]:
+    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional]:
         """
         :return: A search space spanning the entire three-dimensional space around
             ``self.world.root``.
@@ -582,9 +585,7 @@ class VolumetricGraphOfBoundingBoxes(
     @classmethod
     def free_space_from_bounding_boxes(
         cls,
-        bounding_boxes: BoundingBoxCollection[
-            VolumetricBoundingBox, CartesianPoint3Dimensional
-        ],
+        bounding_boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         search_space_event: Event,
     ) -> Event:
         """
@@ -607,7 +608,7 @@ class VolumetricGraphOfBoundingBoxes(
             obstacle = bounding_box.simple_event.as_composite_set()
             obstacle_in_search = obstacle & search_space_event
             if not obstacle_in_search.is_empty():
-                free_space = free_space.subtract_disjoint(obstacle_in_search)
+                free_space = free_space.subtract_disjoint(other=obstacle_in_search)
             if free_space.is_empty():
                 break
         return free_space
@@ -616,9 +617,7 @@ class VolumetricGraphOfBoundingBoxes(
     def free_space_from_semantic_annotation(
         cls,
         *,
-        search_space: BoundingBoxCollection[
-            VolumetricBoundingBox, CartesianPoint3Dimensional
-        ],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         semantic_obstacle_annotation: SemanticEnvironmentAnnotation,
         semantic_wall_annotation: Wall | None = None,
         tolerance=0.001,
@@ -693,9 +692,7 @@ class VolumetricGraphOfBoundingBoxes(
         cls,
         *,
         world: World,
-        search_space: BoundingBoxCollection[
-            VolumetricBoundingBox, CartesianPoint3Dimensional
-        ],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         tolerance=0.001,
         bloat_obstacles: float = 0.0,
         obstacle_height_clearance: float = 0.01,
@@ -732,21 +729,30 @@ class VolumetricGraphOfBoundingBoxes(
 
 @dataclass
 class PlanarGraphOfBoundingBoxes(
-    GraphOfBoundingBoxes[PlanarBoundingBox, CartesianPoint2Dimensional]
+    GraphOfBoundingBoxes[PlanarBoundingBox, Point2Dimensional]
 ):
     """
     A graph of convex sets whose nodes are axis-aligned bounding boxes, partitioning
-    free space on a single navigable plane.
+    free space on a single navigable plane, for base navigation: a query asks whether an
+    x,y footprint is free, and an obstacle blocks a footprint at every height.
 
-    Built for base navigation: the z-axis never enters the decomposition, so a query
-    only has to answer whether an x,y footprint is free -- and an obstacle blocks a
-    footprint at every height, since the robot has to fit through the entire column of
-    space above it, not just its floor-level silhouette.
+    A point given on another plane is taken as its projection onto the search space's.
     """
+
+    def _express_in_search_space(
+        self, *, point: Point2Dimensional
+    ) -> Point2Dimensional:
+        if point.reference_frame == self.search_space.reference_frame:
+            return point
+        return Point2Dimensional.from_point_3_dimensional(
+            point=self.world.transform(
+                point.to_point_3_dimensional(), self.search_space.reference_frame
+            )
+        )
 
     def _default_search_space(
         self,
-    ) -> BoundingBoxCollection[PlanarBoundingBox, CartesianPoint2Dimensional]:
+    ) -> BoundingBoxCollection[PlanarBoundingBox, Point2Dimensional]:
         """
         :return: A search space spanning the entire two-dimensional plane around
             ``self.world.root``.
@@ -769,9 +775,7 @@ class PlanarGraphOfBoundingBoxes(
     @classmethod
     def free_space_from_bounding_boxes(
         cls,
-        bounding_boxes: BoundingBoxCollection[
-            VolumetricBoundingBox, CartesianPoint3Dimensional
-        ],
+        bounding_boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         search_space_event: Event,
     ) -> Event:
         """
@@ -795,16 +799,18 @@ class PlanarGraphOfBoundingBoxes(
             always a subset of its floor footprint.
         :return: The floor-plan free space as a disjoint, two-dimensional Event.
         """
-        free_space = search_space_event.marginal(SpatialVariables.xy)
+        free_space = search_space_event.marginal(variables=SpatialVariables.xy)
         for bounding_box in bounding_boxes:
             obstacle_in_search_space = (
                 bounding_box.simple_event.as_composite_set() & search_space_event
             )
             if obstacle_in_search_space.is_empty():
                 continue
-            obstacle_in_search = obstacle_in_search_space.marginal(SpatialVariables.xy)
+            obstacle_in_search = obstacle_in_search_space.marginal(
+                variables=SpatialVariables.xy
+            )
             if not obstacle_in_search.is_empty():
-                free_space = free_space.subtract_disjoint(obstacle_in_search)
+                free_space = free_space.subtract_disjoint(other=obstacle_in_search)
             if free_space.is_empty():
                 break
         return free_space
@@ -813,9 +819,7 @@ class PlanarGraphOfBoundingBoxes(
     def free_space_from_semantic_annotation(
         cls,
         *,
-        search_space: BoundingBoxCollection[
-            VolumetricBoundingBox, CartesianPoint3Dimensional
-        ],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         semantic_obstacle_annotation: SemanticEnvironmentAnnotation,
         semantic_wall_annotation: Wall | None = None,
         tolerance=0.001,
@@ -854,7 +858,7 @@ class PlanarGraphOfBoundingBoxes(
         floor_search_space = BoundingBoxCollection.from_event(
             cls.box_type(),
             search_space.reference_frame,
-            search_space.event.marginal(SpatialVariables.xy),
+            search_space.event.marginal(variables=SpatialVariables.xy),
         )
 
         nav_obstacles = semantic_obstacle_annotation.build_bloated_obstacle_collection(
@@ -889,8 +893,7 @@ class PlanarGraphOfBoundingBoxes(
         world: World,
         tolerance=0.001,
         search_space: (
-            BoundingBoxCollection[VolumetricBoundingBox, CartesianPoint3Dimensional]
-            | None
+            BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional] | None
         ) = None,
         bloat_obstacles: float = 0.0,
     ) -> Self:

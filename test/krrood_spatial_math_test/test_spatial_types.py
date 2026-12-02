@@ -16,6 +16,7 @@ from krrood.symbolic_math.exceptions import (
     WrongDimensionsError,
 )
 from krrood_spatial_math.exceptions import (
+    FramesOnDifferentPlanesError,
     ReferenceFrameMismatchError,
     SpatialTypesError,
 )
@@ -24,15 +25,17 @@ from krrood_spatial_math.spatial_types import (
     RotationMatrix,
     Quaternion,
     Vector3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     HomogeneousTransformationMatrix3Dimensional,
 )
-from krrood_spatial_math.spatial_types import (
-    Pose3Dimensional,
-    CartesianPoint2Dimensional,
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    HomogeneousTransformationMatrix2Dimensional,
+    Point2Dimensional,
     Pose2Dimensional,
+    Vector2Dimensional,
 )
-from krrood_spatial_math.spatial_types import Pose3Dimensional, SymbolicSpatialType
+from krrood_spatial_math.spatial_types import SymbolicSpatialType
 from krrood_spatial_math.testing.orientation_comparison import (
     assert_same_axis_angle,
     assert_same_orientation,
@@ -120,8 +123,8 @@ class TestRotationMatrix:
         "axis",
         [
             Vector3Dimensional.Z(),
-            Vector3Dimensional.unit_vector(1, 1, 1),
-            Vector3Dimensional.unit_vector(0.2, -0.9, 0.3),
+            Vector3Dimensional.unit_vector(x=1, y=1, z=1),
+            Vector3Dimensional.unit_vector(x=0.2, y=-0.9, z=0.3),
         ],
     )
     def test_axis_angle_is_the_rotation_the_matrix_was_built_from(self, axis, angle):
@@ -140,7 +143,7 @@ class TestRotationMatrix:
         A rotation by more than half a turn reads back as the rest of the full turn
         around the opposite axis.
         """
-        axis = Vector3Dimensional.unit_vector(0.2, -0.9, 0.3)
+        axis = Vector3Dimensional.unit_vector(x=0.2, y=-0.9, z=0.3)
 
         axis_angle = RotationMatrix.from_axis_angle(AxisAngle(axis, angle)).axis_angle
 
@@ -153,13 +156,13 @@ class TestRotationMatrix:
         matrix, as both directions of the axis describe the same rotation.
         """
         rotation = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.unit_vector(0.2, -0.9, 0.3), np.pi)
+            AxisAngle(Vector3Dimensional.unit_vector(x=0.2, y=-0.9, z=0.3), np.pi)
         )
 
         axis_angle = rotation.axis_angle
 
         assert axis_angle.angle.to_np()[0] == pytest.approx(np.pi)
-        assert np.allclose(axis_angle.rotation_matrix.to_np(), rotation.to_np())
+        assert np.allclose(axis_angle.to_coordinate_change().to_np(), rotation.to_np())
 
     def test_axis_angle_of_the_identity_turns_by_zero_around_z(self):
         """
@@ -178,7 +181,7 @@ class TestRotationMatrix:
         """
         variable = sm.FloatVariable("angle")
         rotation = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.unit_vector(0.2, -0.9, 0.3), variable)
+            AxisAngle(Vector3Dimensional.unit_vector(x=0.2, y=-0.9, z=0.3), variable)
         )
 
         derivative = rotation.axis_angle.angle.jacobian(variables=[variable])
@@ -203,8 +206,8 @@ class TestRotationMatrix:
             RotationMatrix.from_rpy(reference_frame=reference_frame).reference_frame
             == reference_frame
         )
-        assert (m1 @ m2).reference_frame == reference_frame
-        assert (m2 @ m1).reference_frame == reference_frame2
+        assert (m1.to_coordinate_change() @ m2).reference_frame == reference_frame
+        assert (m2.to_coordinate_change() @ m1).reference_frame == reference_frame2
         assert m1.x_vector().reference_frame == reference_frame
         assert m1.y_vector().reference_frame == reference_frame
         assert m1.z_vector().reference_frame == reference_frame
@@ -217,10 +220,11 @@ class TestRotationMatrix:
             ).reference_frame
             == reference_frame
         )
-        assert m1.inverse().reference_frame == reference_frame
+        assert m1.inverse().reference_frame is None
 
     def test_matmul_type_preservation(self):
         rotation_matrix = RotationMatrix()
+        rotation = rotation_matrix.to_coordinate_change()
         works = [
             Vector3Dimensional(x=1, y=1, z=1),
             rotation_matrix,
@@ -228,7 +232,7 @@ class TestRotationMatrix:
             Pose3Dimensional(),
             Quaternion(),
             AxisAngle(),
-            CartesianPoint3Dimensional(x=1, y=1, z=1),
+            Point3Dimensional(x=1, y=1, z=1),
         ]
         does_not_work = [
             sm.FloatVariable(name="s"),
@@ -237,18 +241,18 @@ class TestRotationMatrix:
         ]
 
         for other in works:
-            assert isinstance(rotation_matrix @ other, type(other))
+            assert isinstance(rotation @ other, type(other))
         for other in does_not_work:
             with pytest.raises(UnsupportedOperationError):
                 # noinspection PyTypeChecker
-                rotation_matrix @ other
+                rotation @ other
 
     def test_x_y_z_vector(self):
         v = np.array([1, 1, 1])
         v = v / np.linalg.norm(v)
         R_ref = rotation_matrix_from_axis_angle(v, 1)
         R = RotationMatrix().from_axis_angle(
-            AxisAngle(Vector3Dimensional.unit_vector(1, 1, 1), 1)
+            AxisAngle(Vector3Dimensional.unit_vector(x=1, y=1, z=1), 1)
         )
         assert np.allclose(R.x_vector(), R_ref[:, 0])
         assert np.allclose(R.y_vector(), R_ref[:, 1])
@@ -270,12 +274,12 @@ class TestRotationMatrix:
         x = R_ref[:, 0]
         y = R_ref[:, 1]
         z = R_ref[:, 2]
-        x_unit = Vector3Dimensional.from_iterable(x)
-        x_unit.scale(1.1)
-        y_unit = Vector3Dimensional.from_iterable(y)
-        y_unit.scale(0.2)
-        z_unit = Vector3Dimensional.from_iterable(z)
-        z_unit.scale(1.1)
+        x_unit = Vector3Dimensional.from_iterable(data=x)
+        x_unit.scale(a=1.1)
+        y_unit = Vector3Dimensional.from_iterable(data=y)
+        y_unit.scale(a=0.2)
+        z_unit = Vector3Dimensional.from_iterable(data=z)
+        z_unit.scale(a=1.1)
         assert np.allclose(RotationMatrix.from_vectors(x=x_unit, y=y_unit), R_ref)
         assert np.allclose(RotationMatrix.from_vectors(x=x_unit, z=z_unit), R_ref)
         assert np.allclose(RotationMatrix.from_vectors(y=y_unit, z=z_unit), R_ref)
@@ -303,7 +307,7 @@ class TestRotationMatrix:
         expected_x_axis = direction / np.linalg.norm(direction)
 
         result = RotationMatrix.from_x_axis(
-            Vector3Dimensional.from_iterable(direction)
+            Vector3Dimensional.from_iterable(data=direction)
         ).to_np()[:3, :3]
 
         assert np.allclose(result[:, 0], expected_x_axis)
@@ -312,7 +316,7 @@ class TestRotationMatrix:
 
     @pytest.mark.parametrize("q", quaternions)
     def test_from_quaternion(self, q):
-        actual = RotationMatrix.from_quaternion(Quaternion.from_iterable(q))
+        actual = RotationMatrix.from_quaternion(Quaternion.from_iterable(data=q))
         expected = rotation_matrix_from_quaternion(*q)
         assert np.allclose(actual, expected)
 
@@ -329,7 +333,7 @@ class TestRotationMatrix:
     def test_rotation3_axis_angle(self, axis, angle):
         assert np.allclose(
             RotationMatrix.from_axis_angle(
-                AxisAngle(Vector3Dimensional.from_iterable(axis), angle)
+                AxisAngle(Vector3Dimensional.from_iterable(data=axis), angle)
             ),
             rotation_matrix_from_axis_angle(np.array(axis), angle),
         )
@@ -445,7 +449,7 @@ class TestRotationMatrix:
         r = RotationMatrix.from_rpy(0.1, 0.2, 0.3)
 
         # Test orthogonality: R @ R.T = I
-        should_be_identity = r @ r.T
+        should_be_identity = r.to_np() @ r.T.to_np()
         assert np.allclose(should_be_identity, np.eye(4), atol=1e-10)
 
         # Test that determinant is 1 (proper rotation, not reflection)
@@ -462,7 +466,7 @@ class TestRotationMatrix:
         assert isinstance(r_t, RotationMatrix)
 
         # For rotation matrices: R.T = R^(-1)
-        product = r @ r_t
+        product = r.to_np() @ r_t.to_np()
         identity = RotationMatrix()
         assert np.allclose(product, identity, atol=1e-10)
 
@@ -483,7 +487,9 @@ class TestRotationMatrix:
         assert np.allclose(r_inv, r_t, atol=1e-10)
 
         # R @ R^(-1) = I
-        identity_check = r @ r_inv
+        identity_check = (
+            r.to_coordinate_change() @ r_inv.to_coordinate_change()
+        ).to_np()
         identity = RotationMatrix()
         assert np.allclose(identity_check, identity, atol=1e-10)
 
@@ -496,13 +502,17 @@ class TestRotationMatrix:
         r3 = RotationMatrix.from_rpy(0, 0, 0.3)  # Yaw
 
         # Test that composition works
-        combined = r3 @ r2 @ r1
+        combined = (
+            r3.to_coordinate_change()
+            @ r2.to_coordinate_change()
+            @ r1.to_coordinate_change()
+        ).rotation_matrix
         assert isinstance(combined, RotationMatrix)
 
         # Note: Order matters in rotation composition, so this might not be exactly equal
         # but both should be valid rotation matrices
         assert np.allclose(combined.generic_matrix.det(), 1.0)
-        assert np.allclose(combined @ combined.T, np.eye(4), atol=1e-10)
+        assert np.allclose(combined.to_np() @ combined.T.to_np(), np.eye(4), atol=1e-10)
 
     def test_vector_rotation(self):
         """
@@ -515,7 +525,7 @@ class TestRotationMatrix:
 
         # Rotate unit vector along X-axis
         x_axis = Vector3Dimensional.X()
-        rotated = r_z90 @ x_axis
+        rotated = r_z90.to_coordinate_change() @ x_axis
 
         assert isinstance(rotated, Vector3Dimensional)
         # Should become Y-axis
@@ -524,7 +534,7 @@ class TestRotationMatrix:
 
         # Test with regular Vector3Dimensional
         v = Vector3Dimensional(x=1, y=0, z=0)
-        rotated_v = r_z90 @ v
+        rotated_v = r_z90.to_coordinate_change() @ v
         assert isinstance(rotated_v, Vector3Dimensional)
         assert np.allclose(rotated_v[:3], np.array([0, 1, 0]), atol=1e-10)
 
@@ -541,7 +551,7 @@ class TestRotationMatrix:
         r1 = RotationMatrix.from_rpy(0.1, 0.2, 0.3)
         r2 = RotationMatrix.from_rpy(0.2, 0.3, 0.4)
 
-        result = r1 @ r2
+        result = r1.to_coordinate_change() @ r2
         # Frame handling depends on implementation, krrood_test basic structure
         assert hasattr(result, "reference_frame")
 
@@ -586,11 +596,11 @@ class TestRotationMatrix:
     @pytest.mark.parametrize("angle", numbers)
     def test_axis_angle_properties(self, axis, angle):
 
-        axis_unit = Vector3Dimensional.from_iterable(axis)
+        axis_unit = Vector3Dimensional.from_iterable(data=axis)
         r = RotationMatrix.from_axis_angle(AxisAngle(axis_unit, angle))
 
         # Test that axis is preserved (rotation around axis shouldn't change axis)
-        rotated_axis = r @ axis_unit
+        rotated_axis = r.to_coordinate_change() @ axis_unit
         # For rotation around axis, the axis should remain unchanged
         dot_product = axis_unit @ rotated_axis
         assert np.allclose(dot_product, 1.0, atol=1e-10)
@@ -626,7 +636,7 @@ class TestRotationMatrix:
 
         # Should be able to compose with other rotations
         r_numeric = RotationMatrix.from_rpy(0.1, 0, 0)
-        result = r_sym @ r_numeric
+        result = r_sym.to_coordinate_change() @ r_numeric
 
         assert isinstance(result, RotationMatrix)
 
@@ -648,7 +658,9 @@ class TestRotationMatrix:
         assert compiled_rotation.shape == (4, 4)
         assert np.allclose(compiled_rotation.generic_matrix.det(), 1.0)
         assert np.allclose(
-            compiled_rotation @ compiled_rotation.T, np.eye(4), atol=1e-10
+            compiled_rotation.to_np() @ compiled_rotation.T.to_np(),
+            np.eye(4),
+            atol=1e-10,
         )
 
     def test_edge_cases(self):
@@ -689,15 +701,15 @@ class TestRotationMatrix:
         """Test that all operations preserve determinant = 1"""
         r1 = RotationMatrix.from_rpy(0.5, -0.3, 1.2)
         r2 = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.unit_vector(1, 1, 1), 0.8)
+            AxisAngle(Vector3Dimensional.unit_vector(x=1, y=1, z=1), 0.8)
         )
 
         operations_to_test = [
             r1,
             r1.T,
             r1.inverse(),
-            r1 @ r2,
-            r2 @ r1,
+            r1.to_coordinate_change() @ r2,
+            r2.to_coordinate_change() @ r1,
         ]
 
         for r in operations_to_test:
@@ -719,68 +731,66 @@ class TestRotationMatrix:
         np.testing.assert_array_equal(rotation_copy.to_np(), rotation.to_np())
 
 
-class TestCartesianPoint3Dimensional:
+class TestPoint3Dimensional:
     def test_the_midpoint_lies_halfway_between_both_points(self):
-        near = CartesianPoint3Dimensional(x=0, y=2, z=4)
-        far = CartesianPoint3Dimensional(x=2, y=6, z=-4)
+        near = Point3Dimensional(x=0, y=2, z=4)
+        far = Point3Dimensional(x=2, y=6, z=-4)
 
         np.testing.assert_allclose(
-            near.midpoint(far).to_np(),
-            CartesianPoint3Dimensional(x=1, y=4, z=0).to_np(),
+            near.midpoint(other=far).to_np(),
+            Point3Dimensional(x=1, y=4, z=0).to_np(),
         )
 
     def test_the_midpoint_is_the_same_whichever_point_it_is_asked_of(self):
-        near = CartesianPoint3Dimensional(x=0, y=2, z=4)
-        far = CartesianPoint3Dimensional(x=2, y=6, z=-4)
+        near = Point3Dimensional(x=0, y=2, z=4)
+        far = Point3Dimensional(x=2, y=6, z=-4)
 
         np.testing.assert_allclose(
-            near.midpoint(far).to_np(), far.midpoint(near).to_np()
+            near.midpoint(other=far).to_np(), far.midpoint(other=near).to_np()
         )
 
     def test_a_point_meets_itself_where_it_already_is(self):
-        point = CartesianPoint3Dimensional(x=1, y=-2, z=3)
+        point = Point3Dimensional(x=1, y=-2, z=3)
 
-        np.testing.assert_allclose(point.midpoint(point).to_np(), point.to_np())
+        np.testing.assert_allclose(point.midpoint(other=point).to_np(), point.to_np())
 
     def test_the_midpoint_stays_in_the_frame_the_points_were_given_in(self):
         reference_frame = NamedFrame("muh")
-        near = CartesianPoint3Dimensional(
-            x=0, y=0, z=0, reference_frame=reference_frame
-        )
-        far = CartesianPoint3Dimensional(x=2, y=0, z=0, reference_frame=reference_frame)
+        near = Point3Dimensional(x=0, y=0, z=0, reference_frame=reference_frame)
+        far = Point3Dimensional(x=2, y=0, z=0, reference_frame=reference_frame)
 
-        assert near.midpoint(far).reference_frame is reference_frame
+        assert near.midpoint(other=far).reference_frame is reference_frame
 
     def test_distance_point_to_line_segment1(self):
-        p = CartesianPoint3Dimensional(x=0, y=0, z=0)
-        start = CartesianPoint3Dimensional(x=0, y=0, z=-1)
-        end = CartesianPoint3Dimensional(x=0, y=0, z=1)
-        distance = p.distance_to_line_segment(start, end)[0]
-        nearest = p.distance_to_line_segment(start, end)[1]
+        p = Point3Dimensional(x=0, y=0, z=0)
+        start = Point3Dimensional(x=0, y=0, z=-1)
+        end = Point3Dimensional(x=0, y=0, z=1)
+        distance = p.distance_to_line_segment(line_start=start, line_end=end)[0]
+        nearest = p.distance_to_line_segment(line_start=start, line_end=end)[1]
         assert np.allclose(distance, 0)
         assert np.allclose(nearest, p)
 
     def test_distance_point_to_line_segment2(self):
-        p = CartesianPoint3Dimensional(x=0, y=1, z=0.5)
-        start = CartesianPoint3Dimensional(x=0, y=0, z=0)
-        end = CartesianPoint3Dimensional(x=0, y=0, z=1)
-        distance = p.distance_to_line_segment(start, end)[0]
-        nearest = p.distance_to_line_segment(start, end)[1]
+        p = Point3Dimensional(x=0, y=1, z=0.5)
+        start = Point3Dimensional(x=0, y=0, z=0)
+        end = Point3Dimensional(x=0, y=0, z=1)
+        distance = p.distance_to_line_segment(line_start=start, line_end=end)[0]
+        nearest = p.distance_to_line_segment(line_start=start, line_end=end)[1]
         assert np.allclose(distance, 1)
-        assert np.allclose(nearest, CartesianPoint3Dimensional(x=0, y=0, z=0.5))
+        assert np.allclose(nearest, Point3Dimensional(x=0, y=0, z=0.5))
 
     def test_distance_point_to_line_segment3(self):
-        p = CartesianPoint3Dimensional(x=0, y=1, z=2)
-        start = CartesianPoint3Dimensional(x=0, y=0, z=0)
-        end = CartesianPoint3Dimensional(x=0, y=0, z=1)
-        distance = p.distance_to_line_segment(start, end)[0]
-        nearest = p.distance_to_line_segment(start, end)[1]
+        p = Point3Dimensional(x=0, y=1, z=2)
+        start = Point3Dimensional(x=0, y=0, z=0)
+        end = Point3Dimensional(x=0, y=0, z=1)
+        distance = p.distance_to_line_segment(line_start=start, line_end=end)[0]
+        nearest = p.distance_to_line_segment(line_start=start, line_end=end)[1]
         assert np.allclose(distance, 1.4142135623730951)
-        assert np.allclose(nearest, CartesianPoint3Dimensional(x=0, y=0, z=1.0))
+        assert np.allclose(nearest, Point3Dimensional(x=0, y=0, z=1.0))
 
     @pytest.mark.parametrize("v", [np.array([1, 2, 3.0]), [0, 0, 0.0], (-1, 0, 0.0)])
     def test_norm(self, v):
-        p = CartesianPoint3Dimensional.from_iterable(v)
+        p = Point3Dimensional.from_iterable(data=v)
         actual = p.norm()
         expected = np.linalg.norm(v)
         assert np.allclose(actual, expected)
@@ -790,8 +800,8 @@ class TestCartesianPoint3Dimensional:
         `from_iterable` must not alias a SymbolicMathType input's casadi_sx: the result
         must own an independent container from the source.
         """
-        source = CartesianPoint3Dimensional(x=1, y=2, z=3)
-        result = CartesianPoint3Dimensional.from_iterable(source)
+        source = Point3Dimensional(x=1, y=2, z=3)
+        result = Point3Dimensional.from_iterable(data=source)
         assert result.casadi_sx is not source.casadi_sx
 
     def test_from_iterable_copies_a_raw_casadi_sx_input(self):
@@ -799,8 +809,8 @@ class TestCartesianPoint3Dimensional:
         `from_iterable` must not alias a raw casadi_sx input: the result must own its
         own container rather than the one passed in.
         """
-        source = CartesianPoint3Dimensional(x=1, y=2, z=3)
-        result = CartesianPoint3Dimensional.from_iterable(source.casadi_sx)
+        source = Point3Dimensional(x=1, y=2, z=3)
+        result = Point3Dimensional.from_iterable(data=source.casadi_sx)
         assert result.casadi_sx is not source.casadi_sx
 
     def test_init(self):
@@ -808,30 +818,30 @@ class TestCartesianPoint3Dimensional:
         s = sm.FloatVariable(name="s")
         e = sm.Scalar(1)
         v = Vector3Dimensional(x=1, y=1, z=1)
-        p = CartesianPoint3Dimensional(x=l[0], y=l[1], z=l[2])
+        p = Point3Dimensional(x=l[0], y=l[1], z=l[2])
         r = RotationMatrix()
         q = Quaternion()
         t = HomogeneousTransformationMatrix3Dimensional()
 
-        CartesianPoint3Dimensional()
-        CartesianPoint3Dimensional(x=s, y=e, z=0)
+        Point3Dimensional()
+        Point3Dimensional(x=s, y=e, z=0)
         assert np.allclose(p[3], 1)
         assert np.allclose(p[:3], l)
 
-        CartesianPoint3Dimensional.from_iterable(v)
-        CartesianPoint3Dimensional.from_iterable(l)
+        Point3Dimensional.from_iterable(data=v)
+        Point3Dimensional.from_iterable(data=l)
         with pytest.raises(WrongDimensionsError):
-            CartesianPoint3Dimensional.from_iterable(r.to_np())
+            Point3Dimensional.from_iterable(data=r.to_np())
         with pytest.raises(WrongDimensionsError):
-            CartesianPoint3Dimensional.from_iterable(t.to_np())
+            Point3Dimensional.from_iterable(data=t.to_np())
         with pytest.raises(WrongDimensionsError):
-            CartesianPoint3Dimensional.from_iterable(t.to_np())
+            Point3Dimensional.from_iterable(data=t.to_np())
 
     @pytest.mark.parametrize("condition", bool_values)
     def test_if_greater_zero(self, condition):
         if_result, else_result = (
-            CartesianPoint3Dimensional(1, 2, 3),
-            CartesianPoint3Dimensional(4, 5, 6),
+            Point3Dimensional(1, 2, 3),
+            Point3Dimensional(4, 5, 6),
         )
         actual = sm.if_greater_zero(condition, if_result, else_result)
         expected = if_result if condition > 0 else else_result
@@ -839,16 +849,16 @@ class TestCartesianPoint3Dimensional:
 
     def test_arithmetic_operations(self):
         """
-        Test all allowed arithmetic operations on CartesianPoint3Dimensional.
+        Test all allowed arithmetic operations on Point3Dimensional.
         """
-        p1 = CartesianPoint3Dimensional(x=1, y=2, z=3)
-        p2 = CartesianPoint3Dimensional(x=4, y=5, z=6)
+        p1 = Point3Dimensional(x=1, y=2, z=3)
+        p2 = Point3Dimensional(x=4, y=5, z=6)
         v = Vector3Dimensional(x=1, y=1, z=1)
         s = sm.FloatVariable(name="s")
 
         # Test Point + Vector = Point (translate point by vector)
         result = p1 + v
-        assert isinstance(result, CartesianPoint3Dimensional)
+        assert isinstance(result, Point3Dimensional)
         assert result.x == 2 and result.y == 3 and result.z == 4
         assert result[3] == 1  # Homogeneous coordinate preserved
         assert result.reference_frame == p1.reference_frame
@@ -862,14 +872,14 @@ class TestCartesianPoint3Dimensional:
 
         # Test Point - Vector = Point (translate point by negative vector)
         result3 = p2 - v
-        assert isinstance(result3, CartesianPoint3Dimensional)
+        assert isinstance(result3, Point3Dimensional)
         assert result3.x == 3 and result3.y == 4 and result3.z == 5
         assert result3[3] == 1
         assert result3.reference_frame == p2.reference_frame
 
         # Test -Point = Point (negate all coordinates)
         result4 = -p1
-        assert isinstance(result4, CartesianPoint3Dimensional)
+        assert isinstance(result4, Point3Dimensional)
         assert result4.x == -1 and result4.y == -2 and result4.z == -3
         assert result4[3] == 1
         assert result4.reference_frame == p1.reference_frame
@@ -882,9 +892,9 @@ class TestCartesianPoint3Dimensional:
 
         # Test operations with symbolic expressions
         x = sm.FloatVariable(name="x")
-        p_symbolic = CartesianPoint3Dimensional(x, y=2, z=3)
+        p_symbolic = Point3Dimensional(x, y=2, z=3)
         result6 = p_symbolic + v
-        assert isinstance(result6, CartesianPoint3Dimensional)
+        assert isinstance(result6, Point3Dimensional)
         assert result6[3] == 1
 
         # Test property access
@@ -893,7 +903,7 @@ class TestCartesianPoint3Dimensional:
         assert p1.z == 3
 
         # Test property assignment
-        p_copy = CartesianPoint3Dimensional(x=1, y=2, z=3)
+        p_copy = Point3Dimensional(x=1, y=2, z=3)
         p_copy.x = 10
         p_copy.y = 20
         p_copy.z = 30
@@ -904,7 +914,7 @@ class TestCartesianPoint3Dimensional:
         """
         Test x, y, z property getters and setters.
         """
-        p = CartesianPoint3Dimensional(x=1, y=2, z=3)
+        p = Point3Dimensional(x=1, y=2, z=3)
 
         # Test getters
         assert p.x == 1
@@ -924,8 +934,8 @@ class TestCartesianPoint3Dimensional:
         """
         Test geometric operations specific to points.
         """
-        p1 = CartesianPoint3Dimensional(x=0, y=0, z=0)  # Origin
-        p2 = CartesianPoint3Dimensional(x=3, y=4, z=0)  # Point on XY plane
+        p1 = Point3Dimensional(x=0, y=0, z=0)  # Origin
+        p2 = Point3Dimensional(x=3, y=4, z=0)  # Point on XY plane
 
         # Distance between points (via subtraction and norm)
         displacement = p2 - p1
@@ -935,7 +945,7 @@ class TestCartesianPoint3Dimensional:
 
         # Midpoint calculation
         midpoint = p1 + (p2 - p1) * 0.5
-        assert isinstance(midpoint, CartesianPoint3Dimensional)
+        assert isinstance(midpoint, Point3Dimensional)
         assert np.allclose(midpoint.x, 1.5)
         assert np.allclose(midpoint.y, 2.0)
         assert np.allclose(midpoint.z, 0.0)
@@ -944,7 +954,7 @@ class TestCartesianPoint3Dimensional:
         """
         Test that reference frames are properly preserved through operations.
         """
-        p1 = CartesianPoint3Dimensional(x=1, y=2, z=3)  # reference_frame=some_frame
+        p1 = Point3Dimensional(x=1, y=2, z=3)  # reference_frame=some_frame
         v = Vector3Dimensional(x=1, y=1, z=1)
 
         # Operations should preserve the reference frame of the point
@@ -955,13 +965,13 @@ class TestCartesianPoint3Dimensional:
         assert result.reference_frame == p1.reference_frame
 
         # Point - Point should preserve reference frame of left operand
-        p2 = CartesianPoint3Dimensional(x=4, y=5, z=6)
+        p2 = Point3Dimensional(x=4, y=5, z=6)
         result = p1 - p2
         assert isinstance(result, Vector3Dimensional)
         assert result.reference_frame == p1.reference_frame
 
     def test_invalid_add(self):
-        point = CartesianPoint3Dimensional()
+        point = Point3Dimensional()
         does_not_work = [
             1.0,
             point,
@@ -977,7 +987,7 @@ class TestCartesianPoint3Dimensional:
                 point + other
 
     def test_invalid_sub(self):
-        point = CartesianPoint3Dimensional()
+        point = Point3Dimensional()
         does_not_work = [
             1.0,
             RotationMatrix(),
@@ -992,7 +1002,7 @@ class TestCartesianPoint3Dimensional:
                 point - other
 
     def test_invalid_multiplication(self):
-        point = CartesianPoint3Dimensional()
+        point = Point3Dimensional()
         does_not_work = [
             1.0,
             RotationMatrix(),
@@ -1007,7 +1017,7 @@ class TestCartesianPoint3Dimensional:
                 point * other
 
     def test_invalid_division(self):
-        point = CartesianPoint3Dimensional()
+        point = Point3Dimensional()
         does_not_work = [
             1.0,
             RotationMatrix(),
@@ -1022,7 +1032,7 @@ class TestCartesianPoint3Dimensional:
                 point / other
 
     def test_invalid_mat_mul(self):
-        point = CartesianPoint3Dimensional()
+        point = Point3Dimensional()
         does_not_work = [
             1.0,
             RotationMatrix(),
@@ -1039,8 +1049,8 @@ class TestCartesianPoint3Dimensional:
     @pytest.mark.parametrize("p1_data", points)
     @pytest.mark.parametrize("p2_data", points)
     def test_distance_property_based(self, p1_data, p2_data):
-        p1 = CartesianPoint3Dimensional.from_iterable(p1_data)
-        p2 = CartesianPoint3Dimensional.from_iterable(p2_data)
+        p1 = Point3Dimensional.from_iterable(data=p1_data)
+        p2 = Point3Dimensional.from_iterable(data=p2_data)
 
         # Distance via subtraction and norm
         displacement = p2 - p1
@@ -1055,61 +1065,67 @@ class TestCartesianPoint3Dimensional:
         """
         Test transformation matrix operations with points.
         """
-        p = CartesianPoint3Dimensional(x=1, y=2, z=3)
+        p = Point3Dimensional(x=1, y=2, z=3)
         t = HomogeneousTransformationMatrix3Dimensional()
 
         # Test matrix @ point = point (homogeneous transformation)
         result = t @ p
-        assert isinstance(result, CartesianPoint3Dimensional)
+        assert isinstance(result, Point3Dimensional)
         assert result[3] == 1  # Homogeneous coordinate preserved
 
     def test_project_to_line(self):
-        point = CartesianPoint3Dimensional(x=1, y=2, z=3)
-        line_point = CartesianPoint3Dimensional(x=0, y=0, z=0)
+        point = Point3Dimensional(x=1, y=2, z=3)
+        line_point = Point3Dimensional(x=0, y=0, z=0)
         line_direction = Vector3Dimensional(x=1, y=2, z=3)  # Point lies on this line
-        point, distance = point.project_to_line(line_point, line_direction)
+        point, distance = point.project_to_line(
+            line_point=line_point, line_direction=line_direction
+        )
         assert np.allclose(distance, 0.0)
         assert np.allclose(point, np.array([1, 2, 3, 1]))
 
-        point = CartesianPoint3Dimensional(x=1, y=0, z=0)
-        line_point = CartesianPoint3Dimensional(x=0, y=0, z=0)
+        point = Point3Dimensional(x=1, y=0, z=0)
+        line_point = Point3Dimensional(x=0, y=0, z=0)
         line_direction = Vector3Dimensional(x=0, y=1, z=0)  # Y-axis
-        point, distance = point.project_to_line(line_point, line_direction)
+        point, distance = point.project_to_line(
+            line_point=line_point, line_direction=line_direction
+        )
         assert np.allclose(distance, 1.0)
         assert np.allclose(point, np.array([0, 0, 0, 1]))
 
-        point = CartesianPoint3Dimensional(x=0, y=0, z=5)
-        line_point = CartesianPoint3Dimensional(x=0, y=0, z=0)
+        point = Point3Dimensional(x=0, y=0, z=5)
+        line_point = Point3Dimensional(x=0, y=0, z=0)
         line_direction = Vector3Dimensional(x=1, y=0, z=0)  # X-axis
-        point, distance = point.project_to_line(line_point, line_direction)
+        point, distance = point.project_to_line(
+            line_point=line_point, line_direction=line_direction
+        )
         assert np.allclose(distance, 5.0)
         assert np.allclose(point, np.array([0, 0, 0, 1]))
 
     def test_project_to_plane(self):
-        p = CartesianPoint3Dimensional(x=0, y=0, z=1)
+        p = Point3Dimensional(x=0, y=0, z=1)
         actual, distance = p.project_to_plane(
             frame_V_plane_vector1=Vector3Dimensional.X(),
             frame_V_plane_vector2=Vector3Dimensional.Y(),
         )
-        expected = CartesianPoint3Dimensional(x=0, y=0, z=0)
+        expected = Point3Dimensional(x=0, y=0, z=0)
         assert np.allclose(actual, expected)
         assert np.allclose(distance, 1)
 
     def test_compilation_and_execution(self):
         """
-        Test that CartesianPoint3Dimensional operations compile and execute correctly.
+        Test that Point3Dimensional operations compile and execute correctly.
         """
         # Test point arithmetic compilation
-        compiled_add = CartesianPoint3Dimensional(x=1, y=2, z=3) + Vector3Dimensional(
+        compiled_add = Point3Dimensional(x=1, y=2, z=3) + Vector3Dimensional(
             x=1, y=1, z=1
         )
         expected = np.array([2, 3, 4, 1])
         assert np.allclose(compiled_add, expected)
 
         # Test point subtraction compilation
-        compiled_sub = CartesianPoint3Dimensional(
-            x=5, y=6, z=7
-        ) - CartesianPoint3Dimensional(x=1, y=2, z=3)
+        compiled_sub = Point3Dimensional(x=5, y=6, z=7) - Point3Dimensional(
+            x=1, y=2, z=3
+        )
         expected_vector = np.array([4, 4, 4, 0])  # Result is a Vector3Dimensional
         assert np.allclose(compiled_sub, expected_vector)
 
@@ -1118,24 +1134,24 @@ class TestCartesianPoint3Dimensional:
         Test edge cases and boundary conditions.
         """
         # Test with zero coordinates
-        p_zero = CartesianPoint3Dimensional(x=0, y=0, z=0)
+        p_zero = Point3Dimensional(x=0, y=0, z=0)
         assert p_zero[0] == 0 and p_zero[1] == 0 and p_zero[2] == 0
         assert p_zero[3] == 1
 
         # Test with negative coordinates
-        p_neg = CartesianPoint3Dimensional(x=-1, y=-2, z=-3)
+        p_neg = Point3Dimensional(x=-1, y=-2, z=-3)
         assert p_neg[0] == -1 and p_neg[1] == -2 and p_neg[2] == -3
         assert p_neg[3] == 1
 
         # Test very large coordinates
         large_val = 1e6
-        p_large = CartesianPoint3Dimensional(x=large_val, y=large_val, z=large_val)
+        p_large = Point3Dimensional(x=large_val, y=large_val, z=large_val)
         assert p_large[0] == large_val
         assert p_large[3] == 1
 
         # Test very small coordinates
         small_val = 1e-6
-        p_small = CartesianPoint3Dimensional(x=small_val, y=small_val, z=small_val)
+        p_small = Point3Dimensional(x=small_val, y=small_val, z=small_val)
         assert p_small[0] == small_val
         assert p_small[3] == 1
 
@@ -1144,12 +1160,12 @@ class TestCartesianPoint3Dimensional:
         Test operations with symbolic expressions.
         """
         x, y, z = sm.create_float_variables(["x", "y", "z"])
-        p_symbolic = CartesianPoint3Dimensional(x=x, y=y, z=z)
-        p_numeric = CartesianPoint3Dimensional(x=1, y=2, z=3)
+        p_symbolic = Point3Dimensional(x=x, y=y, z=z)
+        p_numeric = Point3Dimensional(x=1, y=2, z=3)
 
         # Test symbolic point operations
         result = p_symbolic + Vector3Dimensional(x=1, y=1, z=1)
-        assert isinstance(result, CartesianPoint3Dimensional)
+        assert isinstance(result, Point3Dimensional)
         assert result[3] == 1
 
         # Test mixed symbolic/numeric operations
@@ -1164,12 +1180,16 @@ class TestCartesianPoint3Dimensional:
 
 
 class TestVector3:
+    """
+    Building, combining and measuring 3D vectors.
+    """
+
     @pytest.mark.parametrize("u", unit_vectors3)
     @pytest.mark.parametrize("v", unit_vectors3)
     def test_cross(self, u, v):
         assert np.allclose(
-            Vector3Dimensional.from_iterable(u).cross(
-                Vector3Dimensional.from_iterable(v)
+            Vector3Dimensional.from_iterable(data=u).cross(
+                other=Vector3Dimensional.from_iterable(data=v)
             )[:3],
             np.cross(u, v),
         )
@@ -1179,7 +1199,7 @@ class TestVector3:
         s = sm.FloatVariable(name="s")
         e = sm.Scalar(1)
         v = Vector3Dimensional(x=1, y=1, z=1)
-        p = CartesianPoint3Dimensional(x=1, y=1, z=1)
+        p = Point3Dimensional(x=1, y=1, z=1)
         r = RotationMatrix()
         q = Quaternion()
         t = HomogeneousTransformationMatrix3Dimensional()
@@ -1192,24 +1212,24 @@ class TestVector3:
         assert v[2] == l[2]
         assert v[3] == 0  # Vector3Dimensional has 0 in homogeneous coordinate
 
-        Vector3Dimensional.from_iterable(v)
+        Vector3Dimensional.from_iterable(data=v)
         Vector3Dimensional.from_iterable(
-            p
-        )  # Can create Vector3Dimensional from CartesianPoint3Dimensional
-        Vector3Dimensional.from_iterable(v)
-        Vector3Dimensional.from_iterable(v.casadi_sx)
-        Vector3Dimensional.from_iterable(l)
-        Vector3Dimensional.from_iterable(q)
+            data=p
+        )  # Can create Vector3Dimensional from Point3Dimensional
+        Vector3Dimensional.from_iterable(data=v)
+        Vector3Dimensional.from_iterable(data=v.casadi_sx)
+        Vector3Dimensional.from_iterable(data=l)
+        Vector3Dimensional.from_iterable(data=q)
         with pytest.raises(WrongDimensionsError):
-            Vector3Dimensional.from_iterable(r.to_np())
+            Vector3Dimensional.from_iterable(data=r.to_np())
         with pytest.raises(WrongDimensionsError):
-            Vector3Dimensional.from_iterable(t.to_np())
+            Vector3Dimensional.from_iterable(data=t.to_np())
         with pytest.raises(WrongDimensionsError):
-            Vector3Dimensional.from_iterable(t.to_np())
+            Vector3Dimensional.from_iterable(data=t.to_np())
 
     @pytest.mark.parametrize("v", points)
     def test_is_length_1(self, v):
-        unit_v = Vector3Dimensional.unit_vector(*v)
+        unit_v = Vector3Dimensional.unit_vector(x=v[0], y=v[1], z=v[2])
         assert np.allclose(unit_v.norm(), 1)
 
     def test_length_0(self):
@@ -1219,7 +1239,7 @@ class TestVector3:
     @pytest.mark.parametrize("v", points)
     def test_norm(self, v):
         expected = np.linalg.norm(v)
-        v = Vector3Dimensional.from_iterable(v)
+        v = Vector3Dimensional.from_iterable(data=v)
         actual = v.norm()
         assert np.allclose(actual, expected)
 
@@ -1227,9 +1247,9 @@ class TestVector3:
     @pytest.mark.parametrize("denominator", numbers)
     @pytest.mark.parametrize("if_nan", unit_vectors3)
     def test_save_division(self, nominator, denominator, if_nan):
-        nominator_expr = Vector3Dimensional.from_iterable(nominator)
+        nominator_expr = Vector3Dimensional.from_iterable(data=nominator)
         denominator_expr = sm.Scalar(data=denominator)
-        if_nan_expr = Vector3Dimensional.from_iterable(if_nan)
+        if_nan_expr = Vector3Dimensional.from_iterable(data=if_nan)
         result = nominator_expr.safe_division(
             other=denominator_expr, if_nan=if_nan_expr
         )
@@ -1241,9 +1261,9 @@ class TestVector3:
     @pytest.mark.parametrize("u", points)
     @pytest.mark.parametrize("v", points)
     def test_dot(self, u, v):
-        result = Vector3Dimensional.from_iterable(u) @ Vector3Dimensional.from_iterable(
-            v
-        )
+        result = Vector3Dimensional.from_iterable(
+            data=u
+        ) @ Vector3Dimensional.from_iterable(data=v)
         expected = np.dot(u, v.T)
         assert np.allclose(result, expected)
 
@@ -1254,14 +1274,14 @@ class TestVector3:
         v1 = Vector3Dimensional(x=1, y=0, z=0)
         v2 = Vector3Dimensional(x=0, y=1, z=0)
 
-        result = v1.cross(v2)
+        result = v1.cross(other=v2)
         assert isinstance(result, Vector3Dimensional)
         assert result[3] == 0
         # Cross product of x and y unit vectors should be z unit vector
         assert np.allclose(result[:3], np.array([0, 0, 1]))
 
         # Cross product is anti-commutative
-        result2 = v2.cross(v1)
+        result2 = v2.cross(other=v1)
         assert np.allclose(result2[:3], np.array([0, 0, -1]))
 
     def test_properties(self):
@@ -1318,7 +1338,7 @@ class TestVector3:
     def test_angle_between(self):
         v1 = Vector3Dimensional(x=1, y=0, z=0)
         v2 = Vector3Dimensional(x=0, y=1, z=0)
-        angle = v1.angle_between(v2)
+        angle = v1.angle_between(other=v2)
         assert np.allclose(angle, np.pi / 2)
 
     def test_scale_method(self):
@@ -1329,13 +1349,13 @@ class TestVector3:
 
         # Safe scaling (default)
         v_copy = Vector3Dimensional(x=3, y=4, z=0)
-        v_copy.scale(10)
+        v_copy.scale(a=10)
         expected_norm = v_copy.norm()
         assert np.allclose(expected_norm, 10)
 
         # Unsafe scaling
         v_copy2 = Vector3Dimensional(x=3, y=4, z=0)
-        v_copy2.scale(10, unsafe=True)
+        v_copy2.scale(a=10, unsafe=True)
         expected_norm2 = v_copy2.norm()
         assert np.allclose(expected_norm2, 10)
 
@@ -1343,7 +1363,7 @@ class TestVector3:
         vector = Vector3Dimensional()
         does_not_work = [
             1.0,
-            CartesianPoint3Dimensional(),
+            Point3Dimensional(),
             RotationMatrix(),
             Quaternion(),
             HomogeneousTransformationMatrix3Dimensional(),
@@ -1359,7 +1379,7 @@ class TestVector3:
         vector = Vector3Dimensional()
         does_not_work = [
             1.0,
-            CartesianPoint3Dimensional(),
+            Point3Dimensional(),
             RotationMatrix(),
             Quaternion(),
             HomogeneousTransformationMatrix3Dimensional(),
@@ -1375,7 +1395,7 @@ class TestVector3:
         vector = Vector3Dimensional()
         does_not_work = [
             vector,
-            CartesianPoint3Dimensional(),
+            Point3Dimensional(),
             RotationMatrix(),
             Quaternion(),
             HomogeneousTransformationMatrix3Dimensional(),
@@ -1390,7 +1410,7 @@ class TestVector3:
         vector = Vector3Dimensional()
         does_not_work = [
             vector,
-            CartesianPoint3Dimensional(),
+            Point3Dimensional(),
             RotationMatrix(),
             Quaternion(),
             HomogeneousTransformationMatrix3Dimensional(),
@@ -1405,7 +1425,7 @@ class TestVector3:
         vector = Vector3Dimensional()
         does_not_work = [
             1.0,
-            CartesianPoint3Dimensional(),
+            Point3Dimensional(),
             RotationMatrix(),
             Quaternion(),
             HomogeneousTransformationMatrix3Dimensional(),
@@ -1419,7 +1439,7 @@ class TestVector3:
 
     @pytest.mark.parametrize("v_data", points)
     def test_norm_property_based(self, v_data):
-        v = Vector3Dimensional.from_iterable(v_data)
+        v = Vector3Dimensional.from_iterable(data=v_data)
         actual = v.norm()
 
         expected = np.linalg.norm(v_data)
@@ -1431,20 +1451,20 @@ class TestVector3:
         Test edge cases for from_iterable class method.
         """
         # Test with different iterable types
-        v1 = Vector3Dimensional.from_iterable([1, 2, 3])
+        v1 = Vector3Dimensional.from_iterable(data=[1, 2, 3])
         assert v1[0] == 1 and v1[1] == 2 and v1[2] == 3 and v1[3] == 0
 
-        v2 = Vector3Dimensional.from_iterable((4, 5, 6))
+        v2 = Vector3Dimensional.from_iterable(data=(4, 5, 6))
         assert v2[0] == 4 and v2[1] == 5 and v2[2] == 6 and v2[3] == 0
 
-        v3 = Vector3Dimensional.from_iterable(np.array([7, 8, 9]))
+        v3 = Vector3Dimensional.from_iterable(data=np.array([7, 8, 9]))
         assert v3[0] == 7 and v3[1] == 8 and v3[2] == 9 and v3[3] == 0
 
         # Test reference frame inheritance
         existing_vector = Vector3Dimensional(
             x=1, y=2, z=3
         )  # reference_frame=some_frame
-        new_vector = Vector3Dimensional.from_iterable(existing_vector)
+        new_vector = Vector3Dimensional.from_iterable(data=existing_vector)
         assert new_vector.reference_frame == existing_vector.reference_frame
 
     def test_from_iterable_copies_a_symbolic_math_type_input(self):
@@ -1453,7 +1473,7 @@ class TestVector3:
         must own an independent container from the source.
         """
         source = Vector3Dimensional(x=1, y=2, z=3)
-        result = Vector3Dimensional.from_iterable(source)
+        result = Vector3Dimensional.from_iterable(data=source)
         assert result.casadi_sx is not source.casadi_sx
 
     def test_from_iterable_copies_a_raw_casadi_sx_input(self):
@@ -1462,7 +1482,7 @@ class TestVector3:
         own container rather than the one passed in.
         """
         source = Vector3Dimensional(x=1, y=2, z=3)
-        result = Vector3Dimensional.from_iterable(source.casadi_sx)
+        result = Vector3Dimensional.from_iterable(data=source.casadi_sx)
         assert result.casadi_sx is not source.casadi_sx
 
     def test_compilation_and_execution(self):
@@ -1477,17 +1497,17 @@ class TestVector3:
         v2 = Vector3Dimensional(x=1, y=2, z=3)
 
         # Test dot product compilation
-        dot_expr = v1.dot(v2)
+        dot_expr = v1.dot(other=v2)
         compiled_dot = Vector3Dimensional(x=1, y=2, z=3).dot(
-            Vector3Dimensional(x=1, y=2, z=3)
+            other=Vector3Dimensional(x=1, y=2, z=3)
         )
         expected = 1 * 1 + 2 * 2 + 3 * 3  # = 14
         assert np.allclose(compiled_dot, expected)
 
         # Test cross product compilation
-        cross_expr = v1.cross(v2)
+        cross_expr = v1.cross(other=v2)
         compiled_cross = Vector3Dimensional(x=2, y=3, z=4).cross(
-            Vector3Dimensional(x=1, y=2, z=3)
+            other=Vector3Dimensional(x=1, y=2, z=3)
         )
         expected_cross = np.cross([2, 3, 4], [1, 2, 3])
         assert np.allclose(compiled_cross[:3], expected_cross)
@@ -1501,12 +1521,12 @@ class TestVector3:
         expected = np.array([1, 0, 0, 0])
         assert np.allclose(projected_cone, expected, atol=1e-10)
 
-        # projected_cone = v.project_to_cone(frame_V_cone_axis=Vector3Dimensional(1,1,0), cone_theta=np.pi/2)
-        # expected = np.array([1, 0, 0, 0])
-        # assert np.allclose()(projected_cone, expected, atol=1e-10)
-
 
 class TestTransformationMatrix:
+    """
+    Rigid transformations of 3D frames, and how values are re-expressed through them.
+    """
+
     def test_json(self):
         """
         Test that the JSON serialization works correctly.
@@ -1528,7 +1548,7 @@ class TestTransformationMatrix:
             reference_frame=reference_frame2, child_frame=child_frame2
         )
 
-        p = CartesianPoint3Dimensional(reference_frame=reference_frame)
+        p = Point3Dimensional(reference_frame=reference_frame)
         v = Vector3Dimensional(reference_frame=reference_frame)
         r = RotationMatrix(reference_frame=reference_frame)
 
@@ -1541,7 +1561,7 @@ class TestTransformationMatrix:
 
         with pytest.raises(SpatialTypesError):
             t = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                CartesianPoint3Dimensional(reference_frame=reference_frame2), r
+                Point3Dimensional(reference_frame=reference_frame2), r
             )
 
         t = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
@@ -1587,7 +1607,7 @@ class TestTransformationMatrix:
             with pytest.raises(ReferenceFrameMismatchError):
                 t1 @ value
         for value_type in [
-            CartesianPoint3Dimensional,
+            Point3Dimensional,
             Vector3Dimensional,
             RotationMatrix,
         ]:
@@ -1599,9 +1619,8 @@ class TestTransformationMatrix:
         works = [
             Vector3Dimensional(x=1, y=1, z=1),
             transform,
-            RotationMatrix(),
             Pose3Dimensional(),
-            CartesianPoint3Dimensional(x=1, y=1, z=1),
+            Point3Dimensional(x=1, y=1, z=1),
             Quaternion(),
             AxisAngle(),
         ]
@@ -1611,12 +1630,13 @@ class TestTransformationMatrix:
             sm.FloatVariable(name="s"),
             sm.Scalar(1),
             np.eye(4),
-            CartesianPoint2Dimensional(x=1, y=1),
+            Point2Dimensional(x=1, y=1),
             Pose2Dimensional.from_xy_yaw(x=1, y=1, yaw=1),
         ]
 
         for other in works:
             assert isinstance(transform @ other, type(other))
+        assert type(transform @ RotationMatrix()) is RotationMatrix
         for other in does_not_work:
             with pytest.raises(UnsupportedOperationError):
                 # noinspection PyTypeChecker
@@ -1627,8 +1647,7 @@ class TestTransformationMatrix:
     @staticmethod
     def _transformation() -> HomogeneousTransformationMatrix3Dimensional:
         """
-        A transformation that rotates about all three axes, so that dropping z, roll or
-        pitch is visible in the result.
+        A transformation that shifts and rotates about all three axes.
         """
         return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1, 2, 3, roll=0.3, pitch=-0.2, yaw=0.5
@@ -1665,41 +1684,66 @@ class TestTransformationMatrix:
             atol=1e-12,
         )
 
-    def test_transforming_a_point_2_dimensional_projects_onto_the_target_plane(self):
+    @pytest.mark.parametrize(
+        "planar_value",
+        [
+            Vector2Dimensional(x=1, y=2),
+            Point2Dimensional(x=1, y=2),
+            Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0.4),
+            HomogeneousTransformationMatrix2Dimensional.from_xy_yaw(x=1, y=2, yaw=0.4),
+        ],
+    )
+    def test_transforming_a_planar_value_within_its_plane_is_the_planar_change(
+        self, *, planar_value
+    ):
         """
-        A CartesianPoint2Dimensional carries no z, so it comes back as the transformed
-        3D point with its z dropped.
+        Between frames on one plane, re-expressing a planar value or change is the SE(2)
+        change.
         """
-        transformation = self._transformation()
-        point = CartesianPoint2Dimensional(x=1, y=2)
-
-        transformed = point.transform(transformation)
-
-        assert isinstance(transformed, CartesianPoint2Dimensional)
-        np.testing.assert_allclose(
-            transformed.to_np(),
-            (transformation @ point.to_cartesian_point_3_dimensional()).to_np()[:2],
-            atol=1e-12,
+        transformation = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.5, y=-1, yaw=0.3
         )
 
-    def test_transforming_a_pose_2_dimensional_projects_onto_the_target_plane(self):
-        """
-        A Pose2Dimensional carries no z, roll or pitch, so it comes back as the
-        transformed 3D pose with those dropped.
-        """
-        transformation = self._transformation()
-        pose_2_dimensional = Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0.4)
+        transformed = planar_value.transform(transformation)
 
-        transformed = pose_2_dimensional.transform(transformation)
-
-        assert isinstance(transformed, Pose2Dimensional)
+        assert type(transformed) is type(planar_value)
         np.testing.assert_allclose(
             transformed.to_np(),
-            Pose2Dimensional.from_pose(
-                transformation @ pose_2_dimensional.pose
+            (
+                HomogeneousTransformationMatrix2Dimensional.from_transformation(
+                    transformation=transformation,
+                )
+                @ planar_value
             ).to_np(),
             atol=1e-12,
         )
+
+    @pytest.mark.parametrize(
+        "planar_value",
+        [
+            Vector2Dimensional(x=1, y=2),
+            Point2Dimensional(x=1, y=2),
+            Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0.4),
+            HomogeneousTransformationMatrix2Dimensional.from_xy_yaw(x=1, y=2, yaw=0.4),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "transformation",
+        [
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(z=1),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(roll=0.2),
+        ],
+        ids=["parallel plane", "tilted plane"],
+    )
+    def test_transforming_a_planar_value_onto_another_plane_raises(
+        self, *, planar_value, transformation
+    ):
+        """
+        A value on a parallel plane is another point, so moving it there is a
+        projection, never a change of its coordinates.
+        """
+        with pytest.raises(FramesOnDifferentPlanesError):
+            planar_value.transform(transformation)
 
     @pytest.mark.parametrize("x", numbers)
     @pytest.mark.parametrize("y", numbers)
@@ -1718,7 +1762,7 @@ class TestTransformationMatrix:
             1, 2, 3, 0.1, 0.2, 0.3
         )
         m2 = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=x)
-        actual = m1.dot(m2).substitute(old_variables=[x], new_variables=[0.5])
+        actual = m1.dot(other=m2).substitute(old_variables=[x], new_variables=[0.5])
         expected = (
             m1.to_np()
             @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0.5).to_np()
@@ -1738,9 +1782,9 @@ class TestTransformationMatrix:
         r2[1, 3] = y
         r2[2, 3] = z
         r = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            CartesianPoint3Dimensional(x, y, z),
+            Point3Dimensional(x, y, z),
             RotationMatrix.from_axis_angle(
-                AxisAngle(Vector3Dimensional.from_iterable(axis), angle)
+                AxisAngle(Vector3Dimensional.from_iterable(data=axis), angle)
             ),
         )
         assert np.allclose(r, r2)
@@ -1780,7 +1824,7 @@ class TestTransformationMatrix:
     def test_pos_of(self):
         x, y, z, qx, qy, qz, qw = 1, 2, 3, 1, 0, 0, 0
         r1 = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            CartesianPoint3Dimensional(x, y, z),
+            Point3Dimensional(x, y, z),
             RotationMatrix.from_quaternion(Quaternion(qx, qy, qz, qw)),
         ).position
         r2 = [x, y, z, 1]
@@ -1867,7 +1911,7 @@ class TestTransformationMatrix:
 
     def test_properties(self):
         """
-        Test x, y, z property getters and setters.
+        Test x, y, z property getters.
         """
         t = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1, 2, 3, 0.1, 0.2, 0.3
@@ -1878,14 +1922,6 @@ class TestTransformationMatrix:
         assert t.y.to_np() == 2
         assert t.z.to_np() == 3
 
-        # Test setters
-        t.x = 10
-        t.y = 20
-        t.z = 30
-        assert t[0, 3].to_np() == 10
-        assert t[1, 3].to_np() == 20
-        assert t[2, 3].to_np() == 30
-
         # Bottom row should remain unchanged
         assert t[3, 3] == 1
 
@@ -1893,7 +1929,7 @@ class TestTransformationMatrix:
         """
         Test construction from point and rotation matrix.
         """
-        p = CartesianPoint3Dimensional(x=1, y=2, z=3)
+        p = Point3Dimensional(x=1, y=2, z=3)
         r = RotationMatrix.from_rpy(0.1, 0.2, 0.3)
 
         # From both point and rotation
@@ -1961,9 +1997,9 @@ class TestTransformationMatrix:
         assert isinstance(combined, HomogeneousTransformationMatrix3Dimensional)
 
         # Apply to origin point
-        origin = CartesianPoint3Dimensional(x=0, y=0, z=0)
+        origin = Point3Dimensional(x=0, y=0, z=0)
         result = combined @ origin
-        assert isinstance(result, CartesianPoint3Dimensional)
+        assert isinstance(result, Point3Dimensional)
         # Should be at (1, 1, 0) after both translations
         assert np.allclose(result.x, 1)
         assert np.allclose(result.y, 1)
@@ -1979,10 +2015,10 @@ class TestTransformationMatrix:
         )
 
         # Transform a point
-        p = CartesianPoint3Dimensional(x=1, y=0, z=0)
+        p = Point3Dimensional(x=1, y=0, z=0)
         transformed = t @ p
 
-        assert isinstance(transformed, CartesianPoint3Dimensional)
+        assert isinstance(transformed, Point3Dimensional)
         assert transformed[3] == 1  # Homogeneous coordinate preserved
 
         # Expected: rotation transforms (1,0,0) to (0,1,0), then translation adds (1,2,3)
@@ -2051,7 +2087,7 @@ class TestTransformationMatrix:
 
         # Extract position
         position = t.position
-        assert isinstance(position, CartesianPoint3Dimensional)
+        assert isinstance(position, Point3Dimensional)
         assert position.x.to_np() == 1
         assert position.y.to_np() == 2
         assert position.z.to_np() == 3
@@ -2188,7 +2224,7 @@ class TestTransformationMatrix:
         A copied symbolic matrix keeps reporting the variables of its original.
         """
         transform = HomogeneousTransformationMatrix3Dimensional.create_with_variables(
-            "joint"
+            name="joint"
         )
 
         transform_copy = deepcopy(transform)
@@ -2203,7 +2239,7 @@ class TestTransformationMatrix:
         nothing else holds the matrix.
         """
         transform = HomogeneousTransformationMatrix3Dimensional.create_with_variables(
-            "goal"
+            name="goal"
         )
         expected = [variable.name for variable in transform.free_variables()]
         pose = transform.pose
@@ -2247,15 +2283,15 @@ class TestTransformationMatrix:
         )
 
         # Point in world coordinates
-        world_point = CartesianPoint3Dimensional(x=1, y=0, z=1)
+        world_point = Point3Dimensional(x=1, y=0, z=1)
 
         # Transform to robot coordinates
         robot_point = world_T_robot.inverse() @ world_point
-        assert isinstance(robot_point, CartesianPoint3Dimensional)
+        assert isinstance(robot_point, Point3Dimensional)
 
         # Transform back to world coordinates
         world_point_back = world_T_robot @ robot_point
-        assert isinstance(world_point_back, CartesianPoint3Dimensional)
+        assert isinstance(world_point_back, Point3Dimensional)
 
         # Should get original point back
         assert np.allclose(world_point, world_point_back, atol=1e-10)
@@ -2266,7 +2302,7 @@ class TestTransformationMatrix:
         """
         # Identity transformation
         t_identity = HomogeneousTransformationMatrix3Dimensional()
-        point = CartesianPoint3Dimensional(x=1, y=2, z=3)
+        point = Point3Dimensional(x=1, y=2, z=3)
         transformed = t_identity @ point
         assert np.allclose(point, transformed)
 
@@ -2322,7 +2358,7 @@ class TestTransformationMatrix:
             1, 2, 3, 0.1, 0.2, 0.3
         )
 
-        point = CartesianPoint3Dimensional(x=4, y=5, z=6)
+        point = Point3Dimensional(x=4, y=5, z=6)
         transformed_point = t @ point
         assert transformed_point[3] == 1
 
@@ -2349,7 +2385,7 @@ class TestQuaternion:
         must own an independent container from the source.
         """
         source = Quaternion(x=0, y=0, z=0, w=1)
-        result = Quaternion.from_iterable(source)
+        result = Quaternion.from_iterable(data=source)
         assert result.casadi_sx is not source.casadi_sx
 
     def test_from_iterable_copies_a_raw_casadi_sx_input(self):
@@ -2358,7 +2394,7 @@ class TestQuaternion:
         own container rather than the one passed in.
         """
         source = Quaternion(x=0, y=0, z=0, w=1)
-        result = Quaternion.from_iterable(source.casadi_sx)
+        result = Quaternion.from_iterable(data=source.casadi_sx)
         assert result.casadi_sx is not source.casadi_sx
 
     @pytest.mark.parametrize("q1", quaternions)
@@ -2369,7 +2405,9 @@ class TestQuaternion:
         Spherical linear interpolation between two quaternions matches the reference
         implementation.
         """
-        r1 = Quaternion.from_iterable(q1).slerp(Quaternion.from_iterable(q2), t)
+        r1 = Quaternion.from_iterable(data=q1).slerp(
+            other=Quaternion.from_iterable(data=q2), t=t
+        )
         r2 = quaternion_slerp(q1, q2, t)
         assert_same_orientation(r1, r2)
 
@@ -2377,7 +2415,7 @@ class TestQuaternion:
     @pytest.mark.parametrize("angle", numbers)
     def test_quaternion_from_axis_angle1(self, axis, angle):
         actual = Quaternion.from_axis_angle(
-            AxisAngle(Vector3Dimensional.from_iterable(axis), angle)
+            AxisAngle(Vector3Dimensional.from_iterable(data=axis), angle)
         )
         expected = quaternion_from_axis_angle(axis, angle)
         assert np.allclose(actual, expected)
@@ -2388,8 +2426,8 @@ class TestQuaternion:
         """
         The product of two quaternions matches the reference implementation.
         """
-        q_expr = Quaternion.from_iterable(q)
-        p_expr = Quaternion.from_iterable(p)
+        q_expr = Quaternion.from_iterable(data=q)
+        p_expr = Quaternion.from_iterable(data=p)
         actual = q_expr.multiply(p_expr)
         expected = quaternion_multiply(q, p)
         assert_same_orientation(actual, expected)
@@ -2399,7 +2437,7 @@ class TestQuaternion:
         """
         The conjugate of a quaternion matches the reference implementation.
         """
-        actual = Quaternion.from_iterable(q).conjugate()
+        actual = Quaternion.from_iterable(data=q).conjugate()
         expected = quaternion_conjugate(q)
         assert_same_orientation(actual, expected)
 
@@ -2410,8 +2448,8 @@ class TestQuaternion:
         The rotation from one quaternion to another matches the reference
         implementation.
         """
-        q1_expr = Quaternion.from_iterable(q1)
-        q2_expr = Quaternion.from_iterable(q2)
+        q1_expr = Quaternion.from_iterable(data=q1)
+        q2_expr = Quaternion.from_iterable(data=q2)
         actual = q1_expr.diff(q2_expr)
         expected = quaternion_multiply(quaternion_conjugate(q1), q2)
         assert_same_orientation(actual, expected)
@@ -2422,8 +2460,8 @@ class TestQuaternion:
         The axis-angle pair of a quaternion is the one of the reference implementation.
         """
         axis2, angle2 = axis_angle_from_quaternion(*q)
-        axis = Quaternion.from_iterable(q).axis_angle.axis
-        angle = Quaternion.from_iterable(q).axis_angle.angle
+        axis = Quaternion.from_iterable(data=q).axis_angle.axis
+        angle = Quaternion.from_iterable(data=q).axis_angle.angle
         assert_same_axis_angle(angle, axis[:3], angle2, axis2)
         assert axis[-1] == 0
 
@@ -2434,8 +2472,8 @@ class TestQuaternion:
         """
         q = (0, 0, 0, 1.0000001)
         axis2, angle2 = axis_angle_from_quaternion(*q)
-        axis = Quaternion.from_iterable(q).axis_angle.axis
-        angle = Quaternion.from_iterable(q).axis_angle.angle
+        axis = Quaternion.from_iterable(data=q).axis_angle.axis
+        angle = Quaternion.from_iterable(data=q).axis_angle.angle
         assert_same_axis_angle(angle, axis[:3], angle2, axis2)
         assert axis[-1] == 0
 
@@ -2464,7 +2502,9 @@ class TestQuaternion:
     @pytest.mark.parametrize("q1", quaternions)
     @pytest.mark.parametrize("q2", quaternions)
     def test_dot(self, q1, q2):
-        result = Quaternion.from_iterable(q1).dot(Quaternion.from_iterable(q2))
+        result = Quaternion.from_iterable(data=q1).dot(
+            other=Quaternion.from_iterable(data=q2)
+        )
         q1 = np.array(q1)
         q2 = np.array(q2)
         expected = np.dot(q1.T, q2)
@@ -2476,8 +2516,8 @@ class TestQuaternion:
         """
         Two orientations are the same angle apart however they are described.
         """
-        actual = Quaternion.from_iterable(q1).rotational_distance(
-            Quaternion.from_iterable(q2)
+        actual = Quaternion.from_iterable(data=q1).rotational_distance(
+            Quaternion.from_iterable(data=q2)
         )
         expected = RotationMatrix(
             data=rotation_matrix_from_quaternion(*q1)
@@ -2492,7 +2532,7 @@ class TestQuaternion:
         A quaternion and its negation describe the same rotation, so there is no angle
         between them.
         """
-        quaternion = Quaternion.from_iterable(q)
+        quaternion = Quaternion.from_iterable(data=q)
         assert np.allclose(quaternion.rotational_distance(-quaternion).to_np(), 0)
         assert np.allclose(quaternion.rotational_distance(quaternion).to_np(), 0)
 
@@ -2573,7 +2613,7 @@ class TestTheReferenceFrameIsInheritedAsAField:
     """
 
     spatial_types = [
-        CartesianPoint3Dimensional,
+        Point3Dimensional,
         Vector3Dimensional,
         RotationMatrix,
         Quaternion,

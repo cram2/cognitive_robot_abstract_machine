@@ -1,3 +1,7 @@
+"""
+Synchronizers that set a world's joint positions and base pose from ROS topics.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

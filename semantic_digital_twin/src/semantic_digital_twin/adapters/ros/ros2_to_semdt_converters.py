@@ -1,6 +1,5 @@
 """
-Converters from ROS 2 messages to the semantic digital twin's transforms, poses, points,
-vectors, colours and shapes, resolving frame names to bodies of a world.
+Converters of ROS 2 messages into spatial types and shapes.
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from semantic_digital_twin.datastructures.lidar_reading import LidarReading
 from semantic_digital_twin.datastructures.scan_pattern import ScanPattern
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
-    CartesianPoint3Dimensional,
+    Point3Dimensional,
     Vector3Dimensional,
     Quaternion,
 )
@@ -98,6 +97,10 @@ class TransformStampedToSemDTConverter(
 class PoseStampedToSemDTConverter(
     Ros2ToSemDTConverter[geometry_msgs.PoseStamped, Pose3Dimensional]
 ):
+    """
+    Converts a stamped ROS pose into a pose given in the world body its header names.
+    """
+
     @classmethod
     def convert(cls, data: geometry_msgs.PoseStamped, world: World) -> Pose3Dimensional:
         result = Pose3Dimensional.from_xyz_quaternion(
@@ -118,6 +121,10 @@ class PoseStampedToSemDTConverter(
 
 @dataclass
 class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose3Dimensional]):
+    """
+    Converts a ROS pose into a pose given in no frame.
+    """
+
     @classmethod
     def convert(cls, data: geometry_msgs.Pose, world: World) -> Pose3Dimensional:
         result = Pose3Dimensional.from_xyz_quaternion(
@@ -134,11 +141,15 @@ class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose3Dimensi
 
 @dataclass
 class PointStampedToSemDTConverter(
-    Ros2ToSemDTConverter[geometry_msgs.PointStamped, CartesianPoint3Dimensional]
+    Ros2ToSemDTConverter[geometry_msgs.PointStamped, Point3Dimensional]
 ):
+    """
+    Converts a stamped ROS point into a point given in the world body its header names.
+    """
+
     @classmethod
     def convert(cls, data: OutputType, world: World) -> InputType:
-        result = CartesianPoint3Dimensional(
+        result = Point3Dimensional(
             data.point.x,
             data.point.y,
             data.point.z,
@@ -154,6 +165,11 @@ class PointStampedToSemDTConverter(
 class Vector3StampedToSemDTConverter(
     Ros2ToSemDTConverter[geometry_msgs.Vector3Stamped, Vector3Dimensional]
 ):
+    """
+    Converts a stamped ROS vector into a vector given in the world body its header
+    names.
+    """
+
     @classmethod
     def convert(
         cls, data: geometry_msgs.Vector3Stamped, world: World
@@ -198,6 +214,10 @@ class ColorToSemDTConverter(Ros2ToSemDTConverter[ColorRGBA, Color]):
 
 @dataclass
 class CubeMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Box]):
+    """
+    Converts a ROS cube marker into a box.
+    """
+
     @classmethod
     def can_convert(cls, data: Any) -> bool:
         return super().can_convert(data) and data.type == Marker.CUBE
@@ -205,7 +225,9 @@ class CubeMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Box]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Box:
         result = Box(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             scale=Scale(data.scale.x, data.scale.y, data.scale.z),
         )
@@ -217,6 +239,10 @@ class CubeMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Box]):
 
 @dataclass
 class CylinderMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Cylinder]):
+    """
+    Converts a ROS cylinder marker into a cylinder.
+    """
+
     @classmethod
     def can_convert(cls, data: Any) -> bool:
         return super().can_convert(data) and data.type == Marker.CYLINDER
@@ -224,7 +250,9 @@ class CylinderMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Cylinder]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Cylinder:
         result = Cylinder(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             width=data.scale.x,
             height=data.scale.z,
@@ -237,6 +265,10 @@ class CylinderMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Cylinder]):
 
 @dataclass
 class SphereMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Sphere]):
+    """
+    Converts a ROS sphere marker into a sphere.
+    """
+
     @classmethod
     def can_convert(cls, data: Any) -> bool:
         return super().can_convert(data) and data.type == Marker.SPHERE
@@ -244,7 +276,9 @@ class SphereMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Sphere]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Sphere:
         result = Sphere(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             radius=data.scale.x / 2,
         )
@@ -256,6 +290,10 @@ class SphereMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Sphere]):
 
 @dataclass
 class MeshMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Mesh]):
+    """
+    Converts a ROS mesh marker into a mesh read from the file it names.
+    """
+
     @classmethod
     def can_convert(cls, data: Any) -> bool:
         return super().can_convert(data) and data.type == Marker.MESH_RESOURCE
@@ -273,7 +311,9 @@ class MeshMarkerToSemDTConverter(Ros2ToSemDTConverter[Marker, Mesh]):
     @classmethod
     def convert(cls, data: Marker, world: World) -> Mesh:
         result = Mesh(
-            origin=PoseToSemDTConverter.convert(data.pose, world).homogeneous_matrix,
+            origin=PoseToSemDTConverter.convert(
+                data.pose, world
+            ).to_coordinate_change(),
             color=ColorToSemDTConverter.convert(data.color, world),
             scale=Scale(data.scale.x, data.scale.y, data.scale.z),
             filename=cls.local_filename_of(data.mesh_resource),
