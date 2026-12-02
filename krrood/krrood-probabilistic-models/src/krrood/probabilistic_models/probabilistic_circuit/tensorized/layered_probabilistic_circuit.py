@@ -5,13 +5,15 @@ as arrays of any Array API backend, and the queries they answer.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import ModuleType
 
+import contextlib
 import copy
 from dataclasses import dataclass
 
 import numpy as np
-from array_api_compat import array_namespace, is_numpy_array
+from array_api_compat import is_numpy_array
 from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.variable import Symbolic, Variable
 from sortedcontainers import SortedSet
@@ -36,10 +38,8 @@ from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_d
     AverageNegativeLogLikelihood,
     Loss,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions import (
-    HostOnlyQueryError,
-)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
+    ArrayPlacement,
     HasParameterArrays,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.forward_sample_assignment import (
@@ -335,20 +335,70 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             the numeric queries then compute in; float64 if ``None``.
         :return: A copy of this circuit whose parameters are arrays of that namespace.
         """
+        placement = ArrayPlacement(
+            namespace=namespace,
+            device=device,
+            floating_point_type=floating_point_type,
+        )
         return self.copy_with_parameters(
             parameters=[
-                namespace.asarray(
-                    HasParameterArrays.host_copy(parameter),
-                    dtype=(
-                        namespace.float64
-                        if floating_point_type is None
-                        else floating_point_type
-                    ),
-                    device=device,
-                )
-                for parameter in self.parameters
+                placement.placed(array=parameter) for parameter in self.parameters
             ]
         )
+
+    @property
+    def parameters_are_on_host(self) -> bool:
+        """
+        :return: Whether every parameter is a numpy array.
+        """
+        return all(is_numpy_array(parameter) for parameter in self.parameters)
+
+    @property
+    def placement(self) -> ArrayPlacement | None:
+        """
+        :return: The backend, device and floating point type of the parameters, or
+            ``None`` for a circuit without parameter arrays. Sparse probability tables
+            are numpy on every backend, so a numpy parameter decides it only if every
+            parameter is one.
+        """
+        parameters = self.parameters
+        for parameter in parameters:
+            if not is_numpy_array(parameter):
+                return ArrayPlacement.from_array(array=parameter)
+        if not parameters:
+            return None
+        return ArrayPlacement.from_array(array=parameters[0])
+
+    def copy_on_host(self) -> Self:
+        """
+        :return: This circuit if every parameter is a numpy array, otherwise a copy of
+            it whose parameters are numpy arrays of the same floating point types.
+        """
+        if self.parameters_are_on_host:
+            return self
+        return self.copy_with_parameters(
+            parameters=[
+                HasParameterArrays.host_copy(parameter) for parameter in self.parameters
+            ]
+        )
+
+    @contextlib.contextmanager
+    def parameters_moved_to_host(self) -> Iterator[None]:
+        """
+        Store the parameters as numpy arrays while the block runs, which the structural
+        queries change the circuit with, and in their former backend, device and
+        floating point type after it, the new parameters the block created included.
+        """
+        placement = self.placement
+        self.root = self.copy_on_host().root
+        yield
+        if placement is None or all(
+            placement.holds(array=parameter) for parameter in self.parameters
+        ):
+            return
+        self.root = self.to_namespace(
+            placement.namespace, placement.device, placement.floating_point_type
+        ).root
 
     def fit(
         self,
@@ -380,14 +430,6 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             optimizer=optimizer,
         ).minimize(self.encoded(data), epochs=epochs)
         return self
-
-    def raise_if_parameters_are_not_on_host(self):
-        """
-        :raises HostOnlyQueryError: If a parameter of the circuit is not a numpy array.
-        """
-        for parameter in self.parameters:
-            if not is_numpy_array(parameter):
-                raise HostOnlyQueryError(array_namespace(parameter).__name__)
 
     def store_edges_as(self, edge_matrix_type: type[EdgeMatrix]) -> Self:
         """
@@ -425,28 +467,38 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
     @property
     def support(self) -> Event:
-        self.raise_if_parameters_are_not_on_host()
-        return self.root.support_of_nodes(self.variables)[0]
+        return self.copy_on_host().root.support_of_nodes(self.variables)[0]
 
     def log_mode(self, check_determinism: bool = True) -> LogMode:
-        self.raise_if_parameters_are_not_on_host()
-        if check_determinism and not self.is_deterministic():
+        host = self.copy_on_host()
+        if check_determinism and not host.is_deterministic():
             raise IntractableError(self)
-        modes, values = self.root.log_mode_of_nodes(self.variables)
+        modes, values = host.root.log_mode_of_nodes(self.variables)
         return LogMode(modes[0], float(values[0]))
 
     def sample(self, amount: int) -> SampleArray:
-        self.raise_if_parameters_are_not_on_host()
-        order = self.root.all_layers()
+        """
+        :param amount: The number of samples.
+        :return: The samples, an array of the backend, device and floating point type of
+            the parameters. Samples of a circuit with symbolic variables hold the hashes
+            of domain elements and are float64 numpy arrays.
+        """
+        host = self.copy_on_host()
+        order = host.root.all_layers()
         assignment = ForwardSampleAssignment.for_layers(order)
 
         # the root is responsible for every row of the output array
-        assignment.assign(self.root, 0, np.arange(amount))
+        assignment.assign(host.root, 0, np.arange(amount))
 
         samples = np.full((amount, len(self.variables)), np.nan)
         for layer in order:
             layer.sample_forward(assignment, samples, self.variables)
-        return self.decoded(samples)
+        samples = self.decoded(samples)
+
+        placement = self.placement
+        if placement is None or self.symbolic_encodings:
+            return samples
+        return placement.placed(array=samples)
 
     def moment(self, order: OrderType, center: CenterType) -> MomentType:
         result = self.root.moment_of_nodes(
@@ -464,8 +516,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :return: Whether every sum node of this circuit has children with pairwise
             disjoint supports.
         """
-        self.raise_if_parameters_are_not_on_host()
-        return self.root.is_deterministic(self.variables)
+        return self.copy_on_host().root.is_deterministic(self.variables)
 
     def is_decomposable(self) -> bool:
         """
@@ -496,53 +547,56 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :param singleton_allowed: Whether singletons are allowed in the event.
         :return: This circuit and the log-probability of the event.
         """
-        self.raise_if_parameters_are_not_on_host()
-        if event.is_empty():
-            return LogTruncation.impossible()
-
-        event.fill_missing_variables(variables=set(self.variables))
-
-        if len(event.simple_sets) == 1:
-            return self.log_truncated_of_simple_event_in_place(
-                event.simple_sets[0], singleton_allowed
-            )
-
-        simple_events = list(event.simple_sets)
-        if self.can_truncate_in_one_batch(simple_events, singleton_allowed):
-            truncation = self.truncated_root_of_simple_events(
-                simple_events, singleton_allowed
-            )
-            if truncation.distribution is None:
+        with self.parameters_moved_to_host():
+            if event.is_empty():
                 return LogTruncation.impossible()
-            self.root = truncation.distribution
-            return LogTruncation(self, truncation.log_probability)
 
-        # no copy per simple set: a structural pass never writes into the layers it was
-        # given, it builds new ones, so all the truncations can read the same circuit
-        truncations = [
-            self.truncated_root_of_simple_event(simple_event, singleton_allowed)
-            for simple_event in event.simple_sets
-        ]
-        truncations = [
-            truncation
-            for truncation in truncations
-            if truncation.distribution is not None
-        ]
+            event.fill_missing_variables(variables=set(self.variables))
 
-        if not truncations:
-            return LogTruncation.impossible()
+            if len(event.simple_sets) == 1:
+                return self.log_truncated_of_simple_event_in_place(
+                    event.simple_sets[0], singleton_allowed
+                )
 
-        log_probabilities = [truncation.log_probability for truncation in truncations]
+            simple_events = list(event.simple_sets)
+            if self.can_truncate_in_one_batch(simple_events, singleton_allowed):
+                truncation = self.truncated_root_of_simple_events(
+                    simple_events, singleton_allowed
+                )
+                if truncation.distribution is None:
+                    return LogTruncation.impossible()
+                self.root = truncation.distribution
+                return LogTruncation(self, truncation.log_probability)
 
-        # the simple sets of an event are disjoint, so P(E) = sum_k P(E_k)
-        total_log_probability = float(logsumexp(np.array(log_probabilities)))
+            # no copy per simple set: a structural pass never writes into the layers it was
+            # given, it builds new ones, so all the truncations can read the same circuit
+            truncations = [
+                self.truncated_root_of_simple_event(simple_event, singleton_allowed)
+                for simple_event in event.simple_sets
+            ]
+            truncations = [
+                truncation
+                for truncation in truncations
+                if truncation.distribution is not None
+            ]
 
-        self.root = SumLayer.mixture_of(
-            [truncation.distribution for truncation in truncations], log_probabilities
-        )
+            if not truncations:
+                return LogTruncation.impossible()
 
-        self.root.normalize()
-        return LogTruncation(self, total_log_probability)
+            log_probabilities = [
+                truncation.log_probability for truncation in truncations
+            ]
+
+            # the simple sets of an event are disjoint, so P(E) = sum_k P(E_k)
+            total_log_probability = float(logsumexp(np.array(log_probabilities)))
+
+            self.root = SumLayer.mixture_of(
+                [truncation.distribution for truncation in truncations],
+                log_probabilities,
+            )
+
+            self.root.normalize()
+            return LogTruncation(self, total_log_probability)
 
     def truncated_root_of_simple_event(
         self, event: SimpleEvent, singleton_allowed: bool = False
@@ -676,42 +730,45 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :param point: The partial point.
         :return: This circuit and the log-density at the point.
         """
-        self.raise_if_parameters_are_not_on_host()
-        query = StructuralQuery(self.variables)
-        conditioned = self.root.log_conditional_of_point(
-            self.encoded_point(point), query, cache=QueryCache()
-        )
-
-        log_probability = float(conditioned.log_probabilities[0])
-        if log_probability == -np.inf:
-            return LogConditioning.impossible()
-
-        pruned = conditioned.layer.prune(query.log_probabilities)
-        if pruned is None:
-            return LogConditioning.impossible()
-
-        self.root = pruned
-
-        original_variables = self.variables
-        remaining = [variable for variable in self.variables if variable not in point]
-
-        children: list[Layer] = []
-        if remaining:
-            if self.marginal_in_place(remaining) is None:
-                return LogConditioning.impossible()
-            self.restore_variables(original_variables)
-            children.append(self.root)
-
-        for variable, value in point.items():
-            children.append(
-                self.point_masses_layer(
-                    original_variables.index(variable), [make_dirac(variable, value)]
-                )
+        with self.parameters_moved_to_host():
+            query = StructuralQuery(self.variables)
+            conditioned = self.root.log_conditional_of_point(
+                self.encoded_point(point), query, cache=QueryCache()
             )
 
-        self.root = ProductLayer.product_of(children).simplify()
-        self.root.normalize()
-        return LogConditioning(self, log_probability)
+            log_probability = float(conditioned.log_probabilities[0])
+            if log_probability == -np.inf:
+                return LogConditioning.impossible()
+
+            pruned = conditioned.layer.prune(query.log_probabilities)
+            if pruned is None:
+                return LogConditioning.impossible()
+
+            self.root = pruned
+
+            original_variables = self.variables
+            remaining = [
+                variable for variable in self.variables if variable not in point
+            ]
+
+            children: list[Layer] = []
+            if remaining:
+                if self.marginal_in_place(remaining) is None:
+                    return LogConditioning.impossible()
+                self.restore_variables(original_variables)
+                children.append(self.root)
+
+            for variable, value in point.items():
+                children.append(
+                    self.point_masses_layer(
+                        original_variables.index(variable),
+                        [make_dirac(variable, value)],
+                    )
+                )
+
+            self.root = ProductLayer.product_of(children).simplify()
+            self.root.normalize()
+            return LogConditioning(self, log_probability)
 
     @staticmethod
     def point_masses_layer(
@@ -789,38 +846,39 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :param variables: The variables to keep.
         :return: This circuit, or ``None`` if it models none of the variables.
         """
-        self.raise_if_parameters_are_not_on_host()
-        requested = set(variables)
-        kept_variables = SortedSet(
-            variable for variable in self.variables if variable in requested
-        )
-        if not kept_variables:
-            return None
+        with self.parameters_moved_to_host():
+            requested = set(variables)
+            kept_variables = SortedSet(
+                variable for variable in self.variables if variable in requested
+            )
+            if not kept_variables:
+                return None
 
-        kept = np.array(
-            [variable in kept_variables for variable in self.variables], dtype=bool
-        )
-        new_root = self.root.marginal(kept)
-        if new_root is None:
-            return None
+            kept = np.array(
+                [variable in kept_variables for variable in self.variables], dtype=bool
+            )
+            new_root = self.root.marginal(kept)
+            if new_root is None:
+                return None
 
-        remap = np.full(len(self.variables), -1, dtype=np.int64)
-        for new_index, variable in enumerate(kept_variables):
-            remap[self.variables.index(variable)] = new_index
-        new_root.remap_variables(remap)
+            remap = np.full(len(self.variables), -1, dtype=np.int64)
+            for new_index, variable in enumerate(kept_variables):
+                remap[self.variables.index(variable)] = new_index
+            new_root.remap_variables(remap)
 
-        self.root = new_root
-        self.variables = kept_variables
-        return self
+            self.root = new_root
+            self.variables = kept_variables
+            return self
 
     def folded(self) -> Self:
         """
         :return: A copy of this circuit whose layers of one type at one height are one
             layer each, see :class:`LayerFolding`; it answers every query as this one.
         """
-        self.raise_if_parameters_are_not_on_host()
-        root = LayerFolding(root=copy.deepcopy(self.root)).folded_root()
-        return self.__class__(self.variables, root)
+        result = copy.deepcopy(self)
+        with result.parameters_moved_to_host():
+            result.root = LayerFolding(root=result.root).folded_root()
+        return result
 
     def simplify(self) -> Self:
         """
@@ -828,8 +886,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
         :return: This circuit.
         """
-        self.raise_if_parameters_are_not_on_host()
-        self.root = self.root.simplify()
+        with self.parameters_moved_to_host():
+            self.root = self.root.simplify()
         return self
 
     def normalize(self) -> Self:

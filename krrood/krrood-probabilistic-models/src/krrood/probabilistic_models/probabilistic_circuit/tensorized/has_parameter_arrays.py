@@ -105,3 +105,67 @@ class HasParameterArrays(
             backend need a new object, such as one :func:`dataclasses.replace` makes.
         """
         return array_namespace(*self.parameters)
+
+
+# %% where arrays are stored
+
+
+@dataclass(kw_only=True)
+class ArrayPlacement:
+    """
+    The array backend, device and floating point type that parameter arrays are stored
+    in.
+    """
+
+    namespace: ModuleType
+    """
+    The Array API namespace of the backend.
+    """
+
+    device: Any = None
+    """
+    The device of that backend, its default if ``None``.
+    """
+
+    floating_point_type: Any = None
+    """
+    The floating point type of that backend, float64 if ``None``.
+    """
+
+    @classmethod
+    def from_array(cls, *, array: Any) -> Self:
+        """
+        :param array: An array of any backend, on any device.
+        :return: The backend, device and floating point type of the array.
+        """
+        return cls(
+            namespace=array_namespace(array),
+            device=array_api_compat.device(array),
+            floating_point_type=array.dtype,
+        )
+
+    def holds(self, *, array: Any) -> bool:
+        """
+        :param array: An array of any backend, on any device.
+        :return: Whether the array is stored in this placement.
+        """
+        return (
+            array_namespace(array) is self.namespace
+            and array.dtype == self.floating_point_type
+            and array_api_compat.device(array) == self.device
+        )
+
+    def placed(self, *, array: Any) -> Any:
+        """
+        :param array: An array of any backend, on any device.
+        :return: A copy of its values stored in this placement.
+        """
+        return self.namespace.asarray(
+            HasParameterArrays.host_copy(array),
+            dtype=(
+                self.namespace.float64
+                if self.floating_point_type is None
+                else self.floating_point_type
+            ),
+            device=self.device,
+        )
