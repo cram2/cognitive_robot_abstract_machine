@@ -14,9 +14,7 @@ from typing_extensions import TYPE_CHECKING, Any, Self
 from coraplex.ticked_node import CoraplexTickedNode
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.plan_transformation import PlanRewriting
-from krrood.parametrization.causal_relation import CausalEndpoint, CausalRelation
-from krrood.probabilistic_models.causal_structure.graph import EdgeMark
-from krrood.probabilistic_models.graph import DirectedAcyclicGraph
+from krrood.parametrization.causal_relation import CausalRelation
 from krrood.patterns.classproperty import classproperty
 from cramph.node import SucceedsOnObservingTrue, FailsOnObservingFalse
 from cramph.composites import ControlStructureNode, Parallel, Sequence, TryAll
@@ -91,21 +89,6 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
             declares them.
         """
         return []
-
-    @classproperty
-    def causal_graph(cls) -> DirectedAcyclicGraph[CausalEndpoint]:
-        """
-        :return: The directed relations of :attr:`causal_relations`, each an edge from
-            its cause to its effect.
-        """
-        graph = DirectedAcyclicGraph[CausalEndpoint]()
-        graph.add_edges_from(
-            (relation.first, relation.second)
-            for relation in cls.causal_relations
-            if (relation.mark_at_first, relation.mark_at_second)
-            == (EdgeMark.TAIL, EdgeMark.ARROW)
-        )
-        return graph
 
     @property
     def designator_parameter(self) -> dict[str, Any]:

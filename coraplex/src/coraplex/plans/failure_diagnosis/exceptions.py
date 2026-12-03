@@ -11,7 +11,11 @@ from enum import StrEnum
 
 from typing_extensions import TYPE_CHECKING, Any, Self
 
-from coraplex.plans.failure_diagnosis.causal_graph import RootCause
+from coraplex.plans.failure_diagnosis.causal_graph import (
+    DeclaredCausalGraph,
+    DeclaredVariable,
+    RootCause,
+)
 from coraplex.plans.failure_diagnosis.counterfactual import StallCounterfactual
 from coraplex.plans.failures import PlanFailure
 from coraplex.robot_plans.actions.base import Action
@@ -212,31 +216,27 @@ class DeclaredCause:
     """
 
     @classmethod
-    def from_actions(cls, *, outcome: StrEnum, actions: list[Action]) -> list[Self]:
+    def from_graph(
+        cls, *, graph: DeclaredCausalGraph, effect: DeclaredVariable
+    ) -> list[Self]:
         """
-        :param outcome: An outcome some of ``actions`` declare causes of.
-        :param actions: Actions that ran.
-        :return: Every variable each of ``actions`` declares as a direct or an indirect
-            cause of ``outcome``, with its value for that action, in the order the action
-            declares them.
+        :param graph: The causal relations the actions of a plan declare.
+        :param effect: A variable of ``graph``, such as an outcome of one action.
+        :return: Every variable of an action of the plan that acts on ``effect``,
+            directly or through others, with its value for that action, in the order
+            they were declared.
         """
-        effect = OutcomeEndpoint(outcome=outcome)
-        causes = []
-        for action in actions:
-            graph = type(action).causal_graph
-            if effect not in graph.indices:
-                continue
-            ancestors = graph.ancestors(effect)
-            causes.extend(
-                cls.from_action(
-                    endpoint=cause,
-                    action=action,
-                    effects=tuple(graph.successors(cause)),
-                )
-                for cause in graph.nodes()
-                if cause in ancestors and isinstance(cause, FieldChainEndpoint)
+        return [
+            cls.from_action(
+                endpoint=cause.endpoint,
+                action=cause.action,
+                effects=tuple(
+                    successor.endpoint for successor in graph.successors(cause)
+                ),
             )
-        return causes
+            for cause in graph.causes_of(effect=effect)
+            if isinstance(cause.endpoint, FieldChainEndpoint)
+        ]
 
     @classmethod
     def from_action(
@@ -502,8 +502,8 @@ class GraspDidNotHoldObject(FailureDiagnosis):
 
     declared_causes: list[DeclaredCause]
     """
-    The causes of the object being held that the actions of the causing runs declare,
-    with their values in this run.
+    The causes of :attr:`grasp` holding its object that the actions of the plan
+    declare, with their values in this run.
     """
 
     @classmethod
@@ -520,25 +520,20 @@ class GraspDidNotHoldObject(FailureDiagnosis):
         )
         if not_held is None:
             return None
-        root_causes = diagnoser.find_causes_of_observation(run=origin_run)
-        actions = list(
-            dict.fromkeys(
-                action for root in root_causes for action in root.involved_actions
-            )
+        grasp = next(
+            (
+                node
+                for node in not_held.still_grasping.closing_step.path
+                if isinstance(node, GraspingAction)
+            ),
+            None,
         )
         return cls(
             reported_run=reported_run,
             origin_run=origin_run,
-            root_causes=root_causes,
+            root_causes=diagnoser.find_causes_of_observation(run=origin_run),
             not_held=not_held,
-            grasp=next(
-                (
-                    node
-                    for node in not_held.still_grasping.closing_step.path
-                    if isinstance(node, GraspingAction)
-                ),
-                None,
-            ),
+            grasp=grasp,
             running_action_run=diagnoser.innermost_action_run_at(
                 tick=origin_run.last_tick
             ),
@@ -549,8 +544,16 @@ class GraspDidNotHoldObject(FailureDiagnosis):
                 and run.last_tick <= origin_run.last_tick
                 for run in diagnoser.runs.all_runs
             ),
-            declared_causes=DeclaredCause.from_actions(
-                outcome=GraspOutcome.OBJECT_HELD, actions=actions
+            declared_causes=(
+                []
+                if grasp is None
+                else DeclaredCause.from_graph(
+                    graph=diagnoser.declared_causal_graph,
+                    effect=DeclaredCausalGraph.variable_of(
+                        action=grasp,
+                        endpoint=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD),
+                    ),
+                )
             ),
         )
 

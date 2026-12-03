@@ -17,6 +17,10 @@ from coraplex.plans.executors import (
     PlanExecutor,
     RealRobotPlanExecutor,
 )
+from coraplex.plans.failure_diagnosis.causal_graph import (
+    DeclaredCausalGraph,
+    DeclaredVariable,
+)
 from coraplex.plans.failure_diagnosis.diagnosis import FailureDiagnoser
 from coraplex.plans.failure_diagnosis.exceptions import (
     DeclaredCause,
@@ -311,21 +315,84 @@ def test_a_grasp_holds_its_object_depending_on_where_it_closes_and_the_objects_m
     }
 
 
-def test_the_mass_density_of_the_grasped_object_acts_on_holding_it_through_its_mass() -> (
-    None
-):
-    graph = GraspingAction.causal_graph
+def declared_causes_of_holding(grasp: GraspingAction) -> list[DeclaredCause]:
+    """
+    :return: The declared causes of ``grasp`` holding its object, among the relations
+        the actions of its statechart declare.
+    """
+    return DeclaredCause.from_graph(
+        graph=DeclaredCausalGraph.from_statechart(statechart=grasp.statechart),
+        effect=DeclaredCausalGraph.variable_of(
+            action=grasp, endpoint=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD)
+        ),
+    )
+
+
+def test_the_mass_density_of_the_grasped_object_acts_on_holding_it_through_its_mass(
+    grasp_of_a_carton,
+) -> None:
+    grasp, extensions = grasp_of_a_carton
+    _, statechart = executor_with_grasp(
+        KinematicallySimulatedPlanExecutor, grasp, extensions
+    )
+    graph = DeclaredCausalGraph.from_statechart(statechart=statechart)
     [mass_density] = [
-        endpoint
-        for endpoint in graph.nodes()
-        if endpoint.name == "GraspingAction.grasp_candidate.graspable.mass_density"
+        variable
+        for variable in graph.nodes()
+        if variable.endpoint.name
+        == "GraspingAction.grasp_candidate.graspable.mass_density"
     ]
 
     assert (
-        [successor.name for successor in graph.successors(mass_density)],
+        [successor.endpoint.name for successor in graph.successors(mass_density)],
         mass_density
-        in graph.ancestors(OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD)),
+        in graph.causes_of(
+            effect=DeclaredVariable(
+                action=grasp,
+                endpoint=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD),
+            )
+        ),
     ) == (["GraspingAction.grasp_candidate.graspable.mass"], True)
+
+
+def test_the_same_variable_of_two_grasps_is_two_variables(grasp_of_a_carton) -> None:
+    grasp, extensions = grasp_of_a_carton
+    other_grasp = GraspingAction(grasp_candidate=grasp.grasp_candidate, arm=grasp.arm)
+    _, statechart = executor_with_grasp(
+        KinematicallySimulatedPlanExecutor, grasp, extensions
+    )
+    statechart.add_node(node=other_grasp)
+    graph = DeclaredCausalGraph.from_statechart(statechart=statechart)
+    held = OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD)
+
+    assert [
+        {
+            cause.action
+            for cause in graph.causes_of(
+                effect=DeclaredVariable(action=action, endpoint=held)
+            )
+        }
+        for action in (grasp, other_grasp)
+    ] == [{grasp}, {other_grasp}]
+
+
+def test_the_squeeze_of_closing_the_fingers_acts_on_whether_its_grasp_holds(
+    grasp_of_a_carton,
+) -> None:
+    grasp, extensions = grasp_of_a_carton
+    _, statechart = executor_with_grasp(
+        KinematicallySimulatedPlanExecutor, grasp, extensions
+    )
+    CloseFingersToObjectWidth().apply(plan_node=grasp)
+    [closing] = [
+        node for node in grasp.descendants if isinstance(node, MoveFingersToWidthAction)
+    ]
+    [squeeze] = MoveFingersToWidthAction.causal_relations
+    graph = DeclaredCausalGraph.from_statechart(statechart=statechart)
+
+    assert graph.successors(
+        DeclaredVariable(action=closing, endpoint=squeeze.first)
+    ) == [DeclaredVariable(action=grasp, endpoint=squeeze.second)]
 
 
 def test_closing_the_fingers_holds_the_object_depending_on_the_squeeze() -> None:
@@ -340,14 +407,13 @@ def test_closing_the_fingers_holds_the_object_depending_on_the_squeeze() -> None
 def test_the_declared_causes_read_the_grasped_objects_values(
     grasp_of_a_carton,
 ) -> None:
-    grasp, _ = grasp_of_a_carton
+    grasp, extensions = grasp_of_a_carton
+    executor_with_grasp(KinematicallySimulatedPlanExecutor, grasp, extensions)
     milk = grasp.grasp_candidate.graspable
 
     assert {
         cause.endpoint.variable_name: (cause.bearer_name, cause.value)
-        for cause in DeclaredCause.from_actions(
-            outcome=GraspOutcome.OBJECT_HELD, actions=[grasp]
-        )
+        for cause in declared_causes_of_holding(grasp)
     } == {
         "grasp_pose": ("GraspCandidate", grasp.grasp_candidate.grasp_pose),
         "mass": (str(milk.name), milk.mass),
@@ -379,12 +445,11 @@ def test_a_cause_that_is_a_pose_reads_as_its_position_in_its_frame(
 def test_a_cause_without_a_value_says_whether_it_is_unset_or_unknown(
     grasp_of_a_carton,
 ) -> None:
-    grasp, _ = grasp_of_a_carton
+    grasp, extensions = grasp_of_a_carton
+    executor_with_grasp(KinematicallySimulatedPlanExecutor, grasp, extensions)
     causes = {
         cause.endpoint.variable_name: cause
-        for cause in DeclaredCause.from_actions(
-            outcome=GraspOutcome.OBJECT_HELD, actions=[grasp]
-        )
+        for cause in declared_causes_of_holding(grasp)
     }
     elasticity = causes["material_elasticity"]
     velocity = causes["max_grasp_closing_velocity"]
@@ -433,15 +498,6 @@ def test_an_object_not_held_is_blamed_on_the_closing_step_with_its_declared_caus
     failure, diagnosis = diagnosis_of_closing_past(grasp, extensions)
 
     closing_step = CloseFingersToObjectWidth.closing_step(plan_node=grasp)
-    closing_actions = [
-        node
-        for node in [
-            *reversed(closing_step.path),
-            closing_step,
-            *closing_step.descendants,
-        ]
-        if isinstance(node, (GraspingAction, MoveFingersToWidthAction))
-    ]
     assert (
         type(failure),
         type(diagnosis),
@@ -453,12 +509,7 @@ def test_an_object_not_held_is_blamed_on_the_closing_step_with_its_declared_caus
         GraspDidNotHoldObject,
         [closing_step],
         grasp,
-        [
-            cause.endpoint
-            for cause in DeclaredCause.from_actions(
-                outcome=GraspOutcome.OBJECT_HELD, actions=closing_actions
-            )
-        ],
+        [cause.endpoint for cause in declared_causes_of_holding(grasp)],
     )
 
 

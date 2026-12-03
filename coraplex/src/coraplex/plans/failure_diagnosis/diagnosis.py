@@ -6,9 +6,13 @@ statechart.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import singledispatchmethod
+from functools import cached_property, singledispatchmethod
 
-from coraplex.plans.failure_diagnosis.causal_graph import RunCausalGraph, RootCause
+from coraplex.plans.failure_diagnosis.causal_graph import (
+    DeclaredCausalGraph,
+    RootCause,
+    RunCausalGraph,
+)
 from coraplex.plans.failure_diagnosis.counterfactual import (
     PositionLimitRetry,
     RetryFromEarlierPositions,
@@ -165,6 +169,13 @@ class FailureDiagnoser:
             action_trial=trial,
             position_limit_retries=retries,
         )
+
+    @cached_property
+    def declared_causal_graph(self) -> DeclaredCausalGraph:
+        """
+        :return: The causal relations the actions of the statechart declare.
+        """
+        return DeclaredCausalGraph.from_statechart(statechart=self.runs.statechart)
 
     @property
     def runs(self) -> StatechartRuns:
@@ -436,9 +447,12 @@ class FailureDiagnoser:
             if counterfactual is None:
                 continue
             if counterfactual == retry.reached:
-                return self.last_plan_runs_moving(
-                    degrees_of_freedom=blocked_degrees_of_freedom, statement=stalled
-                ), counterfactual
+                return (
+                    self.last_plan_runs_moving(
+                        degrees_of_freedom=blocked_degrees_of_freedom, statement=stalled
+                    ),
+                    counterfactual,
+                )
             limit_counterfactual = counterfactual
         unmovable = (
             access.read_degrees_of_freedom - access.moved_or_held_degrees_of_freedom
