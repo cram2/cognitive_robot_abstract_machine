@@ -82,12 +82,9 @@ class StatechartUpdate(Message):
 @dataclass(kw_only=True)
 class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC):
     """
-    Keeps one copy of a statechart in step with the other copies.
-
-    It publishes the blocks the copy made and the states of its nodes once compiled,
-    after every tick and once a run stopped. It applies the updates of the other copies
-    of its statechart as they arrive, each once and once the process caught up with what
-    the update requires; it ignores all other updates.
+    Keeps a copy of a statechart in step with its other copies: publishes what the copy
+    changed when compiled, ticked or stopped, and applies only the updates of the other
+    copies, each once the process caught up with what it requires.
 
     .. warning:: Updates are applied as they arrive, also while the copy ticks, so only
         a copy that is not executed may receive updates yet.
@@ -166,12 +163,11 @@ class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC
 
     def start_synchronizing(self, *, statechart: Statechart) -> None:
         """
-        Keep `statechart` in step from now on, in the stream of its id, after the blocks
-        it holds now, which are left to the document it was handed over in.
+        Keep `statechart` in step from now on, after the blocks it holds now, which are
+        left to the document it was handed over in.
 
-        A statechart whose id was kept in step before continues that stream, so that a
-        copy which followed an earlier run follows this one too. The updates held back
-        for the statechart kept in step before are dropped.
+        It continues the stream of its id where an earlier run left it, and drops the
+        updates held back for the previous statechart.
         """
         with self._publication_lock, self._application_lock:
             if self.statechart is not None:

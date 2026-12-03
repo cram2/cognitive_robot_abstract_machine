@@ -1,3 +1,8 @@
+"""
+Executors that compile a statechart and run it, the pacers that set how fast it ticks,
+and the extensions an executor tells about each compile, tick and run.
+"""
+
 from __future__ import annotations
 
 import logging
