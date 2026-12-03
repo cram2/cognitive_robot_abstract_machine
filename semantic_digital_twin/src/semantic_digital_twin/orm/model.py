@@ -52,7 +52,7 @@ from semantic_digital_twin.world_description.world_modification import (
 from semantic_digital_twin.world_description.world_state import WorldState
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
     """
     A world as ORMatic stores it: the modifications that build it again, its state and
@@ -102,8 +102,13 @@ class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
     __hash__ = AlternativeMapping.__hash__
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WorldStateMapping(AlternativeMapping[WorldState]):
+    """
+    Maps a :class:`WorldState` to the database as its values and the ids of their degrees
+    of freedom.
+    """
+
     data: list[float]
     ids: list[UUID]
 
@@ -122,7 +127,7 @@ class WorldStateMapping(AlternativeMapping[WorldState]):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Vector3DimensionalMapping(AlternativeMapping[Vector3Dimensional]):
     """
     The coordinates of a :class:`Vector3Dimensional`, as they evaluate in the world's
@@ -147,7 +152,7 @@ class Vector3DimensionalMapping(AlternativeMapping[Vector3Dimensional]):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PointMapping(AlternativeMapping[Point], ABC):
     """
     What every stored point given in a Cartesian frame keeps, whatever its dimension.
@@ -191,7 +196,7 @@ class Point3DimensionalMapping(PointMapping, AlternativeMapping[Point3Dimensiona
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class QuaternionMapping(AlternativeMapping[Quaternion]):
     """
     The components of a :class:`Quaternion`, as they evaluate in the world's state when
@@ -221,7 +226,7 @@ class QuaternionMapping(AlternativeMapping[Quaternion]):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class AxisAngleMapping(AlternativeMapping[AxisAngle]):
     """
     The axis of an :class:`AxisAngle` and its angle, as the angle evaluates in the
@@ -257,7 +262,7 @@ class AxisAngleMapping(AlternativeMapping[AxisAngle]):
         return [Vector3Dimensional]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DisplacementMapping(AlternativeMapping[Displacement]):
     """
     The translation and rotation vector of a :class:`Displacement`, and the frame they
@@ -391,7 +396,7 @@ class ScrewAxisMapping(AlternativeMapping[ScrewAxis]):
         return [Vector3Dimensional]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HomogeneousTransformationMatrix3DimensionalMapping(
     AlternativeMapping[HomogeneousTransformationMatrix3Dimensional]
 ):
@@ -437,7 +442,7 @@ class HomogeneousTransformationMatrix3DimensionalMapping(
         return [Point3Dimensional, AxisAngle]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RotationMatrixMapping(AlternativeMapping[RotationMatrix]):
     """
     A stored orientation: the rotation of a :class:`RotationMatrix` and the frame it is
@@ -501,6 +506,7 @@ class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
     @classmethod
     def from_point_mapping_quaternion_mapping(
         cls,
+        *,
         position: Point3DimensionalMapping,
         orientation: QuaternionMapping,
         reference_frame: KinematicStructureEntity,
@@ -529,7 +535,7 @@ class Pose3DimensionalMapping(AlternativeMapping[Pose3Dimensional]):
         return [Point3Dimensional, AxisAngle]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Point2DimensionalMapping(PointMapping, AlternativeMapping[Point2Dimensional]):
     """
     A stored point given by two coordinates on the x-y plane of its reference frame, as
@@ -557,7 +563,7 @@ class Point2DimensionalMapping(PointMapping, AlternativeMapping[Point2Dimensiona
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pose2DimensionalMapping(AlternativeMapping[Pose2Dimensional]):
     """
     The position of a :class:`Pose2Dimensional` and its yaw, as the yaw evaluates in the

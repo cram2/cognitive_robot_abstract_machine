@@ -85,7 +85,7 @@ def _world_with_root() -> World:
     """
     world = World()
     with world.modify_world():
-        world.add_body(Body(name=PrefixedName("map")))
+        world.add_body(body=Body(name=PrefixedName(name="map")))
     return world
 
 
@@ -109,7 +109,7 @@ def _add_container(
     :return: A container without fill level, tilting on one degree of freedom whose
         limits no test motion reaches.
     """
-    scale = scale or Scale(0.1, 0.1, 0.2)
+    scale = scale or Scale(x=0.1, y=0.1, z=0.2)
     with world.modify_world():
         return container_class.create_with_new_body_in_world(
             name=name,
@@ -207,7 +207,9 @@ def _tilt(world: World, container: HasFillLevel, tilt: float) -> None:
     """
     Tilts the container to ``tilt`` about its tilt axis.
     """
-    JointState.from_mapping({container.root.parent_connection: tilt}).apply_to(world)
+    JointState.from_mapping(mapping={container.root.parent_connection: tilt}).apply_to(
+        world=world
+    )
 
 
 def _step_passive_state(world: World, dt: float) -> None:
@@ -226,7 +228,7 @@ def _replay(blocks: list, *, onto: World) -> None:
     does.
     """
     for block in blocks:
-        tracker = WorldEntityWithIDKwargsTracker.from_world(onto)
+        tracker = WorldEntityWithIDKwargsTracker.from_world(world=onto)
         replayed = from_json(to_json(block), **tracker.create_kwargs())
         with onto.modify_world():
             replayed.apply(world=onto)
@@ -251,7 +253,7 @@ def _counterpart(container: HasFillLevel, *, world: World) -> HasFillLevel:
     """
     The annotation of ``world`` that has the id of ``container``.
     """
-    return world.get_semantic_annotation_by_id(container.id)
+    return world.get_semantic_annotation_by_id(entity_id=container.id)
 
 
 # %% fill velocity
@@ -313,7 +315,9 @@ class TestCoupling:
         """
         world, source, receiver = _build_world()
 
-        (stream,) = world.get_semantic_annotations_by_type(PouringStream)
+        (stream,) = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=PouringStream
+        )
 
         assert (stream.source, stream.receiver) == (source, receiver)
         assert source.outgoing_stream() is stream
@@ -408,7 +412,7 @@ class TestPourDirection:
             container_class=_Container,
             name="cup",
             axis=axis,
-            scale=Scale(0.1, 0.2, 0.2),
+            scale=Scale(x=0.1, y=0.2, z=0.2),
         )
         cup.initialize_fill_level(initial_fill=0.8)
         tilt = 1.2
@@ -498,7 +502,9 @@ class TestSynchronizedTransfer:
         copy = _synchronized_copy(world)
 
         copied_source = _counterpart(source, world=copy)
-        (copied_stream,) = copy.get_semantic_annotations_by_type(PouringStream)
+        (copied_stream,) = copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=PouringStream
+        )
         assert copied_stream.source is copied_source
         assert copied_stream.receiver is _counterpart(receiver, world=copy)
         for _ in range(20):

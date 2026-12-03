@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 from typing_extensions import TYPE_CHECKING, Self
 
 import krrood.symbolic_math.symbolic_math as sm
-from krrood.patterns.called_positionally import called_positionally
 from krrood.symbolic_math.symbolic_math import (
     CompiledFunction,
     Scalar,
@@ -124,10 +123,12 @@ class FillLevelConnection(Connection, HasUpdateState):
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
         name: PrefixedName | None = None,
-        parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
-        connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
+        parent_T_connection_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
+        connection_T_child_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
         dof_limits: DegreeOfFreedomLimits,
     ) -> Self:
         """
@@ -147,9 +148,9 @@ class FillLevelConnection(Connection, HasUpdateState):
         """
         name = name or cls._generate_default_name(parent=parent, child=child)
         fill_dof = DegreeOfFreedom(
-            name=PrefixedName("fill_level", str(name)), limits=dof_limits
+            name=PrefixedName(name="fill_level", prefix=str(name)), limits=dof_limits
         )
-        world.add_degree_of_freedom(fill_dof)
+        world.add_degree_of_freedom(dof=fill_dof)
         return cls(
             name=name,
             parent=parent,
@@ -187,7 +188,9 @@ class FillLevelConnection(Connection, HasUpdateState):
         :return: The fill velocity of the container this connection belongs to; zero if
             it belongs to none.
         """
-        for container in self._world.get_semantic_annotations_by_type(FillLevelSource):
+        for container in self._world.get_semantic_annotations_by_type(
+            semantic_annotation_type=FillLevelSource
+        ):
             if container.fill_connection is self:
                 return container.fill_velocity()
         return sm.Scalar(0.0)
@@ -218,8 +221,7 @@ class FillLevelConnection(Connection, HasUpdateState):
         """
         self.step_fill_velocity = self.current_fill_velocity()
 
-    @called_positionally
-    def update_state(self, dt: float) -> None:
+    def update_state(self, *, dt: float) -> None:
         """
         Advances the fill level by the fill velocity read in
         :meth:`prepare_state_update`, clamped to the fill degree of freedom's limits,
