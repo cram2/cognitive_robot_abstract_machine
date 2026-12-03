@@ -36,7 +36,11 @@ from cramph.node import (
     NodeArtifacts,
     StatechartNode,
 )
-from giskardpy.motion_statechart.graph_node import ConvergingTask, MotionStatechartNode
+from giskardpy.motion_statechart.graph_node import (
+    ConvergingTask,
+    MotionStatechartNode,
+    Task,
+)
 from cramph.monitors import CountSimulationTimeSeconds
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedom,
@@ -374,8 +378,11 @@ class NoMonitoredTaskApproachingItsGoal(MotionStatechartNode, EndedByOwner):
 @dataclass(eq=False, repr=False, kw_only=True)
 class AnyMonitoredTaskShortOfItsGoal(MotionStatechartNode, EndedByOwner):
     """
-    Turns ``True`` while at least one of :attr:`monitored_tasks` is running and has not
-    reached its goal.
+    Turns ``True`` while at least one of :attr:`monitored_tasks` is running and does not
+    observe ``True``: a converging task short of its goal, or a task holding an
+    invariant, such as
+    :class:`~giskardpy.motion_statechart.tasks.cartesian_tasks.HoldPose`, that something
+    pushed out of it.
 
     Without this, a set of tasks that have all finished, or have not started, would read
     as "nothing is approaching its goal" and be mistaken for a stall.
@@ -385,9 +392,9 @@ class AnyMonitoredTaskShortOfItsGoal(MotionStatechartNode, EndedByOwner):
     of the motion and make the first wait after the last goal was reached a stall.
     """
 
-    monitored_tasks: list[ConvergingTask]
+    monitored_tasks: list[Task]
     """
-    The tasks whose life cycle states and goals are watched.
+    The tasks whose life cycle states and observations are watched.
     """
 
     def build_artifacts(self) -> NodeArtifacts:
@@ -620,7 +627,7 @@ class StillProgressing(GiskardTickedNode, EndedByOwner, CompositeNode):
         )
         self._add_child_to_statechart(node=timer)
         stall_monitors = self._expand_stall_detection(
-            monitored_tasks=self._find_converging_tasks(node=self.monitored_node)
+            monitored_tasks=self._find_tasks(node=self.monitored_node)
         )
         timer.start_condition = sm.logic_and(
             Scalar.const_true(), *[monitor.observes_true for monitor in stall_monitors]
@@ -635,22 +642,25 @@ class StillProgressing(GiskardTickedNode, EndedByOwner, CompositeNode):
     ) -> list[MotionStatechartNode]:
         """
         Adds one monitor watching every converging task, next to one observing whether
-        any of them is still short of its goal.
+        any task, converging or holding an invariant, is still short of its goal.
 
         A node with nothing converging beneath it has nothing that could approach a
         goal, so it counts as stalled for as long as it runs and :attr:`timeout` alone
         decides when it is given up on. That makes this node safe to point at anything,
         including a node built entirely from monitors.
 
-        :param monitored_tasks: The converging tasks found under :attr:`monitored_node`.
+        :param monitored_tasks: The tasks found under :attr:`monitored_node`.
         :return: The monitors that all observe True while nothing beneath the monitored
             node is approaching its goal, none if nothing converges beneath it.
         """
-        if not monitored_tasks:
+        converging_tasks = [
+            task for task in monitored_tasks if isinstance(task, ConvergingTask)
+        ]
+        if not converging_tasks:
             return []
         not_approaching = NoMonitoredTaskApproachingItsGoal(
             name=f"{self.name}/not_approaching",
-            monitored_tasks=monitored_tasks,
+            monitored_tasks=converging_tasks,
             minimum_convergence_rate=self.minimum_convergence_rate,
         )
         still_working = AnyMonitoredTaskShortOfItsGoal(
@@ -671,20 +681,20 @@ class StillProgressing(GiskardTickedNode, EndedByOwner, CompositeNode):
         """
         return NodeArtifacts(observation=sm.logic_not(self._timer.observes_true))
 
-    def _find_converging_tasks(self, *, node: StatechartNode) -> list[ConvergingTask]:
+    def _find_tasks(self, *, node: StatechartNode) -> list[Task]:
         """
-        Collect every converging task at or below ``node``.
+        Collect every task at or below ``node``.
 
         :param node: The node to search.
-        :return: The converging tasks found, depth first.
+        :return: The tasks found, depth first.
         """
-        if isinstance(node, ConvergingTask):
+        if isinstance(node, Task):
             return [node]
         if not isinstance(node, CompositeNode):
             return []
         tasks = []
         for child_node in node.nodes:
-            tasks.extend(self._find_converging_tasks(node=child_node))
+            tasks.extend(self._find_tasks(node=child_node))
         return tasks
 
 

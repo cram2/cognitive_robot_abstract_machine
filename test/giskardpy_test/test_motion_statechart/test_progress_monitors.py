@@ -34,7 +34,9 @@ from giskardpy.motion_statechart.tasks.cartesian_tasks import (
     CartesianPosition,
     CartesianPositionTrajectory,
     HoldOrientation,
+    HoldPose,
 )
+from giskardpy.motion_statechart.weights import DefaultWeights
 from krrood.symbolic_math.symbolic_math import Scalar
 from semantic_digital_twin.robots.robot_parts import MobileBase
 from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
@@ -394,6 +396,47 @@ class TestStallDetection:
 
         assert exception_info.value.stalled_tasks == [unreachable]
         assert holding.unique_name not in str(exception_info.value)
+
+    def test_a_hold_pushed_off_its_pose_after_the_other_tasks_arrived_stalls(
+        self, *, cylinder_bot_world: World
+    ):
+        """
+        A hold that a stronger task pushed off its pose keeps the node it belongs to
+        from ever succeeding, so once every converging task beneath that node reached
+        its goal the node can only wait, and is given up on after the timeout.
+        """
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        chain = KinematicChain(root=cylinder_bot_world.root, tip=bot)
+        move = CartesianPosition(
+            name="move",
+            kinematic_chain=chain,
+            goal_point=Point3Dimensional(0.2, 0, 0, reference_frame=bot),
+            weight=DefaultWeights.WEIGHT_MAXIMUM,
+        )
+        hold = HoldPose(
+            name="hold",
+            kinematic_chain=chain,
+            weight=DefaultWeights.WEIGHT_COLLISION_AVOIDANCE,
+        )
+        executor = StatechartExecutor(
+            context=StatechartContext(world=cylinder_bot_world),
+            extensions=[MotionControl()],
+        )
+        motion_statechart = Statechart(context=executor.context)
+        parallel = Parallel(nodes=[move, hold])
+        motion_statechart.add_node(node=parallel)
+        motion_statechart.add_node(node=EndMotion.when_true(node=parallel))
+        progressing = StillProgressing(monitored_node=parallel, timeout=STALL_TIMEOUT)
+        motion_statechart.add_node(node=progressing)
+        motion_statechart.add_node(node=progressing.cancel_motion())
+
+        executor.compile(statechart=motion_statechart)
+
+        with pytest.raises(NoProgressError):
+            executor.tick_until_end(timeout=2000)
+
+        assert move.observation_state == ObservationStateValue.TRUE
+        assert hold.observation_state == ObservationStateValue.FALSE
 
     def test_a_motion_whose_running_tasks_all_reached_their_goals_is_not_stalled(
         self, *, cylinder_bot_world: World
