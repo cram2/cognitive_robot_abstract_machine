@@ -54,11 +54,13 @@ class LidarReading:
             in the frame of the world root.
         """
         hits = np.isfinite(self.ranges)
-        frame_P_hits = (
+        frame_P_hits = np.ones((np.count_nonzero(hits), 4))
+        frame_P_hits[:, :3] = (
             self.scan_pattern.beam_directions[hits] * self.ranges[hits, np.newaxis]
         )
         root_T_frame = self.reference_frame.global_transform.to_np()
-        return frame_P_hits @ root_T_frame[:3, :3].T + root_T_frame[:3, 3]
+        root_P_hits = root_T_frame @ frame_P_hits.T
+        return root_P_hits[:3].T
 
     def distances_to_segment(
         self, *, start: Point3, end: Point3

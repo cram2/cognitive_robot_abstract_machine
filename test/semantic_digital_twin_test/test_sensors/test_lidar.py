@@ -395,9 +395,11 @@ def test_distances_to_segment_ignore_a_segment_behind_the_lidar():
     assert distances.tolist() == [math.inf] * reading.scan_pattern.beam_count
 
 
-def world_with_mount_at(mount_x: float) -> tuple[World, Body]:
+def world_with_mount_at(mount_x: float, mount_yaw: float = 0.0) -> tuple[World, Body]:
     """
     :param mount_x: Where the lidar's mount body sits on the x axis of the world root.
+    :param mount_yaw: How far the mount is turned about the z axis of the world root, in
+        radians.
     :return: The world and the body the lidar is mounted on.
     """
     world = World.create_with_root_body("map")
@@ -409,7 +411,7 @@ def world_with_mount_at(mount_x: float) -> tuple[World, Body]:
                 parent=world.root,
                 child=mount,
                 parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    x=mount_x
+                    x=mount_x, yaw=mount_yaw
                 ),
             )
         )
@@ -447,6 +449,19 @@ def test_hit_points_lie_along_the_beams_in_the_world_root():
         + reading.scan_pattern.beam_directions * (reading.ranges[:, np.newaxis])
     )
     assert np.allclose(reading.root_P_hit_points, expected)
+
+
+def test_hit_points_turn_with_the_mount():
+    mount_x = 0.5
+    _, mount = world_with_mount_at(mount_x, mount_yaw=np.pi / 2)
+    beam_range = 2.0
+    reading = LidarReading(
+        reference_frame=mount,
+        scan_pattern=forward_beam_pattern(),
+        ranges=np.array([beam_range]),
+    )
+
+    assert np.allclose(reading.root_P_hit_points, [[mount_x, beam_range, 0.0]])
 
 
 def test_hit_points_leave_out_beams_that_hit_nothing():
