@@ -72,7 +72,7 @@ of their own.
 Here is a door that starts as a bare plane and receives its handle later:
 
 ```{code-cell} ipython3
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Door, Handle
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Scale
@@ -80,7 +80,7 @@ from semantic_digital_twin.world_description.geometry import Scale
 world = World.create_with_root_body()
 with world.modify_world():
     door = Door.create_with_new_body_in_world(
-        name="door", world=world, scale=Scale(0.03, 1.0, 2.0)
+        name="door", world=world, scale=Scale(x=0.03, y=1.0, z=2.0)
     )
 
 assert door.handle is None
@@ -90,8 +90,8 @@ with world.modify_world():
     handle = Handle.create_with_new_body_in_world(
         name="door_handle",
         world=world,
-        scale=Scale(0.05, 0.02, 0.1),
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+        scale=Scale(x=0.05, y=0.02, z=0.1),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.05, y=0.4, z=1.0
         ),
     )
