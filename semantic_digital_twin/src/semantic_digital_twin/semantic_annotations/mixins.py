@@ -148,7 +148,7 @@ class HasRootKinematicStructureEntity(
         Handle.get_annotation_specification(
             "handle",
             Handle.get_default_root_kinematic_structure_entity_specification(
-                scale=Scale(0.1, 0.05, 0.05), thickness=0.01
+                scale=Scale(x=0.1, y=0.05, z=0.05), thickness=0.01
             ),
         )
 
@@ -405,7 +405,9 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
         """
         materials = [
             annotation
-            for annotation in body._world.get_semantic_annotations_by_type(HasRootBody)
+            for annotation in body._world.get_semantic_annotations_by_type(
+                semantic_annotation_type=HasRootBody
+            )
             if annotation.mass_density is not None and annotation.root == body
         ]
         if not materials or not body.has_collision():

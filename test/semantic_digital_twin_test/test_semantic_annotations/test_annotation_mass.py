@@ -143,7 +143,7 @@ def test_the_mass_of_filled_shapes_is_that_of_their_inertial():
 
 
 def test_shapes_enclosing_no_volume_have_no_inertia():
-    body = _box_body("sheet", Scale(0.1, 0.1, 0.0))
+    body = _box_body("sheet", Scale(x=0.1, y=0.1, z=0.0))
 
     with pytest.raises(ShapesEncloseNoVolume):
         Inertial.from_uniform_density(density=1000.0, shapes=body.collision)
@@ -164,9 +164,9 @@ def _annotated_in_world(body: Body, *annotations) -> None:
     """
     world = World()
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
         for annotation in annotations:
-            world.add_semantic_annotation(annotation)
+            world.add_semantic_annotation(semantic_annotation=annotation)
 
 
 def test_an_annotation_weighs_its_body_without_an_inertial_by_its_material():
@@ -196,7 +196,9 @@ def test_a_body_whose_annotations_state_different_densities_is_refused():
 
 def test_a_bodys_sliding_friction_is_what_its_contact_parameters_declare():
     body = _box_body("cup", BODY_SCALE)
-    ContactParameters.create_for_grasped_object(sliding_friction=0.1).apply_to([body])
+    ContactParameters.create_for_grasped_object(sliding_friction=0.1).apply_to(
+        bodies=[body]
+    )
 
     assert body.sliding_friction == pytest.approx(0.1)
 

@@ -163,7 +163,7 @@ class DeclaredVariable:
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DeclaredCausalGraph(DirectedAcyclicGraph[DeclaredVariable]):
     """
     The directed causal relations the actions of a statechart declare, each an edge

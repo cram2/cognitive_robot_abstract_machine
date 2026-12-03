@@ -116,24 +116,26 @@ def grasp_of_a_carton() -> tuple[GraspingAction, list]:
     """
     world = World()
     with world.modify_world():
-        world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
-    hsrb = RobotSpecification(HSRB).spawn(world)
+        world.add_kinematic_structure_entity(
+            kinematic_structure_entity=Body(name=PrefixedName(name="floor"))
+        )
+    hsrb = RobotSpecification(semantic_annotation_type=HSRB).spawn(world=world)
     milk = SemanticAnnotationWithRootSpecification(
         name="milk",
         semantic_annotation_type=Milk,
         root_specification=BodySpecification.box(
-            "milk",
-            Scale(0.07, 0.07, 0.2),
+            name="milk",
+            scale=Scale(x=0.07, y=0.07, z=0.2),
             parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.5, z=0.6
             ),
             connection_specification=Connection6DoFSpecification(),
         ),
-    ).spawn(world)
+    ).spawn(world=world)
     grasp = GraspingAction(
         grasp_candidate=GraspCandidate(
-            milk,
-            Pose3Dimensional(
+            graspable=milk,
+            grasp_pose=Pose3Dimensional(
                 orientation=RotationMatrix.from_rpy(pitch=np.pi / 2).quaternion,
                 reference_frame=milk.root,
             ),
@@ -237,7 +239,7 @@ def test_a_grasp_of_an_object_without_collision_is_not_watched(
     """
     grasp, extensions = grasp_of_a_carton
     root = grasp.grasp_candidate.graspable.root
-    root.collision = ShapeCollection([], reference_frame=root)
+    root.collision = ShapeCollection(shapes=[], reference_frame=root)
 
     statechart = prepared_statechart(ExecutorWatchingGrasps, grasp, extensions)
 

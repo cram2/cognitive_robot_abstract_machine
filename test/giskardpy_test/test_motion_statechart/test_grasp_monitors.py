@@ -35,7 +35,9 @@ def _left_gripper(world: World) -> HasTwoFingers:
     """
     :return: The end effector of the left arm of the robot in ``world``.
     """
-    return world.get_semantic_annotations_by_type(PR2)[0].left_arm.end_effector
+    return world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[
+        0
+    ].left_arm.end_effector
 
 
 def _executor(world: World) -> StatechartExecutor:
@@ -64,7 +66,7 @@ def _close_on_then_move(
         two_finger_gripper=gripper,
         object_width=object_width,
         closing_step=closing,
-        empty_separation=gripper.separation_in(GripperState.CLOSE),
+        empty_separation=gripper.separation_in(state_type=GripperState.CLOSE),
     )
     statechart = Statechart(context=executor.context)
     statechart.add_node(node=motion)
@@ -84,7 +86,7 @@ def _into_state(
     :return: A goal moving the fingers of ``gripper`` into the state of ``state_type``.
     """
     return MoveFingersToJointState(
-        goal_state=gripper.get_joint_state_by_type(state_type)
+        goal_state=gripper.get_joint_state_by_type(state_type=state_type)
     )
 
 
@@ -164,7 +166,7 @@ def test_fingers_curling_further_around_a_held_object_raise_no_alarm(
     """
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
-    empty_separation = gripper.separation_in(GripperState.CLOSE)
+    empty_separation = gripper.separation_in(state_type=GripperState.CLOSE)
     curled = empty_separation + 0.4 * (object_width - empty_separation)
 
     still_grasping = _close_on_then_move(
@@ -203,7 +205,9 @@ def test_a_closing_without_a_width_goal_shuts_the_fingers_fully(
         closing_step=_into_state(gripper, GripperState.CLOSE),
     )
 
-    assert still_grasping.empty_separation == gripper.separation_in(GripperState.CLOSE)
+    assert still_grasping.empty_separation == gripper.separation_in(
+        state_type=GripperState.CLOSE
+    )
 
 
 def test_fingers_sent_to_the_objects_width_cannot_tell_holding_from_missing(

@@ -758,16 +758,16 @@ def test_a_simulated_body_without_an_inertial_weighs_what_its_annotations_densit
     """
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("root"))
+        root = Body(name=PrefixedName(name="root"))
         world.add_body(root)
         carton = Body(
-            name=PrefixedName("carton"),
-            collision=ShapeCollection([Box(scale=Scale(0.07, 0.07, 0.2))]),
+            name=PrefixedName(name="carton"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.07, y=0.07, z=0.2))]),
         )
-        world.add_kinematic_structure_entity(carton)
-        world.add_connection(FixedConnection(parent=root, child=carton))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=carton)
+        world.add_connection(connection=FixedConnection(parent=root, child=carton))
         milk = Milk(root=carton)
-        world.add_semantic_annotation(milk)
+        world.add_semantic_annotation(semantic_annotation=milk)
 
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
@@ -1251,9 +1251,9 @@ def test_world_sim_state_sync():
         falling_box, box_connection = spawn_state_sync_scene(world)
 
         body_names = multi_sim.simulator.get_all_body_names().result
-        assert {"ground_plane", "falling_box"}.issubset(body_names), (
-            f"scene bodies were not spawned in the simulator; bodies={body_names}"
-        )
+        assert {"ground_plane", "falling_box"}.issubset(
+            body_names
+        ), f"scene bodies were not spawned in the simulator; bodies={body_names}"
 
         box_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -1699,9 +1699,9 @@ def test_pose_written_during_sim_to_world_pull_reaches_the_simulator():
 
     def blocking_read(*, connection, qpos_address):
         pull_is_inside.set()
-        assert let_pull_finish.wait(timeout=10), (
-            "test did not release the sim → world pull"
-        )
+        assert let_pull_finish.wait(
+            timeout=10
+        ), "test did not release the sim → world pull"
         return original_read(connection=connection, qpos_address=qpos_address)
 
     write_failed = []

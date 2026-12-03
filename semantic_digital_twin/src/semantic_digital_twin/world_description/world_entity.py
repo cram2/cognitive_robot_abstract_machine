@@ -729,7 +729,11 @@ class Body(KinematicStructureEntity):
         frictions = [
             parameters.friction.sliding
             for shape in self.collision
-            if (parameters := shape.get_simulator_property_of_type(ContactParameters))
+            if (
+                parameters := shape.get_simulator_property_of_type(
+                    property_type=ContactParameters
+                )
+            )
             is not None
         ]
         return min(frictions, default=None)
@@ -1371,10 +1375,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
         name: PrefixedName | None = None,
-        parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
-        connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
+        parent_T_connection_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
+        connection_T_child_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
     ) -> Self:
         """
         Generates the degrees of freedom for this connection into the given world and

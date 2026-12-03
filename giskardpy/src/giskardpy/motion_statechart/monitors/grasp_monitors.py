@@ -77,7 +77,7 @@ class StillGrasping(
             nothing standing where the narrowest :class:`MoveGripper` in the step sends
             them, or fully closed if none does, but never narrower than fully closed.
         """
-        fully_closed = two_finger_gripper.separation_in(GripperState.CLOSE)
+        fully_closed = two_finger_gripper.separation_in(state_type=GripperState.CLOSE)
         commanded = min(
             (
                 node.width

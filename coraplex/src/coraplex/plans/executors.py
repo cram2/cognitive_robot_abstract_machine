@@ -666,6 +666,9 @@ class RealRobotPlanExecutor(PlanExecutor):
         ],
         kw_only=True,
     )
+    """
+    The plan transformations adapting every plan to being performed by the real robot.
+    """
 
     def compile(self, *, statechart: Statechart) -> None:
         """

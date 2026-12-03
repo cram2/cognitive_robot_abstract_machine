@@ -241,7 +241,7 @@ class Fingertips:
         """
         tool_P_finger, tool_P_thumb = (
             self._world.compose_forward_kinematics_expression(
-                self.tool_frame, point.reference_frame
+                root=self.tool_frame, tip=point.reference_frame
             )
             @ point
             for point in (self.finger_P_facing_point, self.thumb_P_facing_point)

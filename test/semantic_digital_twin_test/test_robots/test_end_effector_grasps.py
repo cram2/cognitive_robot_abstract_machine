@@ -616,13 +616,17 @@ def test_the_separation_expression_follows_the_fingers_as_they_move(
     readings = {}
     with world.reset_state_context():
         for state_type in (GripperState.OPEN, GripperState.CLOSE):
-            pr2_gripper.get_joint_state_by_type(state_type).apply_to(world)
+            pr2_gripper.get_joint_state_by_type(state_type=state_type).apply_to(
+                world=world
+            )
             readings[state_type] = float(separation.evaluate().item())
 
     assert readings == {
-        GripperState.OPEN: pytest.approx(pr2_gripper.separation_in(GripperState.OPEN)),
+        GripperState.OPEN: pytest.approx(
+            pr2_gripper.separation_in(state_type=GripperState.OPEN)
+        ),
         GripperState.CLOSE: pytest.approx(
-            pr2_gripper.separation_in(GripperState.CLOSE)
+            pr2_gripper.separation_in(state_type=GripperState.CLOSE)
         ),
     }
 
@@ -728,9 +732,9 @@ def test_every_two_finger_gripper_stands_narrower_closed_than_open(
                         world=world
                     )
                     separations[state_type] = gripper.fingertips.separation
-            assert separations[GripperState.CLOSE] < separations[GripperState.OPEN], (
-                gripper.name
-            )
+            assert (
+                separations[GripperState.CLOSE] < separations[GripperState.OPEN]
+            ), gripper.name
 
 
 def test_a_robotiq_2f_85_opens_as_wide_as_its_name_says(tracy_world) -> None:
