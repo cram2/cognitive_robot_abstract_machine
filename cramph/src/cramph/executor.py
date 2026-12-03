@@ -71,8 +71,7 @@ class Pacer(ABC):
     @property
     def measured_degrees_of_freedom(self) -> list[DegreeOfFreedom]:
         """
-        The degrees of freedom whose position is measured rather than commanded, so a
-        controller in the loop leaves it where it is.
+        The degrees of freedom whose position the loop measures rather than commands.
 
         Empty unless the loop drives a physics in lockstep.
         """
@@ -198,9 +197,8 @@ class SteppedSimulationPacer(Pacer):
     @property
     def measured_degrees_of_freedom(self) -> list[DegreeOfFreedom]:
         """
-        Differs from :meth:`Pacer.measured_degrees_of_freedom` in holding every degree
-        of freedom outside the robots, such as a door hinge, which the physics moves
-        only as far as a robot pushes it, not to where a controller predicts it.
+        Differs from :attr:`Pacer.measured_degrees_of_freedom` in holding every degree
+        of freedom outside the robots, such as a door hinge.
         """
         world = self.simulation.world
         robot_bodies = world.robot_body_to_robot_mapping

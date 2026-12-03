@@ -105,8 +105,8 @@ class MotionControl(TickingExecutorExtension):
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
         """
-        Compile :attr:`qp_controller` and ask the pacer which degrees of freedom the
-        commands leave where they are.
+        Extends :meth:`~cramph.executor.ExecutorExtension.after_compile` by compiling
+        :attr:`qp_controller` and recording which degrees of freedom the pacer measures.
         """
         self._holding_still = False
         world = executor.context.world
