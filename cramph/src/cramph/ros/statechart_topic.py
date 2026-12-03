@@ -12,6 +12,7 @@ from uuid import UUID
 
 from cramph.statechart import Statechart
 from cramph.statechart_stream import StatechartSynchronizer
+from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import Message, ReceivedMessage
 from krrood_synchronization.ros.topic_connection import TopicConnection
 
@@ -106,6 +107,14 @@ class StatechartSynchronizerOnTopic(StatechartSynchronizer):
         """
         super().start_synchronizing(statechart=statechart)
         self.topic.follow(synchronizer=self)
+
+    def record_divergence(self, *, divergence: DivergedFromPublisherError) -> None:
+        """
+        Also logs `divergence` on the node of :attr:`topic`, see
+        :meth:`~krrood_synchronization.stream_participants.StreamReceiver.record_divergence`.
+        """
+        super().record_divergence(divergence=divergence)
+        self.topic.log_divergence(divergence=divergence)
 
     def publish(self, *, message: Message) -> None:
         with self._publication_lock:

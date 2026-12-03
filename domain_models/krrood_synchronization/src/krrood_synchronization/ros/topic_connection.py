@@ -179,7 +179,6 @@ class TopicConnection(ABC):
         received: ReceivedMessage,
         receiver: StreamReceiver,
         handle: Callable[..., None],
-        error_throttle_period: float = 1.0,
     ) -> None:
         """
         Handle a received message `receiver` does not
@@ -192,7 +191,6 @@ class TopicConnection(ABC):
         :param received: The message to handle.
         :param receiver: Keeps the bookkeeping of the stream of the message.
         :param handle: What to do with the message, called with ``received=``.
-        :param error_throttle_period: The fewest seconds between two logged errors.
         """
         if receiver.contains(position=received.position):
             return
@@ -203,10 +201,24 @@ class TopicConnection(ABC):
                 position=received.position, raised_from=error
             )
             receiver.record_divergence(divergence=divergence)
-            self.node.get_logger().error(
-                f"{divergence.error_message()} Cause: {error}",
-                throttle_duration_sec=error_throttle_period,
-            )
+            self.log_divergence(divergence=divergence)
+
+    def log_divergence(
+        self,
+        *,
+        divergence: DivergedFromPublisherError,
+        error_throttle_period: float = 1.0,
+    ) -> None:
+        """
+        Log that a message of another process could not be applied, and why.
+
+        :param divergence: The message that could not be applied.
+        :param error_throttle_period: The fewest seconds between two logged errors.
+        """
+        self.node.get_logger().error(
+            f"{divergence.error_message()} Cause: {divergence.raised_from}",
+            throttle_duration_sec=error_throttle_period,
+        )
 
     def _warn_about_lost_messages(
         self, *, lost: LostMessages, warning_throttle_period: float = 1.0

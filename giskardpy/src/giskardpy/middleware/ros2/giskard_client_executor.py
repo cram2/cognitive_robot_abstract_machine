@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from time import sleep
 
+from typing_extensions import Any
+
 from json_msgs.action import JsonAction
 from json_msgs.action._json_action import (
     JsonAction_FeedbackMessage,
@@ -100,12 +102,12 @@ class GiskardClientExecutor(Executor):
     statechart to reach the compiled one.
     """
 
-    statechart_topic: StatechartTopic = field(init=False, default=None)
+    statechart_topic: StatechartTopic | None = field(init=False, default=None)
     """
     The connection the changes Giskard publishes to the statecharts arrive through.
     """
 
-    statechart_synchronizer: StatechartSynchronizerOnTopic = field(
+    statechart_synchronizer: StatechartSynchronizerOnTopic | None = field(
         init=False, default=None
     )
     """
@@ -283,7 +285,7 @@ class GiskardClientExecutor(Executor):
             statechart caught up with the changes the feedback reports.
             """
             feedback = json.loads(feedback_message.feedback.feedback)
-            if not self._has_caught_up_with_the_statechart_of(report=feedback):
+            if not self._holds_reported_statechart_changes(feedback=feedback):
                 return
             with self.statechart_synchronizer.holding_updates_back():
                 choices = client.answer(feedback=feedback)
@@ -295,24 +297,24 @@ class GiskardClientExecutor(Executor):
         finally:
             self.node_handle.destroy_publisher(publisher)
 
-    def _has_caught_up_with_the_statechart_of(self, *, report: dict) -> bool:
+    def _holds_reported_statechart_changes(self, *, feedback: dict[str, Any]) -> bool:
         """
-        :param report: A feedback of the running goal.
+        :param feedback: A feedback of the running goal.
         :return: Whether the compiled statechart holds the changes Giskard reports to
             have published to it.
         :raises DivergedFromPublisherError: If a change Giskard published could not be
             applied to the statechart.
         """
-        position_json = report.get(MotionStatechartPayloadKey.STATECHART_POSITION)
+        position_json = feedback.get(MotionStatechartPayloadKey.STATECHART_POSITION)
         if position_json is None:
             return True
         position = from_json(position_json)
+        self.statechart_synchronizer.apply_ready_messages()
         divergence = self.statechart_synchronizer.divergence_from(
             publisher=position.origin
         )
         if divergence is not None:
             raise divergence
-        self.statechart_synchronizer.apply_ready_messages()
         return self.statechart_synchronizer.has_caught_up_with(position=position)
 
     def _catch_up_with_the_statechart(self, *, position: StreamPosition | None) -> bool:

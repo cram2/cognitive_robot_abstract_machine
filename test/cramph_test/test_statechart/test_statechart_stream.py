@@ -426,6 +426,103 @@ def test_a_copy_holds_an_update_back_until_its_process_caught_up(
     assert structure(statechart=client.statechart) == structure(statechart=statechart)
 
 
+# %% an update that cannot be applied
+
+
+@dataclass(kw_only=True)
+class UpdateFailingBeforeAnother:
+    """
+    A client that held back an update of the server it cannot apply and, behind it, an
+    update of a third copy it can apply, until its world caught up.
+    """
+
+    client: SynchronizerPublishingIntoList
+    """
+    Keeps the copy of the client in step.
+    """
+
+    server: SynchronizerPublishingIntoList
+    """
+    Published the states of a node the copy of the client does not hold.
+    """
+
+    third: SynchronizerPublishingIntoList
+    """
+    Published a node it added to its copy.
+    """
+
+
+@pytest.fixture
+def update_failing_before_another(
+    statechart_context: StatechartContext,
+) -> UpdateFailingBeforeAnother:
+    """
+    Both updates are held back, and the world of the client caught up meanwhile.
+    """
+    server_world = ParticipantOfAnotherStream(node_name="server_world")
+    client_world = ParticipantOfAnotherStream(node_name="client_world")
+    statechart = Statechart(context=statechart_context)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart),
+        node_name="client",
+        required_participants=[client_world],
+    )
+    third = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart), node_name="third"
+    )
+    statechart.add_node(node=node_arriving_at_once(name="never published"))
+    server = synchronizer_of(
+        statechart=statechart, required_participants=[server_world]
+    )
+    world_change = server_world.publish_change()
+    server.publish_changes(tick_count=0)
+    third.statechart.add_node(node=node_arriving_at_once(name="added by the third"))
+    third.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    deliver(publisher=third, receiver=client)
+    client_world.record_applied(position=world_change)
+    return UpdateFailingBeforeAnother(client=client, server=server, third=third)
+
+
+def test_the_updates_behind_one_that_cannot_be_applied_are_applied(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    client = update_failing_before_another.client
+
+    client.apply_ready_messages()
+
+    assert structure(statechart=client.statechart) == structure(
+        statechart=update_failing_before_another.third.statechart
+    )
+
+
+def test_an_update_that_cannot_be_applied_is_a_divergence_from_its_publisher(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    client = update_failing_before_another.client
+    server = update_failing_before_another.server
+
+    client.apply_ready_messages()
+
+    assert (
+        client.divergence_from(publisher=server.origin).position
+        == server.latest_published_position
+    )
+    assert (
+        client.divergence_from(publisher=update_failing_before_another.third.origin)
+        is None
+    )
+
+
+def test_a_copy_that_cannot_apply_an_update_does_not_catch_up_with_it(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    assert not update_failing_before_another.client.wait_until_caught_up_with(
+        position=update_failing_before_another.server.latest_published_position,
+        timeout=timedelta(seconds=0),
+    )
+
+
 # %% two copies changing the statechart
 
 

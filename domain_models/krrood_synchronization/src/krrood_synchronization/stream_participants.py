@@ -307,7 +307,7 @@ class HeldBackMessages:
     Holds received messages back until the participants of the process caught up with
     every position they require, see
     :attr:`~krrood_synchronization.messages.Message.required_positions`, and releases
-    them in the order they were received.
+    them one at a time, in the order they were received.
 
     Thread-safe: messages may be held on one thread while they are released on another.
     """
@@ -334,27 +334,24 @@ class HeldBackMessages:
 
     def hold(self, *, received: ReceivedMessage) -> None:
         """
-        Hold ``received`` back until it is released by :meth:`release_ready_messages`.
+        Hold ``received`` back until it is released by
+        :meth:`release_next_ready_message`.
         """
         with self._lock:
             self._messages.append(received)
 
-    def release_ready_messages(self) -> list[ReceivedMessage]:
+    def release_next_ready_message(self) -> ReceivedMessage | None:
         """
-        :return: The messages held back whose required positions the participants caught
-            up with, up to the first one whose they did not, which keeps waiting with
-            every message received after it.
+        :return: The message held back longest, if the participants caught up with its
+            required positions, or ``None``, in which case every message received after
+            it keeps waiting too.
         """
         with self._lock:
-            released = []
-            for message in self._messages:
-                if not self._has_caught_up_with_all(
-                    positions=message.required_positions
-                ):
-                    break
-                released.append(message)
-            del self._messages[: len(released)]
-        return released
+            if not self._messages or not self._has_caught_up_with_all(
+                positions=self._messages[0].required_positions
+            ):
+                return None
+            return self._messages.pop(0)
 
     def _has_caught_up_with_all(self, *, positions: list[StreamPosition]) -> bool:
         """
