@@ -44,6 +44,7 @@ from .dataset import (
     classes_with_generic,
     identity_hashed_values_created_on_access,
     interface_typed_fields,
+    mixed_part_classes,
     multiple_inheritance,
     ordered_collections,
     single_value_classes,
@@ -111,6 +112,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(interface_typed_fields))
     all_classes |= set(classes_of_module(multiple_inheritance))
     all_classes |= set(classes_of_module(ordered_collections))
+    all_classes |= set(classes_of_module(mixed_part_classes))
     all_classes |= {Symbol, Role}
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
 
