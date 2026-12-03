@@ -31,7 +31,7 @@ from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveTorsoAction,
 )
-from cramph.composites import Parallel, Sequence
+from cramph.composites import AccompaniedNode, Parallel, Sequence
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import (
     CompositeNodeWithoutChildrenError,
@@ -699,6 +699,24 @@ def test_a_pick_up_and_its_grasp_and_reach_let_the_gripper_touch(
         [rule] = action.temporary_collision_rules
         assert rule.end_effector is robot.left_arm.end_effector
     assert nodes_of_type(pick_up, UpdateTemporaryCollisionRules) == []
+
+
+def test_a_grasp_is_done_once_its_gripper_is_closed(pr2_apartment_context) -> None:
+    """
+    The goal keeping the gripper at the grasp while it closes has no say in when the
+    grasp is done, because the object the gripper closed on may hold it a little off.
+    """
+    world, robot, extensions = pr2_apartment_context
+    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    grasping = GraspingAction(
+        grasp_candidate=milk.grasp_candidates()[0], arm=robot.left_arm
+    )
+
+    _expanded(grasping, extensions)
+
+    closing = grasping.nodes[-1]
+    assert isinstance(closing, AccompaniedNode)
+    assert isinstance(closing.main_node, grasping.gripper_goal_type)
 
 
 def test_a_place_lets_the_gripper_holding_its_object_touch(

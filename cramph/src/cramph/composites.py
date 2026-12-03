@@ -530,6 +530,50 @@ class Parallel(EndedByOwner, ControlStructureNode):
         )
 
 
+@dataclass(repr=False, eq=False, kw_only=True)
+class AccompaniedNode(EndedByOwner, CompositeNode):
+    """
+    Runs :attr:`main_node` side by side with :attr:`companion_nodes` and observes only
+    what the main node has reached, so the companions support it without having a say in
+    when it is done, such as a task holding a gripper in place while the gripper closes.
+    """
+
+    main_node: StatechartNode
+    """
+    The node whose goal is the goal of this node.
+    """
+
+    companion_nodes: list[StatechartNode] = field(default_factory=list)
+    """
+    Nodes that run for as long as this node runs, whatever they observe.
+    """
+
+    def expand(self) -> None:
+        """
+        Add the main node and its companions.
+        """
+        self._add_child_to_statechart(node=self.main_node)
+        self._add_children_to_statechart(nodes=self.companion_nodes)
+
+    @property
+    def inherent_fail_condition(self) -> Scalar:
+        """
+        Fails as well once the main node ended without succeeding, because it can no
+        longer arrive, see :meth:`~cramph.node.StatechartNode.inherent_fail_condition`.
+        """
+        return logic_or(
+            super().inherent_fail_condition,
+            self.main_node.is_failed_or_interrupted,
+        )
+
+    def build_artifacts(self) -> NodeArtifacts:
+        """
+        The main node is read through its last observation, which outlasts a main node
+        that ended itself on reaching its goal.
+        """
+        return NodeArtifacts(observation=Scalar(self.main_node.last_observation))
+
+
 # %% repeating a task
 
 

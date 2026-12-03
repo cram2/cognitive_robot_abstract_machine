@@ -9,6 +9,7 @@ import pytest
 import cramph
 from cramph import nodes_for_testing
 from cramph.composites import (
+    AccompaniedNode,
     CancelledWhenTrue,
     ChildChooserAccess,
     CompositeNodeChoosingItsChild,
@@ -153,6 +154,14 @@ def _cases() -> list[NodeRoundTripCase]:
             Parallel,
             lambda world: [
                 Parallel(nodes=[ConstTrueNode(), ConstFalseNode()], minimum_success=1)
+            ],
+        ),
+        NodeRoundTripCase(
+            AccompaniedNode,
+            lambda world: [
+                AccompaniedNode(
+                    main_node=ConstTrueNode(), companion_nodes=[ConstFalseNode()]
+                )
             ],
         ),
         NodeRoundTripCase(

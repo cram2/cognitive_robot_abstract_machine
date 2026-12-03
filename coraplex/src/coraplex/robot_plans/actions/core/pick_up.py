@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from coraplex.robot_plans.actions.base import ParallelAction, SequentialAction
-from cramph.composites import Parallel
+from cramph.composites import AccompaniedNode
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.mixins import (
     HasTolerateFingerStallParameter,
@@ -263,15 +263,17 @@ class GraspingAction(
             ),
         ]
 
-    def closing_step(self, *, closing_goal: StatechartNode) -> Parallel:
+    def closing_step(self, *, closing_goal: StatechartNode) -> AccompaniedNode:
         """
         :param closing_goal: A new node closing the gripper on the object.
         :return: A new step running `closing_goal` while the gripper is kept at the
-            grasp, whatever else moves the robot meanwhile.
+            grasp, whatever else moves the robot meanwhile. It is done once the gripper
+            is closed, whether the gripper is still at the grasp or not, because the
+            object it closed on may hold it a little off the grasp.
         """
-        return Parallel(
-            nodes=[
-                closing_goal,
+        return AccompaniedNode(
+            main_node=closing_goal,
+            companion_nodes=[
                 self.tool_center_point_goal(
                     target=self.grasp_pose_sequence(
                         reference_T_grasp=self.grasp_candidate.grasp_pose,
@@ -280,7 +282,7 @@ class GraspingAction(
                     ).grasp,
                     arm=self.arm,
                 ),
-            ]
+            ],
         )
 
 
