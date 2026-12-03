@@ -43,7 +43,11 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
-from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 logger = logging.getLogger(__name__)
@@ -211,10 +215,19 @@ class PickUpAction(
         tool_goal_at_grasp = self.arm.end_effector.tool_frame_goal_for_grasp(
             grasp_pose=self.grasp_candidate.grasp_pose
         )
-        world_R_tool = world.transform(tool_goal_at_grasp, world.root).to_np()[:3, :3]
-        tool_P_lift = world_R_tool.T @ np.array([0.0, 0.0, self.retreat_distance])
-        return Pose3Dimensional.from_xyz_rpy(
-            *tool_P_lift, reference_frame=self.arm.end_effector.tool_frame
+        tool_T_root = (
+            world.transform(tool_goal_at_grasp, world.root)
+            .to_coordinate_change()
+            .inverse()
+        )
+        tool_V_lift = tool_T_root @ Vector3Dimensional(
+            z=self.retreat_distance, reference_frame=world.root
+        )
+        return Pose3Dimensional(
+            position=Point3Dimensional(
+                x=tool_V_lift.x, y=tool_V_lift.y, z=tool_V_lift.z
+            ),
+            reference_frame=self.arm.end_effector.tool_frame,
         )
 
 
