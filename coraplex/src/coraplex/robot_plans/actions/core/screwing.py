@@ -75,46 +75,6 @@ from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 
-# %% thread displacement helper
-
-
-def compute_screw_joint_goal_angle(
-    *,
-    connection: ActiveConnection1DOF,
-    turns: float | None = None,
-    travel_distance: float | None = None,
-) -> float:
-    """
-    Compute the joint angle that drives a screw joint by ``turns`` or
-    ``travel_distance``.
-
-    Positive ``turns`` advance inwards against an axis pointing from parent to screw.
-
-    :param connection: The screw joint to compute the goal for.
-    :param turns: Revolutions to screw inwards.
-    :param travel_distance: Signed translation in metres; overrides ``turns``.
-    :return: The signed joint angle in radians, clamped to the lower limit.
-    """
-    if (
-        not isinstance(connection, ScrewAxisConnection)
-        or not connection.behaves_like_a_helical_connection
-    ):
-        raise UnsupportedScrewConnection(connection=connection)
-    if travel_distance is None:
-        if turns is None:
-            raise MissingScrewDisplacement(connection=connection)
-        if turns < 0.0:
-            raise NegativeScrewTurns(turns=turns)
-        pitch = abs(float(connection.screw_axis.translation_per_radian)) * 2.0 * math.pi
-        travel_distance = -turns * pitch
-
-    angle = float(connection.position_for_translation(distance=travel_distance))
-    lower_limit = connection.dof.limits.lower.position
-    if lower_limit is not None:
-        angle = max(float(lower_limit), angle)
-    return angle
-
-
 # %% joint-driven screwing actions
 
 
@@ -136,7 +96,7 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
     screwing.
     """
 
-    turns: float = 1.0
+    turns: float | None = 1.0
     """
     Revolutions to screw inwards.
 
@@ -183,12 +143,33 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
     def goal_position(self) -> float:
         """
         :return: The joint angle in radians reaching the requested insertion.
+        :raises UnsupportedScrewConnection: If :attr:`screw_connection` is not helical.
+        :raises MissingScrewDisplacement: If both :attr:`turns` and
+            :attr:`travel_distance` are ``None``.
+        :raises NegativeScrewTurns: If :attr:`turns` is negative.
         """
-        return compute_screw_joint_goal_angle(
-            connection=self.screw_connection,
-            turns=self.turns,
-            travel_distance=self.travel_distance,
-        )
+        connection = self.screw_connection
+        if (
+            not isinstance(connection, ScrewAxisConnection)
+            or not connection.behaves_like_a_helical_connection
+        ):
+            raise UnsupportedScrewConnection(connection=connection)
+        travel_distance = self.travel_distance
+        if travel_distance is None:
+            if self.turns is None:
+                raise MissingScrewDisplacement(connection=connection)
+            if self.turns < 0.0:
+                raise NegativeScrewTurns(turns=self.turns)
+            pitch = (
+                abs(float(connection.screw_axis.translation_per_radian)) * 2.0 * math.pi
+            )
+            travel_distance = -self.turns * pitch
+
+        angle = float(connection.position_for_translation(distance=travel_distance))
+        lower_limit = connection.dof.limits.lower.position
+        if lower_limit is not None:
+            return max(float(lower_limit), angle)
+        return angle
 
     def create_goal(self) -> StatechartNode:
         return ArticulateGraspedMechanism(

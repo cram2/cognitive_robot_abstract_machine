@@ -1,5 +1,5 @@
 """
-Tests for joint-driven screwing actions and geometry helpers in
+Tests for joint-driven screwing actions in
 :mod:`coraplex.robot_plans.actions.core.screwing`.
 """
 
@@ -26,7 +26,6 @@ from coraplex.robot_plans.actions.core.screwing import (
     InsertScrewAction,
     ScrewJointAction,
     ScrewThreadAction,
-    compute_screw_joint_goal_angle,
 )
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
@@ -73,18 +72,6 @@ from semantic_digital_twin.world_description.world_entity import Body
 from ..plan_running import simulated_executor, statechart_of
 
 # %% world builders
-
-
-def _build_world_with_root() -> World:
-    """
-    Create a minimal world initialized with a single root body.
-
-    :return: The world with ``world.root`` populated.
-    """
-    world = World()
-    with world.modify_world():
-        world.add_kinematic_structure_entity(Body(name=PrefixedName(name="world")))
-    return world
 
 
 def _build_tracy_world() -> tuple[World, Tracy]:
@@ -275,70 +262,69 @@ def _add_screwdriver(
     return screwdriver
 
 
-# %% displacement helpers
+# %% action structure and error handling
 
 
-def test_compute_screw_joint_goal_angle_handles_turns_travel_and_clamping() -> None:
+def test_screw_joint_action_goal_position_handles_turns_travel_and_clamping() -> None:
     """
-    Verify :func:`compute_screw_joint_goal_angle` computes angles from turns or travel
+    Verify :attr:`ScrewJointAction.goal_position` computes angles from turns or travel
     distance and clamps against the lower joint limit.
     """
-    world = _build_world_with_root()
+    world, robot = _build_tracy_world()
+    arm = robot.right_arm
     plate = _add_fixed_box(
         world=world,
         name="plate",
         position=(0.5, 0.0, 1.0),
         scale=Scale(0.05, 0.05, 0.05),
     )
-    _, connection = _add_threaded_bolt(
+    bolt, _ = _add_threaded_bolt(
         world=world, parent=plate, screw_pitch=0.002, turns=1.0
     )
 
-    assert compute_screw_joint_goal_angle(
-        connection=connection, turns=0.5
-    ) == pytest.approx(-math.pi)
-    assert compute_screw_joint_goal_angle(
-        connection=connection, turns=0.5, travel_distance=-0.0005
-    ) == pytest.approx(-math.pi / 2.0)
-    assert compute_screw_joint_goal_angle(
-        connection=connection, turns=5.0
-    ) == pytest.approx(-2.0 * math.pi)
+    assert ScrewJointAction(arm=arm, screw_body=bolt, turns=0.5).goal_position == (
+        pytest.approx(-math.pi)
+    )
+    assert ScrewJointAction(
+        arm=arm, screw_body=bolt, turns=0.5, travel_distance=-0.0005
+    ).goal_position == pytest.approx(-math.pi / 2.0)
+    assert ScrewJointAction(arm=arm, screw_body=bolt, turns=5.0).goal_position == (
+        pytest.approx(-2.0 * math.pi)
+    )
 
 
-def test_compute_screw_joint_goal_angle_error_cases() -> None:
+def test_screw_joint_action_goal_position_error_cases() -> None:
     """
-    Verify :func:`compute_screw_joint_goal_angle` raises custom exceptions for invalid
+    Verify :attr:`ScrewJointAction.goal_position` raises custom exceptions for invalid
     inputs.
     """
-    world = _build_world_with_root()
+    world, robot = _build_tracy_world()
+    arm = robot.right_arm
     plate = _add_fixed_box(
         world=world,
         name="plate",
         position=(0.5, 0.0, 1.0),
         scale=Scale(0.05, 0.05, 0.05),
     )
-    _, screw_connection = _add_threaded_bolt(world=world, parent=plate)
+    bolt, _ = _add_threaded_bolt(world=world, parent=plate)
 
     hinged = Body(name=PrefixedName(name="hinged"))
     with world.modify_world():
         world.add_kinematic_structure_entity(hinged)
-        revolute = ScrewAxisConnectionSpecification(
+        ScrewAxisConnectionSpecification(
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
                 axis=Vector3Dimensional.Z()
             )
         ).connect(world, child=hinged, parent=plate)
 
     with pytest.raises(UnsupportedScrewConnection):
-        compute_screw_joint_goal_angle(connection=revolute, turns=1.0)
+        _ = ScrewJointAction(arm=arm, screw_body=hinged, turns=1.0).goal_position
 
     with pytest.raises(MissingScrewDisplacement):
-        compute_screw_joint_goal_angle(connection=screw_connection)
+        _ = ScrewJointAction(arm=arm, screw_body=bolt, turns=None).goal_position
 
     with pytest.raises(NegativeScrewTurns):
-        compute_screw_joint_goal_angle(connection=screw_connection, turns=-0.25)
-
-
-# %% action structure and error handling
+        _ = ScrewJointAction(arm=arm, screw_body=bolt, turns=-0.25).goal_position
 
 
 def test_screw_joint_action_error_collision_rules_and_goal() -> None:
