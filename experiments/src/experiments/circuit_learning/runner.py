@@ -54,9 +54,11 @@ from experiments.circuit_learning.records import (
 )
 from experiments.circuit_learning.rows import BenchmarkConfiguration
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     Device,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
 )
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
@@ -182,7 +184,7 @@ class RunExecution:
                         learning_method=self.run.method,
                         dataset=self.run.dataset,
                         setting=self.run.setting,
-                        seed=method.seed,
+                        seed_sequence=method.seed_sequence,
                     ),
                     setting=self.run.setting,
                     circuit=self.circuits.read(training_run=self.run.training_run()),

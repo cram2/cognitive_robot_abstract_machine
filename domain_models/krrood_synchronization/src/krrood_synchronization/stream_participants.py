@@ -298,6 +298,24 @@ class StreamParticipant(StreamPublisher, StreamReceiver, ABC):
         return self.has_applied(position=position)
 
 
+@dataclass(kw_only=True)
+class ReceivingParticipant(StreamParticipant, ABC):
+    """
+    A participant that is handed the messages the copies of its model in other processes
+    publish.
+    """
+
+    @abstractmethod
+    def receive(self, *, received: ReceivedMessage) -> None:
+        """
+        Apply `received`, now or once it can be.
+
+        :param received: A message of another copy, not yet built against the model.
+        :raises DataclassException: If the message cannot be applied to this copy.
+        """
+        raise NotImplementedError
+
+
 # %% holding messages back
 
 

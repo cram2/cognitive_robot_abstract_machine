@@ -15,6 +15,7 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
+from uuid import UUID
 
 from typing_extensions import Iterator
 
@@ -36,6 +37,7 @@ from krrood_synchronization.messages import (
 )
 from krrood_synchronization.stream_participants import (
     HeldBackMessages,
+    ReceivingParticipant,
     StreamParticipant,
 )
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
@@ -80,14 +82,11 @@ class StatechartUpdate(Message):
 
 
 @dataclass(kw_only=True)
-class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
+class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC):
     """
-    Keeps one copy of a statechart in step with the other copies.
-
-    It publishes the blocks of changes the copy made and the states of its nodes once its executor
-    compiled it, after every tick and once a run stopped. It applies the updates of the
-    other copies as they arrive, each once, and only once the process caught up with
-    what the update requires.
+    Keeps a copy of a statechart in step with its other copies: publishes what the copy
+    changed when compiled, ticked or stopped, and applies only the updates of the other
+    copies, each once the process caught up with what it requires.
 
     .. warning:: Updates are applied as they arrive, also while the copy ticks, so only
         a copy that is not executed may receive updates yet.
@@ -122,10 +121,18 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     first are published.
     """
 
-    catch_up_poll_interval: timedelta = timedelta(seconds=0.01)
+    update_poll_interval: timedelta = timedelta(seconds=0.01)
     """
     The time between two looks at whether the copy caught up, see
-    :meth:`wait_until_caught_up_with`.
+    :meth:`wait_for_update`.
+    """
+
+    _sequence_numbers_of_earlier_statecharts: dict[UUID, int] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """
+    The position of the message published last in the stream of every statechart kept in
+    step before :attr:`statechart`, by statechart id.
     """
 
     _held_back_messages: HeldBackMessages = field(init=False, repr=False)
@@ -158,14 +165,23 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
 
     def start_synchronizing(self, *, statechart: Statechart) -> None:
         """
-        Keep `statechart` in step from now on, in a stream of its own that starts after
-        the blocks it holds now, which are left to the document it was handed over in.
+        Keep `statechart` in step from now on, after the blocks it holds now, which are
+        left to the document it was handed over in.
 
-        The updates held back for the statechart kept in step before are dropped.
+        It continues the stream of its id where an earlier run left it, and drops the
+        updates held back for the previous statechart.
         """
         with self._publication_lock, self._application_lock:
+            if self.statechart is not None:
+                self._sequence_numbers_of_earlier_statecharts[
+                    self.statechart.statechart_id
+                ] = self.published_sequence_number
             self.statechart = statechart
-            self.published_sequence_number = 0
+            self.published_sequence_number = (
+                self._sequence_numbers_of_earlier_statecharts.get(
+                    statechart.statechart_id, 0
+                )
+            )
             self.published_change_block_count = len(
                 statechart.structure_change_recorder.change_blocks
             )
@@ -254,8 +270,11 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     def before_compile(self, *, executor: Executor) -> None:
         """
         Keeps the statechart the executor compiles in step, see
-        :meth:`start_synchronizing`.
+        :meth:`start_synchronizing`, unless it is kept in step already, as when an
+        executor takes a statechart to prepare it and again to compile it.
         """
+        if executor.statechart is self.statechart:
+            return
         self.start_synchronizing(statechart=executor.statechart)
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
@@ -280,13 +299,6 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     # %% applying the updates of the other copies
 
     def receive(self, *, received: ReceivedMessage) -> None:
-        """
-        Apply `received` once the process caught up with what it requires, and every
-        update held back that it no longer waits for.
-
-        An update of another statechart, or one arriving before a statechart is kept in
-        step, is ignored.
-        """
         if (
             self.statechart is None
             or received.position.origin.model_id != self.statechart.statechart_id
@@ -304,14 +316,13 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
         with self._application_lock:
             yield
 
-    def wait_until_caught_up_with(
-        self, *, position: StreamPosition, timeout: timedelta
-    ) -> bool:
+    def wait_for_update(self, *, position: StreamPosition, timeout: timedelta) -> bool:
         """
-        Wait until this copy holds the change published at `position`, applying the
-        updates held back as the process catches up with what they require.
+        Wait until this copy applied the update published at `position` and those before
+        it, applying the updates held back as the process catches up with what they
+        require.
 
-        :return: Whether the copy caught up before `timeout` passed and while no update
+        :return: Whether they were applied before `timeout` passed and while no update
             of the publisher of `position` failed to apply.
         """
         deadline = time.monotonic() + timeout.total_seconds()
@@ -324,7 +335,7 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
                 or time.monotonic() >= deadline
             ):
                 return False
-            time.sleep(self.catch_up_poll_interval.total_seconds())
+            time.sleep(self.update_poll_interval.total_seconds())
 
     def apply_ready_messages(self) -> None:
         """

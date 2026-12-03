@@ -12,6 +12,7 @@ from typing_extensions import Iterable, Iterator, Self, TYPE_CHECKING
 
 import numpy as np
 
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
 from krrood.symbolic_math import symbolic_math
 from krrood.random_events.interval import closed
@@ -57,6 +58,9 @@ from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts impor
     HasShelfLayers,
     HasRim,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
+    HasParts,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.fruit_parts import (
     HasCore,
     HasFlesh,
@@ -93,11 +97,11 @@ from semantic_digital_twin.grasping.grasp_strategies import (
     PinchARim,
 )
 from krrood_spatial_math.spatial_types import (
-    Point3,
-    HomogeneousTransformationMatrix,
-    Vector3,
+    Point3Dimensional,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
-from krrood_spatial_math.spatial_types import Pose, RotationMatrix
+from krrood_spatial_math.spatial_types import Pose3Dimensional, RotationMatrix
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
 )
@@ -223,20 +227,24 @@ class Handle(IsGraspable):
             raise NoGraspGeometry(self)
         mesh = self.root.combined_mesh
         bar_axis = np.argmax(mesh.extents)
-        bar_direction = Vector3.from_iterable(np.eye(3)[bar_axis])
+        bar_direction = Vector3Dimensional.from_iterable(data=np.eye(3)[bar_axis])
         across_bar = np.delete(np.eye(3), bar_axis, axis=0)
         return [
             GraspCandidate(
                 self,
-                Pose(
-                    position=Point3.from_iterable(mesh.bounds.mean(axis=0)),
+                Pose3Dimensional(
+                    position=Point3Dimensional.from_iterable(
+                        data=mesh.bounds.mean(axis=0)
+                    ),
                     orientation=RotationMatrix.from_vectors(
-                        x=approach, y=bar_direction.cross(approach)
+                        x=approach, y=bar_direction.cross(other=approach)
                     ).quaternion,
                     reference_frame=self.root,
                 ),
             )
-            for approach in map(Vector3.from_iterable, [*across_bar, *-across_bar])
+            for approach in map(
+                Vector3Dimensional.from_iterable, [*across_bar, *-across_bar]
+            )
         ]
 
 
@@ -251,8 +259,8 @@ class Dishwasher(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
 @dataclass(eq=False)
@@ -264,8 +272,8 @@ class WashingMachine(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
 @dataclass(eq=False)
@@ -282,11 +290,16 @@ class Aperture(HasRootRegion):
         name: str,
         world: World,
         body: Body,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Self:
+        """
+        Creates the aperture with a new region as large as the bounding box of ``body``.
+
+        :return: The aperture.
+        """
         world.update_forward_kinematics()
         body_scale = (
-            body.collision.as_bounding_box_collection_in_frame(body)
+            body.collision.bounding_box_collection_in_frame(reference_frame=body)
             .bounding_box()
             .scale
         )
@@ -323,16 +336,16 @@ class Aperture(HasRootRegion):
         """
         world = parent._world
         world.update_forward_kinematics()
-        hole_event = self.root.area.as_bounding_box_collection_in_frame(
-            parent.root
+        hole_event = self.root.area.bounding_box_collection_in_frame(
+            reference_frame=parent.root
         ).event
-        wall_event = parent.root.collision.as_bounding_box_collection_in_frame(
-            parent.root
+        wall_event = parent.root.collision.bounding_box_collection_in_frame(
+            reference_frame=parent.root
         ).event
         new_wall_event = wall_event - hole_event
         new_bounding_box_collection = BoundingBoxCollection.from_event(
             VolumetricBoundingBox, parent.root, new_wall_event
-        ).as_shapes()
+        ).to_shape_collection()
 
         parent.root.collision = new_bounding_box_collection
         parent.root.visual = new_bounding_box_collection
@@ -524,8 +537,8 @@ class Door(HasHandle, HasMovableJoint):
         )
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Calculate where the door's hinge sits: on the edge opposite its handle.
 
@@ -550,7 +563,9 @@ class Door(HasHandle, HasMovableJoint):
                     else 1
                 )
                 offset = sign * (scale.z / 2)
-                door_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(z=offset)
+                door_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    z=offset
+                )
 
             case [0, 0, 1, 0]:
                 sign = (
@@ -559,7 +574,9 @@ class Door(HasHandle, HasMovableJoint):
                     else 1
                 )
                 offset = sign * (scale.y / 2)
-                door_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(y=offset)
+                door_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    y=offset
+                )
             case [1, 0, 0, 0]:
                 sign = (
                     symbolic_math.sign(-1 * door_P_handle.x)
@@ -567,7 +584,9 @@ class Door(HasHandle, HasMovableJoint):
                     else 1
                 )
                 offset = sign * (scale.x / 2)
-                door_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(x=offset)
+                door_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=offset
+                )
 
             case _:
                 raise InvalidHingeActiveAxis(axis=axis)
@@ -585,7 +604,7 @@ class DoubleDoor(SemanticAnnotation):
     door_1: Door = field(kw_only=True)
 
     def calculate_left_right_door_from_view_point(
-        self, world_T_view_point: HomogeneousTransformationMatrix
+        self, world_T_view_point: HomogeneousTransformationMatrix3Dimensional
     ) -> tuple[Door, Door]:
         """
         Calculate which door is the left and which is the right door based on a given
@@ -607,13 +626,17 @@ class DoubleDoor(SemanticAnnotation):
 
 @dataclass(eq=False)
 class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
+    """
+    A drawer of a piece of furniture, sliding out of its case.
+    """
+
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.Z()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.Z()
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         A drawer slides, which moves it the same wherever its rails sit, so they sit at
         its origin.
@@ -621,7 +644,7 @@ class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
         :param axis: The axis the drawer slides along, in the drawer frame.
         :return: The identity: the rails' frame is the drawer's frame.
         """
-        return HomogeneousTransformationMatrix()
+        return HomogeneousTransformationMatrix3Dimensional()
 
 
 @dataclass(eq=False)
@@ -632,12 +655,12 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         An elevator's drive slides it, which moves it the same wherever the drive sits,
         so it sits at the cabin's origin.
@@ -645,7 +668,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         :param axis: The axis the cabin travels along, in the cabin frame.
         :return: The identity: the drive's frame is the cabin's frame.
         """
-        return HomogeneousTransformationMatrix()
+        return HomogeneousTransformationMatrix3Dimensional()
 
     def open(self):
         """
@@ -726,9 +749,13 @@ class KitchenIsland(Furniture, HasRootBody, HasCabinets, HasCounterTop, HasDoors
 
 @dataclass(eq=False)
 class Cabinet(Furniture, HasCaseAsRootBody, HasDoors, HasDrawers):
+    """
+    A cabinet holding doors and drawers.
+    """
+
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
 @dataclass(eq=False)
@@ -744,8 +771,8 @@ class TumbleDryer(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
 @dataclass(eq=False)
@@ -784,7 +811,9 @@ class Floor(HasSupportingSurface):
         if not isinstance(robot, HasMobileBase):
             raise MissingMobileBaseError(robot_part=robot)
         return self.planar_free_space(
-            max_height=robot.as_bounding_box_collection_in_frame(robot.root)
+            max_height=robot.bounding_box_collection_in_frame(
+                reference_frame=robot.root
+            )
             .bounding_box()
             .scale.z,
             bloat_obstacles=robot.mobile_base.base_radius + margin,
@@ -795,12 +824,12 @@ class Floor(HasSupportingSurface):
         cls,
         name: str,
         world: World,
-        floor_polytope: list[Point3],
-        world_root_T_self: HomogeneousTransformationMatrix | None = None,
+        floor_polytope: list[Point3Dimensional],
+        world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Self:
         """
         Create a Floor semantic annotation with a new body defined by the given list of
-        Point3.
+        Point3Dimensional.
 
         :param name: The name of the floor body.
         :param floor_polytope: A list of 3D points defining the floor poly
@@ -871,7 +900,9 @@ class Level(HasRootRegion):
     """
 
     @property
-    def floor_plane(self) -> tuple[Point3, Point3]:
+    def floor_plane(
+        self,
+    ) -> tuple[Point3Dimensional, Point3Dimensional]:
         """
         The floor plane of a level, expressed as two points
 
@@ -884,7 +915,7 @@ class Level(HasRootRegion):
             self.root.area.max_point, self._world.root
         )
         min_z = min_point_global.z
-        return min_point_global, Point3(
+        return min_point_global, Point3Dimensional(
             max_point_global.x,
             max_point_global.y,
             min_z,
@@ -975,10 +1006,10 @@ class Wall(HasApertures):
 
     def bloated_bounding_box_collection(
         self,
-        origin: HomogeneousTransformationMatrix,
+        origin: HomogeneousTransformationMatrix3Dimensional,
         bloat_amount: float,
         obstacle_height_clearance: float = 0.01,
-    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3]:
+    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional]:
         """
         Bloat this wall's bounding boxes along their thinner dimension only -- the
         side that faces the room -- rather than symmetrically in x and y.
@@ -996,7 +1027,9 @@ class Wall(HasApertures):
                     if bounding_box.width > bounding_box.depth
                     else bounding_box.bloat(0, bloat_amount, obstacle_height_clearance)
                 )
-                for bounding_box in self.as_bounding_box_collection_at_origin(origin)
+                for bounding_box in self.bounding_box_collection_at_origin(
+                    origin=origin
+                )
             ],
             origin.reference_frame,
         )
@@ -2114,8 +2147,8 @@ class TrashCan(HasCaseAsRootBody, Furniture):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.Z()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.Z()
 
 
 @dataclass(eq=False)
@@ -2323,18 +2356,22 @@ class Cutlery(HasHandle, Tableware):
         """
         if not self.root.has_collision():
             raise NoGraspGeometry(self)
-        bounding_box = self.root.collision.as_bounding_box_collection_in_frame(
-            self.root
+        bounding_box = self.root.collision.bounding_box_collection_in_frame(
+            reference_frame=self.root
         ).bounding_box()
         along_x = bounding_box.x_interval.upper - bounding_box.x_interval.lower
         along_y = bounding_box.y_interval.upper - bounding_box.y_interval.lower
-        finger_axis = Vector3.NEGATIVE_Y() if along_x >= along_y else Vector3.X()
+        finger_axis = (
+            Vector3Dimensional.NEGATIVE_Y()
+            if along_x >= along_y
+            else Vector3Dimensional.X()
+        )
         return [
             GraspCandidate(
                 self,
-                Pose(
+                Pose3Dimensional(
                     orientation=RotationMatrix.from_vectors(
-                        x=Vector3.NEGATIVE_Z(), y=finger_axis
+                        x=Vector3Dimensional.NEGATIVE_Z(), y=finger_axis
                     ).quaternion,
                     reference_frame=self.root,
                 ),
@@ -2407,22 +2444,24 @@ class ShapeSortingPiece(IsGraspable):
         if not self.root.has_collision():
             raise NoGraspGeometry(self)
         bottom_face = (
-            self.root.collision.as_bounding_box_collection_in_frame(self.root)
+            self.root.collision.bounding_box_collection_in_frame(
+                reference_frame=self.root
+            )
             .bounding_box()
             .min_z
         )
         return [
             GraspCandidate(
                 self,
-                Pose(
-                    position=Point3(
+                Pose3Dimensional(
+                    position=Point3Dimensional(
                         0.0,
                         0.0,
                         bottom_face + self.grasp_height,
                         reference_frame=self.root,
                     ),
                     orientation=RotationMatrix.from_vectors(
-                        x=Vector3.NEGATIVE_Z(), y=Vector3.X()
+                        x=Vector3Dimensional.NEGATIVE_Z(), y=Vector3Dimensional.X()
                     ).quaternion,
                     reference_frame=self.root,
                 ),
@@ -2444,15 +2483,114 @@ class BottleCap(HasMovableJoint):
     """
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         A cap screws about its own centre line, so its thread sits at its origin.
 
         :param axis: The thread axis, in the cap frame.
         :return: The identity: the thread's frame is the cap's frame.
         """
-        return HomogeneousTransformationMatrix()
+        return HomogeneousTransformationMatrix3Dimensional()
+
+
+def _axial_top_down_grasp_candidates(
+    graspable: IsGraspable,
+) -> list[GraspCandidate]:
+    """
+    Generate evenly rotated top-down grasps along local ``-X`` at ``graspable.root``'s
+    origin.
+
+    :param graspable: The annotation offering the grasp candidates.
+    :return: The generated grasp candidates in ``graspable.root``'s frame.
+    """
+    return [
+        GraspCandidate(
+            graspable=graspable,
+            grasp_pose=Pose3Dimensional(
+                position=Point3Dimensional(
+                    0.0, 0.0, 0.0, reference_frame=graspable.root
+                ),
+                orientation=RotationMatrix.from_vectors(
+                    x=Vector3Dimensional(-1, 0, 0),
+                    y=Vector3Dimensional(
+                        0.0, float(np.cos(angle)), float(np.sin(angle))
+                    ),
+                ).quaternion,
+                reference_frame=graspable.root,
+            ),
+        )
+        for angle in np.linspace(
+            0.0, 2.0 * np.pi, graspable.grasp_candidate_count, endpoint=False
+        )
+    ]
+
+
+@dataclass(eq=False, kw_only=True)
+class BoltHead(IsGraspable):
+    """
+    The head of a threaded bolt, offering top-down grasps along its axis.
+    """
+
+    def default_grasp_candidates(self) -> list[GraspCandidate]:
+        """
+        Differs from
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.default_grasp_candidates`
+        by returning top-down grasps at the head's origin, evenly rotated about local
+        ``+X``.
+        """
+        return _axial_top_down_grasp_candidates(self)
+
+
+@dataclass(eq=False, kw_only=True)
+class BoltShaft(HasRootBody):
+    """
+    The threaded shaft of a bolt.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Bolt(IsGraspable, HasParts):
+    """
+    A threaded bolt composed of a :class:`BoltHead` and a :class:`BoltShaft`, grasped at
+    its head when present.
+    """
+
+    head: BoltHead | None = field(
+        default=None,
+        kw_only=True,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The head of the bolt.
+    """
+
+    shaft: BoltShaft | None = field(
+        default=None,
+        kw_only=True,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The threaded shaft of the bolt.
+    """
+
+    def grasped_part(self) -> IsGraspable:
+        """
+        :return: The bolt head; without a head, the part the bolt is grasped at
+            otherwise.
+        """
+        if self.head is None:
+            return super().grasped_part()
+        return self.head
+
+    def default_grasp_candidates(self) -> list[GraspCandidate]:
+        """
+        Differs from
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.default_grasp_candidates`
+        by returning top-down grasps at the bolt's origin when no :attr:`head` is set,
+        evenly rotated about local ``+X``.
+        """
+        return _axial_top_down_grasp_candidates(self)
 
 
 @dataclass(eq=False)
@@ -2505,7 +2643,7 @@ class SemanticEnvironmentAnnotation(HasRootBody):
     def obstacle_entities(
         self,
         *,
-        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         excluded_bodies: Iterable[Body] = (),
     ) -> list[Body]:
         """
@@ -2527,13 +2665,13 @@ class SemanticEnvironmentAnnotation(HasRootBody):
     def build_bloated_obstacle_collection(
         self,
         *,
-        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         semantic_wall_annotation: Wall | None = None,
         bloat_obstacles: float = 0.0,
         bloat_walls: float = 0.0,
         obstacle_height_clearance: float = 0.01,
         excluded_bodies: Iterable[Body] = (),
-    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3]:
+    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional]:
         """
         Collect and bloat this annotation's obstacle bounding boxes.
 
@@ -2554,14 +2692,14 @@ class SemanticEnvironmentAnnotation(HasRootBody):
         :return: A collection of the bloated obstacle and wall bounding boxes.
         """
         world_root = search_space.reference_frame
-        origin = HomogeneousTransformationMatrix(reference_frame=world_root)
+        origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=world_root)
 
         entities_to_consider = self.obstacle_entities(
             search_space=search_space, excluded_bodies=excluded_bodies
         )
 
         collections = (
-            entity.collision.as_bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin=origin)
             for entity in entities_to_consider
         )
         obstacle_bounding_boxes = BoundingBoxCollection.merge_all(
@@ -2671,7 +2809,7 @@ class Tool(IsGraspable, ABC):
         return end_effector
 
     @abstractmethod
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         """
         :param target: The body or pose the tool acts on.
         :return: The normal pairs that must stay aligned while the tool acts on the
@@ -2697,6 +2835,9 @@ class ToolWithHandle(Tool, HasHandle, ABC):
         self._create_end_effector_body()
 
     def _create_end_effector_body(self):
+        """
+        Adds the tool's end effector as a body fixed to its root at the tool's tip.
+        """
         world = self.root._world
         tip_body = Body(name=self._end_effector_name())
         with world.modify_world():
@@ -2705,7 +2846,7 @@ class ToolWithHandle(Tool, HasHandle, ABC):
                 FixedConnection(
                     parent=self.root,
                     child=tip_body,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=0.1,
                         y=0.0,
                         z=0.0,
@@ -2721,11 +2862,11 @@ class Whisk(ToolWithHandle):
     A whisk for mixing the contents of containers.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
-                tip_normal=Vector3(-1, 0, 0, reference_frame=self.root),
-                reference_normal=Vector3(0, 0, 1, reference_frame=target),
+                tip_normal=Vector3Dimensional(-1, 0, 0, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target),
             )
         ]
 
@@ -2756,15 +2897,15 @@ class CuttingKnife(ToolWithHandle):
     The elasticity of the steel the knife is made of.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
-                tip_normal=Vector3(1, 0, 0, reference_frame=self.root),
-                reference_normal=Vector3(0, 1, 0, reference_frame=target),
+                tip_normal=Vector3Dimensional(1, 0, 0, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 1, 0, reference_frame=target),
             ),
             AlignmentPair(
-                tip_normal=Vector3(0, 0, 1, reference_frame=self.root),
-                reference_normal=Vector3(0, 0, 1, reference_frame=target),
+                tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target),
             ),
         ]
 
@@ -2775,11 +2916,11 @@ class PouringCup(Tool, Container):
     A cup for pouring liquids into containers.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
-                tip_normal=Vector3(0, 0, 1, reference_frame=self.root),
-                reference_normal=Vector3(0, 0, 1, reference_frame=target),
+                tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target),
             )
         ]
 
@@ -2803,22 +2944,24 @@ class Sponge(Tool):
     The mass density of the polyurethane foam the sponge is made of.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         if isinstance(target, Body):
             return [
                 AlignmentPair(
-                    tip_normal=Vector3(0, 0, 1, reference_frame=self.root),
-                    reference_normal=Vector3(0, 0, -1, reference_frame=target),
+                    tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
+                    reference_normal=Vector3Dimensional(
+                        0, 0, -1, reference_frame=target
+                    ),
                 )
             ]
         return [
             AlignmentPair(
-                tip_normal=Vector3(0, 0, -1, reference_frame=self.root),
-                reference_normal=self._pose_surface_normal(target),
+                tip_normal=Vector3Dimensional(0, 0, -1, reference_frame=self.root),
+                reference_normal=self._pose_surface_normal(pose=target),
             )
         ]
 
-    def _pose_surface_normal(self, pose: Pose) -> Vector3:
+    def _pose_surface_normal(self, *, pose: Pose3Dimensional) -> Vector3Dimensional:
         """
         :param pose: The pose whose surface normal is computed.
         :return: The pose's local Z axis expressed in the pose's reference frame.
@@ -2827,10 +2970,60 @@ class Sponge(Tool):
             pose.reference_frame if pose.reference_frame is not None else self.root
         )
         rotation = pose.rotation_matrix.to_np()[:3, :3]
-        return Vector3.from_iterable(
-            rotation @ np.array([0.0, 0.0, 1.0]),
+        return Vector3Dimensional.from_iterable(
+            data=rotation @ np.array([0.0, 0.0, 1.0]),
             reference_frame=reference_frame,
         )
+
+
+@dataclass(eq=False, kw_only=True)
+class Screwdriver(Tool):
+    """
+    A handheld screwdriver tool for driving threaded fasteners.
+    """
+
+    grasp_height: float = 0.025
+    """
+    Height in metres along local +Z where a gripper grasps the handle.
+    """
+
+    @called_positionally
+    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+        tip_body = self.get_tool_frame()
+        target_frame = target if isinstance(target, Body) else target.reference_frame
+        return [
+            AlignmentPair(
+                tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=tip_body),
+                reference_normal=Vector3Dimensional(
+                    0, 0, 1, reference_frame=target_frame
+                ),
+            )
+        ]
+
+    def default_grasp_candidates(self) -> list[GraspCandidate]:
+        """
+        Differs from
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.default_grasp_candidates`
+        by returning top-down handle grasps at :attr:`grasp_height` along local +Z,
+        evenly rotated about the handle axis.
+        """
+        return [
+            GraspCandidate(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
+                    position=Point3Dimensional(
+                        0.0, 0.0, self.grasp_height, reference_frame=self.root
+                    ),
+                    orientation=RotationMatrix.from_rpy(
+                        yaw=float(yaw), pitch=np.pi / 2
+                    ).quaternion,
+                    reference_frame=self.root,
+                ),
+            )
+            for yaw in np.linspace(
+                0.0, 2.0 * np.pi, self.grasp_candidate_count, endpoint=False
+            )
+        ]
 
 
 @dataclass(eq=False)

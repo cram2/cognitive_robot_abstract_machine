@@ -19,7 +19,9 @@ from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.tracy import Tracy, TracyJoint
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Table
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
     FixedConnection,
@@ -56,7 +58,9 @@ def test_a_stationary_robot_stands_at_its_localization_pose():
     world = World()
     with world.modify_world():
         world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
-    localization_pose = HomogeneousTransformationMatrix.from_xyz_rpy(x=1.0, y=2.0)
+    localization_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=1.0, y=2.0
+    )
 
     tracy = RobotSpecification(Tracy, localization_pose=localization_pose).spawn(world)
 
@@ -78,8 +82,8 @@ def test_the_mounting_table_is_a_table_at_the_robots_root(mounted_tracy):
     assert table.root is mounted_tracy.root
     assert table in mounted_tracy._robot_parts
     widest_slab = max(
-        table.root.collision.as_bounding_box_collection_in_frame(
-            mounted_tracy._world.root
+        table.root.collision.bounding_box_collection_in_frame(
+            reference_frame=mounted_tracy._world.root
         ),
         key=lambda box: (box.max_x - box.min_x) * (box.max_y - box.min_y),
     )
@@ -273,7 +277,7 @@ class ArmSwungIntoAWall:
                 FixedConnection(
                     parent=world.root,
                     child=wall,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=0.95,
                         y=0.22,
                         z=tracy.table.top_z + wall_scale.z / 2,
@@ -340,7 +344,9 @@ def test_an_arm_swung_into_a_wall_is_shown_where_the_wall_stops_it(
         simulation.stop_simulation()
 
     shown = world.compute_forward_kinematics_np(world.root, tool_frame)[:3, 3]
-    [wall_box] = scene.wall.collision.as_bounding_box_collection_in_frame(world.root)
+    [wall_box] = scene.wall.collision.bounding_box_collection_in_frame(
+        reference_frame=world.root
+    )
     assert shown[1] > wall_box.max_y
     # MuJoCo reports body poses from before its last step, the world its joints after
     assert list(shown) == pytest.approx(list(simulated), abs=1e-3)

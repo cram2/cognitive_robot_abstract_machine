@@ -363,12 +363,9 @@ class MotionServer:
         self, *, error: Exception | None, debug_output: DebugOutput
     ) -> None:
         """
-        Stop the robot, write the trajectory plot the goal asked for, whatever its
-        outcome, clean up the motion statechart, publish its final changes and answer
-        the client.
-
-        The client is answered even if cleaning up fails, so that a failure here cannot
-        make it wait forever.
+        Stop the robot, write the trajectory plot the goal asked for, clean up the
+        motion statechart, publish its final changes and answer the client, even if
+        cleaning up fails, so that a failure here cannot make it wait forever.
         """
         try:
             self.client_watchdog.stop_watching()

@@ -6,10 +6,12 @@ JSON.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import timedelta
+from uuid import UUID
 
 import std_msgs.msg
 from rclpy.node import Node as RosNode
@@ -23,7 +25,11 @@ from krrood.patterns.called_positionally import called_positionally
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import Message, ReceivedMessage
 from krrood_synchronization.ros.exceptions import SynchronizerNotConnectedError
-from krrood_synchronization.stream_participants import LostMessages, StreamReceiver
+from krrood_synchronization.stream_participants import (
+    LostMessages,
+    ReceivingParticipant,
+    StreamReceiver,
+)
 
 # %% the connection
 
@@ -252,3 +258,53 @@ class TopicConnection(ABC):
         if self.publisher is not None:
             self.node.destroy_publisher(self.publisher)
             self.publisher = None
+
+
+# %% a connection shared by the participants of a process
+
+
+@dataclass(kw_only=True)
+class SharedTopicConnection(TopicConnection):
+    """
+    A process's connection to a topic that carries the messages of several models.
+
+    It hands each message to the participant of the process that keeps a copy of the
+    model the message names, unless that participant published it, and ignores the
+    messages of the other models.
+    """
+
+    _participants: dict[UUID, ReceivingParticipant] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """
+    The participants of the process, by the id of the model each keeps a copy of.
+    """
+
+    _registration_lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False
+    )
+    """
+    Guards :attr:`_participants`, which the thread receiving the messages reads.
+    """
+
+    def follow(self, *, participant: ReceivingParticipant) -> None:
+        """
+        Hand the messages of the model `participant` keeps a copy of to it from now on,
+        instead of those of the model it kept a copy of before.
+        """
+        with self._registration_lock:
+            self._participants = {
+                model_id: registered
+                for model_id, registered in self._participants.items()
+                if registered is not participant
+            }
+            self._participants[participant.origin.model_id] = participant
+
+    def _receive(self, *, received: ReceivedMessage) -> None:
+        with self._registration_lock:
+            participant = self._participants.get(received.position.origin.model_id)
+        if participant is None or received.position.origin == participant.origin:
+            return
+        self._hand_over(
+            received=received, receiver=participant, handle=participant.receive
+        )
