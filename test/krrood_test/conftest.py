@@ -54,6 +54,8 @@ from .dataset.throwing_trials import (
     Throw,
     ThrowMeasurements,
     ThrowParameters,
+    ThrowStep,
+    ThrowWithSteps,
 )
 from .dataset.example_classes import (
     KRROODPhysicalObject,
@@ -113,6 +115,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= {Symbol, Role}
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
+    all_classes |= {ThrowStep, ThrowWithSteps}
 
     # remove classes that don't need persistence
     all_classes -= {HasType, HasTypes, ContainsType}

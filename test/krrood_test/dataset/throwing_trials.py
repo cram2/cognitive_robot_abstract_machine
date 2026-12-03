@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from enum import Enum, auto
 from functools import cached_property
 
 import numpy as np
@@ -19,6 +20,9 @@ from krrood.entity_query_language.query.match import Match
 from krrood.ormatic.data_access_objects.dao import DataAccessObject
 from krrood.ormatic.utils import create_engine
 from krrood.patterns.classproperty import classproperty
+from krrood.parametrization.feature_extraction.aggregations import (
+    aggregation_statistic,
+)
 from krrood.parametrization.trials.campaigns import TrialPerformer, TrialSetup
 from krrood.parametrization.trials.database import DatabaseTrialStore
 from krrood.parametrization.trials.models import TrialModel
@@ -33,6 +37,11 @@ from krrood.parametrization.trials.records import (
     Trial,
     TrialMeasurements,
     TrialParameters,
+)
+from krrood.parametrization.trials.steps import (
+    TrialStep,
+    TrialStepAggregations,
+    TrialWithSteps,
 )
 
 # %% the parameters of a throw
@@ -372,3 +381,117 @@ class ThrowingSetup(TrialSetup[ThrowParameters, Throw]):
         return ThrowsInADatabase(
             database_url=self.database_url, starting_state_id=self.starting_state_id
         )
+
+
+# %% throws made of steps
+
+
+class ThrowStepKind(Enum):
+    """
+    The steps a throw is made of.
+    """
+
+    WIND_UP = auto()
+    """
+    Swinging the arm back before the throw.
+    """
+
+    RELEASE = auto()
+    """
+    Letting go of the ball.
+    """
+
+
+@dataclass(kw_only=True)
+class ThrowStep(TrialStep[ThrowStepKind]):
+    """
+    One step of a throw.
+    """
+
+    duration: float
+    """
+    How long the step took, in seconds.
+    """
+
+
+@dataclass(kw_only=True)
+class ThrowWithSteps(TrialWithSteps[ThrowParameters, ThrowMeasurements, ThrowStep]):
+    """
+    One throw, with the steps the arm went through.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class ThrowStepCounts(TrialStepAggregations[ThrowWithSteps]):
+    """
+    How many steps of each kind a throw went through.
+    """
+
+    @aggregation_statistic(variable(ThrowWithSteps, domain=[]).steps)
+    def wind_up_count(self) -> int:
+        """
+        How often the arm was swung back.
+        """
+        return self.count_of_kind(kind=ThrowStepKind.WIND_UP)
+
+    @aggregation_statistic(variable(ThrowWithSteps, domain=[]).steps)
+    def release_count(self) -> int:
+        """
+        How often the ball was let go of.
+        """
+        return self.count_of_kind(kind=ThrowStepKind.RELEASE)
+
+
+@dataclass(kw_only=True)
+class WoundUpSteepThrowsLand(TrialPerformer[ThrowParameters, ThrowWithSteps]):
+    """
+    Throws that land the ball exactly when the arm was wound up and the angle the ball
+    leaves the hand at is steep enough.
+    """
+
+    winds_up: bool
+    """
+    Whether the arm is swung back before the ball is let go of.
+    """
+
+    steep_throws: SteepThrowsLand = field(default_factory=SteepThrowsLand)
+    """
+    Decides whether the angle the ball leaves the hand at lands it.
+    """
+
+    def perform(self, *, parameters: ThrowParameters) -> ThrowWithSteps:
+        throw = self.steep_throws.perform(parameters=parameters)
+        kinds = [ThrowStepKind.WIND_UP] * self.winds_up + [ThrowStepKind.RELEASE]
+        return ThrowWithSteps(
+            parameters=parameters,
+            measurements=throw.measurements,
+            succeeded=throw.succeeded and self.winds_up,
+            steps=[
+                ThrowStep(
+                    kind=kind,
+                    position=position,
+                    duration=float(np.random.uniform(low=0.1, high=0.5)),
+                )
+                for position, kind in enumerate(kinds)
+            ],
+        )
+
+
+@dataclass(kw_only=True)
+class ModelOfThrowsWithSteps(TrialModel[ThrowWithSteps]):
+    """
+    What throws, with the steps of each, tell about which of them land.
+    """
+
+
+@dataclass(kw_only=True)
+class ThrowsWithStepsInADatabase(DatabaseTrialStore[ThrowWithSteps]):
+    """
+    Keeps throws with their steps in a database of the ORM interface of the krrood tests.
+    """
+
+    @property
+    def data_access_object_class(self) -> type[DataAccessObject]:
+        from .ormatic_interface import ThrowWithStepsDAO
+
+        return ThrowWithStepsDAO

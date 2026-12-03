@@ -90,3 +90,28 @@ class OutcomeDidNotVaryInPilot(DataclassException):
             "a state where it must pass; if successes are only rare, try more pilot "
             "trials."
         )
+
+
+# %% the steps of a trial
+
+
+@dataclass(kw_only=True)
+class StepPositionsNotConsecutive(InputError):
+    """
+    Raised when the positions of the steps of a trial do not number them from ``0`` on,
+    each once.
+    """
+
+    positions: list[int]
+    """
+    The positions of the steps, in the order the trial holds them.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The steps are at positions {sorted(self.positions)}, not at "
+            f"{list(range(len(self.positions)))}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Number the steps in the order they ran, from 0 on, each once."

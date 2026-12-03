@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from typing_extensions import Any
 
 from krrood.bounds import Bounds
 from krrood.entity_query_language.factories import (
@@ -28,12 +29,15 @@ from krrood.parametrization.trials.exceptions import (
     InformedFieldMissing,
     NoSuccessfulTrials,
     OutcomeDidNotVaryInPilot,
+    StepPositionsNotConsecutive,
 )
 from krrood.parametrization.trials.parameter_spaces import (
     DrawnParameters,
     GivenParameters,
 )
 from krrood.parametrization.trials.records import InformedField
+from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.variable import Variable
 from krrood_compute_resources.exceptions import NotEnoughMemoryForWorkers
 from krrood_compute_resources.workers import WorkerPool
 from ..dataset.throwing_trials import (
@@ -42,6 +46,7 @@ from ..dataset.throwing_trials import (
     CourtsInADatabase,
     FastThrowSpace,
     ModelOfThrows,
+    ModelOfThrowsWithSteps,
     ReleasePoint,
     SteepThrowsLand,
     Throw,
@@ -51,6 +56,12 @@ from ..dataset.throwing_trials import (
     ThrowParameters,
     ThrowSpace,
     ThrowsInADatabase,
+    ThrowStep,
+    ThrowStepCounts,
+    ThrowStepKind,
+    ThrowsWithStepsInADatabase,
+    ThrowWithSteps,
+    WoundUpSteepThrowsLand,
 )
 
 # %% drawing parameters
@@ -681,3 +692,181 @@ def test_informing_a_field_the_action_does_not_declare_is_refused():
             parameter=variable(ThrowParameters, domain=[]).angle,
             informed=variable(ThrowBall, domain=[]).aim_angel,
         )
+
+
+# %% the steps of a trial
+
+
+@pytest.fixture
+def wound_up_throw() -> ThrowWithSteps:
+    """
+    A steep throw the arm wound up for.
+    """
+    np.random.seed(0)
+    return WoundUpSteepThrowsLand(winds_up=True).perform(
+        parameters=ThrowParameters(
+            angle=0.7, speed=3.0, release=ReleasePoint(height=1.5)
+        )
+    )
+
+
+def test_the_steps_of_a_trial_run_in_the_order_of_their_kinds(wound_up_throw):
+    """
+    A wound up throw winds up first and releases the ball second.
+    """
+    assert [(step.position, step.kind) for step in wound_up_throw.steps] == [
+        (0, ThrowStepKind.WIND_UP),
+        (1, ThrowStepKind.RELEASE),
+    ]
+
+
+def test_steps_whose_positions_skip_one_are_refused():
+    """
+    The positions of the steps of a trial number them from 0 on, without a gap.
+    """
+    with pytest.raises(StepPositionsNotConsecutive):
+        ThrowWithSteps(
+            parameters=ThrowParameters(
+                angle=0.7, speed=3.0, release=ReleasePoint(height=1.5)
+            ),
+            measurements=ThrowMeasurements(reached_angle=0.7),
+            succeeded=True,
+            steps=[
+                ThrowStep(kind=ThrowStepKind.WIND_UP, position=0, duration=0.3),
+                ThrowStep(kind=ThrowStepKind.RELEASE, position=2, duration=0.1),
+            ],
+        )
+
+
+def test_a_trial_with_steps_round_trips_through_the_database(
+    database_url, court_id, wound_up_throw
+):
+    """
+    A trial read back from the database has the steps it was kept with.
+    """
+    store = ThrowsWithStepsInADatabase(
+        database_url=database_url, starting_state_id=court_id
+    )
+    store.prepare()
+
+    store.add(trial=wound_up_throw)
+
+    [stored] = store.stored_trials()
+    assert sorted(stored.steps, key=lambda step: step.position) == sorted(
+        wound_up_throw.steps, key=lambda step: step.position
+    )
+
+
+# %% statistics of the steps
+
+
+def steps_field_name() -> str:
+    """
+    :return: The name of the field of a throw that holds its steps.
+    """
+    return variable(ThrowWithSteps, domain=[]).steps._attribute_name_
+
+
+def test_the_steps_of_a_trial_are_counted_in_all_and_per_kind(wound_up_throw):
+    """
+    A wound up throw has two steps, one wind up and one release.
+    """
+    counts = ThrowStepCounts(
+        role_taker=wound_up_throw, field_name=steps_field_name()
+    ).apply_mapping()
+
+    assert counts == {"release_count": 1, "step_count": 2, "wind_up_count": 1}
+
+
+# %% what the model of trials with steps tells
+
+
+@pytest.fixture(scope="module")
+def throws_with_and_without_wind_up() -> list[ThrowWithSteps]:
+    """
+    Throws drawn uniformly, every other one wound up for.
+    """
+    np.random.seed(8)
+    drawn = ThrowSpace().drawn_parameters(
+        number_of_draws=200, model_registry=UniformPriorRegistry()
+    )
+    return [
+        WoundUpSteepThrowsLand(winds_up=index % 2 == 0).perform(parameters=parameters)
+        for index, parameters in enumerate(drawn)
+    ]
+
+
+@pytest.fixture(scope="module")
+def model_with_steps(throws_with_and_without_wind_up) -> ModelOfThrowsWithSteps:
+    """
+    The model of the throws with and without a wind up.
+    """
+    return ModelOfThrowsWithSteps(trials=throws_with_and_without_wind_up)
+
+
+def test_the_model_of_a_trial_holds_the_counts_of_its_steps(model_with_steps):
+    """
+    The circuit of the throws holds every statistic of their steps.
+    """
+    names = {
+        circuit_variable.name
+        for circuit_variable in model_with_steps.circuit.class_probabilistic_circuit.variables
+    }
+    statistics = ThrowStepCounts.symbolic_features_of_field(
+        field_name=steps_field_name()
+    )
+
+    assert {statistic._name_ for statistic in statistics} <= names
+
+
+def test_the_steps_are_learned_as_a_part_of_the_trial(model_with_steps):
+    """
+    The steps of the throws get a template of their own, over every field of a step.
+    """
+    templates = model_with_steps.circuit.exchangeable_distribution_templates
+    [steps_template] = templates.values()
+    names = {
+        circuit_variable.name
+        for circuit_variable in steps_template.template_distribution.class_probabilistic_circuit.variables
+    }
+    step = variable(ThrowStep, domain=[])
+
+    assert list(templates) == [steps_field_name()]
+    assert {
+        field_of_step.get_clean_name_from_mapped_variable()
+        for field_of_step in [step.kind, step.position, step.duration]
+    } <= names
+
+
+def test_throws_wound_up_for_succeed_more_often(
+    model_with_steps, throws_with_and_without_wind_up
+):
+    """
+    Only a throw the arm wound up for can land, which the model learns from the count of
+    its wind up steps.
+    """
+    circuit = model_with_steps.circuit.class_probabilistic_circuit
+    [wind_up_count, succeeded] = [
+        next(
+            circuit_variable
+            for circuit_variable in circuit.variables
+            if circuit_variable.name == name
+        )
+        for name in [
+            variable(ThrowStepCounts, domain=[]).wind_up_count()._name_,
+            variable(ThrowWithSteps, domain=[]).succeeded._name_,
+        ]
+    ]
+
+    def probability(*, assignment: dict[Variable, Any]) -> float:
+        event = SimpleEvent.from_data(assignment).as_composite_set()
+        return circuit.probability(
+            event.fill_missing_variables_pure(variables=circuit.variables)
+        )
+
+    def success_rate(*, count: int) -> float:
+        return probability(
+            assignment={wind_up_count: count, succeeded: True}
+        ) / probability(assignment={wind_up_count: count})
+
+    assert success_rate(count=1) > success_rate(count=0)
