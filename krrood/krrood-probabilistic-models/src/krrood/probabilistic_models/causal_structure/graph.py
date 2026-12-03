@@ -23,7 +23,6 @@ from typing_extensions import Any, Iterable, Self, TypeVar
 
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph, Graph
 from krrood.probabilistic_models.causal_structure.exceptions import (
-    CyclicGraph,
     EquivalenceClassTooLarge,
     InconsistentGraph,
     NotADirectedEdge,
@@ -672,7 +671,6 @@ class CausalGraph(EdgeMarkedGraph):
             colliders.
         :raises EquivalenceClassTooLarge: If the graph stands for more than
             :attr:`maximum_member_graphs` directed acyclic graphs.
-        :raises CyclicGraph: If the graph has no undirected edges and a directed cycle.
         :raises InconsistentGraph: If no orientation qualifies.
         """
         if not self.has_member_graphs:
@@ -686,10 +684,10 @@ class CausalGraph(EdgeMarkedGraph):
         """
         :return: Whether some orientation of the undirected edges qualifies as a member
             graph, as :meth:`member_graphs` describes them. A graph learned from a
-            finite sample may have none.
+            finite sample may have none, for instance when its directed edges already
+            form a cycle.
         :raises EquivalenceClassTooLarge: If the graph stands for more than
             :attr:`maximum_member_graphs` directed acyclic graphs.
-        :raises CyclicGraph: If the graph has no undirected edges and a directed cycle.
         """
         return bool(self._member_graphs)
 
@@ -705,9 +703,9 @@ class CausalGraph(EdgeMarkedGraph):
         directed.add_edges_from(
             (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
         )
+        if not directed.is_acyclic:
+            return []
         if not undirected:
-            if not directed.is_acyclic:
-                raise CyclicGraph(directed.cycle())
             return [directed]
         colliders = self.unshielded_colliders()
         members = []
