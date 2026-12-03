@@ -17,7 +17,7 @@ classifiers = [
 ]
 dependencies = [
     "mujoco==4.0.1",
-    "krrood>=26.10.0",
+    "krrood-core>=26.11.0",
 ]
 
 [project.urls]
