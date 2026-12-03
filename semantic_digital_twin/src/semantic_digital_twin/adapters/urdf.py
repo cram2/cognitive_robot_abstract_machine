@@ -486,7 +486,7 @@ class URDFParser(WorldModelParser):
         if material is None:
             return None
         if material.color is not None:
-            color = Color.from_list(color=material.color.rgba)
+            red, green, blue, opacity = material.color.rgba
         else:
             named_colors = {
                 named.name: named.color
@@ -495,7 +495,10 @@ class URDFParser(WorldModelParser):
             }
             if material.name not in named_colors:
                 return None
-            color = Color.from_list(color=named_colors[material.name].rgba)
+            red, green, blue, opacity = named_colors[material.name].rgba
+        color = Color.from_red_green_blue(
+            red=red, green=green, blue=blue, opacity=opacity
+        )
         # The mesh's file is read only when there is a color to give.
         if isinstance(shape, Mesh) and shape.is_textured:
             return None

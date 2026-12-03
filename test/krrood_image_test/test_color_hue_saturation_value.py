@@ -12,7 +12,6 @@ import pytest
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood_image.color import Color, NamedColor
-from krrood_image.exceptions import InvalidColorChannelCount
 
 
 # %% Stored hue, saturation, and value
@@ -78,14 +77,6 @@ def test_hue_saturation_value_exposes_red_green_blue_channels() -> None:
         color.blue,
         color.opacity,
     ) == color.to_red_green_blue_opacity()
-
-
-def test_invalid_channel_count_raises_color_exception() -> None:
-    """
-    A color requires red, green and blue channels and optional opacity.
-    """
-    with pytest.raises(InvalidColorChannelCount):
-        Color.from_list(color=[])
 
 
 # %% Color identity

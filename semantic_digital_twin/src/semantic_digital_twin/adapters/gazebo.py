@@ -727,7 +727,10 @@ class GazeboParser(WorldModelParser):
         if diffuse is None:
             return Color()
 
-        return Color.from_list(color=[float(value) for value in diffuse.split()])
+        red, green, blue, opacity = (float(value) for value in diffuse.split())
+        return Color.from_red_green_blue(
+            red=red, green=green, blue=blue, opacity=opacity
+        )
 
     # %% joints
 

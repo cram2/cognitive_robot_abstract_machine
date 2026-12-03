@@ -13,12 +13,12 @@ import numpy as np
 from typing_extensions import Self, Sequence
 
 from krrood.patterns.classproperty import classproperty
-from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexadecimalColor
+from krrood_image.exceptions import MalformedHexadecimalColor
 
 # %% colours
 
 
-@dataclass(unsafe_hash=True, kw_only=True)
+@dataclass(unsafe_hash=True)
 class Color:
     """
     A color stored as hue, saturation and value, with access to its red, green and blue
@@ -153,21 +153,6 @@ class Color:
         return bytes(round(channel * 255) for channel in self.to_red_green_blue())
 
     @classmethod
-    def from_list(cls, *, color: Sequence[float]) -> Self:
-        """
-        Create a color from its red, green and blue channels, optionally followed by its
-        opacity.
-        """
-        if len(color) not in (3, 4):
-            raise InvalidColorChannelCount(channel_count=len(color))
-        red, green, blue, *opacity = color
-        if not opacity:
-            return cls.from_red_green_blue(red=red, green=green, blue=blue)
-        return cls.from_red_green_blue(
-            red=red, green=green, blue=blue, opacity=opacity[0]
-        )
-
-    @classmethod
     def from_red_green_blue(
         cls,
         *,
@@ -201,11 +186,14 @@ class Color:
         digits = hexadecimal_color.removeprefix(prefix)
         if re.fullmatch(pattern, digits) is None:
             raise MalformedHexadecimalColor(hexadecimal_color=hexadecimal_color)
-        return cls.from_list(
-            color=[
-                int(digits[index : index + 2], 16) / 255
-                for index in range(0, len(digits), 2)
-            ]
+        red, green, blue, *opacity = (
+            int(digits[index : index + 2], 16) / 255
+            for index in range(0, len(digits), 2)
+        )
+        if not opacity:
+            return cls.from_red_green_blue(red=red, green=green, blue=blue)
+        return cls.from_red_green_blue(
+            red=red, green=green, blue=blue, opacity=opacity[0]
         )
 
 
@@ -214,40 +202,19 @@ class Color:
 
 class NamedColor(Color, Enum):
     """
-    Opaque colors with a common name, each given by its red, green and blue channels.
-
-    .. note:: :attr:`Color.value` stays the value channel; ``_value_`` holds the member
-        as a plain :class:`Color`.
+    Opaque colors with a common name, each given by its hue, saturation and value.
     """
 
-    PINK = 1.0, 0.0, 1.0
+    PINK = 5 / 6, 1.0, 1.0
     BLACK = 0.0, 0.0, 0.0
-    WHITE = 1.0, 1.0, 1.0
-    RED = 1.0, 0.0, 0.0
-    GREEN = 0.0, 1.0, 0.0
-    BLUE = 0.0, 0.0, 1.0
-    YELLOW = 1.0, 1.0, 0.0
-    CYAN = 0.0, 1.0, 1.0
-    MAGENTA = 1.0, 0.0, 1.0
-    GREY = 0.5, 0.5, 0.5
-    GRAY = 0.498, 0.498, 0.498
-    BEIGE = 1.0, 0.827, 0.6078
-    ORANGE = 1.0, 0.647, 0.0
-
-    def __new__(cls, red: float, green: float, blue: float) -> Self:
-        """
-        Create the member, with the plain color of the given channels as its enum value.
-        """
-        member = object.__new__(cls)
-        member._value_ = Color.from_red_green_blue(red=red, green=green, blue=blue)
-        return member
-
-    def __init__(self, red: float, green: float, blue: float) -> None:
-        """
-        Store the hue, saturation and value of the member's enum value.
-        """
-        super().__init__(
-            hue=self._value_.hue,
-            saturation=self._value_.saturation,
-            value=self._value_.value,
-        )
+    WHITE = 0.0, 0.0, 1.0
+    RED = 0.0, 1.0, 1.0
+    GREEN = 1 / 3, 1.0, 1.0
+    BLUE = 2 / 3, 1.0, 1.0
+    YELLOW = 1 / 6, 1.0, 1.0
+    CYAN = 0.5, 1.0, 1.0
+    MAGENTA = 5 / 6, 1.0, 1.0
+    GREY = 0.0, 0.0, 0.5
+    GRAY = 0.0, 0.0, 0.498
+    BEIGE = 0.09314975352711201, 0.3922, 1.0
+    ORANGE = 0.10783333333333334, 1.0, 1.0
