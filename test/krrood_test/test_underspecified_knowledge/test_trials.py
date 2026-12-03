@@ -162,15 +162,19 @@ def court_id(database_url) -> int:
 
 
 @pytest.fixture
-def throw() -> Throw:
+def steep_parameters() -> ThrowParameters:
+    """
+    The parameters of a throw steep enough to land.
+    """
+    return ThrowParameters(angle=0.7, speed=3.0, release=ReleasePoint(height=1.5))
+
+
+@pytest.fixture
+def throw(steep_parameters) -> Throw:
     """
     A throw steep enough to land.
     """
-    return SteepThrowsLand().perform(
-        parameters=ThrowParameters(
-            angle=0.7, speed=3.0, release=ReleasePoint(height=1.5)
-        )
-    )
+    return SteepThrowsLand().perform(parameters=steep_parameters)
 
 
 def test_a_trial_round_trips_through_the_database(database_url, court_id, throw):
@@ -698,16 +702,12 @@ def test_informing_a_field_the_action_does_not_declare_is_refused():
 
 
 @pytest.fixture
-def wound_up_throw() -> ThrowWithSteps:
+def wound_up_throw(steep_parameters) -> ThrowWithSteps:
     """
     A steep throw the arm wound up for.
     """
     np.random.seed(0)
-    return WoundUpSteepThrowsLand(winds_up=True).perform(
-        parameters=ThrowParameters(
-            angle=0.7, speed=3.0, release=ReleasePoint(height=1.5)
-        )
-    )
+    return WoundUpSteepThrowsLand(winds_up=True).perform(parameters=steep_parameters)
 
 
 def test_the_steps_of_a_trial_run_in_the_order_of_their_kinds(wound_up_throw):
@@ -720,15 +720,13 @@ def test_the_steps_of_a_trial_run_in_the_order_of_their_kinds(wound_up_throw):
     ]
 
 
-def test_steps_whose_positions_skip_one_are_refused():
+def test_steps_whose_positions_skip_one_are_refused(steep_parameters):
     """
     The positions of the steps of a trial number them from 0 on, without a gap.
     """
     with pytest.raises(StepPositionsNotConsecutive):
         ThrowWithSteps(
-            parameters=ThrowParameters(
-                angle=0.7, speed=3.0, release=ReleasePoint(height=1.5)
-            ),
+            parameters=steep_parameters,
             measurements=ThrowMeasurements(reached_angle=0.7),
             succeeded=True,
             steps=[
@@ -775,7 +773,11 @@ def test_the_steps_of_a_trial_are_counted_in_all_and_per_kind(wound_up_throw):
         role_taker=wound_up_throw, field_name=steps_field_name()
     ).apply_mapping()
 
-    assert counts == {"release_count": 1, "step_count": 2, "wind_up_count": 1}
+    assert counts == {
+        ThrowStepCounts.release_count.__name__: 1,
+        ThrowStepCounts.step_count.__name__: 2,
+        ThrowStepCounts.wind_up_count.__name__: 1,
+    }
 
 
 # %% what the model of trials with steps tells
@@ -821,7 +823,8 @@ def test_the_model_of_a_trial_holds_the_counts_of_its_steps(model_with_steps):
 
 def test_the_steps_are_learned_as_a_part_of_the_trial(model_with_steps):
     """
-    The steps of the throws get a template of their own, over every field of a step.
+    The steps of the throws get a template of their own, over every field of a step and
+    the statistics of the steps.
     """
     templates = model_with_steps.circuit.exchangeable_distribution_templates
     [steps_template] = templates.values()
@@ -830,12 +833,15 @@ def test_the_steps_are_learned_as_a_part_of_the_trial(model_with_steps):
         for circuit_variable in steps_template.template_distribution.class_probabilistic_circuit.variables
     }
     step = variable(ThrowStep, domain=[])
+    statistics = ThrowStepCounts.symbolic_features_of_field(
+        field_name=steps_field_name()
+    )
 
     assert list(templates) == [steps_field_name()]
     assert {
         field_of_step.get_clean_name_from_mapped_variable()
         for field_of_step in [step.kind, step.position, step.duration]
-    } <= names
+    } | {statistic._name_ for statistic in statistics} == names
 
 
 def test_throws_wound_up_for_succeed_more_often(
