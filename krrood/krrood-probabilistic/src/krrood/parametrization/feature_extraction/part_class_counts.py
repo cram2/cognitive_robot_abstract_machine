@@ -16,9 +16,9 @@ from krrood.parametrization.feature_extraction.aggregations import get_aggregati
 
 
 @dataclass(kw_only=True, frozen=True)
-class PartClassCount:
+class RelationOfClass:
     """
-    The number of parts of exactly one concrete class in one relation of an object.
+    A collection relation that the objects of a class hold.
     """
 
     owner_class: type
@@ -29,6 +29,21 @@ class PartClassCount:
     relation_name: str
     """
     The field name of the relation.
+    """
+
+    def parts_in(self, *, instance: Any) -> list[Any]:
+        """
+        :param instance: An object of :attr:`owner_class`.
+        :return: The parts the relation of the object holds, in their order in it; none
+            if the relation is ``None``.
+        """
+        return list(getattr(instance, self.relation_name) or [])
+
+
+@dataclass(kw_only=True, frozen=True)
+class PartClassCount(RelationOfClass):
+    """
+    The number of parts of exactly one concrete class in one relation of an object.
     """
 
     part_class: type
@@ -49,11 +64,11 @@ class PartClassCount:
         """
         :param instance: An object of :attr:`owner_class`.
         :return: The parts of exactly :attr:`part_class` in the relation of the object,
-            in their order in it; none if the relation is ``None``.
+            in their order in it.
         """
         return [
             part
-            for part in getattr(instance, self.relation_name) or []
+            for part in self.parts_in(instance=instance)
             if type(part) is self.part_class
         ]
 
@@ -66,24 +81,14 @@ class PartClassCount:
         return len(self.counted_parts(instance=instance))
 
 
-@dataclass(kw_only=True)
-class ExchangeableRelation:
+@dataclass(kw_only=True, frozen=True)
+class ExchangeableRelation(RelationOfClass):
     """
     A collection relation of a class, with the concrete classes of the parts its objects
     hold in it.
     """
 
-    owner_class: type
-    """
-    The class whose objects hold the relation.
-    """
-
-    relation_name: str
-    """
-    The field name of the relation.
-    """
-
-    part_classes: list[type]
+    part_classes: tuple[type, ...]
     """
     The concrete classes of the parts, ordered by their qualified name.
     """
@@ -127,10 +132,13 @@ class ExchangeableRelation:
         schema = get_dao_schema(get_data_access_object_class(owner_class))
         relations = []
         for relationship in schema.collection_relationships:
+            relation = RelationOfClass(
+                owner_class=owner_class, relation_name=relationship.key
+            )
             part_classes = {
                 type(part)
                 for instance in instances
-                for part in getattr(instance, relationship.key) or []
+                for part in relation.parts_in(instance=instance)
             }
             if not part_classes:
                 continue
@@ -138,8 +146,11 @@ class ExchangeableRelation:
                 cls(
                     owner_class=owner_class,
                     relation_name=relationship.key,
-                    part_classes=sorted(
-                        part_classes, key=lambda part_class: part_class.__qualname__
+                    part_classes=tuple(
+                        sorted(
+                            part_classes,
+                            key=lambda part_class: part_class.__qualname__,
+                        )
                     ),
                 )
             )
