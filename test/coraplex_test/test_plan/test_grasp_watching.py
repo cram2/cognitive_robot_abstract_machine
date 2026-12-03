@@ -299,7 +299,7 @@ def test_the_declared_causes_read_the_grasped_objects_values(
 
     assert {
         cause.endpoint.variable_name: (cause.bearer_name, cause.value)
-        for cause in DeclaredCause.all_of(
+        for cause in DeclaredCause.from_actions(
             outcome=GraspOutcome.OBJECT_HELD, actions=[grasp]
         )
     } == {
@@ -341,7 +341,7 @@ def test_a_cause_without_a_value_says_whether_it_is_unset_or_unknown(
     grasp.grasp_candidate.graspable.material_elasticity = None
     causes = {
         cause.endpoint.variable_name: cause
-        for cause in DeclaredCause.all_of(
+        for cause in DeclaredCause.from_actions(
             outcome=GraspOutcome.OBJECT_HELD, actions=[grasp]
         )
     }
@@ -418,7 +418,7 @@ def test_an_object_not_held_is_blamed_on_the_closing_step_with_its_declared_caus
         grasp,
         [
             cause.endpoint
-            for cause in DeclaredCause.all_of(
+            for cause in DeclaredCause.from_actions(
                 outcome=GraspOutcome.OBJECT_HELD, actions=closing_actions
             )
         ],

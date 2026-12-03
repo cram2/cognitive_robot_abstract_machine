@@ -291,6 +291,48 @@ def test_plan_runs_in_the_demonstrations_execution_environment(cylinder_bot_worl
     assert demonstration.observed_executor.collision_avoidance is True
 
 
+def test_a_demonstration_tells_its_executor_whether_grasped_objects_stop_fingers(
+    cylinder_bot_world,
+):
+    """
+    A demonstration whose fingers are stopped by what they grasp says so to its
+    executor, even one that assumes otherwise by default.
+    """
+    demonstration = RecordingDemonstration(
+        world=cylinder_bot_world,
+        used_robot=MinimalRobot,
+        executor_type=KinematicallySimulatedPlanExecutor,
+        grasped_objects_stop_fingers=True,
+    )
+
+    demonstration.run()
+
+    assert demonstration.observed_executor.grasped_objects_stop_fingers is True
+
+
+def test_a_demonstration_leaves_whether_grasped_objects_stop_fingers_to_its_executor(
+    cylinder_bot_world,
+):
+    """
+    A demonstration that says nothing about the fingers keeps the default of its kind of
+    executor.
+    """
+    demonstration = RecordingDemonstration(
+        world=cylinder_bot_world,
+        used_robot=MinimalRobot,
+        executor_type=KinematicallySimulatedPlanExecutor,
+    )
+
+    demonstration.run()
+
+    assert (
+        demonstration.observed_executor.grasped_objects_stop_fingers
+        is KinematicallySimulatedPlanExecutor.__dataclass_fields__[
+            "grasped_objects_stop_fingers"
+        ].default
+    )
+
+
 def test_run_returns_the_world_it_acted_on(cylinder_bot_world):
     demonstration = RecordingDemonstration(
         world=cylinder_bot_world, used_robot=MinimalRobot

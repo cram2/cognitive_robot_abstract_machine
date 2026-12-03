@@ -182,7 +182,7 @@ def test_a_closing_goal_sends_empty_fingers_to_its_width(pr2_world_state_reset) 
     object_width = gripper.separation_when_open / 2
     closing = MoveGripper(two_finger_gripper=gripper, width=object_width / 2)
 
-    still_grasping = StillGrasping.watching(
+    still_grasping = StillGrasping.from_closing_step(
         two_finger_gripper=gripper, object_width=object_width, closing_step=closing
     )
 
@@ -197,7 +197,7 @@ def test_a_closing_without_a_width_goal_shuts_the_fingers_fully(
 ) -> None:
     gripper = _left_gripper(pr2_world_state_reset)
 
-    still_grasping = StillGrasping.watching(
+    still_grasping = StillGrasping.from_closing_step(
         two_finger_gripper=gripper,
         object_width=gripper.separation_when_open / 2,
         closing_step=_into_state(gripper, GripperState.CLOSE),
@@ -212,7 +212,7 @@ def test_fingers_sent_to_the_objects_width_cannot_tell_holding_from_missing(
     gripper = _left_gripper(pr2_world_state_reset)
     object_width = gripper.separation_when_open / 2
 
-    still_grasping = StillGrasping.watching(
+    still_grasping = StillGrasping.from_closing_step(
         two_finger_gripper=gripper,
         object_width=object_width,
         closing_step=MoveGripper(two_finger_gripper=gripper, width=object_width),

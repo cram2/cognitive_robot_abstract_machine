@@ -41,6 +41,25 @@ class Carton:
 
 
 @dataclass(kw_only=True)
+class CartonWithWall(Carton):
+    """
+    A carton whose wall adds to the mass of what fills it.
+    """
+
+    wall_mass: float
+    """
+    The mass of the carton's wall, in kg.
+    """
+
+    @property
+    def mass(self) -> float:
+        """
+        :return: The mass of what fills the carton plus the mass of its wall.
+        """
+        return super().mass + self.wall_mass
+
+
+@dataclass(kw_only=True)
 class CartonLift:
     """
     Lifting a carton at a speed.

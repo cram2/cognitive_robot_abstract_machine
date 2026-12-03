@@ -61,12 +61,13 @@ class FieldChainEndpoint(CausalEndpoint, ABC):
     """
 
     @staticmethod
-    def follow(*, instance: Any, fields: tuple[WrappedField, ...]) -> Any:
+    def read_chain(*, instance: Any, fields: tuple[WrappedField, ...]) -> Any:
         """
         :param instance: An object.
         :param fields: A chain of fields, the first one declared by the class of
-            ``instance``.
-        :return: What the fields reach from ``instance``.
+            ``instance`` and each next one by the class of the value before it.
+        :return: The value at the end of the chain: for the fields ``carton`` and
+            ``density``, ``instance.carton.density``.
         """
         reached = instance
         for wrapped_field in fields:
@@ -100,15 +101,8 @@ class FieldChainEndpoint(CausalEndpoint, ABC):
             computed=member,
         )
 
-    def reached_object(self, *, instance: Any) -> Any:
-        """
-        :param instance: An instance of the class.
-        :return: What :attr:`fields` reach from it.
-        """
-        return self.follow(instance=instance, fields=self.fields)
-
     @abstractmethod
-    def value_of(self, *, instance: Any) -> Any:
+    def read_value(self, *, instance: Any) -> Any:
         """
         :param instance: An instance of the class.
         :return: The value of this variable for it.
@@ -122,7 +116,7 @@ class FieldChainEndpoint(CausalEndpoint, ABC):
         """
 
     @abstractmethod
-    def bearer(self, *, instance: Any) -> Any:
+    def read_bearer(self, *, instance: Any) -> Any:
         """
         :param instance: An instance of the class.
         :return: The object whose variable this is, reached from ``instance``.
@@ -139,15 +133,15 @@ class AttributeEndpoint(FieldChainEndpoint):
     collection.
     """
 
-    def value_of(self, *, instance: Any) -> Any:
-        return self.reached_object(instance=instance)
+    def read_value(self, *, instance: Any) -> Any:
+        return self.read_chain(instance=instance, fields=self.fields)
 
     @property
     def variable_name(self) -> str:
         return self.fields[-1].name
 
-    def bearer(self, *, instance: Any) -> Any:
-        return self.follow(instance=instance, fields=self.fields[:-1])
+    def read_bearer(self, *, instance: Any) -> Any:
+        return self.read_chain(instance=instance, fields=self.fields[:-1])
 
     @classmethod
     def along(
@@ -238,19 +232,20 @@ class PropertyEndpoint(FieldChainEndpoint):
             + [self.computed.fget.__name__]
         )
 
-    def value_of(self, *, instance: Any) -> Any:
+    def read_value(self, *, instance: Any) -> Any:
         """
-        :return: What :attr:`computed` computes for the object :attr:`fields` reach
-            from `instance`.
+        :return: What the property named as :attr:`computed` computes for the object
+            :attr:`fields` reach from ``instance``, as that object's class computes it.
         """
-        return self.computed.fget(self.reached_object(instance=instance))
+        # a property known only by its name can only be read with getattr
+        return getattr(self.read_bearer(instance=instance), self.variable_name)
 
     @property
     def variable_name(self) -> str:
         return self.computed.fget.__name__
 
-    def bearer(self, *, instance: Any) -> Any:
-        return self.reached_object(instance=instance)
+    def read_bearer(self, *, instance: Any) -> Any:
+        return self.read_chain(instance=instance, fields=self.fields)
 
 
 @dataclass(kw_only=True, frozen=True)

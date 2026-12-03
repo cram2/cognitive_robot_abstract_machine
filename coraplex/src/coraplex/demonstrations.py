@@ -179,6 +179,12 @@ class RobotDemonstration(ABC):
     Whether collision avoidance is added to every motion state chart of this run.
     """
 
+    grasped_objects_stop_fingers: bool | None = None
+    """
+    Whether an object a gripper closes on stops its fingers in this run; ``None`` keeps
+    the default of :attr:`executor_type`.
+    """
+
     event_segmentation: bool = True
     """
     Whether the events of this run are segmented while the plan is performed, as
@@ -399,6 +405,11 @@ class RobotDemonstration(ABC):
         executor_type = self.executor_type
         if self.simulation is not None:
             executor_type = partial(executor_type, simulation=self.simulation)
+        if self.grasped_objects_stop_fingers is not None:
+            executor_type = partial(
+                executor_type,
+                grasped_objects_stop_fingers=self.grasped_objects_stop_fingers,
+            )
         executor = executor_type(
             context=StatechartContext.with_extensions(
                 world=world, extensions=self.build_context_extensions(world=world)

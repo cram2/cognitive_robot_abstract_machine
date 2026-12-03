@@ -246,7 +246,7 @@ def _still_progressing_cancelling_the_motion(world: World) -> list[StatechartNod
 
 def _still_grasping_cancelling_the_motion(world: World) -> list[StatechartNode]:
     closing = _joint_goal(world)
-    still_grasping = StillGrasping.watching(
+    still_grasping = StillGrasping.from_closing_step(
         two_finger_gripper=_robot(world).right_arm.end_effector,
         object_width=0.05,
         closing_step=closing,

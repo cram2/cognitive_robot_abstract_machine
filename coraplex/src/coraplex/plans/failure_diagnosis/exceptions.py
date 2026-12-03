@@ -212,7 +212,7 @@ class DeclaredCause:
     """
 
     @classmethod
-    def all_of(cls, *, outcome: StrEnum, actions: list[Action]) -> list[Self]:
+    def from_actions(cls, *, outcome: StrEnum, actions: list[Action]) -> list[Self]:
         """
         :param outcome: An outcome some of ``actions`` declare causes of.
         :param actions: Actions that ran.
@@ -228,7 +228,7 @@ class DeclaredCause:
                 continue
             ancestors = graph.ancestors(effect)
             causes.extend(
-                cls.read_from(
+                cls.from_action(
                     endpoint=cause,
                     action=action,
                     effects=tuple(graph.successors(cause)),
@@ -239,7 +239,7 @@ class DeclaredCause:
         return causes
 
     @classmethod
-    def read_from(
+    def from_action(
         cls,
         *,
         endpoint: FieldChainEndpoint,
@@ -253,11 +253,15 @@ class DeclaredCause:
         :return: The cause with its value for ``action``; without a value, a parameter
             of a plan node is left unset and a quality of another object is unknown.
         """
-        bearer = endpoint.bearer(instance=action)
+        bearer = endpoint.read_bearer(instance=action)
         return cls(
             endpoint=endpoint,
-            bearer_name=cls.name_of(bearer=bearer),
-            value=endpoint.value_of(instance=action),
+            bearer_name=(
+                str(bearer.name)
+                if isinstance(bearer, (HasName, StatechartNode))
+                else type(bearer).__name__
+            ),
+            value=endpoint.read_value(instance=action),
             missing_value=(
                 MissingCauseValue.PARAMETER_NOT_SET
                 if isinstance(bearer, StatechartNode)
@@ -265,16 +269,6 @@ class DeclaredCause:
             ),
             effects=effects,
         )
-
-    @staticmethod
-    def name_of(*, bearer: Any) -> str:
-        """
-        :param bearer: An object a cause belongs to.
-        :return: Its name, or the name of its class if it has none.
-        """
-        if isinstance(bearer, (HasName, StatechartNode)):
-            return str(bearer.name)
-        return type(bearer).__name__
 
     @staticmethod
     def describe_value(*, value: Any) -> str:
@@ -539,7 +533,7 @@ class GraspDidNotHoldObject(FailureDiagnosis):
                 and run.last_tick <= origin_run.last_tick
                 for run in diagnoser.runs.all_runs
             ),
-            declared_causes=DeclaredCause.all_of(
+            declared_causes=DeclaredCause.from_actions(
                 outcome=GraspOutcome.OBJECT_HELD, actions=actions
             ),
         )

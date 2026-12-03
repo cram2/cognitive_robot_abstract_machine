@@ -65,7 +65,7 @@ class StillGrasping(
     """
 
     @classmethod
-    def watching(
+    def from_closing_step(
         cls,
         *,
         two_finger_gripper: HasTwoFingers,

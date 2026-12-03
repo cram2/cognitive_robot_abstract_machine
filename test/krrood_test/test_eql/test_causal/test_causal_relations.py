@@ -19,6 +19,7 @@ from krrood.entity_query_language.factories import variable
 from ...dataset.computed_causes import (
     Carton,
     CartonLift,
+    CartonWithWall,
     CartonLiftOutcome,
     CartonLiftWithKnownCauses,
 )
@@ -109,7 +110,21 @@ def test_a_computed_value_is_read_from_the_object_the_fields_reach(
 ):
     lift = CartonLift(carton=Carton(volume=0.001, density=1000.0), speed=0.1)
 
-    assert mass_of_the_lifted_carton.value_of(instance=lift) == lift.carton.mass
+    assert mass_of_the_lifted_carton.read_value(instance=lift) == lift.carton.mass
+
+
+def test_a_computed_value_is_read_from_the_property_of_the_reached_objects_class(
+    mass_of_the_lifted_carton,
+):
+    """
+    A subclass of the declared class that computes the value its own way is read with
+    its own property.
+    """
+    lift = CartonLift(
+        carton=CartonWithWall(volume=0.001, density=1000.0, wall_mass=0.03), speed=0.1
+    )
+
+    assert mass_of_the_lifted_carton.read_value(instance=lift) == lift.carton.mass
 
 
 def test_a_value_the_class_itself_computes_is_named_by_the_class(lift_diagram):
@@ -177,7 +192,7 @@ def test_a_computed_value_belongs_to_the_object_whose_property_computes_it(
 
     assert (
         mass_of_the_lifted_carton.variable_name,
-        mass_of_the_lifted_carton.bearer(instance=lift),
+        mass_of_the_lifted_carton.read_bearer(instance=lift),
     ) == ("mass", lift.carton)
 
 
@@ -190,7 +205,7 @@ def test_an_attribute_belongs_to_the_object_holding_it(lift_diagram):
         )
     )
 
-    assert (density.variable_name, density.bearer(instance=lift)) == (
+    assert (density.variable_name, density.read_bearer(instance=lift)) == (
         "density",
         lift.carton,
     )

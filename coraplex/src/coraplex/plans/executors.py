@@ -301,7 +301,7 @@ class PlanExecutor(Executor, ABC):
                     and grasp.grasp_candidate.graspable.root.has_collision()
                 ):
                     continue
-                still_grasping = StillGrasping.watching(
+                still_grasping = StillGrasping.from_closing_step(
                     two_finger_gripper=grasp.arm.end_effector,
                     object_width=grasp.grasp_candidate.width_along_closing_axis,
                     closing_step=CloseFingersToObjectWidth.closing_step(
