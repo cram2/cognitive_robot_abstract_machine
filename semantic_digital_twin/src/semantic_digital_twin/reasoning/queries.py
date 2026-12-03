@@ -3,6 +3,8 @@ Queries over a world's semantic annotations: what lies on which surface, which o
 nearest, and filtering and sorting annotations by colour, label and volume.
 """
 
+from __future__ import annotations
+
 from krrood.inheritance_path_length import (
     nearest_common_ancestor,
     inheritance_path_length,
