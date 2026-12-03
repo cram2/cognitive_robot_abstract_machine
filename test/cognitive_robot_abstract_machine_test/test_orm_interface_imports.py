@@ -11,7 +11,9 @@ from pathlib import Path
 from cognitive_robot_abstract_machine.orm_interface_imports import (
     ModuleLevelOrmInterfaceImportChecker,
 )
-from cognitive_robot_abstract_machine.orm_interfaces import OrmScriptFileName
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingScriptFileName,
+)
 from krrood.patterns.path_enumeration import PathEnumeration
 
 # %% the snippet the check reads
@@ -69,7 +71,7 @@ def test_a_generator_may_import_interfaces_when_it_is_loaded(tmp_path: Path) -> 
     """
     A generator's module-level imports declare the interfaces it builds on.
     """
-    path = tmp_path / OrmScriptFileName.GENERATOR
+    path = tmp_path / ObjectRelationalMappingScriptFileName.GENERATOR
     shutil.copy(OrmInterfaceImportSnippet.INTERFACE_IMPORTS, path)
 
     assert list(ModuleLevelOrmInterfaceImportChecker().violations(path=path)) == []

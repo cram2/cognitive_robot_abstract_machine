@@ -103,7 +103,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                 DebugExpression(
                     name="root_P_controlled_feature",
                     expression=self.root_P_controlled_feature,
-                    color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
                 )
             )
         elif isinstance(self.controlled_feature, Vector3Dimensional):
@@ -115,7 +115,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                         root_V_feature=self.root_V_controlled_feature,
                         feature=self.controlled_feature,
                     ),
-                    color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
                 )
             )
 
@@ -125,7 +125,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                 DebugExpression(
                     name="root_P_reference_feature",
                     expression=self.root_P_reference_feature,
-                    color=Color.from_rgba(red=0, green=1, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=0, green=1, blue=0, opacity=1),
                 )
             )
         elif isinstance(self.reference_feature, Vector3Dimensional):
@@ -137,7 +137,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                         root_V_feature=self.root_V_reference_feature,
                         feature=self.reference_feature,
                     ),
-                    color=Color.from_rgba(red=0, green=1, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=0, green=1, blue=0, opacity=1),
                 )
             )
 

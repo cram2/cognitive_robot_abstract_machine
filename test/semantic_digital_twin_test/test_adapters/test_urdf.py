@@ -151,12 +151,14 @@ def material_colored_world():
 
 def test_a_mesh_takes_the_color_of_the_material_it_names(material_colored_world):
     [shape] = _body_named(material_colored_world, "named_mesh_link").visual.shapes
-    assert shape.color == Color.from_rgba(red=0.85, green=0.51, blue=0.16, opacity=1)
+    assert shape.color == Color.from_red_green_blue(
+        red=0.85, green=0.51, blue=0.16, opacity=1
+    )
 
 
 def test_a_mesh_takes_the_color_of_its_own_material(material_colored_world):
     [shape] = _body_named(material_colored_world, "inline_mesh_link").visual.shapes
-    assert shape.color == Color.from_rgba(red=0.8, green=0, blue=0, opacity=1)
+    assert shape.color == Color.from_red_green_blue(red=0.8, green=0, blue=0, opacity=1)
 
 
 def test_a_mesh_without_a_material_keeps_the_default_color(material_colored_world):
@@ -172,7 +174,7 @@ def test_a_mesh_that_paints_itself_keeps_its_own_look(material_colored_world):
 
 def test_a_primitive_takes_the_color_of_its_own_material(material_colored_world):
     [shape] = _body_named(material_colored_world, "inline_box_link").visual.shapes
-    assert shape.color == Color.from_rgba(red=0, green=0.6, blue=0, opacity=1)
+    assert shape.color == Color.from_red_green_blue(red=0, green=0.6, blue=0, opacity=1)
 
 
 @pytest.fixture

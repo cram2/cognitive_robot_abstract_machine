@@ -91,14 +91,14 @@ class CartesianTask(
         """
         :return: The color of the goal debug expression marker (green).
         """
-        return Color.from_rgba(red=0.0, green=1.0, blue=0.0, opacity=1.0)
+        return Color.from_red_green_blue(red=0.0, green=1.0, blue=0.0, opacity=1.0)
 
     @classproperty
     def CURRENT_COLOR(cls) -> Color:
         """
         :return: The color of the current debug expression marker (red).
         """
-        return Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0)
+        return Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0, opacity=1.0)
 
     @property
     def goal_binding_root(self) -> KinematicStructureEntity:

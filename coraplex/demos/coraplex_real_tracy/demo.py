@@ -102,7 +102,12 @@ with world.modify_world():
         name=PrefixedName("Box1"),
         collision=ShapeCollection(shapes=[Box(scale=box_scale)]),
         visual=ShapeCollection(
-            shapes=[Box(scale=box_scale, color=Color.from_rgba(red=1, green=0, blue=0))]
+            shapes=[
+                Box(
+                    scale=box_scale,
+                    color=Color.from_red_green_blue(red=1, green=0, blue=0),
+                )
+            ]
         ),
     )
 
@@ -110,7 +115,12 @@ with world.modify_world():
         name=PrefixedName("Box2"),
         collision=ShapeCollection(shapes=[Box(scale=box_scale)]),
         visual=ShapeCollection(
-            shapes=[Box(scale=box_scale, color=Color.from_rgba(red=0, green=1, blue=0))]
+            shapes=[
+                Box(
+                    scale=box_scale,
+                    color=Color.from_red_green_blue(red=0, green=1, blue=0),
+                )
+            ]
         ),
     )
 
@@ -118,7 +128,12 @@ with world.modify_world():
         name=PrefixedName("Box3"),
         collision=ShapeCollection(shapes=[Box(scale=box_scale)]),
         visual=ShapeCollection(
-            shapes=[Box(scale=box_scale, color=Color.from_rgba(red=0, green=0, blue=1))]
+            shapes=[
+                Box(
+                    scale=box_scale,
+                    color=Color.from_red_green_blue(red=0, green=0, blue=1),
+                )
+            ]
         ),
     )
 

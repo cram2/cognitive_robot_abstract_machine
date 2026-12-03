@@ -53,7 +53,7 @@ class ImageCoordinateSystem(AffineFrame[ImagePlane, NameT], Interface):
 
 
 @dataclass(frozen=True, kw_only=True)
-class Resolution:
+class ImageResolution:
     """
     How many columns and rows of pixels an image has.
     """
@@ -151,7 +151,7 @@ class ImageBox(Bounds[ImagePoint[GenericCoordinate]], Generic[GenericCoordinate]
         )
 
     @classmethod
-    def covering(cls, *, resolution: Resolution) -> ImageBox[int]:
+    def covering(cls, *, resolution: ImageResolution) -> ImageBox[int]:
         """
         :param resolution: The size of an image.
         :return: The box covering a whole image of that size.
@@ -333,7 +333,7 @@ class PixelBox(Bounds[Pixel]):
         """
         return self.width <= 0 or self.height <= 0
 
-    def visible_part(self, *, resolution: Resolution) -> PixelBox:
+    def visible_part(self, *, resolution: ImageResolution) -> PixelBox:
         """
         :param resolution: The size of an image.
         :return: The part of the box inside an image that size; empty if none is.

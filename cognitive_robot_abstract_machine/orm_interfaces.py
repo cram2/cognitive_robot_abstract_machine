@@ -44,7 +44,7 @@ Name every package's generator writes its interface to.
 """
 
 
-class OrmScriptFileName(StrEnum):
+class ObjectRelationalMappingScriptFileName(StrEnum):
     """
     The names of the scripts every package with an ORM interface keeps in its
     ``scripts`` folder.
@@ -174,7 +174,7 @@ class BuildProgress:
 
 
 @dataclass(kw_only=True)
-class OrmInterface:
+class ObjectRelationalMappingInterface:
     """
     The ORM interface a single package generates.
     """
@@ -240,7 +240,9 @@ class OrmInterface:
         """
         The script that generates this interface.
         """
-        return self.directory / "scripts" / OrmScriptFileName.GENERATOR
+        return (
+            self.directory / "scripts" / ObjectRelationalMappingScriptFileName.GENERATOR
+        )
 
     @property
     def path(self) -> Path:
@@ -389,24 +391,24 @@ class GenerationOutput:
 
 
 @dataclass
-class WorkspaceOrmInterfaces:
+class WorkspaceObjectRelationalMappingInterfaces:
     """
     The ORM interfaces of a checkout, as one unit.
     """
 
-    interfaces: Sequence[OrmInterface]
+    interfaces: Sequence[ObjectRelationalMappingInterface]
     """
     The interfaces, in any order.
     """
 
     @cached_property
-    def interfaces_in_build_order(self) -> tuple[OrmInterface, ...]:
+    def interfaces_in_build_order(self) -> tuple[ObjectRelationalMappingInterface, ...]:
         """
         :return: The interfaces, each after every interface it builds on, and otherwise
             in the order of :attr:`interfaces`.
         :raises UnorderableOrmInterfacesError: If no such order exists.
         """
-        ordered: list[OrmInterface] = []
+        ordered: list[ObjectRelationalMappingInterface] = []
         placed_package_names: set[str] = set()
         remaining = list(self.interfaces)
         while remaining:
@@ -427,7 +429,9 @@ class WorkspaceOrmInterfaces:
             remaining.remove(buildable)
         return tuple(ordered)
 
-    def interfaces_needed_by_package(self, package_name: str) -> WorkspaceOrmInterfaces:
+    def interfaces_needed_by_package(
+        self, *, package_name: str
+    ) -> WorkspaceObjectRelationalMappingInterfaces:
         """
         :param package_name: The package whose ORM model is read.
         :return: The package's interface and every interface it builds on.
@@ -444,7 +448,7 @@ class WorkspaceOrmInterfaces:
             visited = unvisited_package_names.pop()
             needed_package_names.add(visited)
             unvisited_package_names.extend(interfaces_by_package[visited].dependencies)
-        return WorkspaceOrmInterfaces(
+        return WorkspaceObjectRelationalMappingInterfaces(
             tuple(
                 interface
                 for interface in self.interfaces
@@ -561,7 +565,7 @@ class WorkspaceOrmInterfaces:
 # %% the packages of this repository that generate an ORM interface
 
 
-class OrmPackage(StrEnum):
+class ObjectRelationalMappingPackage(StrEnum):
     """
     The packages of this repository that generate an ORM interface.
     """
@@ -602,28 +606,39 @@ class OrmPackage(StrEnum):
     """
 
 
-WORKSPACE_ORM_INTERFACES = WorkspaceOrmInterfaces(
+WORKSPACE_ORM_INTERFACES = WorkspaceObjectRelationalMappingInterfaces(
     (
-        OrmInterface(
-            package_name=OrmPackage.PROBABILISTIC_MODELS,
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
             repository_root=REPOSITORY_ROOT,
             member_directory=Path("krrood", "krrood-probabilistic-models"),
         ),
-        OrmInterface(
-            package_name=OrmPackage.SEMANTIC_DIGITAL_TWIN,
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
             repository_root=REPOSITORY_ROOT,
             further_source_folders=(
                 Path("domain_models") / "krrood_image" / "src" / "krrood_image",
             ),
         ),
-        OrmInterface(package_name=OrmPackage.CRAMPH, repository_root=REPOSITORY_ROOT),
-        OrmInterface(package_name=OrmPackage.SEGMIND, repository_root=REPOSITORY_ROOT),
-        OrmInterface(
-            package_name=OrmPackage.GISKARDPY, repository_root=REPOSITORY_ROOT
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.CRAMPH,
+            repository_root=REPOSITORY_ROOT,
         ),
-        OrmInterface(package_name=OrmPackage.CORAPLEX, repository_root=REPOSITORY_ROOT),
-        OrmInterface(
-            package_name=OrmPackage.EXPERIMENTS, repository_root=REPOSITORY_ROOT
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.SEGMIND,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.GISKARDPY,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.CORAPLEX,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.EXPERIMENTS,
+            repository_root=REPOSITORY_ROOT,
         ),
     )
 )

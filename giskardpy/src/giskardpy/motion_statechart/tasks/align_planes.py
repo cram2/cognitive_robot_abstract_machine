@@ -75,7 +75,7 @@ class AlignPlanes(
         current_normal_debug_expression = DebugExpression(
             name=f"{self.name}/current_normal",
             expression=root_V_tip_normal,
-            color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+            color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
         )
         # a copy, as transforming returns the reference normal itself when it is in the root
         root_V_reference_normal_at_tip = Vector3Dimensional.from_iterable(
@@ -85,7 +85,7 @@ class AlignPlanes(
         reference_normal_debug_expression = DebugExpression(
             name=f"{self.name}/reference_normal",
             expression=root_V_reference_normal_at_tip,
-            color=Color.from_rgba(red=0, green=0, blue=1, opacity=1),
+            color=Color.from_red_green_blue(red=0, green=0, blue=1, opacity=1),
         )
         artifacts.debug_expressions.append(current_normal_debug_expression)
         artifacts.debug_expressions.append(reference_normal_debug_expression)

@@ -7,27 +7,27 @@ from __future__ import annotations
 
 import pytest
 
-from krrood_image.color import Color
-from krrood_image.coordinates import Resolution
+from krrood_image.color import Color, NamedColor
+from krrood_image.coordinates import ImageResolution
 from krrood_image.image import ColorImage
 
 # %% images to draw on
 
 
 @pytest.fixture
-def resolution() -> Resolution:
+def resolution() -> ImageResolution:
     """
     The size of the images drawn on, wider than it is tall.
     """
-    return Resolution(width=200, height=100)
+    return ImageResolution(width=200, height=100)
 
 
 @pytest.fixture
-def black_image(resolution: Resolution) -> ColorImage:
+def black_image(resolution: ImageResolution) -> ColorImage:
     """
     An image of that size, every pixel black.
     """
-    return ColorImage.uniform(resolution=resolution, color=Color.BLACK())
+    return ColorImage.uniform(resolution=resolution, color=NamedColor.BLACK)
 
 
 @pytest.fixture
@@ -35,4 +35,4 @@ def picture_color() -> Color:
     """
     The one colour of the pictures pasted onto the black image.
     """
-    return Color.from_hex(hex_color="#C8C8C8")
+    return Color.from_hexadecimal(hexadecimal_color="#C8C8C8")

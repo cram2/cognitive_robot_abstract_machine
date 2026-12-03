@@ -607,10 +607,10 @@ class ShapeConverter(EntityConverter, ABC):
         geom_pos = [px, py, pz]
         geom_quat = [qw, qx, qy, qz]
         r, g, b, a = (
-            entity.color.R,
-            entity.color.G,
-            entity.color.B,
-            entity.color.A,
+            entity.color.red,
+            entity.color.green,
+            entity.color.blue,
+            entity.color.opacity,
         )
         geom_color = [r, g, b, a]
         geom_props.update(
@@ -1414,7 +1414,9 @@ class MujocoTendon(SimulatorAdditionalProperty):
     """
 
     rgba: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.5, green=0.5, blue=0.5, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=0.5, green=0.5, blue=0.5, opacity=1
+        )
     )
     """
     Color and transparency of the tendon.
@@ -3537,7 +3539,7 @@ class MujocoBuilder(MultiSimBuilder):
                 tendon.margin = mujoco_tendon.margin
                 tendon.material = mujoco_tendon.material
                 tendon.range = mujoco_tendon.range
-                tendon.rgba = mujoco_tendon.rgba.to_rgba()
+                tendon.rgba = mujoco_tendon.rgba.to_red_green_blue_opacity()
                 tendon.solimp_friction = mujoco_tendon.solver_impedance_friction
                 tendon.solimp_limit = mujoco_tendon.solver_impedance_limit
                 tendon.solref_friction = mujoco_tendon.solver_reference_friction

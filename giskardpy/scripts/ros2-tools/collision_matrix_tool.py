@@ -130,15 +130,19 @@ class SelfCollisionMatrixInterface:
         )
 
     def dye_all_bodies_white_transparent(self):
+        """
+        Dye the collision shapes of every body translucent white, and those of bodies
+        whose collisions are allowed translucent red.
+        """
         with self.world.modify_world():
             for body in self.world.bodies_with_collision:
                 for shape in body.collision.shapes:
                     if body in self.self_collision_matrix_rule.allowed_collision_bodies:
-                        shape.color = Color.from_rgba(
+                        shape.color = Color.from_red_green_blue(
                             red=1.0, green=0.0, blue=0.0, opacity=0.25
                         )
                         continue
-                    shape.color = Color.from_rgba(
+                    shape.color = Color.from_red_green_blue(
                         red=1.0, green=1.0, blue=1.0, opacity=0.5
                     )
 
@@ -337,10 +341,14 @@ class CollisionMatrixTable(QTableWidget):
 
     @called_positionally
     def _table_item_callback(self, row, column):
+        """
+        After every body is dyed translucent white, dye the two bodies of the clicked table
+        cell in the color of an unknown reason.
+        """
         body_a = self.table_id_to_body(index=row)
         body_b = self.table_id_to_body(index=column)
         color = reason_color_map[DisableCollisionReason.Unknown]
-        color_msg = Color.from_rgba(
+        color_msg = Color.from_red_green_blue(
             red=color[0] / 255.0,
             green=color[1] / 255.0,
             blue=color[2] / 255.0,

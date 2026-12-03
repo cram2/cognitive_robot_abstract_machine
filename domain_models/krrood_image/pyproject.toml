@@ -15,7 +15,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 keywords = ["robotics", "image"]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
     "krrood-core>=26.11.0",

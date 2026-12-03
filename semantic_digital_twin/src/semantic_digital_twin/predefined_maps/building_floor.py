@@ -24,7 +24,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Scale
-from krrood_image.color import Color
+from krrood_image.color import Color, NamedColor
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -52,7 +52,7 @@ class SingleDoorRoom:
     Extents of the door mounted into the room's last wall.
     """
 
-    door_color: Color = field(default_factory=lambda: Color.RED())
+    door_color: Color = field(default_factory=lambda: NamedColor.RED)
     """
     Color of the door to to visually distinguish it from the wall.
     """

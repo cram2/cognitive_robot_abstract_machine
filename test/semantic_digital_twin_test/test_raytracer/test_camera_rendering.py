@@ -42,7 +42,7 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.testing import ray_test_world
-from krrood_image.color import Color
+from krrood_image.color import Color, NamedColor
 from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world import World
 
@@ -208,7 +208,7 @@ def test_body_color_assignments_preserve_bodies_sharing_a_color(
     """
     fixture = camera_intersections
     _, first_body, second_body, *_ = ray_test_world
-    color = Color.RED()
+    color = NamedColor.RED
     first_body.collision[0].color = color
     second_body.collision[0].color = color
     fixture.query.return_value.bodies = [first_body, second_body]
@@ -230,7 +230,9 @@ def test_body_color_rgbd_render_preserves_encodings(
     Body colors, optical depth, and body labels share the same hit query.
     """
     fixture = camera_intersections
-    fixture.body.collision[0].color = Color.from_rgba(red=1.0, green=0.0, blue=0.0)
+    fixture.body.collision[0].color = Color.from_red_green_blue(
+        red=1.0, green=0.0, blue=0.0
+    )
     frame = fixture.ray_tracer.render(fixture.camera, rgb_mode=BodyColorRenderingMode())
     expected_color = np.zeros(
         (fixture.resolution.width, fixture.resolution.height, 3), dtype=np.uint8
@@ -421,7 +423,7 @@ def test_body_color_uses_collision_geometry() -> None:
     """
     body = Mock(spec=Body)
     geometry = Mock()
-    geometry.color = Color.from_rgba(red=1.0, green=0.5, blue=0.0)
+    geometry.color = Color.from_red_green_blue(red=1.0, green=0.5, blue=0.0)
     body.collision = [geometry]
     np.testing.assert_array_equal(
         BodyColorRenderingMode.get_body_color(body),

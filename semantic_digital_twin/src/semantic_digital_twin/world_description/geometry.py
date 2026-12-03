@@ -732,7 +732,7 @@ class Mesh(Shape):
         # are preserved by default. dye_shapes still works as it sets a color.
         if self.color != Color():
             mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
-                self.color.to_rgba()
+                self.color.to_red_green_blue_opacity()
             )
         return mesh
 
@@ -1099,7 +1099,9 @@ class Sphere(Shape):
         Returns a trimesh object representing the sphere.
         """
         mesh = trimesh.creation.icosphere(subdivisions=2, radius=self.radius)
-        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(self.color.to_rgba())
+        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
+            self.color.to_red_green_blue_opacity()
+        )
         return mesh
 
     @property
@@ -1146,7 +1148,9 @@ class Cylinder(Shape):
         mesh = trimesh.creation.cylinder(
             radius=self.radius, height=self.height, sections=16
         )
-        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(self.color.to_rgba())
+        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
+            self.color.to_red_green_blue_opacity()
+        )
         return mesh
 
     @property
@@ -1191,7 +1195,9 @@ class Box(Shape):
         The box is centered at the origin and has the specified scale.
         """
         mesh = trimesh.creation.box(extents=(self.scale.x, self.scale.y, self.scale.z))
-        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(self.color.to_rgba())
+        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
+            self.color.to_red_green_blue_opacity()
+        )
         return mesh
 
     @property

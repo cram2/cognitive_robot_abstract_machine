@@ -12,22 +12,22 @@ from krrood.exceptions import DataclassException
 
 
 @dataclass(kw_only=True)
-class MalformedHexColor(DataclassException):
+class MalformedHexadecimalColor(DataclassException):
     """
-    Raised when a string meant to name a color is not written as hex digits.
+    Raised when a string meant to name a color is not written as hexadecimal digits.
     """
 
-    hex_color: str
+    hexadecimal_color: str
     """
     The string that was read as a color.
     """
 
     def error_message(self) -> str:
-        return f"'{self.hex_color}' does not name a color."
+        return f"'{self.hexadecimal_color}' does not name a color."
 
     def suggest_correction(self) -> str:
         return (
-            "write the color as two hex digits per channel, red first, optionally "
+            "write the color as two hexadecimal digits per channel, red first, optionally "
             "preceded by a '#' and followed by a fourth pair for the opacity, for "
             "example '#4080C0' or '#4080C020'."
         )
@@ -36,7 +36,8 @@ class MalformedHexColor(DataclassException):
 @dataclass(kw_only=True)
 class InvalidColorChannelCount(DataclassException, ValueError):
     """
-    A channel sequence cannot describe an RGB or RGBA color.
+    A channel sequence cannot describe a color by its red, green and blue channels and
+    optional opacity.
     """
 
     channel_count: int
@@ -48,4 +49,7 @@ class InvalidColorChannelCount(DataclassException, ValueError):
         return f"A color cannot be constructed from {self.channel_count} channels."
 
     def suggest_correction(self) -> str:
-        return "Supply three RGB channels or four RGBA channels."
+        return (
+            "Supply the red, green and blue channels, optionally followed by the "
+            "opacity."
+        )

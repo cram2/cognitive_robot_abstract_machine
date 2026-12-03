@@ -17,7 +17,7 @@ from krrood_image.coordinates import (
     ImageVector,
     Pixel,
     PixelBox,
-    Resolution,
+    ImageResolution,
 )
 from krrood_spatial_math.coordinate_system import (
     AffineFrame,
@@ -188,7 +188,9 @@ def test_a_box_of_symbolic_corners_reports_its_symbolic_size() -> None:
     assert box.height.equivalent(other=height)
 
 
-def test_the_box_covering_an_image_covers_every_pixel(resolution: Resolution) -> None:
+def test_the_box_covering_an_image_covers_every_pixel(
+    resolution: ImageResolution,
+) -> None:
     """
     The box covering an image rounds to the pixels of the whole image.
     """
@@ -200,7 +202,7 @@ def test_the_box_covering_an_image_covers_every_pixel(resolution: Resolution) ->
 
 
 def test_the_largest_centred_box_keeps_the_aspect_ratio(
-    resolution: Resolution,
+    resolution: ImageResolution,
 ) -> None:
     """
     Narrower boxes fill the height and wider ones the width, centred in the room.
@@ -238,7 +240,7 @@ def test_a_pixel_box_runs_from_its_top_left_pixel_to_its_bottom_right_one() -> N
 
 
 def test_the_visible_part_of_a_box_is_cut_at_the_image_edges(
-    resolution: Resolution,
+    resolution: ImageResolution,
 ) -> None:
     """
     The part of a box hanging over the image's edges is cut off at them.
@@ -250,7 +252,7 @@ def test_the_visible_part_of_a_box_is_cut_at_the_image_edges(
 
 
 def test_a_box_outside_an_image_has_no_visible_part(
-    resolution: Resolution,
+    resolution: ImageResolution,
 ) -> None:
     """
     A box wholly beside the image keeps no pixel of it.

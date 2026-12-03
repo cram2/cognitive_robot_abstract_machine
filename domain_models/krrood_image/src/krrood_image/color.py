@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import re
 from colorsys import hsv_to_rgb, rgb_to_hsv
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
+from enum import Enum
 
 import numpy as np
 from typing_extensions import Self, Sequence
 
 from krrood.patterns.classproperty import classproperty
-from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor
+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexadecimalColor
 
 # %% colours
 
@@ -20,10 +21,11 @@ from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor
 @dataclass(unsafe_hash=True, kw_only=True)
 class Color:
     """
-    A color stored in HSV with RGB channel access and independent opacity.
+    A color stored as hue, saturation and value, with access to its red, green and blue
+    channels and an independent opacity.
 
     Channel values are normalized from zero to one. The default color is opaque white.
-    Equality and hashing compare the stored hue, saturation, value, and opacity.
+    Equality and hashing compare the stored hue, saturation, value and opacity.
     """
 
     hue: float = 0.0
@@ -46,65 +48,68 @@ class Color:
     Opacity from zero to one inclusive.
     """
 
-    def set_rgb(self, *, red: float, green: float, blue: float) -> None:
+    def __eq__(self, other: object) -> bool:
         """
-        Replace the color's RGB channels while preserving opacity.
+        A color equals every other color, of any subclass of :class:`Color`, with the
+        same hue, saturation, value and opacity.
+        """
+        if not isinstance(other, Color):
+            return NotImplemented
+        return astuple(self) == astuple(other)
+
+    def set_red_green_blue(self, *, red: float, green: float, blue: float) -> None:
+        """
+        Replace the color's red, green and blue channels while preserving opacity.
         """
         self.hue, self.saturation, self.value = rgb_to_hsv(
             float(red), float(green), float(blue)
         )
 
     @property
-    def R(self) -> float:
+    def red(self) -> float:
         """
-        Red intensity in the RGB representation.
+        Red channel of the color.
         """
-        return self.to_rgb()[0]
+        return self.to_red_green_blue()[0]
 
     @property
-    def G(self) -> float:
+    def green(self) -> float:
         """
-        Green intensity in the RGB representation.
+        Green channel of the color.
         """
-        return self.to_rgb()[1]
+        return self.to_red_green_blue()[1]
 
     @property
-    def B(self) -> float:
+    def blue(self) -> float:
         """
-        Blue intensity in the RGB representation.
+        Blue channel of the color.
         """
-        return self.to_rgb()[2]
+        return self.to_red_green_blue()[2]
 
-    @property
-    def A(self) -> float:
+    def to_red_green_blue_opacity(self) -> tuple[float, float, float, float]:
         """
-        Opacity of the color.
+        Return the red, green and blue channels followed by the opacity.
         """
-        return self.opacity
+        return (*self.to_red_green_blue(), self.opacity)
 
-    def to_rgba(self) -> tuple[float, float, float, float]:
+    def to_red_green_blue(self) -> tuple[float, float, float]:
         """
-        Return RGB channels followed by opacity.
-        """
-        return (*self.to_rgb(), self.opacity)
-
-    def to_rgb(self) -> tuple[float, float, float]:
-        """
-        Return RGB channels converted from the stored HSV coordinates.
+        Return the red, green and blue channels converted from the stored hue,
+        saturation and value.
         """
         return hsv_to_rgb(self.hue, self.saturation, self.value)
 
     @classproperty
     def opencv_maximum_channel_value(cls) -> int:
         """
-        Largest channel value in an 8-bit OpenCV HSV_FULL image.
+        Largest channel value in an 8 bit OpenCV HSV_FULL image.
         """
         return np.iinfo(np.uint8).max
 
     @classproperty
     def opencv_hue_channel_count(cls) -> int:
         """
-        Number of hue steps in one turn of an 8-bit OpenCV HSV_FULL image.
+        Number of hue steps in one turn of an 8 bit OpenCV HSV_FULL image.
         """
         return cls.opencv_maximum_channel_value + 1
 
@@ -113,7 +118,7 @@ class Color:
         cls, *, hue: int, saturation: int, value: int
     ) -> Self:
         """
-        Create a color from OpenCV's 8-bit HSV_FULL channels.
+        Create a color from OpenCV's 8 bit HSV_FULL channels.
         """
         return cls(
             hue=hue / cls.opencv_hue_channel_count,
@@ -123,7 +128,7 @@ class Color:
 
     def to_opencv_hue_saturation_value_full(self) -> tuple[int, int, int]:
         """
-        Return OpenCV's 8-bit HSV_FULL channels, excluding opacity.
+        Return OpenCV's 8 bit HSV_FULL channels, excluding opacity.
         """
         return (
             int(self.hue * self.opencv_hue_channel_count),
@@ -131,35 +136,39 @@ class Color:
             round(self.value * self.opencv_maximum_channel_value),
         )
 
-    def to_hex(self, *, prefix: str = "#") -> str:
+    def to_hexadecimal(self, *, prefix: str = "#") -> str:
         """
-        Return two hexadecimal digits per RGB channel, excluding opacity.
+        Return two hexadecimal digits per red, green and blue channel, excluding
+        opacity.
         """
         return prefix + "".join(
-            f"{round(channel * 255):02X}" for channel in self.to_rgb()
+            f"{round(channel * 255):02X}" for channel in self.to_red_green_blue()
         )
 
-    def to_rgb_bytes(self) -> bytes:
+    def to_red_green_blue_bytes(self) -> bytes:
         """
-        :return: The red, green and blue channels as one byte each, the way an 8-bit
+        :return: The red, green and blue channels as one byte each, the way an 8 bit
             image stores a pixel; the opacity is not part of it.
         """
-        return bytes(round(channel * 255) for channel in self.to_rgb())
+        return bytes(round(channel * 255) for channel in self.to_red_green_blue())
 
     @classmethod
     def from_list(cls, *, color: Sequence[float]) -> Self:
         """
-        Create a color from three RGB or four RGBA channels.
+        Create a color from its red, green and blue channels, optionally followed by its
+        opacity.
         """
         if len(color) not in (3, 4):
             raise InvalidColorChannelCount(channel_count=len(color))
         red, green, blue, *opacity = color
         if not opacity:
-            return cls.from_rgba(red=red, green=green, blue=blue)
-        return cls.from_rgba(red=red, green=green, blue=blue, opacity=opacity[0])
+            return cls.from_red_green_blue(red=red, green=green, blue=blue)
+        return cls.from_red_green_blue(
+            red=red, green=green, blue=blue, opacity=opacity[0]
+        )
 
     @classmethod
-    def from_rgba(
+    def from_red_green_blue(
         cls,
         *,
         red: float = 1.0,
@@ -168,28 +177,30 @@ class Color:
         opacity: float = 1.0,
     ) -> Self:
         """
-        Create a color from normalized RGB channels and independent opacity.
+        Create a color from normalized red, green and blue channels and an independent
+        opacity.
         """
         color = cls(opacity=float(opacity))
-        color.set_rgb(red=red, green=green, blue=blue)
+        color.set_red_green_blue(red=red, green=green, blue=blue)
         return color
 
     @classmethod
-    def from_hex(
+    def from_hexadecimal(
         cls,
         *,
-        hex_color: str,
+        hexadecimal_color: str,
         prefix: str = "#",
         pattern: str = "(?:[0-9a-fA-F]{2}){3,4}",
     ) -> Self:
         """
-        Read RGB or RGBA hexadecimal pairs, with an optional prefix.
+        Read two hexadecimal digits for each of the red, green and blue channels and
+        optionally the opacity, with an optional prefix.
 
-        :raises MalformedHexColor: If the supplied text is not hexadecimal color data.
+        :raises MalformedHexadecimalColor: If the text is not hexadecimal color data.
         """
-        digits = hex_color.removeprefix(prefix)
+        digits = hexadecimal_color.removeprefix(prefix)
         if re.fullmatch(pattern, digits) is None:
-            raise MalformedHexColor(hex_color=hex_color)
+            raise MalformedHexadecimalColor(hexadecimal_color=hexadecimal_color)
         return cls.from_list(
             color=[
                 int(digits[index : index + 2], 16) / 255
@@ -197,93 +208,46 @@ class Color:
             ]
         )
 
-    @classmethod
-    def PINK(cls) -> Self:
-        """
-        Create an opaque pink color.
-        """
-        return cls.from_rgba(red=1, green=0, blue=1, opacity=1)
 
-    @classmethod
-    def BLACK(cls) -> Self:
-        """
-        Create an opaque black color.
-        """
-        return cls.from_rgba(red=0, green=0, blue=0, opacity=1)
+# %% named colours
 
-    @classmethod
-    def WHITE(cls) -> Self:
-        """
-        Create an opaque white color.
-        """
-        return cls.from_rgba(red=1, green=1, blue=1, opacity=1)
 
-    @classmethod
-    def RED(cls) -> Self:
-        """
-        Create an opaque red color.
-        """
-        return cls.from_rgba(red=1, green=0, blue=0, opacity=1)
+class NamedColor(Color, Enum):
+    """
+    Opaque colors with a common name, each given by its red, green and blue channels.
 
-    @classmethod
-    def GREEN(cls) -> Self:
-        """
-        Create an opaque green color.
-        """
-        return cls.from_rgba(red=0, green=1, blue=0, opacity=1)
+    .. note:: :attr:`Color.value` stays the value channel; ``_value_`` holds the member
+        as a plain :class:`Color`.
+    """
 
-    @classmethod
-    def BLUE(cls) -> Self:
-        """
-        Create an opaque blue color.
-        """
-        return cls.from_rgba(red=0, green=0, blue=1, opacity=1)
+    PINK = 1.0, 0.0, 1.0
+    BLACK = 0.0, 0.0, 0.0
+    WHITE = 1.0, 1.0, 1.0
+    RED = 1.0, 0.0, 0.0
+    GREEN = 0.0, 1.0, 0.0
+    BLUE = 0.0, 0.0, 1.0
+    YELLOW = 1.0, 1.0, 0.0
+    CYAN = 0.0, 1.0, 1.0
+    MAGENTA = 1.0, 0.0, 1.0
+    GREY = 0.5, 0.5, 0.5
+    GRAY = 0.498, 0.498, 0.498
+    BEIGE = 1.0, 0.827, 0.6078
+    ORANGE = 1.0, 0.647, 0.0
 
-    @classmethod
-    def YELLOW(cls) -> Self:
+    def __new__(cls, red: float, green: float, blue: float) -> Self:
         """
-        Create an opaque yellow color.
+        Create the member, with the plain color of the given channels as its enum value.
         """
-        return cls.from_rgba(red=1, green=1, blue=0, opacity=1)
+        member = object.__new__(cls)
+        member._value_ = Color.from_red_green_blue(red=red, green=green, blue=blue)
+        return member
 
-    @classmethod
-    def CYAN(cls) -> Self:
+    def __init__(self, red: float, green: float, blue: float) -> None:
         """
-        Create an opaque cyan color.
+        Store the hue, saturation and value of the member's enum value.
         """
-        return cls.from_rgba(red=0, green=1, blue=1, opacity=1)
-
-    @classmethod
-    def MAGENTA(cls) -> Self:
-        """
-        Create an opaque magenta color.
-        """
-        return cls.from_rgba(red=1, green=0, blue=1, opacity=1)
-
-    @classmethod
-    def GREY(cls) -> Self:
-        """
-        Create an opaque middle gray color.
-        """
-        return cls.from_rgba(red=0.5, green=0.5, blue=0.5, opacity=1)
-
-    @classmethod
-    def GRAY(cls) -> Self:
-        """
-        Create an opaque gray color.
-        """
-        return cls.from_rgba(red=0.498, green=0.498, blue=0.498, opacity=1)
-
-    @classmethod
-    def BEIGE(cls) -> Self:
-        """
-        Create an opaque beige color.
-        """
-        return cls.from_rgba(red=1, green=0.827, blue=0.6078, opacity=1)
-
-    @classmethod
-    def ORANGE(cls) -> Self:
-        """
-        Create an opaque orange color.
-        """
-        return cls.from_rgba(red=1, green=0.647, blue=0, opacity=1)
+        super().__init__(
+            hue=self._value_.hue,
+            saturation=self._value_.saturation,
+            value=self._value_.value,
+        )

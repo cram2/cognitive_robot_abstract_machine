@@ -207,9 +207,19 @@ class QuaternionToSemDTConverter(
 
 @dataclass
 class ColorToSemDTConverter(Ros2ToSemDTConverter[ColorRGBA, Color]):
+    """
+    Converts a ROS color into a color with the same channels and opacity.
+    """
+
     @classmethod
     def convert(cls, data: OutputType, world: World) -> InputType:
-        return Color.from_rgba(red=data.r, green=data.g, blue=data.b, opacity=data.a)
+        """
+        :return: The color with the red, green and blue channels and the opacity of
+            the given ROS color.
+        """
+        return Color.from_red_green_blue(
+            red=data.r, green=data.g, blue=data.b, opacity=data.a
+        )
 
 
 @dataclass

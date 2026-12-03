@@ -24,7 +24,7 @@ def test_get_predefined_object_bodies():
 
     foobar1_shape = Box(
         scale=Scale(0.10, 0.06, 0.05),
-        color=Color.from_rgba(red=0.1, green=0.2, blue=0.8, opacity=1.0),
+        color=Color.from_red_green_blue(red=0.1, green=0.2, blue=0.8, opacity=1.0),
     )
     foobar1_body = Body(
         name=PrefixedName(name="foobar", prefix="transform_example"),
@@ -34,7 +34,7 @@ def test_get_predefined_object_bodies():
 
     foobar2_shape = Box(
         scale=Scale(0.10, 0.06, 0.05),
-        color=Color.from_rgba(red=0.1, green=0.2, blue=0.8, opacity=1.0),
+        color=Color.from_red_green_blue(red=0.1, green=0.2, blue=0.8, opacity=1.0),
     )
     foobar2_body = Body(
         name=PrefixedName(name="foobar2", prefix="transform_example"),

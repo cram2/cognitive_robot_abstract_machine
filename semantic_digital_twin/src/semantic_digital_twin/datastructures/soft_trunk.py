@@ -262,7 +262,7 @@ class SoftTrunk(SemanticAnnotation):
                         ),
                         width=section.radius * 2,
                         height=segment_length,
-                        color=Color.from_rgba(
+                        color=Color.from_red_green_blue(
                             red=0.0, green=color_val, blue=1.0 - color_val, opacity=1.0
                         ),
                     )
@@ -388,7 +388,7 @@ class SoftTrunk(SemanticAnnotation):
                         ),
                         width=section.radius * 2,
                         height=segment_length,
-                        color=Color.from_rgba(
+                        color=Color.from_red_green_blue(
                             red=color_val, green=0.2, blue=1.0 - color_val, opacity=1.0
                         ),
                     )

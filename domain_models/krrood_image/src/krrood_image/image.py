@@ -16,7 +16,7 @@ from krrood_image.coordinates import (
     ImagePoint,
     Pixel,
     PixelBox,
-    Resolution,
+    ImageResolution,
 )
 
 # %% a colour image
@@ -36,13 +36,13 @@ class ColorImage:
     """
 
     @classmethod
-    def uniform(cls, *, resolution: Resolution, color: Color) -> ColorImage:
+    def uniform(cls, *, resolution: ImageResolution, color: Color) -> ColorImage:
         """
         :param resolution: The size.
         :param color: What every pixel is set to.
         :return: An image that size of one colour.
         """
-        channels = tuple(color.to_rgb_bytes())
+        channels = tuple(color.to_red_green_blue_bytes())
         return cls(
             pixels=np.full(
                 (resolution.height, resolution.width, len(channels)),
@@ -52,12 +52,12 @@ class ColorImage:
         )
 
     @property
-    def resolution(self) -> Resolution:
+    def resolution(self) -> ImageResolution:
         """
         The size of this image.
         """
         height, width = self.pixels.shape[:2]
-        return Resolution(width=width, height=height)
+        return ImageResolution(width=width, height=height)
 
     def pasted(self, *, picture: ColorImage, into: ImageBox[float]) -> ColorImage:
         """
@@ -150,7 +150,7 @@ class ColorImage:
             result,
             (box.left, box.top),
             (box.right, box.bottom),
-            tuple(color.to_rgb_bytes()),
+            tuple(color.to_red_green_blue_bytes()),
             thickness,
         )
         return ColorImage(pixels=result)
@@ -175,7 +175,7 @@ class ColorImage:
             result,
             astuple(Pixel.nearest(point=start)),
             astuple(Pixel.nearest(point=end)),
-            tuple(color.to_rgb_bytes()),
+            tuple(color.to_red_green_blue_bytes()),
             thickness,
             cv2.LINE_AA,
         )
@@ -204,7 +204,7 @@ class ColorImage:
             result,
             astuple(Pixel.nearest(point=start)),
             astuple(Pixel.nearest(point=end)),
-            tuple(color.to_rgb_bytes()),
+            tuple(color.to_red_green_blue_bytes()),
             thickness,
             cv2.LINE_AA,
             tipLength=min(head_length / length, 0.5),

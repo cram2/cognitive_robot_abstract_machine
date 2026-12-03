@@ -215,7 +215,7 @@ class TestSingleModelParsing:
     def test_parses_material_color(self, gazebo_paths):
         world = GazeboParser.from_file(gazebo_paths.simple_shapes).create_world()
         box = body_named(world, "link").visual.shapes[0]
-        assert (box.color.R, box.color.G, box.color.B, box.color.A) == (
+        assert (box.color.red, box.color.green, box.color.blue, box.color.opacity) == (
             0.25,
             0.5,
             0.75,

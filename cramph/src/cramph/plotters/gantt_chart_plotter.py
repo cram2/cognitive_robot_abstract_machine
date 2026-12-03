@@ -421,7 +421,7 @@ class HistoryGanttChartPlotter:
             block_width,
             height=bar_height / 2,
             left=block_start,
-            color=color.to_hex(),
+            color=color.to_hexadecimal(),
             zorder=2,
         )
 

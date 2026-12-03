@@ -371,14 +371,16 @@ class ShapeSortingBoard:
     """
 
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=1.0, green=0.32, blue=0.0)
+        default_factory=lambda: Color.from_red_green_blue(red=1.0, green=0.32, blue=0.0)
     )
     """
     Colour the board is drawn in, the orange measured off the real board (hue 19).
     """
 
     drawer_color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.85, green=0.27, blue=0.0)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=0.85, green=0.27, blue=0.0
+        )
     )
     """
     Colour the drawer fronts are drawn in, a shade darker than the board so they read
@@ -386,7 +388,7 @@ class ShapeSortingBoard:
     """
 
     handle_color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.5, green=0.5, blue=0.5)
+        default_factory=lambda: Color.from_red_green_blue(red=0.5, green=0.5, blue=0.5)
     )
     """
     Colour the drawer handles are drawn in.

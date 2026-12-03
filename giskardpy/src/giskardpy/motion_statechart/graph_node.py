@@ -83,7 +83,9 @@ class DebugExpression:
     """
 
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=1, green=0, blue=0, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=1, green=0, blue=0, opacity=1
+        )
     )
     """
     The color used when this expression is rendered in visualization tools.

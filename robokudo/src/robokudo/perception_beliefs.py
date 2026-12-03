@@ -199,7 +199,7 @@ class PerceptionBelief:
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[
             Color[dominant_color.color.upper()]
         ]
-        return krrood_image.color.Color.from_rgba(
+        return krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 

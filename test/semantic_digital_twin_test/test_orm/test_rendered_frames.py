@@ -21,7 +21,7 @@ from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_image.color import Color
+from krrood_image.color import Color, NamedColor
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% Frame persistence
@@ -67,7 +67,7 @@ def test_rendered_frame_retains_body_color_assignments(
             ],
         ),
         BodyColorAssignment(
-            color=Color.BLUE(), bodies=[Body(name=PrefixedName("third"))]
+            color=NamedColor.BLUE, bodies=[Body(name=PrefixedName("third"))]
         ),
     ]
     color_image = np.zeros((2, 2, 3), dtype=np.uint8)
