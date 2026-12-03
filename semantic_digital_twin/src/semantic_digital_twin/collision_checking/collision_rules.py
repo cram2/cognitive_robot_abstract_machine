@@ -428,7 +428,7 @@ class AllowDefaultInCollision(AllowCollisionRule):
 
     def _update(self, world: World):
         with world.reset_state_context():
-            self.set_robot_to_default_state(world)
+            self.set_robot_to_default_state(world=world)
             collision_matrix = CollisionMatrix()
             rule = AvoidCollisionBetweenGroups(
                 buffer_zone_distance=self.collision_threshold,
@@ -447,14 +447,20 @@ class AllowDefaultInCollision(AllowCollisionRule):
                 for closest_point in closest_points.contacts
             }
 
-    def set_robot_to_default_state(self, world: World):
+    def set_robot_to_default_state(self, *, world: World) -> None:
+        """
+        Moves the robot into the default state described by
+        :class:`AllowDefaultInCollision`.
+
+        :param world: The world whose state is changed.
+        """
         for degree_of_freedom in self.robot.degrees_of_freedom_with_hardware_interface:
             if degree_of_freedom.has_position_limits():
                 lower_limit = degree_of_freedom.limits.lower.position
                 upper_limit = degree_of_freedom.limits.upper.position
                 world.state[degree_of_freedom.id].position = (
-                    lower_limit + upper_limit / 2
-                )
+                    lower_limit + upper_limit
+                ) / 2
             else:
                 world.state[degree_of_freedom.id].position = 0
         world.notify_state_change()
