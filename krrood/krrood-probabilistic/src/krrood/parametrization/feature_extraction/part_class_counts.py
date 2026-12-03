@@ -45,16 +45,25 @@ class PartClassCount:
         """
         return f"{self.owner_class.__name__}.{self.relation_name}.{self.part_class.__name__}_count"
 
+    def counted_parts(self, *, instance: Any) -> list[Any]:
+        """
+        :param instance: An object of :attr:`owner_class`.
+        :return: The parts of exactly :attr:`part_class` in the relation of the object,
+            in their order in it; none if the relation is ``None``.
+        """
+        return [
+            part
+            for part in getattr(instance, self.relation_name) or []
+            if type(part) is self.part_class
+        ]
+
     def value_in(self, *, instance: Any) -> int:
         """
         :param instance: An object of :attr:`owner_class`.
         :return: How many parts of exactly :attr:`part_class` the relation of the object
             holds.
         """
-        return sum(
-            type(part) is self.part_class
-            for part in getattr(instance, self.relation_name)
-        )
+        return len(self.counted_parts(instance=instance))
 
 
 @dataclass(kw_only=True)
@@ -105,14 +114,15 @@ class ExchangeableRelation:
         ]
 
     @classmethod
-    def relations_of(
+    def relations_holding_parts(
         cls, *, owner_class: type, instances: list[Any]
     ) -> list[ExchangeableRelation]:
         """
         :param owner_class: The class of the instances.
         :param instances: Objects of the class.
         :return: Every collection relation of the class in which any of the instances
-            holds a part, in the order the class declares them.
+            holds a part, in the order the class declares them. A relation that is
+            ``None`` holds none.
         """
         schema = get_dao_schema(get_data_access_object_class(owner_class))
         relations = []
@@ -120,7 +130,7 @@ class ExchangeableRelation:
             part_classes = {
                 type(part)
                 for instance in instances
-                for part in getattr(instance, relationship.key)
+                for part in getattr(instance, relationship.key) or []
             }
             if not part_classes:
                 continue

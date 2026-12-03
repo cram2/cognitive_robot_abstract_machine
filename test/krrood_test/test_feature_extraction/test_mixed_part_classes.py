@@ -12,6 +12,7 @@ import pytest
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     SeveralPartClassesError,
     UnknownPartClassError,
@@ -48,12 +49,12 @@ def toolbox_packing() -> ToolboxPacking:
 
 
 @pytest.fixture
-def toolboxes(toolbox_packing) -> list[Toolbox]:
+def toolboxes(toolbox_packing: ToolboxPacking) -> list[Toolbox]:
     return toolbox_packing.packed_toolboxes(count=30, seed=0)
 
 
 @pytest.fixture
-def toolbox_circuit(toolboxes) -> RelationalProbabilisticCircuit:
+def toolbox_circuit(toolboxes: list[Toolbox]) -> RelationalProbabilisticCircuit:
     return RelationalProbabilisticCircuit().fit(toolboxes)
 
 
@@ -70,7 +71,7 @@ def screwdriver_count() -> PartClassCount:
 
 
 @pytest.fixture
-def two_hammers_and_a_screwdriver():
+def two_hammers_and_a_screwdriver() -> Match:
     query = a(Toolbox)(
         capacity=...,
         tools=[
@@ -146,7 +147,7 @@ def test_a_relation_of_one_part_class_without_declared_statistics_is_counted(
     toolbox = toolbox_packing.toolbox(
         hammer_count=2, screwdriver_count=0, generator=np.random.default_rng(0)
     )
-    (relation,) = ExchangeableRelation.relations_of(
+    (relation,) = ExchangeableRelation.relations_holding_parts(
         owner_class=Toolbox, instances=[toolbox]
     )
     assert relation.part_class_counts == [hammer_count]
@@ -158,10 +159,14 @@ def test_declared_statistics_of_a_relation_of_one_part_class_replace_its_count()
         orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
         objects=[SceneObject(type=SceneObjectType.CHAIR)],
     )
-    (relation,) = ExchangeableRelation.relations_of(
+    (relation,) = ExchangeableRelation.relations_holding_parts(
         owner_class=SceneRoom, instances=[room]
     )
     assert relation.part_class_counts == []
+
+
+def test_a_relation_that_is_none_in_every_instance_is_not_modelled(toolbox_circuit):
+    assert set(toolbox_circuit.exchangeable_distribution_templates) == {"tools"}
 
 
 def test_the_template_of_a_relation_with_several_part_classes_is_ambiguous(

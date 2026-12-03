@@ -79,6 +79,11 @@ class Toolbox:
     The tools in the toolbox.
     """
 
+    spare_tools: list[Tool] | None = None
+    """
+    The tools kept in the lid, or ``None`` for a toolbox without a lid.
+    """
+
 
 @dataclass(kw_only=True)
 class ToolboxPacking:

@@ -66,7 +66,7 @@ class GroundingMode(enum.IntEnum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GroundedPartTemplate(Generic[CircuitType], SubClassSafeGeneric):
     """
     The grounded template of one child object.

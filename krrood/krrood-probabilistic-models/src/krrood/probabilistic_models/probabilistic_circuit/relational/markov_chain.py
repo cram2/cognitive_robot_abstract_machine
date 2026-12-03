@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
     """
     A fitted distribution template for one sequential relation: one grounded circuit per
@@ -43,7 +43,7 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
 
     template_distribution: RelationalProbabilisticCircuit
     """
-    The fitted ``RelationalProbabilisticCircuit`` shared by every grounded part.
+    The fitted :class:`RelationalProbabilisticCircuit` shared by every grounded part.
     """
 
     starting_distribution: SymbolicDistribution

@@ -134,7 +134,7 @@ class RelationalTrainingTables:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
     """
     The fitted templates of one exchangeable (many-to-many) relation, one per concrete
@@ -246,10 +246,12 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
             circuit, grounded_prefix = groundings[shape]
             result.append(
                 GroundedPartTemplate(
-                    circuit,
-                    grounded_prefix,
-                    prefix,
-                    self.template_of_part_class(part_class=part._type_),
+                    circuit=circuit,
+                    grounded_prefix=grounded_prefix,
+                    prefix=prefix,
+                    template_distribution=self.template_of_part_class(
+                        part_class=part._type_
+                    ),
                 )
             )
         return result
@@ -420,11 +422,11 @@ class RelationalProbabilisticCircuit:
                 count.value_in(instance=instance)
                 for count in relation.part_class_counts
             ]
-            for child in self._parts_of_class(
-                instance=instance,
+            for child in PartClassCount(
+                owner_class=relation.owner_class,
                 relation_name=relation.relation_name,
                 part_class=part_class,
-            ):
+            ).counted_parts(instance=instance):
                 child_features = child_feature_extractor.apply_mapping(instance=child)
                 child_counts = [
                     count.value_in(instance=child) for count in child_part_class_counts
@@ -440,23 +442,6 @@ class RelationalProbabilisticCircuit:
             for feature in child_feature_extractor.features
         ] + [count.name for count in child_part_class_counts]
         return pd.DataFrame(columns=aggregation_names + child_column_names, data=rows)
-
-    @staticmethod
-    def _parts_of_class(
-        *, instance: Any, relation_name: str, part_class: type
-    ) -> list[Any]:
-        """
-        :param instance: An object holding the relation.
-        :param relation_name: The field name of the relation.
-        :param part_class: A concrete class of parts.
-        :return: The parts of exactly that class in the relation of the object, in their
-            order in it.
-        """
-        return [
-            part
-            for part in getattr(instance, relation_name)
-            if type(part) is part_class
-        ]
 
     def _part_training_table(
         self,
@@ -488,11 +473,13 @@ class RelationalProbabilisticCircuit:
         aggregation_names = [function._name_ for function in aggregation_functions] + [
             count.name for count in relation.part_class_counts
         ]
+        part_class_count = PartClassCount(
+            owner_class=relation.owner_class,
+            relation_name=relation_name,
+            part_class=part_class,
+        )
         parts_of_instances = [
-            self._parts_of_class(
-                instance=instance, relation_name=relation_name, part_class=part_class
-            )
-            for instance in instances
+            part_class_count.counted_parts(instance=instance) for instance in instances
         ]
         part_instances = list(itertools.chain.from_iterable(parts_of_instances))
         rows = self._build_child_joint_dataframe(
@@ -506,7 +493,7 @@ class RelationalProbabilisticCircuit:
             ),
             child_part_class_counts=[
                 count
-                for child_relation in ExchangeableRelation.relations_of(
+                for child_relation in ExchangeableRelation.relations_holding_parts(
                     owner_class=part_class, instances=part_instances
                 )
                 for count in child_relation.part_class_counts
@@ -558,9 +545,9 @@ class RelationalProbabilisticCircuit:
         instances: list[Any],
     ) -> ExchangeableDistributionTemplate:
         """
-        Fit an ``ExchangeableDistributionTemplate`` for one exchangeable part: one
-        ``RelationalProbabilisticCircuit`` per concrete class of its parts, on their
-        attributes and the parent's aggregation statistics, which are the latent
+        Fit an :class:`ExchangeableDistributionTemplate` for one exchangeable part: one
+        :class:`RelationalProbabilisticCircuit` per concrete class of its parts, on
+        their attributes and the parent's aggregation statistics, which are the latent
         variables all of them share.
 
         :param relation: The relation whose parts are used to fit the template.
@@ -657,7 +644,7 @@ class RelationalProbabilisticCircuit:
         """
         self.class_ = self._class_of(instances, class_)
         self.feature_extractor = FeatureExtractor.from_instances(instances=instances)
-        relations = ExchangeableRelation.relations_of(
+        relations = ExchangeableRelation.relations_holding_parts(
             owner_class=self.class_, instances=instances
         )
         class_dataframe = self._build_class_dataframe(
