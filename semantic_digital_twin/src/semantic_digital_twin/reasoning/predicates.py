@@ -1,3 +1,7 @@
+"""
+Spatial predicates between bodies, points and regions of a world.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -31,8 +35,14 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
 )
 from krrood.inheritance_path_length import inheritance_path_length
 from krrood.symbolic_math.symbolic_math import Scalar
-from krrood_spatial_math.spatial_types import Vector3, Point3
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    Vector3Dimensional,
+    Point3Dimensional,
+)
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import (
     Body,
@@ -46,7 +56,7 @@ if TYPE_CHECKING:
     from semantic_digital_twin.world import World
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class InContactWith(Triple[TBody, TBody]):
     """
     Whether two bodies are touching, by how close their collision geometry comes.
@@ -90,7 +100,7 @@ class InContactWith(Triple[TBody, TBody]):
         """
         detector = self.body1._world.collision_manager.collision_detector
         result = detector.check_collision_between_bodies(
-            self.body1, self.body2, distance=self.maximum_distance
+            body_a=self.body1, body_b=self.body2, distance=self.maximum_distance
         )
         if result is None:
             return None
@@ -117,7 +127,7 @@ class InContactWith(Triple[TBody, TBody]):
 
 @symbolic_function
 def compute_euclidean_planar_distance(
-    body1: Body, body2: Body, ignore_dimension: Vector3
+    body1: Body, body2: Body, ignore_dimension: Vector3Dimensional
 ) -> Scalar:
     """
     Computes the Euclidean distance between two bodies in 2D space, ignoring a specific
@@ -138,20 +148,20 @@ def compute_euclidean_planar_distance(
     body1_position = body1.global_pose.position
     body2_position = body2.global_pose.position
 
-    if np.allclose(ignore_dimension, Vector3.X()):
+    if np.allclose(ignore_dimension, Vector3Dimensional.X()):
         body1_position.x = 0.0
         body2_position.x = 0.0
-    elif np.allclose(ignore_dimension, Vector3.Y()):
+    elif np.allclose(ignore_dimension, Vector3Dimensional.Y()):
         body1_position.y = 0.0
         body2_position.y = 0.0
-    elif np.allclose(ignore_dimension, Vector3.Z()):
+    elif np.allclose(ignore_dimension, Vector3Dimensional.Z()):
         body1_position.z = 0.0
         body2_position.z = 0.0
 
-    return body1_position.euclidean_distance(body2_position)
+    return body1_position.euclidean_distance(other=body2_position)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SupportedBy(Triple[TBody, TBody]):
     """
     Whether one body rests on another.
@@ -234,7 +244,9 @@ class SupportedBy(Triple[TBody, TBody]):
 
         collision_detector = self.supported._world.collision_manager.collision_detector
         touch = collision_detector.check_collision_between_bodies(
-            self.supported, self.supporting, distance=self.contact_tolerance
+            body_a=self.supported,
+            body_b=self.supporting,
+            distance=self.contact_tolerance,
         )
         if touch is None or touch.distance >= self.contact_tolerance:
             return False
@@ -248,7 +260,7 @@ class SupportedBy(Triple[TBody, TBody]):
         return -touch.distance < self.maximum_intersection_height
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Supports(Predicate):
     """
     Whether anything in the world rests on a body.
@@ -295,7 +307,7 @@ class Supports(Predicate):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class InsideRegion(Triple[TBody, TRegion]):
     """
     Whether a body lies in a region, by what fraction of its collision volume falls
@@ -373,7 +385,7 @@ class InsideRegion(Triple[TBody, TRegion]):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class KinematicStructureEntitySpatialRelation(Predicate, ABC):
     """
     Base class for spatial relations between two KinematicStructureEntity instances.
@@ -393,24 +405,24 @@ class KinematicStructureEntitySpatialRelation(Predicate, ABC):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PointSpatialRelation(Predicate, ABC):
     """
     Check if the point is spatially related to the other point.
     """
 
-    point: Point3
+    point: Point3Dimensional
     """
     The point for which the check should be done.
     """
 
-    other: Point3
+    other: Point3Dimensional
     """
     The other point.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
     """
     A spatial relation between two points, read from somewhere in particular.
@@ -439,7 +451,7 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
             Noun(content=fields["point_of_view"]),
         )
 
-    point_of_view: HomogeneousTransformationMatrix
+    point_of_view: HomogeneousTransformationMatrix3Dimensional
     """
     The reference spot from where to look at the bodies.
     """
@@ -449,7 +461,7 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
     """
     spatial_relation_result: bool = False
 
-    def _signed_distance_along_direction(self, index: int) -> float:
+    def _signed_distance_along_direction(self, *, index: int) -> float:
         """
         Calculate the spatial relation between self.point and self.other with respect to
         a given reference point (self.point_of_semantic_annotation) and a specified axis
@@ -464,19 +476,19 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
         ref_np = self.point_of_view.to_np()
         front_world = ref_np[:3, index]
         front_norm = front_world / (np.linalg.norm(front_world) + self.eps)
-        front_norm = Vector3(
+        front_norm = Vector3Dimensional(
             x=front_norm[0],
             y=front_norm[1],
             z=front_norm[2],
             reference_frame=self.point_of_view.reference_frame,
         )
 
-        s_body = front_norm.dot(self.point.vector3)
-        s_other = front_norm.dot(self.other.vector3)
+        s_body = front_norm.dot(other=self.point.vector3)
+        s_other = front_norm.dot(other=self.other.vector3)
         return (s_body - s_other).compile()()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class LeftOf(ViewDependentSpatialRelation):
     """
     The "left" direction is taken as the -Y axis of the given point of
@@ -484,11 +496,13 @@ class LeftOf(ViewDependentSpatialRelation):
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = self._signed_distance_along_direction(1) > 0.0
+        self.spatial_relation_result = (
+            self._signed_distance_along_direction(index=1) > 0.0
+        )
         return self.spatial_relation_result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RightOf(ViewDependentSpatialRelation):
     """
     The "right" direction is taken as the +Y axis of the given point of
@@ -496,11 +510,13 @@ class RightOf(ViewDependentSpatialRelation):
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = self._signed_distance_along_direction(1) < 0.0
+        self.spatial_relation_result = (
+            self._signed_distance_along_direction(index=1) < 0.0
+        )
         return self.spatial_relation_result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Above(ViewDependentSpatialRelation):
     """
     The "above" direction is taken as the +Z axis of the given point of
@@ -508,11 +524,13 @@ class Above(ViewDependentSpatialRelation):
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = self._signed_distance_along_direction(2) > 0.0
+        self.spatial_relation_result = (
+            self._signed_distance_along_direction(index=2) > 0.0
+        )
         return self.spatial_relation_result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Below(ViewDependentSpatialRelation):
     """
     The "below" direction is taken as the -Z axis of the given point of
@@ -520,11 +538,13 @@ class Below(ViewDependentSpatialRelation):
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = self._signed_distance_along_direction(2) < 0.0
+        self.spatial_relation_result = (
+            self._signed_distance_along_direction(index=2) < 0.0
+        )
         return self.spatial_relation_result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Behind(ViewDependentSpatialRelation):
     """
     The "behind" direction is defined as the -X axis of the given point of semantic
@@ -532,11 +552,13 @@ class Behind(ViewDependentSpatialRelation):
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = self._signed_distance_along_direction(0) < 0.0
+        self.spatial_relation_result = (
+            self._signed_distance_along_direction(index=0) < 0.0
+        )
         return self.spatial_relation_result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class InFrontOf(ViewDependentSpatialRelation):
     """
     The "in front of" direction is defined as the +X axis of the given point of semantic
@@ -544,11 +566,11 @@ class InFrontOf(ViewDependentSpatialRelation):
     """
 
     def __call__(self) -> bool:
-        self.result = self._signed_distance_along_direction(0) > 0.0
+        self.result = self._signed_distance_along_direction(index=0) > 0.0
         return self.result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class InsideOf(KinematicStructureEntitySpatialRelation):
     """
     Whether one thing lies inside another, by what fraction of its volume falls within
@@ -625,7 +647,7 @@ class InsideOf(KinematicStructureEntitySpatialRelation):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ContainsType(Predicate):
     """
     Predicate that checks if any object in the iterable is of the given type.
@@ -655,7 +677,7 @@ class ContainsType(Predicate):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PlaceIsOccupied(Predicate):
     """
     Whether anything already stands in a stretch of the world.
@@ -669,7 +691,7 @@ class PlaceIsOccupied(Predicate):
     The stretch of space asked about, in its own local frame.
     """
 
-    pose: Pose
+    pose: Pose3Dimensional
     """
     Where that box stands.
     """
@@ -688,10 +710,12 @@ class PlaceIsOccupied(Predicate):
         ignored = set(self.allowed_bodies or [])
 
         # Build a mesh for the region box at its current pose
-        region_box_shape = self.box.as_shape()  # returns a Box centered at the region
+        region_box_shape = self.box.to_box()  # returns a Box centered at the region
         region_mesh = region_box_shape.mesh.copy()
         region_mesh.apply_transform(
-            self.world.transform(self.pose, self.world.root).to_np()
+            self.world.transform(
+                spatial_object=self.pose, target_frame=self.world.root
+            ).to_np()
         )
 
         # Prepare collision manager with the region mesh

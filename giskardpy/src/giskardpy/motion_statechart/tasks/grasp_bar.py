@@ -13,7 +13,7 @@ from giskardpy.motion_statechart.mixins import (
     HasCruiseAngularVelocityParameter,
     HasKinematicChainParameter,
 )
-from krrood_spatial_math.spatial_types import Point3, Vector3
+from krrood_spatial_math.spatial_types import Point3Dimensional, Vector3Dimensional
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -31,17 +31,17 @@ class GraspBar(
     It aligns ``tip_grasp_axis`` with ``bar_axis`` while allowing rotation around it.
     """
 
-    tip_grasp_axis: Vector3
+    tip_grasp_axis: Vector3Dimensional
     """
     Axis of the tip link that will be aligned with the bar axis.
     """
 
-    bar_center: Point3
+    bar_center: Point3Dimensional
     """
     Center of the bar to be grasped.
     """
 
-    bar_axis: Vector3
+    bar_axis: Vector3Dimensional
     """
     Alignment of the bar to be grasped.
     """
@@ -71,15 +71,15 @@ class GraspBar(
         tip_V_tip_grasp_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.tip, spatial_object=self.tip_grasp_axis
         )
-        tip_V_tip_grasp_axis.scale(1)
+        tip_V_tip_grasp_axis.scale(a=1)
 
         root_V_bar_axis = self.context.world.transform(
             target_frame=self.kinematic_chain.root, spatial_object=self.bar_axis
         )
-        root_V_bar_axis.scale(1)
+        root_V_bar_axis.scale(a=1)
 
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         )
         root_V_tip_normal = root_T_tip @ tip_V_tip_grasp_axis
 
@@ -96,7 +96,7 @@ class GraspBar(
         root_P_line_end = root_P_bar_center - root_V_bar_axis * self.bar_length / 2
 
         distance, nearest = root_P_tip.distance_to_line_segment(
-            root_P_line_start, root_P_line_end
+            line_start=root_P_line_start, line_end=root_P_line_end
         )
 
         artifacts.geometry.add_point_goal_constraints(

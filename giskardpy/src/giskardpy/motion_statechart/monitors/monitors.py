@@ -22,7 +22,7 @@ from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFr
 
 
 @dataclass(repr=False, eq=False, kw_only=True)
-class LocalMinimumReached(EndedByOwner, MotionStatechartNode):
+class LocalMinimumReached(MotionStatechartNode, EndedByOwner):
     """
     Checks if the robot has reached a local minimum in the trajectory, by checking if
     all velocities are below a degree of freedoms' max velocity

@@ -1,12 +1,16 @@
+"""
+Exceptions raised while visualizing worlds and spatial types in ROS.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from krrood.exceptions import DataclassException
-from krrood_spatial_math.spatial_types import SpatialType
+from krrood_spatial_math.spatial_types import SymbolicSpatialType
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CannotRenderSpatialTypeError(DataclassException):
     """
     Raised when no renderer can turn a spatial type into RViz markers.
@@ -29,13 +33,13 @@ class CannotRenderSpatialTypeError(DataclassException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldNotResolvableError(DataclassException):
     """
     Raised when no world can be resolved for a spatial type that should be published.
     """
 
-    spatial_type: SpatialType = field(kw_only=True)
+    spatial_type: SymbolicSpatialType = field(kw_only=True)
     """
     The spatial type whose world could not be resolved.
     """

@@ -14,6 +14,7 @@ import json
 import jax
 import jax.numpy as jnp
 import numpy as np
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 from krrood.random_events.variable import Continuous
 
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
@@ -47,7 +48,10 @@ def main() -> None:
     training = JaxExpectationMaximization(
         layer=circuit.root, batches_per_update=1, step_size=0.5
     ).start_training(
-        arguments=(data,), mini_batches=MiniBatches(batch_size=100, seed=0)
+        arguments=(data,),
+        mini_batches=MiniBatches(
+            batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
+        ),
     )
     epoch_losses = [training.train_one_epoch() for _ in range(4)]
     trained = training.trained_root().circuit_parameters

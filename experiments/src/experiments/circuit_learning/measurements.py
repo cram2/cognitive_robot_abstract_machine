@@ -7,6 +7,7 @@ sampling, conditioning and truncation queries.
 from __future__ import annotations
 
 # %% imports
+import functools
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -38,11 +39,15 @@ from experiments.circuit_learning.rows import (
     TrainingResult,
     TruncationSpeedResult,
 )
-from experiments.circuit_learning.settings import ArrayLibrary, ComputationSetting
+from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import (
     ExperimentResult,
     MeanAndStandardDeviation,
     Unit,
+)
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
+    DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
@@ -129,7 +134,7 @@ class TrainingMeasurement:
                 learning_method=self.method.name,
                 dataset=self.dataset.name,
                 setting=self.setting,
-                seed=self.method.seed,
+                seed_sequence=self.method.seed_sequence,
             ),
             training_duration=training_duration,
             epochs_until_convergence=(
@@ -201,10 +206,10 @@ class QueryTiming:
 
 
 @dataclass(kw_only=True)
-class QueryMeasurement:
+class QueryMeasurement(DependsOnSeedSequence):
     """
-    Measures the queries of a stored circuit in one setting: the likelihood in every
-    setting, and sampling, conditioning, truncation and exactness on the host.
+    Measures the queries of a stored circuit in one setting: the likelihood, sampling,
+    conditioning and truncation in every setting, and exactness on the host.
     """
 
     dataset: BenchmarkDataset
@@ -252,29 +257,25 @@ class QueryMeasurement:
     The number of conditionings and truncations per size.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+    )
     """
-    The seed of the observations and events.
-    """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator of the observations and events.
+    The seed sequence of the observations and events.
     """
 
-    def __post_init__(self) -> None:
+    @functools.cached_property
+    def query_generator(self) -> np.random.Generator:
         """
-        Seed :attr:`random_number_generator`.
+        :return: The generator of the observations and events of this measurement.
         """
-        self.random_number_generator = np.random.default_rng(self.seed)
+        return self.seed_sequence.random_number_generator()
 
     def run(self) -> list[ExperimentResult]:
         """
         :return: The rows of every query measured in :attr:`setting`.
         """
         rows: list[ExperimentResult] = [self.likelihood_speed()]
-        if self.setting.array_library is not ArrayLibrary.NUMPY:
-            return rows
         circuit = self.setting.placed(circuit=self.circuit)
         rows.append(self.sampling_speed(circuit=circuit))
         rows.extend(self.conditioning_speeds(circuit=circuit))
@@ -352,8 +353,8 @@ class QueryMeasurement:
                 break
             milliseconds = []
             for _ in range(self.repetitions):
-                row = test.iloc[int(self.random_number_generator.integers(len(test)))]
-                observed = self.random_number_generator.choice(
+                row = test.iloc[int(self.query_generator.integers(len(test)))]
+                observed = self.query_generator.choice(
                     len(variables), size=size, replace=False
                 )
                 point = {
@@ -419,13 +420,13 @@ class QueryMeasurement:
         test = self.dataset.test
         cells: dict[tuple, SimpleEvent] = {}
         chosen = []
-        for index in self.random_number_generator.permutation(len(circuit.variables)):
+        for index in self.query_generator.permutation(len(circuit.variables)):
             chosen.append(circuit.variables[int(index)])
             cells = self.distinct_cells(variables=chosen, bins=bins)
             if len(cells) >= number_of_cells:
                 break
         keys = list(cells)
-        picked = self.random_number_generator.choice(
+        picked = self.query_generator.choice(
             len(keys), size=min(number_of_cells, len(keys)), replace=False
         )
         return Event.from_simple_sets(*[cells[keys[int(index)]] for index in picked])

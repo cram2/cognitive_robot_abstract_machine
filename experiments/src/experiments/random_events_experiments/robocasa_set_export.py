@@ -40,7 +40,7 @@ from semantic_digital_twin.adapters.robocasa_dataset.region_extraction import (
     PlacementSamplerRegionReader,
 )
 from semantic_digital_twin.datastructures.variables import SpatialVariables
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
 ALL_LAYOUTS_AND_STYLES = -3
 """
@@ -169,13 +169,13 @@ class PlacementRegionAttacher:
         :return: One entry per region the task resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
-        task = loader.load_task_from_environment(environment)
+        task = loader.load_task_from_environment(environment=environment)
         region_data = PlacementSamplerRegionReader().read_all(
-            environment, name_prefix=task_name
+            environment=environment, name_prefix=task_name
         )
         records = [self.attach(task.world, data) for data in region_data]
         environment.close()
@@ -188,7 +188,7 @@ class PlacementRegionAttacher:
         :param region_data: The region to attach.
         :return: The attached region's summary statistics.
         """
-        region_data.attach_to(world)
+        region_data.attach_to(world=world)
         world_position = region_data.world_T_sampler.position
         return AttachedPlacementRegion(
             task=region_data.name.prefix,
@@ -277,12 +277,12 @@ class PlacementRegionFidelityMeasurer:
         :return: One entry per placement region the task resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
         region_data = PlacementSamplerRegionReader().read_all(
-            environment, name_prefix=task_name
+            environment=environment, name_prefix=task_name
         )
         records = [self.measure(data) for data in region_data]
         environment.close()
@@ -298,7 +298,7 @@ class PlacementRegionFidelityMeasurer:
         start = time.perf_counter()
 
         local_corners = [
-            Point3(
+            Point3Dimensional(
                 region.local_center.x + x_sign * region.width / 2.0,
                 region.local_center.y + y_sign * region.depth / 2.0,
                 region.local_center.z + z_sign * region.thickness / 2.0,
@@ -307,7 +307,9 @@ class PlacementRegionFidelityMeasurer:
             for y_sign in (-1.0, 1.0)
             for z_sign in (-1.0, 1.0)
         ]
-        world_corners = [region.world_T_sampler.dot(corner) for corner in local_corners]
+        world_corners = [
+            region.world_T_sampler.dot(other=corner) for corner in local_corners
+        ]
         x_values = [float(corner.x) for corner in world_corners]
         y_values = [float(corner.y) for corner in world_corners]
         z_values = [float(corner.z) for corner in world_corners]
@@ -428,16 +430,16 @@ class ForbiddenZoneAttacher:
         :return: One entry per zone the task resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
-        task = loader.load_task_from_environment(environment)
+        task = loader.load_task_from_environment(environment=environment)
         records = [
             self.attach(
                 task.world,
                 GripperExclusionZoneReader.read(
-                    environment,
+                    environment=environment,
                     name_prefix=task_name,
                     object_name=object_name,
                     radius=radius,
@@ -455,7 +457,7 @@ class ForbiddenZoneAttacher:
         :param zone_data: The zone to attach.
         :return: The attached zone's summary statistics.
         """
-        zone_data.attach_to(world)
+        zone_data.attach_to(world=world)
         return AttachedForbiddenZone(
             task=zone_data.name.prefix,
             body_name=zone_data.name.name,
@@ -562,7 +564,7 @@ class ScalarStateExporter:
         :return: One entry per door joint the task's fixture resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
@@ -690,7 +692,7 @@ class SymbolicStateExporter:
         :return: One entry per state dictionary key the task's fixture resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
