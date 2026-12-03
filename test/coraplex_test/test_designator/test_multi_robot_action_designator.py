@@ -1267,7 +1267,7 @@ def test_gcs_navigation_to_a_goal_inside_furniture_is_an_execution_failure(
     table = world.get_body_by_name("table_area_main")
 
     action = PathPlanningNavigateAction(
-        planar_goal_pose=Pose2D.from_pose(table.global_pose)
+        planar_goal_pose=Pose2Dimensional.from_pose(pose=table.global_pose)
     )
 
     with pytest.raises(NavigationGoalOutsideFreeSpace) as raised:
@@ -1289,10 +1289,14 @@ def test_gcs_navigation_with_an_open_goal_skips_a_goal_inside_furniture(
 
     navigate = a(PathPlanningNavigateAction)(
         planar_goal_pose=variable(
-            Pose2D,
+            Pose2Dimensional,
             domain=[
-                Pose2D.from_pose(table.global_pose),
-                Pose2D.from_xy_yaw(*reachable_position, reference_frame=world.root),
+                Pose2Dimensional.from_pose(pose=table.global_pose),
+                Pose2Dimensional.from_xy_yaw(
+                    x=reachable_position[0],
+                    y=reachable_position[1],
+                    reference_frame=world.root,
+                ),
             ],
         )
     )

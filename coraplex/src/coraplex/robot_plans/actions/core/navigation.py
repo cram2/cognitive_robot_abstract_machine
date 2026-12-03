@@ -287,10 +287,7 @@ class PathPlanningNavigateAction(
         navigable_space = self._floor.navigable_space(
             robot=self.robot, margin=self.obstacle_clearance
         )
-        goal_in_free_space = self.world.transform(
-            self.planar_goal_pose.position, navigable_space.search_space.reference_frame
-        )
-        if not navigable_space.is_free(point=goal_in_free_space):
+        if not navigable_space.is_free(point=self.planar_goal_pose.position):
             raise NavigationGoalOutsideFreeSpace(goal=self.planar_goal_pose)
         return navigable_space.path_from_to(
             start=navigable_space.nearest_free_point(
