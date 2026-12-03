@@ -68,13 +68,13 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
     The color the points are drawn with.
     """
 
-    qos_profile: QoSProfile = field(
+    quality_of_service_profile: QoSProfile = field(
         default_factory=lambda: QoSProfile(
             depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL
         )
     )
     """
-    QoS profile for the publisher.
+    Quality of service profile for the publisher.
 
     Uses TRANSIENT_LOCAL because it shares a topic with the VizMarkerPublisher.
     """
@@ -94,7 +94,7 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
         Start publishing every :attr:`publish_period`.
         """
         self._publisher = self.node.create_publisher(
-            MarkerArray, self.topic_name, self.qos_profile
+            MarkerArray, self.topic_name, self.quality_of_service_profile
         )
         self._timer = self.node.create_timer(
             self.publish_period.total_seconds(), self.publish

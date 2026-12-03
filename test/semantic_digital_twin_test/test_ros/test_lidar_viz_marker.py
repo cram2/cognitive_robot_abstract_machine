@@ -70,7 +70,10 @@ def test_publishes_the_hit_points_of_the_lidar_in_the_world_root(rclpy_node):
     publisher = LidarVisualizationMarkerPublisher(node=rclpy_node, lidar=lidar)
     recorder = LidarMarkerRecorder(namespace=publisher.namespace)
     rclpy_node.create_subscription(
-        MarkerArray, publisher.topic_name, recorder, publisher.qos_profile
+        MarkerArray,
+        publisher.topic_name,
+        recorder,
+        publisher.quality_of_service_profile,
     )
 
     recorder.wait_for_message()
@@ -93,7 +96,10 @@ def test_draws_the_points_in_the_given_color(rclpy_node):
     )
     recorder = LidarMarkerRecorder(namespace=publisher.namespace)
     rclpy_node.create_subscription(
-        MarkerArray, publisher.topic_name, recorder, publisher.qos_profile
+        MarkerArray,
+        publisher.topic_name,
+        recorder,
+        publisher.quality_of_service_profile,
     )
 
     recorder.wait_for_message()
@@ -110,7 +116,10 @@ def test_publishes_nothing_while_the_world_is_being_modified(rclpy_node):
     )
     recorder = LidarMarkerRecorder(namespace=publisher.namespace)
     rclpy_node.create_subscription(
-        MarkerArray, publisher.topic_name, recorder, publisher.qos_profile
+        MarkerArray,
+        publisher.topic_name,
+        recorder,
+        publisher.quality_of_service_profile,
     )
 
     with world._world_lock:
