@@ -43,7 +43,7 @@ def create_giskard(node: Node) -> Giskard:
             # below the 100 Hz of /joint_states, with room in the control cycle; the
             # braking keeps the stops slower than the shoulders' resonance between 1 and
             # 2 Hz
-            target_frequency=70,
+            target_frequency=60,
             braking_time=timedelta(seconds=0.5),
         ),
     )
