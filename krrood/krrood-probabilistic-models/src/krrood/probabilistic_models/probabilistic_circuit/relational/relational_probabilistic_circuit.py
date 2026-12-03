@@ -228,7 +228,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         ).query_shape(part)
 
     def grounded_templates_of_parts(
-        self, parts: list[Match], ground: Callable[[Match], CircuitType]
+        self, *, parts: list[Match], ground: Callable[[Match], CircuitType]
     ) -> list[GroundedPartTemplate[CircuitType]]:
         """
         :param parts: The query parts, one per child object of the relation.
@@ -257,7 +257,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         return result
 
     def variable_of_part(
-        self, variable: Variable, part: GroundedPartTemplate[Any]
+        self, *, variable: Variable, part: GroundedPartTemplate[Any]
     ) -> Variable:
         """
         :param variable: A variable of the grounded template of a part.
@@ -510,7 +510,7 @@ class RelationalProbabilisticCircuit:
             ],
         )
 
-    def training_tables(self, instances: list[Any]) -> RelationalTrainingTables:
+    def training_tables(self, *, instances: list[Any]) -> RelationalTrainingTables:
         """
         :param instances: The instances the circuit was fitted on.
         :return: The tables the circuit is fitted on: one row per instance for the class

@@ -262,7 +262,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         """
         self.circuit.multiply_nodes_by_mixtures(
             self.product_nodes_to_extend,
-            self.instances([self.determined_statistics]),
+            self.instances(statistics=[self.determined_statistics]),
             None,
         )
 
@@ -274,7 +274,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param mixture: The sampled assignments with their weights at every mounting
             node.
         """
-        instances = self.instances(self.statistics_of(mixture))
+        instances = self.instances(statistics=self.statistics_of(mixture))
         instances.point_masses = {
             variable: [assignment[variable] for assignment in mixture.assignments]
             for variable in self.undetermined_latents
@@ -290,7 +290,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
         :param mixture: The branches with their weights at every mounting node.
         """
-        instances = self.instances(self.statistics_of(mixture))
+        instances = self.instances(statistics=self.statistics_of(mixture))
         instances.components = mixture.branches
         self.circuit.multiply_nodes_by_mixtures(
             self.product_nodes_to_extend, instances, mixture.log_weights
@@ -306,7 +306,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             for assignment in mixture.assignments
         ]
 
-    def instances(self, statistics: list[PartialPointType]) -> ProductsOfCopies:
+    def instances(self, *, statistics: list[PartialPointType]) -> ProductsOfCopies:
         """
         :param statistics: The values of every aggregation statistic, one assignment per
             instance.
@@ -329,7 +329,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                     part.circuit,
                     variables,
                     {
-                        variable: self.template.variable_of_part(variable, part)
+                        variable: self.template.variable_of_part(
+                            variable=variable, part=part
+                        )
                         for variable in variables
                     },
                 )
@@ -580,12 +582,17 @@ class RelationalGrounding:
             template,
         ) in relational_circuit.exchangeable_distribution_templates.items():
             self.part_grounder(
-                circuit, exchangeable_part_name, template, query, instance
+                circuit=circuit,
+                exchangeable_part_name=exchangeable_part_name,
+                template=template,
+                query=query,
+                instance=instance,
             ).ground(self.grounding_mode)
         return circuit
 
     def part_grounder(
         self,
+        *,
         circuit: GroundableCircuit,
         exchangeable_part_name: str,
         template: ExchangeableDistributionTemplate,
@@ -617,8 +624,8 @@ class RelationalGrounding:
             circuit=circuit,
             template=template,
             part_templates=template.grounded_templates_of_parts(
-                query._kwargs_[exchangeable_part_name],
-                lambda part: self.ground_part(template=template, part=part),
+                parts=query._kwargs_[exchangeable_part_name],
+                ground=lambda part: self.ground_part(template=template, part=part),
             ),
             determined_statistics=determined_statistics,
             undetermined_latents=undetermined_latents,

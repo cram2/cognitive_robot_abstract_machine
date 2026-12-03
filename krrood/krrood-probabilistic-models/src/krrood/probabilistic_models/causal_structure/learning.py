@@ -693,7 +693,7 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances)
+        tables = circuit.training_tables(instances=instances)
         statistic_names = {
             variable.name
             for template in circuit.exchangeable_distribution_templates.values()
@@ -849,13 +849,15 @@ class RelationalCausalStructureLearner:
             owner=self.class_diagram.get_wrapped_class(clazz=circuit.class_),
         )
         endpoints = self.create_endpoints(
-            circuit.feature_extractor, circuit.part_class_counts, None
+            extractor=circuit.feature_extractor,
+            part_class_counts=circuit.part_class_counts,
+            collection=None,
         )
         for part, template in circuit.exchangeable_distribution_templates.items():
             endpoints += self.create_endpoints(
-                template.template_distribution.feature_extractor,
-                template.template_distribution.part_class_counts,
-                relations.owner.get_field(name=part),
+                extractor=template.template_distribution.feature_extractor,
+                part_class_counts=template.template_distribution.part_class_counts,
+                collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
         relations.replace_relations(
@@ -877,6 +879,7 @@ class RelationalCausalStructureLearner:
 
     def create_endpoints(
         self,
+        *,
         extractor: FeatureExtractor,
         part_class_counts: list[PartClassCount],
         collection: WrappedField | None,

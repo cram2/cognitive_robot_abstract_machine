@@ -1140,7 +1140,7 @@ def test_rooms_of_one_shape_share_their_grounding(
     )
     room_parts = nested_query_with_rooms_of_one_shape._kwargs_["rooms"]
     grounded = template.grounded_templates_of_parts(
-        room_parts, template.template_distribution.ground
+        parts=room_parts, ground=template.template_distribution.ground
     )
     prefixes = [
         template._prefix_for_part(part, index) for index, part in enumerate(room_parts)
