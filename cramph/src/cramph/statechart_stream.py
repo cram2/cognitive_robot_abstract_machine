@@ -15,6 +15,7 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
+from uuid import UUID
 
 from typing_extensions import Iterator
 
@@ -126,6 +127,14 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     :meth:`wait_until_caught_up_with`.
     """
 
+    _sequence_numbers_of_earlier_statecharts: dict[UUID, int] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """
+    The position of the message published last in the stream of every statechart kept in
+    step before :attr:`statechart`, by statechart id.
+    """
+
     _held_back_messages: HeldBackMessages = field(init=False, repr=False)
     """
     The updates received and not applied yet.
@@ -156,14 +165,24 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
 
     def start_synchronizing(self, *, statechart: Statechart) -> None:
         """
-        Keep `statechart` in step from now on, in a stream of its own that starts after
-        the blocks it holds now, which are left to the document it was handed over in.
+        Keep `statechart` in step from now on, in the stream of its id, after the blocks
+        it holds now, which are left to the document it was handed over in.
 
-        The updates held back for the statechart kept in step before are dropped.
+        A statechart whose id was kept in step before continues that stream, so that a
+        copy which followed an earlier run follows this one too. The updates held back
+        for the statechart kept in step before are dropped.
         """
         with self._publication_lock, self._application_lock:
+            if self.statechart is not None:
+                self._sequence_numbers_of_earlier_statecharts[
+                    self.statechart.statechart_id
+                ] = self.published_sequence_number
             self.statechart = statechart
-            self.published_sequence_number = 0
+            self.published_sequence_number = (
+                self._sequence_numbers_of_earlier_statecharts.get(
+                    statechart.statechart_id, 0
+                )
+            )
             self.published_change_block_count = len(
                 statechart.structure_change_recorder.change_blocks
             )
@@ -252,8 +271,11 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     def before_compile(self, *, executor: Executor) -> None:
         """
         Keeps the statechart the executor compiles in step, see
-        :meth:`start_synchronizing`.
+        :meth:`start_synchronizing`, unless it is kept in step already, as when an
+        executor takes a statechart to prepare it and again to compile it.
         """
+        if executor.statechart is self.statechart:
+            return
         self.start_synchronizing(statechart=executor.statechart)
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
