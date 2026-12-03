@@ -10,7 +10,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import array_api_compat
-import numpy as np
 from array_api_compat import array_namespace
 
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
@@ -161,13 +160,18 @@ class DiscreteLayerSoftening(LayerSoftening[DiscreteLayer], DenseTableLayerRule)
         :return: Whether every state is possible for the variable of every node.
         """
         namespace = array_namespace(probabilities)
-        variables, variable_of_node = np.unique(
-            self.layer.node_variables, return_inverse=True
+        device = array_api_compat.device(probabilities)
+        node_variables = namespace.asarray(
+            self.layer.structure_array_copies.placed(
+                array=self.layer.node_variables, values=probabilities
+            ),
+            device=device,
         )
-        node_is_over_variable = namespace.asarray(
-            np.equal.outer(variable_of_node, np.arange(len(variables))),
-            dtype=probabilities.dtype,
-            device=array_api_compat.device(probabilities),
+        variables = namespace.arange(
+            int(self.layer.node_variables[-1]) + 1, device=device
+        )
+        node_is_over_variable = namespace.astype(
+            node_variables[:, None] == variables[None, :], probabilities.dtype
         )
         positive = namespace.astype(probabilities > 0, probabilities.dtype)
         nodes_giving_probability = node_is_over_variable @ (

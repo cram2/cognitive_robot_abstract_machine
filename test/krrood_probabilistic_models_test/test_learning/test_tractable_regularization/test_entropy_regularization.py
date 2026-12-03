@@ -217,6 +217,15 @@ def test_a_negative_strength_is_refused():
         EntropyRegularization(strength=-0.01)
 
 
+def test_a_negative_entropy_strength_of_the_loss_is_refused():
+    """
+    A negative weight of the entropy in the gradient descent loss would reward a low
+    entropy.
+    """
+    with pytest.raises(NegativeEntropyStrengthError):
+        RegularizedNegativeLogLikelihood(entropy_strength=-0.01)
+
+
 def test_a_root_that_is_not_one_sum_unit_is_refused(double_precision, case):
     """
     The number of rows is read from the counts of the root, so it has to be one sum
@@ -243,6 +252,9 @@ def test_regularized_expectation_maximization_raises_the_entropy(
     convergence = Convergence(maximum_epochs=1, patience=1)
 
     def trained_root(regularization: EntropyRegularization | None) -> Layer:
+        """
+        :return: The root after one full-batch update with the regularization.
+        """
         return (
             expectation_maximization_of(
                 namespace=differentiable_backend,
@@ -254,6 +266,9 @@ def test_regularized_expectation_maximization_raises_the_entropy(
         )
 
     def root_entropy(root: Layer) -> float:
+        """
+        :return: The entropy of the one node of the root.
+        """
         return float(NodeEntropies.from_root(root=root).by_layer[root][0])
 
     plain = trained_root(None)

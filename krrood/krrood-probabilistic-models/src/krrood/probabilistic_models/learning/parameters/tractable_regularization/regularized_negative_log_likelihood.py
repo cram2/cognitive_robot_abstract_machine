@@ -24,6 +24,9 @@ from krrood.probabilistic_models.learning.parameters.tractable_regularization.da
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
     NodeEntropies,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
+    NegativeEntropyStrengthError,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
 )
@@ -49,6 +52,13 @@ class RegularizedNegativeLogLikelihood(AverageNegativeLogLikelihood[LayerType]):
     """
     The weight of the entropy, called tau in the paper.
     """
+
+    def __post_init__(self) -> None:
+        """
+        :raises NegativeEntropyStrengthError: If the weight of the entropy is negative.
+        """
+        if self.entropy_strength < 0:
+            raise NegativeEntropyStrengthError(strength=self.entropy_strength)
 
     @called_positionally
     def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:

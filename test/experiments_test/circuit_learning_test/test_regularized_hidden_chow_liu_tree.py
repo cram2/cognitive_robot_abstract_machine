@@ -83,6 +83,9 @@ def test_the_regularized_tree_has_a_higher_entropy_than_the_plain_one(
     setting = central_processor_setting(array_library=array_library)
 
     def root_entropy(method: HiddenChowLiuTreeByExpectationMaximization) -> float:
+        """
+        :return: The entropy of the root of the circuit the method learns.
+        """
         learned = method.learn(dataset=dataset, setting=setting, context=short_training)
         root = learned.circuit.root
         return float(NodeEntropies.from_root(root=root).by_layer[root][0])
