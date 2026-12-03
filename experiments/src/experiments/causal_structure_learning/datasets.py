@@ -14,6 +14,7 @@ from enum import StrEnum
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from krrood.bounds import Bounds
 
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
@@ -185,12 +186,16 @@ class DatasetGenerator:
     Draws the model and the rows of a dataset from its specification.
     """
 
-    weight_range: tuple[float, float] = (0.5, 2.0)
+    weight_range: Bounds[float] = field(
+        default_factory=lambda: Bounds(lower=0.5, upper=2.0)
+    )
     """
     The range of a weight's magnitude, its sign drawn at random :cite:p:`zheng2018dags`.
     """
 
-    strength_range: tuple[float, float] = (0.6, 0.9)
+    strength_range: Bounds[float] = field(
+        default_factory=lambda: Bounds(lower=0.6, upper=0.9)
+    )
     """
     The range a noisy-or parent's strength is drawn from.
     """
@@ -299,7 +304,10 @@ class DatasetGenerator:
         :return: A node's mechanism of the kind, its parameters drawn at random.
         """
         weights = [
-            float(generator.uniform(*self.weight_range) * generator.choice([-1, 1]))
+            float(
+                generator.uniform(self.weight_range.lower, self.weight_range.upper)
+                * generator.choice([-1, 1])
+            )
             for _ in parents
         ]
         match kind:
@@ -307,7 +315,12 @@ class DatasetGenerator:
                 return NoisyOrMechanism(
                     parents=parents,
                     strengths=[
-                        float(generator.uniform(*self.strength_range)) for _ in parents
+                        float(
+                            generator.uniform(
+                                self.strength_range.lower, self.strength_range.upper
+                            )
+                        )
+                        for _ in parents
                     ],
                     leak=self.leak,
                 )

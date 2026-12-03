@@ -16,8 +16,10 @@ import pandas as pd
 from causallearn.graph.AdjacencyConfusion import AdjacencyConfusion
 from causallearn.graph.ArrowConfusion import ArrowConfusion
 from causallearn.graph.SHD import SHD
-from krrood.random_events.interval import closed
-from krrood.random_events.product_algebra import SimpleEvent
+from krrood.entity_query_language.factories import probability_of, variable
+from krrood.parametrization.model_registries import DictRegistry
+from krrood.parametrization.parameterizer import ConditionParameters
+from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.random_events.variable import Variable
 
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
@@ -395,6 +397,23 @@ class InterventionalErrors(ExperimentResult):
 
 
 @dataclass(kw_only=True)
+class InterventionalOutcome:
+    """
+    The level a question's cause is set to, and the level its effect then takes.
+    """
+
+    cause: int
+    """
+    The level the cause is set to.
+    """
+
+    effect: int
+    """
+    The level the effect takes.
+    """
+
+
+@dataclass(kw_only=True)
 class InterventionalEstimator:
     """
     Estimates interventional distributions of discrete columns from a joint probability
@@ -467,9 +486,8 @@ class InterventionalEstimator:
             for adjustment in adjustments
         ]
 
-    @classmethod
+    @staticmethod
     def table_of(
-        cls,
         *,
         interventional: ProbabilisticCircuit,
         cause: Variable,
@@ -481,43 +499,27 @@ class InterventionalEstimator:
         :param interventional: A circuit over the joint P(effect, do(cause)).
         :return: Its table P(effect = y | do(cause = x)), indexed by ``[x, y]``.
         """
+        outcome = variable(InterventionalOutcome)
+        [outcome_cause] = ConditionParameters(
+            condition=outcome.cause == 0
+        ).variables.values()
+        [outcome_effect] = ConditionParameters(
+            condition=outcome.effect == 0
+        ).variables.values()
+        circuit = interventional.marginal([cause, effect])
+        circuit.update_variables({cause: outcome_cause, effect: outcome_effect})
+        backend = ProbabilisticBackend(
+            model_registry=DictRegistry(models={InterventionalOutcome: circuit})
+        )
         table = np.zeros((cause_level_count, effect_level_count))
         for level in range(cause_level_count):
-            cause_probability = cls.probability_of(
-                circuit=interventional, values={cause: level}
-            )
-            if cause_probability == 0:
+            if probability_of(outcome.cause == level).first(backend=backend) == 0:
                 continue
             for effect_level in range(effect_level_count):
-                table[level, effect_level] = (
-                    cls.probability_of(
-                        circuit=interventional,
-                        values={cause: level, effect: effect_level},
-                    )
-                    / cause_probability
-                )
+                table[level, effect_level] = probability_of(
+                    outcome.effect == effect_level, evidence=outcome.cause == level
+                ).first(backend=backend)
         return table
-
-    @staticmethod
-    def probability_of(
-        *, circuit: ProbabilisticCircuit, values: dict[Variable, int]
-    ) -> float:
-        """
-        :param circuit: A circuit over integer levels.
-        :param values: A level per variable.
-        :return: The probability that every variable takes its level.
-        """
-        event = SimpleEvent.from_data(
-            {
-                variable: closed(level - 0.5, level + 0.5)
-                for variable, level in values.items()
-            }
-        ).as_composite_set()
-        return float(
-            circuit.probability(
-                event.fill_missing_variables_pure(variables=circuit.variables)
-            )
-        )
 
     def errors(
         self,

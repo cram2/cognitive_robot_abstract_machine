@@ -54,14 +54,14 @@ class Measurement(StrEnum):
     ADJACENCY_F1 = "adjacency F1"
     ARROWHEAD_F1 = "arrowhead F1"
     STRUCTURAL_HAMMING_DISTANCE = "SHD"
-    IDENTIFIED_VALID = IdentificationOutcome.IDENTIFIED_VALID.value
-    IDENTIFIED_INVALID = IdentificationOutcome.IDENTIFIED_INVALID.value
-    PARTIAL_COVERS_VALID = IdentificationOutcome.PARTIAL_COVERS_VALID.value
-    PARTIAL_ALL_INVALID = IdentificationOutcome.PARTIAL_ALL_INVALID.value
+    IDENTIFIED_VALID = IdentificationOutcome.IDENTIFIED_VALID
+    IDENTIFIED_INVALID = IdentificationOutcome.IDENTIFIED_INVALID
+    PARTIAL_COVERS_VALID = IdentificationOutcome.PARTIAL_COVERS_VALID
+    PARTIAL_ALL_INVALID = IdentificationOutcome.PARTIAL_ALL_INVALID
     REFUSED_WHERE_VALID_SET_EXISTS = (
-        IdentificationOutcome.REFUSED_WHERE_VALID_SET_EXISTS.value
+        IdentificationOutcome.REFUSED_WHERE_VALID_SET_EXISTS
     )
-    REFUSED_CORRECTLY = IdentificationOutcome.REFUSED_CORRECTLY.value
+    REFUSED_CORRECTLY = IdentificationOutcome.REFUSED_CORRECTLY
     LEARNED_ERROR = "error, learned set"
     ORACLE_ERROR = "error, oracle set"
     UNADJUSTED_ERROR = "error, no set"
@@ -591,8 +591,8 @@ class BenchmarkReport:
                 result = self.tests.friedman(measurements=matrix)
             tests.append(
                 PairedTest(
-                    measurement=f"{measurement.value} ({knowledge.value})",
-                    learners=", ".join(learner.value for learner in learners),
+                    measurement=f"{measurement} ({knowledge})",
+                    learners=", ".join(learners),
                     test=name,
                     dataset_count=len(table),
                     mean_difference=(
