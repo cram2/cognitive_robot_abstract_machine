@@ -25,6 +25,7 @@ from krrood.patterns.classproperty import classproperty
 from krrood.random_events.variable import Variable
 from typing_extensions import Any, Iterable, Self, TypeVar
 
+from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph, Graph
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EquivalenceClassTooLarge,
@@ -418,10 +419,23 @@ class ColliderPatternInCausalGraph:
     """
 
 
-@dataclass(eq=False, kw_only=True)
-class MemberGraph(DirectedAcyclicGraph[GraphNode]):
+@dataclass(frozen=True, kw_only=True)
+class HiddenCommonCause:
     """
-    One of the directed acyclic graphs a causal graph stands for, over its nodes.
+    A hidden variable that causes the two ends of a bidirected edge and nothing else.
+    """
+
+    edge: GraphEdge
+    """
+    The bidirected edge it stands for.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class MemberGraph(DirectedAcyclicGraph[GraphNode | HiddenCommonCause]):
+    """
+    One of the directed acyclic graphs a causal graph stands for, over its nodes and the
+    hidden common causes it adds.
     """
 
     def copy(self) -> MemberGraph:
@@ -682,10 +696,10 @@ MarkedGraphType = TypeVar("MarkedGraphType", bound=EdgeMarkedGraph)
 
 
 @dataclass(eq=False, kw_only=True)
-class CausalGraph(EdgeMarkedGraph):
+class GraphWithMembers(EdgeMarkedGraph, ABC):
     """
-    A causal graph: a directed acyclic graph, or the equivalence class of those the data
-    cannot tell apart, whose undirected edges any of them may orient either way.
+    A graph that stands for a list of directed acyclic graphs, its member graphs; a
+    subclass says which.
     """
 
     maximum_member_graphs: int = 1000
@@ -696,13 +710,72 @@ class CausalGraph(EdgeMarkedGraph):
 
     def possible_ancestors(self, *, node: GraphNode) -> set[GraphNode]:
         """
-        :return: The nodes with a directed path to it in at least one member graph.
+        :return: The nodes of the graph with a directed path to it in at least one
+            member graph.
         """
+        nodes = set(self.nodes())
         return {
             ancestor
             for member in self.member_graphs()
             for ancestor in member.ancestors(node=node)
+            if ancestor in nodes
         }
+
+    def member_graphs(self) -> list[MemberGraph]:
+        """
+        :return: Every directed acyclic graph the graph stands for.
+        :raises EquivalenceClassTooLarge: If the graph stands for more than
+            :attr:`maximum_member_graphs` directed acyclic graphs.
+        :raises ProbabilisticModelException: The exception
+            :meth:`explain_missing_member_graphs` gives, if it stands for none.
+        """
+        if self.has_too_many_member_graphs:
+            raise EquivalenceClassTooLarge(
+                maximum_member_graphs=self.maximum_member_graphs
+            )
+        if not self.has_member_graphs:
+            raise self.explain_missing_member_graphs()
+        return self._member_graphs
+
+    @property
+    def has_member_graphs(self) -> bool:
+        """
+        :return: Whether the graph stands for at least one directed acyclic graph. A
+            graph learned from a finite sample may stand for none, for instance when its
+            directed edges already form a cycle.
+        """
+        return bool(self._member_graphs)
+
+    @property
+    def has_too_many_member_graphs(self) -> bool:
+        """
+        :return: Whether the graph stands for more than :attr:`maximum_member_graphs`
+            directed acyclic graphs, too many to list.
+        """
+        return len(self._member_graphs) > self.maximum_member_graphs
+
+    @property
+    @abstractmethod
+    def _member_graphs(self) -> list[MemberGraph]:
+        """
+        :return: The member graphs, each listed once, up to one more than
+            :attr:`maximum_member_graphs` of them; none if the graph stands for none.
+        """
+
+    @abstractmethod
+    def explain_missing_member_graphs(self) -> ProbabilisticModelException:
+        """
+        :return: The exception that says why the graph stands for no directed acyclic
+            graph.
+        """
+
+
+@dataclass(eq=False, kw_only=True)
+class CausalGraph(GraphWithMembers):
+    """
+    A causal graph: a directed acyclic graph, or the equivalence class of those the data
+    cannot tell apart, whose undirected edges any of them may orient either way.
+    """
 
     def unshielded_colliders(self) -> set[ColliderPatternInCausalGraph]:
         """
@@ -737,40 +810,19 @@ class CausalGraph(EdgeMarkedGraph):
             if not self.adjacent(first=first_parent, second=second_parent)
         }
 
-    def member_graphs(self) -> list[MemberGraph]:
-        """
-        :return: Every directed acyclic graph the graph stands for: each orientation of
-            the undirected edges that is acyclic and has exactly the graph's unshielded
-            colliders.
-        :raises EquivalenceClassTooLarge: If the graph stands for more than
-            :attr:`maximum_member_graphs` directed acyclic graphs.
-        :raises InconsistentGraph: If no orientation qualifies.
-        """
-        if not self.has_member_graphs:
-            raise InconsistentGraph(
-                undirected_edge_count=len(
-                    [edge for edge in self.edges() if edge.is_undirected]
-                )
+    def explain_missing_member_graphs(self) -> InconsistentGraph:
+        return InconsistentGraph(
+            undirected_edge_count=len(
+                [edge for edge in self.edges() if edge.is_undirected]
             )
-        return self._member_graphs
-
-    @property
-    def has_member_graphs(self) -> bool:
-        """
-        :return: Whether some orientation of the undirected edges qualifies as a member
-            graph, as :meth:`member_graphs` describes them. A graph learned from a
-            finite sample may have none, for instance when its directed edges already
-            form a cycle.
-        :raises EquivalenceClassTooLarge: If the graph stands for more than
-            :attr:`maximum_member_graphs` directed acyclic graphs.
-        """
-        return bool(self._member_graphs)
+        )
 
     @cached_property
     def _member_graphs(self) -> list[MemberGraph]:
         """
-        :return: The member graphs, as :meth:`member_graphs` describes them, listed
-            once; none if no orientation qualifies.
+        :return: The member graphs, as :meth:`GraphWithMembers._member_graphs` lists
+            them: each orientation of the undirected edges that is acyclic and has
+            exactly the graph's unshielded colliders.
         """
         undirected = self.undirected_edges_in_connected_order()
         directed = MemberGraph()
@@ -791,11 +843,9 @@ class CausalGraph(EdgeMarkedGraph):
             partial = partial_orientations.pop()
             oriented_count = len(partial.edges()) - len(directed.edges())
             if oriented_count == len(undirected):
-                if len(members) == self.maximum_member_graphs:
-                    raise EquivalenceClassTooLarge(
-                        maximum_member_graphs=self.maximum_member_graphs
-                    )
                 members.append(partial)
+                if len(members) > self.maximum_member_graphs:
+                    return members
                 continue
             edge = undirected[oriented_count]
             for parent, child in ((edge.second, edge.first), (edge.first, edge.second)):
