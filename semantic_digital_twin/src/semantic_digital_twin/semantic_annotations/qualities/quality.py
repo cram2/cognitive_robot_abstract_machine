@@ -341,16 +341,6 @@ class MaterialElasticity(PhysicsQuality):
             poissons_ratio=Quality.closed_range(lower=0.22, upper=0.22),
         )
 
-    @classproperty
-    def paperboard(cls) -> MaterialElasticity:
-        """
-        :return: The in-plane Young's modulus of commercial multi-ply paperboard, the
-            material drink cartons are folded from, measured in tension: from 1.9 GPa
-            across the fibres of a three-ply board to 5.81 GPa along the fibres of
-            another :cite:`marin2023paperboard`.
-        """
-        return cls(youngs_modulus=Quality.closed_range(lower=1.9e9, upper=5.81e9))
-
 
 # %% Outer coverings
 

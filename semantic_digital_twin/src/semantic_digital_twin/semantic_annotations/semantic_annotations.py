@@ -71,9 +71,6 @@ from semantic_digital_twin.semantic_annotations.part_whole.fruit_parts import (
     HasSeeds,
     HasStem,
 )
-from semantic_digital_twin.semantic_annotations.part_whole.packaging_parts import (
-    HasCarton,
-)
 from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasAlbumen,
     HasShell,
@@ -1290,9 +1287,9 @@ class Cereal(Food, IsPerceivable):
 
 
 @dataclass(eq=False)
-class Milk(Food, IsPerceivable, HasCarton):
+class Milk(Food, IsPerceivable):
     """
-    Milk in the carton it comes in.
+    A container of milk.
     """
 
     mass_density: MassDensity | None = field(
@@ -1302,61 +1299,8 @@ class Milk(Food, IsPerceivable, HasCarton):
         metadata=IsQualityRelationship().as_dict(),
     )
     """
-    The density of the milk, which makes up nearly all of a full carton's mass.
-    """
-
-    material_elasticity: MaterialElasticity | None = field(
-        default_factory=lambda: MaterialElasticity.paperboard,
-        kw_only=True,
-        hash=False,
-        metadata=IsQualityRelationship().as_dict(),
-    )
-    """
-    The elasticity of the board of the carton, the part a grasp presses; the milk, being
-    liquid, has none.
-    """
-
-
-@dataclass(eq=False, kw_only=True)
-class MilkCarton(HasRootBody, HasPhysicalThickness):
-    """
-    The carton milk comes in, folded from paperboard.
-    """
-
-    mass_density: MassDensity | None = field(
-        default_factory=lambda: MassDensity(
-            value=Quality.closed_range(lower=640.0, upper=764.0)
-        ),
-        kw_only=True,
-        hash=False,
-        metadata=IsQualityRelationship().as_dict(),
-    )
-    """
-    The density of two measured commercial multi-ply paperboards
-    :cite:`marin2023paperboard`.
-    """
-
-    material_elasticity: MaterialElasticity | None = field(
-        default_factory=lambda: MaterialElasticity.paperboard,
-        kw_only=True,
-        hash=False,
-        metadata=IsQualityRelationship().as_dict(),
-    )
-    """
-    The elasticity of the paperboard the carton is folded from.
-    """
-
-    physical_thickness: PhysicalThickness | None = field(
-        default_factory=lambda: PhysicalThickness(
-            value=Quality.closed_range(lower=0.374e-3, upper=0.374e-3)
-        ),
-        kw_only=True,
-        hash=False,
-        metadata=IsQualityRelationship().as_dict(),
-    )
-    """
-    The thickness of a measured three-ply commercial paperboard of 240 g/m²
-    :cite:`marin2023paperboard`.
+    The density of the milk, which dominates a full container of it; being liquid, it
+    has no elasticity.
     """
 
 

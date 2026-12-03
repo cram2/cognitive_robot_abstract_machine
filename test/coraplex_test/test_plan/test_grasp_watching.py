@@ -333,12 +333,7 @@ def test_a_cause_that_is_a_pose_reads_as_its_position_in_its_frame(
 def test_a_cause_without_a_value_says_whether_it_is_unset_or_unknown(
     grasp_of_a_carton,
 ) -> None:
-    """
-    A quality the object leaves undescribed reads as unknown, and a parameter the grasp
-    leaves unset as the robot's default.
-    """
     grasp, _ = grasp_of_a_carton
-    grasp.grasp_candidate.graspable.material_elasticity = None
     causes = {
         cause.endpoint.variable_name: cause
         for cause in DeclaredCause.from_actions(

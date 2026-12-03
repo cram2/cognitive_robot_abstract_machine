@@ -31,8 +31,6 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Egg,
     EggShell,
     Flesh,
-    Milk,
-    MilkCarton,
     Peel,
     Yolk,
     Albumen,
@@ -190,22 +188,6 @@ def test_the_part_of_an_apple_has_defaults_a_generic_part_does_not(
     assert by_type(part.qualities) == by_type(default_qualities_of(part_type))
 
 
-def test_milk_is_as_elastic_as_the_board_of_its_carton() -> None:
-    """
-    The fingers of a grasp press the carton milk comes in, so milk has the elasticity of
-    the board its carton is made of.
-    """
-    world = World.create_with_root_body("root")
-    with world.modify_world():
-        milk = Milk.create_with_new_body_in_world(name="milk", world=world)
-        carton = MilkCarton.create_with_new_body_in_world(name="carton", world=world)
-        milk.add(part=carton)
-
-    assert milk.carton is carton
-    assert milk.material_elasticity == carton.material_elasticity
-    assert milk.material_elasticity == MaterialElasticity.paperboard
-
-
 # %% Materials
 
 
@@ -219,7 +201,6 @@ def test_milk_is_as_elastic_as_the_board_of_its_carton() -> None:
         lambda: MassDensity.cardboard,
         lambda: MaterialElasticity.steel,
         lambda: MaterialElasticity.glass,
-        lambda: MaterialElasticity.paperboard,
     ],
     ids=[
         "density of steel",
@@ -229,7 +210,6 @@ def test_milk_is_as_elastic_as_the_board_of_its_carton() -> None:
         "density of cardboard",
         "elasticity of steel",
         "elasticity of glass",
-        "elasticity of paperboard",
     ],
 )
 def test_a_material_gives_a_new_quality_on_each_access(material) -> None:
@@ -248,12 +228,8 @@ def test_a_material_gives_a_new_quality_on_each_access(material) -> None:
 
 @pytest.mark.parametrize(
     "whole_type, part_types",
-    [
-        (Apple, [ApplePeel, AppleFlesh]),
-        (Egg, [EggShell, Albumen, Yolk]),
-        (Milk, [MilkCarton]),
-    ],
-    ids=["Apple", "Egg", "Milk"],
+    [(Apple, [ApplePeel, AppleFlesh]), (Egg, [EggShell, Albumen, Yolk])],
+    ids=["Apple", "Egg"],
 )
 def test_the_defaults_of_a_whole_and_its_parts_survive_the_database(
     whole_type: type[HasRootBody],
