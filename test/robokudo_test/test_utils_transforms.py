@@ -110,10 +110,14 @@ class TestUtilsTransforms(object):
     )
     def test_get_transform_matrix_from_pose_valid_rotations(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
-    ):
-        pose = geometry_msgs.msg.Pose3Dimensional()
+    ) -> None:
+        """
+        ROS pose rotations retain their orientation when converted to a matrix.
+        """
+        pose = geometry_msgs.msg.Pose()
         pose.orientation.x = quaternion[0]
         pose.orientation.y = quaternion[1]
         pose.orientation.z = quaternion[2]
@@ -126,9 +130,12 @@ class TestUtilsTransforms(object):
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_transform_matrix_from_pose_valid_translations(
-        self, translation: tuple[float, float, float]
-    ):
-        pose = geometry_msgs.msg.Pose3Dimensional()
+        self, *, translation: tuple[float, float, float]
+    ) -> None:
+        """
+        ROS pose translations retain their coordinates without adding rotation.
+        """
+        pose = geometry_msgs.msg.Pose()
         pose.position.x = translation[0]
         pose.position.y = translation[1]
         pose.position.z = translation[2]
@@ -142,8 +149,11 @@ class TestUtilsTransforms(object):
             "rotation should not change from default during conversion with translation only"
         )
 
-    def test_get_transform_matrix_from_pose_invalid_rotations(self):
-        pose = geometry_msgs.msg.Pose3Dimensional()
+    def test_get_transform_matrix_from_pose_invalid_rotations(self) -> None:
+        """
+        A ROS pose with a zero quaternion is rejected during matrix conversion.
+        """
+        pose = geometry_msgs.msg.Pose()
         pose.orientation.x = 0
         pose.orientation.y = 0
         pose.orientation.z = 0
