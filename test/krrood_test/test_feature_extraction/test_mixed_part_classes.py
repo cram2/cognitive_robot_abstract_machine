@@ -55,7 +55,7 @@ def toolboxes(toolbox_packing: ToolboxPacking) -> list[Toolbox]:
 
 @pytest.fixture
 def toolbox_circuit(toolboxes: list[Toolbox]) -> RelationalProbabilisticCircuit:
-    return RelationalProbabilisticCircuit().fit(toolboxes)
+    return RelationalProbabilisticCircuit().fit(instances=toolboxes)
 
 
 @pytest.fixture

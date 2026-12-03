@@ -225,7 +225,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         """
         return part._type_, self.template_of_part_class(
             part_class=part._type_
-        ).query_shape(part)
+        ).query_shape(query=part)
 
     def grounded_templates_of_parts(
         self, *, parts: list[Match], ground: Callable[[Match], CircuitType]
@@ -581,7 +581,8 @@ class RelationalProbabilisticCircuit:
                 part_learning_methods=self.part_learning_methods.of_part(relation_name),
             )
             part_class_template.fit(
-                part_table.part_instances, dataframe_from_parent=part_table.rows
+                instances=part_table.part_instances,
+                dataframe_from_parent=part_table.rows,
             )
             part_circuit_type = type(part_class_template.class_probabilistic_circuit)
             if part_circuit_type is not type(self.class_probabilistic_circuit):
@@ -619,6 +620,7 @@ class RelationalProbabilisticCircuit:
 
     def fit(
         self,
+        *,
         instances: list[Any],
         class_: type | None = None,
         dataframe_from_parent: pd.DataFrame | None = None,
@@ -673,7 +675,7 @@ class RelationalProbabilisticCircuit:
             )
         return self
 
-    def query_shape(self, query: Match) -> Hashable:
+    def query_shape(self, *, query: Match) -> Hashable:
         """
         :param query: A query this circuit is grounded for.
         :return: What the structure of the grounding depends on: the aggregation

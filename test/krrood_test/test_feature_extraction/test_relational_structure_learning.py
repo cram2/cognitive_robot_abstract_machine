@@ -432,7 +432,7 @@ def robots_whose_skill_sets_the_arm(
 
 def test_the_check_joins_the_skill_to_the_arm_it_sets():
     robots = robots_whose_skill_sets_the_arm()
-    circuit = RelationalProbabilisticCircuit().fit(robots)
+    circuit = RelationalProbabilisticCircuit().fit(instances=robots)
 
     graph = (
         RelationalCausalStructureLearner(

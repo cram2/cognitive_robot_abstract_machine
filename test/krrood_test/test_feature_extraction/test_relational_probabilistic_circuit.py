@@ -101,7 +101,7 @@ def scenario():
 def relational_probabilistic_circuit(scenario):
     room, room2 = scenario
     model = RelationalProbabilisticCircuit()
-    model.fit([room, room2])
+    model.fit(instances=[room, room2])
     return model
 
 
@@ -112,7 +112,7 @@ def layered_relational_probabilistic_circuit(scenario):
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(list(scenario))
+    ).fit(instances=list(scenario))
 
 
 @pytest.fixture
@@ -147,19 +147,23 @@ def test_fit_sets_the_class_of_the_instances(relational_probabilistic_circuit):
 
 
 def test_fit_uses_the_given_class(scenario):
-    model = RelationalProbabilisticCircuit().fit(list(scenario), class_=SceneRoom)
+    model = RelationalProbabilisticCircuit().fit(
+        instances=list(scenario), class_=SceneRoom
+    )
     assert model.class_ is SceneRoom
 
 
 def test_fit_raises_for_an_instance_not_of_the_given_class(scenario):
     with pytest.raises(InstanceNotOfClassError):
-        RelationalProbabilisticCircuit().fit(list(scenario), class_=SceneObject)
+        RelationalProbabilisticCircuit().fit(
+            instances=list(scenario), class_=SceneObject
+        )
 
 
 def test_fit_raises_without_a_common_superclass(scenario):
     room, _ = scenario
     with pytest.raises(NoCommonSuperclassError):
-        RelationalProbabilisticCircuit().fit([room, room.objects[0]])
+        RelationalProbabilisticCircuit().fit(instances=[room, room.objects[0]])
 
 
 def test_ground_before_fit_raises(room_query_4):
@@ -329,7 +333,7 @@ def relational_probabilistic_circuit_with_ambiguous_total_count_4():
     model = RelationalProbabilisticCircuit(
         learning_method=JointProbabilityTree(minimum_samples_per_leaf=2)
     )
-    model.fit(_rooms_with_ambiguous_total_count_4())
+    model.fit(instances=_rooms_with_ambiguous_total_count_4())
     return model
 
 
@@ -342,7 +346,7 @@ def layered_relational_probabilistic_circuit_with_ambiguous_total_count_4():
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(_rooms_with_ambiguous_total_count_4())
+    ).fit(instances=_rooms_with_ambiguous_total_count_4())
 
 
 def test_monte_carlo_sample_count_controls_mixture_size(
@@ -699,7 +703,7 @@ def _correlated_rooms() -> list[SceneRoom]:
 @pytest.fixture
 def correlated_relational_probabilistic_circuit() -> RelationalProbabilisticCircuit:
     model = RelationalProbabilisticCircuit()
-    model.fit(_correlated_rooms())
+    model.fit(instances=_correlated_rooms())
     return model
 
 
@@ -712,7 +716,7 @@ def layered_correlated_relational_probabilistic_circuit() -> (
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(_correlated_rooms())
+    ).fit(instances=_correlated_rooms())
 
 
 @pytest.fixture
@@ -986,7 +990,7 @@ def _nested_scenes() -> list[SceneWithExchangeableParts]:
 
 @pytest.fixture
 def nested_relational_probabilistic_circuit() -> RelationalProbabilisticCircuit:
-    return RelationalProbabilisticCircuit().fit(_nested_scenes())
+    return RelationalProbabilisticCircuit().fit(instances=_nested_scenes())
 
 
 @pytest.fixture
@@ -996,7 +1000,7 @@ def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilistic
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(_nested_scenes())
+    ).fit(instances=_nested_scenes())
 
 
 def _room_query(object_types: list) -> Any:
@@ -1480,7 +1484,7 @@ def test_the_default_part_learning_method_reaches_nested_parts():
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(_buildings())
+    ).fit(instances=_buildings())
     floors = model.exchangeable_distribution_templates["floors"].template_distribution
     rooms = floors.exchangeable_distribution_templates["rooms"].template_distribution
     assert isinstance(rooms.class_probabilistic_circuit, LayeredProbabilisticCircuit)
@@ -1494,7 +1498,7 @@ def test_a_learning_method_for_an_unknown_part_raises():
         ),
     )
     with pytest.raises(UnknownExchangeablePartsError):
-        model.fit(_correlated_rooms())
+        model.fit(instances=_correlated_rooms())
 
 
 def test_fitting_parts_in_another_circuit_type_raises():
@@ -1506,7 +1510,7 @@ def test_fitting_parts_in_another_circuit_type_raises():
         ),
     )
     with pytest.raises(MixedCircuitTypesError):
-        model.fit(_nested_scenes())
+        model.fit(instances=_nested_scenes())
 
 
 def test_nested_relations_are_grounded_in_the_grounding_mode_of_the_parent(
@@ -1576,13 +1580,13 @@ def _building_query(objects_per_room_per_floor: list[list[int]]) -> Any:
 def test_layered_grounding_of_three_levels_of_relations_is_the_grounding(
     objects_per_room_per_floor, grounding_mode
 ):
-    model = RelationalProbabilisticCircuit().fit(_buildings())
+    model = RelationalProbabilisticCircuit().fit(instances=_buildings())
     layered_model = RelationalProbabilisticCircuit(
         learning_method=LayeredLearning(JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(_buildings())
+    ).fit(instances=_buildings())
     assert_same_distribution(
         *ground_with_the_same_samples(
             model,
