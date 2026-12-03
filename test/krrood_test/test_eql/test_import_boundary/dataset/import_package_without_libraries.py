@@ -1,6 +1,6 @@
 """
-Imports every module of a package while the named top-level libraries cannot be
-imported, exiting with an error at the first module that fails to import.
+Imports every module of a package while the named library packages cannot be imported,
+exiting with an error at the first module that fails to import.
 
 Run as ``python import_package_without_libraries.py <package> <library>...``.
 """
@@ -22,13 +22,13 @@ from krrood.patterns.called_positionally import called_positionally
 @dataclass(kw_only=True)
 class LibraryBlocker(MetaPathFinder):
     """
-    A meta path finder that makes the given top-level libraries fail to import, as if
-    they were not installed.
+    A meta path finder that makes the given library packages fail to import, as if they
+    were not installed.
     """
 
     blocked_libraries: frozenset[str]
     """
-    The top-level names of the libraries that fail to import.
+    The dotted names of the library packages that fail to import, with their modules.
     """
 
     @called_positionally
@@ -39,7 +39,10 @@ class LibraryBlocker(MetaPathFinder):
         :raises ModuleNotFoundError: If the module belongs to a blocked library.
         :return: ``None``, so the next finder looks for any other module.
         """
-        if fullname.partition(".")[0] in self.blocked_libraries:
+        if any(
+            fullname == library or fullname.startswith(f"{library}.")
+            for library in self.blocked_libraries
+        ):
             raise ModuleNotFoundError(f"{fullname} is blocked", name=fullname)
         return None
 

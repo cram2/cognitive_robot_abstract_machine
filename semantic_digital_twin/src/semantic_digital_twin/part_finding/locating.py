@@ -21,12 +21,14 @@ from scipy.spatial import cKDTree
 
 from semantic_digital_twin.part_finding.relationships import PartRelationshipInspector
 from semantic_digital_twin.part_finding.splitting import PartFinder, MeshSplit
-from semantic_digital_twin.semantic_annotations.mixins import PartWholeRelationship
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
+    HasParts,
+)
 
 # %% the question and its answer
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartQuery:
     """
     The question which faces of a mesh belong to the parts an annotation's part-whole
@@ -44,7 +46,7 @@ class PartQuery:
     The mesh's triangles, as rows of three indices into :attr:`vertices`.
     """
 
-    whole_type: type[PartWholeRelationship]
+    whole_type: type[HasParts]
     """
     The type of annotation the mesh belongs to.
     """
@@ -57,8 +59,9 @@ class PartQuery:
     @classmethod
     def from_mesh(
         cls,
+        *,
         mesh: trimesh.Trimesh,
-        whole_type: type[PartWholeRelationship],
+        whole_type: type[HasParts],
         relationship_names: list[str],
     ) -> PartQuery:
         """
@@ -87,7 +90,7 @@ class PartQuery:
         :return: The part-whole relationships whose parts are wanted.
         """
         return [
-            PartRelationshipInspector.named(self.whole_type, name)
+            PartRelationshipInspector.named(whole_type=self.whole_type, name=name)
             for name in self.relationship_names
         ]
 
@@ -99,7 +102,7 @@ class PartQuery:
         return camel_case_to_words(self.whole_type.__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LocatedPart:
     """
     A part found in the mesh of a :class:`PartQuery`.
@@ -127,7 +130,7 @@ class PartLocator(ABC):
     """
 
     @abstractmethod
-    def locate(self, query: PartQuery) -> list[LocatedPart]:
+    def locate(self, *, query: PartQuery) -> list[LocatedPart]:
         """
         :param query: The mesh and the parts wanted.
         :return: The parts found: for a relationship that holds a single part at most
@@ -136,7 +139,7 @@ class PartLocator(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KnownPartLocator(PartLocator):
     """
     Answers every query with the same parts: a stand-in for a real locator wherever the
@@ -153,7 +156,7 @@ class KnownPartLocator(PartLocator):
     The queries asked so far, oldest first.
     """
 
-    def locate(self, query: PartQuery) -> list[LocatedPart]:
+    def locate(self, *, query: PartQuery) -> list[LocatedPart]:
         self.queries.append(query)
         return list(self.parts)
 
@@ -161,7 +164,7 @@ class KnownPartLocator(PartLocator):
 # %% splitting a located part off
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LocatedFacesFinder(PartFinder):
     """
     Finds a part whose faces were located in a mesh before, either in that mesh or in
@@ -179,6 +182,8 @@ class LocatedFacesFinder(PartFinder):
     the part's faces, in meters.
     """
 
-    def split(self, mesh: trimesh.Trimesh) -> MeshSplit | None:
+    def split(self, *, mesh: trimesh.Trimesh) -> MeshSplit | None:
         distances, _ = cKDTree(self.face_centers).query(mesh.triangles_center)
-        return MeshSplit.from_mesh(mesh, distances <= self.tolerance)
+        return MeshSplit.from_mesh(
+            mesh=mesh, belongs_to_part_mask=distances <= self.tolerance
+        )

@@ -27,6 +27,7 @@ from typing_extensions import (
 
 from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
+from krrood.entity_query_language.class_diagram_lookup import get_wrapped_field
 from krrood.entity_query_language.core.bound_value import HasBoundValue
 from krrood.entity_query_language.utils import T
 from krrood.patterns.interface import Interface
@@ -161,6 +162,23 @@ class GroundTerm(ABC):
         """
         return False
 
+    def accepts_value(self, *, value: Any) -> bool:
+        """
+        :param value: A value this ground term may be given.
+        :return: Whether *value* is of the type the class diagram declares for this
+            ground term, ``True`` where it declares none.
+        """
+        return True
+
+    def accepts_element(self, *, element: Any) -> bool:
+        """
+        :param element: A value that may be inserted into the collection this ground
+            term holds.
+        :return: Whether *element* is of the element type the class diagram declares for
+            this ground term, ``True`` where it declares none.
+        """
+        return True
+
     @abstractmethod
     def live_value(self) -> Any:
         """
@@ -219,6 +237,22 @@ class AttributeTerm(GroundTerm):
         if isinstance(descriptor, property):
             return descriptor.fset is not None
         return hasattr(type(descriptor), "__set__")
+
+    def accepts_value(self, *, value: Any) -> bool:
+        """
+        :meth:`GroundTerm.accepts_value`, with the type the class diagram declares for
+        the field of this attribute.
+        """
+        wrapped_field = get_wrapped_field(type(self.instance), self.attribute_name)
+        return wrapped_field is None or wrapped_field.accepts_value(value=value)
+
+    def accepts_element(self, *, element: Any) -> bool:
+        """
+        :meth:`GroundTerm.accepts_element`, with the element type the class diagram
+        declares for the field of this attribute.
+        """
+        wrapped_field = get_wrapped_field(type(self.instance), self.attribute_name)
+        return wrapped_field is None or wrapped_field.accepts_element(element=element)
 
     def live_value(self) -> Any:
         return getattr(self.instance, self.attribute_name)
@@ -357,6 +391,13 @@ class CallTerm(GroundTerm):
     def live_value(self) -> Any:
         return self.callee(*self.arguments.positional, **self.arguments.keyword)
 
+    def depends_only_on_arguments(self) -> bool:
+        """
+        :return: Whether another call with equal arguments gives the same result, which a
+            call that constructs a new object does not.
+        """
+        return not inspect.isclass(self.callee)
+
 
 @dataclass(kw_only=True, frozen=True, eq=False)
 class BoundValueTerm(CallTerm):
@@ -371,6 +412,13 @@ class BoundValueTerm(CallTerm):
     The class that is applied.
     """
 
+    def depends_only_on_arguments(self) -> bool:
+        """
+        Unlike :meth:`CallTerm.depends_only_on_arguments`, holds for every class: the
+        bound value is what the class computes from its arguments.
+        """
+        return True
+
     def live_value(self) -> Any:
         return self.callee._bound_value_(
             **CallSignature.from_callable(callee=self.callee).bind_by_name(
@@ -384,10 +432,10 @@ class BoundValueTerm(CallTerm):
 GroundTermType = TypeVar("GroundTermType", bound=GroundTerm)
 
 
-class GroundTermExpression(Generic[GroundTermType], SubClassSafeGeneric):
+class GroundTermExpression(Generic[GroundTermType, T], SubClassSafeGeneric):
     """
     An expression whose value, for each binding of its operands, is the value of one
-    ground term of the bound type.
+    ground term of the bound ground term type, a value of the bound value type.
     """
 
     @property
@@ -451,3 +499,57 @@ class LiveTermReader(TermReader):
 
     def added_instances_of(self, *, type_: type[T]) -> Iterator[T]:
         return iter(())
+
+
+@dataclass(kw_only=True)
+class CallResults(TermReader):
+    """
+    Reads ground terms with another reader, and reads each call once: a later call of
+    the same callee that passes equal arguments the same way gets the value the first
+    one read.
+
+    .. warning:: A live object that changes while the calls are being read is not seen
+        by the calls already made.
+    """
+
+    term_reader: TermReader
+    """
+    Reads every ground term whose value is not reused.
+    """
+
+    values: dict[Hashable, dict[CallArguments, TermValue | None]] = field(
+        default_factory=dict
+    )
+    """
+    The value read for each callee, by the arguments as they were passed, or ``None``
+    where the call had none.
+
+    A call that passes its arguments another way, such as leaving out a default, is read
+    again.
+    """
+
+    def value_of_term(self, *, term: GroundTerm) -> TermValue | None:
+        """
+        Reads *term* with :attr:`term_reader`, reusing the value read before for the
+        same callee and equal arguments.
+
+        Never reused are a call that does not
+        :meth:`CallTerm.depends_only_on_arguments`, and a value that is an iterator,
+        which whoever reads it first consumes.
+        """
+        if not isinstance(term, CallTerm) or not term.depends_only_on_arguments():
+            return self.term_reader.value_of_term(term=term)
+        values_by_arguments = self.values.setdefault(term.function, {})
+        if term.arguments in values_by_arguments:
+            return values_by_arguments[term.arguments]
+        term_value = self.term_reader.value_of_term(term=term)
+        if term_value is not None and isinstance(term_value.value, Iterator):
+            return term_value
+        values_by_arguments[term.arguments] = term_value
+        return term_value
+
+    def existing_values(self, *, values: Iterable[T]) -> Iterator[T]:
+        return self.term_reader.existing_values(values=values)
+
+    def added_instances_of(self, *, type_: type[T]) -> Iterator[T]:
+        return self.term_reader.added_instances_of(type_=type_)

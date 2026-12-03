@@ -23,7 +23,9 @@ import pytest
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -50,11 +52,13 @@ def milk_in_the_apartment(_simple_apartment_setup):
     The apartment with its milk and boxes, the milk put back where it stood afterwards.
     """
     world = _simple_apartment_setup
-    milk = world.get_body_by_name("milk.stl")
-    yield world, milk, world.get_body_by_name("box")
+    milk = world.get_body_by_name(name="milk.stl")
+    yield world, milk, world.get_body_by_name(name="box")
     x, y, z = WHERE_THE_MILK_STOOD
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x, y, z, yaw=np.pi, reference_frame=milk.parent_connection.parent
+        )
     )
 
 
@@ -108,17 +112,19 @@ class BoxAndTrays:
 
     def __post_init__(self):
         self.world = World()
-        root = Body(name=PrefixedName("root"))
+        root = Body(name=PrefixedName(name="root"))
         self.box = Body(
-            name=PrefixedName("box"),
+            name=PrefixedName(name="box"),
             collision=ShapeCollection(
-                [Box(scale=Scale(self.box_size, self.box_size, self.box_size))]
+                shapes=[
+                    Box(scale=Scale(x=self.box_size, y=self.box_size, z=self.box_size))
+                ]
             ),
         )
         with self.world.modify_world():
-            self.world.add_kinematic_structure_entity(root)
+            self.world.add_kinematic_structure_entity(kinematic_structure_entity=root)
             self.world.add_connection(
-                Connection6DoF.create_with_dofs(
+                connection=Connection6DoF.create_with_dofs(
                     world=self.world, parent=root, child=self.box
                 )
             )
@@ -134,21 +140,21 @@ class BoxAndTrays:
         return 2 * self.tray_width
 
     @property
-    def set_aside(self) -> HomogeneousTransformationMatrix:
+    def set_aside(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box stands when the trays are built, clear of both.
         """
         return self._box_at(-1.0, 0.0, self.box_size / 2)
 
     @property
-    def set_down_in_the_tray(self) -> HomogeneousTransformationMatrix:
+    def set_down_in_the_tray(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box stands on the tray's floor.
         """
         return self._box_at(0.0, 0.0, self.tray_wall_thickness + self.box_size / 2)
 
     @property
-    def set_down_in_the_hole(self) -> HomogeneousTransformationMatrix:
+    def set_down_in_the_hole(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box stands on the floor of the tray named as a hole.
         """
@@ -157,24 +163,26 @@ class BoxAndTrays:
         )
 
     @property
-    def held_up_in_the_tray(self) -> HomogeneousTransformationMatrix:
+    def held_up_in_the_tray(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box hangs inside the tray's walls, a box's height clear of its floor.
         """
         return self._box_at(0.0, 0.0, self.tray_wall_thickness + 1.5 * self.box_size)
 
     @property
-    def lifted_out_of_the_tray(self) -> HomogeneousTransformationMatrix:
+    def lifted_out_of_the_tray(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box hangs high above the tray, clear of its walls.
         """
         return self._box_at(0.0, 0.0, 2 * self.tray_wall_height)
 
-    def _box_at(self, x: float, y: float, z: float) -> HomogeneousTransformationMatrix:
+    def _box_at(
+        self, x: float, y: float, z: float
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         :return: The origin that puts the box's centre at the given point.
         """
-        return HomogeneousTransformationMatrix.from_xyz_rpy(
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x, y, z, reference_frame=self.box.parent_connection.parent
         )
 
@@ -189,9 +197,11 @@ class BoxAndTrays:
         walls_across_x = [
             Box(
                 scale=Scale(
-                    self.tray_wall_thickness, self.tray_width, self.tray_wall_height
+                    x=self.tray_wall_thickness,
+                    y=self.tray_width,
+                    z=self.tray_wall_height,
                 ),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=side * self.tray_width / 2, z=self.tray_wall_height / 2
                 ),
             )
@@ -200,29 +210,33 @@ class BoxAndTrays:
         walls_across_y = [
             Box(
                 scale=Scale(
-                    self.tray_width, self.tray_wall_thickness, self.tray_wall_height
+                    x=self.tray_width,
+                    y=self.tray_wall_thickness,
+                    z=self.tray_wall_height,
                 ),
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     y=side * self.tray_width / 2, z=self.tray_wall_height / 2
                 ),
             )
             for side in (-1, 1)
         ]
         floor = Box(
-            scale=Scale(self.tray_width, self.tray_width, self.tray_wall_thickness),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+            scale=Scale(
+                x=self.tray_width, y=self.tray_width, z=self.tray_wall_thickness
+            ),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=self.tray_wall_thickness / 2
             ),
         )
         tray = Body(
-            name=PrefixedName(name),
-            collision=ShapeCollection([floor, *walls_across_x, *walls_across_y]),
+            name=PrefixedName(name=name),
+            collision=ShapeCollection(shapes=[floor, *walls_across_x, *walls_across_y]),
         )
         self.world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=self.world.root,
                 child=tray,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=x, reference_frame=self.world.root
                 ),
             )
@@ -244,10 +258,10 @@ def milk_annotated_in_the_apartment(milk_in_the_apartment):
     world, milk, box = milk_in_the_apartment
     annotation = Milk(root=milk)
     with world.modify_world():
-        world.add_semantic_annotation(annotation)
+        world.add_semantic_annotation(semantic_annotation=annotation)
     yield world, annotation, box
     with world.modify_world():
-        world.remove_semantic_annotation(annotation)
+        world.remove_semantic_annotation(semantic_annotation=annotation)
 
 
 # %% the ORM mappers the tests use

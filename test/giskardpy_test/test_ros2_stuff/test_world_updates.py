@@ -38,7 +38,7 @@ from krrood.adapters.json_serializer import to_json
 from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
@@ -51,6 +51,8 @@ from semantic_digital_twin.world_description.world_entity import Body
 from giskardpy.motion_control import MotionControl
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
+
+from .test_motion_server import giskard_node_states_publisher
 
 # %% mimics of the synchronizers
 
@@ -407,7 +409,7 @@ class ControlLoopFixture:
         return [
             connection
             for connection in self.controlled_world.get_connections_by_type(
-                ScrewAxisConnection
+                connection_type=ScrewAxisConnection
             )
             if connection.behaves_like_a_prismatic_connection
         ][0]
@@ -433,14 +435,14 @@ def add_moving_connection(world: World) -> None:
     velocity limits to decide whether the world has settled.
     """
     with world.modify_world():
-        parent_body = Body(name=PrefixedName("parent"))
-        child_body = Body(name=PrefixedName("child"))
-        world.add_body(parent_body)
-        world.add_body(child_body)
+        parent_body = Body(name=PrefixedName(name="parent"))
+        child_body = Body(name=PrefixedName(name="child"))
+        world.add_body(body=parent_body)
+        world.add_body(body=child_body)
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
                 world=world,
                 parent=parent_body,
@@ -454,6 +456,10 @@ def add_moving_connection(world: World) -> None:
 
 @pytest.fixture()
 def control_loop(init_background_node) -> ControlLoopFixture:
+    """
+    :return: A control loop running a motion goal in a world that follows a remote
+        world and defers the updates it receives from it.
+    """
     controlled_world = World(name="controlled")
     remote_world = World(name="remote")
     controlled_synchronizer = WorldSynchronizer(
@@ -511,6 +517,7 @@ def control_loop(init_background_node) -> ControlLoopFixture:
                 outgoing_world_updates=OutgoingWorldUpdates(
                     world_synchronizer=controlled_synchronizer
                 ),
+                node_states_publisher=giskard_node_states_publisher(),
             ),
             inputs=WorldStateInputs(world=controlled_world),
             cycle_counter=CycleCounter(),
@@ -538,7 +545,7 @@ class TestRealWorldUpdatesDuringAMotion:
         remote_connection = [
             connection
             for connection in control_loop.remote_world.get_connections_by_type(
-                ScrewAxisConnection
+                connection_type=ScrewAxisConnection
             )
             if connection.behaves_like_a_prismatic_connection
         ][0]
@@ -571,10 +578,12 @@ class TestRealWorldUpdatesDuringAMotion:
         statechart and the quadratic program were compiled against the old structure.
         """
         with control_loop.remote_world.modify_world():
-            late_body = Body(name=PrefixedName("late_body"))
-            control_loop.remote_world.add_body(late_body)
+            late_body = Body(name=PrefixedName(name="late_body"))
+            control_loop.remote_world.add_body(body=late_body)
             control_loop.remote_world.add_connection(
-                FixedConnection(parent=control_loop.remote_world.root, child=late_body)
+                connection=FixedConnection(
+                    parent=control_loop.remote_world.root, child=late_body
+                )
             )
         assert control_loop.wait_until_buffered(count=1)
         entities_before = len(
@@ -654,6 +663,7 @@ def local_control_loop(init_background_node) -> ControlLoop:
             outgoing_world_updates=OutgoingWorldUpdates(
                 world_synchronizer=PublishingSynchronizerMimic()
             ),
+            node_states_publisher=giskard_node_states_publisher(),
         ),
         inputs=WorldStateInputs(world=world),
         cycle_counter=CycleCounter(),
@@ -676,9 +686,11 @@ class TestModelChangesOfTheMotionItself:
         local_control_loop.command_publishers.append(publisher)
         world = local_control_loop.world
         with world.modify_world():
-            carried_body = Body(name=PrefixedName("carried_body"))
-            world.add_body(carried_body)
-            world.add_connection(FixedConnection(parent=world.root, child=carried_body))
+            carried_body = Body(name=PrefixedName(name="carried_body"))
+            world.add_body(body=carried_body)
+            world.add_connection(
+                connection=FixedConnection(parent=world.root, child=carried_body)
+            )
 
         local_control_loop.run_cycle()
 

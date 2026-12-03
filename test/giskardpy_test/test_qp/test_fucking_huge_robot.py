@@ -18,8 +18,11 @@ from giskardpy.motion_statechart.tasks.cartesian_tasks import (
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import Point3
-from krrood_spatial_math.spatial_types import Vector3, HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types import (
+    Vector3Dimensional,
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -42,7 +45,7 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
             Cylinder(
                 width=fucking_huge_link_length / 10,
                 height=fucking_huge_link_length,
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=-(fucking_huge_link_length / 2)
                 ),
             )
@@ -61,16 +64,16 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
     world = World()
     with world.modify_world():
         # %% joint1
-        root = Body(name=PrefixedName("map"))
+        root = Body(name=PrefixedName(name="map"))
         link1 = Body(
-            name=PrefixedName("link1"),
+            name=PrefixedName(name="link1"),
             collision=deepcopy(fucking_huge_sphere),
             visual=deepcopy(fucking_huge_sphere),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.Z()
+                    axis=Vector3Dimensional.Z()
                 ),
                 world=world,
                 parent=root,
@@ -81,20 +84,20 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
 
         # %% joint2
         link2 = Body(
-            name=PrefixedName("link2"),
+            name=PrefixedName(name="link2"),
             collision=deepcopy(fucking_huge_cylinder),
             visual=deepcopy(fucking_huge_cylinder),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
                 world=world,
                 parent=link1,
                 child=link2,
                 dof_limits=dof_limits,
-                connection_T_child_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                connection_T_child_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=fucking_huge_link_length,
                 ),
             )
@@ -102,20 +105,20 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
 
         # %% joint3
         link3 = Body(
-            name=PrefixedName("link3"),
+            name=PrefixedName(name="link3"),
             collision=deepcopy(fucking_huge_cylinder),
             visual=deepcopy(fucking_huge_cylinder),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
                 world=world,
                 parent=link2,
                 child=link3,
                 dof_limits=dof_limits,
-                connection_T_child_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                connection_T_child_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=fucking_huge_link_length,
                 ),
             )
@@ -123,14 +126,14 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
 
         # %% joint4
         link4 = Body(
-            name=PrefixedName("link4"),
+            name=PrefixedName(name="link4"),
             collision=deepcopy(fucking_huge_sphere),
             visual=deepcopy(fucking_huge_sphere),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.Z()
+                    axis=Vector3Dimensional.Z()
                 ),
                 world=world,
                 parent=link3,
@@ -141,14 +144,14 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
 
         # %% joint5
         link5 = Body(
-            name=PrefixedName("link5"),
+            name=PrefixedName(name="link5"),
             collision=deepcopy(fucking_huge_sphere),
             visual=deepcopy(fucking_huge_sphere),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
                 world=world,
                 parent=link4,
@@ -159,14 +162,14 @@ def robot_factory(fucking_huge_link_length: float, vel_limit: float) -> World:
 
         # %% joint6
         eef = Body(
-            name=PrefixedName("eef"),
+            name=PrefixedName(name="eef"),
             collision=deepcopy(fucking_huge_sphere),
             visual=deepcopy(fucking_huge_sphere),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.Y()
+                    axis=Vector3Dimensional.Y()
                 ),
                 world=world,
                 parent=link5,
@@ -201,7 +204,7 @@ def execute(link_length: float, vel_limit: float):
     )
     statechart = Statechart(context=executor.context)
     goal = 1
-    eef = fucking_huge_robot.get_kinematic_structure_entity_by_name("eef")
+    eef = fucking_huge_robot.get_kinematic_structure_entity_by_name(name="eef")
 
     statechart.add_node(
         node=(
@@ -209,7 +212,7 @@ def execute(link_length: float, vel_limit: float):
                 nodes=[
                     SetSeedConfiguration(
                         seed_configuration=JointState.from_str_dict(
-                            {
+                            mapping={
                                 "map_T_link1": goal,
                                 "link1_T_link2": goal,
                                 "link2_T_link3": goal,
@@ -224,7 +227,9 @@ def execute(link_length: float, vel_limit: float):
                         kinematic_chain=KinematicChain(
                             root=fucking_huge_robot.root, tip=eef
                         ),
-                        goal_point=Point3(y=-link_length, reference_frame=eef),
+                        goal_point=Point3Dimensional(
+                            y=-link_length, reference_frame=eef
+                        ),
                         cruise_velocity=0.2 * link_length,
                     ),
                 ]

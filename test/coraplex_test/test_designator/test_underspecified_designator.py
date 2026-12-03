@@ -59,7 +59,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Handle,
     Milk,
 )
-from krrood_spatial_math.spatial_types import Pose2D
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.world_entity import Body
@@ -70,7 +70,7 @@ from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 # %% mimics for testing candidate trials without depending on real motion physics
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TrialCall:
     """
     One recorded attempt of a :class:`RecordingAction`.
@@ -352,8 +352,8 @@ def test_underspecified_action(apartment_world_pr2_copy_with_context):
     action = a(NavigateAction)(
         planar_goal_pose=variable_from(
             [
-                Pose2D.from_xy_yaw(1, -1, reference_frame=world.root),
-                Pose2D.from_xy_yaw(2, -1, reference_frame=world.root),
+                Pose2Dimensional.from_xy_yaw(x=1, y=-1, reference_frame=world.root),
+                Pose2Dimensional.from_xy_yaw(x=2, y=-1, reference_frame=world.root),
             ]
         ),
     )
@@ -373,7 +373,7 @@ def test_underspecified_action_with_ellipsis(apartment_world_pr2_copy_with_conte
     world, robot, extensions = apartment_world_pr2_copy_with_context
     extensions = with_grounding(extensions, query_backend=ProbabilisticBackend())
     action = a(NavigateAction)(
-        planar_goal_pose=a(Pose2D.from_xy_yaw)(
+        planar_goal_pose=a(Pose2Dimensional.from_xy_yaw)(
             x=..., y=..., yaw=0.0, reference_frame=robot.root
         ),
     )
@@ -390,15 +390,19 @@ def test_underspecified_language(apartment_world_pr2_copy_with_context):
     Test that entire plans can be underspecified.
     """
     world, robot, extensions = apartment_world_pr2_copy_with_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     plan_generator = a(Sequence)(
         nodes=[
             a(NavigateAction)(
                 planar_goal_pose=(
                     target_locations := variable_from(
                         [
-                            Pose2D.from_xy_yaw(1, 0, reference_frame=world.root),
-                            Pose2D.from_xy_yaw(2, 0, reference_frame=world.root),
+                            Pose2Dimensional.from_xy_yaw(
+                                x=1, y=0, reference_frame=world.root
+                            ),
+                            Pose2Dimensional.from_xy_yaw(
+                                x=2, y=0, reference_frame=world.root
+                            ),
                         ]
                     )
                 ),
@@ -667,15 +671,18 @@ def test_a_trial_catches_its_copy_up_with_what_the_world_gained(
         trial_executor_type=KinematicallySimulatedPlanExecutor,
     )
     copied = trial._copy()
-    body = Body(name=PrefixedName("added_after_the_copy"))
+    body = Body(name=PrefixedName(name="added_after_the_copy"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_connection(FixedConnection(parent=world.root, child=body))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+        world.add_connection(connection=FixedConnection(parent=world.root, child=body))
 
     caught_up = trial._copy()
 
     assert caught_up is copied
-    assert caught_up.get_kinematic_structure_entity_by_id(body.id).name == body.name
+    assert (
+        caught_up.get_kinematic_structure_entity_by_id(entity_id=body.id).name
+        == body.name
+    )
     trial.discard()
 
 
@@ -836,7 +843,7 @@ def _compiled_trial_executor(
         copy.
     """
     copied = trial._copy()
-    executor = trial._trial_executor(copied)
+    executor = trial._trial_executor(world=copied)
     candidate = RecordingAction(
         probe_key=register_probe(), dof_id=copied.degrees_of_freedom[0].id
     )
@@ -922,7 +929,7 @@ def test_a_trial_publishes_nothing_without_debugging(
         trial_executor_type=KinematicallySimulatedPlanExecutor,
     )
 
-    trial_executor = trial._trial_executor(trial._copy())
+    trial_executor = trial._trial_executor(world=trial._copy())
 
     with pytest.raises(MissingExecutorExtensionError):
         trial_executor.require_extension(extension_type=RvizVisualization)
@@ -942,7 +949,7 @@ def test_a_trial_adapts_a_candidate_to_the_robot_as_its_executor_does(
         executor=executor, trial_executor_type=KinematicallySimulatedPlanExecutor
     )
 
-    trial_executor = trial._trial_executor(trial._copy())
+    trial_executor = trial._trial_executor(world=trial._copy())
 
     assert trial_executor.robot_adaptations == executor.robot_adaptations
     trial.discard()
@@ -961,7 +968,7 @@ def test_a_trial_keeps_how_its_executor_drives_a_differentially_driven_base(
         executor=executor, trial_executor_type=KinematicallySimulatedPlanExecutor
     )
 
-    trial_executor = trial._trial_executor(trial._copy())
+    trial_executor = trial._trial_executor(world=trial._copy())
 
     assert trial_executor.robot_adaptations == executor.robot_adaptations
     trial.discard()
@@ -980,12 +987,14 @@ def test_a_trial_puts_a_differentially_driven_base_at_its_goal(
         trial_executor_type=KinematicallySimulatedPlanExecutor,
     )
     copied = trial._copy()
-    trial_executor = trial._trial_executor(copied)
+    trial_executor = trial._trial_executor(world=copied)
     navigation = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=2.0, y=2.0, reference_frame=copied.root)
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=2.0, y=2.0, reference_frame=copied.root
+        )
     )
 
-    trial_executor.prepare(statechart_of(trial_executor, navigation))
+    trial_executor.prepare(statechart=statechart_of(trial_executor, navigation))
 
     assert type(navigation.goal) is SetOdometry
     trial.discard()
@@ -1004,15 +1013,17 @@ def test_a_trial_moves_the_tool_center_point_the_way_the_robot_does(
         trial_executor_type=KinematicallySimulatedPlanExecutor,
     )
     copied = trial._copy()
-    trial_executor = trial._trial_executor(copied)
+    trial_executor = trial._trial_executor(world=copied)
     reach = ReachAction(
-        grasp_candidate=copied.get_semantic_annotations_by_type(Handle)[
+        grasp_candidate=copied.get_semantic_annotations_by_type(
+            semantic_annotation_type=Handle
+        )[0].grasp_candidates()[0],
+        arm=copied.get_semantic_annotations_by_type(semantic_annotation_type=Stretch)[
             0
-        ].grasp_candidates()[0],
-        arm=copied.get_semantic_annotations_by_type(Stretch)[0].all_arms[0],
+        ].all_arms[0],
     )
 
-    trial_executor.prepare(statechart_of(trial_executor, reach))
+    trial_executor.prepare(statechart=statechart_of(trial_executor, reach))
 
     tool_frame = reach.arm.end_effector.tool_frame
     assert [
@@ -1052,7 +1063,7 @@ def test_a_trial_tries_an_action_that_already_belongs_to_a_plan(
     node the run publishes through, which a trial must not try to copy.
     """
     world, robot, executor = debugging_executor
-    stand_where_it_is = Pose2D.from_pose(robot.root.global_pose)
+    stand_where_it_is = Pose2Dimensional.from_pose(pose=robot.root.global_pose)
     action = NavigateAction(planar_goal_pose=stand_where_it_is)
     statechart_of(executor, Sequence(nodes=[action]))
     trial = ActionTrial(
@@ -1130,7 +1141,7 @@ def _prepared(
     :return: An executor that prepared `plan` without running it.
     """
     executor = simulated_executor(extensions)
-    executor.prepare(statechart_of(executor, plan))
+    executor.prepare(statechart=statechart_of(executor, plan))
     return executor
 
 
@@ -1139,7 +1150,7 @@ def _grounded_with(statement: StatementNode) -> list[StatementNode]:
     :return: The statements grounded together with `statement` once it asks for its
         child.
     """
-    return UnderspecifiedChildChooser.statements_grounded_with(statement)
+    return UnderspecifiedChildChooser.statements_grounded_with(node=statement)
 
 
 def test_the_statements_of_a_parallel_are_grounded_together(

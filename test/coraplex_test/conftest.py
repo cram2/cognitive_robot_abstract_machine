@@ -30,8 +30,10 @@ from cramph.node import StatechartNode
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
 from semantic_digital_twin.predefined_maps.building_floor import BuildingFloor
-from krrood_spatial_math.spatial_types import Pose
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.adapters.multi_sim import MujocoSim  # noqa: E402
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName  # noqa: E402
@@ -56,7 +58,6 @@ except ModuleNotFoundError:
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.stretch import Stretch
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 
 from .world_snapshot import WorldSnapshot
@@ -98,7 +99,10 @@ def grasp_point_of(arm: Arm) -> np.ndarray:
     end_effector = arm.end_effector
     world = end_effector._world
     return (
-        world.transform(end_effector.tool_P_grasp_when_closed, world.root)
+        world.transform(
+            spatial_object=end_effector.tool_P_grasp_when_closed,
+            target_frame=world.root,
+        )
         .to_np()
         .flatten()[:3]
     )
@@ -122,8 +126,10 @@ def pr2_apartment_context(pr2_apartment_world):
     The shared PR2 apartment world, its robot and the context extensions of its plans,
     returned to its initial model and state after the test.
     """
-    snapshot = WorldSnapshot.capture(pr2_apartment_world)
-    pr2 = pr2_apartment_world.get_semantic_annotations_by_type(PR2)[0]
+    snapshot = WorldSnapshot.capture(world=pr2_apartment_world)
+    pr2 = pr2_apartment_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=PR2
+    )[0]
     yield pr2_apartment_world, pr2, robot_extensions(pr2)
     snapshot.restore()
 
@@ -135,7 +141,7 @@ def simple_pr2_context(simple_pr2_world_setup):
     of its plans, returned to its initial model and state after the test.
     """
     world, robot_view, extensions = simple_pr2_world_setup
-    snapshot = WorldSnapshot.capture(world)
+    snapshot = WorldSnapshot.capture(world=world)
     yield world, robot_view, extensions
     snapshot.restore()
 
@@ -146,8 +152,10 @@ def stretch_apartment_context(stretch_apartment_world):
     The shared Stretch apartment world, its robot and the context extensions of its
     plans, returned to its initial model and state after the test.
     """
-    snapshot = WorldSnapshot.capture(stretch_apartment_world)
-    robot = stretch_apartment_world.get_semantic_annotations_by_type(Stretch)[0]
+    snapshot = WorldSnapshot.capture(world=stretch_apartment_world)
+    robot = stretch_apartment_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Stretch
+    )[0]
     yield stretch_apartment_world, robot, robot_extensions(robot)
     snapshot.restore()
 
@@ -159,8 +167,8 @@ def hsr_apartment_context(hsr_apartment_world):
     returned to its initial model and state after the test.
     """
     world, _, _ = hsr_apartment_world
-    snapshot = WorldSnapshot.capture(world)
-    robot = world.get_semantic_annotations_by_type(HSRB)[0]
+    snapshot = WorldSnapshot.capture(world=world)
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=HSRB)[0]
     yield world, robot, robot_extensions(robot)
     snapshot.restore()
 
@@ -198,7 +206,7 @@ def whole_scene_region(pr2_apartment_context) -> VolumetricBoundingBox:
     """
     world, _, _ = pr2_apartment_context
     return VolumetricBoundingBox(
-        origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root),
         min_x=-10,
         min_y=-10,
         min_z=-10,
@@ -217,7 +225,7 @@ def empty_region(pr2_apartment_context) -> VolumetricBoundingBox:
     """
     world, _, _ = pr2_apartment_context
     return VolumetricBoundingBox(
-        origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root),
         min_x=-10,
         min_y=-10,
         min_z=-10,
@@ -233,7 +241,7 @@ def empty_region(pr2_apartment_context) -> VolumetricBoundingBox:
 def tool_center_point_goal(
     robot: AbstractRobot,
     arm: Arm | None = None,
-    target: Pose | None = None,
+    target: Pose3Dimensional | None = None,
 ) -> CartesianPose:
     """
     Build the goal an action would build to move an arm's tool center point.
@@ -256,7 +264,9 @@ def tool_center_point_goal(
             ).end_effector.tool_frame,
         ),
         goal_pose=(
-            Pose(reference_frame=robot._world.root) if target is None else target
+            Pose3Dimensional(reference_frame=robot._world.root)
+            if target is None
+            else target
         ),
     )
 
@@ -289,7 +299,7 @@ def nodes_of_type(
 # %% a physically simulated world without the physics
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulationThatCountsItsSteps:
     """
     Stands in for a started simulation, counting the physics steps asked of it.
@@ -305,7 +315,7 @@ class SimulationThatCountsItsSteps:
     The world it simulates, without a servo, so nothing is waited for to settle.
     """
 
-    def step_simulation(self, duration: timedelta) -> None:
+    def step_simulation(self, *, duration: timedelta) -> None:
         """
         :param duration: Simulated time to advance.
         """
@@ -365,8 +375,10 @@ def simulated_hsrb() -> Iterator[tuple[HSRB, MujocoSim]]:
     """
     world = World()
     with world.modify_world():
-        world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
-    hsrb = RobotSpecification(HSRB).spawn(world)
+        world.add_kinematic_structure_entity(
+            kinematic_structure_entity=Body(name=PrefixedName(name="floor"))
+        )
+    hsrb = RobotSpecification(semantic_annotation_type=HSRB).spawn(world=world)
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
     yield hsrb, simulation

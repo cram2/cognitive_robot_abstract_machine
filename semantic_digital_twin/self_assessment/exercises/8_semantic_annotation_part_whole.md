@@ -31,12 +31,13 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from krrood_spatial_math.spatial_types import ScrewAxis
-from semantic_digital_twin.semantic_annotations.mixins import HasHandle, HasRootBody
-from semantic_digital_twin.semantic_annotations.part_whole import IsPartWholeRelationship
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import IsPartWholeRelationship
+from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import HasHandle
 from semantic_digital_twin.specifications.connections import ScrewAxisConnectionSpecification
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Drawer, Dresser, Handle
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional, Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.exceptions import ExerciseVerificationFailed
@@ -50,7 +51,7 @@ Your goal:
 - Inside one `with world.modify_world():` block, use `create_with_new_body_in_world` to create
   a `Dresser` named `dresser` (scale `Scale(0.31, 0.31, 0.21)`), a `Drawer` named `drawer`
   (scale `Scale(0.3, 0.3, 0.2)`) that slides on
-  `ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3.X()))`, and a `Handle` named `drawer_handle`
+  `ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3Dimensional.X()))`, and a `Handle` named `drawer_handle`
 - Wire them together with `add`: the handle onto the drawer, the drawer onto the dresser
 - Store the annotations in variables named `dresser`, `drawer`, and `handle`
 
@@ -60,10 +61,10 @@ Your goal:
 # world = World.create_with_root_body()
 # with world.modify_world():
 #     dresser = Dresser.create_with_new_body_in_world(name="dresser", scale=Scale(0.31, 0.31, 0.21), world=world)
-#     drawer = ...  # pass parent_connection_specification=ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3.X()))
+#     drawer = ...  # pass parent_connection_specification=ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3Dimensional.X()))
 #     handle = ...
-#     drawer.add(...)
-#     dresser.add(...)
+#     drawer.add(part=...)
+#     dresser.add(part=...)
 ```
 
 ```{code-cell} ipython3
@@ -71,32 +72,32 @@ Your goal:
 world = World.create_with_root_body()
 with world.modify_world():
     dresser = Dresser.create_with_new_body_in_world(
-        name="dresser", scale=Scale(0.31, 0.31, 0.21), world=world
+        name="dresser", scale=Scale(x=0.31, y=0.31, z=0.21), world=world
     )
     drawer = Drawer.create_with_new_body_in_world(
         name="drawer",
-        scale=Scale(0.3, 0.3, 0.2),
+        scale=Scale(x=0.3, y=0.3, z=0.2),
         world=world,
-        parent_connection_specification=ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3.X())),
+        parent_connection_specification=ScrewAxisConnectionSpecification(screw_axis=ScrewAxis(translation_per_unit_position=Vector3Dimensional.X())),
     )
     handle = Handle.create_with_new_body_in_world(
         name="drawer_handle",
         world=world,
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=-0.15),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=-0.15),
     )
     # One method, routed by type: handle -> drawer.handle
-    drawer.add(handle)
+    drawer.add(part=handle)
     # drawer -> dresser.drawers (a list field, so it is appended)
-    dresser.add(drawer)
+    dresser.add(part=drawer)
 ```
 
 ```{code-cell} ipython3
 :tags: [verify-solution, remove-input]
-if drawer.handle is not handle: raise ExerciseVerificationFailed("The handle should be routed to drawer.handle.")
-if not (isinstance(drawer.movable_joint, ScrewAxisConnection) and drawer.movable_joint.behaves_like_a_prismatic_connection): raise ExerciseVerificationFailed("The drawer should slide on a prismatic connection.")
-if drawer.movable_joint.parent is not dresser.root: raise ExerciseVerificationFailed("The drawer should keep sliding once it is part of the dresser.")
-if drawer not in dresser.drawers: raise ExerciseVerificationFailed("The drawer should be appended to dresser.drawers.")
-if handle.root.parent_connection.parent is not drawer.root: raise ExerciseVerificationFailed("The handle should be a kinematic child of the drawer.")
+if drawer.handle is not handle: raise ExerciseVerificationFailed(requirement="The handle should be routed to drawer.handle.")
+if not (isinstance(drawer.movable_joint, ScrewAxisConnection) and drawer.movable_joint.behaves_like_a_prismatic_connection): raise ExerciseVerificationFailed(requirement="The drawer should slide on a prismatic connection.")
+if drawer.movable_joint.parent is not dresser.root: raise ExerciseVerificationFailed(requirement="The drawer should keep sliding once it is part of the dresser.")
+if drawer not in dresser.drawers: raise ExerciseVerificationFailed(requirement="The drawer should be appended to dresser.drawers.")
+if handle.root.parent_connection.parent is not drawer.root: raise ExerciseVerificationFailed(requirement="The handle should be a kinematic child of the drawer.")
 ```
 
 ## 2. Reuse a mixin, declare a field only for a new part kind
@@ -131,8 +132,8 @@ Your goal:
 #     rack = ToolRack.create_with_new_body_in_world(...)
 #     rack_handle = Handle.create_with_new_body_in_world(...)
 #     rack_latch = SafetyLatch.create_with_new_body_in_world(...)
-#     rack.add(rack_handle)
-#     rack.add(rack_latch)
+#     rack.add(part=rack_handle)
+#     rack.add(part=rack_latch)
 ```
 
 ```{code-cell} ipython3
@@ -158,22 +159,22 @@ class ToolRack(HasHandle):
 
 with world.modify_world():
     rack = ToolRack.create_with_new_body_in_world(
-        name="rack", scale=Scale(0.4, 0.1, 0.3), world=world
+        name="rack", scale=Scale(x=0.4, y=0.1, z=0.3), world=world
     )
     rack_handle = Handle.create_with_new_body_in_world(name="rack_handle", world=world)
     rack_latch = SafetyLatch.create_with_new_body_in_world(
-        name="rack_latch", world=world, scale=Scale(0.02, 0.02, 0.02)
+        name="rack_latch", world=world, scale=Scale(x=0.02, y=0.02, z=0.02)
     )
-    rack.add(rack_handle)
-    rack.add(rack_latch)
+    rack.add(part=rack_handle)
+    rack.add(part=rack_latch)
 ```
 
 ```{code-cell} ipython3
 :tags: [verify-solution, remove-input]
-if ToolRack.__dataclass_fields__["handle"] is not HasHandle.__dataclass_fields__["handle"]: raise ExerciseVerificationFailed("The handle field must come from the HasHandle mixin, not be re-declared.")
-if rack.handle is not rack_handle: raise ExerciseVerificationFailed("The handle should be routed to the inherited rack.handle field.")
-if rack.latch is not rack_latch: raise ExerciseVerificationFailed("The latch should be routed to rack.latch.")
-if rack.label is not None: raise ExerciseVerificationFailed("add must not touch plain fields.")
-if rack_handle.root.parent_connection.parent is not rack.root: raise ExerciseVerificationFailed("The handle should be a kinematic child of the rack.")
-if rack_latch.root.parent_connection.parent is not rack.root: raise ExerciseVerificationFailed("The latch should be a kinematic child of the rack.")
+if ToolRack.__dataclass_fields__["handle"] is not HasHandle.__dataclass_fields__["handle"]: raise ExerciseVerificationFailed(requirement="The handle field must come from the HasHandle mixin, not be re-declared.")
+if rack.handle is not rack_handle: raise ExerciseVerificationFailed(requirement="The handle should be routed to the inherited rack.handle field.")
+if rack.latch is not rack_latch: raise ExerciseVerificationFailed(requirement="The latch should be routed to rack.latch.")
+if rack.label is not None: raise ExerciseVerificationFailed(requirement="add must not touch plain fields.")
+if rack_handle.root.parent_connection.parent is not rack.root: raise ExerciseVerificationFailed(requirement="The handle should be a kinematic child of the rack.")
+if rack_latch.root.parent_connection.parent is not rack.root: raise ExerciseVerificationFailed(requirement="The latch should be a kinematic child of the rack.")
 ```

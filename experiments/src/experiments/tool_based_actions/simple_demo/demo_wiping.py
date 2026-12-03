@@ -11,7 +11,8 @@ from experiments.tool_based_actions.simple_demo.demo_world import (
 from semantic_digital_twin.datastructures.definitions import GripperState, TorsoState
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Sponge
-from krrood_spatial_math.spatial_types import Pose, Pose2D
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
 from coraplex.robot_plans.actions.composite.tool_based import WipingAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
@@ -34,39 +35,41 @@ def main() -> None:
     Build the demo world and run the plan on the simulated robot.
     """
     world = setup_world()
-    pr2 = PR2.from_world(world)
+    pr2 = PR2.from_world(world=world)
 
     sponge_body = attach_sponge(world, pr2.right_arm)
 
     sponge = Sponge(root=sponge_body)
     with world.modify_world():
-        world.add_semantic_annotations([sponge])
+        world.add_semantic_annotations(semantic_annotations=[sponge])
 
     plan = Sequence(
         nodes=[
             SetGripperAction(
                 gripper_configuration=pr2.right_arm.end_effector.default_configuration(
-                    GripperState.CLOSE
+                    state_type=GripperState.CLOSE
                 )
             ),
             ParkArmsAction(arms=pr2.all_arms),
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             NavigateAction(
-                planar_goal_pose=Pose2D.from_xy_yaw(
-                    *BASE_POSITION_XYZ[:2], reference_frame=world.root
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                    x=BASE_POSITION_XYZ[0],
+                    y=BASE_POSITION_XYZ[1],
+                    reference_frame=world.root,
                 )
             ),
             WipingAction(
                 arm=pr2.right_arm,
                 tool=sponge,
-                target_pose=Pose.from_xyz_rpy(
+                target_pose=Pose3Dimensional.from_xyz_rpy(
                     *TARGET_POSITION_XYZ, reference_frame=world.root
                 ),
             ),
         ]
     )
 
-    with RobotDemonstrationRosSession.start("wiping_demo") as ros_session:
+    with RobotDemonstrationRosSession.start(node_name="wiping_demo") as ros_session:
         executor = KinematicallySimulatedPlanExecutor(
             context=StatechartContext.with_extensions(
                 world=world, extensions=[RobotAccess(robot=pr2)]

@@ -17,9 +17,9 @@ kernelspec:
 Many semantic annotations are made of *parts*: a drawer has a handle and a slider, a dresser has
 drawers and doors. This structural *part-of* relation is the **part-whole relationship**, and the
 semantic digital twin models it with the single, type-routed method
-{py:meth}`semantic_digital_twin.semantic_annotations.mixins.PartWholeRelationship.add`.
+{py:meth}`semantic_digital_twin.semantic_annotations.part_whole.relationship.HasParts.add`.
 
-Calling `whole.add(part)` does two things:
+Calling `whole.add(part=part)` does two things:
 
 1. It finds the typed *part-whole relationship field* of `whole` whose element type matches
    `type(part)` and stores the part there (a single-valued field like `handle`, or appends to a
@@ -48,7 +48,7 @@ drawer hangs from, which `drawer.movable_joint` returns.
 ```{code-cell} ipython3
 import numpy as np
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional, Vector3Dimensional
 from krrood_spatial_math.spatial_types import ScrewAxis
 from semantic_digital_twin.specifications.connections import ScrewAxisConnectionSpecification
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Drawer, Handle, Dresser
@@ -61,29 +61,29 @@ world = World.create_with_root_body()
 with world.modify_world():
     dresser = Dresser.create_with_new_body_in_world(
         name="dresser",
-        scale=Scale(0.31, 0.31, 0.21),
+        scale=Scale(x=0.31, y=0.31, z=0.21),
         world=world,
-        world_root_T_self=HomogeneousTransformationMatrix(),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional(),
     )
     drawer = Drawer.create_with_new_body_in_world(
         name="drawer",
-        scale=Scale(0.3, 0.3, 0.2),
+        scale=Scale(x=0.3, y=0.3, z=0.2),
         world=world,
-        world_root_T_self=HomogeneousTransformationMatrix(),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional(),
         parent_connection_specification=ScrewAxisConnectionSpecification(
-            screw_axis=ScrewAxis(translation_per_unit_position=Vector3.X()),
+            screw_axis=ScrewAxis(translation_per_unit_position=Vector3Dimensional.X()),
         ),
     )
     handle = Handle.create_with_new_body_in_world(
         name="drawer_handle",
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=-0.15),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=-0.15),
         world=world,
     )
 
     # One method, routed by type: handle -> drawer.handle
-    drawer.add(handle)
+    drawer.add(part=handle)
     # drawer -> dresser.drawers (a list field, so it is appended)
-    dresser.add(drawer)
+    dresser.add(part=drawer)
 
 # add routed each part to the field whose element type it matches.
 assert drawer.handle is handle
@@ -94,7 +94,7 @@ print("drawer.handle:", drawer.handle)
 print("drawer.movable_joint:", drawer.movable_joint)
 print("dresser.drawers:", dresser.drawers)
 
-rt = RayTracer(world)
+rt = RayTracer(world=world)
 rt.update_scene()
 rt.scene.show("jupyter")
 ```
@@ -120,8 +120,9 @@ field of its own.
 from dataclasses import dataclass, field
 from typing import Optional
 
-from semantic_digital_twin.semantic_annotations.mixins import HasHandle, HasRootBody
-from semantic_digital_twin.semantic_annotations.part_whole import IsPartWholeRelationship
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import IsPartWholeRelationship
+from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import HasHandle
 
 @dataclass(eq=False)
 class EmergencyButton(HasRootBody):
@@ -148,26 +149,26 @@ Now we can build a `ControlPanel` and add its parts exactly like the built-in an
 with world.modify_world():
     panel = ControlPanel.create_with_new_body_in_world(
         name="panel",
-        scale=Scale(0.3, 0.2, 0.02),
+        scale=Scale(x=0.3, y=0.2, z=0.02),
         world=world,
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(z=0.5),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(z=0.5),
     )
     panel_handle = Handle.create_with_new_body_in_world(
         name="panel_handle",
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.1, z=0.5, roll=np.pi / 2
         ),
         world=world,
-        scale=Scale(0.05, 0.02, 0.1),
+        scale=Scale(x=0.05, y=0.02, z=0.1),
     )
     panel_button = EmergencyButton.create_with_new_body_in_world(
         name="panel_button",
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(x=-0.1, z=0.5),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=-0.1, z=0.5),
         world=world,
-        scale=Scale(0.03, 0.03, 0.02),
+        scale=Scale(x=0.03, y=0.03, z=0.02),
     )
-    panel.add(panel_handle)
-    panel.add(panel_button)
+    panel.add(part=panel_handle)
+    panel.add(part=panel_button)
 
 assert panel.handle is panel_handle
 assert panel.emergency_button is panel_button
@@ -177,23 +178,23 @@ print("panel.emergency_button is panel_button:", panel.emergency_button is panel
 
 If you try to add a part whose type matches none of the part-whole relationship fields, `add`
 refuses with
-{py:class}`semantic_digital_twin.exceptions.CannotBeAPartOf` — a `ControlPanel` has nowhere to put
+{py:class}`semantic_digital_twin.exceptions.NoFieldAcceptsEntity` — a `ControlPanel` has nowhere to put
 a `Drawer`:
 
 ```{code-cell} ipython3
-from semantic_digital_twin.exceptions import CannotBeAPartOf
+from semantic_digital_twin.exceptions import NoFieldAcceptsEntity
 
 with world.modify_world():
     stray_drawer = Drawer.create_with_new_body_in_world(
         name="stray_drawer",
-        scale=Scale(0.2, 0.2, 0.2),
+        scale=Scale(x=0.2, y=0.2, z=0.2),
         world=world,
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(y=0.6),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(y=0.6),
     )
     rejected = False
     try:
-        panel.add(stray_drawer)
-    except CannotBeAPartOf as error:
+        panel.add(part=stray_drawer)
+    except NoFieldAcceptsEntity as error:
         rejected = True
         print("Rejected as expected:", error)
 

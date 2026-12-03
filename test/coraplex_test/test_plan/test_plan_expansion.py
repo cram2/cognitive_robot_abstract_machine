@@ -35,8 +35,13 @@ from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Point3, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 
 from ..conftest import expand, motion_nodes_of, tool_center_point_goal
@@ -62,7 +67,7 @@ def _compile(plan: StatechartNode, extensions: list[ContextExtension]) -> Statec
     """
     executor = simulated_executor(extensions)
     statechart = statechart_of(executor, plan)
-    executor.prepare(statechart)
+    executor.prepare(statechart=statechart)
     statechart.compiler.compile()
     return statechart
 
@@ -251,13 +256,15 @@ def test_a_reach_runs_to_its_target(pr2_apartment_context, rclpy_node) -> None:
     """
     world, view, extensions = pr2_apartment_context
 
-    milk_connection = world.get_body_by_name("milk.stl").parent_connection
-    milk_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+    milk_connection = world.get_body_by_name(name="milk.stl").parent_connection
+    milk_connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         2, 1.5, 0.7, 0, 0, 0, reference_frame=milk_connection.parent
     )
     reach = ReachAction(
         grasp_candidate=GraspCandidate.from_body_origin(
-            graspable=world.get_semantic_annotations_by_type(Milk)[0]
+            graspable=world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Milk
+            )[0]
         ),
         arm=view.right_arm,
     )
@@ -278,9 +285,9 @@ def test_a_pick_up_moves_the_object_to_the_gripper_between_closing_and_lifting(
 
     root = expand(
         PickUpAction(
-            grasp_candidate=world.get_semantic_annotations_by_type(Milk)[
-                0
-            ].grasp_candidates()[0],
+            grasp_candidate=world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Milk
+            )[0].grasp_candidates()[0],
             arm=view.right_arm,
         ),
         extensions,
@@ -314,10 +321,14 @@ def test_a_transport_runs_with_its_underspecified_steps(
             MoveTorsoAction(torso_state=TorsoState.HIGH),
             ParkArmsAction(arms=view.all_arms),
             TransportAction.from_graspable_by_closest_grasps(
-                world.get_semantic_annotations_by_type(Milk)[0],
-                Pose.from_xyz_rpy(2.37, 2.5, 1.05, reference_frame=world.root),
-                view.right_arm,
-                context_of(extensions),
+                graspable=world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=Milk
+                )[0],
+                goal_pose=Pose3Dimensional.from_xyz_rpy(
+                    2.37, 2.5, 1.05, reference_frame=world.root
+                ),
+                arm=view.right_arm,
+                context=context_of(extensions),
             ),
         ]
     )
@@ -337,9 +348,11 @@ def test_perceiving_runs_between_the_motions_around_it(pr2_apartment_context) ->
     """
     world, view, extensions = pr2_apartment_context
     query = PerceptionQuery(
-        Milk,
-        VolumetricBoundingBox(
-            origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+        semantic_annotation=Milk,
+        region=VolumetricBoundingBox(
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=world.root
+            ),
             min_x=-10,
             min_y=-10,
             min_z=-10,
@@ -347,8 +360,8 @@ def test_perceiving_runs_between_the_motions_around_it(pr2_apartment_context) ->
             max_y=10,
             max_z=10,
         ),
-        view,
-        world,
+        robot=view,
+        world=world,
     )
 
     root = expand(
@@ -420,7 +433,7 @@ def test_a_reach_does_not_perceive_by_default(pr2_apartment_context) -> None:
     the caller did not ask for.
     """
     world, view, extensions = pr2_apartment_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
 
     plan = reach_action(milk, view)
 
@@ -441,7 +454,7 @@ def test_pick_up_motions_follow_the_object_moved_after_expansion(
     Keeping the motion targets in the object's own frame is what lets them follow it.
     """
     world, view, extensions = pr2_apartment_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     milk_body = milk.root
 
     plan = PickUpAction(grasp_candidate=milk.grasp_candidates()[0], arm=view.right_arm)
@@ -451,21 +464,27 @@ def test_pick_up_motions_follow_the_object_moved_after_expansion(
         if isinstance(node, CartesianPose)
     ]
     positions_before = [
-        world.transform(target, world.root).position.to_np().flatten()[:3]
+        world.transform(spatial_object=target, target_frame=world.root)
+        .position.to_np()
+        .flatten()[:3]
         for target in targets
     ]
 
     displacement = np.array([0.25, -0.4, 0.1])
-    milk_body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        *(milk_body.global_pose.position.to_np().flatten()[:3] + displacement),
-        reference_frame=world.root,
+    milk_body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            *(milk_body.global_pose.position.to_np().flatten()[:3] + displacement),
+            reference_frame=world.root,
+        )
     )
 
     assert targets
     assert all(target.reference_frame is milk_body for target in targets)
     for target, position_before in zip(targets, positions_before):
         np.testing.assert_allclose(
-            world.transform(target, world.root).position.to_np().flatten()[:3],
+            world.transform(spatial_object=target, target_frame=world.root)
+            .position.to_np()
+            .flatten()[:3],
             position_before + displacement,
             atol=1e-9,
         )

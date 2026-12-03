@@ -125,7 +125,8 @@ class MotionControl(TickingExecutorExtension):
 
     def after_tick(self, *, executor: StatechartExecutor) -> None:
         """
-        Apply the command :attr:`qp_controller` computes for the state the tick left.
+        Computes the next command of :attr:`qp_controller` and applies it to the world;
+        does nothing without a controller.
         """
         if self.qp_controller is None:
             return
@@ -265,7 +266,9 @@ class WorldStateTrajectoryRecording(TickingExecutorExtension):
         Drops the recorded trajectory and starts a new one with the current world state,
         whether or not :attr:`appends_every_tick` is on.
         """
-        self.plotter.reset(executor.context.world.state, executor.time)
+        self.plotter.reset(
+            initial_state=executor.context.world.state, time=executor.time
+        )
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
         """
@@ -289,8 +292,8 @@ class WorldStateTrajectoryRecording(TickingExecutorExtension):
             return
         state = executor.context.world.state
         trajectory = self.plotter.world_state_trajectory
-        if not trajectory.records_degrees_of_freedom_of(state):
-            self.plotter.reset(state, executor.time)
+        if not trajectory.records_degrees_of_freedom_of(state=state):
+            self.plotter.reset(initial_state=state, time=executor.time)
             return
-        trajectory.adopt_world_model_of(state)
-        trajectory.append(state, executor.time)
+        trajectory.adopt_world_model_of(state=state)
+        trajectory.append(state=state, time=executor.time)

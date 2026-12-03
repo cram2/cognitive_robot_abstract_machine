@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin import logger
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
@@ -75,13 +75,17 @@ def _record_trajectory(
     # Start at a non-zero time to verify normalization in the plotter
     start_time = 10.0
 
-    moving_degree_of_freedom_id = world.get_connection(right_parent, right_child).dof.id
+    moving_degree_of_freedom_id = world.get_connection(
+        parent=right_parent, child=right_child
+    ).dof.id
 
     # Offset initial position of the moving DOF to exercise center_positions
     world.state[moving_degree_of_freedom_id].position = 5.0
     world.notify_state_change()
 
-    trajectory = WorldStateTrajectory.from_world_state(world.state, start_time)
+    trajectory = WorldStateTrajectory.from_world_state(
+        state=world.state, time=start_time
+    )
 
     # Apply a jerk command to the moving DOF only; keep the others zero
     command = np.zeros(len(world.state))
@@ -94,7 +98,7 @@ def _record_trajectory(
         world.apply_control_commands(
             commands=command, dt=time_step, derivative=Derivatives.jerk
         )
-        trajectory.append(world.state, time)
+        trajectory.append(state=world.state, time=time)
 
     return trajectory
 
@@ -107,30 +111,30 @@ def _record_a_few_of_many_joints_moving(
     of which only the last `moving` in name order move.
     """
     world = World()
-    root = Body(name=PrefixedName("root"))
+    root = Body(name=PrefixedName(name="root"))
     degrees_of_freedom = []
     with world.modify_world():
-        world.add_kinematic_structure_entity(root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         for index in range(joints):
             degree_of_freedom = DegreeOfFreedom(
-                name=PrefixedName(f"joint_{index:02d}"),
+                name=PrefixedName(name=f"joint_{index:02d}"),
                 limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                     maximum_speed=1
                 ),
             )
-            world.add_degree_of_freedom(degree_of_freedom)
+            world.add_degree_of_freedom(dof=degree_of_freedom)
             world.add_connection(
-                ScrewAxisConnection(
+                connection=ScrewAxisConnection(
                     screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                        axis=Vector3.X(reference_frame=root)
+                        axis=Vector3Dimensional.X(reference_frame=root)
                     ),
                     parent=root,
-                    child=Body(name=PrefixedName(f"link_{index:02d}")),
+                    child=Body(name=PrefixedName(name=f"link_{index:02d}")),
                     raw_dof=degree_of_freedom,
                 )
             )
             degrees_of_freedom.append(degree_of_freedom)
-    trajectory = WorldStateTrajectory.from_world_state(world.state, 0.0)
+    trajectory = WorldStateTrajectory.from_world_state(state=world.state, time=0.0)
     command = np.zeros(len(world.state))
     for degree_of_freedom in degrees_of_freedom[-moving:]:
         command[trajectory._index[degree_of_freedom.id]] = 1.0
@@ -139,7 +143,7 @@ def _record_a_few_of_many_joints_moving(
         world.apply_control_commands(
             commands=command, dt=time_step, derivative=Derivatives.jerk
         )
-        trajectory.append(world.state, step * time_step)
+        trajectory.append(state=world.state, time=step * time_step)
     return trajectory
 
 
@@ -382,7 +386,7 @@ def test_a_trajectory_of_one_state_is_not_plotted(world_setup, tmp_path):
     """
     world, *_ = world_setup
     plotter = WorldStateTrajectoryPlotter()
-    plotter.reset(world.state)
+    plotter.reset(initial_state=world.state)
     file_name = tmp_path / "trajectory.pdf"
 
     plotter.plot_trajectory(file_name=file_name)

@@ -16,7 +16,10 @@ from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl, WorldStateTrajectoryRecording
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPosition
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.world_entity import Body
@@ -75,7 +78,7 @@ def _compile_a_recorded_drive(world: World) -> StatechartExecutor:
     statechart.add_node(
         node=CartesianPosition(
             kinematic_chain=KinematicChain(root=world.root, tip=_robot(world)),
-            goal_point=Point3(x=5, reference_frame=world.root),
+            goal_point=Point3Dimensional(x=5, reference_frame=world.root),
             name=str(_robot(world).name),
         )
     )
@@ -87,7 +90,7 @@ def _robot(world: World) -> Body:
     """
     :return: The body of the robot of `world`.
     """
-    return world.get_kinematic_structure_entity_by_name("bot")
+    return world.get_kinematic_structure_entity_by_name(name="bot")
 
 
 def _tick(executor: StatechartExecutor, ticks: int) -> None:
@@ -111,13 +114,13 @@ def _add_box_next_to_the_robot(world: World) -> Body:
     """
     :return: A box fixed to the root of `world`, half a metre in front of the origin.
     """
-    box = Body(name=PrefixedName("box"))
+    box = Body(name=PrefixedName(name="box"))
     with world.modify_world():
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=world.root,
                 child=box,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.5
                 ),
             )
@@ -157,7 +160,7 @@ def test_the_world_state_recorded_before_a_branch_moved_is_kept(
     state_at_compile = world.state._data.copy()
     _tick(executor, ticks.before)
 
-    world.move_branch(box, _robot(world))
+    world.move_branch(branch_root=box, new_parent=_robot(world))
     _tick(executor, ticks.after)
 
     trajectory = _world_state_trajectory(executor)

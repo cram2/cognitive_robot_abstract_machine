@@ -11,7 +11,9 @@ from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecu
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     OmniDrive,
@@ -72,7 +74,9 @@ class GiskardTester(ABC):
         """
         :return: Whether the robot drives with an omnidirectional drive.
         """
-        robot = self.world.get_semantic_annotations_by_type(AbstractRobot)[0]
+        robot = self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )[0]
         return isinstance(robot.drive, OmniDrive)
 
     def wait_for_cycles(self, *, number_of_cycles: int = 5) -> None:
@@ -111,7 +115,7 @@ class GiskardTester(ABC):
         *,
         name: str,
         size: tuple[float, float, float],
-        pose: HomogeneousTransformationMatrix,
+        pose: HomogeneousTransformationMatrix3Dimensional,
         parent_link: KinematicStructureEntity | None = None,
     ) -> None:
         """
@@ -129,17 +133,17 @@ class GiskardTester(ABC):
             target_frame=parent_link,
         )
         with self.api.world.modify_world():
-            box = Body(name=PrefixedName(name))
-            box_shape = Box(scale=Scale(*size))
-            box.collision.append(box_shape)
-            box.visual.append(box_shape)
+            box = Body(name=PrefixedName(name=name))
+            box_shape = Box(scale=Scale(x=size[0], y=size[1], z=size[2]))
+            box.collision.append(shape=box_shape)
+            box.visual.append(shape=box_shape)
 
             connection = FixedConnection(
                 parent=parent_link,
                 child=box,
                 parent_T_connection_expression=parent_T_pose,
             )
-            self.api.world.add_connection(connection)
+            self.api.world.add_connection(connection=connection)
         self.wait_for_cycles()
 
     def add_urdf_to_world(
@@ -147,7 +151,7 @@ class GiskardTester(ABC):
         *,
         name: str,
         file_path: str,
-        pose: HomogeneousTransformationMatrix,
+        pose: HomogeneousTransformationMatrix3Dimensional,
         parent_link: str | PrefixedName | None = None,
     ) -> None:
         """
@@ -164,9 +168,9 @@ class GiskardTester(ABC):
             parent_link = self.api.world.root
         else:
             parent_link = self.api.world.get_kinematic_structure_entity_by_name(
-                parent_link
+                name=parent_link
             )
-        urdf_parser = URDFParser.from_file(file_path, prefix=name)
+        urdf_parser = URDFParser.from_file(file_path=file_path, prefix=name)
         world_from_urdf = urdf_parser.create_world()
         with self.api.world.modify_world():
             parent_C_urdf_root = FixedConnection(
@@ -175,7 +179,7 @@ class GiskardTester(ABC):
                 parent_T_connection_expression=pose,
             )
             self.api.world.merge_world(
-                world_from_urdf, root_connection=parent_C_urdf_root
+                other=world_from_urdf, root_connection=parent_C_urdf_root
             )
 
         self.wait_for_cycles()

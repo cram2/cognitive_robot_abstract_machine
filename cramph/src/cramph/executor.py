@@ -1,3 +1,8 @@
+"""
+Executors that tick statecharts, the pacers that set how fast they loop, and the
+extensions that add behaviour around them.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -186,7 +191,9 @@ class SteppedSimulationPacer(Pacer):
     """
 
     def sleep(self) -> None:
-        self.simulation.step_simulation(timedelta(seconds=1 / self.target_frequency))
+        self.simulation.step_simulation(
+            duration=timedelta(seconds=1 / self.target_frequency)
+        )
 
     @property
     def measured_degrees_of_freedom(self) -> list[DegreeOfFreedom]:

@@ -65,8 +65,10 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Milk,
     Spoon,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 
 # %% what the scene is built from
@@ -94,7 +96,7 @@ class SceneFile(StrEnum):
                 SearchPathFileResolver(root_directories=[resources]),
                 PackageUriResolver(),
             ]
-        ).resolve(self.value)
+        ).resolve(uri=self.value)
 
 
 class ApartmentBody(StrEnum):
@@ -110,7 +112,7 @@ class ApartmentBody(StrEnum):
     SPOON_DRAWER = "cabinet10_drawer_top"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlaceSettingObject:
     """
     One object of the place setting: what it is, where it starts, and where it is laid.
@@ -128,7 +130,7 @@ class PlaceSettingObject:
     The mesh the object is shaped by.
     """
 
-    start: HomogeneousTransformationMatrix
+    start: HomogeneousTransformationMatrix3Dimensional
     """
     Where the object stands before the plan begins, in :attr:`starts_on`'s frame.
     """
@@ -164,7 +166,7 @@ class PlaceSettingObject:
     Which way the object faces once it has been laid down.
     """
 
-    def spawn(self, world: World) -> None:
+    def spawn(self, *, world: World) -> None:
         """
         Put the object where it starts and name it among the world's annotations.
 
@@ -174,18 +176,20 @@ class PlaceSettingObject:
         SemanticAnnotationWithRootSpecification(
             name=name,
             semantic_annotation_type=self.semantic_annotation_type,
-            root_specification=BodySpecification.mesh(name, self.mesh.path),
+            root_specification=BodySpecification.mesh(
+                name=name, filename=self.mesh.path
+            ),
         ).spawn(
-            world,
+            world=world,
             parent=(
                 None
                 if self.starts_on is None
-                else world.get_body_by_name(self.starts_on)
+                else world.get_body_by_name(name=self.starts_on)
             ),
             parent_T_self=self.start,
         )
 
-    def annotation_in(self, world: World) -> HasRootKinematicStructureEntity:
+    def annotation_in(self, *, world: World) -> HasRootKinematicStructureEntity:
         """
         :param world: The world the object was spawned into.
         :return: The annotation naming the object, as the plan refers to it.
@@ -201,12 +205,12 @@ class PlaceSettingObject:
             ).evaluate()
         )
 
-    def target_location(self, world: World) -> Pose:
+    def target_location(self, *, world: World) -> Pose3Dimensional:
         """
         :param world: The world the table stands in.
         :return: Where on the table the object is laid.
         """
-        return Pose.from_xyz_rpy(
+        return Pose3Dimensional.from_xyz_rpy(
             self.along_table,
             self.across_table,
             self.height,
@@ -218,7 +222,7 @@ class PlaceSettingObject:
 # %% the demonstration
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BulletWorldDemonstration(RobotDemonstration):
     """
     The PR2 transports the milk, a bowl and a spoon onto the table in the apartment.
@@ -226,9 +230,9 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     ros_node_name: str = "bullet_world_demo_node"
 
-    robot_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            1.1, 2.5, 0
+    robot_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.1, 2.5, 0)
         )
     )
     """
@@ -239,9 +243,11 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     milk: PlaceSettingObject = field(
         default_factory=lambda: PlaceSettingObject(
-            Milk,
-            SceneFile.MILK,
-            HomogeneousTransformationMatrix.from_xyz_rpy(2.37, 2, 1.0345),
+            semantic_annotation_type=Milk,
+            mesh=SceneFile.MILK,
+            start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                2.37, 2, 1.0345
+            ),
             along_table=4.8,
             height=0.81,
         )
@@ -252,9 +258,11 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     bowl: PlaceSettingObject = field(
         default_factory=lambda: PlaceSettingObject(
-            Bowl,
-            SceneFile.BOWL,
-            HomogeneousTransformationMatrix.from_xyz_rpy(2.4, 2.2, 0.98),
+            semantic_annotation_type=Bowl,
+            mesh=SceneFile.BOWL,
+            start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                2.4, 2.2, 0.98
+            ),
             along_table=5.0,
             height=0.76,
         )
@@ -265,9 +273,11 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     spoon: PlaceSettingObject = field(
         default_factory=lambda: PlaceSettingObject(
-            Spoon,
-            SceneFile.SPOON,
-            HomogeneousTransformationMatrix.from_xyz_rpy(-0.05, -0.05, -0.01),
+            semantic_annotation_type=Spoon,
+            mesh=SceneFile.SPOON,
+            start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                -0.05, -0.05, -0.01
+            ),
             along_table=5.2,
             height=0.73,
             across_table=3.25,
@@ -290,7 +300,7 @@ class BulletWorldDemonstration(RobotDemonstration):
         """
         :return: The apartment.
         """
-        return WorldSpecification.from_urdf(SceneFile.APARTMENT.path)
+        return WorldSpecification.from_urdf(file_path=SceneFile.APARTMENT.path)
 
     def robot_specification(self) -> RobotSpecification:
         """
@@ -300,30 +310,34 @@ class BulletWorldDemonstration(RobotDemonstration):
             semantic_annotation_type=self.used_robot, localization_pose=self.robot_start
         )
 
-    def is_scene_populated(self, world: World) -> bool:
-        return world.is_kinematic_structure_entity_in_world_by_name(ApartmentBody.ROOT)
+    def is_scene_populated(self, *, world: World) -> bool:
+        return world.is_kinematic_structure_entity_in_world_by_name(
+            name=ApartmentBody.ROOT
+        )
 
-    def populate_scene(self, world: World) -> None:
+    def populate_scene(self, *, world: World) -> None:
         """
         Put the place setting where it starts out, and let the world reasoner annotate
         the apartment's furniture, including the drawer the spoon lies in.
         """
         for placed_object in self.place_setting:
-            placed_object.spawn(world)
+            placed_object.spawn(world=world)
 
         with world.modify_world():
-            WorldReasoner(world).reason()
+            WorldReasoner(world=world).reason()
 
-    def build_context_extensions(self, world: World) -> list[ContextExtension]:
+    def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         return [
             RobotAccess(
-                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+                robot=world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=self.used_robot
+                )[0]
             ),
             StatementGrounding(),
             PlanRewriting(transformations=[OpenDrawerBeforeMoveAndPickUp()]),
         ]
 
-    def segment_events(self, world: World) -> AbstractContextManager:
+    def segment_events(self, *, world: World) -> AbstractContextManager:
         """
         Detect the place setting being grasped, picked up, placed and contained.
         """
@@ -341,7 +355,7 @@ class BulletWorldDemonstration(RobotDemonstration):
             ),
         )
 
-    def build_statechart(self, context: StatechartContext) -> Statechart:
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         Carry each object to its place on the table.
         """
@@ -355,22 +369,22 @@ class BulletWorldDemonstration(RobotDemonstration):
                     ParkArmsAction(arms=robot.all_arms),
                     MoveTorsoAction(torso_state=TorsoState.HIGH),
                     TransportAction.from_graspable_by_closest_grasps(
-                        self.milk.annotation_in(world),
-                        self.milk.target_location(world),
-                        left_arm,
-                        context,
+                        graspable=self.milk.annotation_in(world=world),
+                        goal_pose=self.milk.target_location(world=world),
+                        arm=left_arm,
+                        context=context,
                     ),
                     TransportAction.from_graspable_by_closest_grasps(
-                        self.bowl.annotation_in(world),
-                        self.bowl.target_location(world),
-                        left_arm,
-                        context,
+                        graspable=self.bowl.annotation_in(world=world),
+                        goal_pose=self.bowl.target_location(world=world),
+                        arm=left_arm,
+                        context=context,
                     ),
                     TransportAction.from_graspable_by_closest_grasps(
-                        self.spoon.annotation_in(world),
-                        self.spoon.target_location(world),
-                        left_arm,
-                        context,
+                        graspable=self.spoon.annotation_in(world=world),
+                        goal_pose=self.spoon.target_location(world=world),
+                        arm=left_arm,
+                        context=context,
                     ),
                 ]
             )

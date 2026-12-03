@@ -15,7 +15,10 @@ from semantic_digital_twin.exceptions import PointOccupiedError
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     SemanticEnvironmentAnnotation,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
     Shape,
@@ -50,56 +53,56 @@ logger = logging.getLogger(__name__)
 # krrood.class_diagrams.mocking.MockedClass.
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedConvexSet(MockedClass):
     """
     Mocked class for ConvexSet in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedHPolyhedron(MockedClass):
     """
     Mocked class for HPolyhedron in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedIris(MockedClass):
     """
     Mocked class for the Iris function in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedIrisOptions(MockedClass):
     """
     Mocked class for IrisOptions in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedPoint(MockedClass):
     """
     Mocked class for Point in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedVPolytope(MockedClass):
     """
     Mocked class for VPolytope in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedGcsTrajectoryOptimization(MockedClass):
     """
     Mocked class for GcsTrajectoryOptimization in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedSubgraph(MockedClass):
     """
     Mocked class for GcsTrajectoryOptimization.Subgraph in pydrake.
@@ -152,7 +155,7 @@ def _default_iris_options() -> IrisOptions:
     return options
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IrisSeedingSettings:
     """
     Settings controlling how many IRIS regions :class:`GraphOfConvexPolygons` grows, and
@@ -182,7 +185,9 @@ class IrisSeedingSettings:
     Options forwarded to every :func:`pydrake.geometry.optimization.Iris` call.
     """
 
-    def coverage_grid_seeds(self, lower: Point3, upper: Point3) -> list[Point3]:
+    def coverage_grid_seeds(
+        self, *, lower: Point3Dimensional, upper: Point3Dimensional
+    ) -> list[Point3Dimensional]:
         """
         Build a regular grid of candidate seed points strictly inside the axis-aligned
         box spanned by ``lower`` and ``upper``.
@@ -203,13 +208,13 @@ class IrisSeedingSettings:
         ]
         grid = np.meshgrid(*axes, indexing="ij")
         return [
-            Point3(*point, reference_frame=reference_frame)
+            Point3Dimensional(*point, reference_frame=reference_frame)
             for point in np.stack(grid, axis=-1).reshape(-1, 3)
         ]
 
 
 def _validate_and_convert_domain(
-    search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+    search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
 ) -> HPolyhedron:
     """
     Convert a search space into the single, finite ``HPolyhedron`` domain IRIS grows
@@ -270,22 +275,27 @@ def _shape_to_convex_set(
     :return: A ``VPolytope`` built from the shape's own mesh if it is convex, or an
         ``HPolyhedron`` bounding box otherwise.
     """
-    world_mesh = shape.mesh_in_frame(target_frame)
+    world_mesh = shape.mesh_in_frame(target_frame=target_frame)
 
     if world_mesh.is_convex:
         vertices = _bloat_convex_hull_points(world_mesh.vertices, bloat_x, bloat_y)
         return VPolytope(vertices.T)
 
     bounding_box = shape.local_frame_bounding_box.transform_to_origin(
-        HomogeneousTransformationMatrix(reference_frame=target_frame)
-    ).bloat(bloat_x, bloat_y, 0.01)
+        reference_T_new_origin=HomogeneousTransformationMatrix3Dimensional(
+            reference_frame=target_frame
+        )
+    ).bloat(x_amount=bloat_x, y_amount=bloat_y, z_amount=0.01)
     bounds = bounding_box.to_array_bounds()
     return HPolyhedron.MakeBox(bounds.lower, bounds.upper)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphOfConvexPolygons(
-    GraphOfConvexSets[Point3, BoundingBoxCollection[VolumetricBoundingBox, Point3]]
+    GraphOfConvexSets[
+        Point3Dimensional,
+        BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
+    ]
 ):
     """
     A graph of convex sets whose regions are grown by Drake's IRIS algorithm and solved
@@ -348,11 +358,12 @@ class GraphOfConvexPolygons(
     @classmethod
     def from_world(
         cls,
+        *,
         world: World,
-        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         bloat_obstacles: float = 0.0,
         seeding_settings: IrisSeedingSettings | None = None,
-        extra_seed_points: Sequence[Point3] = (),
+        extra_seed_points: Sequence[Point3Dimensional] = (),
     ) -> GraphOfConvexPolygons:
         """
         Grow IRIS regions covering the free space of *world* within *search_space*.
@@ -370,7 +381,7 @@ class GraphOfConvexPolygons(
             even if the grid would otherwise miss them.
         :return: A graph ready to answer repeated :meth:`path_from_to` queries.
         """
-        result = cls(world, search_space)
+        result = cls(world=world, search_space=search_space)
         settings = seeding_settings or IrisSeedingSettings()
         domain = _validate_and_convert_domain(result.search_space)
 
@@ -388,14 +399,16 @@ class GraphOfConvexPolygons(
 
         search_box = result.search_space.bounding_boxes[0]
         seeds = list(extra_seed_points) + settings.coverage_grid_seeds(
-            search_box.lower, search_box.upper
+            lower=search_box.lower, upper=search_box.upper
         )
 
         regions: list[HPolyhedron] = []
         for seed_point in seeds:
             if len(regions) >= settings.max_regions:
                 break
-            seed = world.transform(seed_point, world.root).to_np()[:3]
+            seed = world.transform(
+                spatial_object=seed_point, target_frame=world.root
+            ).to_np()[:3]
             if any(obstacle.PointInSet(seed) for obstacle in result.obstacles):
                 continue
             if any(region.PointInSet(seed) for region in regions):
@@ -409,7 +422,9 @@ class GraphOfConvexPolygons(
         result._trajectory_optimization.AddPathLengthCost()
         return result
 
-    def path_from_to(self, start: Point3, goal: Point3) -> list[Point3] | None:
+    def path_from_to(
+        self, *, start: Point3Dimensional, goal: Point3Dimensional
+    ) -> list[Point3Dimensional] | None:
         """
         Calculate a connected path from a start pose to a goal pose.
 
@@ -419,13 +434,17 @@ class GraphOfConvexPolygons(
             covers a path between them.
         :raises PointOccupiedError: If ``start`` or ``goal`` lies inside an obstacle.
         """
-        start_array = self.world.transform(start, self.world.root).to_np()[:3]
-        goal_array = self.world.transform(goal, self.world.root).to_np()[:3]
+        start_array = self.world.transform(
+            spatial_object=start, target_frame=self.world.root
+        ).to_np()[:3]
+        goal_array = self.world.transform(
+            spatial_object=goal, target_frame=self.world.root
+        ).to_np()[:3]
 
         if any(obstacle.PointInSet(start_array) for obstacle in self.obstacles):
-            raise PointOccupiedError(start)
+            raise PointOccupiedError(point=start)
         if any(obstacle.PointInSet(goal_array) for obstacle in self.obstacles):
-            raise PointOccupiedError(goal)
+            raise PointOccupiedError(point=goal)
 
         self._clear_previous_query()
         source_subgraph = self._trajectory_optimization.AddRegions(
@@ -446,7 +465,9 @@ class GraphOfConvexPolygons(
 
         breakpoints = trajectory.get_segment_times()
         interior_waypoints = [
-            Point3(*trajectory.value(t).flatten(), reference_frame=self.world.root)
+            Point3Dimensional(
+                *trajectory.value(t).flatten(), reference_frame=self.world.root
+            )
             for t in breakpoints[1:-1]
         ]
         return [start] + interior_waypoints + [goal]
