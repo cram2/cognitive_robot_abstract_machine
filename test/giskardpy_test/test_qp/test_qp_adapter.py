@@ -9,6 +9,7 @@ from giskardpy.qp.enforcement_strategy import (
     SystemDynamicsStrategy,
     IntegralStrategy,
     VelocityStrategy,
+    SampledVelocityStrategy,
     ExpressionEnforcementStrategy,
 )
 from giskardpy.qp.exceptions import (
@@ -422,6 +423,70 @@ def test_velocity_strategy_builds_inequality_blocks(prismatic_bot2):
     assert len(lower_bounds) == control_horizon
     assert np.allclose(lower_bounds.to_np(), -0.5 * time_step)
     assert np.allclose(upper_bounds.to_np(), 0.5 * time_step)
+
+
+def _velocity_equality_strategies(
+    world: World,
+) -> tuple[VelocityStrategy, SampledVelocityStrategy]:
+    """
+    :return: A velocity equality constraint on the first degree of freedom of `world`,
+        enforced at every step and sampled every two steps at 20 Hz.
+    """
+    constraints = ConstraintCollection()
+    constraints.add_velocity_eq_constraint(
+        task_expression=world.active_degrees_of_freedom[0].variables.position,
+        velocity_goal=0,
+        quadratic_weight=1,
+        velocity_scale=0.5,
+        name="at_rest",
+    )
+    config = QPControllerConfig(target_frequency=20, prediction_horizon=10)
+    arguments = dict(
+        degrees_of_freedom=world.active_degrees_of_freedom,
+        constraints=constraints.equality_constraints,
+        qp_controller_config=config,
+    )
+    return VelocityStrategy(**arguments), SampledVelocityStrategy(
+        **arguments, sampling_period=2 * config.control_time_step
+    )
+
+
+def test_sampled_velocity_strategy_constrains_the_first_step_and_one_per_period(
+    prismatic_bot2,
+):
+    _, sampled = _velocity_equality_strategies(prismatic_bot2)
+
+    assert sampled.constrained_steps == list(
+        range(0, sampled.qp_controller_config.control_horizon, 2)
+    )
+
+
+def test_sampled_velocity_strategy_keeps_the_rows_of_its_steps(prismatic_bot2):
+    every_step, sampled = _velocity_equality_strategies(prismatic_bot2)
+
+    assert np.array_equal(
+        sampled.create_matrix().to_np(),
+        every_step.create_matrix().to_np()[sampled.constrained_steps],
+    )
+    assert sampled.create_names() == [
+        every_step.create_names()[step] for step in sampled.constrained_steps
+    ]
+    assert np.array_equal(
+        sampled.create_equality_bounds().to_np(),
+        every_step.create_equality_bounds().to_np()[sampled.constrained_steps],
+    )
+
+
+def test_sampled_velocity_strategy_has_one_slack_variable_per_constrained_step(
+    prismatic_bot2,
+):
+    _, sampled = _velocity_equality_strategies(prismatic_bot2)
+
+    assert len(sampled.create_slack_variables().names) == len(sampled.constrained_steps)
+    assert sampled.create_slack_matrix().shape == (
+        len(sampled.constrained_steps),
+        len(sampled.constrained_steps),
+    )
 
 
 def test_inequality_bounds_on_equality_strategy_raise(prismatic_bot2):

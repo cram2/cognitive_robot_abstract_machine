@@ -20,6 +20,7 @@ from giskardpy.motion_statechart.forward_kinematics_binding import (
     ForwardKinematicsBinding,
 )
 from giskardpy.motion_statechart.weights import DefaultWeights, VelocityScale
+from giskardpy.qp.enforcement_strategy import SampledVelocityStrategy
 from giskardpy.motion_statechart.exceptions import GoalPointsReferenceFrameMismatchError
 from giskardpy.motion_statechart.graph_node import (
     BindsGoalReferenceFrame,
@@ -927,13 +928,12 @@ class RigidCoupling(
     HasKinematicChainParameter,
 ):
     """
-    Keeps the tip of :attr:`kinematic_chain` at rest relative to its root at every step
-    of the predicted trajectory, so that neither moves without the other.
+    Keeps the tip of :attr:`kinematic_chain` at rest relative to its root at the steps
+    of the predicted trajectory
+    :class:`~giskardpy.qp.enforcement_strategy.SampledVelocityStrategy` constrains, so
+    that neither moves without the other.
 
     An invariant rather than a goal: it observes nothing and is always true.
-
-    .. warning:: It adds one constraint per step of the prediction horizon for each of
-        its nine rows, which makes the optimization problem larger.
     """
 
     weight: float = DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
@@ -991,6 +991,7 @@ class RigidCoupling(
                 task_expression=vector[index],
                 velocity_scale=velocity_scale,
                 name=f"{name}/{index}",
+                enforcement_strategy=SampledVelocityStrategy,
             )
 
 

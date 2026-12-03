@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import timedelta
 from typing_extensions import Callable, TYPE_CHECKING
 
 import numpy as np
@@ -453,13 +454,10 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
 
     def create_matrix(self) -> Matrix:
         """
-        Builds the constraint matrix applying the expression jacobian at each velocity
-        step of the horizon, padding the jerk columns with zeros.
+        Builds the constraint matrix applying the expression jacobian at each of
+        :attr:`constrained_steps`, padding the jerk columns with zeros.
         """
-        number_of_vel_rows = len(self.constraints) * (
-            self.qp_controller_config.prediction_horizon - 2
-        )
-        if number_of_vel_rows == 0:
+        if len(self.constraints) == 0:
             return sm.Matrix()
         jacobian = (
             sm.Vector([c.expression for c in self.constraints]).jacobian(
@@ -468,9 +466,12 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
             * self.qp_controller_config.control_time_step.total_seconds()
         )
         missing_variables = self.qp_controller_config.max_derivative - 1
-        eye = sm.Matrix.eye(size=self.qp_controller_config.prediction_horizon)[
-            :-2, : self.qp_controller_config.prediction_horizon - missing_variables
-        ]
+        eye = sm.Matrix(
+            np.eye(self.qp_controller_config.prediction_horizon)[
+                self.constrained_steps,
+                : self.qp_controller_config.prediction_horizon - missing_variables,
+            ]
+        )
         J_vel_limit_block = eye.kron(other=jacobian)
 
         return sm.hstack(
@@ -485,13 +486,11 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
     def create_slack_matrix(self) -> Matrix:
         """
         Builds the diagonal slack matrix with one slack variable per constraint and
-        velocity step.
+        constrained step.
         """
         if len(self.constraints) == 0:
             return sm.Matrix()
-        num_slack_variables = sum(
-            self.qp_controller_config.prediction_horizon - 2 for c in self.constraints
-        )
+        num_slack_variables = len(self.constraints) * len(self.constrained_steps)
         return (
             sm.Matrix.eye(size=num_slack_variables)
             * self.qp_controller_config.control_time_step.total_seconds()
@@ -499,7 +498,7 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
 
     def create_slack_variables(self) -> DirectLimits:
         """
-        Creates one slack variable per constraint and velocity step with normalized
+        Creates one slack variable per constraint and constrained step with normalized
         weights.
         """
         lower_slack = []
@@ -507,7 +506,7 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
         quadratic_weights = []
         linear_weights = []
         names = []
-        for step in range(self.qp_controller_config.control_horizon):
+        for step in self.constrained_steps:
             for constraint in self.constraints:
                 lower_slack.append(constraint.lower_slack_limit)
                 upper_slack.append(constraint.upper_slack_limit)
@@ -528,10 +527,10 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
 
     def create_bounds(self, *, bounds_getter: Callable[..., Scalar]) -> Vector:
         """
-        Builds the bounds, one per constraint and control step.
+        Builds the bounds, one per constraint and constrained step.
         """
         bounds = []
-        for _ in range(self.qp_controller_config.control_horizon):
+        for _ in self.constrained_steps:
             for c in self.constraints:
                 bounds.append(
                     bounds_getter(constraint=c)
@@ -541,13 +540,47 @@ class VelocityStrategy(ExpressionEnforcementStrategy):
 
     def create_names(self) -> list[str]:
         """
-        Creates a name per constraint and control step, prefixed with the time step.
+        Creates a name per constraint and constrained step, prefixed with the time step.
         """
         names = []
-        for t in range(self.qp_controller_config.control_horizon):
+        for t in self.constrained_steps:
             for c in self.constraints:
                 names.append(f"t{t:03}/{c.name}")
         return names
+
+    @property
+    def constrained_steps(self) -> list[int]:
+        """
+        The steps of the control horizon whose velocity is constrained: all of them.
+        """
+        return list(range(self.qp_controller_config.control_horizon))
+
+
+@dataclass(kw_only=True)
+class SampledVelocityStrategy(VelocityStrategy):
+    """
+    Differs from :class:`VelocityStrategy` in constraining the velocity only at the
+    first step of the control horizon and then once every :attr:`sampling_period`, so
+    that a constraint costs far fewer rows and slack variables.
+    """
+
+    sampling_period: timedelta = timedelta(seconds=0.1)
+    """
+    The time between two constrained steps, rounded to whole control time steps and at
+    least one.
+    """
+
+    @property
+    def constrained_steps(self) -> list[int]:
+        """
+        Differs from :meth:`VelocityStrategy.constrained_steps` in keeping only the
+        first step and one step per :attr:`sampling_period` after it.
+        """
+        step_interval = max(
+            1,
+            round(self.sampling_period / self.qp_controller_config.control_time_step),
+        )
+        return list(range(0, self.qp_controller_config.control_horizon, step_interval))
 
 
 @dataclass(kw_only=True)

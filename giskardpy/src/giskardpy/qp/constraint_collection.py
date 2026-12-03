@@ -321,6 +321,7 @@ class ConstraintCollection:
         name: str | None = None,
         lower_slack_limit: sm.ScalarData = -LargeNumber,
         upper_slack_limit: sm.ScalarData = LargeNumber,
+        enforcement_strategy: type[VelocityStrategy] = VelocityStrategy,
     ) -> None:
         """
         Add a velocity constraint.
@@ -335,10 +336,12 @@ class ConstraintCollection:
         :param name:
         :param lower_slack_limit:
         :param upper_slack_limit:
+        :param enforcement_strategy: The strategy deciding at which steps of the horizon
+            the velocity is constrained.
         """
         constraint = GiskardEqualityConstraint(
             name=name,
-            enforcement_strategy=VelocityStrategy,
+            enforcement_strategy=enforcement_strategy,
             expression=task_expression,
             bound=velocity_goal,
             quadratic_weight=quadratic_weight,
