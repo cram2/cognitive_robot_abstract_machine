@@ -15,21 +15,18 @@ from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from coraplex.robot_plans.actions.core.exceptions import (
     MissingScrewDisplacement,
-    MissingSingleDofConnection,
+    MissingSingleDegreeOfFreedomConnection,
     NegativeScrewTurns,
     NonToolGraspForScrewing,
     UnsupportedScrewConnection,
-    ZeroAlignmentAxis,
 )
-from coraplex.robot_plans.actions.core.pick_up import PickUpAction
+from coraplex.robot_plans.actions.core.pick_up import GraspingAction, PickUpAction
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction
 from coraplex.robot_plans.actions.core.screwing import (
     InsertScrewAction,
     ScrewJointAction,
     ScrewThreadAction,
-    align_local_z_rotation,
     compute_screw_joint_goal_angle,
-    offset_pose_along_local_z,
 )
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
@@ -167,7 +164,7 @@ def _add_threaded_bolt(
     thread_axis = Vector3Dimensional.X() if axis is None else axis
     shapes = ShapeCollection(shapes=[Box(scale=Scale(0.05, 0.015, 0.015))])
     body = Body(name=PrefixedName(name=name), collision=shapes, visual=shapes)
-    dof_limits = DegreeOfFreedomLimits.from_position_range_and_speed(
+    degree_of_freedom_limits = DegreeOfFreedomLimits.from_position_range_and_speed(
         lower_position=-2.0 * math.pi * turns,
         upper_position=0.0,
         maximum_speed=1.0,
@@ -178,7 +175,7 @@ def _add_threaded_bolt(
             screw_axis=ScrewAxisConnection.create_helical_screw_axis(
                 axis=thread_axis, pitch=screw_pitch
             ),
-            dof_limits=dof_limits,
+            dof_limits=degree_of_freedom_limits,
         ).connect(
             world,
             child=body,
@@ -278,60 +275,7 @@ def _add_screwdriver(
     return screwdriver
 
 
-# %% geometry and displacement helpers
-
-
-def test_offset_pose_along_local_z_translates_in_local_frame() -> None:
-    """
-    Verify :func:`offset_pose_along_local_z` moves along the pose's rotated local Z
-    axis.
-    """
-    world = _build_world_with_root()
-    rotated = Pose3Dimensional.from_xyz_rpy(
-        x=1.0, y=2.0, z=3.0, pitch=math.pi / 2.0, reference_frame=world.root
-    )
-    shifted = offset_pose_along_local_z(pose=rotated, distance=-0.05)
-
-    assert shifted.reference_frame is world.root
-    np.testing.assert_allclose(
-        shifted.position.to_np()[:3], [0.95, 2.0, 3.0], atol=1e-9
-    )
-    np.testing.assert_allclose(
-        shifted.rotation_matrix.to_np(), rotated.rotation_matrix.to_np(), atol=1e-9
-    )
-
-
-@pytest.mark.parametrize(
-    "axis",
-    [
-        Vector3Dimensional(x=0.0, y=0.0, z=1.0),
-        Vector3Dimensional(x=0.0, y=0.0, z=-1.0),
-        Vector3Dimensional(x=1.0, y=0.0, z=0.0),
-        Vector3Dimensional(x=1.0, y=1.0, z=1.0),
-    ],
-    ids=["+z", "-z", "+x", "diagonal"],
-)
-def test_align_local_z_rotation_maps_z_to_target_axis(
-    axis: Vector3Dimensional,
-) -> None:
-    """
-    Verify :func:`align_local_z_rotation` maps local +Z onto the normalized target axis.
-    """
-    rotation = align_local_z_rotation(axis=axis).rotation_matrix.to_np()[:3, :3]
-    axis_np = axis.to_np()[:3]
-    expected_z = axis_np / np.linalg.norm(axis_np)
-    np.testing.assert_allclose(
-        rotation @ np.array([0.0, 0.0, 1.0]), expected_z, atol=1e-9
-    )
-
-
-def test_align_local_z_rotation_rejects_zero_vector() -> None:
-    """
-    Verify :func:`align_local_z_rotation` raises :class:`ZeroAlignmentAxis` for zero
-    vectors.
-    """
-    with pytest.raises(ZeroAlignmentAxis):
-        align_local_z_rotation(axis=Vector3Dimensional(x=0.0, y=0.0, z=0.0))
+# %% displacement helpers
 
 
 def test_compute_screw_joint_goal_angle_handles_turns_travel_and_clamping() -> None:
@@ -412,7 +356,7 @@ def test_screw_joint_action_error_collision_rules_and_goal() -> None:
     )
 
     missing = ScrewJointAction(arm=arm, screw_body=fixed_plate)
-    with pytest.raises(MissingSingleDofConnection):
+    with pytest.raises(MissingSingleDegreeOfFreedomConnection):
         _ = missing.screw_connection
 
     bolt, _ = _add_threaded_bolt(world=world, parent=fixed_plate)
@@ -433,10 +377,12 @@ def test_screw_joint_action_error_collision_rules_and_goal() -> None:
     assert goal.goal_position == pytest.approx(-math.pi)
 
 
-def test_screw_thread_action_pose_properties_tool_validation_and_steps() -> None:
+def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_steps() -> (
+    None
+):
     """
-    Verify :class:`ScrewThreadAction` pose calculations, tool validation, and step
-    lists.
+    Verify :class:`ScrewThreadAction` uses :class:`BoltHead` grasp candidates, validates
+    held tools, and builds hand and tool step sequences.
     """
     world, robot = _build_tracy_world()
     extensions = [RobotAccess(robot=robot)]
@@ -447,55 +393,32 @@ def test_screw_thread_action_pose_properties_tool_validation_and_steps() -> None
         position=(2.4, 2.2, 1.0),
         scale=Scale(0.05, 0.05, 0.05),
     )
-    bolt_body, _ = _add_threaded_bolt(
+    bolt_body, connection = _add_threaded_bolt(
         world=world, parent=plate, annotate_bolt=True, head_offset=0.025
     )
-    plain_bolt, _ = _add_threaded_bolt(
-        world=world, parent=plate, name="plain_bolt", annotate_bolt=False
-    )
-
-    action = ScrewThreadAction(arm=arm, screw_body=bolt_body, turns=0.5)
-    np.testing.assert_allclose(
-        action.insertion_axis.to_np()[:3], [-1.0, 0.0, 0.0], atol=1e-9
-    )
-    assert action.tool_tip_T_tool_frame is None
-    np.testing.assert_allclose(
-        action.default_grasp_local_pose.position.to_np()[:3],
-        [0.025, 0.0, 0.0],
-        atol=1e-9,
-    )
-
-    explicit = ScrewThreadAction(arm=arm, screw_body=bolt_body, grasp_offset=0.035)
-    np.testing.assert_allclose(
-        explicit.default_grasp_local_pose.position.to_np()[:3],
-        [0.035, 0.0, 0.0],
-        atol=1e-9,
-    )
-
-    no_bolt_annotation = ScrewThreadAction(arm=arm, screw_body=plain_bolt)
-    np.testing.assert_allclose(
-        no_bolt_annotation.default_grasp_local_pose.position.to_np()[:3],
-        [0.0, 0.0, 0.0],
-        atol=1e-9,
-    )
-
-    custom_pose = Pose3Dimensional.from_xyz_rpy(x=0.01, reference_frame=bolt_body)
-    with_custom_pose = ScrewThreadAction(
-        arm=arm, screw_body=bolt_body, grasp_local_pose=custom_pose
-    )
-    assert with_custom_pose.engage_pose is custom_pose
-
     bolt_annotation = _bolt_annotation(world=world, body=bolt_body)
+    head_grasp = bolt_annotation.grasp_candidates()[0]
+    assert isinstance(head_grasp.graspable, BoltHead)
+
+    action = ScrewThreadAction(arm=arm, grasp_candidate=head_grasp, turns=0.5)
+    assert action.tool_tip_T_tool_frame is None
+
     invalid_tool_action = ScrewThreadAction(
         arm=arm,
-        screw_body=bolt_body,
-        tool_grasp=bolt_annotation.grasp_candidates()[0],
+        grasp_candidate=head_grasp,
+        tool_grasp=head_grasp,
     )
     with pytest.raises(NonToolGraspForScrewing):
         _ = invalid_tool_action.tool_tip_T_tool_frame
 
     statechart_of(simulated_executor(extensions), action)
-    assert any(isinstance(node, ScrewJointAction) for node in action.nodes)
+    assert any(isinstance(node, GraspingAction) for node in action.nodes)
+    joint_actions = [
+        node for node in action.nodes if isinstance(node, ScrewJointAction)
+    ]
+    assert len(joint_actions) == 1
+    assert joint_actions[0].screw_body is bolt_annotation.head.root
+    assert joint_actions[0].screw_connection is connection
     assert any(
         isinstance(node, MoveFingers)
         for step in action.nodes
@@ -505,12 +428,24 @@ def test_screw_thread_action_pose_properties_tool_validation_and_steps() -> None
     screwdriver = _add_screwdriver(world=world, position=(2.2, 2.2, 1.0))
     tool_action = ScrewThreadAction(
         arm=arm,
-        screw_body=bolt_body,
+        grasp_candidate=head_grasp,
         tool_grasp=screwdriver.grasp_candidates()[0],
         turns=0.5,
     )
     assert tool_action.tool_tip_T_tool_frame is not None
+    tip_T_tool_frame = tool_action.tool_tip_T_tool_frame.to_coordinate_change()
+    tool_frame_goal = tool_action.tool_frame_goal_for_tip(
+        grasp_pose=head_grasp.grasp_pose
+    )
+    tip_in_head = (
+        tool_frame_goal.to_coordinate_change() @ tip_T_tool_frame.inverse()
+    ).to_np()
+    grasp_np = head_grasp.grasp_pose.to_np()
+    np.testing.assert_allclose(tip_in_head[:3, 3], grasp_np[:3, 3], atol=1e-9)
+    np.testing.assert_allclose(tip_in_head[:3, 2], grasp_np[:3, 0], atol=1e-9)
+
     statechart_of(simulated_executor(extensions), tool_action)
+    assert not any(isinstance(node, GraspingAction) for node in tool_action.nodes)
     assert not any(
         isinstance(node, MoveFingers)
         for step in tool_action.nodes
@@ -583,8 +518,14 @@ def test_screw_thread_action_drives_screw_connection_kinematically() -> None:
         scale=Scale(0.04, 0.04, 0.04),
     )
     bolt, connection = _add_threaded_bolt(
-        world=world, parent=plate, position=(0.022, 0.0, 0.0), turns=0.5
+        world=world,
+        parent=plate,
+        position=(0.022, 0.0, 0.0),
+        turns=0.5,
+        annotate_bolt=True,
+        head_offset=0.030,
     )
+    bolt_annotation = _bolt_annotation(world=world, body=bolt)
 
     context = StatechartContext.with_extensions(
         world=world, extensions=[RobotAccess(robot=tracy)]
@@ -596,9 +537,8 @@ def test_screw_thread_action_drives_screw_connection_kinematically() -> None:
                 ParkArmsAction(arms=tracy.all_arms),
                 ScrewThreadAction(
                     arm=tracy.right_arm,
-                    screw_body=bolt,
+                    grasp_candidate=bolt_annotation.grasp_candidates()[3],
                     turns=0.5,
-                    grasp_offset=0.030,
                 ),
                 ParkArmsAction(arms=tracy.all_arms),
             ]
@@ -674,7 +614,7 @@ def test_pick_insert_and_tighten_bolt_with_screwdriver_kinematically() -> None:
                 PickUpAction(grasp_candidate=screwdriver_grasp, arm=tracy.right_arm),
                 ScrewThreadAction(
                     arm=tracy.right_arm,
-                    screw_body=bolt,
+                    grasp_candidate=bolt_grasp,
                     tool_grasp=screwdriver_grasp,
                     turns=0.5,
                 ),

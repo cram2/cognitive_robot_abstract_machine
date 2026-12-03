@@ -523,7 +523,7 @@ def _manipulation_cases() -> list[ActionRoundTripCase]:
             build_nodes=lambda world: [
                 ScrewThreadAction(
                     arm=_arm(world),
-                    screw_body=_screw_body(world).root,
+                    grasp_candidate=_screw_body(world).grasp_candidates()[0],
                     turns=0.5,
                 )
             ],

@@ -12,7 +12,6 @@ from krrood.exceptions import DataclassException
 
 if TYPE_CHECKING:
     from coraplex.robot_plans.actions.core.misc import DetectAction
-    from krrood_spatial_math.spatial_types import Vector3Dimensional
     from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
     from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
     from semantic_digital_twin.world_description.connections import (
@@ -80,18 +79,21 @@ class WidthBeyondGripperOpening(DataclassException):
 
 
 @dataclass(kw_only=True)
-class MissingSingleDofConnection(DataclassException):
+class MissingSingleDegreeOfFreedomConnection(DataclassException):
     """
     Raised when a screw body has no single-degree-of-freedom parent connection to drive.
     """
 
     body: Body
     """
-    The body expected to hang from a single-DoF parent connection.
+    The body expected to hang from a single-degree-of-freedom parent connection.
     """
 
     def error_message(self) -> str:
-        return f"{self.body.name} has no single-DoF parent connection to drive."
+        return (
+            f"{self.body.name} has no single-degree-of-freedom parent connection to "
+            "drive."
+        )
 
     def suggest_correction(self) -> str:
         return (
@@ -160,24 +162,6 @@ class NegativeScrewTurns(DataclassException):
 
     def suggest_correction(self) -> str:
         return "pass non-negative turns, or pass a signed travel_distance."
-
-
-@dataclass(kw_only=True)
-class ZeroAlignmentAxis(DataclassException):
-    """
-    Raised when aligning local +Z onto a vector of zero length.
-    """
-
-    axis: Vector3Dimensional
-    """
-    The zero-length vector passed for alignment.
-    """
-
-    def error_message(self) -> str:
-        return "Cannot align local +Z with the zero vector."
-
-    def suggest_correction(self) -> str:
-        return "pass a non-zero direction vector."
 
 
 @dataclass(kw_only=True)
