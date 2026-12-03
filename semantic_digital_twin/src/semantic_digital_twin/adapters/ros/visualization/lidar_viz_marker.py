@@ -6,6 +6,7 @@ Drawing where the beams of a lidar hit a surface in RViz.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from geometry_msgs.msg import Point as RosPoint
 from rclpy.publisher import Publisher
@@ -50,9 +51,9 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
     The namespace of the marker.
     """
 
-    publish_period: float = 0.1
+    publish_period: timedelta = timedelta(milliseconds=100)
     """
-    Time between two publishes, in seconds.
+    Time between two publishes.
     """
 
     point_size: float = 0.03
@@ -90,12 +91,14 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
 
     def __post_init__(self) -> None:
         """
-        Start publishing every :attr:`publish_period` seconds.
+        Start publishing every :attr:`publish_period`.
         """
         self._publisher = self.node.create_publisher(
             MarkerArray, self.topic_name, self.qos_profile
         )
-        self._timer = self.node.create_timer(self.publish_period, self.publish)
+        self._timer = self.node.create_timer(
+            self.publish_period.total_seconds(), self.publish
+        )
 
     def stop(self) -> None:
         """

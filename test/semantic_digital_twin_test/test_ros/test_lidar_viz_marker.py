@@ -114,7 +114,7 @@ def test_publishes_nothing_while_the_world_is_being_modified(rclpy_node):
     )
 
     with world._world_lock:
-        sleep(publisher.publish_period * 5)
+        sleep(publisher.publish_period.total_seconds() * 5)
         message_while_locked = recorder.last_message
     recorder.wait_for_message()
     publisher.stop()
