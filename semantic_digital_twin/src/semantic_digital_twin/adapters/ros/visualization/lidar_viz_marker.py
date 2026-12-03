@@ -40,7 +40,7 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
     The lidar whose readings are drawn.
     """
 
-    topic_name: str = "/semworld/viz_marker"
+    topic_name: str = "/semworld/lidar_marker"
     """
     The name of the topic to which the marker is published.
     """
