@@ -51,7 +51,7 @@ class PersonScene(BlackWallScene):
 
     person_class_name: str = field(
         default_factory=lambda: (
-            HumanAndPoseAnnotator.descriptor_type.Parameters().person_class_name
+            HumanAndPoseAnnotator.descriptor_type.parameters_type().person_class_name
         )
     )
     """
@@ -253,7 +253,7 @@ def test_models_directory_defaults_to_models_folder_of_robokudo_package():
     """
     Default model paths resolve to the models directory in the RoboKudo package.
     """
-    parameters = HumanAndPoseAnnotator.descriptor_type.Parameters()
+    parameters = HumanAndPoseAnnotator.descriptor_type.parameters_type()
 
     assert parameters.models_directory == Path(robokudo.__file__).parent / "models"
 

@@ -262,7 +262,7 @@ class HumanAndPoseAnnotator(ThreadedAnnotator[HumanAndPoseDescriptor]):
     def setup(self, **kwargs: Any) -> bool:
         """
         Extends :meth:`ThreadedAnnotator.setup` by loading the pose model from
-        :attr:`Descriptor.Parameters.models_directory`, creating that directory if it
+        :attr:`HumanAndPoseParameters.models_directory`, creating that directory if it
         does not exist, and, if configured, warming the model up.
         """
         parameters = self.descriptor.parameters
@@ -418,7 +418,7 @@ class HumanAndPoseAnnotator(ThreadedAnnotator[HumanAndPoseDescriptor]):
     def _shrink_box(self, *, box: Rect) -> Rect:
         """
         Shrink a box around its center by
-        :attr:`Descriptor.Parameters.shrink_bounding_box` of its width and height.
+        :attr:`HumanAndPoseParameters.shrink_bounding_box` of its width and height.
 
         :param box: The box in color image pixels.
         :return: The shrunk box in color image pixels.
@@ -438,12 +438,12 @@ class HumanAndPoseAnnotator(ThreadedAnnotator[HumanAndPoseDescriptor]):
     ) -> list[BodyKeypointCloud]:
         """
         Build a point cloud from the disc of
-        :attr:`Descriptor.Parameters.keypoint_masking_radius` around each keypoint.
+        :attr:`HumanAndPoseParameters.keypoint_masking_radius` around each keypoint.
 
         :param keypoints: The body keypoints of one human.
         :param depth_frame: The depth measurements to build the clouds from.
         :return: The cloud around each keypoint, empty for keypoints below
-            :attr:`Descriptor.Parameters.keypoint_confidence_threshold_for_clouds`.
+            :attr:`HumanAndPoseParameters.keypoint_confidence_threshold_for_clouds`.
         """
         parameters = self.descriptor.parameters
         return [

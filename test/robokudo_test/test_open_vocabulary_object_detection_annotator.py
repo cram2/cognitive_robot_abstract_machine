@@ -49,7 +49,7 @@ def numpy_image_annotator(
         Owlv2ForObjectDetection, "from_pretrained", MagicMock(return_value=MagicMock())
     )
     descriptor = OpenVocabularyObjectDetectionAnnotator.descriptor_type()
-    descriptor.parameters = descriptor.Parameters()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.global_with_depth = False
     annotator = OpenVocabularyObjectDetectionAnnotator(descriptor=descriptor)
     monkeypatch.setattr(annotator, "get_annotator_output_struct", MagicMock())

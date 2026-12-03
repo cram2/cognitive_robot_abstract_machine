@@ -311,7 +311,7 @@ def annotator(
     it.
     """
     descriptor = FoundationPoseAnnotator.descriptor_type()
-    descriptor.parameters = descriptor.Parameters()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.class_meshes = [scene.class_mesh(mesh_file=box_mesh_file)]
     annotator = FoundationPoseAnnotator(
         descriptor=descriptor, pose_estimator=pose_estimator
@@ -444,7 +444,7 @@ def test_two_meshes_of_one_class_are_rejected(
 ) -> None:
     """Ambiguous class-to-mesh configuration fails during annotator construction."""
     descriptor = FoundationPoseAnnotator.descriptor_type()
-    descriptor.parameters = descriptor.Parameters()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.class_meshes = [
         scene.class_mesh(mesh_file=box_mesh_file),
         scene.class_mesh(mesh_file=box_mesh_file),

@@ -366,7 +366,8 @@ def test_all_default_descriptors_round_trip(
     Every default annotator configuration restores its concrete type and values.
     """
     original = descriptor_type()
-    assert descriptor_type.Parameters is type(original.parameters)
+    assert descriptor_type.parameters_type is type(original.parameters)
+    assert descriptor_type.capabilities_type is type(original.capabilities)
     assert resolve_class_from_full_name(
         get_full_class_name(type(original.parameters))
     ) is type(original.parameters)

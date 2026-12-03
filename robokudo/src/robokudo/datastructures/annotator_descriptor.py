@@ -40,12 +40,12 @@ class AnnotatorDescriptor(Generic[ParametersType], SubClassSafeGeneric):
     """Declarations of accepted and produced annotation types."""
 
     @classproperty
-    def Parameters(cls) -> type[ParametersType]:
+    def parameters_type(cls) -> type[ParametersType]:
         """Parameter constructor exposed through the descriptor discovery interface."""
         return cls.get_type_of_generic_parameter(parameter=ParametersType)
 
     @classproperty
-    def Capabilities(cls) -> type[AnnotatorCapabilities]:
+    def capabilities_type(cls) -> type[AnnotatorCapabilities]:
         """Capability constructor shared by descriptor types."""
         return AnnotatorCapabilities
 
