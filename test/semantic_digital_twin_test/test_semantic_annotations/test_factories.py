@@ -24,6 +24,9 @@ from semantic_digital_twin.exceptions import (
     MismatchingWorld,
 )
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.part_whole.exceptions import (
+    PartNotInWhole,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
     HasParts,
 )
@@ -47,6 +50,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Drawer,
     Wall,
     Fridge,
+    Bottle,
     BottleCap,
     DoorWithType,
     Aperture,
@@ -64,7 +68,10 @@ from krrood_spatial_math.spatial_types import (
 )
 from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.connections import (
+    Connection6DoF,
+    FixedConnection,
+)
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
@@ -1483,6 +1490,147 @@ def test_containment_only_annotation_has_no_add():
     """
     assert not hasattr(Table, "add")
     assert hasattr(Table, "add_object")
+
+
+# %% removing parts
+
+
+def test_remove_hangs_bottle_cap_from_world_root_on_free_joint() -> None:
+    """
+    Removing a cap screwed onto a bottle leaves the bottle open and hangs the cap from
+    the world root on a free joint.
+
+    The cap keeps its pose.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        bottle = Bottle.create_with_new_body_in_world(
+            name="bottle",
+            world=world,
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1, y=2
+            ),
+            scale=Scale(0.08, 0.08, 0.25),
+        )
+        cap = BottleCap.create_with_new_body_in_world(
+            name="bottle_cap",
+            world=world,
+            world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1, y=2, z=0.135
+            ),
+            scale=Scale(0.03, 0.03, 0.02),
+            parent_connection_specification=ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_helical_screw_axis(
+                    axis=Vector3Dimensional.Z(), pitch=0.005
+                ),
+            ),
+        )
+        bottle.add(part=cap)
+    world_T_cap = cap.root.global_transform.to_np()
+
+    with world.modify_world():
+        bottle.remove(part=cap)
+
+    assert bottle.bottle_cap is None
+    assert cap.root.parent_kinematic_structure_entity == world.root
+    assert isinstance(cap.root.parent_connection, Connection6DoF)
+    np.testing.assert_allclose(cap.root.global_transform.to_np(), world_T_cap)
+
+
+def test_remove_takes_drawer_out_of_list_field() -> None:
+    """
+    Removing a drawer from a fridge takes it out of the fridge's drawers.
+
+    The fridge keeps its door.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        fridge = Fridge.create_with_new_body_in_world(
+            name="fridge", world=world, scale=Scale(1, 1, 2.0)
+        )
+        drawer = Drawer.create_with_new_body_in_world(name="drawer", world=world)
+        door = Door.create_with_new_body_in_world(
+            name="door", scale=Scale(0.03, 1, 2), world=world
+        )
+        fridge.add(part=drawer)
+        fridge.add(part=door)
+
+    with world.modify_world():
+        fridge.remove(part=drawer)
+
+    assert fridge.drawers == []
+    assert fridge.doors == [door]
+
+
+def test_remove_raises_for_annotation_that_is_not_a_part() -> None:
+    """
+    Removing an annotation that is not a part of the whole raises
+    :class:`PartNotInWhole`. The annotation stays on the connection it hangs from.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        bottle = Bottle.create_with_new_body_in_world(
+            name="bottle", world=world, scale=Scale(0.08, 0.08, 0.25)
+        )
+        cap = BottleCap.create_with_new_body_in_world(name="bottle_cap", world=world)
+    parent_connection = cap.root.parent_connection
+
+    with world.modify_world():
+        with pytest.raises(PartNotInWhole):
+            bottle.remove(part=cap)
+
+    assert cap.root.parent_connection is parent_connection
+
+
+def test_remove_takes_part_out_of_the_field_that_holds_it() -> None:
+    """
+    When more than one part-whole relationship field accepts a part, removing the part
+    clears the field it was added to.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        whole = _AnnotationWithOverlappingPartWholeRelationshipFields.create_with_new_body_in_world(
+            name="whole", world=world
+        )
+        typed_door = DoorWithType.create_with_new_body_in_world(
+            name="typed_door", scale=Scale(0.03, 1, 2), world=world
+        )
+        whole.add(part=typed_door, field_name="door")
+
+    with world.modify_world():
+        whole.remove(part=typed_door)
+
+    assert whole.door is None
+    assert whole.parts == []
+
+
+def test_remove_door_takes_its_entry_way_out_of_the_cabinet() -> None:
+    """
+    Removing a door from a cabinet also moves the door's entry way off the cabinet.
+
+    The entry way keeps its pose.
+    """
+    world = _world_with_root()
+    with world.modify_world():
+        cabinet = Cabinet.create_with_new_body_in_world(
+            name="cabinet", world=world, scale=Scale(0.5, 0.5, 1.0)
+        )
+        door = Door.create_with_new_body_in_world(
+            name="door", scale=Scale(0.03, 0.5, 1.0), world=world
+        )
+        cabinet.add(part=door)
+    assert door.entry_way.root.parent_kinematic_structure_entity == cabinet.root
+    world_T_entry_way = door.entry_way.root.global_transform.to_np()
+
+    with world.modify_world():
+        cabinet.remove(part=door)
+
+    assert cabinet.doors == []
+    assert door.root.parent_kinematic_structure_entity == world.root
+    assert door.entry_way.root.parent_kinematic_structure_entity == world.root
+    np.testing.assert_allclose(
+        door.entry_way.root.global_transform.to_np(), world_T_entry_way
+    )
 
 
 # %% movable joints
