@@ -426,9 +426,9 @@ def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_step
     tip_in_head = (
         tool_frame_goal.to_coordinate_change() @ tip_T_tool_frame.inverse()
     ).to_np()
-    grasp_np = head_grasp.grasp_pose.to_np()
-    np.testing.assert_allclose(tip_in_head[:3, 3], grasp_np[:3, 3], atol=1e-9)
-    np.testing.assert_allclose(tip_in_head[:3, 2], grasp_np[:3, 0], atol=1e-9)
+    grasp_matrix = head_grasp.grasp_pose.to_np()
+    np.testing.assert_allclose(tip_in_head[:3, 3], grasp_matrix[:3, 3], atol=1e-9)
+    np.testing.assert_allclose(tip_in_head[:3, 2], grasp_matrix[:3, 0], atol=1e-9)
 
     statechart_of(simulated_executor(extensions), tool_action)
     assert not any(isinstance(node, GraspingAction) for node in tool_action.nodes)
