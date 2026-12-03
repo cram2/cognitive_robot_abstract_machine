@@ -831,14 +831,16 @@ def test_a_pick_up_lifts_from_where_the_hand_closed_however_the_object_turned_in
     lifting it, or move where the hand lifts it to.
     """
     world, robot, extensions = pr2_apartment_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     pick_up = PickUpAction(
         grasp_candidate=milk.grasp_candidates()[0], arm=robot.left_arm
     )
     _expanded(pick_up, extensions)
     *_, lifting = pick_up.nodes
     lift_goal = _goal_moving_the_tool(lifting).goal_pose
-    world_T_lift_goal = world.transform(lift_goal, world.root).to_np()
+    world_T_lift_goal = world.transform(
+        spatial_object=lift_goal, target_frame=world.root
+    ).to_np()
 
     milk_connection = milk.root.parent_connection
     milk_connection.origin = HomogeneousTransformationMatrix3Dimensional(
@@ -847,9 +849,9 @@ def test_a_pick_up_lifts_from_where_the_hand_closed_however_the_object_turned_in
         reference_frame=milk_connection.parent,
     )
 
-    assert world.transform(lift_goal, world.root).to_np() == pytest.approx(
-        world_T_lift_goal
-    )
+    assert world.transform(
+        spatial_object=lift_goal, target_frame=world.root
+    ).to_np() == pytest.approx(world_T_lift_goal)
 
 
 def test_a_place_reattaches_and_retracts_as_its_own_steps(

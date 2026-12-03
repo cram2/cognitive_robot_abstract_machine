@@ -216,7 +216,7 @@ class PickUpAction(
             grasp_pose=self.grasp_candidate.grasp_pose
         )
         tool_T_root = (
-            world.transform(tool_goal_at_grasp, world.root)
+            world.transform(spatial_object=tool_goal_at_grasp, target_frame=world.root)
             .to_coordinate_change()
             .inverse()
         )
