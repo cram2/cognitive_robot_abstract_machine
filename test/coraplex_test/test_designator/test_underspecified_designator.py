@@ -679,7 +679,10 @@ def test_a_trial_catches_its_copy_up_with_what_the_world_gained(
     caught_up = trial._copy()
 
     assert caught_up is copied
-    assert caught_up.get_kinematic_structure_entity_by_id(id=body.id).name == body.name
+    assert (
+        caught_up.get_kinematic_structure_entity_by_id(entity_id=body.id).name
+        == body.name
+    )
     trial.discard()
 
 

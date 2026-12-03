@@ -1881,24 +1881,24 @@ class World(HasSimulatorProperties, EuclideanSpace):
                     if world_entity.name.name == name
                 ]
 
-    def get_degree_of_freedom_by_id(self, *, id: UUID) -> DegreeOfFreedom:
+    def get_degree_of_freedom_by_id(self, *, entity_id: UUID) -> DegreeOfFreedom:
         """
         :return: The degree of freedom with the given id.
         :raises WorldEntityNotFoundError: If this world holds none with that id.
         """
-        return self._get_world_entity_by_hash(entity_hash=hash(id))
+        return self._get_world_entity_by_hash(entity_hash=hash(entity_id))
 
-    def get_world_entity_with_id_by_id(self, *, id: UUID) -> WorldEntityWithID:
+    def get_world_entity_with_id_by_id(self, *, entity_id: UUID) -> WorldEntityWithID:
         """
         Get this world's entity with the given id.
 
-        :param id: The id of the entity to get.
+        :param entity_id: The id of the entity to get.
         :return: The entity of this world carrying that id.
         :raises WorldEntityWithIDNotFoundError: If this world holds no such entity.
         """
-        entity = self.find_world_entity_with_id(entity_id=id)
+        entity = self.find_world_entity_with_id(entity_id=entity_id)
         if entity is None:
-            raise WorldEntityWithIDNotFoundError(name_or_hash=id)
+            raise WorldEntityWithIDNotFoundError(name_or_hash=entity_id)
         return entity
 
     def find_world_entity_with_id(self, *, entity_id: UUID) -> WorldEntityWithID | None:
@@ -1944,29 +1944,29 @@ class World(HasSimulatorProperties, EuclideanSpace):
         return WorldEntityRebinding(world=self).rebind(obj=obj)
 
     def get_kinematic_structure_entity_by_id(
-        self, *, id: UUID
+        self, *, entity_id: UUID
     ) -> KinematicStructureEntity:
         """
         :return: The kinematic structure entity with the given id.
         :raises WorldEntityNotFoundError: If this world holds none with that id.
         """
-        return self._get_world_entity_by_hash(entity_hash=hash(id))
+        return self._get_world_entity_by_hash(entity_hash=hash(entity_id))
 
-    def get_actuator_by_id(self, *, id: UUID) -> Actuator:
+    def get_actuator_by_id(self, *, entity_id: UUID) -> Actuator:
         """
         :return: The actuator with the given id.
         :raises WorldEntityNotFoundError: If this world holds none with that id.
         """
-        return self._get_world_entity_by_hash(entity_hash=hash(id))
+        return self._get_world_entity_by_hash(entity_hash=hash(entity_id))
 
-    def get_semantic_annotation_by_id(self, *, id: UUID) -> SemanticAnnotation:
+    def get_semantic_annotation_by_id(self, *, entity_id: UUID) -> SemanticAnnotation:
         """
         :return: The semantic annotation with the given id.
         :raises WorldEntityWithIDNotFoundError: If this world holds none with that id.
         """
-        matches = [s for s in self.semantic_annotations if s.id == id]
+        matches = [s for s in self.semantic_annotations if s.id == entity_id]
         if not matches:
-            raise WorldEntityWithIDNotFoundError(name_or_hash=id)
+            raise WorldEntityWithIDNotFoundError(name_or_hash=entity_id)
         return matches[0]
 
     def _get_world_entity_by_hash(self, *, entity_hash: int) -> GenericWorldEntity:
@@ -2093,7 +2093,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
             )
             self.merge_world(other=other, root_connection=root_connection)
         root_connection = self.get_kinematic_structure_entity_by_id(
-            id=other_root_id
+            entity_id=other_root_id
         ).parent_connection
         root_connection.origin = pose.copy_with_new_reference_frames(
             new_reference_frame=self.root, new_child_frame=root_connection.child
@@ -2140,7 +2140,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
                 root_connection.update_references_for_world(world=self)
 
             if not root_connection and self_root:
-                other_root = self.get_kinematic_structure_entity_by_id(id=other_root_id)
+                other_root = self.get_kinematic_structure_entity_by_id(
+                    entity_id=other_root_id
+                )
                 root_connection = Connection6DoF.create_with_dofs(
                     parent=self_root, child=other_root, world=self
                 )

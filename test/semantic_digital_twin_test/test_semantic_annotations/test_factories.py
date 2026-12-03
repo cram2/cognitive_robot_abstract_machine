@@ -759,8 +759,8 @@ class TestFactories(unittest.TestCase):
             table = Table.create_with_new_body_in_world(
                 name="table", world=world, scale=Scale(x=1.0, y=1.0, z=0.1)
             )
-            table.add_object(object=milk)
-            table.add_object(object=cereal)
+            table.add_object(stored_object=milk)
+            table.add_object(stored_object=cereal)
 
             cereal_to_place = Cereal.create_with_new_body_in_world(
                 name="cereal_to_place",
@@ -811,9 +811,9 @@ class TestFactories(unittest.TestCase):
             table = Table.create_with_new_body_in_world(
                 name="table", world=world, scale=Scale(x=1.0, y=1.0, z=0.1)
             )
-            table.add_object(object=milk)
-            table.add_object(object=cereal)
-            table.add_object(object=cereal2)
+            table.add_object(stored_object=milk)
+            table.add_object(stored_object=cereal)
+            table.add_object(stored_object=cereal2)
 
         with world.modify_world():
             table.calculate_supporting_surface()
@@ -854,8 +854,8 @@ class TestFactories(unittest.TestCase):
             table = Table.create_with_new_body_in_world(
                 name="table", world=world, scale=Scale(x=1.0, y=1.0, z=0.1)
             )
-            table.add_object(object=milk)
-            table.add_object(object=cereal)
+            table.add_object(stored_object=milk)
+            table.add_object(stored_object=cereal)
 
         with world.modify_world():
             table.calculate_supporting_surface()
@@ -906,9 +906,9 @@ class TestFactories(unittest.TestCase):
             table = Table.create_with_new_body_in_world(
                 name="table", world=world, scale=Scale(x=1.0, y=1.0, z=0.1)
             )
-            table.add_object(object=milk)
-            table.add_object(object=cereal)
-            table.add_object(object=cereal2)
+            table.add_object(stored_object=milk)
+            table.add_object(stored_object=cereal)
+            table.add_object(stored_object=cereal2)
 
             cereal_to_place = Cereal.create_with_new_body_in_world(
                 name="cereal_to_place",
@@ -1061,7 +1061,7 @@ class TestFactories(unittest.TestCase):
             )
             cup = Cup.create_with_new_body_in_world(name="cup", world=world)
 
-            cabinet.add_object(object=cup)
+            cabinet.add_object(stored_object=cup)
 
         self.assertIn(cup, cabinet.objects)
         self.assertEqual(cup.root.parent_kinematic_structure_entity, cabinet.root)
@@ -1078,7 +1078,7 @@ class TestFactories(unittest.TestCase):
 
         with self.assertRaises(MismatchingWorld):
             with world1.modify_world():
-                cabinet.add_object(object=cup)
+                cabinet.add_object(stored_object=cup)
 
     def test_double_door_view_point(self):
         world = World.create_with_root_body(root_body_name="root")
@@ -1410,8 +1410,8 @@ def test_add_object_stores_occupants():
         cereal = Cereal.create_with_new_body_in_world(
             name="cereal", world=world, scale=Scale(x=0.1, y=0.03, z=0.2)
         )
-        table.add_object(object=milk)
-        table.add_object(object=cereal)
+        table.add_object(stored_object=milk)
+        table.add_object(stored_object=cereal)
 
     assert milk in table.objects
     assert cereal in table.objects
@@ -1433,7 +1433,7 @@ def test_add_does_not_route_occupants():
         )
         with pytest.raises(NoFieldAcceptsEntity):
             fridge.add(part=milk)
-        fridge.add_object(object=milk)
+        fridge.add_object(stored_object=milk)
 
     assert milk in fridge.objects
 

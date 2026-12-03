@@ -196,7 +196,7 @@ class RemoveKinematicStructureEntityModification(WorldModification):
     def apply(self, *, world: World) -> None:
         world.remove_kinematic_structure_entity(
             kinematic_structure_entity=world.get_kinematic_structure_entity_by_id(
-                id=self.kinematic_structure_id
+                entity_id=self.kinematic_structure_id
             )
         )
 
@@ -278,8 +278,8 @@ class RemoveConnectionModification(WorldModification):
         )
 
     def apply(self, *, world: World) -> None:
-        parent = world.get_kinematic_structure_entity_by_id(id=self.parent_id)
-        child = world.get_kinematic_structure_entity_by_id(id=self.child_id)
+        parent = world.get_kinematic_structure_entity_by_id(entity_id=self.parent_id)
+        child = world.get_kinematic_structure_entity_by_id(entity_id=self.child_id)
         world.remove_connection(
             connection=world.get_connection(parent=parent, child=child)
         )
@@ -361,7 +361,7 @@ class RemoveDegreeOfFreedomModification(WorldModification):
 
     def apply(self, *, world: World) -> None:
         world.remove_degree_of_freedom(
-            dof=world.get_degree_of_freedom_by_id(id=self.degree_of_freedom_id)
+            dof=world.get_degree_of_freedom_by_id(entity_id=self.degree_of_freedom_id)
         )
 
     def revert(self, *, world: World) -> None:
@@ -413,7 +413,7 @@ class AddSemanticAnnotationModification(WorldModification, SubclassJSONSerialize
     def revert(self, *, world: World) -> None:
         world.remove_semantic_annotation(
             semantic_annotation=world.get_semantic_annotation_by_id(
-                id=self.semantic_annotation_id
+                entity_id=self.semantic_annotation_id
             )
         )
 
@@ -459,7 +459,7 @@ class RemoveSemanticAnnotationModification(WorldModification, SubclassJSONSerial
     def apply(self, *, world: World) -> None:
         world.remove_semantic_annotation(
             semantic_annotation=world.get_semantic_annotation_by_id(
-                id=self.semantic_annotation_id
+                entity_id=self.semantic_annotation_id
             )
         )
 
@@ -581,7 +581,9 @@ class AddActuatorModification(WorldModificationWithWorldEntityReference):
         if not self.actuator.dofs:
             for degree_of_freedom_id in self.degree_of_freedom_ids:
                 self.actuator.add_dof(
-                    dof=world.get_degree_of_freedom_by_id(id=degree_of_freedom_id)
+                    dof=world.get_degree_of_freedom_by_id(
+                        entity_id=degree_of_freedom_id
+                    )
                 )
         world.add_actuator(actuator=self.actuator)
 
@@ -611,7 +613,9 @@ class RemoveActuatorModification(WorldModification):
         return cls(actuator_id=actuator.id, actuator=actuator)
 
     def apply(self, *, world: World) -> None:
-        world.remove_actuator(actuator=world.get_actuator_by_id(id=self.actuator_id))
+        world.remove_actuator(
+            actuator=world.get_actuator_by_id(entity_id=self.actuator_id)
+        )
 
     def revert(self, *, world: World) -> None:
         world.add_actuator(actuator=self.actuator)
@@ -659,10 +663,13 @@ class WorldModelModificationBlock:
         :param world: The world to update the references for.
         """
         for modification in self.modifications:
+            modification_in_world = modification
             if isinstance(modification, WorldModificationWithWorldEntityReference):
-                modification = modification.update_reference_for_world(world=world)
+                modification_in_world = modification.update_reference_for_world(
+                    world=world
+                )
 
-            modification.apply(world=world)
+            modification_in_world.apply(world=world)
 
     def __iter__(self):
         return iter(self.modifications)
@@ -717,7 +724,7 @@ class SetDofHasHardwareInterface(WorldModification):
     def apply(self, *, world: World) -> None:
         world.set_dofs_has_hardware_interface(
             dofs=[
-                world.get_degree_of_freedom_by_id(id=dof_id)
+                world.get_degree_of_freedom_by_id(entity_id=dof_id)
                 for dof_id in self.degree_of_freedom_ids
             ],
             value=self.value,
@@ -727,7 +734,7 @@ class SetDofHasHardwareInterface(WorldModification):
         dofs_by_previous_value: dict[bool, list[DegreeOfFreedom]] = {}
         for previous_value in self.previous_values:
             dof = world.get_degree_of_freedom_by_id(
-                id=previous_value.degree_of_freedom_id
+                entity_id=previous_value.degree_of_freedom_id
             )
             dofs_by_previous_value.setdefault(
                 previous_value.has_hardware_interface, []
@@ -802,7 +809,7 @@ class AttributeUpdateModification(WorldModification, SubclassJSONSerializer):
     def apply(self, *, world: World) -> None:
         tracker = WorldEntityWithIDKwargsTracker.from_world(world=world)
         kwargs = tracker.create_kwargs()
-        entity = world.get_world_entity_with_id_by_id(id=self.entity_id)
+        entity = world.get_world_entity_with_id_by_id(entity_id=self.entity_id)
         for diff in self.updated_kwargs_json_list:
             current_value = getattr(entity, diff.attribute_name)
             if isinstance(current_value, CollectionKind.ELEMENT_SEQUENCE.value):
@@ -869,7 +876,7 @@ class AttributeUpdateModification(WorldModification, SubclassJSONSerializer):
             ``item`` itself otherwise.
         """
         if isinstance(item, UUID):
-            return world.get_world_entity_with_id_by_id(id=item)
+            return world.get_world_entity_with_id_by_id(entity_id=item)
         return item
 
     # Written by hand rather than from the fields: the values an attribute gained and

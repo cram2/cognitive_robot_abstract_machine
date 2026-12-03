@@ -286,8 +286,10 @@ def test_external_collision_avoidance_battle():
                 )
             ),
         )
-        strong = world.get_kinematic_structure_entity_by_id(id=strong.id)
-        strong_robot_sa = world.get_semantic_annotation_by_id(id=strong_robot_sa.id)
+        strong = world.get_kinematic_structure_entity_by_id(entity_id=strong.id)
+        strong_robot_sa = world.get_semantic_annotation_by_id(
+            entity_id=strong_robot_sa.id
+        )
         world.merge_world(
             other=weak_robot_world,
             root_connection=(
@@ -298,8 +300,8 @@ def test_external_collision_avoidance_battle():
                 )
             ),
         )
-        weak = world.get_kinematic_structure_entity_by_id(id=weak.id)
-        weak_robot_sa = world.get_semantic_annotation_by_id(id=weak_robot_sa.id)
+        weak = world.get_kinematic_structure_entity_by_id(entity_id=weak.id)
+        weak_robot_sa = world.get_semantic_annotation_by_id(entity_id=weak_robot_sa.id)
 
         world.set_dofs_has_hardware_interface(
             dofs=omni1.active_dofs + omni2.active_dofs, value=True

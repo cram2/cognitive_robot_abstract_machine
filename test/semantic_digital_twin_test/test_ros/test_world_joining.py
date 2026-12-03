@@ -174,7 +174,7 @@ def caught_up(joined_world: World, serving_process: ServingProcess) -> bool:
     """
     :return: Whether ``joined_world`` applied everything the serving process published.
     """
-    return WorldSynchronizer.of_world(world=joined_world).has_applied(
+    return WorldSynchronizer.from_world(world=joined_world).has_applied(
         position=serving_process.synchronizer.latest_published_position
     )
 
@@ -203,7 +203,7 @@ class TestJoiningAServedWorld:
             joined_world.state.to_uuid_position_dict()
             == serving.world.state.to_uuid_position_dict()
         )
-        WorldSynchronizer.of_world(world=joined_world).close()
+        WorldSynchronizer.from_world(world=joined_world).close()
 
     def test_joining_publishes_nothing(
         self, *, rclpy_node: Node, serving: ServingProcess
@@ -214,10 +214,10 @@ class TestJoiningAServedWorld:
         joined_world = join_shared_world(rclpy_node)
 
         assert (
-            WorldSynchronizer.of_world(world=joined_world).published_sequence_number
+            WorldSynchronizer.from_world(world=joined_world).published_sequence_number
             == 0
         )
-        WorldSynchronizer.of_world(world=joined_world).close()
+        WorldSynchronizer.from_world(world=joined_world).close()
 
     def test_change_after_joining_reaches_the_joined_world(
         self, *, rclpy_node: Node, serving: ServingProcess
@@ -231,7 +231,7 @@ class TestJoiningAServedWorld:
 
         assert wait_for_condition(lambda: caught_up(joined_world, serving))
         assert body_names(joined_world) == body_names(serving.world)
-        WorldSynchronizer.of_world(world=joined_world).close()
+        WorldSynchronizer.from_world(world=joined_world).close()
 
 
 # %% updates published while the world is fetched
@@ -256,7 +256,7 @@ class TestUpdatesPublishedWhileFetching:
 
         assert wait_for_condition(lambda: caught_up(joined_world, serving_process))
         assert body_names(joined_world) == body_names(serving_process.world)
-        WorldSynchronizer.of_world(world=joined_world).close()
+        WorldSynchronizer.from_world(world=joined_world).close()
         serving_process.close()
 
     def test_update_published_after_the_snapshot_reaches_the_joined_world(
@@ -272,7 +272,7 @@ class TestUpdatesPublishedWhileFetching:
 
         assert wait_for_condition(lambda: caught_up(joined_world, serving_process))
         assert body_names(joined_world) == body_names(serving_process.world)
-        WorldSynchronizer.of_world(world=joined_world).close()
+        WorldSynchronizer.from_world(world=joined_world).close()
         serving_process.close()
 
 

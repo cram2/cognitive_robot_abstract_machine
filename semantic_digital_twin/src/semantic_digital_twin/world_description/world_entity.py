@@ -305,7 +305,7 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
                 no entity.
             """
             if isinstance(frame, KinematicStructureEntity):
-                return world.get_kinematic_structure_entity_by_id(id=frame.id)
+                return world.get_kinematic_structure_entity_by_id(entity_id=frame.id)
             return frame
 
         def _resolve_item(item: Any, world: World) -> Any:
@@ -313,7 +313,7 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
             :return: The counterpart of ``item`` in ``world``.
             """
             if isinstance(item, WorldEntityWithID):
-                return world.get_world_entity_with_id_by_id(id=item.id)
+                return world.get_world_entity_with_id_by_id(entity_id=item.id)
             elif isinstance(item, JointState):
                 return item.copy_for_world(world=world)
             elif isinstance(item, ShapeCollection):
@@ -1425,13 +1425,15 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         if world.is_kinematic_structure_entity_in_world(
             kinematic_structure_entity=self.parent
         ):
-            parent = world.get_kinematic_structure_entity_by_id(id=self.parent.id)
+            parent = world.get_kinematic_structure_entity_by_id(
+                entity_id=self.parent.id
+            )
             self.parent = parent
 
         if world.is_kinematic_structure_entity_in_world(
             kinematic_structure_entity=self.child
         ):
-            child = world.get_kinematic_structure_entity_by_id(id=self.child.id)
+            child = world.get_kinematic_structure_entity_by_id(entity_id=self.child.id)
             self.child = child
         self.parent_T_connection_expression.reference_frame = self.parent
         self.parent_T_connection_expression.child_frame = self.child
@@ -1541,7 +1543,7 @@ class Actuator(WorldEntityWithSimulatorProperties):
         copied = super().copy_for_world(world=world)
         for degree_of_freedom in self.dofs:
             copied.add_dof(
-                dof=world.get_degree_of_freedom_by_id(id=degree_of_freedom.id)
+                dof=world.get_degree_of_freedom_by_id(entity_id=degree_of_freedom.id)
             )
         return copied
 

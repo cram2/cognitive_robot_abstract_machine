@@ -58,8 +58,8 @@ class CollisionCheck(SubclassJSONSerializer):
         :return: This check between the bodies with the same ids in ``world``.
         """
         return CollisionCheck(
-            body_a=world.get_world_entity_with_id_by_id(id=self.body_a.id),
-            body_b=world.get_world_entity_with_id_by_id(id=self.body_b.id),
+            body_a=world.get_world_entity_with_id_by_id(entity_id=self.body_a.id),
+            body_b=world.get_world_entity_with_id_by_id(entity_id=self.body_b.id),
             distance=self.distance,
         )
 

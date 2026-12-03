@@ -1904,7 +1904,9 @@ class SimulatorModelNames:
     The names of the actuators.
     """
 
-    def of(self, *, entity: KinematicStructureEntity | Connection | Actuator) -> str:
+    def element_name(
+        self, *, entity: KinematicStructureEntity | Connection | Actuator
+    ) -> str:
         """
         :param entity: An entity built into the model.
         :return: The name the entity is built into the model under, giving it one if
@@ -1953,7 +1955,7 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
     """
 
     @classmethod
-    def of(
+    def from_connection(
         cls,
         *,
         connection: Connection,
@@ -2055,7 +2057,7 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
 
     def build(self, *, builder: MujocoBuilder) -> None:
         joint_props = MujocoJointConverter.convert(entity=self.connection)
-        joint_name = self.element_names.of(entity=self.connection)
+        joint_name = self.element_names.element_name(entity=self.connection)
         joint_props["name"] = joint_name
         if "equality_joint" in joint_props:
             equality_joint = joint_props.pop("equality_joint")
@@ -2107,7 +2109,7 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
         )
         if mimicked_connection is None:
             return degree_of_freedom.name.name
-        return self.element_names.of(entity=mimicked_connection)
+        return self.element_names.element_name(entity=mimicked_connection)
 
     def home_joint_positions(self) -> list[float]:
         return [
@@ -2117,7 +2119,7 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
         ]
 
     def joint_name_of(self, *, degree_of_freedom: DegreeOfFreedom) -> str:
-        return self.element_names.of(entity=self.connection)
+        return self.element_names.element_name(entity=self.connection)
 
 
 @dataclass(kw_only=True)
@@ -2996,7 +2998,7 @@ class MujocoBuilder(MultiSimBuilder):
         for body in self.world.bodies_topologically_sorted:
             if body.parent_connection is None:
                 continue
-            qpos += MujocoConnectionJoints.of(
+            qpos += MujocoConnectionJoints.from_connection(
                 connection=body.parent_connection,
                 world=self.world,
                 element_names=self.element_names,
@@ -3356,7 +3358,7 @@ class MujocoBuilder(MultiSimBuilder):
         return material_name
 
     def _build_connection(self, *, connection: Connection) -> None:
-        MujocoConnectionJoints.of(
+        MujocoConnectionJoints.from_connection(
             connection=connection, world=self.world, element_names=self.element_names
         ).build(builder=self)
 
@@ -3364,7 +3366,7 @@ class MujocoBuilder(MultiSimBuilder):
         [degree_of_freedom] = actuator.dofs
         self._add_actuator(
             actuator=actuator,
-            name=self.element_names.of(entity=actuator),
+            name=self.element_names.element_name(entity=actuator),
             transmission=self._transmission_for_degree_of_freedom(
                 degree_of_freedom=degree_of_freedom
             ),
@@ -3432,7 +3434,7 @@ class MujocoBuilder(MultiSimBuilder):
                 MujocoActuatorProperty.TARGET: degree_of_freedom.name.name,
                 MujocoActuatorProperty.TRANSMISSION_TYPE: mujoco.mjtTrn.mjTRN_TENDON,
             }
-        joint_name = MujocoConnectionJoints.of(
+        joint_name = MujocoConnectionJoints.from_connection(
             connection=connection, world=self.world, element_names=self.element_names
         ).joint_name_of(degree_of_freedom=degree_of_freedom)
         joint_spec = self._find_entity(
@@ -3492,7 +3494,7 @@ class MujocoBuilder(MultiSimBuilder):
             as a body's gravity compensation, merged in by the caller that knows its
             kind.
         """
-        body_name = self.element_names.of(entity=entity)
+        body_name = self.element_names.element_name(entity=entity)
         if entity is self.world.root:
             return
         body_props = MujocoKinematicStructureEntityConverter.convert(entity=entity)
@@ -3647,7 +3649,7 @@ class MujocoBuilder(MultiSimBuilder):
         :param entity: An entity already built into the model.
         :return: The body the entity is built as.
         """
-        body_name = self.element_names.of(entity=entity)
+        body_name = self.element_names.element_name(entity=entity)
         body_spec = self._find_entity(
             entity_type=mujoco.mjtObj.mjOBJ_BODY, entity_name=body_name
         )
@@ -4012,12 +4014,12 @@ class MujocoEntitySpawner(EntitySpawner, ABC):
         :return: Whether the simulator added the element.
         """
         result = simulator.add_entity(
-            entity_name=self.element_names.of(entity=entity),
+            entity_name=self.element_names.element_name(entity=entity),
             entity_type=element_type,
             entity_properties=properties,
             parent_name=None
             if parent is None
-            else self.element_names.of(entity=parent),
+            else self.element_names.element_name(entity=parent),
         )
         return (
             result.type
@@ -4065,7 +4067,7 @@ class MujocoKinematicStructureEntitySpawner(
             entity_name=shape_name,
             entity_type=MujocoElementType.GEOM,
             entity_properties=shape_props,
-            parent_name=self.element_names.of(entity=parent),
+            parent_name=self.element_names.element_name(entity=parent),
         )
         return (
             result.type
@@ -4183,7 +4185,7 @@ class MujocoActuatorSpawner(MujocoEntitySpawner, ActuatorSpawner):
                 entity_name=degree_of_freedom.name.name,
                 entity_type=mujoco.mjtObj.mjOBJ_JOINT,
             )
-        joint_name = MujocoConnectionJoints.of(
+        joint_name = MujocoConnectionJoints.from_connection(
             connection=connection,
             world=actuator._world,
             element_names=self.element_names,
@@ -4414,7 +4416,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         joint_id = mujoco.mj_name2id(
             mj_model,
             mujoco.mjtObj.mjOBJ_JOINT,
-            self.element_names.of(entity=connection),
+            self.element_names.element_name(entity=connection),
         )
         if joint_id == -1:
             return None
@@ -4558,7 +4560,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         changed = False
         state = self._world.state
         for connection in self._world.connections:
-            measured_positions = MujocoConnectionJoints.of(
+            measured_positions = MujocoConnectionJoints.from_connection(
                 connection=connection,
                 world=self._world,
                 element_names=self.element_names,
@@ -4658,7 +4660,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             the degree of freedom's id.
         """
         return {
-            degree_of_freedom.id: self.element_names.of(entity=actuator)
+            degree_of_freedom.id: self.element_names.element_name(entity=actuator)
             for actuator in self._world.actuators
             for degree_of_freedom in actuator.dofs
         }
@@ -4679,15 +4681,15 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         for actuator in self._world.actuators:
             [degree_of_freedom] = actuator.dofs
             if isinstance(actuator, PositionServo):
-                controls[self.element_names.of(entity=actuator)] = (
+                controls[self.element_names.element_name(entity=actuator)] = (
                     self._position_servo_control(servo=actuator)
                 )
                 continue
             connection = connection_by_dof_id.get(degree_of_freedom.id)
-            controls[self.element_names.of(entity=actuator)] = (
+            controls[self.element_names.element_name(entity=actuator)] = (
                 actuator.set_point
                 if connection is None
-                else MujocoConnectionJoints.of(
+                else MujocoConnectionJoints.from_connection(
                     connection=connection,
                     world=self._world,
                     element_names=self.element_names,
@@ -4695,7 +4697,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             )
         for connection in self._world.connections:
             controls.update(
-                MujocoConnectionJoints.of(
+                MujocoConnectionJoints.from_connection(
                     connection=connection,
                     world=self._world,
                     element_names=self.element_names,

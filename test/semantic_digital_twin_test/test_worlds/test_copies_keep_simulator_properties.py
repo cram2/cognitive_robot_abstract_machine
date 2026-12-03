@@ -384,7 +384,7 @@ def test_copy_keeps_every_field_of_every_entity(
     copied = deepcopy(world)
 
     assert [
-        comparable_fields(copied.get_world_entity_with_id_by_id(id=entity.id))
+        comparable_fields(copied.get_world_entity_with_id_by_id(entity_id=entity.id))
         for entity in world_entities(world)
     ] == [comparable_fields(entity) for entity in world_entities(world)]
 

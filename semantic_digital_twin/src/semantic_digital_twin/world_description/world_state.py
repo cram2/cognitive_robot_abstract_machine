@@ -273,7 +273,7 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
         """
         with self.world_lock:
             return {
-                self._world.get_degree_of_freedom_by_id(id=dof_id).name: self[
+                self._world.get_degree_of_freedom_by_id(entity_id=dof_id).name: self[
                     dof_id
                 ].position
                 for dof_id in self._ids
@@ -405,19 +405,25 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
         """
         with self.world_lock:
             positions = [
-                self._world.get_degree_of_freedom_by_id(id=v_id).variables.position
+                self._world.get_degree_of_freedom_by_id(
+                    entity_id=v_id
+                ).variables.position
                 for v_id in self
             ]
             velocities = [
-                self._world.get_degree_of_freedom_by_id(id=v_id).variables.velocity
+                self._world.get_degree_of_freedom_by_id(
+                    entity_id=v_id
+                ).variables.velocity
                 for v_id in self
             ]
             accelerations = [
-                self._world.get_degree_of_freedom_by_id(id=v_id).variables.acceleration
+                self._world.get_degree_of_freedom_by_id(
+                    entity_id=v_id
+                ).variables.acceleration
                 for v_id in self
             ]
             jerks = [
-                self._world.get_degree_of_freedom_by_id(id=v_id).variables.jerk
+                self._world.get_degree_of_freedom_by_id(entity_id=v_id).variables.jerk
                 for v_id in self
             ]
             return positions + velocities + accelerations + jerks

@@ -198,11 +198,11 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
 
         with world_with_urdf.modify_world():
             old_root = world_with_urdf.root
-            map = Body(name=PrefixedName(name="map"))
+            map_body = Body(name=PrefixedName(name="map"))
             localization_body = Body(name=PrefixedName(name="odom_combined"))
 
             map_C_localization = Connection6DoF.create_with_dofs(
-                world=world_with_urdf, parent=map, child=localization_body
+                world=world_with_urdf, parent=map_body, child=localization_body
             )
             world_with_urdf.add_connection(connection=map_C_localization)
 

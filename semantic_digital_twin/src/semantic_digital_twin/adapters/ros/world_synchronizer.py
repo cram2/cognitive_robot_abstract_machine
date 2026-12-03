@@ -245,7 +245,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
     """
 
     @classmethod
-    def of_world(cls, *, world: World) -> WorldSynchronizer:
+    def from_world(cls, *, world: World) -> WorldSynchronizer:
         """
         The synchronizer that publishes the changes of ``world``.
 

@@ -492,7 +492,9 @@ def test_explicit_full_world_replay_restores_recorded_objects() -> None:
     )
     assert (
         cas.require_camera_observation().camera
-        is reasoning_world.get_semantic_annotation_by_id(id=scene.observation.camera.id)
+        is reasoning_world.get_semantic_annotation_by_id(
+            entity_id=scene.observation.camera.id
+        )
     )
     assert cas.contains(view_name=CASViews.QUERY)
 
@@ -510,7 +512,7 @@ def test_sensor_projection_copies_camera_data_and_sampled_pose(
     scene = _recorded_scene(pose_frame_alias=pose_frame_alias)
     projected_world = RecordedCameraWorld(observation=scene.observation).project()
     projected_camera = projected_world.get_semantic_annotation_by_id(
-        id=scene.observation.camera.id
+        entity_id=scene.observation.camera.id
     )
     assert projected_camera is not scene.observation.camera
     assert projected_camera.root is not scene.observation.camera.root

@@ -225,9 +225,9 @@ def join_shared_world(
 ) -> World:
     """
     Fetch the world a WorldFetcher service serves and keep it in step with the served
-    world through a :class:`WorldSynchronizer`, see :meth:`WorldSynchronizer.of_world`.
-    No update published while the world is fetched is lost or applied twice, and taking
-    in the fetched world is not published.
+    world through a :class:`WorldSynchronizer`, see
+    :meth:`WorldSynchronizer.from_world`. No update published while the world is fetched
+    is lost or applied twice, and taking in the fetched world is not published.
 
     :param node: The ROS2 node to use for communication.
     :param service_suffix: The suffix (last part behind '/') of the WorldFetcher

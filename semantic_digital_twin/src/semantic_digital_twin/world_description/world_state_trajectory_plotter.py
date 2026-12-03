@@ -283,7 +283,9 @@ class WorldStateTrajectoryPlotter:
         dof_ids = list(traj._ids)
         if self.sort_degrees_of_freedom:
             dof_ids.sort(
-                key=lambda d: str(traj.world.get_degree_of_freedom_by_id(id=d).name)
+                key=lambda d: str(
+                    traj.world.get_degree_of_freedom_by_id(entity_id=d).name
+                )
             )
         return dof_ids
 
@@ -442,7 +444,9 @@ class WorldStateTrajectoryPlotter:
                 if not self._should_plot_series(series=y):
                     continue
                 style = styles.get(dof_id, {})
-                name = str(traj.world.get_degree_of_freedom_by_id(id=dof_id).name)
+                name = str(
+                    traj.world.get_degree_of_freedom_by_id(entity_id=dof_id).name
+                )
                 # Support format strings
                 if "fmt" in style:
                     axis.plot(t, y, style["fmt"], label=name)

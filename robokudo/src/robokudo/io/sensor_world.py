@@ -141,10 +141,10 @@ class RecordedCameraWorld:
         """
         reasoning_world.merge_world(other=self.project())
         camera = reasoning_world.get_semantic_annotation_by_id(
-            id=self.observation.camera.id
+            entity_id=self.observation.camera.id
         )
         root = reasoning_world.get_kinematic_structure_entity_by_id(
-            id=self.observation.camera.root.id
+            entity_id=self.observation.camera.root.id
         )
         if not isinstance(camera, Camera) or not isinstance(root, Body):
             raise InvalidCameraObservation(

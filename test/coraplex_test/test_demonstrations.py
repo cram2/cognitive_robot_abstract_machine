@@ -244,7 +244,7 @@ def test_real_run_merges_the_scene_into_a_world_that_does_not_have_it(
 
     [scene_root_id] = demonstration.populated_scene_roots
     scene_root = cylinder_bot_world.get_kinematic_structure_entity_by_id(
-        id=scene_root_id
+        entity_id=scene_root_id
     )
     assert acquired_world is cylinder_bot_world
     assert cylinder_bot_world.root is controller_root

@@ -263,7 +263,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
     Runs all GCS free-space benchmark phases for a single environment and produces a
     single :class:`GraphOfConvexSetsFreespaceExperimentResult` row.
 
-    Use :meth:`for_urdf`, :meth:`for_partnet_model`, or :meth:`for_sage10k_scene` to
+    Use :meth:`from_urdf`, :meth:`from_partnet_model`, or :meth:`from_sage10k_scene` to
     construct one for a given environment family, then call :meth:`run`.
     """
 
@@ -291,7 +291,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
     """
 
     @classmethod
-    def for_urdf(cls, urdf_path: Path) -> GraphOfConvexSetsFreespaceBenchmark:
+    def from_urdf(cls, *, urdf_path: Path) -> GraphOfConvexSetsFreespaceBenchmark:
         """
         Build a benchmark for a single URDF environment file.
 
@@ -315,8 +315,8 @@ class GraphOfConvexSetsFreespaceBenchmark:
         )
 
     @classmethod
-    def for_partnet_model(
-        cls, loader: PartNetMobilityDatasetLoader, model_id: int
+    def from_partnet_model(
+        cls, *, loader: PartNetMobilityDatasetLoader, model_id: int
     ) -> GraphOfConvexSetsFreespaceBenchmark:
         """
         Build a benchmark for a single PartNet-Mobility model.
@@ -337,8 +337,8 @@ class GraphOfConvexSetsFreespaceBenchmark:
         )
 
     @classmethod
-    def for_sage10k_scene(
-        cls, loader: Sage10kDatasetLoader, scene_url: str, environment_name: str
+    def from_sage10k_scene(
+        cls, *, loader: Sage10kDatasetLoader, scene_url: str, environment_name: str
     ) -> GraphOfConvexSetsFreespaceBenchmark:
         """
         Build a benchmark for a single Sage10k scene.
@@ -740,14 +740,16 @@ def main():
     results = []
     for urdf_file in (pbar := tqdm.tqdm(urdf_files)):
         pbar.set_description(f"Running benchmark for {urdf_file.stem}")
-        results.append(GraphOfConvexSetsFreespaceBenchmark.for_urdf(urdf_file).run())
+        results.append(
+            GraphOfConvexSetsFreespaceBenchmark.from_urdf(urdf_path=urdf_file).run()
+        )
 
     loader = PartNetMobilityDatasetLoader()
     for model_id in (pbar := tqdm.tqdm(loader.available_model_ids[:10])):
         pbar.set_description(f"Running benchmark for partnet model {model_id}")
         results.append(
-            GraphOfConvexSetsFreespaceBenchmark.for_partnet_model(
-                loader, model_id
+            GraphOfConvexSetsFreespaceBenchmark.from_partnet_model(
+                loader=loader, model_id=model_id
             ).run()
         )
 
@@ -756,8 +758,10 @@ def main():
     for scene_url in (pbar := tqdm.tqdm(sage10k_scenes)):
         pbar.set_description(f"Running benchmark for sage10k {scene_url.name}")
         results.append(
-            GraphOfConvexSetsFreespaceBenchmark.for_sage10k_scene(
-                sage10k_loader, scene_url, f"sage10k_{scene_url.name.lower()}"
+            GraphOfConvexSetsFreespaceBenchmark.from_sage10k_scene(
+                loader=sage10k_loader,
+                scene_url=scene_url,
+                environment_name=f"sage10k_{scene_url.name.lower()}",
             ).run()
         )
 
@@ -775,8 +779,10 @@ def main():
             pbar.set_description(f"Running benchmark for {environment_name}")
             try:
                 results.append(
-                    GraphOfConvexSetsFreespaceBenchmark.for_sage10k_scene(
-                        sage10k_loader, scene_url, environment_name
+                    GraphOfConvexSetsFreespaceBenchmark.from_sage10k_scene(
+                        loader=sage10k_loader,
+                        scene_url=scene_url,
+                        environment_name=environment_name,
                     ).run()
                 )
             except Exception as error:

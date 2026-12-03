@@ -229,7 +229,7 @@ def test_each_connection_is_built_by_the_realisation_for_its_type(pr2):
 
     assert (
         type(
-            MujocoConnectionJoints.of(
+            MujocoConnectionJoints.from_connection(
                 connection=pr2.drive, world=world, element_names=element_names
             )
         )
@@ -237,7 +237,7 @@ def test_each_connection_is_built_by_the_realisation_for_its_type(pr2):
     )
     assert (
         type(
-            MujocoConnectionJoints.of(
+            MujocoConnectionJoints.from_connection(
                 connection=revolute, world=world, element_names=element_names
             )
         )
@@ -245,7 +245,7 @@ def test_each_connection_is_built_by_the_realisation_for_its_type(pr2):
     )
     assert (
         type(
-            MujocoConnectionJoints.of(
+            MujocoConnectionJoints.from_connection(
                 connection=fixed, world=world, element_names=element_names
             )
         )

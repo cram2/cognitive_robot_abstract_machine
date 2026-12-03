@@ -126,7 +126,7 @@ class GiskardClientExecutor(Executor):
             self.context = StatechartContext(world=self.world)
             MotionControl().extend_context(context=self.context)
         self.world_updates = ClientWorldUpdates(
-            world_synchronizer=WorldSynchronizer.of_world(world=self.world)
+            world_synchronizer=WorldSynchronizer.from_world(world=self.world)
         )
         if self.announces_presence:
             self.announce_presence()

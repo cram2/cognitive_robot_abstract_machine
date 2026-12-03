@@ -168,7 +168,7 @@ class PR2BaseLidar(Lidar):
     """
 
     @classmethod
-    def with_source(
+    def from_source(
         cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(

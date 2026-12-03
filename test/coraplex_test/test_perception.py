@@ -1010,7 +1010,7 @@ def test_perception_task_survives_a_json_round_trip(
     assert restored.query.semantic_annotation is Milk
     assert restored.query.world is receiving_world
     assert restored.query.robot is receiving_world.get_world_entity_with_id_by_id(
-        id=view.id
+        entity_id=view.id
     )
     assert restored.query.region.origin.reference_frame is receiving_world.root
 
@@ -1104,7 +1104,7 @@ def test_perception_task_survives_a_chart_round_trip(
     assert restored_tasks[0].query.world is receiving_world
     assert restored_tasks[
         0
-    ].query.robot is receiving_world.get_world_entity_with_id_by_id(id=view.id)
+    ].query.robot is receiving_world.get_world_entity_with_id_by_id(entity_id=view.id)
 
 
 def test_detection_in_a_chart_corrects_a_reach_planned_before_it(

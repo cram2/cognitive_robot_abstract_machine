@@ -207,8 +207,8 @@ def test_create_shape_from_geometry_shared_shape_does_not_leak_pose_between_worl
     """
     world_a, box_a, cylinder_a, sphere_a, mesh_a, compound_a = world_setup_simple
     world_b = copy.deepcopy(world_a)
-    box_b = world_b.get_kinematic_structure_entity_by_id(id=box_a.id)
-    cylinder_b = world_b.get_kinematic_structure_entity_by_id(id=cylinder_a.id)
+    box_b = world_b.get_kinematic_structure_entity_by_id(entity_id=box_a.id)
+    cylinder_b = world_b.get_kinematic_structure_entity_by_id(entity_id=cylinder_a.id)
 
     detector_a = BulletCollisionDetector(_world=world_a)
     detector_b = BulletCollisionDetector(_world=world_b)

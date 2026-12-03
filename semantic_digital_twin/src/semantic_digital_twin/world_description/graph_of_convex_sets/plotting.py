@@ -218,7 +218,7 @@ class Footprint:
     """
 
     @classmethod
-    def of(cls, *, bounding_box: AxisAlignedBox) -> Self:
+    def from_bounding_box(cls, *, bounding_box: AxisAlignedBox) -> Self:
         """
         :param bounding_box: The bounding box to project.
         :return: The projection of that box onto the x-y plane.
@@ -245,7 +245,7 @@ class Footprint:
         """
         return self.max_y - self.min_y
 
-    def as_rectangle(
+    def to_rectangle(
         self, *, facecolor: str, edgecolor: str, linewidth: float, zorder: float
     ) -> Rectangle:
         """
@@ -480,7 +480,9 @@ class NavigationScene:
         """
         :return: The x-y extent every panel is framed to.
         """
-        return Footprint.of(bounding_box=self.search_space.bounding_box())
+        return Footprint.from_bounding_box(
+            bounding_box=self.search_space.bounding_box()
+        )
 
     @property
     def convex_sets(self) -> list[AxisAlignedBox]:
@@ -558,7 +560,7 @@ class SearchSpaceLayer(SceneLayer):
         self, *, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         outlines = [
-            Footprint.of(bounding_box=part).as_rectangle(
+            Footprint.from_bounding_box(bounding_box=part).to_rectangle(
                 facecolor="none",
                 edgecolor=palette.text_secondary,
                 linewidth=0.8,
@@ -583,7 +585,7 @@ class ObstacleLayer(SceneLayer):
         self, *, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         rectangles = [
-            Footprint.of(bounding_box=obstacle).as_rectangle(
+            Footprint.from_bounding_box(bounding_box=obstacle).to_rectangle(
                 facecolor=palette.obstacle,
                 edgecolor=palette.obstacle_edge,
                 linewidth=0.4,
@@ -646,7 +648,7 @@ class ConvexSetsLayer(SceneLayer):
         self, *, axes: Axes, scene: NavigationScene, palette: FigurePalette
     ) -> Sequence[LegendEntry]:
         rectangles = [
-            Footprint.of(bounding_box=convex_set).as_rectangle(
+            Footprint.from_bounding_box(bounding_box=convex_set).to_rectangle(
                 facecolor=self.emphasis.fill(palette=palette),
                 edgecolor=self.emphasis.edge(palette=palette),
                 linewidth=0.4,
@@ -1043,7 +1045,7 @@ class PanelArrangement:
     """
 
     @classmethod
-    def for_extent(cls, *, extent: Footprint, panel_count: int) -> Self:
+    def from_extent(cls, *, extent: Footprint, panel_count: int) -> Self:
         """
         :param extent: The x-y extent one panel spans.
         :param panel_count: Number of panels to tile.
@@ -1126,7 +1128,7 @@ class GraphOfConvexSetsFigure:
         :return: The rendered figure, which the caller owns and has to close.
         """
         palette = self.theme.value
-        arrangement = PanelArrangement.for_extent(
+        arrangement = PanelArrangement.from_extent(
             extent=self.scene.extent, panel_count=len(self.panels)
         )
         with plt.rc_context(self._rc_parameters(palette=palette)):

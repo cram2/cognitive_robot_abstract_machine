@@ -394,7 +394,7 @@ class TestJoiningSharedWorld:
         body_id = perceived_body_id(joined_robokudo.world)
 
         perceived_body = joined_robokudo.world.get_kinematic_structure_entity_by_id(
-            id=body_id
+            entity_id=body_id
         )
         expected_pose = perceived_body.global_transform.to_np()
         assert wait_until(
@@ -402,14 +402,14 @@ class TestJoiningSharedWorld:
                 body_id in [body.id for body in shared_world.world.bodies]
                 and np.allclose(
                     shared_world.world.get_kinematic_structure_entity_by_id(
-                        id=body_id
+                        entity_id=body_id
                     ).global_transform.to_np(),
                     expected_pose,
                 )
             )
         )
         shared_body = shared_world.world.get_kinematic_structure_entity_by_id(
-            id=body_id
+            entity_id=body_id
         )
         assert [shape.scale for shape in shared_body.visual.shapes] == [
             shape.scale for shape in perceived_body.visual.shapes
@@ -575,7 +575,7 @@ class TestJoiningAWorldWithARobot:
                 body_id in [body.id for body in shared.bodies]
                 and np.allclose(
                     shared.get_kinematic_structure_entity_by_id(
-                        id=body_id
+                        entity_id=body_id
                     ).global_transform.to_np(),
                     expected_pose,
                 )

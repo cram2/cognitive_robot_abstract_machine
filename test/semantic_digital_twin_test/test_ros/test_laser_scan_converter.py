@@ -156,7 +156,7 @@ class RootMountedLidar(Lidar):
     """
 
     @classmethod
-    def with_source(
+    def from_source(
         cls, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(root=robot_root, scan_pattern=DECLARED_PATTERN, source=source)
@@ -167,7 +167,7 @@ def subscribed_lidar(node, world: World) -> RootMountedLidar:
     :return: A lidar on the world's root body, reading what arrives on
         :data:`TOPIC_NAME`.
     """
-    return RootMountedLidar.with_source(
+    return RootMountedLidar.from_source(
         world.root, SubscribedLidarSource(node=node, topic_name=TOPIC_NAME)
     )
 
@@ -175,7 +175,7 @@ def subscribed_lidar(node, world: World) -> RootMountedLidar:
 def test_a_lidar_switched_onto_its_robot_listens_on_the_given_topic(
     rclpy_node, world_with_laser_body
 ):
-    lidar = RootMountedLidar.with_simulated_source(
+    lidar = RootMountedLidar.from_simulated_source(
         robot_root=world_with_laser_body.root
     )
 

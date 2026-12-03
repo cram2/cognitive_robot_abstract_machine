@@ -245,7 +245,7 @@ def test_footprint_projects_a_bounding_box_including_its_origin():
     extent relative to that origin.
     """
     origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2.0, -1.0, 5.0)
-    footprint = Footprint.of(
+    footprint = Footprint.from_bounding_box(
         bounding_box=VolumetricBoundingBox(
             min_x=-0.5,
             min_y=-0.25,
@@ -482,7 +482,7 @@ def test_convex_sets_keep_the_clearance_away_from_every_obstacle(
     a path through the sets passable for a robot of that radius.
     """
     bloated_obstacles = [
-        Footprint.of(
+        Footprint.from_bounding_box(
             bounding_box=obstacle.bloat(
                 x_amount=CLEARANCE, y_amount=CLEARANCE, z_amount=0.0
             )
@@ -493,7 +493,8 @@ def test_convex_sets_keep_the_clearance_away_from_every_obstacle(
     overlaps = [
         (convex_set, obstacle)
         for convex_set in (
-            Footprint.of(bounding_box=box) for box in room_scene.convex_sets
+            Footprint.from_bounding_box(bounding_box=box)
+            for box in room_scene.convex_sets
         )
         for obstacle in bloated_obstacles
         if convex_set.min_x < obstacle.max_x
@@ -585,10 +586,10 @@ def test_wide_environments_are_stacked_and_compact_ones_are_placed_side_by_side(
     wide = Footprint(min_x=0.0, min_y=0.0, max_x=20.0, max_y=5.0)
     compact = Footprint(min_x=0.0, min_y=0.0, max_x=6.0, max_y=6.0)
 
-    assert PanelArrangement.for_extent(extent=wide, panel_count=3) == PanelArrangement(
+    assert PanelArrangement.from_extent(extent=wide, panel_count=3) == PanelArrangement(
         rows=3, columns=1
     )
-    assert PanelArrangement.for_extent(
+    assert PanelArrangement.from_extent(
         extent=compact, panel_count=3
     ) == PanelArrangement(rows=1, columns=3)
 

@@ -453,7 +453,7 @@ def test_model_synchronization_body_only(rclpy_node):
     assert len(w1.kinematic_structure_entities) == 1
     assert len(w2.kinematic_structure_entities) == 1
 
-    assert w2.get_kinematic_structure_entity_by_id(id=b3_id)
+    assert w2.get_kinematic_structure_entity_by_id(entity_id=b3_id)
 
     synchronizer_1.close()
     synchronizer_2.close()
@@ -1015,8 +1015,8 @@ def test_synchronized_attribute_modification(rclpy_node):
 
     time.sleep(0.5)
     assert len(anno2.entities) == 2
-    assert w2.get_kinematic_structure_entity_by_id(id=b1.id) in anno2.entities
-    assert w2.get_kinematic_structure_entity_by_id(id=b2.id) in anno2.entities
+    assert w2.get_kinematic_structure_entity_by_id(entity_id=b1.id) in anno2.entities
+    assert w2.get_kinematic_structure_entity_by_id(entity_id=b2.id) in anno2.entities
 
     # 5. Test list attribute modification (removal)
     with w1.modify_world():
@@ -1024,8 +1024,10 @@ def test_synchronized_attribute_modification(rclpy_node):
 
     time.sleep(0.5)
     assert len(anno2.entities) == 1
-    assert w2.get_kinematic_structure_entity_by_id(id=b1.id) not in anno2.entities
-    assert w2.get_kinematic_structure_entity_by_id(id=b2.id) in anno2.entities
+    assert (
+        w2.get_kinematic_structure_entity_by_id(entity_id=b1.id) not in anno2.entities
+    )
+    assert w2.get_kinematic_structure_entity_by_id(entity_id=b2.id) in anno2.entities
 
     # 6. Test attribute modification with invalid context
     with pytest.raises(MissingWorldModificationContextError):
@@ -2969,7 +2971,7 @@ def test_the_synchronizer_of_a_world_is_found_through_the_world(rclpy_node):
         node=rclpy_node, _world=world, topic_name=f"/synchronizer_lookup_{uuid4().hex}"
     )
     try:
-        assert WorldSynchronizer.of_world(world=world) is synchronizer
+        assert WorldSynchronizer.from_world(world=world) is synchronizer
     finally:
         synchronizer.close()
 
@@ -2981,7 +2983,7 @@ def test_a_world_that_publishes_nowhere_has_no_synchronizer():
     world = World(name="no_synchronizer")
 
     with pytest.raises(WorldHasNoSynchronizerError):
-        WorldSynchronizer.of_world(world=world)
+        WorldSynchronizer.from_world(world=world)
 
 
 def test_several_synchronizers_leave_the_stream_of_a_world_undecided(rclpy_node):
@@ -2998,7 +3000,7 @@ def test_several_synchronizers_leave_the_stream_of_a_world_undecided(rclpy_node)
     )
     try:
         with pytest.raises(WorldHasMultipleSynchronizersError):
-            WorldSynchronizer.of_world(world=world)
+            WorldSynchronizer.from_world(world=world)
     finally:
         first.close()
         second.close()
@@ -3139,7 +3141,9 @@ def test_a_split_part_and_its_rollback_reach_a_synchronized_world(rclpy_node):
         whole_faces = len(mug().faces)
 
         def received_faces(shapes: str) -> int:
-            root = receiver.get_kinematic_structure_entity_by_id(id=annotation.root.id)
+            root = receiver.get_kinematic_structure_entity_by_id(
+                entity_id=annotation.root.id
+            )
             return len(getattr(root, shapes).combined_mesh.faces)
 
         assert wait_for_condition(lambda: len(receiver.bodies) == 1)
@@ -3148,7 +3152,9 @@ def test_a_split_part_and_its_rollback_reach_a_synchronized_world(rclpy_node):
         split_handle(annotation)
 
         assert wait_for_condition(lambda: len(receiver.bodies) == 2)
-        root = receiver.get_kinematic_structure_entity_by_id(id=annotation.root.id)
+        root = receiver.get_kinematic_structure_entity_by_id(
+            entity_id=annotation.root.id
+        )
         assert root.collision.reference_frame is root
         assert received_faces("collision") == len(
             annotation.root.collision.combined_mesh.faces
@@ -3321,7 +3327,7 @@ def test_a_body_placed_inside_its_modification_reaches_another_world_at_that_pla
             )
         ), "the receiver never applied the modification"
         received_body = receiver_world.get_kinematic_structure_entity_by_id(
-            id=placed_body.id
+            entity_id=placed_body.id
         )
         np.testing.assert_array_almost_equal(
             received_body.global_transform.to_np(),

@@ -125,10 +125,12 @@ class SelfCollisionMatrixInterface:
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
         with self.world.modify_world():
             self.world.clear()
-            self.world.add_body(body=(map := Body(name=PrefixedName(name="map"))))
+            self.world.add_body(body=(map_body := Body(name=PrefixedName(name="map"))))
             self.world.merge_world(
                 other=robot_world,
-                root_connection=FixedConnection(parent=map, child=robot_world.root),
+                root_connection=FixedConnection(
+                    parent=map_body, child=robot_world.root
+                ),
             )
         self.robot = MinimalRobot.from_world(world=self.world)
         VizMarkerPublisher(

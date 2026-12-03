@@ -747,18 +747,18 @@ class IsStorageSpace(HasRootBody, Generic[THasRootBody], SubClassSafeGeneric):
     """
 
     @synchronized_attribute_modification
-    def add_object(self, *, object: HasRootBody) -> None:
+    def add_object(self, *, stored_object: HasRootBody) -> None:
         """
-        Move ``object`` below the root of this storage space and add it to
+        Move ``stored_object`` below the root of this storage space and add it to
         :attr:`objects`; the change is recorded as a world model modification, so it reaches synchronized
         worlds.
         """
         self._world.move_branch(
-            branch_root=object.root,
+            branch_root=stored_object.root,
             new_parent=self.root,
             enable_unsafe_inside_world_block=True,
         )
-        self.objects.append(object)
+        self.objects.append(stored_object)
 
     def get_objects_of_type(
         self, *, object_type: type[SemanticAnnotation]
@@ -915,7 +915,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         for obj in objects:
             if obj in self.objects:
                 continue
-            self.add_object(object=obj)
+            self.add_object(stored_object=obj)
 
     @synchronized_attribute_modification
     def add_supporting_surface(self, *, region: Region) -> None:

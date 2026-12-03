@@ -1098,7 +1098,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in fridge_top_plate.root.visual.shapes:
                 shape.color = Color.GRAY()
-            refrigerator.add_object(object=fridge_top_plate)
+            refrigerator.add_object(stored_object=fridge_top_plate)
 
             fridge_top_gap_facing = WallPanel.create_with_new_body_in_world(
                 world=world,
@@ -1120,7 +1120,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in fridge_top_gap_facing.root.visual.shapes:
                 shape.color = Color.GRAY()
-            refrigerator.add_object(object=fridge_top_gap_facing)
+            refrigerator.add_object(stored_object=fridge_top_gap_facing)
 
             hinge_local_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=-fridge_length / 2,
@@ -1207,7 +1207,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in fridge_base_facing.root.visual.shapes:
                 shape.color = Color.GRAY()
-            refrigerator.add_object(object=fridge_base_facing)
+            refrigerator.add_object(stored_object=fridge_base_facing)
 
             fridge_door_handle_length = 0.855
             door_handle_world_pose = (
@@ -1321,7 +1321,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in counter_base_facing.root.visual.shapes:
                 shape.color = Color.GRAY()
-            counter_top.add_object(object=counter_base_facing)
+            counter_top.add_object(stored_object=counter_base_facing)
 
             sink_width, sink_depth, sink_fridge_gap = 0.86, 0.50, 0.115
             counter_top_sink_y = (
@@ -1553,7 +1553,7 @@ class KitchenEnvironment(WorldSource):
             ).spawn(world=world, parent_T_self=module_3_pose)
             for shape in module_3_cabinet.root.visual.shapes:
                 shape.color = Color.GRAY()
-            counter_top.add_object(object=module_3_cabinet)
+            counter_top.add_object(stored_object=module_3_cabinet)
 
             drawer_heights = [
                 counter_cabinet_height * 0.4,
@@ -1690,7 +1690,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in oven_base_facing.root.visual.shapes:
                 shape.color = Color.GRAY()
-            tower.add_object(object=oven_base_facing)
+            tower.add_object(stored_object=oven_base_facing)
 
             oven_top_plate = WallPanel.create_with_new_body_in_world(
                 world=world,
@@ -1708,7 +1708,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in oven_top_plate.root.visual.shapes:
                 shape.color = Color.GRAY()
-            tower.add_object(object=oven_top_plate)
+            tower.add_object(stored_object=oven_top_plate)
 
             oven_top_gap_facing = WallPanel.create_with_new_body_in_world(
                 world=world,
@@ -1730,7 +1730,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in oven_top_gap_facing.root.visual.shapes:
                 shape.color = Color.GRAY()
-            tower.add_object(object=oven_top_gap_facing)
+            tower.add_object(stored_object=oven_top_gap_facing)
 
             # Side Drawers
             for side in [-1, 1]:
@@ -1936,7 +1936,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in oven.root.visual.shapes:
                 shape.color = Color.GRAY()
-            tower.add_object(object=oven)
+            tower.add_object(stored_object=oven)
 
             oven_hinge_world_pose = (
                 oven_pose
@@ -2129,7 +2129,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in sideboard_base_facing.root.visual.shapes:
                 shape.color = Color.GRAY()
-            sideboard_cabinet.add_object(object=sideboard_base_facing)
+            sideboard_cabinet.add_object(stored_object=sideboard_base_facing)
 
             sideboard_cooktop = Cooktop.create_with_new_body_in_world(
                 world=world,
@@ -2148,7 +2148,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in sideboard_cooktop.root.visual.shapes:
                 shape.color = Color.BLACK()
-            sideboard.add_object(object=sideboard_cooktop)
+            sideboard.add_object(stored_object=sideboard_cooktop)
 
             sideboard_drawer_bottom_height = (
                 -sideboard_height / 2 + sideboard_base_facing_height
@@ -2182,7 +2182,7 @@ class KitchenEnvironment(WorldSource):
                 )
                 for shape in upper_face_plate.root.visual.shapes:
                     shape.color = Color.WHITE()
-                sideboard_cabinet.add_object(object=upper_face_plate)
+                sideboard_cabinet.add_object(stored_object=upper_face_plate)
 
                 for row_index, z_offset in enumerate(z_offsets):
                     drawer_id = f"sideboard_drawer_{column_index}_{row_index}"
@@ -2276,7 +2276,7 @@ class KitchenEnvironment(WorldSource):
                 )
                 for shape in shelf.root.visual.shapes:
                     shape.color = Color.WHITE()
-                cupboard.add_object(object=shelf)
+                cupboard.add_object(stored_object=shelf)
 
             cupboard_door_height, cupboard_door_width = 1.055, 0.40
             cupboard_door_z_relative = -(cupboard_scale.z / 2) + (
@@ -2406,7 +2406,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in cooking_table_cooktop.root.visual.shapes:
                 shape.color = Color.BLACK()
-            cooking_table.add_object(object=cooking_table_cooktop)
+            cooking_table.add_object(stored_object=cooking_table_cooktop)
 
             cooking_table_bottom = ShelfLayer.create_with_new_body_in_world(
                 world=world,
@@ -2423,7 +2423,7 @@ class KitchenEnvironment(WorldSource):
             )
             for shape in cooking_table_bottom.root.visual.shapes:
                 shape.color = Color.BEIGE()
-            cooking_table.add_object(object=cooking_table_bottom)
+            cooking_table.add_object(stored_object=cooking_table_bottom)
 
             module_width = (cooking_table_length - 0.60) / 2
             for side in [-1, 1]:
@@ -2448,7 +2448,7 @@ class KitchenEnvironment(WorldSource):
                 )
                 for shape in mod.bodies[0].visual.shapes:
                     shape.color = Color.BEIGE()
-                cooking_table.add_object(object=mod)
+                cooking_table.add_object(stored_object=mod)
 
                 drawer_pose = (
                     module_pose
@@ -2567,7 +2567,7 @@ class KitchenEnvironment(WorldSource):
         )
         for shape in shelf.root.visual.shapes:
             shape.color = color
-        table.add_object(object=shelf)
+        table.add_object(stored_object=shelf)
 
         floor = ShelfLayer.create_with_new_body_in_world(
             world=world,
@@ -2580,7 +2580,7 @@ class KitchenEnvironment(WorldSource):
         )
         for shape in floor.root.visual.shapes:
             shape.color = color
-        table.add_object(object=floor)
+        table.add_object(stored_object=floor)
 
         for i, y_direction in enumerate([-1, 1]):
             side_wall_body = Body(

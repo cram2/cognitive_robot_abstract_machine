@@ -167,7 +167,9 @@ class RobotSpecification:
             self._merge_at_its_localization(
                 world=world, described_robot=described_robot
             )
-        return cast("AbstractRobot", world.get_semantic_annotation_by_id(id=robot_id))
+        return cast(
+            "AbstractRobot", world.get_semantic_annotation_by_id(entity_id=robot_id)
+        )
 
     def _create_described_robot(self) -> AbstractRobot:
         """
@@ -222,7 +224,7 @@ class RobotSpecification:
             world.set_dofs_has_hardware_interface(dofs=drive.active_dofs, value=True)
             merged_robot = cast(
                 HasMobileBase,
-                world.get_semantic_annotation_by_id(id=described_robot.id),
+                world.get_semantic_annotation_by_id(entity_id=described_robot.id),
             )
             merged_robot.mobile_base.declare_drive_servos(drive=drive)
 

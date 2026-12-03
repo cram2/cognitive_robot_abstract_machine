@@ -80,7 +80,7 @@ def test_body_json_serialization():
     body2 = Body.from_json(data=json_data, **tracker.create_kwargs())
 
     assert body2.index is not None
-    assert body2 is other_world.get_world_entity_with_id_by_id(id=body2.id)
+    assert body2 is other_world.get_world_entity_with_id_by_id(entity_id=body2.id)
 
     for c1 in body.collision:
         for c2 in body2.collision:
@@ -666,7 +666,7 @@ def test_a_degree_of_freedom_variable_is_read_as_the_variable_of_the_reading_wor
     payload = to_json(degree_of_freedom.variables[derivative])
     world_copy = deepcopy(cylinder_bot_world)
     degree_of_freedom_copy = world_copy.get_degree_of_freedom_by_id(
-        id=degree_of_freedom.id
+        entity_id=degree_of_freedom.id
     )
     tracker = WorldEntityWithIDKwargsTracker.from_world(world=world_copy)
 

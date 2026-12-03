@@ -82,7 +82,7 @@ class BodyMountedLidar(Lidar):
     """
 
     @classmethod
-    def with_source(
+    def from_source(
         cls, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(root=robot_root, scan_pattern=forward_beam_pattern(), source=source)
@@ -339,7 +339,7 @@ def test_a_lidar_keeps_the_scan_pattern_it_was_built_with():
 def test_a_lidar_is_built_where_its_own_class_mounts_it():
     _, mount = world_with_walls()
 
-    lidar = BodyMountedLidar.with_simulated_source(robot_root=mount)
+    lidar = BodyMountedLidar.from_simulated_source(robot_root=mount)
 
     assert lidar.root is mount
     assert lidar.scan_pattern == forward_beam_pattern()
@@ -348,7 +348,7 @@ def test_a_lidar_is_built_where_its_own_class_mounts_it():
 def test_a_lidar_built_with_a_simulated_source_measures_the_world():
     _, mount = world_with_walls()
 
-    lidar = BodyMountedLidar.with_simulated_source(robot_root=mount)
+    lidar = BodyMountedLidar.from_simulated_source(robot_root=mount)
 
     assert isinstance(lidar.source, SimulatedLidarSource)
 
@@ -365,7 +365,7 @@ def test_a_lidar_annotated_from_a_robot_description_measures_the_world():
 
 def test_a_lidar_is_not_read_from_a_source_of_another_kind():
     _, mount = world_with_walls()
-    lidar = BodyMountedLidar.with_simulated_source(robot_root=mount)
+    lidar = BodyMountedLidar.from_simulated_source(robot_root=mount)
 
     with pytest.raises(UnexpectedInputSourceError) as raised:
         lidar.use_source(source=SimulatedJointPositionSource())

@@ -134,7 +134,7 @@ def _drive_at(
 
 
 def test_a_differential_drive_is_built_by_its_own_realisation(rover):
-    realisation = MujocoConnectionJoints.of(
+    realisation = MujocoConnectionJoints.from_connection(
         connection=rover, world=rover._world, element_names=SimulatorModelNames()
     )
 

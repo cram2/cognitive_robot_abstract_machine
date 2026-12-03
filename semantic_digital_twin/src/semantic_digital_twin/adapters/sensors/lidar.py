@@ -161,7 +161,7 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
 
     @classmethod
     @abstractmethod
-    def with_source(
+    def from_source(
         cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         """
@@ -172,15 +172,15 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
         """
 
     @classmethod
-    def with_simulated_source(cls, *, robot_root: KinematicStructureEntity) -> Self:
+    def from_simulated_source(cls, *, robot_root: KinematicStructureEntity) -> Self:
         """
         :param robot_root: The root of the robot carrying this lidar.
         :return: This lidar, measuring the world it stands in.
         """
-        return cls.with_source(robot_root=robot_root, source=cls.simulated_source())
+        return cls.from_source(robot_root=robot_root, source=cls.simulated_source())
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
-        return cls.with_simulated_source(robot_root=robot_root)
+        return cls.from_simulated_source(robot_root=robot_root)

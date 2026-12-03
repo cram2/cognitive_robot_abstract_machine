@@ -91,7 +91,7 @@ def test_the_lidar_is_one_of_the_robots_sensors(lidar_case):
 
 def test_the_lidar_sweeps_the_pattern_its_description_declares(lidar_case):
     case, robot = lidar_case
-    declared = case.lidar.with_simulated_source(robot_root=robot.root).scan_pattern
+    declared = case.lidar.from_simulated_source(robot_root=robot.root).scan_pattern
 
     assert robot.mobile_base.lidar.scan_pattern == declared
 

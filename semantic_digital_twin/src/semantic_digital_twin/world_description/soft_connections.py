@@ -131,8 +131,8 @@ class PiecewiseConstantCurvatureConnection(Connection):
         super().add_to_world(world=world)
 
         # Access DOFs through the world using the stored UUIDs
-        kappa_dof = world.get_degree_of_freedom_by_id(id=self.kappa_dof_id)
-        phi_dof = world.get_degree_of_freedom_by_id(id=self.phi_dof_id)
+        kappa_dof = world.get_degree_of_freedom_by_id(entity_id=self.kappa_dof_id)
+        phi_dof = world.get_degree_of_freedom_by_id(entity_id=self.phi_dof_id)
 
         kappa = kappa_dof.variables.position
         phi = phi_dof.variables.position
@@ -182,8 +182,8 @@ class PiecewiseConstantCurvatureConnection(Connection):
         Returns the list of degrees of freedom controlling this PCC segment.
         """
         return [
-            self._world.get_degree_of_freedom_by_id(id=self.kappa_dof_id),
-            self._world.get_degree_of_freedom_by_id(id=self.phi_dof_id),
+            self._world.get_degree_of_freedom_by_id(entity_id=self.kappa_dof_id),
+            self._world.get_degree_of_freedom_by_id(entity_id=self.phi_dof_id),
         ]
 
 
@@ -320,10 +320,16 @@ class CosseratRodConnection(Connection):
         """
         super().add_to_world(world=world)
 
-        bending_x_dof = world.get_degree_of_freedom_by_id(id=self.bending_x_dof_id)
-        bending_y_dof = world.get_degree_of_freedom_by_id(id=self.bending_y_dof_id)
-        torsion_dof = world.get_degree_of_freedom_by_id(id=self.torsion_dof_id)
-        extension_dof = world.get_degree_of_freedom_by_id(id=self.extension_dof_id)
+        bending_x_dof = world.get_degree_of_freedom_by_id(
+            entity_id=self.bending_x_dof_id
+        )
+        bending_y_dof = world.get_degree_of_freedom_by_id(
+            entity_id=self.bending_y_dof_id
+        )
+        torsion_dof = world.get_degree_of_freedom_by_id(entity_id=self.torsion_dof_id)
+        extension_dof = world.get_degree_of_freedom_by_id(
+            entity_id=self.extension_dof_id
+        )
 
         bending_x = bending_x_dof.variables.position
         bending_y = bending_y_dof.variables.position
@@ -382,8 +388,8 @@ class CosseratRodConnection(Connection):
         Returns the list of degrees of freedom controlling this rod segment.
         """
         return [
-            self._world.get_degree_of_freedom_by_id(id=self.bending_x_dof_id),
-            self._world.get_degree_of_freedom_by_id(id=self.bending_y_dof_id),
-            self._world.get_degree_of_freedom_by_id(id=self.torsion_dof_id),
-            self._world.get_degree_of_freedom_by_id(id=self.extension_dof_id),
+            self._world.get_degree_of_freedom_by_id(entity_id=self.bending_x_dof_id),
+            self._world.get_degree_of_freedom_by_id(entity_id=self.bending_y_dof_id),
+            self._world.get_degree_of_freedom_by_id(entity_id=self.torsion_dof_id),
+            self._world.get_degree_of_freedom_by_id(entity_id=self.extension_dof_id),
         ]

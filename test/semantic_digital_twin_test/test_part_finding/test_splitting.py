@@ -236,7 +236,7 @@ def test_a_split_is_reproduced_in_a_synchronized_world():
         with copy.modify_world():
             from_json(to_json(block), **kwargs).apply(world=copy)
 
-    root = copy.get_kinematic_structure_entity_by_id(id=annotation.root.id)
+    root = copy.get_kinematic_structure_entity_by_id(entity_id=annotation.root.id)
     assert len(copy.bodies) == 2
     assert root.collision.reference_frame is root
     assert len(root.collision.combined_mesh.faces) == len(

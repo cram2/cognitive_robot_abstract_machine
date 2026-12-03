@@ -1174,7 +1174,7 @@ def test_copy_world(world_setup):
     world, l1, l2, bf, r1, r2 = world_setup
     world_copy = deepcopy(world)
     assert l2 in world_copy.bodies
-    l2_copy = world_copy.get_kinematic_structure_entity_by_id(id=l2.id)
+    l2_copy = world_copy.get_kinematic_structure_entity_by_id(entity_id=l2.id)
     assert id(l2) != id(l2_copy)
     original_bf_con = bf.parent_connection
     assert original_bf_con in world_copy.connections
@@ -1307,7 +1307,7 @@ def test_match_index(world_setup):
     world, l1, l2, bf, r1, r2 = world_setup
     world_copy = deepcopy(world)
     for body in world.bodies:
-        new_body = world_copy.get_kinematic_structure_entity_by_id(id=body.id)
+        new_body = world_copy.get_kinematic_structure_entity_by_id(entity_id=body.id)
         assert body.index == new_body.index
 
 
@@ -1315,7 +1315,7 @@ def test_copy_dof(world_setup):
     world, l1, l2, bf, r1, r2 = world_setup
     world_copy = deepcopy(world)
     for dof in world.degrees_of_freedom:
-        new_dof = world_copy.get_degree_of_freedom_by_id(id=dof.id)
+        new_dof = world_copy.get_degree_of_freedom_by_id(entity_id=dof.id)
         assert dof.id == new_dof.id
         assert dof.limits.lower == new_dof.limits.lower
         assert dof.limits.upper == new_dof.limits.upper
@@ -1335,9 +1335,9 @@ def test_copy_pr2_world_state_reset_connection_origin(pr2_world_state_reset):
 
     for body in pr2_world_state_reset.bodies:
         pr2_body = pr2_world_state_reset.get_kinematic_structure_entity_by_id(
-            id=body.id
+            entity_id=body.id
         )
-        pr2_copy_body = pr2_copy.get_kinematic_structure_entity_by_id(id=body.id)
+        pr2_copy_body = pr2_copy.get_kinematic_structure_entity_by_id(entity_id=body.id)
         np.testing.assert_array_almost_equal(
             pr2_body.global_transform.to_np(),
             pr2_copy_body.global_transform.to_np(),
@@ -1350,7 +1350,7 @@ def test_world_same_body_but_different_in_memory(world_setup):
     world_copy = deepcopy(world)
     for body in world_copy.bodies:
         assert body in world.bodies
-        original_body = world.get_kinematic_structure_entity_by_id(id=body.id)
+        original_body = world.get_kinematic_structure_entity_by_id(entity_id=body.id)
         assert id(body) != id(original_body)
     for connection in world_copy.connections:
         assert connection in world.connections
@@ -1359,9 +1359,9 @@ def test_world_same_body_but_different_in_memory(world_setup):
         )
         assert id(connection) != id(original_connection)
     for dof_id in world_copy.state:
-        copy_dof = world_copy.get_degree_of_freedom_by_id(id=dof_id)
+        copy_dof = world_copy.get_degree_of_freedom_by_id(entity_id=dof_id)
         assert copy_dof in world.degrees_of_freedom
-        original_dof = world.get_degree_of_freedom_by_id(id=dof_id)
+        original_dof = world.get_degree_of_freedom_by_id(entity_id=dof_id)
         assert id(copy_dof) != id(original_dof)
 
 
@@ -1662,8 +1662,8 @@ def test_lookup_by_id_finds_an_annotation_sharing_a_hash_table_key(world_setup):
 
     assert first.id != second.id
     assert hash(first) == hash(second)
-    assert world.get_world_entity_with_id_by_id(id=first.id) is first
-    assert world.get_world_entity_with_id_by_id(id=second.id) is second
+    assert world.get_world_entity_with_id_by_id(entity_id=first.id) is first
+    assert world.get_world_entity_with_id_by_id(entity_id=second.id) is second
 
 
 def test_rebind_annotation_sharing_a_hash_table_key(world_setup):
@@ -1718,7 +1718,7 @@ def test_adding_an_entity_that_belongs_to_another_world_raises(world_setup):
         l1.add_to_world(world=World())
 
     assert l1._world is world
-    assert world.get_kinematic_structure_entity_by_id(id=l1.id) is l1
+    assert world.get_kinematic_structure_entity_by_id(entity_id=l1.id) is l1
 
 
 def test_adding_an_entity_to_the_world_it_belongs_to_re_registers_it(world_setup):
@@ -1731,7 +1731,7 @@ def test_adding_an_entity_to_the_world_it_belongs_to_re_registers_it(world_setup
     l1.add_to_world(world=world)
 
     assert l1._world is world
-    assert world.get_kinematic_structure_entity_by_id(id=l1.id) is l1
+    assert world.get_kinematic_structure_entity_by_id(entity_id=l1.id) is l1
 
 
 def test_rebind_rejects_an_entity_registered_here_but_owned_elsewhere(world_setup):
@@ -2173,7 +2173,7 @@ def test_dof_removal():
     world.merge_world(other=world2)
 
     with world.modify_world():
-        new_body2 = world.get_kinematic_structure_entity_by_id(id=body2.id)
+        new_body2 = world.get_kinematic_structure_entity_by_id(entity_id=body2.id)
         world.remove_connection(connection=new_body2.parent_connection)
 
         c_root_bf = OmniDrive.create_with_dofs(
@@ -2195,7 +2195,7 @@ def test_actuators(world_setup):
         world.add_actuator(actuator=actuator)
 
     assert actuator in world.actuators
-    assert world.get_actuator_by_id(id=actuator.id) == actuator
+    assert world.get_actuator_by_id(entity_id=actuator.id) == actuator
 
 
 def test_add_body_hash():
@@ -2220,8 +2220,8 @@ def test_a_connection_and_its_copy_in_another_world_share_an_id(world_setup):
 
     world_copy = deepcopy(world)
     connection_copy = world_copy.get_connection(
-        parent=world_copy.get_kinematic_structure_entity_by_id(id=r1.id),
-        child=world_copy.get_kinematic_structure_entity_by_id(id=r2.id),
+        parent=world_copy.get_kinematic_structure_entity_by_id(entity_id=r1.id),
+        child=world_copy.get_kinematic_structure_entity_by_id(entity_id=r2.id),
     )
 
     assert connection_copy is not connection
@@ -2270,7 +2270,7 @@ def test_the_world_finds_a_connection_by_its_id(world_setup):
     world, l1, l2, bf, r1, r2 = world_setup
     connection = world.get_connection(parent=r1, child=r2)
 
-    assert world.get_world_entity_with_id_by_id(id=connection.id) is connection
+    assert world.get_world_entity_with_id_by_id(entity_id=connection.id) is connection
 
 
 def test_a_connection_leaves_the_world_with_its_child(world_setup):
@@ -3090,7 +3090,7 @@ def test_robot_velocity_limit_setup_does_not_touch_environment_joints():
 def test_get_semantic_annotation_by_id_raises_package_exception():
     world = World()
     with pytest.raises(WorldEntityNotFoundError):
-        world.get_semantic_annotation_by_id(id=uuid4())
+        world.get_semantic_annotation_by_id(entity_id=uuid4())
 
 
 def test_failed_add_without_context_does_not_brick_the_world():

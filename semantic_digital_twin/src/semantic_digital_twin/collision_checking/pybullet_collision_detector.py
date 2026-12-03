@@ -522,10 +522,10 @@ class BulletCollisionDetector(CollisionDetector):
             contacts=[
                 ClosestPoints(
                     body_a=self._world.get_kinematic_structure_entity_by_id(
-                        id=collision.obj_a.name
+                        entity_id=collision.obj_a.name
                     ),
                     body_b=self._world.get_kinematic_structure_entity_by_id(
-                        id=collision.obj_b.name
+                        entity_id=collision.obj_b.name
                     ),
                     distance=collision.contact_distance,
                     root_P_point_on_body_a=collision.map_P_pa,

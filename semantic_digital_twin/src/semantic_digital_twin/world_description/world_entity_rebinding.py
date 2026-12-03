@@ -80,7 +80,7 @@ class WorldEntityRebinding:
             answers with an entity that reports belonging elsewhere.
         """
         try:
-            found = self.world.get_world_entity_with_id_by_id(id=entity.id)
+            found = self.world.get_world_entity_with_id_by_id(entity_id=entity.id)
         except WorldEntityWithIDNotFoundError:
             return entity
         if found._world is not self.world:
