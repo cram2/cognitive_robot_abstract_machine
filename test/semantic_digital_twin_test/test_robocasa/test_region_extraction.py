@@ -4,9 +4,6 @@ import pytest
 pytest.importorskip("robocasa", reason="robocasa is not installed")
 pytest.importorskip("robosuite", reason="robosuite is not installed")
 
-from semantic_digital_twin.adapters.robocasa_dataset.loader import (
-    RoboCasaDatasetLoader,
-)
 from semantic_digital_twin.adapters.robocasa_dataset.region_extraction import (
     GripperExclusionZoneReader,
     PlacementSamplerRegionReader,
@@ -16,17 +13,6 @@ from semantic_digital_twin.adapters.robocasa_dataset.semantics import (
     PlacementArea,
 )
 from semantic_digital_twin.world_description.geometry import Box, Sphere
-
-
-@pytest.fixture(scope="session")
-def robocasa_loader() -> RoboCasaDatasetLoader:
-    loader = RoboCasaDatasetLoader()
-    if not loader.directory.exists():
-        pytest.skip(
-            "RoboCasa assets not downloaded. Run "
-            "'python -m robocasa.scripts.download_kitchen_assets' first."
-        )
-    return loader
 
 
 @pytest.fixture

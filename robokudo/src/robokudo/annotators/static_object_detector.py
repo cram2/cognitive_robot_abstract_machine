@@ -20,7 +20,9 @@ from timeit import default_timer
 import cv2
 import numpy as np
 from py_trees.common import Status
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import TYPE_CHECKING
 
@@ -181,7 +183,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         """
         object_hypothesis = ObjectHypothesis()
         object_hypothesis.id = str(0)
-        object_hypothesis.source = self.name
+        object_hypothesis.source = self.get_class_name()
 
         object_hypothesis.points = self.get_cloud_from_2d_bb_roi(color_rgb=color_rgb)
         # Use bounding box coordinates relative to the color image.
@@ -199,7 +201,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
                 )
                 * 255
             )
-        StaticObjectDetectorAnnotator.add_classification_annotation(
+        self.add_classification_annotation(
             object_hypothesis=object_hypothesis,
             class_name=self.descriptor.parameters.class_name,
         )
@@ -230,7 +232,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         *,
         body: Body,
         object_id: int = 0,
-        camera_T_world: HomogeneousTransformationMatrix | None = None,
+        camera_T_world: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> ObjectHypothesis | None:
         """
         Create a camera-relative hypothesis from the body's collision or visual bounds.
@@ -244,7 +246,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         """
         object_hypothesis = ObjectHypothesis()
         object_hypothesis.id = str(object_id)
-        object_hypothesis.source = self.name
+        object_hypothesis.source = self.get_class_name()
         object_hypothesis.object_knowledge = body
 
         if camera_T_world is None:
@@ -257,12 +259,12 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
                 self._body_name(body=body),
             )
             return None
-        bounding_box = shape_collection.as_bounding_box_collection_in_frame(
-            body
+        bounding_box = shape_collection.bounding_box_collection_in_frame(
+            reference_frame=body
         ).bounding_box()
         bounding_box_scale = bounding_box.scale
         body_T_bounding_box = (
-            HomogeneousTransformationMatrix.from_point_rotation_matrix(
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                 point=bounding_box.center,
                 reference_frame=body,
             )
@@ -305,7 +307,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
 
         if self.descriptor.parameters.create_pose_annotation:
             pose_annotation = PoseAnnotation()
-            pose_annotation.source = "StaticObjectDetectorAnnotator"
+            pose_annotation.source = self.get_class_name()
             pose_annotation.translation = object_translation_in_camera
             pose_annotation.rotation = object_rotation_in_camera
 
@@ -313,7 +315,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
 
         if self.descriptor.parameters.create_bounding_box_annotation:
             bounding_box_annotation = BoundingBox3DAnnotation()
-            bounding_box_annotation.source = "StaticObjectDetectorAnnotator"
+            bounding_box_annotation.source = self.get_class_name()
             bounding_box_annotation.pose = Pose()
             bounding_box_annotation.pose.translation = object_translation_in_camera
             bounding_box_annotation.pose.rotation = object_rotation_in_camera
@@ -324,14 +326,16 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
 
             object_hypothesis.annotations.append(bounding_box_annotation)
 
-        StaticObjectDetectorAnnotator.add_classification_annotation(
+        self.add_classification_annotation(
             object_hypothesis=object_hypothesis, class_name=self._body_name(body=body)
         )
 
         return object_hypothesis
 
     def detect_from_body_base(
-        self, *, camera_T_world: HomogeneousTransformationMatrix | None = None
+        self,
+        *,
+        camera_T_world: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> list[ObjectHypothesis]:
         """
         Detect configured bodies using their world-descriptor geometry.
@@ -501,9 +505,9 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
         return Status.SUCCESS
 
-    @staticmethod
+    @classmethod
     def add_classification_annotation(
-        *, object_hypothesis: ObjectHypothesis, class_name: str
+        cls, *, object_hypothesis: ObjectHypothesis, class_name: str
     ) -> None:
         """
         Add a classification annotation to the given object hypothesis.
@@ -513,7 +517,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator):
         """
         classification_annotation = Classification()
         classification_annotation.classname = class_name
-        classification_annotation.source = "StaticObjectDetectorAnnotator"
+        classification_annotation.source = cls.get_class_name()
         classification_annotation.confidence = 1.0
         object_hypothesis.annotations.append(classification_annotation)
 

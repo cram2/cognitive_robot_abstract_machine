@@ -18,20 +18,20 @@ from krrood.patterns.classproperty import classproperty
 from krrood.parametrization.model_registries import ModelRegistry
 from krrood.patterns.mixin import Mixin
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from probabilistic_model.distributions.gaussian import GaussianDistribution
-from probabilistic_model.distributions.helper import make_dirac
-from probabilistic_model.probabilistic_circuit.rx.helper import (
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.distributions.helper import make_dirac
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
     uniform_measure_of_event,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from random_events.product_algebra import Event
-from random_events.set import Set as EventSet
-from random_events.variable import Symbolic
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.set import Set as EventSet
+from krrood.random_events.variable import Symbolic
 
 from semantic_digital_twin.specifications.connections import (
     ScrewAxisConnectionSpecification,
@@ -61,16 +61,19 @@ from semantic_digital_twin.grasping.grasp_strategies import (
 )
 from semantic_digital_twin.grasping.object_relative_grasp import draw_grasps
 from semantic_digital_twin.reasoning.predicates import SupportedBy
+from semantic_digital_twin.semantic_annotations.qualities.mixins import (
+    HasMaterialElasticity,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import (
     IsPartWholeRelationship,
 )
 from krrood_spatial_math.spatial_types import (
-    LineSegment3,
-    Point3,
-    HomogeneousTransformationMatrix,
-    Vector3,
+    LineSegment3Dimensional,
+    Point3Dimensional,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
-from krrood_spatial_math.spatial_types import Pose, RotationMatrix
+from krrood_spatial_math.spatial_types import Pose3Dimensional, RotationMatrix
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
     ActiveConnection1DOF,
@@ -178,10 +181,15 @@ class HasRootKinematicStructureEntity(
         )
 
     @property
-    def min_max_points(self) -> tuple[Point3, Point3]:
-        min = Point3.from_iterable(self.root.combined_mesh.bounds[0])
-        max = Point3.from_iterable(self.root.combined_mesh.bounds[1])
-        return min, max
+    def min_max_points(
+        self,
+    ) -> tuple[Point3Dimensional, Point3Dimensional]:
+        """
+        The lower and the upper corner of the axis-aligned bounds of the root's mesh.
+        """
+        lower = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[0])
+        upper = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[1])
+        return lower, upper
 
     def __hash__(self):
         return hash((self.__class__, self.root))
@@ -283,27 +291,34 @@ class HasRootKinematicStructureEntity(
 
     def _mount_strategy(
         self,
+        *,
         main_has_root_body_annotation: HasRootBody,
         relationship: IsPartWholeRelationship,
     ) -> None:
         """
-        Realize the relationship between this annotation (as a part) and the
-        ``main_has_root_body_annotation`` (the whole) in the kinematic structure. The
-        default is to become a kinematic child of the whole, keeping the connection
-        the part hangs from; parts with a different strategy (e.g. apertures that cut
-        the whole) override this.
+        Realize this part's relationship to the whole in the kinematic structure: it
+        becomes a kinematic child of the whole, or of the whole's parent when
+        :attr:`~IsPartWholeRelationship.mounts_part_on_parent_of_whole` is set, keeping
+        its connection type and pose. Parts such as apertures that cut the whole override this.
 
         :param main_has_root_body_annotation: The annotation (the whole) this one is
             being added to as a part.
         :param relationship: The metadata of the part-whole relationship field being
             mounted into, describing how the mount affects the whole.
         """
-        main_has_root_body_annotation._world.move_branch(
-            self.root, main_has_root_body_annotation.root, True
+        whole_root = main_has_root_body_annotation.root
+        new_parent = (
+            whole_root.parent_kinematic_structure_entity
+            if relationship.mounts_part_on_parent_of_whole
+            else whole_root
         )
+        main_has_root_body_annotation._world.move_branch(self.root, new_parent, True)
 
     @property
-    def global_transform(self) -> HomogeneousTransformationMatrix:
+    def global_transform(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The pose of the root in the world's root frame.
+        """
         return self.root.global_transform
 
     @property
@@ -320,7 +335,7 @@ class HasRootKinematicStructureEntity(
 
 
 @dataclass(eq=False)
-class HasRootBody(HasRootKinematicStructureEntity[Body], Mixin):
+class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, Mixin):
     """
     Abstract base class for all objects which have a unambiguous root reference frame.
 
@@ -334,7 +349,7 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], Mixin):
         cls,
         name: str,
         world: World,
-        world_root_T_self: HomogeneousTransformationMatrix | None = None,
+        world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         parent_connection_specification: ConnectionSpecification | None = None,
         scale: Scale | None = None,
     ) -> Self:
@@ -445,7 +460,7 @@ class IsGraspable(HasRootBody, Mixin):
         return [
             GraspCandidate(
                 self,
-                Pose(
+                Pose3Dimensional(
                     orientation=RotationMatrix.from_rpy(yaw=yaw).quaternion,
                     reference_frame=self.root,
                 ),
@@ -501,7 +516,7 @@ class IsGraspable(HasRootBody, Mixin):
             raise NoGraspGeometry(self)
         return trimesh.util.concatenate(surfaces)
 
-    def grasp_axis(self) -> LineSegment3:
+    def grasp_axis(self) -> LineSegment3Dimensional:
         """
         :return: The axis an elongated object is grasped around, in the root body's
             frame: through the centre of the bounding box of :meth:`grasp_surface`,
@@ -512,9 +527,11 @@ class IsGraspable(HasRootBody, Mixin):
         axis_index = int(np.argmax(highest - lowest))
         start, end = (lowest + highest) / 2, (lowest + highest) / 2
         start[axis_index], end[axis_index] = lowest[axis_index], highest[axis_index]
-        return LineSegment3(
-            start=Point3.from_iterable(start, reference_frame=self.root),
-            end=Point3.from_iterable(end, reference_frame=self.root),
+        return LineSegment3Dimensional(
+            start=Point3Dimensional.from_iterable(
+                data=start, reference_frame=self.root
+            ),
+            end=Point3Dimensional.from_iterable(data=end, reference_frame=self.root),
         )
 
     def grasped_part(self) -> IsGraspable:
@@ -551,7 +568,7 @@ class HasRootRegion(HasRootKinematicStructureEntity[Region], Mixin):
         cls,
         name: str,
         world: World,
-        world_root_T_self: HomogeneousTransformationMatrix | None = None,
+        world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         parent_connection_specification: ConnectionSpecification | None = None,
         scale: Scale | None = None,
     ) -> Self:
@@ -645,8 +662,8 @@ class HasMovableJoint(HasRootBody, Mixin, ABC):
 
     @abstractmethod
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Calculate where the joint that moves this annotation sits, relative to its root.
 
@@ -803,7 +820,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         vertices = candidates_filtered.vertices
         self_P_supporting_surface = vertices.mean(axis=0)
         points_3d = [
-            Point3(
+            Point3Dimensional(
                 x,
                 y,
                 z,
@@ -823,7 +840,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         self_C_supporting_surface = FixedConnection(
             parent=self.root,
             child=supporting_surface,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=x, y=y, z=z, reference_frame=self.root
             ),
         )
@@ -871,7 +888,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         body_to_sample_for: HasRootBody | None = None,
         category_of_interest: type[SemanticAnnotation] | None = None,
         amount: int = 100,
-    ) -> list[Point3]:
+    ) -> list[Point3Dimensional]:
         """
         Samples points from a surface around the semantic annotation.
 
@@ -923,9 +940,13 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
         if category_of_interest:
             return [
-                Point3(*s[1:], reference_frame=self.supporting_surface) for s in samples
+                Point3Dimensional(*s[1:], reference_frame=self.supporting_surface)
+                for s in samples
             ]
-        return [Point3(*s, reference_frame=self.supporting_surface) for s in samples]
+        return [
+            Point3Dimensional(*s, reference_frame=self.supporting_surface)
+            for s in samples
+        ]
 
     def _build_surface_sampler(
         self,
@@ -972,8 +993,8 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
         event_2d = event.marginal(variables=SpatialVariables.xy)
         for obj in self.objects:
-            bounding_box = obj.root.collision.as_bounding_box_collection_in_frame(
-                self.supporting_surface
+            bounding_box = obj.root.collision.bounding_box_collection_in_frame(
+                reference_frame=self.supporting_surface
             ).bounding_box()
             bounding_box.enlarge_all(object_bloat)
             object_event = bounding_box.simple_event.as_composite_set()
@@ -1058,7 +1079,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
     def spawn_bounding_boxes_as_region(
         self,
-        boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         name: PrefixedName | None = None,
         color: Color | None = None,
     ) -> Region:
@@ -1077,7 +1098,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if color is None:
             color = Color.from_rgba(red=0.5, green=1.0, blue=0.5, opacity=0.5)
 
-        shapes = boxes.as_shapes()
+        shapes = boxes.to_shape_collection()
         shapes.dye_shapes(color)
         region = Region.from_shape_collection(name, shapes)
 
@@ -1138,11 +1159,11 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
         # The surface's own frame lies on its top, so the free space and the paths
         # through it are expressed relative to what stands on it.
-        origin = HomogeneousTransformationMatrix(
+        origin = HomogeneousTransformationMatrix3Dimensional(
             reference_frame=self.supporting_surface
         )
-        surface_box = self.supporting_surface.area.as_bounding_box_collection_at_origin(
-            origin
+        surface_box = self.supporting_surface.area.bounding_box_collection_at_origin(
+            origin=origin
         ).bounding_box()
 
         surface_top = surface_box.max_z + 2 * obstacle_height_clearance
@@ -1184,7 +1205,7 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
 
     @classproperty
     @abstractmethod
-    def _hole_direction_axis(cls) -> Vector3:
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
         """
         The unit vector along the direction of the physical hole of the geometry, without
         a reference frame.
@@ -1195,7 +1216,7 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
         """
 
     @property
-    def hole_direction(self) -> Vector3:
+    def hole_direction(self) -> Vector3Dimensional:
         """
         The direction of the physical hole of the geometry.
 
@@ -1203,8 +1224,8 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
                 ..warning:: This does not describe the axis along, for example, a drawer opens. Its the physical opening where
                 you can put something into the drawer.
         """
-        return Vector3.from_iterable(
-            self._hole_direction_axis.to_np(), reference_frame=self.root
+        return Vector3Dimensional.from_iterable(
+            data=self._hole_direction_axis.to_np(), reference_frame=self.root
         )
 
     @classmethod

@@ -8,16 +8,16 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
-from probabilistic_model.distributions.distributions import (
+from krrood.probabilistic_models.distributions.distributions import (
     IntegerDistribution,
     SymbolicDistribution,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     leaf,
 )
-from probabilistic_model.utils import MissingDict
+from krrood.probabilistic_models.utils import MissingDict
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a

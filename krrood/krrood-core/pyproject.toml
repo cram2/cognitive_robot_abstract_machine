@@ -50,7 +50,7 @@ dependencies = [
 [project.optional-dependencies]
 # The descriptors ontomatic generates are recognized only once it is installed.
 ontomatic = [
-    "krrood-ontomatic",
+    "krrood-ontomatic==26.11.0",
 ]
 
 [project.urls]
@@ -68,3 +68,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/_version.py" },
+]

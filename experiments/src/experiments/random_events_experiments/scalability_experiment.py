@@ -3,7 +3,7 @@ This module provides functions and dataclass definitions for conducting scalabil
 experiments with the product algebra of the random_events package.
 
 It measures how the algebraic operations on
-:class:`~random_events.product_algebra.Event` (union, intersection, difference,
+:class:`~krrood.random_events.product_algebra.Event` (union, intersection, difference,
 complement, simplify and make_disjoint) scale along three independent factors: the
 number of variables involved, the domain size of the symbolic variables involved, and
 the number of simple sets an event is composed of.
@@ -30,21 +30,19 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     TypstRenderer,
 )
-from random_events.interval import Bound, Interval, SimpleInterval, closed
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.set import Set
-from random_events.sigma_algebra import AbstractCompositeSet
-from random_events.variable import Continuous, Symbolic, Variable
+from krrood.random_events.interval import Bound, Interval, SimpleInterval, closed
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import Set
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
+from krrood.random_events.variable import Continuous, Symbolic, Variable
 
 
 class ProductAlgebraOperation(enum.Enum):
     """
-    The product algebra operations measured by this experiment.
+    The product algebra operations this experiment measures.
 
-    Every member's value is the actual :class:`~random_events.product_algebra.Event`
-    method that performs the operation. Binary operations (union, intersection,
-    difference) take a second event as argument; unary operations (complement, simplify,
-    make_disjoint) take none, see :attr:`is_binary`.
+    Every member's value is the :class:`~krrood.random_events.product_algebra.Event` method that performs it, which takes
+    a second event if :attr:`is_binary`.
     """
 
     UNION = enum.member(Event.union_with)

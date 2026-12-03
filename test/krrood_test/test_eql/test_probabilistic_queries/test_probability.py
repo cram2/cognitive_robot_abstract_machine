@@ -3,8 +3,8 @@ Probabilities of conditions, from a model or by counting rows.
 """
 
 import pytest
-from random_events.interval import closed
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
 
 from krrood.entity_query_language.backends import EntityQueryLanguageBackend
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend

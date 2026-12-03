@@ -68,7 +68,7 @@ questions = [
       "question": "How is a path through free space computed between start and goal?",
       "type": "multiple_choice",
       "answers": [
-        {"answer": "gcs.path_from_to(start, goal)", "correct": True},
+        {"answer": "gcs.path_from_to(start=start, goal=goal)", "correct": True},
         {"answer": "URDFParser.plan_path(start, goal)", "correct": False},
         {"answer": "RayTracer.trace_path(start, goal)", "correct": False},
         {"answer": "Use EQL to get the path", "correct": False}

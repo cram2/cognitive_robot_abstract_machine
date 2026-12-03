@@ -17,9 +17,7 @@ regenerate_orm_interfaces(OrmPackage.GISKARDPY)
 
 
 # Below the ORM build at the top of this module, which has to run first.
-from copy import deepcopy  # noqa: E402
 
-import numpy as np  # noqa: E402
 import pytest
 
 from giskardpy.middleware.ros2.giskard_tester import GiskardTester
@@ -34,8 +32,8 @@ from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from krrood_spatial_math.spatial_types import (
-    Vector3,
-    HomogeneousTransformationMatrix,
+    Vector3Dimensional,
+    HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
 from semantic_digital_twin.world import World
@@ -56,7 +54,7 @@ from semantic_digital_twin.robots.daisy import DAiSy, DAiSyJoint
 from semantic_digital_twin.robots.hsrb import HSRB, HSRBJoint
 from semantic_digital_twin.robots.pr2 import PR2, PR2Joint
 from semantic_digital_twin.robots.stretch import Stretch
-from semantic_digital_twin.robots.tracy import Tracy, TracyJoint  # noqa: E402
+from semantic_digital_twin.robots.tracy import Tracy  # noqa: E402
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.specifications.worlds import WorldSpecification
 
@@ -181,29 +179,6 @@ def default_daisy_pose() -> dict[str, float]:
 
 
 @pytest.fixture()
-def tracy_arm_pose() -> dict[TracyJoint, float]:
-    """
-    :return: An elbow-up pose of Tracy's right arm, away from its singularities.
-    """
-    return {
-        TracyJoint.RIGHT_SHOULDER_PAN: 0.0,
-        TracyJoint.RIGHT_SHOULDER_LIFT: -np.pi / 2,
-        TracyJoint.RIGHT_ELBOW: np.pi / 2,
-        TracyJoint.RIGHT_WRIST_1: -np.pi / 2,
-        TracyJoint.RIGHT_WRIST_2: -np.pi / 2,
-        TracyJoint.RIGHT_WRIST_3: 0.0,
-    }
-
-
-@pytest.fixture()
-def tracy_world_copy(tracy_world: World) -> World:
-    """
-    :return: A copy of Tracy's world that a test may move the robot in.
-    """
-    return deepcopy(tracy_world)
-
-
-@pytest.fixture()
 def orientation_speed_ratio_tolerance() -> float:
     """
     :return: How much faster a far away orientation goal may turn than a close one.
@@ -224,7 +199,7 @@ def pr2_with_box(pr2_world_copy) -> World:
         root_C_box = FixedConnection(
             parent=pr2_world_copy.root,
             child=box,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1.2, z=0.3, reference_frame=pr2_world_copy.root
             ),
         )
@@ -248,7 +223,7 @@ def giskard_factory(init_background_node, robot: GiskardTester):
         statechart.add_node(node=initial_config)
 
         if robot.has_odometry_joint():
-            base_goal = HomogeneousTransformationMatrix(
+            base_goal = HomogeneousTransformationMatrix3Dimensional(
                 reference_frame=robot.api.world.root
             )
             base_pose_reached = SetOdometry(name="initial pose", base_pose=base_goal)
@@ -322,7 +297,7 @@ def _make_prismatic_world(dof_limits: list[DegreeOfFreedomLimits]) -> World:
             world.add_connection(
                 ScrewAxisConnection(
                     screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                        axis=Vector3.Z()
+                        axis=Vector3Dimensional.Z()
                     ),
                     parent=map_body,
                     child=child,
