@@ -13,6 +13,7 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import ColorRGBA
 from visualization_msgs.msg import Marker
 
+from krrood.patterns.called_positionally import called_positionally
 from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.adapters.ros.exceptions import LaserScanBeamCountMismatch
 from semantic_digital_twin.adapters.ros.msg_converter import (
@@ -119,14 +120,26 @@ class PoseStampedToSemDTConverter(
         return result
 
 
-@dataclass
+# %% unstamped poses
+
+
+@dataclass(kw_only=True)
 class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose3Dimensional]):
     """
-    Converts a ROS pose into a pose given in no frame.
+    Convert an unstamped ROS pose without assigning a reference frame.
     """
 
     @classmethod
-    def convert(cls, data: geometry_msgs.Pose, world: World) -> Pose3Dimensional:
+    @called_positionally
+    def convert(
+        cls, data: geometry_msgs.Pose, world: World | None = None
+    ) -> Pose3Dimensional:
+        """
+        Convert a pose without requiring a world for frame lookup.
+
+        :param world: Optional world accepted for compatibility with
+            :meth:`Ros2ToSemDTConverter.convert`.
+        """
         result = Pose3Dimensional.from_xyz_quaternion(
             pos_x=data.position.x,
             pos_y=data.position.y,
