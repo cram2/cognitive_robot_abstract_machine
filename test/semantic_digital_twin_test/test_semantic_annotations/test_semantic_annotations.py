@@ -3,6 +3,7 @@ Tests of the semantic annotations of an environment and how they are found in a 
 """
 
 import logging
+from uuid import UUID
 
 import numpy as np
 
@@ -88,6 +89,18 @@ class AnnotationThatGainsEntities(SemanticAnnotation):
     gained_bodies: list[KinematicStructureEntity] = field(default_factory=list)
     """
     The bodies the annotation gains after it is created.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AnnotationOverASetOfBodies(SemanticAnnotation):
+    """
+    An annotation created over a set of bodies, whose iteration order is not defined.
+    """
+
+    bodies_in_set: set[KinematicStructureEntity]
+    """
+    The bodies the annotation is created over.
     """
 
 
@@ -866,3 +879,23 @@ def test_an_annotation_that_no_required_field_identifies_equals_only_itself():
 
     assert bed == bed
     assert bed != Bed()
+
+
+def test_annotations_over_the_same_set_are_equal_whatever_its_iteration_order():
+    """
+    Two annotations over sets of the same bodies are equal and hash alike, even when the
+    sets iterate their bodies in different orders.
+    """
+    # The hashes of these ids share a slot in a small set, so insertion order decides
+    # the iteration order.
+    first = Body(name=PrefixedName(name="first"), id=UUID(int=1))
+    second = Body(name=PrefixedName(name="second"), id=UUID(int=9))
+    set_in_insertion_order = {first, second}
+    set_in_reverse_order = {second, first}
+    assert list(set_in_insertion_order) != list(set_in_reverse_order)
+
+    annotation = AnnotationOverASetOfBodies(bodies_in_set=set_in_insertion_order)
+    other = AnnotationOverASetOfBodies(bodies_in_set=set_in_reverse_order)
+
+    assert annotation == other
+    assert hash(annotation) == hash(other)
