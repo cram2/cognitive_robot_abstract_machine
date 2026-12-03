@@ -1264,7 +1264,7 @@ def test_gcs_navigation_to_a_goal_inside_furniture_is_an_execution_failure(
     world, so whoever runs the drive can recover from it.
     """
     world, robot, extensions = multiple_robot_apartment_context
-    table = world.get_body_by_name("table_area_main")
+    table = world.get_body_by_name(name="table_area_main")
 
     action = PathPlanningNavigateAction(
         planar_goal_pose=Pose2Dimensional.from_pose(pose=table.global_pose)
@@ -1284,7 +1284,7 @@ def test_gcs_navigation_with_an_open_goal_skips_a_goal_inside_furniture(
     A drive whose goal is left open tries the next goal when one lies inside furniture.
     """
     world, robot, extensions = multiple_robot_apartment_context
-    table = world.get_body_by_name("table_area_main")
+    table = world.get_body_by_name(name="table_area_main")
     reachable_position = [5, 1]
 
     navigate = a(PathPlanningNavigateAction)(
