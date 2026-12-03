@@ -18,7 +18,7 @@ from cramph.composites import (
 )
 from cramph.context import StatechartContext
 from cramph.data_types import ObservationStateValue
-from cramph.executor import StatechartExecutor
+from cramph.executor import Executor, StatechartExecutor
 from cramph.monitors import CountTicks
 from cramph.nodes_for_testing import ConstTrueNode
 from cramph.reported_statechart import ReportedNodeStates
@@ -221,6 +221,57 @@ def test_the_next_statechart_an_executor_compiles_starts_a_stream_of_its_own(
     ).position
     assert first_position.origin.model_id == next_statechart.statechart_id
     assert first_position.sequence_number == 1
+
+
+def test_a_copy_receives_the_nodes_an_executor_adds_before_it_compiles_again(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    An executor that prepares a statechart takes it, adds nodes, and only then compiles
+    it, taking it a second time.
+    """
+    statechart = Statechart(context=statechart_context)
+    statechart.add_node(node=ConstTrueNode(name="planned"))
+    follower = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart), node_name="client"
+    )
+    publisher = unstarted_synchronizer(node_name="server")
+    executor = StatechartExecutor(context=statechart_context, extensions=[publisher])
+
+    Executor.compile(executor, statechart=statechart)
+    statechart.add_node(node=ConstTrueNode(name="added while preparing"))
+    executor.compile(statechart=statechart)
+    deliver(publisher=publisher, receiver=follower)
+
+    assert structure(statechart=follower.statechart) == structure(statechart=statechart)
+
+
+def test_a_copy_follows_the_next_run_of_the_same_statechart(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    A server runs every goal in one process, so the runs of two goals carrying the same
+    statechart are published under the same origin.
+    """
+    statechart = Statechart(context=statechart_context)
+    statechart.add_node(node=CountTicks(name="delay", ticks=2))
+    document = json.loads(json.dumps(statechart.to_json()))
+    publisher = unstarted_synchronizer(node_name="server")
+    follower = unstarted_synchronizer(node_name="client")
+    for _ in range(2):
+        running = Statechart.from_json(data=document, context=statechart_context)
+        follower.start_synchronizing(
+            statechart=copy_from_document(statechart=statechart)
+        )
+        executor = StatechartExecutor(
+            context=statechart_context, extensions=[publisher]
+        )
+        executor.compile(statechart=running)
+        for _ in range(4):
+            executor.tick()
+        deliver(publisher=publisher, receiver=follower)
+
+    assert follower.statechart.life_cycle_state == running.life_cycle_state
 
 
 # %% publishing
