@@ -1343,7 +1343,7 @@ class HasContainerOpening(HasRootBody, Mixin):
             + (container_P_rim_exit.y - (lower.y + upper.y) / 2) ** 2
         )
 
-    def opening_direction(self) -> Vector3:
+    def opening_direction(self) -> Vector3Dimensional:
         """
         :return: Symbolic world-frame direction the opening faces, the container's up
             axis.
@@ -1351,9 +1351,9 @@ class HasContainerOpening(HasRootBody, Mixin):
         world_R_container = self._world.compose_forward_kinematics_expression(
             self._world.root, self.root
         ).rotation_matrix
-        return world_R_container @ Vector3.Z()
+        return world_R_container.z_vector()
 
-    def opening_point(self) -> Point3:
+    def opening_point(self) -> Point3Dimensional:
         """
         :return: Symbolic world-frame centre of this container's opening, where a substance
             enters and leaves: the horizontal centre of the collision bounding box's top
@@ -1361,7 +1361,7 @@ class HasContainerOpening(HasRootBody, Mixin):
         """
         lower = self.root.collision.min_point
         upper = self.root.collision.max_point
-        container_P_opening = Point3(
+        container_P_opening = Point3Dimensional(
             x=(lower.x + upper.x) / 2,
             y=(lower.y + upper.y) / 2,
             z=upper.z,
@@ -1374,7 +1374,7 @@ class HasContainerOpening(HasRootBody, Mixin):
         world_P_opening.reference_frame = self._world.root
         return world_P_opening
 
-    def substance_exit_point(self) -> Point3:
+    def substance_exit_point(self) -> Point3Dimensional:
         """
         :return: Symbolic world-frame point on the rim over which the substance pours: the rim
             centre while upright, the rim edge on the pour side once tilted.
@@ -1386,7 +1386,7 @@ class HasContainerOpening(HasRootBody, Mixin):
         world_P_rim_exit.reference_frame = self._world.root
         return world_P_rim_exit
 
-    def _rim_exit_point(self) -> Point3:
+    def _rim_exit_point(self) -> Point3Dimensional:
         """
         :return: Symbolic rim exit point in the container frame: the rim edge opposite
             the horizontal part of the world's up axis seen from the container, reached
@@ -1398,14 +1398,14 @@ class HasContainerOpening(HasRootBody, Mixin):
         container_R_world = self._world.compose_forward_kinematics_expression(
             self.root, self._world.root
         ).rotation_matrix
-        container_V_up = container_R_world @ Vector3.Z()
+        container_V_up = container_R_world.z_vector()
         tilt_magnitude_squared = (
             container_V_up.x * container_V_up.x + container_V_up.y * container_V_up.y
         )
         normalization = sm.sqrt(tilt_magnitude_squared + self.upright_softening**2)
         half_extent_x = (upper.x - lower.x) / 2
         half_extent_y = (upper.y - lower.y) / 2
-        return Point3(
+        return Point3Dimensional(
             x=(lower.x + upper.x) / 2
             - container_V_up.x / normalization * half_extent_x,
             y=(lower.y + upper.y) / 2
@@ -1414,7 +1414,9 @@ class HasContainerOpening(HasRootBody, Mixin):
             reference_frame=self.root,
         )
 
-    def substance_exit_velocity(self, *, exit_speed: sm.ScalarData) -> Vector3:
+    def substance_exit_velocity(
+        self, *, exit_speed: sm.ScalarData
+    ) -> Vector3Dimensional:
         """
         A substance leaving over a rim slides off without a vertical launch, so the exit
         speed acts along the horizontal part of the opening direction only: the stream
@@ -1425,7 +1427,7 @@ class HasContainerOpening(HasRootBody, Mixin):
         :return: Symbolic world-frame velocity the departing substance travels with.
         """
         world_V_opening = self.opening_direction()
-        return Vector3(
+        return Vector3Dimensional(
             x=exit_speed * world_V_opening.x,
             y=exit_speed * world_V_opening.y,
             z=sm.Scalar(0.0),

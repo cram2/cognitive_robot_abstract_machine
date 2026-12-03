@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import krrood.symbolic_math.symbolic_math as sm
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from typing_extensions import TYPE_CHECKING
 
 from semantic_digital_twin.physics.equations.projectile_motion import ProjectileMotion
@@ -37,7 +37,7 @@ class PouringStream(SemanticAnnotation):
     The container the source pours into.
     """
 
-    def landing_point(self) -> Point3:
+    def landing_point(self) -> Point3Dimensional:
         """
         :return: Symbolic world-frame point where the stream, thrown from the source's
             lip at its exit speed, crosses the receiver's opening plane.

@@ -15,8 +15,8 @@ import pytest
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
@@ -94,8 +94,8 @@ def _add_container(
     world: World,
     container_class: type[HasFillLevel],
     name: str,
-    axis: Vector3,
-    world_root_T_self: HomogeneousTransformationMatrix | None = None,
+    axis: Vector3Dimensional,
+    world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     scale: Scale | None = None,
 ) -> HasFillLevel:
     """
@@ -137,7 +137,7 @@ def _lone_tilting_cup(
         world=world,
         container_class=container_class,
         name="cup",
-        axis=Vector3(0, 1, 0),
+        axis=Vector3Dimensional(0, 1, 0),
     )
     return world, cup
 
@@ -163,14 +163,16 @@ def _build_world(
         world=world,
         container_class=receiver_class,
         name="receiver",
-        axis=Vector3(1, 0, 0),
+        axis=Vector3Dimensional(1, 0, 0),
     )
     source = _add_container(
         world=world,
         container_class=_Container,
         name="source",
-        axis=Vector3(0, 1, 0),
-        world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(z=0.3),
+        axis=Vector3Dimensional(0, 1, 0),
+        world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=0.3
+        ),
     )
     containers = [(receiver, 0.0), (source, source_fill)]
     if initialize_source_first:
@@ -391,11 +393,11 @@ class TestPourDirection:
 
     @pytest.mark.parametrize(
         ("axis", "lip_offset"),
-        [(Vector3(0, 1, 0), 0.05), (Vector3(1, 0, 0), 0.1)],
+        [(Vector3Dimensional(0, 1, 0), 0.05), (Vector3Dimensional(1, 0, 0), 0.1)],
         ids=["leaning-along-x", "leaning-along-y"],
     )
     def test_the_drain_reads_the_lip_on_the_leaning_side(
-        self, *, axis: Vector3, lip_offset: float
+        self, *, axis: Vector3Dimensional, lip_offset: float
     ) -> None:
         """
         A 0.1 x 0.2 m cup drains over the half extent along the direction it leans.
