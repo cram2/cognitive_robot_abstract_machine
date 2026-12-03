@@ -18,9 +18,11 @@ from experiments.circuit_learning.methods import (
     TrainingContext,
 )
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     EdgeRepresentation,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
     FloatingPointType,
 )
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
@@ -101,7 +103,7 @@ def test_every_phase_trains_and_raises_the_training_log_likelihood(
     untrained = HiddenChowLiuTree(
         variables=dataset.variables,
         hidden_states=method.hidden_states,
-        seed=method.seed,
+        seed_sequence=method.structure_seed_sequence,
     ).build_circuit(data=rows)
 
     with jax.enable_x64(True):

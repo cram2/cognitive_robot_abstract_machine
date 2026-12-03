@@ -262,8 +262,9 @@ class LatentVariableDistillation:
 
     structure: HiddenChowLiuTree
     """
-    The hidden Chow-Liu tree, whose variables, hidden states and seed the distillation
-    shares.
+    The hidden Chow-Liu tree, whose variables and hidden states the distillation shares;
+    the autoencoder, the rows clustered and the clustering draw from children of its
+    seed sequence.
     """
 
     autoencoder: MaskedAutoencoderTraining = field(
@@ -336,13 +337,17 @@ class LatentVariableDistillation:
         :return: The cluster of the embedding of every variable in every row, with all
             values visible, shape (#rows, #variables).
         """
-        seed = self.structure.seed
+        [autoencoder_seed_sequence, sample_seed_sequence, clustering_seed_sequence] = (
+            self.structure.seed_sequence.children(number=3)
+        )
         values = self.autoencoder_inputs(data=data)
         model = self.autoencoder.trained_autoencoder(
-            values=values, number_of_states=self.number_of_states, seed=seed
+            values=values,
+            number_of_states=self.number_of_states,
+            seed=autoencoder_seed_sequence.integer_seed(),
         )
         model.eval()
-        sample = np.random.default_rng(seed).choice(
+        sample = sample_seed_sequence.random_number_generator().choice(
             len(values), size=min(self.clustering_rows, len(values)), replace=False
         )
         sample_embeddings = np.concatenate(
@@ -354,9 +359,10 @@ class LatentVariableDistillation:
             ]
         )
         clusterings = [
-            KMeans(n_clusters=self.structure.hidden_states, random_state=seed).fit(
-                sample_embeddings[:, index]
-            )
+            KMeans(
+                n_clusters=self.structure.hidden_states,
+                random_state=clustering_seed_sequence.integer_seed(),
+            ).fit(sample_embeddings[:, index])
             for index in range(len(self.structure.variables))
         ]
         latent_states = np.empty(values.shape, dtype=np.int64)

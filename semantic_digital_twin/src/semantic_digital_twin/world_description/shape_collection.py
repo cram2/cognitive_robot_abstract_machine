@@ -19,7 +19,10 @@ from typing_extensions import TYPE_CHECKING
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from semantic_digital_twin.exceptions import MismatchingWorld
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import (
     Shape,
     AxisAlignedBox,
@@ -161,8 +164,8 @@ class ShapeCollection(SubclassJSONSerializer):
             transformed_meshes.append(mesh)
         return concatenate(transformed_meshes)
 
-    def as_bounding_box_collection_at_origin(
-        self, origin: HomogeneousTransformationMatrix
+    def bounding_box_collection_at_origin(
+        self, *, origin: HomogeneousTransformationMatrix3Dimensional
     ) -> BoundingBoxCollection:
         """
         Provides the bounding box collection for this entity given a transformation
@@ -185,8 +188,8 @@ class ShapeCollection(SubclassJSONSerializer):
             origin.reference_frame,
         )
 
-    def as_bounding_box_collection_in_frame(
-        self, reference_frame: KinematicStructureEntity
+    def bounding_box_collection_in_frame(
+        self, *, reference_frame: KinematicStructureEntity
     ) -> BoundingBoxCollection:
         """
         Provides the bounding box collection for this entity in the given reference
@@ -195,8 +198,10 @@ class ShapeCollection(SubclassJSONSerializer):
         :param reference_frame: The reference frame to express the bounding boxes in.
         :returns: A collection of bounding boxes in world-space coordinates.
         """
-        return self.as_bounding_box_collection_at_origin(
-            HomogeneousTransformationMatrix(reference_frame=reference_frame)
+        return self.bounding_box_collection_at_origin(
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=reference_frame
+            )
         )
 
     def to_json(self, **kwargs) -> dict[str, Any]:
@@ -219,14 +224,14 @@ class ShapeCollection(SubclassJSONSerializer):
         reference_frame = next(iter(frames.values())) if len(frames) == 1 else None
         return cls(shapes=shapes, reference_frame=reference_frame)
 
-    def center_of_mass_in_world(self) -> Point3:
+    def center_of_mass_in_world(self) -> Point3Dimensional:
         """
         :return: The center of mass of this shape collection in the world coordinate frame.
         """
         # Center of mass in the body's local frame (collision geometry)
         com_local: np.ndarray[np.float64] = self.combined_mesh.center_mass  # (3,)
         # Transform to world frame using the body's global pose
-        com = Point3(
+        com = Point3Dimensional(
             x=com_local[0],
             y=com_local[1],
             z=com_local[2],
@@ -236,23 +241,37 @@ class ShapeCollection(SubclassJSONSerializer):
 
     @property
     def scale(self):
+        """
+        The extent of the axis-aligned bounding box of all shapes, in the collection's
+        frame.
+        """
         return (
-            self.as_bounding_box_collection_at_origin(
-                HomogeneousTransformationMatrix(reference_frame=self.reference_frame)
+            self.bounding_box_collection_at_origin(
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=self.reference_frame
+                )
             )
             .bounding_box()
             .scale
         )
 
     @property
-    def min_point(self) -> Point3:
-        return Point3.from_iterable(
-            self.combined_mesh.bounds[0], reference_frame=self.reference_frame
+    def min_point(self) -> Point3Dimensional:
+        """
+        The lower corner of the axis-aligned bounds of the combined mesh.
+        """
+        return Point3Dimensional.from_iterable(
+            data=self.combined_mesh.bounds[0], reference_frame=self.reference_frame
         )
 
     @property
-    def max_point(self) -> Point3:
-        return Point3.from_iterable(self.combined_mesh.bounds[1], self.reference_frame)
+    def max_point(self) -> Point3Dimensional:
+        """
+        The upper corner of the axis-aligned bounds of the combined mesh.
+        """
+        return Point3Dimensional.from_iterable(
+            data=self.combined_mesh.bounds[1], reference_frame=self.reference_frame
+        )
 
 
 @dataclass
@@ -262,8 +281,8 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
 
     Generic over the box type -- :class:`VolumetricBoundingBox` for a volumetric collection,
     :class:`PlanarBoundingBox` for a planar one -- since every operation here depends only
-    on the shared :class:`AxisAlignedBox` interface. ``as_shapes``/``from_shapes``
-    additionally need :meth:`AxisAlignedBox.as_shape`, so they are only meaningful for
+    on the shared :class:`AxisAlignedBox` interface. ``to_shape_collection``/``from_shapes``
+    additionally need :meth:`AxisAlignedBox.to_box`, so they are only meaningful for
     a :class:`VolumetricBoundingBox` collection.
 
     The second parameter is the point type the boxes are asked about. It follows from the
@@ -303,7 +322,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         :param point: The point to check, in any reference frame.
         :return: True if one of the bounding boxes contains the point.
         """
-        return any(box.contains(point) for box in self.bounding_boxes)
+        return any(box.contains(point=point) for box in self.bounding_boxes)
 
     def merge(self, other: Self) -> Self:
         """
@@ -373,9 +392,13 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
                 np.array([interval.upper for interval in combination])
                 - origin_coordinates
             )
-            origin = HomogeneousTransformationMatrix.from_point_rotation_matrix(
-                point=Point3.from_iterable(_padded_to_3d(origin_coordinates)),
-                reference_frame=reference_frame,
+            origin = (
+                HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                    point=Point3Dimensional.from_iterable(
+                        data=_padded_to_3d(origin_coordinates)
+                    ),
+                    reference_frame=reference_frame,
+                )
             )
             box = box_type.from_array_bounds(lower, upper, origin)
             if not keep_surface and any(
@@ -432,9 +455,12 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
             shapes.reference_frame,
         )
 
-    def as_shapes(self) -> ShapeCollection:
+    def to_shape_collection(self) -> ShapeCollection:
+        """
+        :return: The boxes of this collection as shapes in its reference frame.
+        """
         return ShapeCollection(
-            [box.as_shape() for box in self.bounding_boxes],
+            [box.to_box() for box in self.bounding_boxes],
             self.reference_frame,
         )
 
@@ -449,7 +475,9 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         return box_type.from_array_bounds(
             lower,
             upper,
-            HomogeneousTransformationMatrix(reference_frame=self.reference_frame),
+            HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=self.reference_frame
+            ),
         )
 
 
