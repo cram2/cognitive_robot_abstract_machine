@@ -11,6 +11,10 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import cached_property
 
+from causallearn.graph.Edge import Edge as CausalLearnEdge
+from causallearn.graph.Endpoint import Endpoint
+from causallearn.graph.GeneralGraph import GeneralGraph
+from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from krrood.adapters.json_serializer import (
     DataclassJSONSerializer,
     SubclassJSONSerializer,
@@ -601,6 +605,24 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         return [edge for _, _, edge in self.graph.in_edges(index)] + [
             edge for _, _, edge in self.graph.out_edges(index)
         ]
+
+    def to_causal_learn_graph(self) -> GeneralGraph:
+        """
+        :return: The same graph as causal-learn holds it, its nodes named as here and in
+            the same order.
+        """
+        node_of = {name: CausalLearnNode(name) for name in self.node_names}
+        translated = GeneralGraph(list(node_of.values()))
+        for edge in self.edges():
+            translated.add_edge(
+                CausalLearnEdge(
+                    node_of[edge.first.name],
+                    node_of[edge.second.name],
+                    Endpoint[edge.mark_at_first.name],
+                    Endpoint[edge.mark_at_second.name],
+                )
+            )
+        return translated
 
     @abstractmethod
     def possible_ancestors(self, *, node: GraphNode) -> set[GraphNode]:

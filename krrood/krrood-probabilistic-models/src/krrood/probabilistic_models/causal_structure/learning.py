@@ -16,6 +16,7 @@ from enum import IntEnum, StrEnum
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from causallearn.graph.GeneralGraph import GeneralGraph
 from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
@@ -300,6 +301,27 @@ class DiscretizedTableStructureLearner(
             )
         return translated
 
+    @classmethod
+    def edges_oriented_by_knowledge(
+        cls,
+        *,
+        equivalence_class: GeneralGraph,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :param equivalence_class: A completed partially directed graph over the nodes,
+            as causal-learn holds it.
+        :param nodes: Its nodes, in its order.
+        :param domain_knowledge: What is known about them in advance.
+        :return: Its edges, those it leaves undirected oriented by the knowledge, followed
+            by the orientations they imply :cite:p:`meek1995causal`.
+        """
+        graph = CausalLearnGraph(len(nodes), [node.name for node in nodes])
+        graph.G = equivalence_class
+        orient_by_background_knowledge(graph, domain_knowledge)
+        return cls.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+
     @staticmethod
     def read_adjacency_matrix(
         graph: npt.NDArray[np.integer], nodes: list[GraphNode]
@@ -397,10 +419,13 @@ class GreedyEquivalenceSearchStructureLearner(
         if len(nodes) < self.minimum_variable_count:
             raise TooFewVariablesToScore(len(nodes), self.minimum_variable_count)
         names = [node.name for node in nodes]
-        graph = CausalLearnGraph(len(names), names)
-        graph.G = greedy_equivalence_search(levels, self.score, node_names=names)["G"]
-        orient_by_background_knowledge(graph, domain_knowledge)
-        return self.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+        return self.edges_oriented_by_knowledge(
+            equivalence_class=greedy_equivalence_search(
+                levels, self.score, node_names=names
+            )["G"],
+            nodes=nodes,
+            domain_knowledge=domain_knowledge,
+        )
 
 
 @dataclass(kw_only=True)
