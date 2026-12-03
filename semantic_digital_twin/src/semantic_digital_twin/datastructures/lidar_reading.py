@@ -79,8 +79,12 @@ class LidarReading:
             :attr:`reference_frame`.
         """
         world = self.reference_frame._world
-        frame_P_start = world.transform(start, self.reference_frame).to_np()[:2]
-        frame_P_end = world.transform(end, self.reference_frame).to_np()[:2]
+        frame_P_start = world.transform(
+            spatial_object=start, target_frame=self.reference_frame
+        ).to_np()[:2]
+        frame_P_end = world.transform(
+            spatial_object=end, target_frame=self.reference_frame
+        ).to_np()[:2]
         frame_V_segment = frame_P_end - frame_P_start
         beam_directions = self.scan_pattern.beam_directions[:, :2]
 

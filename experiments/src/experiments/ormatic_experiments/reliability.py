@@ -51,21 +51,25 @@ _APARTMENT_URDF = "package://iai_apartment/urdf/apartment.urdf"
 
 
 def _build_hsrb_world() -> World:
+    """
+    :return: A world of the HSRB below ``map`` and ``odom_combined``, its base moved by
+        an omnidirectional drive whose degrees of freedom have a hardware interface.
+    """
     urdf_parser = URDFParser.from_file(file_path=HSRB.get_ros_file_path())
     world = urdf_parser.create_world()
-    HSRB.from_world(world)
+    HSRB.from_world(world=world)
 
     with world.modify_world():
         old_root = world.root
-        map_body = Body(name=PrefixedName("map"))
-        odom = Body(name=PrefixedName("odom_combined"))
+        map_body = Body(name=PrefixedName(name="map"))
+        odom = Body(name=PrefixedName(name="odom_combined"))
         map_C_odom = Connection6DoF.create_with_dofs(
             world=world, parent=map_body, child=odom
         )
-        world.add_connection(map_C_odom)
+        world.add_connection(connection=map_C_odom)
         drive = OmniDrive.create_with_dofs(parent=odom, child=old_root, world=world)
-        world.add_connection(drive)
-        world.set_dofs_has_hardware_interface(drive.active_dofs, True)
+        world.add_connection(connection=drive)
+        world.set_dofs_has_hardware_interface(dofs=drive.active_dofs, value=True)
 
     return world
 
@@ -76,14 +80,14 @@ def build_cram_world():
     extensions being what its plans read from their context.
     """
     hsrb_world = _build_hsrb_world()
-    apartment = URDFParser.from_file(_APARTMENT_URDF).create_world()
-    hsrb_world.merge_world(apartment)
+    apartment = URDFParser.from_file(file_path=_APARTMENT_URDF).create_world()
+    hsrb_world.merge_world(other=apartment)
     hsrb_world.get_body_by_name(
-        "base_footprint"
+        name="base_footprint"
     ).parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.3, 2, 0)
     )
-    hsrb = hsrb_world.get_semantic_annotations_by_type(HSRB)[0]
+    hsrb = hsrb_world.get_semantic_annotations_by_type(semantic_annotation_type=HSRB)[0]
     extensions = [
         RobotAccess(robot=hsrb),
         StatementGrounding(query_backend=ProbabilisticBackend()),

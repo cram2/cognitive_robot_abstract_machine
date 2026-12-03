@@ -28,11 +28,11 @@ def _pr2_behind_an_odom(
     The specification path is what puts the odom between the world root and the robot,
     so the placement is exercised against the same chain a specification builds.
     """
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     try:
         robot = RobotSpecification(
             semantic_annotation_type=PR2, localization_pose=world_T_odometry
-        ).spawn(world)
+        ).spawn(world=world)
     except ParsingError as error:
         pytest.skip(f"PR2 URDF not available: {error}")
     return world, robot
@@ -95,18 +95,18 @@ def test_pose_in_the_root_connection_parent_frame_is_applied_unchanged():
 def test_a_drive_origin_given_in_the_world_frame_is_reached_through_a_displaced_odom():
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("map"))
-        odometry = Body(name=PrefixedName("odom"))
-        base = Body(name=PrefixedName("base"))
+        root = Body(name=PrefixedName(name="map"))
+        odometry = Body(name=PrefixedName(name="odom"))
+        base = Body(name=PrefixedName(name="base"))
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=root,
                 child=odometry,
                 parent_T_connection_expression=_DISPLACED_ODOM,
             )
         )
         drive = OmniDrive.create_with_dofs(world=world, parent=odometry, child=base)
-        world.add_connection(drive)
+        world.add_connection(connection=drive)
     target = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         1.3, 2.0, 0.0, yaw=0.25, reference_frame=root
     )

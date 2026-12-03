@@ -80,15 +80,15 @@ def forward_beam_pattern(
     )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class BodyMountedLidar(Lidar):
     """
     A lidar mounted on a body that is already present in the world.
     """
 
     @classmethod
-    def with_source(
-        cls, robot_root: KinematicStructureEntity, source: LidarSource
+    def from_source(
+        cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(root=robot_root, scan_pattern=forward_beam_pattern(), source=source)
 
@@ -151,19 +151,21 @@ def world_with_walls(*wall_center_distances: float) -> tuple[World, Body]:
 
     :return: The world and the body the lidar is mounted on.
     """
-    world = World.create_with_root_body("map")
-    mount = Body(name=PrefixedName("lidar_mount"))
+    world = World.create_with_root_body(root_body_name="map")
+    mount = Body(name=PrefixedName(name="lidar_mount"))
     with world.modify_world():
-        world.add_body(mount)
-        world.add_connection(FixedConnection(parent=world.root, child=mount))
+        world.add_body(body=mount)
+        world.add_connection(connection=FixedConnection(parent=world.root, child=mount))
         for index, distance in enumerate(wall_center_distances):
             wall = Body(
-                name=PrefixedName(f"wall_{index}"),
-                collision=ShapeCollection([Box(scale=Scale(WALL_THICKNESS, 2.0, 2.0))]),
+                name=PrefixedName(name=f"wall_{index}"),
+                collision=ShapeCollection(
+                    shapes=[Box(scale=Scale(x=WALL_THICKNESS, y=2.0, z=2.0))]
+                ),
             )
-            world.add_body(wall)
+            world.add_body(body=wall)
             world.add_connection(
-                FixedConnection(
+                connection=FixedConnection(
                     parent=world.root,
                     child=wall,
                     parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -275,12 +277,12 @@ def box_in_front_of_the_lidar() -> ShapeCollection:
         across the beam of a lidar mounted at that body's origin.
     """
     return ShapeCollection(
-        [
+        shapes=[
             Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=NEAR_WALL_DISTANCE
                 ),
-                scale=Scale(WALL_THICKNESS, 2.0, 2.0),
+                scale=Scale(x=WALL_THICKNESS, y=2.0, z=2.0),
             )
         ]
     )
@@ -297,16 +299,18 @@ def carry_mount_on_robot_root(
     :return: The robot root.
     """
     robot_root = Body(
-        name=PrefixedName("robot_root"),
+        name=PrefixedName(name="robot_root"),
         collision=(
             ShapeCollection() if robot_root_collision is None else robot_root_collision
         ),
     )
     with world.modify_world():
-        world.add_body(robot_root)
-        world.remove_connection(mount.parent_connection)
-        world.add_connection(FixedConnection(parent=world.root, child=robot_root))
-        world.add_connection(FixedConnection(parent=robot_root, child=mount))
+        world.add_body(body=robot_root)
+        world.remove_connection(connection=mount.parent_connection)
+        world.add_connection(
+            connection=FixedConnection(parent=world.root, child=robot_root)
+        )
+        world.add_connection(connection=FixedConnection(parent=robot_root, child=mount))
     return robot_root
 
 
@@ -321,11 +325,13 @@ def add_box_in_front_of_the_lidar(
 
     :return: The body.
     """
-    box = Body(name=PrefixedName(name), collision=box_in_front_of_the_lidar())
+    box = Body(name=PrefixedName(name=name), collision=box_in_front_of_the_lidar())
     with world.modify_world():
-        world.add_body(box)
+        world.add_body(body=box)
         world.add_connection(
-            connection_type.create_with_dofs(world=world, parent=parent, child=box)
+            connection=connection_type.create_with_dofs(
+                world=world, parent=parent, child=box
+            )
         )
     return box
 
@@ -338,7 +344,7 @@ def test_simulated_source_does_not_see_the_robot_carrying_it():
     )
     with world.modify_world():
         world.add_semantic_annotation_recursively(
-            RobotCarryingLidar(root=robot_root, lidar=lidar)
+            semantic_annotation=RobotCarryingLidar(root=robot_root, lidar=lidar)
         )
 
     reading = lidar.get_lidar_reading()
@@ -354,7 +360,7 @@ def test_simulated_source_sees_the_robot_beside_its_mount():
     add_box_in_front_of_the_lidar(world, robot_root, "mast", FixedConnection)
     with world.modify_world():
         world.add_semantic_annotation_recursively(
-            RobotCarryingLidar(root=robot_root, lidar=lidar)
+            semantic_annotation=RobotCarryingLidar(root=robot_root, lidar=lidar)
         )
 
     reading = lidar.get_lidar_reading()
@@ -370,7 +376,7 @@ def test_simulated_source_sees_the_arm_of_the_robot_carrying_it():
     add_box_in_front_of_the_lidar(world, robot_root, "arm", Connection6DoF)
     with world.modify_world():
         world.add_semantic_annotation_recursively(
-            RobotCarryingLidar(root=robot_root, lidar=lidar)
+            semantic_annotation=RobotCarryingLidar(root=robot_root, lidar=lidar)
         )
 
     reading = lidar.get_lidar_reading()
@@ -383,18 +389,18 @@ def test_simulated_source_sees_what_the_robot_carrying_it_holds():
     world, mount = world_with_walls(FAR_WALL_DISTANCE)
     lidar = simulated_lidar(mount, forward_beam_pattern())
     robot_root = carry_mount_on_robot_root(world, mount)
-    gripper = Body(name=PrefixedName("gripper"))
+    gripper = Body(name=PrefixedName(name="gripper"))
     with world.modify_world():
-        world.add_body(gripper)
+        world.add_body(body=gripper)
         world.add_connection(
-            Connection6DoF.create_with_dofs(
+            connection=Connection6DoF.create_with_dofs(
                 world=world, parent=robot_root, child=gripper
             )
         )
     add_box_in_front_of_the_lidar(world, gripper, "held_box", FixedConnection)
     with world.modify_world():
         world.add_semantic_annotation_recursively(
-            RobotCarryingLidar(root=robot_root, lidar=lidar)
+            semantic_annotation=RobotCarryingLidar(root=robot_root, lidar=lidar)
         )
 
     reading = lidar.get_lidar_reading()
@@ -408,7 +414,7 @@ def test_simulated_source_sees_the_world_when_the_robot_root_is_the_world_root()
     lidar = simulated_lidar(mount, forward_beam_pattern())
     with world.modify_world():
         world.add_semantic_annotation_recursively(
-            RobotCarryingLidar(root=world.root, lidar=lidar)
+            semantic_annotation=RobotCarryingLidar(root=world.root, lidar=lidar)
         )
 
     reading = lidar.get_lidar_reading()
@@ -520,12 +526,12 @@ def world_with_mount_at(mount_x: float, mount_yaw: float = 0.0) -> tuple[World, 
         radians.
     :return: The world and the body the lidar is mounted on.
     """
-    world = World.create_with_root_body("map")
-    mount = Body(name=PrefixedName("lidar_mount"))
+    world = World.create_with_root_body(root_body_name="map")
+    mount = Body(name=PrefixedName(name="lidar_mount"))
     with world.modify_world():
-        world.add_body(mount)
+        world.add_body(body=mount)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=world.root,
                 child=mount,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -639,7 +645,7 @@ def test_a_lidar_keeps_the_scan_pattern_it_was_built_with():
 def test_a_lidar_is_built_where_its_own_class_mounts_it():
     _, mount = world_with_walls()
 
-    lidar = BodyMountedLidar.with_simulated_source(mount)
+    lidar = BodyMountedLidar.from_simulated_source(robot_root=mount)
 
     assert lidar.root is mount
     assert lidar.scan_pattern == forward_beam_pattern()
@@ -648,7 +654,7 @@ def test_a_lidar_is_built_where_its_own_class_mounts_it():
 def test_a_lidar_built_with_a_simulated_source_measures_the_world():
     _, mount = world_with_walls()
 
-    lidar = BodyMountedLidar.with_simulated_source(mount)
+    lidar = BodyMountedLidar.from_simulated_source(robot_root=mount)
 
     assert isinstance(lidar.source, SimulatedLidarSource)
 
@@ -657,7 +663,7 @@ def test_a_lidar_annotated_from_a_robot_description_measures_the_world():
     _, mount = world_with_walls()
 
     lidar = BodyMountedLidar.setup_default_configuration_in_world_below_robot_root(
-        mount
+        robot_root=mount
     )
 
     assert isinstance(lidar.source, SimulatedLidarSource)
@@ -665,10 +671,10 @@ def test_a_lidar_annotated_from_a_robot_description_measures_the_world():
 
 def test_a_lidar_is_not_read_from_a_source_of_another_kind():
     _, mount = world_with_walls()
-    lidar = BodyMountedLidar.with_simulated_source(mount)
+    lidar = BodyMountedLidar.from_simulated_source(robot_root=mount)
 
     with pytest.raises(UnexpectedInputSourceError) as raised:
-        lidar.use_source(SimulatedJointPositionSource())
+        lidar.use_source(source=SimulatedJointPositionSource())
 
     assert raised.value.expected_source_family is LidarSource
 

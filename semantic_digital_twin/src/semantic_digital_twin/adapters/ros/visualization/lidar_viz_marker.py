@@ -126,7 +126,7 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
             marker.header.frame_id = str(world.root.name)
             marker.scale.x = self.point_size
             marker.scale.y = self.point_size
-            marker.color = ColorToRos2Converter.convert(self.color)
+            marker.color = ColorToRos2Converter.convert(data=self.color)
             marker.pose.orientation.w = 1.0
             marker.points = [
                 RosPoint(x=float(x), y=float(y), z=float(z))

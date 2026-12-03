@@ -79,8 +79,9 @@ class SimulatedLidarSource(LidarSource):
         )
 
         ray_intersections = lidar.root._world.ray_tracer.ray_test(
-            world_P_lidar,
-            world_P_lidar + world_V_beams * lidar.scan_pattern.maximum_range,
+            origin_points=world_P_lidar,
+            target_points=world_P_lidar
+            + world_V_beams * lidar.scan_pattern.maximum_range,
             multiple_hits=True,
             min_distance=lidar.scan_pattern.minimum_range,
             max_distance=lidar.scan_pattern.maximum_range,
@@ -145,7 +146,7 @@ class SimulatedLidarSource(LidarSource):
 # %% the lidar a robot carries
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
     """
     A lidar is a sensor that measures the distance to the surfaces around it along a fan
@@ -211,15 +212,15 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
     def simulated_source(cls) -> LidarSource:
         return SimulatedLidarSource()
 
-    def real_source(self, node: Node) -> LidarSource:
+    def real_source(self, *, node: Node) -> LidarSource:
         from semantic_digital_twin.adapters.ros.lidar import SubscribedLidarSource
 
         return SubscribedLidarSource(node=node, topic_name=self.topic_name)
 
     @classmethod
     @abstractmethod
-    def with_source(
-        cls, robot_root: KinematicStructureEntity, source: LidarSource
+    def from_source(
+        cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         """
         :param robot_root: The root of the robot carrying this lidar.
@@ -229,15 +230,15 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
         """
 
     @classmethod
-    def with_simulated_source(cls, robot_root: KinematicStructureEntity) -> Self:
+    def from_simulated_source(cls, *, robot_root: KinematicStructureEntity) -> Self:
         """
         :param robot_root: The root of the robot carrying this lidar.
         :return: This lidar, measuring the world it stands in.
         """
-        return cls.with_source(robot_root, cls.simulated_source())
+        return cls.from_source(robot_root=robot_root, source=cls.simulated_source())
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
-        return cls.with_simulated_source(robot_root)
+        return cls.from_simulated_source(robot_root=robot_root)

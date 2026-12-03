@@ -88,7 +88,7 @@ def test_publishes_the_hit_points_of_the_lidar_in_the_world_root(rclpy_node):
 
 def test_draws_the_points_in_the_given_color(rclpy_node):
     _, mount = world_with_walls(FAR_WALL_DISTANCE)
-    color = Color.from_rgba(0.0, 0.0, 1.0, 0.5)
+    color = Color.from_rgba(red=0.0, green=0.0, blue=1.0, opacity=0.5)
     publisher = LidarVisualizationMarkerPublisher(
         node=rclpy_node,
         lidar=simulated_lidar(mount, three_beam_pattern()),
@@ -106,7 +106,7 @@ def test_draws_the_points_in_the_given_color(rclpy_node):
     publisher.stop()
 
     [marker] = recorder.last_message.markers
-    assert marker.color == ColorToRos2Converter.convert(color)
+    assert marker.color == ColorToRos2Converter.convert(data=color)
 
 
 def test_publishes_nothing_while_the_world_is_being_modified(rclpy_node):
