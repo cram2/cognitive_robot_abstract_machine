@@ -52,7 +52,10 @@ from giskardpy.motion_control import MotionControl
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 
-from .test_motion_server import giskard_node_states_publisher
+from .test_motion_server import (
+    giskard_node_states_publisher,
+    giskard_statechart_synchronizer,
+)
 
 # %% mimics of the synchronizers
 
@@ -518,6 +521,7 @@ def control_loop(init_background_node) -> ControlLoopFixture:
                     world_synchronizer=controlled_synchronizer
                 ),
                 node_states_publisher=giskard_node_states_publisher(),
+                statechart_synchronizer=giskard_statechart_synchronizer(),
             ),
             inputs=WorldStateInputs(world=controlled_world),
             cycle_counter=CycleCounter(),
@@ -662,6 +666,7 @@ def local_control_loop(init_background_node) -> ControlLoop:
                 world_synchronizer=PublishingSynchronizerMimic()
             ),
             node_states_publisher=giskard_node_states_publisher(),
+            statechart_synchronizer=giskard_statechart_synchronizer(),
         ),
         inputs=WorldStateInputs(world=world),
         cycle_counter=CycleCounter(),

@@ -620,6 +620,12 @@ class StatechartChangeBlock(SubclassJSONSerializer):
     order they were recorded in.
     """
 
+    was_received: bool = field(default=False, init=False)
+    """
+    Whether the statechart received these changes from another copy of it rather than
+    made them, so that only the copy that made them publishes them.
+    """
+
     _structure_counterparts: StructureCounterparts | None = field(
         default=None, init=False, repr=False
     )
@@ -634,12 +640,20 @@ class StatechartChangeBlock(SubclassJSONSerializer):
         Makes the same changes to `statechart`, in one
         :meth:`~cramph.statechart.Statechart.modify` block, without expanding any node.
 
+        The block the changes close into on `statechart` :attr:`was_received`, unless a
+        :meth:`~cramph.statechart.Statechart.modify` block open around this call takes
+        them in with changes of its own.
+
         :param statechart: A statechart holding the same nodes as the one the changes
             were made to, before they were made.
         """
+        change_blocks = statechart.structure_change_recorder.change_blocks
+        block_count = len(change_blocks)
         with statechart.modify():
             for change in self.changes:
                 change.apply(statechart=statechart)
+        for received_block in change_blocks[block_count:]:
+            received_block.was_received = True
 
     def create_structure_copy(self) -> StatechartChangeBlock:
         """
@@ -736,6 +750,20 @@ class StructureChangeRecorderInStatechart(StructureChangeRecorder):
     with every change, also with one that repeats a pending change.
     """
 
+    receives_open_block: bool = field(default=False, init=False, repr=False)
+    """
+    Whether the block the changes recorded now close into was received from another
+    copy, see :meth:`mark_open_block_received`.
+    """
+
+    def mark_open_block_received(self) -> None:
+        """
+        Mark the block the changes of the open
+        :meth:`~cramph.statechart.Statechart.modify` block close into as received from
+        another copy, so that this copy does not publish it.
+        """
+        self.receives_open_block = True
+
     def record_change(self, *, change: StatechartChange) -> None:
         """
         Records `change` for the next block.
@@ -791,7 +819,8 @@ class StructureChangeRecorderInStatechart(StructureChangeRecorder):
     def close_change_block(self) -> None:
         """
         Appends the changes made since the latest block to :attr:`change_blocks`, as one
-        block, unless there are none.
+        block, unless there are none; the block was received if it was marked so, see
+        :meth:`mark_open_block_received`.
 
         Children and conditions are written as they are now, once every node they name
         belongs to :attr:`statechart`; until then they wait for a later block.
@@ -803,10 +832,14 @@ class StructureChangeRecorderInStatechart(StructureChangeRecorder):
         self.statechart.check_not_broken()
         changes = [*self.recorded_changes, *self._take_ready_changes()]
         self.recorded_changes = []
+        was_received = self.receives_open_block
+        self.receives_open_block = False
         if not changes:
             return
         changes.sort(key=lambda change: change.application_order)
-        self.change_blocks.append(StatechartChangeBlock(changes=changes))
+        block = StatechartChangeBlock(changes=changes)
+        block.was_received = was_received
+        self.change_blocks.append(block)
 
     def _take_ready_changes(self) -> list[StatechartChange]:
         """

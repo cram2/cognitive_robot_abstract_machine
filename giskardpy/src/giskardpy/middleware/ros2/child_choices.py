@@ -166,22 +166,26 @@ class ChildChoiceMessage(SubclassJSONSerializer):
 
     def apply_to(self, *, statechart: Statechart) -> StatechartNode | None:
         """
-        Add the sent nodes to `statechart`.
+        Add the sent nodes to `statechart`. The block taking the choice counts as
+        received, since the client made the change and holds it already, see
+        :meth:`~cramph.statechart_changes.StructureChangeRecorderInStatechart.mark_open_block_received`.
 
         :return: The chosen child, or ``None`` if no child is left.
         :raises StatechartOutOfStepError: If `statechart` does not hold the nodes the
             client's copy held before the choice.
         """
-        if self.nodes is None:
-            return None
-        if self.first_node_index != len(statechart.nodes):
+        if self.nodes is not None and self.first_node_index != len(statechart.nodes):
             raise StatechartOutOfStepError(
                 node_count=len(statechart.nodes),
                 first_sent_node_index=self.first_node_index,
             )
-        world = statechart.context.world
-        kwargs = WorldEntityWithIDKwargsTracker.from_world(world).create_kwargs()
-        statechart.add_nodes_from_json(data=self.nodes, world=world, **kwargs)
+        with statechart.modify():
+            statechart.structure_change_recorder.mark_open_block_received()
+            if self.nodes is None:
+                return None
+            world = statechart.context.world
+            kwargs = WorldEntityWithIDKwargsTracker.from_world(world).create_kwargs()
+            statechart.add_nodes_from_json(data=self.nodes, world=world, **kwargs)
         return statechart.get_node_by_index(index=self.first_node_index)
 
 

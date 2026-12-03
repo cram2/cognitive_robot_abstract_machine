@@ -7,36 +7,14 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-import pytest
-
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from krrood_synchronization.stream_participants import LostMessages
 
-from .dataset.counter_peers import CounterPeer, CounterReading
+from .dataset.counter_peers import CounterPeer
 
-# %% fixtures
-
-
-@pytest.fixture
-def sender() -> CounterPeer:
-    """
-    A process that publishes counter readings.
-    """
-    return CounterPeer(
-        own_origin=MessageOrigin(sender=Sender(node_name="sender", process_id=1))
-    )
-
-
-@pytest.fixture
-def receiver() -> CounterPeer:
-    """
-    A process that receives the readings of others.
-    """
-    return CounterPeer(
-        own_origin=MessageOrigin(sender=Sender(node_name="receiver", process_id=2))
-    )
+# %% helpers
 
 
 def stream_position(*, publisher: CounterPeer, sequence_number: int) -> StreamPosition:

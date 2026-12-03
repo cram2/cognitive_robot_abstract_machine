@@ -568,6 +568,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             for message in pending_messages:
                 self._handle_reporting_divergence(
                     received=message,
+                    receiver=self,
                     handle=lambda *, received: self.apply_message(
                         self.build_message(received=received)
                     ),

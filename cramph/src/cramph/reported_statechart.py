@@ -118,7 +118,19 @@ class ReportedNodeStates(Message):
             ].tolist(),
         )
 
-    def apply_to(self, *, statechart: Statechart) -> None:
+    def reports_same_states_as(self, *, other: ReportedNodeStates) -> bool:
+        """
+        :return: Whether `other` reports the same states for the same nodes, at whatever
+            tick and position.
+        """
+        return (
+            self.node_ids == other.node_ids
+            and self.life_cycle_values == other.life_cycle_values
+            and self.observation_values == other.observation_values
+            and self.last_observation_values == other.last_observation_values
+        )
+
+    def apply(self, *, statechart: Statechart) -> None:
         """
         Write the reported states into the nodes of `statechart` with the same ids, and
         record them in its history, which tells its observers. A node of `statechart`
@@ -219,7 +231,7 @@ class NodeStatesReceiver(StreamReceiver):
 
     def take_over(self, *, report: ReportedNodeStates, statechart: Statechart) -> None:
         """
-        Applies `report` to `statechart`, see :meth:`ReportedNodeStates.apply_to`,
+        Applies `report` to `statechart`, see :meth:`ReportedNodeStates.apply`,
         unless this receiver took over `report` or a later report of its publisher.
 
         :raises ReportedNodeNotInStatechartError: If a reported node is not in
@@ -228,7 +240,7 @@ class NodeStatesReceiver(StreamReceiver):
         with self._take_over_lock:
             if self.contains(position=report.position):
                 return
-            report.apply_to(statechart=statechart)
+            report.apply(statechart=statechart)
             self.record_applied(position=report.position)
 
     def take_over_node_states(

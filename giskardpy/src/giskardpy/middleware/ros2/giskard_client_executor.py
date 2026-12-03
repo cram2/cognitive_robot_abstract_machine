@@ -4,10 +4,12 @@ Executors that run a statechart on a remote Giskard over ROS.
 
 from __future__ import annotations
 
-from cramph.reported_statechart import NodeStatesReceiver, StatechartPayloadKey
 import json
 from dataclasses import dataclass, field
+from datetime import timedelta
 from time import sleep
+
+from typing_extensions import Any
 
 from json_msgs.action import JsonAction
 from json_msgs.action._json_action import (
@@ -18,6 +20,7 @@ from std_msgs.msg import String
 from cramph.composites import ChildChooserAccess
 from cramph.context import ContextExtension, StatechartContext
 from cramph.executor import Executor, ExecutorExtension
+from cramph.ros.statechart_topic import StatechartSynchronizerOnTopic, StatechartTopic
 from cramph.statechart import Statechart
 from semantic_digital_twin.adapters.ros import background_node
 from giskardpy.middleware.ros2.child_choices import (
@@ -26,9 +29,11 @@ from giskardpy.middleware.ros2.child_choices import (
 )
 from giskardpy.middleware.ros2.client_presence import ClientHeartbeatPublisher
 from giskardpy.middleware.ros2.exceptions import (
+    GiskardStatechartUpdateNotReceivedError,
     NoActiveGoalToCancelError,
     StatechartNotEndedByResultError,
 )
+from giskardpy.middleware.ros2.feedback_publisher import MotionStatechartPayloadKey
 from giskardpy.middleware.ros2.motion_goal import DebugOutput, MotionGoal
 from giskardpy.middleware.ros2.action_client import GiskardActionClient
 from giskardpy.middleware.ros2.world_updates import ClientWorldUpdates
@@ -37,7 +42,8 @@ from rclpy import Context, Parameter, Future
 from action_msgs.msg import GoalStatus
 from rclpy.action.client import ClientGoalHandle
 from rclpy.node import Node
-from krrood_synchronization.messages import Sender
+from krrood.adapters.json_serializer import from_json
+from krrood_synchronization.messages import Sender, StreamPosition
 from semantic_digital_twin.adapters.ros.world_fetcher import join_shared_world
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
@@ -55,9 +61,10 @@ class GiskardClientExecutor(Executor):
     there.
 
     The statechart is built in :attr:`context`, whose world is kept in step with the
-    world of Giskard. The nodes of the statechart that choose their child are answered
-    with the :class:`~cramph.composites.ChildChooserAccess` of :attr:`context`, if it
-    has one.
+    world of Giskard, and follows the changes Giskard publishes while it runs it, see
+    :attr:`statechart_synchronizer`. The nodes of the statechart that choose their child
+    are answered with the :class:`~cramph.composites.ChildChooserAccess` of
+    :attr:`context`, if it has one.
 
     :param node_handle: node used to talk to Giskard
     :param giskard_node_name: node name of Giskard
@@ -87,11 +94,24 @@ class GiskardClientExecutor(Executor):
     Keeps this world in step with the world Giskard controls around a goal.
     """
 
-    node_states_receiver: NodeStatesReceiver = field(
-        default_factory=NodeStatesReceiver, init=False, repr=False
+    statechart_update_timeout: timedelta = field(
+        default=timedelta(seconds=30), kw_only=True
     )
     """
-    Takes over the node states Giskard reports in its feedback and its results.
+    How long to wait, once a goal ended, for the changes Giskard published to its
+    statechart to reach the compiled one.
+    """
+
+    statechart_topic: StatechartTopic | None = field(init=False, default=None)
+    """
+    The connection the changes Giskard publishes to the statecharts arrive through.
+    """
+
+    statechart_synchronizer: StatechartSynchronizerOnTopic | None = field(
+        init=False, default=None
+    )
+    """
+    Applies the changes Giskard publishes to the compiled statechart while it runs.
     """
 
     announces_presence: bool = field(default=False, kw_only=True)
@@ -127,6 +147,12 @@ class GiskardClientExecutor(Executor):
             MotionControl().extend_context(context=self.context)
         self.world_updates = ClientWorldUpdates(
             world_synchronizer=WorldSynchronizer.of_world(self.world)
+        )
+        self.statechart_topic = StatechartTopic(node=self.node_handle)
+        self.statechart_synchronizer = StatechartSynchronizerOnTopic(
+            sender=self.client,
+            topic=self.statechart_topic,
+            required_participants=[self.world_updates.world_synchronizer],
         )
         if self.announces_presence:
             self.announce_presence()
@@ -180,10 +206,11 @@ class GiskardClientExecutor(Executor):
 
     def compile(self, *, statechart: Statechart) -> None:
         """
-        Does what :meth:`Executor.compile` does, then tells every extension that the
-        statechart is compiled.
+        Does what :meth:`Executor.compile` does, follows the changes Giskard will
+        publish to `statechart`, then tells every extension that it is compiled.
         """
         super().compile(statechart=statechart)
+        self.statechart_synchronizer.start_synchronizing(statechart=statechart)
         self._notify_compiled()
 
     def execute_async(self, *, debug_output: DebugOutput = DebugOutput()) -> Future:
@@ -201,9 +228,9 @@ class GiskardClientExecutor(Executor):
 
     def execute(self, *, debug_output: DebugOutput = DebugOutput()) -> None:
         """
-        Sends the compiled statechart to Giskard, keeps its states in step with the ones
-        Giskard reports while it runs, waits until it ended there, takes over its final
-        states and tells every extension that the run stopped.
+        Sends the compiled statechart to Giskard, keeps it in step with the changes
+        Giskard publishes while it runs, waits until it ended there and its final
+        changes arrived, and tells every extension that the run stopped.
 
         A goal that fails raises the exception that made Giskard abort it, for example
         :class:`WorldModelModifiedDuringMotionError` when another process modified the
@@ -218,15 +245,7 @@ class GiskardClientExecutor(Executor):
         goal_message = self._create_goal_message(debug_output=debug_output)
         try:
             if child_chooser_access is None:
-                result = self._client.send_goal(
-                    goal=goal_message,
-                    feedback_callback=lambda feedback_message: (
-                        self.node_states_receiver.take_over_node_states(
-                            payload=json.loads(feedback_message.feedback.feedback),
-                            statechart=self.statechart,
-                        )
-                    ),
-                )
+                result = self._client.send_goal(goal=goal_message)
             else:
                 result = self._send_action_goal_choosing_children(
                     child_chooser_access=child_chooser_access,
@@ -240,11 +259,11 @@ class GiskardClientExecutor(Executor):
         self, *, child_chooser_access: ChildChooserAccess, goal_message: JsonAction.Goal
     ) -> JsonAction_Result:
         """
-        Send the goal, take over the node states Giskard reports, and answer every node
-        Giskard reports as waiting for a child.
+        Send the goal, and answer every node Giskard reports as waiting for a child once
+        the compiled statechart holds what Giskard reports.
 
-        .. note:: The states are followed and the children are chosen in the thread that
-            receives the feedback.
+        .. note:: The children are chosen in the thread that receives the feedback,
+            while no change of Giskard is applied to the statechart.
 
         :param child_chooser_access: holds the chooser of the children
         :param goal_message: the goal to send
@@ -262,13 +281,15 @@ class GiskardClientExecutor(Executor):
 
         def answer(feedback_message: JsonAction_FeedbackMessage) -> None:
             """
-            Processes the node states feedback from the action server and applies it to the statechart
+            Answer the nodes the feedback reports as waiting for a child, once the
+            statechart caught up with the changes the feedback reports.
             """
             feedback = json.loads(feedback_message.feedback.feedback)
-            self.node_states_receiver.take_over_node_states(
-                payload=feedback, statechart=self.statechart
-            )
-            for choice in client.answer(feedback=feedback):
+            if not self._holds_reported_changes(report=feedback):
+                return
+            with self.statechart_synchronizer.holding_updates_back():
+                choices = client.answer(feedback=feedback)
+            for choice in choices:
                 publisher.publish(String(data=json.dumps(choice.to_json())))
 
         try:
@@ -276,32 +297,69 @@ class GiskardClientExecutor(Executor):
         finally:
             self.node_handle.destroy_publisher(publisher)
 
+    def _holds_reported_changes(self, *, report: dict[str, Any]) -> bool:
+        """
+        :param report: A feedback of the running goal.
+        :return: Whether the compiled statechart holds the changes Giskard reports to
+            have published to it.
+        :raises DivergedFromPublisherError: If a change Giskard published could not be
+            applied to the statechart.
+        """
+        position_json = report.get(MotionStatechartPayloadKey.STATECHART_POSITION)
+        if position_json is None:
+            return True
+        position = from_json(position_json)
+        self.statechart_synchronizer.apply_ready_messages()
+        divergence = self.statechart_synchronizer.divergence_from(
+            publisher=position.origin
+        )
+        if divergence is not None:
+            raise divergence
+        return self.statechart_synchronizer.has_caught_up_with(position=position)
+
+    def _wait_for_statechart_update(self, *, position: StreamPosition | None) -> bool:
+        """
+        Wait until the compiled statechart holds the change Giskard published at
+        `position`, see :attr:`statechart_update_timeout`.
+
+        :return: Whether it caught up, which it has if there is no `position`.
+        """
+        return position is None or self.statechart_synchronizer.wait_for_update(
+            position=position, timeout=self.statechart_update_timeout
+        )
+
     def _take_over_result(self, *, result: JsonAction_Result) -> None:
         """
-        Copy the final states of a finished goal into the compiled statechart.
-
-        An aborted goal whose statechart never compiled reports no states.
+        Wait until the final changes of a finished goal reached the world and the
+        compiled statechart. For an aborted goal, a statechart that compiled catches up
+        as far as it can before the reason for the abort is raised.
 
         :param result: result of a goal that succeeded or was aborted
         :raises Exception: The exception that made Giskard abort the goal, see
             :meth:`GiskardActionClient.create_abort_exception`.
+        :raises GiskardStatechartUpdateNotReceivedError: If the statechart of a goal
+            that succeeded does not catch up within :attr:`statechart_update_timeout`.
         :raises StatechartNotEndedByResultError: If a goal that succeeded leaves the
             statechart not ended.
         """
         result_json = json.loads(result.result.result)
+        position_json = result_json.get(MotionStatechartPayloadKey.STATECHART_POSITION)
+        position = None if position_json is None else from_json(position_json)
         if result.status == GoalStatus.STATUS_ABORTED:
-            if StatechartPayloadKey.NODE_STATES in result_json:
-                self.node_states_receiver.take_over_node_states(
-                    payload=result_json, statechart=self.statechart
-                )
+            self._wait_for_statechart_update(position=position)
             raise self._client.create_abort_exception(
                 result=result,
                 **WorldEntityWithIDKwargsTracker.from_world(self.world).create_kwargs(),
             )
         self.world_updates.wait_for_the_changes_of_a_goal(result=result_json)
-        self.node_states_receiver.take_over_node_states(
-            payload=result_json, statechart=self.statechart
-        )
+        if not self._wait_for_statechart_update(position=position):
+            raise GiskardStatechartUpdateNotReceivedError(
+                awaited_sequence_number=position.sequence_number,
+                timeout=self.statechart_update_timeout,
+                divergence=self.statechart_synchronizer.divergence_from(
+                    publisher=position.origin
+                ),
+            )
         if not self.statechart.is_ended():
             raise StatechartNotEndedByResultError()
 
@@ -337,7 +395,7 @@ class GiskardClientExecutor(Executor):
 
     async def get_result(self):
         """
-        Wait for the goal sent with :func:`execute_async`, sync its final states and
+        Wait for the goal sent with :func:`execute_async` and its final changes, and
         tell every extension that the run stopped.
 
         A goal that fails raises the exception that made Giskard abort it, for example
@@ -352,13 +410,14 @@ class GiskardClientExecutor(Executor):
 
     def close(self) -> None:
         """
-        Withdraw the action client from the ROS graph and stop announcing this client's
-        heartbeat to Giskard, if it announces one.
+        Withdraw the action client and the statechart topic connection from the ROS
+        graph and stop announcing this client's heartbeat to Giskard, if it announces
+        one.
 
-        Does not touch :attr:`node_handle`: it was given to this executor by its caller,
-        who owns its lifecycle.
+        :attr:`node_handle` is left untouched, since its caller owns it.
         """
         self._client.close()
+        self.statechart_topic.close()
         if self.heartbeat_publisher is None:
             return
         self.heartbeat_publisher.stop()

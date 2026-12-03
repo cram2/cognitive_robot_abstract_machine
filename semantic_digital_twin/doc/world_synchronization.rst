@@ -58,7 +58,9 @@ and a message that could not be applied stops its publisher from counting as cau
 
 Carrying such a stream over a ROS topic does not depend on worlds either: every synchronizer is a
 :class:`~krrood_synchronization.ros.topic_synchronizer.TopicSynchronizer`, which connects to its topic, publishes
-messages as JSON, drops its own echo, warns about lost messages and logs a message that cannot be applied.
+messages as JSON and drops its own echo. Its
+:class:`~krrood_synchronization.ros.topic_connection.TopicConnection` warns about lost messages and logs a message that
+cannot be applied.
 :class:`~semantic_digital_twin.adapters.ros.world_synchronizer.Synchronizer` adds the world: the id of the world as the
 model of the stream, the order of publications of the world, and building a received message against the world as it is
 when the message is applied.
