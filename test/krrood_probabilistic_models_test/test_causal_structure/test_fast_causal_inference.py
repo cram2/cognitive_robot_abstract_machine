@@ -10,6 +10,9 @@ import pytest
 from krrood.random_events.variable import Integer
 
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
+)
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DeterministicCopy,
     DomainCausalKnowledge,
@@ -33,7 +36,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
 from krrood.probabilistic_models.causal_structure import learning
 
 from . import ancestral_graphs, structural_causal_models
-from .test_ancestral_graph import ancestral_graph_of, causal_learn_graph_of
+from .test_ancestral_graph import ancestral_graph_of
 
 # %% learning from one table
 
@@ -90,7 +93,7 @@ def marks_of(graph: EdgeMarkedGraph) -> set[frozenset[tuple[str, EdgeMark]]]:
     ],
 )
 def test_the_learned_graph_is_the_partial_ancestral_graph_of_the_truth(
-    rows: pd.DataFrame, truth: ancestral_graphs.TrueGraph
+    rows: pd.DataFrame, truth: DirectedGraphWithHiddenNodes
 ):
     """
     The learned graph is the partial ancestral graph of the truth.
@@ -140,7 +143,7 @@ def test_an_arrow_the_learned_directed_paths_contradict_is_learned_as_a_circle(
         ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
         ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
     )
-    returned, _ = causal_learn_graph_of(contradicting)
+    returned = contradicting.to_causal_learn_graph()
     monkeypatch.setattr(
         learning, "fast_causal_inference", lambda *args, **kwargs: (returned, [])
     )

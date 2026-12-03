@@ -20,6 +20,7 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
+from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
@@ -515,7 +516,9 @@ class RowsAndVariablesToLearn(SubcircuitToLearn):
 
 
 @dataclass(kw_only=True)
-class LearnSumProductNetwork(TopDownStructureLearning[RowsAndVariablesToLearn]):
+class LearnSumProductNetwork(
+    TopDownStructureLearning[RowsAndVariablesToLearn], DependsOnSeedSequence
+):
     """
     Learns the structure and parameters of a tree-shaped circuit top down.
 
@@ -557,11 +560,6 @@ class LearnSumProductNetwork(TopDownStructureLearning[RowsAndVariablesToLearn]):
     mutual information the G-test is computed from.
     """
 
-    seed: int = 0
-    """
-    The seed of the orders the clustering visits the rows in.
-    """
-
     circuit: ProbabilisticCircuit = field(init=False, repr=False, compare=False)
     """
     The circuit being learned.
@@ -584,11 +582,12 @@ class LearnSumProductNetwork(TopDownStructureLearning[RowsAndVariablesToLearn]):
     The sorted values the training rows hold, per integer column.
     """
 
-    random_number_generator: np.random.Generator = field(
+    row_order_generator: np.random.Generator = field(
         init=False, repr=False, compare=False
     )
     """
-    The source of the orders the clustering visits the rows in.
+    The source of the orders the clustering visits the rows in, started anew from the
+    seed sequence by every :meth:`build_circuit`.
     """
 
     def build_circuit(
@@ -608,7 +607,7 @@ class LearnSumProductNetwork(TopDownStructureLearning[RowsAndVariablesToLearn]):
             for column, variable in enumerate(self.variables)
             if isinstance(variable, Integer)
         }
-        self.random_number_generator = np.random.default_rng(self.seed)
+        self.row_order_generator = self.seed_sequence.random_number_generator()
         self.learn_structure(
             root=RowsAndVariablesToLearn(
                 rows=np.arange(len(data)), columns=np.arange(len(self.variables))
@@ -640,7 +639,7 @@ class LearnSumProductNetwork(TopDownStructureLearning[RowsAndVariablesToLearn]):
             ]
         labels = self.clustering.cluster(
             levels=self.levels[np.ix_(rows, columns)],
-            random_number_generator=self.random_number_generator,
+            random_number_generator=self.row_order_generator,
         )
         if labels.max() == 0:
             unit = subcircuit_to_learn.attach(

@@ -14,7 +14,6 @@ Optional features:
 
 - `pip install "krrood-probabilistic-models[jax]"`
 - `pip install "krrood-probabilistic-models[torch]"`
-- `pip install "krrood-probabilistic-models[jpt]"` for joint probability trees, the default learning method of relational circuits
 - `pip install "krrood-probabilistic-models[gui]"` for the Qt GUI in `krrood.probabilistic_models.gui`
 
 ## Modules

@@ -57,7 +57,7 @@ import numpy as np
 import plotly.graph_objects as go
 from IPython.display import HTML
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional, Vector3Dimensional
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
@@ -66,13 +66,13 @@ from semantic_digital_twin.world_description.world_entity import Body
 pitch = 0.1
 
 screw_axes = {
-    "Revolute": ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.Z()),
-    "Prismatic": ScrewAxisConnection.create_prismatic_screw_axis(axis=Vector3.Z()),
+    "Revolute": ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3Dimensional.Z()),
+    "Prismatic": ScrewAxisConnection.create_prismatic_screw_axis(axis=Vector3Dimensional.Z()),
     "Right-handed helical": ScrewAxisConnection.create_helical_screw_axis(
-        axis=Vector3.Z(), pitch=pitch
+        axis=Vector3Dimensional.Z(), pitch=pitch
     ),
     "Left-handed helical": ScrewAxisConnection.create_helical_screw_axis(
-        axis=Vector3.Z(), pitch=-pitch
+        axis=Vector3Dimensional.Z(), pitch=-pitch
     ),
 }
 travel = {
@@ -83,23 +83,23 @@ travel = {
 }
 
 world = World()
-root = Body(name=PrefixedName("root"))
+root = Body(name=PrefixedName(name="root"))
 connections = {}
 with world.modify_world():
     for kind, screw_axis in screw_axes.items():
         connection = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=root,
-            child=Body(name=PrefixedName(kind)),
+            child=Body(name=PrefixedName(name=kind)),
             screw_axis=screw_axis,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.2, y=0.1, z=0.15, roll=0.5, pitch=0.3
             ),
-            connection_T_child_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            connection_T_child_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.15
             ),
         )
-        world.add_connection(connection)
+        world.add_connection(connection=connection)
         connections[kind] = connection
 
 root_T_connection = connections["Revolute"].parent_T_connection_expression.to_np()
@@ -282,16 +282,16 @@ cabinet:
 
 ```{code-cell} ipython3
 cabinet_world = World()
-cabinet = Body(name=PrefixedName("cabinet"))
-door = Body(name=PrefixedName("door"))
+cabinet = Body(name=PrefixedName(name="cabinet"))
+door = Body(name=PrefixedName(name="door"))
 with cabinet_world.modify_world():
     door_connection = ScrewAxisConnection.create_with_dofs(
         world=cabinet_world,
         parent=cabinet,
         child=door,
-        screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.Z()),
+        screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3Dimensional.Z()),
     )
-    cabinet_world.add_connection(door_connection)
+    cabinet_world.add_connection(connection=door_connection)
 
 door_connection.position = np.pi / 2
 print(door_connection.behaves_like_a_revolute_connection)
@@ -337,18 +337,18 @@ child that far:
 
 ```{code-cell} ipython3
 bottle_world = World()
-bottle = Body(name=PrefixedName("bottle"))
-cap = Body(name=PrefixedName("cap"))
+bottle = Body(name=PrefixedName(name="bottle"))
+cap = Body(name=PrefixedName(name="cap"))
 with bottle_world.modify_world():
     cap_connection = ScrewAxisConnection.create_with_dofs(
         world=bottle_world,
         parent=bottle,
         child=cap,
         screw_axis=ScrewAxisConnection.create_helical_screw_axis(
-            axis=Vector3.Z(), pitch=0.004
+            axis=Vector3Dimensional.Z(), pitch=0.004
         ),
     )
-    bottle_world.add_connection(cap_connection)
+    bottle_world.add_connection(connection=cap_connection)
 
 cap_connection.position = cap_connection.position_for_translation(distance=0.002)
 print(cap_connection.position)
@@ -383,18 +383,18 @@ with world.modify_world():
         pitch_connection = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=root,
-            child=Body(name=PrefixedName(f"pitch {index}")),
+            child=Body(name=PrefixedName(name=f"pitch {index}")),
             screw_axis=ScrewAxisConnection.create_helical_screw_axis(
-                axis=Vector3.Z(), pitch=2 * np.pi * pitch_per_radian
+                axis=Vector3Dimensional.Z(), pitch=2 * np.pi * pitch_per_radian
             ),
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.2, y=0.1, z=0.15, roll=0.5, pitch=0.3
             ),
-            connection_T_child_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            connection_T_child_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.15
             ),
         )
-        world.add_connection(pitch_connection)
+        world.add_connection(connection=pitch_connection)
         pitch_connections.append(pitch_connection)
 
 
@@ -517,7 +517,7 @@ the child faster or slower per unit of position, keep the screw axis normalized 
 
 from krrood_spatial_math.spatial_types import ScrewAxis
 
-normalized = ScrewAxisConnection.create_helical_screw_axis(axis=Vector3.Z(), pitch=0.004)
+normalized = ScrewAxisConnection.create_helical_screw_axis(axis=Vector3Dimensional.Z(), pitch=0.004)
 scaled = ScrewAxis(
     rotation_per_unit_position=normalized.rotation_per_unit_position * 2.5,
     translation_per_unit_position=normalized.translation_per_unit_position * 2.5,
@@ -636,24 +636,24 @@ hinge:
 from krrood_spatial_math.spatial_types import ScrewAxis
 
 hinge_world = World()
-wall = Body(name=PrefixedName("wall"))
-hinged_door = Body(name=PrefixedName("hinged_door"))
+wall = Body(name=PrefixedName(name="wall"))
+hinged_door = Body(name=PrefixedName(name="hinged_door"))
 hinge_point = np.array([-0.8, 0.0, 0.0])
 with hinge_world.modify_world():
-    hinge_world.add_body(wall)
-    hinge_world.add_body(hinged_door)
+    hinge_world.add_body(body=wall)
+    hinge_world.add_body(body=hinged_door)
     hinge = ScrewAxisConnection.create_with_dofs(
         world=hinge_world,
         parent=wall,
         child=hinged_door,
         screw_axis=ScrewAxis(
-            rotation_per_unit_position=Vector3.Z(),
-            translation_per_unit_position=Vector3.from_iterable(
-                -np.cross([0.0, 0.0, 1.0], hinge_point)
+            rotation_per_unit_position=Vector3Dimensional.Z(),
+            translation_per_unit_position=Vector3Dimensional.from_iterable(
+                data=-np.cross([0.0, 0.0, 1.0], hinge_point)
             ),
         ),
     )
-    hinge_world.add_connection(hinge)
+    hinge_world.add_connection(connection=hinge)
 
 hinge.position = np.pi / 2
 before = hinge_world.compute_forward_kinematics_np(root=wall, tip=hinged_door)

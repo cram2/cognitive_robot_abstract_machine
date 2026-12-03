@@ -20,7 +20,7 @@ from cramph.node import NodeArtifacts
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class JointPositionReached(EndedByOwner, MotionStatechartNode, HasThresholdParameter):
+class JointPositionReached(MotionStatechartNode, EndedByOwner, HasThresholdParameter):
     """
     Monitors if a joint position is reached within a certain threshold.
     """

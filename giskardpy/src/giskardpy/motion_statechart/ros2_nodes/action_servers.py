@@ -36,7 +36,7 @@ from cramph.data_types import LifeCycleValue, ObservationStateValue
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
 from cramph.node import NodeArtifacts
 from giskardpy.motion_statechart.ros_context import RosContextExtension
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.world_entity import Body
 from krrood.patterns.called_positionally import called_positionally
 
@@ -128,8 +128,8 @@ class SentGoal:
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class ActionServerTask(
-    EndedByOwner,
     MotionStatechartNode,
+    EndedByOwner,
     ABC,
     Generic[Action, ActionGoal, ActionResult, ActionFeedback],
 ):
@@ -331,7 +331,7 @@ class NavigateActionServerTask(
     Node for calling a Navigation2 ROS2 action server to navigate to a given pose.
     """
 
-    target_pose: Pose
+    target_pose: Pose3Dimensional
     """
     Target pose to which the robot should navigate.
     """
@@ -370,11 +370,11 @@ class NavigateActionServerTask(
             target_frame=self.context.world.root, spatial_object=self.target_pose
         )
         root_T_current = self.context.world.compose_forward_kinematics_expression(
-            self.context.world.root, self.base_link
+            root=self.context.world.root, tip=self.base_link
         )
 
         position_error = root_T_goal.position.euclidean_distance(
-            root_T_current.position
+            other=root_T_current.position
         )
         rotation_error = root_T_goal.rotation_matrix.rotational_distance(
             root_T_current.rotation_matrix

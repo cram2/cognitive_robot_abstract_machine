@@ -897,9 +897,9 @@ class SumLayer(HasParameterArrays, InnerLayer):
             kept_edges |= of_child
             new_child_layers.append(marginal_child)
 
-        if not new_child_layers:
-            return None
         kept_nodes = self.nodes_over(kept=kept, cache=cache)
+        if not new_child_layers or not kept_nodes.any():
+            return None
         return self.from_entries(
             new_child_layers,
             SparseEntries(

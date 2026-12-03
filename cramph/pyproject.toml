@@ -31,7 +31,7 @@ dependencies = [
     "semantic_digital_twin>=26.11.0",
     "krrood_synchronization>=26.11.0",
 ]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 
 [project.urls]
 "Source" = 'https://github.com/cram2/cognitive_robot_abstract_machine'
@@ -49,4 +49,12 @@ workspace = [
     "krrood",
     "krrood_synchronization",
     "semantic_digital_twin",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/cramph/_version.py" },
 ]

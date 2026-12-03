@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "ORMatic: SQLAlchemy interfaces generated from dataclasses, queried with EQL."
 readme = "README.md"
 requires-python = ">=3.12"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -48,3 +48,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.ormatic._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/ormatic/_version.py" },
+]
