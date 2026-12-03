@@ -1087,12 +1087,12 @@ class TestArticulateGraspedMechanism:
     Articulating a mechanism the robot holds.
     """
 
-    def test_the_mechanism_is_articulated_once_its_parts_reached_their_goals(
+    def test_the_mechanism_is_articulated_once_its_degree_of_freedom_reached_its_goal(
         self, *, prismatic_bot2: World
     ):
         """
-        Both parts are created by the goal and end only when it ends, so it reads what
-        they observe now.
+        Holding the handle has no say in when the mechanism is articulated, because the
+        real mechanism may hold the end effector a little off the handle of the model.
         """
         executor = StatechartExecutor(
             context=StatechartContext(world=prismatic_bot2),
@@ -1110,8 +1110,11 @@ class TestArticulateGraspedMechanism:
         )
         executor.compile(statechart=motion_statechart)
 
+        [mechanism_goal] = [
+            part for part in open_goal.nodes if isinstance(part, JointPositionList)
+        ]
         assert set(open_goal._observation_expression.free_variables()) == {
-            part.observation_variable for part in open_goal.nodes
+            mechanism_goal.observation_variable
         }
 
     def test_open(self, *, pr2_world_copy, tmp_path):

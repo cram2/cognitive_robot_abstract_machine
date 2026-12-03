@@ -1,6 +1,6 @@
 """
 The PR2 drives up to the tall cabinet holding the oven and opens the cupboard above the
-oven with its left arm, on the real robot by default or in kinematic simulation with
+oven with its left arm and closes it again, on the real robot by default or in kinematic simulation with
 :class:`~coraplex.plans.executors.KinematicallySimulatedPlanExecutor`. Needs the
 ``iai_apartment`` package built in the sourced ROS workspace.
 """
@@ -14,7 +14,7 @@ from enum import StrEnum
 from coraplex.demonstrations import RobotDemonstration
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.executors import PlanExecutor, RealRobotPlanExecutor
-from coraplex.robot_plans.actions.core.container import OpenAction
+from coraplex.robot_plans.actions.core.container import CloseAction, OpenAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveTorsoAction,
@@ -68,7 +68,7 @@ class ApartmentBody(StrEnum):
 @dataclass(kw_only=True)
 class PR2ApartmentCupboardDemonstration(RobotDemonstration):
     """
-    The PR2 opens the cupboard above the oven in the apartment.
+    The PR2 opens the cupboard above the oven in the apartment and closes it again.
     """
 
     ros_node_name: str = "pr2_apartment_cupboard_demo_node"
@@ -132,7 +132,7 @@ class PR2ApartmentCupboardDemonstration(RobotDemonstration):
     def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         Drive in front of the tall cabinet with the torso raised, open the cupboard
-        above the oven with the left arm, and park the arms again.
+        above the oven with the left arm, close it again, and park the arms.
         """
         world = context.world
         robot = context.require_extension(extension_type=RobotAccess).robot
@@ -156,6 +156,12 @@ class PR2ApartmentCupboardDemonstration(RobotDemonstration):
                         )
                     ),
                     OpenAction(
+                        grasp_candidate=GraspCandidate.from_body_origin(
+                            graspable=handle
+                        ),
+                        arm=robot.left_arm,
+                    ),
+                    CloseAction(
                         grasp_candidate=GraspCandidate.from_body_origin(
                             graspable=handle
                         ),

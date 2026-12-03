@@ -9,7 +9,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from krrood.symbolic_math.symbolic_math import trinary_logic_and
 from krrood_spatial_math.spatial_types import Pose
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
@@ -134,15 +133,11 @@ class ArticulateGraspedMechanism(EndedByOwner, CompositeNode, HasTipLinkParamete
 
     def build_artifacts(self) -> NodeArtifacts:
         """
-        Build an observation that is True once both the degree of freedom and the grip
-        on the grasped part reached their goals.
-
-        Both parts are created here and end only when this goal ends, so each is judged
-        by what it observes now and stops counting once it drifts away from its goal
-        again.
+        Observe True while the degree of freedom is at its goal, whatever the grip does,
+        because the real mechanism may hold the end effector a little off the grasped
+        part of the model.
         """
-        return NodeArtifacts(
-            observation=trinary_logic_and(
-                *[node.observation_variable for node in self.nodes]
-            )
-        )
+        [mechanism_goal] = [
+            node for node in self.nodes if isinstance(node, JointPositionList)
+        ]
+        return NodeArtifacts(observation=mechanism_goal.observation_variable)
