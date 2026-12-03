@@ -10,11 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import ModuleType
 
-from array_api_compat import array_namespace, is_jax_namespace
-from typing_extensions import Callable, Collection, Self, TypeVar
+from array_api_compat import is_jax_namespace
+from typing_extensions import Callable, TypeVar
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.backend_operation import (
+    BackendOperation,
 )
 
 # %% step repetition
@@ -26,37 +29,11 @@ The arrays a step reads and returns.
 
 
 @dataclass(kw_only=True)
-class StepRepetition:
+class StepRepetition(BackendOperation):
     """
     Repeats a step in a Python loop, for a backend that runs every operation as it is
     called.
     """
-
-    namespace: ModuleType
-    """
-    The Array API namespace of the backend.
-    """
-
-    @classmethod
-    def from_arrays(cls, *, arrays: Collection[BackendArray]) -> Self:
-        """
-        :param arrays: Arrays of one backend.
-        :return: The step repetition of the subclass that supports that backend, this
-            class if none does.
-        """
-        namespace = array_namespace(*arrays)
-        for subclass in cls.__subclasses__():
-            if subclass.supports(namespace=namespace):
-                return subclass(namespace=namespace)
-        return cls(namespace=namespace)
-
-    @classmethod
-    def supports(cls, *, namespace: ModuleType) -> bool:
-        """
-        :param namespace: An Array API namespace.
-        :return: Whether this class repeats the steps of that backend.
-        """
-        return False
 
     def repeated(
         self, *, step: Callable[[State], State], times: int, start: State
@@ -86,7 +63,7 @@ class JaxStepRepetition(StepRepetition):
     @classmethod
     def supports(cls, *, namespace: ModuleType) -> bool:
         """
-        :meth:`StepRepetition.supports` for jax.
+        :meth:`BackendOperation.supports` for jax.
         """
         return is_jax_namespace(namespace)
 

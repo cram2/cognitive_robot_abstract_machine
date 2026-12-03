@@ -6,7 +6,8 @@ edge counts that tensorized expectation maximization maximizes.
 from __future__ import annotations
 
 # %% imports
-from dataclasses import dataclass
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 
 from array_api_compat import array_namespace
 
@@ -14,11 +15,16 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.la
     EdgeCounts,
     SufficientStatistics,
 )
-from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
-    NegativeEntropyStrengthError,
+from krrood.probabilistic_models.learning.parameters.layer_rule import (
+    LayerRule,
+    RuledLayerType,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
-    LatentVariableEntropies,
+    NodeEntropies,
+)
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
+    NegativeEntropyStrengthError,
+    UnsupportedEntropyLayerError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
@@ -30,9 +36,13 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions imp
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
     Layer,
+    LeafLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     RowReduction,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
@@ -100,84 +110,51 @@ class EntropyRegularization:
         :raises RootIsNotOneSumUnitError: If the root is not a sum layer with one node,
             whose edge counts add up to the number of rows.
         """
-        edge_counts = {
-            layer: layer_statistics
-            for layer, layer_statistics in zip(layers, statistics)
-            if isinstance(layer_statistics, EdgeCounts)
-        }
+        statistics_by_layer = dict(zip(layers, statistics))
         if not (
             isinstance(root, SumLayer)
             and root.number_of_nodes == 1
-            and root in edge_counts
+            and root in statistics_by_layer
         ):
             raise RootIsNotOneSumUnitError(root=root)
-        regularized = self.regularized_edge_counts(root=root, edge_counts=edge_counts)
+        regularized = self.regularized_edge_counts(
+            root=root, statistics=statistics_by_layer
+        )
         return [
             regularized.get(layer, layer_statistics)
             for layer, layer_statistics in zip(layers, statistics)
         ]
 
     def regularized_edge_counts(
-        self, *, root: SumLayer, edge_counts: dict[SumLayer, EdgeCounts]
+        self, *, root: SumLayer, statistics: dict[Layer, SufficientStatistics]
     ) -> dict[SumLayer, EdgeCounts]:
         """
         Regularize every sum layer given the top-down probabilities of its nodes under
         the regularized weights of the layers above it.
 
         :param root: The root layer of the circuit, a sum layer with one node.
-        :param edge_counts: The edge counts of every sum layer.
+        :param statistics: The sufficient statistics of every layer, edge counts for
+            every sum layer.
         :return: The counts of every sum layer whose proportions are its regularized
             weights, those of a node without counts scaled to the number of rows times
             its top-down probability.
+        :raises UnsupportedEntropyLayerError: If a layer has no closed form entropy.
         """
-        namespace = root.namespace
-        number_of_rows = namespace.sum(edge_counts[root].counts)
-        entropies = LatentVariableEntropies(root=root).node_entropies()
-        top_down_probabilities: dict[Layer, NodeValues] = {
-            root: namespace.ones_like(entropies[root])
-        }
-        result = {}
+        entropies = NodeEntropies.from_root(root=root)
+        top_down_pass = TopDownPass(
+            regularization=self,
+            statistics=statistics,
+            number_of_rows=root.namespace.sum(statistics[root].counts),
+            entropies=entropies,
+            node_probabilities={
+                root: root.namespace.ones_like(entropies.by_layer[root])
+            },
+        )
         for layer in root.all_layers():
-            if not isinstance(layer, InnerLayer):
-                continue
-            node_probabilities = top_down_probabilities[layer]
-            edge_probabilities = layer.edges.values_of_rows(values=node_probabilities)
-            if isinstance(layer, SumLayer):
-                counts = edge_counts[layer].counts
-                weights = self.regularized_weights(
-                    layer=layer,
-                    average_counts=counts / number_of_rows,
-                    top_down_probabilities=node_probabilities,
-                    child_entropies=namespace.concat(
-                        [entropies[child] for child in layer.child_layers], axis=-1
-                    ),
-                )
-                node_counts = layer.edges.reduce_by_row(
-                    values=counts, reduction=RowReduction.SUM
-                )
-                # a node no row reached keeps its regularized weights at the count the
-                # circuit expects of it
-                is_reached = node_counts > 0
-                scale = namespace.where(
-                    is_reached, node_counts, number_of_rows * node_probabilities
-                )
-                result[layer] = EdgeCounts(
-                    counts=weights * layer.edges.values_of_rows(values=scale)
-                )
-                edge_probabilities = weights * edge_probabilities
-            child_probabilities = layer.edges.reduce_by_column(
-                values=layer.edges.edge_values(stored=edge_probabilities),
-                reduction=RowReduction.SUM,
+            LayerTopDownPass.from_layer(layer=layer).pass_down(
+                top_down_pass=top_down_pass
             )
-            offsets = layer.column_offsets
-            for index, child in enumerate(layer.child_layers):
-                own = child_probabilities[..., offsets[index] : offsets[index + 1]]
-                top_down_probabilities[child] = (
-                    own
-                    if child not in top_down_probabilities
-                    else top_down_probabilities[child] + own
-                )
-        return result
+        return top_down_pass.regularized_edge_counts
 
     def regularized_weights(
         self,
@@ -321,4 +298,156 @@ class EntropyRegularization:
             step=newton_step,
             times=self.newton_steps,
             start=namespace.clip(start, max=0.0),
+        )
+
+
+# %% top-down pass
+
+
+@dataclass(kw_only=True)
+class TopDownPass:
+    """
+    The state of regularizing the mixtures of a circuit from its root down, every layer
+    after all layers above it.
+    """
+
+    regularization: EntropyRegularization
+    """
+    The regularization the mixtures are regularized with.
+    """
+
+    statistics: dict[Layer, SufficientStatistics]
+    """
+    The sufficient statistics of every layer, edge counts for every sum layer.
+    """
+
+    number_of_rows: BackendArray
+    """
+    The number of rows the statistics were counted on.
+    """
+
+    entropies: NodeEntropies
+    """
+    The entropies of every layer at the parameters the statistics were counted with.
+    """
+
+    node_probabilities: dict[Layer, NodeValues]
+    """
+    The top-down probability of every node, under the regularized weights, of every
+    layer that a layer above it has passed probabilities down to.
+    """
+
+    regularized_edge_counts: dict[SumLayer, EdgeCounts] = field(default_factory=dict)
+    """
+    The regularized counts of every sum layer passed so far.
+    """
+
+    def add_child_probabilities(
+        self, *, layer: InnerLayer, edge_probabilities: BackendArray
+    ) -> None:
+        """
+        Add the probability that the top-down pass takes every edge of a layer to the
+        top-down probabilities of its children.
+
+        :param layer: A layer passed down.
+        :param edge_probabilities: The probability of every edge, laid out as the edges
+            of the layer store values.
+        """
+        child_probabilities = layer.edges.reduce_by_column(
+            values=layer.edges.edge_values(stored=edge_probabilities),
+            reduction=RowReduction.SUM,
+        )
+        offsets = layer.column_offsets
+        for index, child_layer in enumerate(layer.child_layers):
+            own = child_probabilities[..., offsets[index] : offsets[index + 1]]
+            previous = self.node_probabilities.get(child_layer)
+            self.node_probabilities[child_layer] = (
+                own if previous is None else previous + own
+            )
+
+
+# %% layer top-down passes
+
+
+@dataclass(kw_only=True)
+class LayerTopDownPass(LayerRule[RuledLayerType], ABC):
+    """
+    What the top-down pass of the entropy regularization does at one layer.
+    """
+
+    @classmethod
+    def unsupported_layer_error(
+        cls, *, layer_type: type
+    ) -> UnsupportedEntropyLayerError:
+        return UnsupportedEntropyLayerError(layer_type=layer_type)
+
+    @abstractmethod
+    def pass_down(self, *, top_down_pass: TopDownPass) -> None:
+        """
+        Pass the top-down probabilities of the nodes of the layer down to its children.
+
+        :param top_down_pass: The pass, which holds the top-down probabilities of the
+            layer.
+        """
+        raise NotImplementedError
+
+
+@dataclass(kw_only=True)
+class LeafLayerTopDownPass(LayerTopDownPass[LeafLayer]):
+    """
+    The top-down pass at a layer without children, which ends there.
+    """
+
+    def pass_down(self, *, top_down_pass: TopDownPass) -> None:
+        pass
+
+
+@dataclass(kw_only=True)
+class ProductLayerTopDownPass(LayerTopDownPass[ProductLayer]):
+    """
+    The top-down pass at a product layer, which takes every edge of a node.
+    """
+
+    def pass_down(self, *, top_down_pass: TopDownPass) -> None:
+        top_down_pass.add_child_probabilities(
+            layer=self.layer,
+            edge_probabilities=self.layer.edges.values_of_rows(
+                values=top_down_pass.node_probabilities[self.layer]
+            ),
+        )
+
+
+@dataclass(kw_only=True)
+class SumLayerTopDownPass(LayerTopDownPass[SumLayer]):
+    """
+    The top-down pass at a sum layer, which regularizes its weights and takes every edge
+    with its regularized weight.
+    """
+
+    def pass_down(self, *, top_down_pass: TopDownPass) -> None:
+        layer = self.layer
+        edges = layer.edges
+        node_probabilities = top_down_pass.node_probabilities[layer]
+        counts = top_down_pass.statistics[layer].counts
+        weights = top_down_pass.regularization.regularized_weights(
+            layer=layer,
+            average_counts=counts / top_down_pass.number_of_rows,
+            top_down_probabilities=node_probabilities,
+            child_entropies=top_down_pass.entropies.child_entropies(layer=layer),
+        )
+        node_counts = edges.reduce_by_row(values=counts, reduction=RowReduction.SUM)
+        # a node no row reached keeps its regularized weights at the count the circuit
+        # expects of it
+        scale = layer.namespace.where(
+            node_counts > 0,
+            node_counts,
+            top_down_pass.number_of_rows * node_probabilities,
+        )
+        top_down_pass.regularized_edge_counts[layer] = EdgeCounts(
+            counts=weights * edges.values_of_rows(values=scale)
+        )
+        top_down_pass.add_child_probabilities(
+            layer=layer,
+            edge_probabilities=weights
+            * edges.values_of_rows(values=node_probabilities),
         )

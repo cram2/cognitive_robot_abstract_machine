@@ -19,7 +19,7 @@ from experiments.circuit_learning.methods import (
 )
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
-    LatentVariableEntropies,
+    NodeEntropies,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
     ArrayLibrary,
@@ -85,7 +85,7 @@ def test_the_regularized_tree_has_a_higher_entropy_than_the_plain_one(
     def root_entropy(method: HiddenChowLiuTreeByExpectationMaximization) -> float:
         learned = method.learn(dataset=dataset, setting=setting, context=short_training)
         root = learned.circuit.root
-        return float(LatentVariableEntropies(root=root).node_entropies()[root][0])
+        return float(NodeEntropies.from_root(root=root).by_layer[root][0])
 
     with jax.enable_x64(True):
         plain = root_entropy(

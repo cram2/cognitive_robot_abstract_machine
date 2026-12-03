@@ -22,7 +22,7 @@ from krrood.probabilistic_models.learning.parameters.tractable_regularization.da
     DataSoftening,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
-    LatentVariableEntropies,
+    NodeEntropies,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
@@ -64,8 +64,7 @@ class RegularizedNegativeLogLikelihood(AverageNegativeLogLikelihood[LayerType]):
         loss = super().evaluate(softened, data)
         if self.entropy_strength == 0:
             return loss
-        entropies = LatentVariableEntropies(root=layer).node_entropies()
-        root_entropies = entropies[layer]
+        root_entropies = NodeEntropies.from_root(root=layer).by_layer[layer]
         return loss - self.entropy_strength * array_namespace(root_entropies).mean(
             root_entropies
         )

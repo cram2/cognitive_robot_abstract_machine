@@ -10,7 +10,7 @@ import pytest
 from scipy.stats import norm
 
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
-    LatentVariableEntropies,
+    NodeEntropies,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
     UnsupportedEntropyLayerError,
@@ -38,7 +38,7 @@ def test_the_root_entropy_adds_the_entropies_of_the_latent_variables(
     """
     case = SharedProductsCase()
     root = case.circuit(namespace=array_backend, edge_matrix_type=edge_matrix_type).root
-    entropies = LatentVariableEntropies(root=root).node_entropies()
+    entropies = NodeEntropies.from_root(root=root).by_layer
     [mixtures, products] = root.child_layers
     np.testing.assert_allclose(
         np.asarray(entropies[products]), case.product_entropies(), rtol=1e-12
@@ -63,7 +63,7 @@ def test_a_gaussian_node_has_its_differential_entropy(array_backend):
         array_backend.asarray(np.log(scales)),
     )
     np.testing.assert_allclose(
-        np.asarray(LatentVariableEntropies(root=layer).node_entropies()[layer]),
+        np.asarray(NodeEntropies.from_root(root=layer).by_layer[layer]),
         norm(scale=scales).entropy(),
         rtol=1e-12,
     )
@@ -77,4 +77,4 @@ def test_a_layer_without_a_closed_form_entropy_is_refused():
         np.zeros(1, dtype=np.int64), np.array([0.0]), np.array([1.0])
     )
     with pytest.raises(UnsupportedEntropyLayerError):
-        LatentVariableEntropies(root=layer).node_entropies()
+        NodeEntropies.from_root(root=layer)

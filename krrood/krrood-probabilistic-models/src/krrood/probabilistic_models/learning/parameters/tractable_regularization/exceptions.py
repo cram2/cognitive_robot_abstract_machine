@@ -42,13 +42,13 @@ class UnsupportedSofteningLayerError(ProbabilisticModelException, TypeError):
     discrete layers stores its probabilities in a table that cannot be softened.
     """
 
-    table_type: type
+    layer_type: type
     """
     The type of the table that cannot be softened.
     """
 
     def error_message(self) -> str:
-        return f"The data of a discrete layer with a {self.table_type.__name__} cannot be softened."
+        return f"The data of a discrete layer with a {self.layer_type.__name__} cannot be softened."
 
     def suggest_correction(self) -> str:
         return "Store the discrete layers of the circuit in dense probability tables."

@@ -16,7 +16,7 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.la
     EdgeCounts,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy import (
-    LatentVariableEntropies,
+    NodeEntropies,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
     EntropyRegularization,
@@ -104,7 +104,7 @@ def test_without_strength_the_weights_are_the_proportions_of_the_counts(
     root = case.circuit(namespace=jnp).root
     counts = {0: np.array([4.0, 3.0, 1.0]), 1: np.array([2.0, 1.0, 0.5, 2.5])}
     regularized = EntropyRegularization(strength=0.0).regularized_edge_counts(
-        root=root, edge_counts=edge_counts_of(root=root, counts=counts)
+        root=root, statistics=edge_counts_of(root=root, counts=counts)
     )
     for layer, layer_counts in regularized.items():
         position = 0 if layer is root else 1
@@ -131,11 +131,11 @@ def test_the_weights_of_every_mixture_satisfy_its_optimality_condition(
     number_of_rows = counts[0].sum()
     regularization = EntropyRegularization(strength=0.5)
     regularized = regularization.regularized_edge_counts(
-        root=root, edge_counts=edge_counts_of(root=root, counts=counts)
+        root=root, statistics=edge_counts_of(root=root, counts=counts)
     )
     root_weights = edge_weights(layer=root, counts=regularized[root])
     mixture_weights = edge_weights(layer=mixtures, counts=regularized[mixtures])
-    entropies = LatentVariableEntropies(root=root).node_entropies()
+    entropies = NodeEntropies.from_root(root=root).by_layer
     child_entropies_of_root = np.concatenate(
         [np.asarray(entropies[mixtures]), np.asarray(entropies[products])]
     )[root.edges.columns]
@@ -176,7 +176,7 @@ def test_a_strong_regularization_without_counts_weights_children_by_their_entrop
     [mixtures, products] = root.child_layers
     counts = {0: np.ones(3), 1: np.full(4, 1e-9)}
     regularized = EntropyRegularization(strength=1e3).regularized_edge_counts(
-        root=root, edge_counts=edge_counts_of(root=root, counts=counts)
+        root=root, statistics=edge_counts_of(root=root, counts=counts)
     )
     product_entropies = case.product_entropies()
     expected = np.exp(product_entropies) / np.exp(product_entropies).sum()
@@ -198,7 +198,7 @@ def test_a_mixture_without_counts_weights_its_children_by_their_entropy(
     [mixtures, _] = root.child_layers
     counts = {0: np.array([4.0, 3.0, 1.0]), 1: np.array([2.0, 1.0, 0.0, 0.0])}
     regularized = EntropyRegularization(strength=0.5).regularized_edge_counts(
-        root=root, edge_counts=edge_counts_of(root=root, counts=counts)
+        root=root, statistics=edge_counts_of(root=root, counts=counts)
     )
     product_entropies = case.product_entropies()
     unreached = mixtures.edges.rows == 1
@@ -254,7 +254,7 @@ def test_regularized_expectation_maximization_raises_the_entropy(
         )
 
     def root_entropy(root: Layer) -> float:
-        return float(LatentVariableEntropies(root=root).node_entropies()[root][0])
+        return float(NodeEntropies.from_root(root=root).by_layer[root][0])
 
     plain = trained_root(None)
     np.testing.assert_allclose(

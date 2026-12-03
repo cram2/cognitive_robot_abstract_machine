@@ -6,6 +6,7 @@ leaf tables of a circuit.
 from __future__ import annotations
 
 # %% imports
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import array_api_compat
@@ -15,6 +16,11 @@ from array_api_compat import array_namespace
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.exceptions import (
     KeepProbabilityOutOfRangeError,
     UnsupportedSofteningLayerError,
+)
+from krrood.probabilistic_models.learning.parameters.layer_rule import (
+    DenseTableLayerRule,
+    LayerRule,
+    RuledLayerType,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
@@ -26,8 +32,8 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.discrete_layer import (
     DiscreteLayer,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.probability_table import (
-    DenseProbabilityTable,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.probability_array import (
+    ProbabilityArray,
 )
 
 
@@ -72,27 +78,63 @@ class DataSoftening:
             parameters=[
                 array
                 for layer in root.all_layers()
-                for array in self.softened_parameters(layer=layer)
+                for array in LayerSoftening.from_layer(layer=layer).softened_parameters(
+                    keep_probability=self.keep_probability
+                )
             ]
         )
 
-    def softened_parameters(self, *, layer: Layer) -> list[BackendArray]:
+
+# %% layer softening
+
+
+@dataclass(kw_only=True)
+class LayerSoftening(LayerRule[RuledLayerType], ABC):
+    """
+    How the data softening changes the parameters of one layer.
+    """
+
+    @classmethod
+    def unsupported_layer_error(
+        cls, *, layer_type: type
+    ) -> UnsupportedSofteningLayerError:
+        return UnsupportedSofteningLayerError(layer_type=layer_type)
+
+    @abstractmethod
+    def softened_parameters(self, *, keep_probability: float) -> list[BackendArray]:
         """
-        :param layer: A layer of a circuit.
-        :return: The parameters of a discrete layer, its logarithmic probabilities
-            mixed with those of the other possible states, and the parameters of every
-            other layer unchanged.
-        :raises UnsupportedSofteningLayerError: If the layer is discrete and its table
-            is not dense.
+        :param keep_probability: The probability that a value keeps its state.
+        :return: The parameters of a copy of the layer whose likelihood of hard values
+            is the likelihood of the layer of the softened values, in the order of the
+            layer's parameters.
         """
-        if not isinstance(layer, DiscreteLayer):
-            return layer.parameters
-        if not isinstance(layer.table, DenseProbabilityTable):
-            raise UnsupportedSofteningLayerError(table_type=type(layer.table))
-        table = layer.table
+        raise NotImplementedError
+
+
+@dataclass(kw_only=True)
+class HardLayerSoftening(LayerSoftening[Layer]):
+    """
+    The softening of a layer whose values stay hard, which keeps its parameters.
+    """
+
+    def softened_parameters(self, *, keep_probability: float) -> list[BackendArray]:
+        return self.layer.parameters
+
+
+@dataclass(kw_only=True)
+class DiscreteLayerSoftening(LayerSoftening[DiscreteLayer], DenseTableLayerRule):
+    """
+    The softening of a discrete layer whose table is a :class:`DenseProbabilityTable`:
+
+    its logarithmic probabilities, every state mixed with the other possible states of
+    its variable.
+    """
+
+    def softened_parameters(self, *, keep_probability: float) -> list[BackendArray]:
+        table = self.layer.table
         namespace = table.namespace
         probabilities = table.normalized_probabilities
-        is_possible = self.possible_states(layer=layer, probabilities=probabilities)
+        is_possible = self.possible_states(probabilities=probabilities)
         possible_states = namespace.sum(
             namespace.astype(is_possible, probabilities.dtype), axis=1, keepdims=True
         )
@@ -106,30 +148,21 @@ class DataSoftening:
             / namespace.where(has_other_states, possible_states - 1, 1.0),
             probabilities,
         )
-        softened = (
-            self.keep_probability * probabilities + (1 - self.keep_probability) * other
-        )
-        is_positive = softened > 0
+        softened = keep_probability * probabilities + (1 - keep_probability) * other
         return [
-            namespace.where(
-                is_possible & is_positive,
-                namespace.log(namespace.where(is_positive, softened, 1.0)),
-                -namespace.inf,
-            )
+            ProbabilityArray(
+                probabilities=namespace.where(is_possible, softened, 0.0)
+            ).logarithms
         ]
 
-    @staticmethod
-    def possible_states(
-        *, layer: DiscreteLayer, probabilities: NodeStateValues
-    ) -> BackendArray:
+    def possible_states(self, *, probabilities: NodeStateValues) -> BackendArray:
         """
-        :param layer: A discrete layer.
         :param probabilities: The probability of every state for every node.
         :return: Whether every state is possible for the variable of every node.
         """
         namespace = array_namespace(probabilities)
         variables, variable_of_node = np.unique(
-            layer.node_variables, return_inverse=True
+            self.layer.node_variables, return_inverse=True
         )
         node_is_over_variable = namespace.asarray(
             np.equal.outer(variable_of_node, np.arange(len(variables))),
