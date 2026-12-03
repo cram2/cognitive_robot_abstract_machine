@@ -1,3 +1,9 @@
+"""
+Publishes the kinematic structure of a world as tf frames.
+"""
+
+from __future__ import annotations
+
 import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -232,6 +238,10 @@ class TfPublisherModelCallback(ModelChangeCallback, HasROS2Node):
         transform.transform.rotation.w = pose[6]
 
     def update_tf_message(self):
+        """
+        Writes the current poses and time into :attr:`tf_message`; does nothing when there
+        is no transform.
+        """
         if self.compiled_tf.is_result_empty():
             return
         tf_data = self.compiled_tf.evaluate()

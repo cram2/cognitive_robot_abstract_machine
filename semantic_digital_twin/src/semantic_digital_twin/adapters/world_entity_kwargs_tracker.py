@@ -75,6 +75,11 @@ class WorldEntityWithIDKwargsTracker(
         return tracker
 
     def _has_untracked(self, *, key: UUID) -> bool:
+        """
+        Like :meth:`~krrood.adapters.deserialized_object_tracker.DeserializedObjectTrack
+        er._has_untracked`, but true for every entity of :attr:`_world` with the id
+        ``key``.
+        """
         if self._world is None:
             return False
         return self._world.find_world_entity_with_id(entity_id=key) is not None

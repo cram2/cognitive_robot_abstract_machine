@@ -192,7 +192,7 @@ class WorldModelSnapshot(SubclassJSONSerializer):
 
     @staticmethod
     def apply_to_json_snapshot_to_world(
-        *, world: World, json_data: dict[str, Any], **kwargs
+        *, world: World, json_data: dict[str, Any], **kwargs: Any
     ):
         """
         Deserialize modifications and state from JSON and apply them to the world.
@@ -213,7 +213,9 @@ class WorldModelSnapshot(SubclassJSONSerializer):
         WorldModelSnapshot._apply_json_state(world=world, ids=ids, states=states)
 
     @staticmethod
-    def _apply_json_state(*, world: World, ids: list[float], states: list[UUID]):
+    def _apply_json_state(
+        *, world: World, ids: list[float], states: list[UUID]
+    ) -> None:
         """
         Apply the state contained in the JSON snapshot to the world.
 

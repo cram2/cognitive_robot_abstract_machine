@@ -662,6 +662,9 @@ class ProcTHORParser(WorldSource):
 
     @classmethod
     def from_file(cls, *, file_path: str, session: Session | None = None) -> Self:
+        """
+        :return: A parser for the ProcTHOR house in the JSON file, named after the file.
+        """
         return cls(
             name=Path(file_path).stem, house=json.load(open(file_path)), session=session
         )
@@ -692,7 +695,7 @@ class ProcTHORParser(WorldSource):
         return world
 
     @staticmethod
-    def import_rooms(*, world: World, rooms: list[dict]):
+    def import_rooms(*, world: World, rooms: list[dict]) -> None:
         """
         Imports rooms from the Procthor JSON file into ProcthorRoom instances.
 
@@ -703,7 +706,7 @@ class ProcTHORParser(WorldSource):
             procthor_room = ProcthorRoom(room_dict=room)
             procthor_room.add_to_world(world=world)
 
-    def import_objects(self, *, world: World, objects: list[dict]):
+    def import_objects(self, *, world: World, objects: list[dict]) -> None:
         """
         Imports objects from the Procthor JSON file into ProcthorObject instances.
 

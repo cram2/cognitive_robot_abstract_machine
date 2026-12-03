@@ -111,6 +111,9 @@ class Sage10kAbstractDemoHSRB:
 
     @cached_property
     def robot(self) -> HSRB:
+        """
+        :return: The HSRB of this demo's world.
+        """
         return self.world.get_semantic_annotations_by_type(
             semantic_annotation_type=HSRB
         )[0]
@@ -294,8 +297,16 @@ class Sage10kTVStudioDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def book_to_pick(self) -> NaturalLanguageWithTypeDescription:
+        """
+        :return: The book on the coffee table with the smallest y coordinate in the table's
+            frame.
+        """
+
         @symbolic_function
         def closes_to_border(target) -> float:
+            """
+            :return: The y coordinate of ``target``'s global pose in the coffee table's frame.
+            """
             return self.world.transform(
                 spatial_object=target.global_pose, target_frame=couch_table.root
             ).y
@@ -374,8 +385,16 @@ class Sage10kCraftsmanLobbyDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def book_to_pick(self) -> NaturalLanguageWithTypeDescription:
+        """
+        :return: The book on the coffee table with the smallest y coordinate in the table's
+            frame.
+        """
+
         @symbolic_function
         def closes_to_border(target) -> float:
+            """
+            :return: The y coordinate of ``target``'s global pose in the coffee table's frame.
+            """
             return self.world.transform(
                 spatial_object=target.global_pose, target_frame=couch_table.root
             ).y

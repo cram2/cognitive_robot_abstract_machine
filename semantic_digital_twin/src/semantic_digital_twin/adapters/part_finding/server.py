@@ -161,6 +161,10 @@ class PartFindingServer:
     """
 
     def __post_init__(self) -> None:
+        """
+        Creates the http server, which hands every request to a
+        :class:`PartFindingRequestHandler` of this server.
+        """
         # the http server creates each handler with positional arguments
         self.http_server = ThreadingHTTPServer(
             (self.host, self.port),

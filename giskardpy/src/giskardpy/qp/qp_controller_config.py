@@ -1,3 +1,7 @@
+"""
+The configuration of the QP controller.
+"""
+
 from __future__ import annotations
 
 import logging

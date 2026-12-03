@@ -1,3 +1,9 @@
+"""
+Convex decomposition of meshes with V-HACD.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import StrEnum
 

@@ -96,7 +96,7 @@ class AvoidCollisionRule(CollisionRule, ABC):
             else None
         )
 
-    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix):
+    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix) -> None:
         collision_matrix.add_collision_checks(
             collision_checks=self.added_collision_checks
         )
@@ -121,7 +121,7 @@ class AllowCollisionRule(CollisionRule, ABC):
     Set of bodies that are allowed to collide.
     """
 
-    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix):
+    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix) -> None:
         collision_matrix.remove_collision_checks(
             collision_checks=self.allowed_collision_pairs
         )
@@ -132,7 +132,11 @@ class AllowCollisionRule(CollisionRule, ABC):
             and collision_check.body_b not in self.allowed_collision_bodies
         }
 
-    def update(self, *, world: World):
+    def update(self, *, world: World) -> None:
+        """
+        Like :meth:`CollisionRule.update`, but first forgets the allowed pairs and bodies
+        when the world model has changed.
+        """
         if not self.is_up_to_date(world=world):
             self.allowed_collision_pairs = set()
             self.allowed_collision_bodies = set()
@@ -154,7 +158,7 @@ class AvoidCollisionBetweenGroups(AvoidCollisionRule):
     List of bodies that should not collide with bodies in `body_group_a`.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.added_collision_checks = set()
         for body_a in self.body_group_a:
             for body_b in self.body_group_b:
@@ -172,7 +176,7 @@ class AvoidAllCollisions(AvoidCollisionRule):
     Adds collision checks between all body pairs of the world managed by the rule to the collision matrix.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.added_collision_checks = set()
         for body_a, body_b in combinations(world.bodies_with_collision, 2):
             collision_check = CollisionCheck.create_for_bodies_with_collision(
@@ -207,7 +211,7 @@ class AvoidExternalCollisions(AvoidCollisionRule, SubclassJSONSerializer):
             return
         self.body_subset = {body for body in self.body_subset if body.has_collision()}
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         robot_bodies = set(self.robot.bodies_with_collision)
         external_bodies = set(world.bodies_with_collision) - robot_bodies
         if self.body_subset is not None:
@@ -268,7 +272,7 @@ class AvoidSelfCollisions(AvoidCollisionRule):
     The robot managed by the rule.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.added_collision_checks = set(
             CollisionCheck.create_for_bodies_with_collision(
                 body_a=body_a, body_b=body_b, distance=self.buffer_zone_distance
@@ -283,7 +287,7 @@ class AllowAllCollisions(AllowCollisionRule):
     Removed all collision checks from the collision matrix.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.allowed_collision_bodies = set(world.bodies_with_collision)
 
 
@@ -298,7 +302,7 @@ class AllowCollisionForBodies(AllowCollisionRule):
     The set of bodies for which all collisions should be allowed.
     """
 
-    def _update(self, *, world: World): ...
+    def _update(self, *, world: World) -> None: ...
 
 
 @dataclass(kw_only=True)
@@ -316,7 +320,7 @@ class AllowCollisionBetweenGroups(AllowCollisionRule):
     The second group of bodies.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.allowed_collision_pairs = set()
         for body_a in self.body_group_a:
             for body_b in self.body_group_b:
@@ -344,7 +348,7 @@ class AllowCollisionForEndEffector(AllowCollisionRule):
     The end effector that may touch anything.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.allowed_collision_bodies = set(self.end_effector.bodies_with_collision)
 
 
@@ -359,7 +363,7 @@ class AllowCollisionBetweenEndEffectorsAndHeldBodies(AllowCollisionRule):
     of the robot.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         # robot_parts imports the world, which imports the collision rules
         from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
@@ -383,7 +387,7 @@ class AllowNonRobotCollisions(AllowCollisionRule):
     Allows collision checks between all bodies that do not belong to any robot.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         """
         Disable collision checks between bodies that do not belong to any robot.
         """
@@ -414,7 +418,7 @@ class AllowSelfCollisions(AllowCollisionRule):
     The robot for which self-collisions should be allowed.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         self.allowed_collision_pairs = set(
             CollisionCheck.create_for_bodies_with_collision(
                 body_a=body_a, body_b=body_b
@@ -445,7 +449,7 @@ class AllowDefaultInCollision(AllowCollisionRule):
     The distance used for collision checking to decide if a robot is in collision by default.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         with world.reset_state_context():
             self.set_robot_to_default_state(world=world)
             collision_matrix = CollisionMatrix()
@@ -466,7 +470,11 @@ class AllowDefaultInCollision(AllowCollisionRule):
                 for closest_point in closest_points.contacts
             }
 
-    def set_robot_to_default_state(self, *, world: World):
+    def set_robot_to_default_state(self, *, world: World) -> None:
+        """
+        Move every degree of freedom of :attr:`robot` that has a hardware interface to the
+        default configuration this rule checks, and announce the change.
+        """
         for degree_of_freedom in self.robot.degrees_of_freedom_with_hardware_interface:
             if degree_of_freedom.has_position_limits():
                 lower_limit = degree_of_freedom.limits.lower.position
@@ -510,7 +518,7 @@ class AllowAlwaysInCollision(AllowCollisionRule):
     The percentage of tries that must result in collision for the rule to allow collision.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         collision_matrix = CollisionMatrix()
         collision_matrix.collision_checks = self.collision_checks
         for collision_check in self.collision_checks:
@@ -533,7 +541,12 @@ class AllowAlwaysInCollision(AllowCollisionRule):
                 if count > self.number_of_tries * self.almost_percentage:
                     self.allowed_collision_pairs.add(collision_check)
 
-    def set_robot_to_rnd_state(self, *, world: World):
+    def set_robot_to_rnd_state(self, *, world: World) -> None:
+        """
+        Move every degree of freedom of :attr:`robot` that has a hardware interface to a
+        random position within its limits, or within a full turn when it has none, and
+        announce the change.
+        """
         for degree_of_freedom in self.robot.degrees_of_freedom_with_hardware_interface:
             if degree_of_freedom.has_position_limits():
                 lower_limit = degree_of_freedom.limits.lower.position
@@ -595,7 +608,7 @@ class AllowNeverInCollision(AllowCollisionRule):
         if self.progress_callback is None:
             self.progress_callback = lambda value, text: None
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         collision_matrix = CollisionMatrix()
         collision_matrix.collision_checks = self.collision_checks
         for collision_check in self.collision_checks:
@@ -628,7 +641,13 @@ class AllowNeverInCollision(AllowCollisionRule):
         closest_points: CollisionCheckingResult,
         collision_matrix: CollisionMatrix,
         distance_ranges: dict[CollisionCheck, list[float]],
-    ):
+    ) -> None:
+        """
+        Record the distance of every contact in ``closest_points`` in ``distance_ranges``.
+
+        A pair closer than :attr:`distance_threshold_min` leaves ``collision_matrix`` and
+        ``distance_ranges``, so it is never allowed.
+        """
         contact_keys = set()
         for contact in closest_points.contacts:
             collision_check = CollisionCheck(
@@ -643,7 +662,12 @@ class AllowNeverInCollision(AllowCollisionRule):
 
     def _allow_close_but_never_pairs(
         self, *, distances_cache: dict[CollisionCheck, list[float]]
-    ):
+    ) -> None:
+        """
+        Allow every pair whose sampled distances stay, within three standard deviations,
+        above :attr:`distance_threshold_zero` or below :attr:`distance_threshold_range`, and
+        drop it from ``distances_cache``.
+        """
         for key, distances in list(distances_cache.items()):
             mean = np.mean(distances)
             std = np.std(distances)
@@ -660,11 +684,20 @@ class AllowNeverInCollision(AllowCollisionRule):
         *,
         collision_matrix: CollisionMatrix,
         distances_cache: dict[CollisionCheck, list[float]],
-    ):
+    ) -> None:
+        """
+        Allow every pair of ``collision_matrix`` that no sample brought within reach, that
+        is, every pair without an entry in ``distances_cache``.
+        """
         never = collision_matrix.collision_checks - set(distances_cache.keys())
         self.allowed_collision_pairs.update(never)
 
-    def set_robot_to_rnd_state(self, *, world: World):
+    def set_robot_to_rnd_state(self, *, world: World) -> None:
+        """
+        Move every degree of freedom of :attr:`robot` that has a hardware interface to a
+        random position within its limits, or within a full turn when it has none, and
+        announce the change.
+        """
         for degree_of_freedom in self.robot.degrees_of_freedom_with_hardware_interface:
             if degree_of_freedom.has_position_limits():
                 lower_limit = degree_of_freedom.limits.lower.position
@@ -693,7 +726,7 @@ class AllowCollisionBetweenFingers(AllowCollisionRule):
     The robot whose grippers' fingers may touch.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         # robot_part_mixins imports the robot parts, which import the world
         from semantic_digital_twin.robots.robot_part_mixins import HasFingers
 
@@ -727,7 +760,7 @@ class AllowCollisionForAdjacentPairs(AllowCollisionRule):
     Adjacent bodies in the kinematic chain that are not separated by a controlled joint are allowed to collide.
     """
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         bodies_with_collision = world.bodies_with_collision
         bodies_by_highest_uncontrolled_ancestor = defaultdict(list)
         for body in bodies_with_collision:
@@ -795,13 +828,13 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
     This is redeclared from super to set init=True
     """
 
-    def update(self, *, world: World):
+    def update(self, *, world: World) -> None:
         """
         Updates the rule based on the current world state.
         """
         ...
 
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         """
         Internal update method.
         """

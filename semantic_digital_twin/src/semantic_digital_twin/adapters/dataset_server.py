@@ -1,3 +1,7 @@
+"""
+Datasets that live on another machine and are read over http.
+"""
+
 from __future__ import annotations
 
 import os

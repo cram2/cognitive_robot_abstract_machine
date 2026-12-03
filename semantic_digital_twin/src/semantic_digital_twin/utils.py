@@ -1,3 +1,7 @@
+"""
+Helpers for caches, output suppression, URDF strings and optional dependencies.
+"""
+
 from __future__ import annotations
 
 import importlib

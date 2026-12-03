@@ -120,6 +120,10 @@ class UnitreeG1Joint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftThumb(Finger):
+    """
+    The thumb of the Unitree G1's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -142,6 +146,10 @@ class UnitreeG1LeftThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftIndexFinger(Finger):
+    """
+    The index finger of the Unitree G1's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -164,6 +172,10 @@ class UnitreeG1LeftIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftMiddleFinger(Finger):
+    """
+    The middle finger of the Unitree G1's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -186,6 +198,10 @@ class UnitreeG1LeftMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1RightThumb(Finger):
+    """
+    The thumb of the Unitree G1's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -208,6 +224,10 @@ class UnitreeG1RightThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1RightIndexFinger(Finger):
+    """
+    The index finger of the Unitree G1's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -230,6 +250,10 @@ class UnitreeG1RightIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1RightMiddleFinger(Finger):
+    """
+    The middle finger of the Unitree G1's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -362,6 +386,10 @@ class UnitreeG1RightHand(
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftArm(Arm[UnitreeG1LeftHand]):
+    """
+    The left arm of the Unitree G1, ending in its left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -391,6 +419,10 @@ class UnitreeG1LeftArm(Arm[UnitreeG1LeftHand]):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1RightArm(Arm[UnitreeG1RightHand]):
+    """
+    The right arm of the Unitree G1, ending in its right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -454,6 +486,10 @@ class D435(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class UnitreeG1Neck(Neck[D435]):
+    """
+    The neck of the Unitree G1, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -478,6 +514,10 @@ class UnitreeG1Neck(Neck[D435]):
 class UnitreeG1Torso(
     Torso, HasLeftRightArm[UnitreeG1LeftArm, UnitreeG1RightArm], HasNeck[UnitreeG1Neck]
 ):
+    """
+    The torso of the Unitree G1, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 

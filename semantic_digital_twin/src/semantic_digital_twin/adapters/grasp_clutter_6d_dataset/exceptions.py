@@ -1,3 +1,7 @@
+"""
+Errors raised while loading scenes of the GraspClutter6D dataset.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

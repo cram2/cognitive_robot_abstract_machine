@@ -1,3 +1,7 @@
+"""
+Loads scenes of the GraspClutter6D dataset into worlds.
+"""
+
 from __future__ import annotations
 
 import json

@@ -134,7 +134,7 @@ class BaseCollisionVariableManager(CollisionGroupConsumer, ABC):
         self._single_reset_block = np.zeros(self.block_size)
         self._single_reset_block[self.get_contact_distance_offset()] = 100
 
-    def _update_reset_indices(self, *, start_idx: int):
+    def _update_reset_indices(self, *, start_idx: int) -> None:
         """
         Updates the reset indices and values when a new block is registered.
         """
@@ -364,7 +364,7 @@ class ExternalCollisionVariableManager(BaseCollisionVariableManager):
             violated_distance
         )
 
-    def register_group_of_body(self, *, body: Body):
+    def register_group_of_body(self, *, body: Body) -> None:
         """
         Register the collision group associated with a body.
         """
@@ -675,7 +675,9 @@ class SelfCollisionVariableManager(BaseCollisionVariableManager):
             return CollisionGroupCombination(group_a=group_a, group_b=group_b)
         return CollisionGroupCombination(group_a=group_b, group_b=group_a)
 
-    def register_groups_of_body_combination(self, *, body_a: Body, body_b: Body):
+    def register_groups_of_body_combination(
+        self, *, body_a: Body, body_b: Body
+    ) -> None:
         """
         Register a combination of bodies for self collision avoidance.
         """

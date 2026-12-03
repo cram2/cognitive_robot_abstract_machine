@@ -1,3 +1,7 @@
+"""
+Records videos of a world while MuJoCo simulates it.
+"""
+
 from __future__ import annotations
 
 import os

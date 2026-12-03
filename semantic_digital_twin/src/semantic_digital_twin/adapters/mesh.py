@@ -54,34 +54,62 @@ class MeshParser(WorldSource):
 
 @dataclass(kw_only=True)
 class STLParser(MeshParser):
+    """
+    Parses a STL file.
+    """
+
     pass
 
 
 @dataclass(kw_only=True)
 class OBJParser(MeshParser):
+    """
+    Parses a Wavefront OBJ file.
+    """
+
     pass
 
 
 @dataclass(kw_only=True)
 class DAEParser(MeshParser):
+    """
+    Parses a COLLADA (DAE) file.
+    """
+
     pass
 
 
 @dataclass(kw_only=True)
 class PLYParser(MeshParser):
+    """
+    Parses a PLY file.
+    """
+
     pass
 
 
 @dataclass(kw_only=True)
 class OFFParser(MeshParser):
+    """
+    Parses a OFF file.
+    """
+
     pass
 
 
 @dataclass(kw_only=True)
 class GLBParser(MeshParser):
+    """
+    Parses a glTF binary (GLB) file.
+    """
+
     pass
 
 
 @dataclass(kw_only=True)
 class XYZParser(MeshParser):
+    """
+    Parses a XYZ point cloud file.
+    """
+
     pass

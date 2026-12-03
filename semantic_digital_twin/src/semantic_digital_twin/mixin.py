@@ -1,3 +1,8 @@
+"""
+Properties of world entities that only simulators read, and the mixin that carries
+them.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields

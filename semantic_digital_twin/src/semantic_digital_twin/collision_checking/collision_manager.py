@@ -1,3 +1,8 @@
+"""
+The collision manager, which keeps a world's collision rules and collision matrix, and
+the interface of the consumers it notifies.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -65,7 +70,7 @@ class CollisionConsumer(ABC):
         """
 
     @abstractmethod
-    def on_world_model_update(self, *, world: World):
+    def on_world_model_update(self, *, world: World) -> None:
         """
         Called when the world model changes.
 
@@ -173,24 +178,36 @@ class CollisionManager(ModelChangeCallback):
         return len(self.collision_consumers) > 0
 
     @synchronized_attribute_modification
-    def add_default_rule(self, *, rule: CollisionRule):
+    def add_default_rule(self, *, rule: CollisionRule) -> None:
+        """
+        Append a rule to :attr:`default_rules`; the change is recorded as a world model
+        modification, so it reaches synchronized worlds.
+        """
         self.default_rules.append(rule)
 
     @synchronized_attribute_modification
-    def extend_default_rules(self, *, rules: list[CollisionRule]):
+    def extend_default_rules(self, *, rules: list[CollisionRule]) -> None:
+        """
+        Append rules to :attr:`default_rules`, in order; the change is recorded as a
+        world model modification, so it reaches synchronized worlds.
+        """
         self.default_rules.extend(rules)
 
     @synchronized_attribute_modification
-    def add_ignore_collision_rule(self, *, rule: AllowCollisionRule):
+    def add_ignore_collision_rule(self, *, rule: AllowCollisionRule) -> None:
+        """
+        Append a rule to :attr:`ignore_collision_rules`; the change is recorded as a
+        world model modification, so it reaches synchronized worlds.
+        """
         self.ignore_collision_rules.append(rule)
 
-    def add_temporary_rule(self, *, rule: CollisionRule):
+    def add_temporary_rule(self, *, rule: CollisionRule) -> None:
         """
         Adds a rule to the temporary collision rules.
         """
         self.temporary_rules.append(rule)
 
-    def extend_temporary_rule(self, *, rules: list[CollisionRule]):
+    def extend_temporary_rule(self, *, rules: list[CollisionRule]) -> None:
         """
         Adds a list rule to the temporary collision rules.
         """
@@ -268,10 +285,16 @@ class CollisionManager(ModelChangeCallback):
         return collision_matrix
 
     @synchronized_attribute_modification
-    def extend_max_avoided_bodies_rules(self, *, rules: list[MaxAvoidedCollisionsRule]):
+    def extend_max_avoided_bodies_rules(
+        self, *, rules: list[MaxAvoidedCollisionsRule]
+    ) -> None:
+        """
+        Append rules to :attr:`max_avoided_bodies_rules`, in order; the change is
+        recorded as a world model modification, so it reaches synchronized worlds.
+        """
         self.max_avoided_bodies_rules.extend(rules)
 
-    def add_collision_consumer(self, *, consumer: CollisionConsumer):
+    def add_collision_consumer(self, *, consumer: CollisionConsumer) -> None:
         """
         Adds a collision consumer to the list of consumers.
 
@@ -284,13 +307,13 @@ class CollisionManager(ModelChangeCallback):
         consumer.collision_manager = self
         consumer.on_world_model_update(world=self._world)
 
-    def remove_collision_consumer(self, *, consumer: CollisionConsumer):
+    def remove_collision_consumer(self, *, consumer: CollisionConsumer) -> None:
         """
         Removes a collision consumer from the list of consumers.
         """
         self.collision_consumers.remove(consumer)
 
-    def update_collision_matrix(self, *, buffer: float = 0.05):
+    def update_collision_matrix(self, *, buffer: float = 0.05) -> None:
         """
         Creates a new collision matrix based on the current rules and applies it to the
         collision detector.
@@ -309,7 +332,7 @@ class CollisionManager(ModelChangeCallback):
             self.collision_matrix.apply_buffer(buffer=buffer)
         clear_memoization_cache(self)
 
-    def set_collision_matrix(self, *, collision_matrix: CollisionMatrix):
+    def set_collision_matrix(self, *, collision_matrix: CollisionMatrix) -> None:
         """
         Sets the collision matrix directly and clears caches.
 
@@ -394,7 +417,11 @@ class CollisionManager(ModelChangeCallback):
         }
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Rebuild a manager from :meth:`to_json`'s output, with a new
+        :class:`BulletCollisionDetector`.
+        """
         return cls(
             collision_detector=BulletCollisionDetector(),
             default_rules=from_json(data["default_rules"], **kwargs),

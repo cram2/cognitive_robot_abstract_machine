@@ -177,7 +177,7 @@ class ModelReloadSynchronizer(Synchronizer):
         self.pending_reload = None
         self.apply_reload(msg=message)
 
-    def apply_reload(self, *, msg: LoadModel):
+    def apply_reload(self, *, msg: LoadModel) -> None:
         """
         Update the world with the new model by fetching it from the database.
 
@@ -438,7 +438,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
                 self._apply_state(state_update_message=message.state_update)
             self.record_applied(position=message.position)
 
-    def _apply_model(self, *, modification_block_message: ModificationBlock):
+    def _apply_model(self, *, modification_block_message: ModificationBlock) -> None:
         """
         Applies the model and recompiles the world structure before applying the new
         state.
@@ -538,7 +538,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
                     return position
             return len(self.missed_messages)
 
-    def _apply_leading_messages(self, *, count: int):
+    def _apply_leading_messages(self, *, count: int) -> None:
         """
         Apply the first ``count`` buffered messages.
 

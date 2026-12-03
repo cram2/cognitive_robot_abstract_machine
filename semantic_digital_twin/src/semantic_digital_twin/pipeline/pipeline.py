@@ -37,9 +37,19 @@ class Step(ABC):
     """
 
     @abstractmethod
-    def _apply(self, *, world: World) -> World: ...
+    def _apply(self, *, world: World) -> World:
+        """
+        Apply this step to ``world``, which is being modified.
+
+        :return: The world after this step.
+        """
 
     def apply(self, *, world: World) -> World:
+        """
+        Apply this step to ``world`` as one modification.
+
+        :return: The world after this step.
+        """
         with world.modify_world():
             return self._apply(world=world)
 
@@ -59,6 +69,11 @@ class Pipeline:
     """
 
     def apply(self, *, world: World) -> World:
+        """
+        Apply every step in order, each to the world the previous one returned.
+
+        :return: The world the last step returned.
+        """
         for step in self.steps:
             world = step.apply(world=world)
         return world

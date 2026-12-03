@@ -1,3 +1,7 @@
+"""
+Callbacks that react to changes of a world's state or model.
+"""
+
 from __future__ import annotations
 
 import logging

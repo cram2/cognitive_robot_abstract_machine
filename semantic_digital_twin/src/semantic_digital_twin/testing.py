@@ -341,6 +341,10 @@ def two_arm_robot_world():
 
 @pytest.fixture
 def pr2_world():
+    """
+    A world of the PR2, its base moved by an omnidirectional drive below an
+    ``odom_combined`` body.
+    """
     urdf_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "..", "resources", "urdf"
     )

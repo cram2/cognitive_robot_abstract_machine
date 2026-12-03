@@ -94,6 +94,10 @@ class Armar7Joint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7LeftThumb(Finger):
+    """
+    The thumb of the ARMAR-7's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -116,6 +120,10 @@ class Armar7LeftThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7LeftRingFinger(Finger):
+    """
+    The ring finger of the ARMAR-7's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -138,6 +146,10 @@ class Armar7LeftRingFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7LeftPinkyFinger(Finger):
+    """
+    The little finger of the ARMAR-7's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -160,6 +172,10 @@ class Armar7LeftPinkyFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7LeftMiddleFinger(Finger):
+    """
+    The middle finger of the ARMAR-7's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -182,6 +198,10 @@ class Armar7LeftMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7LeftIndexFinger(Finger):
+    """
+    The index finger of the ARMAR-7's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -204,6 +224,10 @@ class Armar7LeftIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7RightThumb(Finger):
+    """
+    The thumb of the ARMAR-7's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -226,6 +250,10 @@ class Armar7RightThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7RightRingFinger(Finger):
+    """
+    The ring finger of the ARMAR-7's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -248,6 +276,10 @@ class Armar7RightRingFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7RightPinkyFinger(Finger):
+    """
+    The little finger of the ARMAR-7's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -270,6 +302,10 @@ class Armar7RightPinkyFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7RightMiddleFinger(Finger):
+    """
+    The middle finger of the ARMAR-7's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -292,6 +328,10 @@ class Armar7RightMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7RightIndexFinger(Finger):
+    """
+    The index finger of the ARMAR-7's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -428,6 +468,10 @@ class Armar7RightGripper(
 
 @dataclass(eq=False, kw_only=True)
 class Armar7LeftArm(Arm[Armar7LeftGripper]):
+    """
+    The left arm of the ARMAR-7, ending in its left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -456,6 +500,10 @@ class Armar7LeftArm(Arm[Armar7LeftGripper]):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7RightArm(Arm[Armar7RightGripper]):
+    """
+    The right arm of the ARMAR-7, ending in its right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -518,6 +566,10 @@ class AzureKinectRGB(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class Armar7Neck(Neck[AzureKinectRGB]):
+    """
+    The neck of the ARMAR-7, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -542,6 +594,10 @@ class Armar7Neck(Neck[AzureKinectRGB]):
 class Armar7Torso(
     Torso, HasLeftRightArm[Armar7LeftArm, Armar7RightArm], HasNeck[Armar7Neck]
 ):
+    """
+    The torso of the ARMAR-7, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 

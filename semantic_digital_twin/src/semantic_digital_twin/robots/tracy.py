@@ -133,6 +133,10 @@ class TracyJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class TracyLeftGripperLeftFinger(Finger):
+    """
+    The left finger of Tracy's left gripper.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -162,6 +166,10 @@ class TracyLeftGripperLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TracyLeftGripperRightFinger(Finger):
+    """
+    The right finger of Tracy's left gripper.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -191,6 +199,10 @@ class TracyLeftGripperRightFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TracyRightGripperLeftFinger(Finger):
+    """
+    The left finger of Tracy's right gripper.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -220,6 +232,10 @@ class TracyRightGripperLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TracyRightGripperRightFinger(Finger):
+    """
+    The right finger of Tracy's right gripper.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -388,6 +404,10 @@ class TracyRightGripper(
 
 @dataclass(eq=False, kw_only=True)
 class TracyLeftArm(UR10eArm[TracyLeftGripper]):
+    """
+    Tracy's left UR10e arm, ending in its left gripper.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """
@@ -423,6 +443,10 @@ class TracyLeftArm(UR10eArm[TracyLeftGripper]):
 
 @dataclass(eq=False, kw_only=True)
 class TracyRightArm(UR10eArm[TracyRightGripper]):
+    """
+    Tracy's right UR10e arm, ending in its right gripper.
+    """
+
     @classproperty
     def topic_name(cls) -> str:
         """

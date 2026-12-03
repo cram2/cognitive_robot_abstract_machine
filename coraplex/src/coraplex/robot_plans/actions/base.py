@@ -186,6 +186,10 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
         return []
 
     def on_start(self) -> None:
+        """
+        Like :meth:`~cramph.node.StatechartNode.on_start`; also puts
+        :attr:`temporary_collision_rules` in force.
+        """
         super().on_start()
         if self.temporary_collision_rules:
             self.context.world.collision_manager.put_temporary_rules_in_force(

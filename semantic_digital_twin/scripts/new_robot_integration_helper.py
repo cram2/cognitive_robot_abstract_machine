@@ -1,3 +1,10 @@
+"""
+Script of the "How to add robots" example: loads a robot's URDF, shows its world
+structure and publishes it to RViz, as a first check of a new robot class.
+"""
+
+from __future__ import annotations
+
 from time import sleep
 
 import rclpy

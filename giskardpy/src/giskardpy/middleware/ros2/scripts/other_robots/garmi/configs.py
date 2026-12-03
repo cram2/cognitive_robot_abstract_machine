@@ -1,3 +1,7 @@
+"""
+The robot interface of GARMI and its chains controllable through interactive markers.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

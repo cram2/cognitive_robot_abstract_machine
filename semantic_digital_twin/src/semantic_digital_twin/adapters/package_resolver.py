@@ -1,3 +1,7 @@
+"""
+Resolves ``package://`` and ``file://`` URIs to paths on this machine.
+"""
+
 from __future__ import annotations
 
 import glob

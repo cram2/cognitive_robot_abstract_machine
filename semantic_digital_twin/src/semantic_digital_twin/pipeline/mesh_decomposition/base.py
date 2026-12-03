@@ -1,3 +1,7 @@
+"""
+The base of the decomposers that split meshes into convex parts.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

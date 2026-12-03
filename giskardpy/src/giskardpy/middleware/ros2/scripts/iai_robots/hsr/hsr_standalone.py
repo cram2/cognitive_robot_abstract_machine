@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that simulates the HSR in place, without hardware.
+"""
+
 from rclpy.node import Node
 
 from giskardpy.middleware.ros2.giskard import Giskard

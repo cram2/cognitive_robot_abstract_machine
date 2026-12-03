@@ -448,6 +448,10 @@ class JointGroupVelocityCommandPublisher(CommandPublisher):
     """
 
     def __post_init__(self):
+        """
+        Creates the publisher on :attr:`command_topic`, gives the degrees of freedom of
+        :attr:`connections` a hardware interface and prepares the commands and their reader.
+        """
         self.command_publisher = background_node.get_node().create_publisher(
             self.command_format.message_type(), self.command_topic, 10
         )
@@ -543,6 +547,10 @@ class DriveVelocityCommandPublisher(CommandPublisher):
     """
 
     def __post_init__(self):
+        """
+        Creates the publisher on :attr:`command_topic`, gives the degrees of freedom of
+        :attr:`connection` a hardware interface and prepares the reader of their velocities.
+        """
         self.velocity_publisher = background_node.get_node().create_publisher(
             self.command_format.message_type(), self.command_topic, 10
         )

@@ -1,3 +1,9 @@
+"""
+Runs Giskard as a ROS node that simulates DAiSy in place, without hardware.
+"""
+
+from __future__ import annotations
+
 import argparse
 
 from rclpy.node import Node

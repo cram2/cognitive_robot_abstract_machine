@@ -1,3 +1,8 @@
+"""
+The state of the degrees of freedom of a world, and trajectories of such states over
+time.
+"""
+
 from __future__ import annotations
 
 import threading
@@ -141,6 +146,9 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
             self.version += 1
 
     def _add_dof(self, *, uuid: UUID) -> None:
+        """
+        Append a degree of freedom with every derivative at zero.
+        """
         with self.world_lock:
             idx = len(self._ids)
             self._ids.append(uuid)
@@ -260,6 +268,9 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
         return {dof_id: self[dof_id].position for dof_id in self._ids}
 
     def to_position_dict(self) -> dict[PrefixedName, float]:
+        """
+        :return: The position of every degree of freedom, by its name.
+        """
         with self.world_lock:
             return {
                 self._world.get_degree_of_freedom_by_id(id=dof_id).name: self[
@@ -289,18 +300,30 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
 
     @property
     def positions(self) -> np.ndarray:
+        """
+        The position of every degree of freedom, in the order of this state.
+        """
         return self.get_derivative(derivative=Derivatives.position)
 
     @property
     def velocities(self) -> np.ndarray:
+        """
+        The velocity of every degree of freedom, in the order of this state.
+        """
         return self.get_derivative(derivative=Derivatives.velocity)
 
     @property
     def accelerations(self) -> np.ndarray:
+        """
+        The acceleration of every degree of freedom, in the order of this state.
+        """
         return self.get_derivative(derivative=Derivatives.acceleration)
 
     @property
     def jerks(self) -> np.ndarray:
+        """
+        The jerk of every degree of freedom, in the order of this state.
+        """
         return self.get_derivative(derivative=Derivatives.jerk)
 
     def column_indices(self, *, dofs: list[DegreeOfFreedom]) -> list[int]:
@@ -327,7 +350,7 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
         with self.world_lock:
             return self._data[derivative, :]
 
-    def set_derivative(self, *, derivative: Derivatives, new_state: np.ndarray):
+    def set_derivative(self, *, derivative: Derivatives, new_state: np.ndarray) -> None:
         """
         Overwrite the data for a whole derivative row.
 
@@ -347,7 +370,7 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
             new_state._index = self._index.copy()
             return new_state
 
-    def add_degree_of_freedom(self, *, dof: DegreeOfFreedom):
+    def add_degree_of_freedom(self, *, dof: DegreeOfFreedom) -> None:
         """
         Adds a degree of freedom to the world state, initializing its position to 0 or
         the nearest limit.
@@ -434,7 +457,7 @@ class WorldState(MutableMapping[UUID, WorldStateEntryView]):
                     + self.get_derivative(derivative=i + 1) * dt,
                 )
 
-    def merge_state(self, *, other: WorldState):
+    def merge_state(self, *, other: WorldState) -> None:
         """
         Merges another WorldState into this one, overwriting values for any DOFs that
         are present in both states.
@@ -594,7 +617,7 @@ class WorldStateTrajectory:
             return self._data_cache
 
     @classmethod
-    def from_world_state(cls, *, state: WorldState, time: float):
+    def from_world_state(cls, *, state: WorldState, time: float) -> Self:
         """
         Creates an instance of the class using the given world state and timestamp.
 
@@ -616,7 +639,7 @@ class WorldStateTrajectory:
     def world_lock(self):
         return self.world._world_lock
 
-    def append(self, *, state: WorldState, time: float):
+    def append(self, *, state: WorldState, time: float) -> None:
         """
         Appends a new state and corresponding time to the internal data structure,
         ensuring that the time values are monotonically increasing and world model

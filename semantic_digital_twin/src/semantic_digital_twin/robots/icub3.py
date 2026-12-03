@@ -146,6 +146,10 @@ class ICub3Joint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3LeftThumb(Finger):
+    """
+    The thumb of the iCub 3's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -168,6 +172,10 @@ class ICub3LeftThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3LeftIndexFinger(Finger):
+    """
+    The index finger of the iCub 3's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -190,6 +198,10 @@ class ICub3LeftIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3LeftMiddleFinger(Finger):
+    """
+    The middle finger of the iCub 3's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -212,6 +224,10 @@ class ICub3LeftMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3LeftRingFinger(Finger):
+    """
+    The ring finger of the iCub 3's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -234,6 +250,10 @@ class ICub3LeftRingFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3LeftLittleFinger(Finger):
+    """
+    The little finger of the iCub 3's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -256,6 +276,10 @@ class ICub3LeftLittleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3RightThumb(Finger):
+    """
+    The thumb of the iCub 3's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -278,6 +302,10 @@ class ICub3RightThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3RightIndexFinger(Finger):
+    """
+    The index finger of the iCub 3's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -300,6 +328,10 @@ class ICub3RightIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3RightMiddleFinger(Finger):
+    """
+    The middle finger of the iCub 3's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -322,6 +354,10 @@ class ICub3RightMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3RightRingFinger(Finger):
+    """
+    The ring finger of the iCub 3's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -344,6 +380,10 @@ class ICub3RightRingFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3RightLittleFinger(Finger):
+    """
+    The little finger of the iCub 3's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -526,6 +566,10 @@ class ICub3RightHand(
 
 @dataclass(eq=False, kw_only=True)
 class ICub3LeftArm(Arm[ICub3LeftHand]):
+    """
+    The left arm of the iCub 3, ending in its left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -555,6 +599,10 @@ class ICub3LeftArm(Arm[ICub3LeftHand]):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3RightArm(Arm[ICub3RightHand]):
+    """
+    The right arm of the iCub 3, ending in its right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -618,6 +666,10 @@ class ICub3Camera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class ICub3Neck(Neck[ICub3Camera]):
+    """
+    The neck of the iCub 3, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -642,6 +694,10 @@ class ICub3Neck(Neck[ICub3Camera]):
 class ICub3Torso(
     Torso, HasLeftRightArm[ICub3LeftArm, ICub3RightArm], HasNeck[ICub3Neck]
 ):
+    """
+    The torso of the iCub 3, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 

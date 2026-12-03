@@ -157,6 +157,9 @@ class SubscribedJointPositionSource(
     """
 
     def writes(self, *, connection: ActiveConnection1DOF) -> bool:
+        """
+        :return: Whether ``connection`` is one of :attr:`connections`.
+        """
         return connection in self.connections
 
 

@@ -1,3 +1,7 @@
+"""
+Publishes the shapes of a world as RViz markers.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -10,6 +14,7 @@ import numpy as np
 from krrood.patterns.classproperty import classproperty
 from rclpy.publisher import Publisher
 from rclpy.qos import QoSProfile, DurabilityPolicy
+from typing_extensions import TYPE_CHECKING
 from visualization_msgs.msg import MarkerArray
 
 from semantic_digital_twin.adapters.ros.msg_converter import SemDTToRos2Converter
@@ -21,6 +26,9 @@ from semantic_digital_twin.adapters.ros.visualization.collision_viz_marker impor
 from semantic_digital_twin.callbacks.callback import ModelChangeCallback
 from semantic_digital_twin.exceptions import WorldHasMultipleTfPublishersError
 from semantic_digital_twin.world_description.geometry import Mesh, Shape
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.world_entity import Body
 
 logger = logging.getLogger(__name__)
 
@@ -251,7 +259,11 @@ class VizMarkerPublisher(ModelChangeCallback, HasROS2Node):
             node=self.node, world=self._world, **kwargs
         )
 
-    def _select_shapes(self, *, body):
+    def _select_shapes(self, *, body: Body) -> list[Shape]:
+        """
+        :return: The shapes of ``body`` to draw, as :attr:`shape_source` selects them.
+        :raises ValueError: If :attr:`shape_source` is not a known source.
+        """
         if self.shape_source is ShapeSource.VISUAL_ONLY:
             return body.visual.shapes
         if self.shape_source is ShapeSource.COLLISION_ONLY:

@@ -1,3 +1,7 @@
+"""
+Loads scenes of the Sage10k dataset into worlds.
+"""
+
 from __future__ import annotations
 
 import json
@@ -102,7 +106,7 @@ class Sage10kDatasetLoader:
 
         return result
 
-    def _delete_assets(self, *, extracted_dir: Path):
+    def _delete_assets(self, *, extracted_dir: Path) -> None:
         """
         Delete the assets of a scene.
 

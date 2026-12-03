@@ -1,3 +1,9 @@
+"""
+The robot interface of the Stretch.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 

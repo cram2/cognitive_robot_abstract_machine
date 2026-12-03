@@ -1,3 +1,7 @@
+"""
+Writes external sources of truth, such as a robot's joint states, into a world.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

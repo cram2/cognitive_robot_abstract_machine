@@ -1,3 +1,7 @@
+"""
+The directions a lidar sweeps and the distances it measures.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

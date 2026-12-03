@@ -323,6 +323,10 @@ class PoseLikeMarkerRenderer(SpatialTypeMarkerRenderer[Pose3Dimensional]):
 
     @classmethod
     def can_render(cls, *, spatial_type: SymbolicSpatialType) -> bool:
+        """
+        Like :meth:`SpatialTypeMarkerRenderer.can_render`, but accepts every one of
+        :attr:`renderable_types`.
+        """
         return isinstance(spatial_type, cls.renderable_types)
 
     @classmethod

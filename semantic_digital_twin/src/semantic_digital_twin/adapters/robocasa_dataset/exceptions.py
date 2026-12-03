@@ -1,3 +1,7 @@
+"""
+Errors raised while loading RoboCasa kitchens, tasks and objects.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,3 +1,7 @@
+"""
+Segments an episode into events, in a world loaded from the episode's scene.
+"""
+
 from __future__ import annotations
 
 import logging

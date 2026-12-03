@@ -441,6 +441,10 @@ class NavigationScene:
     """
 
     def __post_init__(self):
+        """
+        Derives :attr:`obstacles` from the occupied part of the search space when none
+        are given.
+        """
         if self.obstacles is None:
             occupied_space = (
                 ~self.graph_of_convex_sets.free_space_event & self.search_space.event

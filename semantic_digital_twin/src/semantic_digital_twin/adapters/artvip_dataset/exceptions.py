@@ -1,3 +1,7 @@
+"""
+Errors raised while loading objects of the ArtVIP dataset.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

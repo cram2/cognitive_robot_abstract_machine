@@ -1,3 +1,7 @@
+"""
+Errors raised when a robot or one of its parts is set up inconsistently.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

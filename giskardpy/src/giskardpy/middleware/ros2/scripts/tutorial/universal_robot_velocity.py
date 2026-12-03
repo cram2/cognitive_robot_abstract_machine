@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""
+Tutorial that runs Giskard as a ROS node commanding a Universal Robots arm through its
+ros2_control velocity controllers.
+"""
+
 from dataclasses import dataclass
 
 from giskardpy.middleware.ros2.giskard import Giskard

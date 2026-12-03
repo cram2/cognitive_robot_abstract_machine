@@ -1,3 +1,8 @@
+"""
+Where robot parts read their state from: the world they stand in, or the robot's own
+topics.
+"""
+
 from __future__ import annotations
 
 from abc import ABC

@@ -1,3 +1,7 @@
+"""
+Subscribers that keep the latest message received on a ROS 2 topic.
+"""
+
 from __future__ import annotations
 
 from abc import ABC

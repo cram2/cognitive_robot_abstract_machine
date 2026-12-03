@@ -110,6 +110,10 @@ class JustinJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class JustinLeftThumb(Finger):
+    """
+    The thumb of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -132,6 +136,10 @@ class JustinLeftThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinLeftIndexFinger(Finger):
+    """
+    The index finger of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -154,6 +162,10 @@ class JustinLeftIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinLeftMiddleFinger(Finger):
+    """
+    The middle finger of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -176,6 +188,10 @@ class JustinLeftMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinLeftRingFinger(Finger):
+    """
+    The ring finger of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -198,6 +214,10 @@ class JustinLeftRingFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinRightThumb(Finger):
+    """
+    The thumb of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -220,6 +240,10 @@ class JustinRightThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinRightIndexFinger(Finger):
+    """
+    The index finger of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -242,6 +266,10 @@ class JustinRightIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinRightMiddleFinger(Finger):
+    """
+    The middle finger of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -264,6 +292,10 @@ class JustinRightMiddleFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class JustinRightRingFinger(Finger):
+    """
+    The ring finger of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -398,6 +430,10 @@ class JustinRightHand(
 
 @dataclass(eq=False, kw_only=True)
 class JustinLeftArm(Arm[JustinLeftHand]):
+    """
+    The left arm of Justin, ending in its left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -427,6 +463,10 @@ class JustinLeftArm(Arm[JustinLeftHand]):
 
 @dataclass(eq=False, kw_only=True)
 class JustinRightArm(Arm[JustinRightHand]):
+    """
+    The right arm of Justin, ending in its right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -490,6 +530,10 @@ class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class JustinNeck(Neck[JustinCamera]):
+    """
+    The neck of Justin, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -514,6 +558,10 @@ class JustinNeck(Neck[JustinCamera]):
 class JustinTorso(
     Torso, HasLeftRightArm[JustinLeftArm, JustinRightArm], HasNeck[JustinNeck]
 ):
+    """
+    The torso of Justin, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 

@@ -1,3 +1,8 @@
+"""
+A robot annotation with no parts, for worlds where it only matters that there is a
+robot.
+"""
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -62,7 +67,11 @@ class MinimalRobot(AbstractRobot):
         vel_limits = defaultdict(lambda: 1.0)
         self.tighten_dof_velocity_limits_of_1dof_connections(new_limits=vel_limits)
 
-    def _setup_hardware_interfaces(self):
+    def _setup_hardware_interfaces(self) -> None:
+        """
+        Mark every active degree of freedom of this robot's connections as having a
+        hardware interface.
+        """
         for connection in self.connections:
             if isinstance(connection, ActiveConnection):
                 self._world.set_dofs_has_hardware_interface(

@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that commands the real GARMI through its velocity
+controllers.
+"""
+
 import argparse
 from dataclasses import dataclass, field
 
@@ -50,6 +55,10 @@ class GarmiGiskard(Giskard):
 
 
 def main() -> None:
+    """
+    Run the GARMI Giskard as a ROS node until ROS shuts down; ``--interactive-marker``
+    also starts the interactive marker server for Cartesian control in RViz.
+    """
     parser = argparse.ArgumentParser(description="GARMI Giskard velocity controller.")
     parser.add_argument(
         "--interactive-marker",

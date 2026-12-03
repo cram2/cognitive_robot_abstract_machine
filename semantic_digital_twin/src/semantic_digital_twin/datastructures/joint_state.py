@@ -1,3 +1,8 @@
+"""
+Joint states: target positions of a set of connections, such as the park position of a
+robot's arm.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -66,7 +71,7 @@ class JointState(SubclassJSONSerializer):
         """
         return hash((self.connections, self.target_values))
 
-    def assign_to_robot(self, *, robot: AbstractRobot):
+    def assign_to_robot(self, *, robot: AbstractRobot) -> None:
         """
         Assigns the joint state to the given robot.
 
@@ -123,7 +128,11 @@ class JointState(SubclassJSONSerializer):
                 connection.position = target_value
 
     @classmethod
-    def from_str_dict(cls, *, mapping: dict[str, float], world: World):
+    def from_str_dict(cls, *, mapping: dict[str, float], world: World) -> Self:
+        """
+        :return: A joint state that moves the connections of ``world`` named by the keys
+            of ``mapping`` to their values.
+        """
         connections = [
             world.get_connection_by_name(name=name) for name in mapping.keys()
         ]
@@ -136,7 +145,10 @@ class JointState(SubclassJSONSerializer):
         mapping: dict[ActiveConnection1DOF, float],
         state_type: JointStateType = None,
         name: PrefixedName = PrefixedName(name="JointState"),
-    ):
+    ) -> Self:
+        """
+        :return: A joint state that moves the connections in ``mapping`` to their values.
+        """
         return cls(
             state_type=state_type,
             name=name,
@@ -147,7 +159,10 @@ class JointState(SubclassJSONSerializer):
     @classmethod
     def from_lists(
         cls, *, connections: list[ActiveConnection1DOF], targets: list[float]
-    ):
+    ) -> Self:
+        """
+        :return: A joint state that moves ``connections`` to ``targets``, in order.
+        """
         return cls(connections=connections, target_values=targets)
 
     def to_json(self, **kwargs) -> dict[str, Any]:
@@ -168,6 +183,10 @@ class JointState(SubclassJSONSerializer):
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+        """
+        Rebuild a joint state from :meth:`to_json`'s output, finding each connection
+        through the child entity it connects.
+        """
         # A connection carries no identifier of its own, so it is referenced the way
         # Connection itself is serialized: through the entities it joins. Names would
         # not do, since two instances of the same robot description name their joints
@@ -190,7 +209,7 @@ class JointState(SubclassJSONSerializer):
             name=name,
         )
 
-    def copy_for_world(self, *, world: World):
+    def copy_for_world(self, *, world: World) -> JointState:
         """
         Creates a copy of this JointState for the given world.
 

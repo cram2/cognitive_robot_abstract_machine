@@ -227,6 +227,12 @@ class WorldStateBatchContextManager:
     """
 
     def __enter__(self) -> WorldStateBatchContextManager:
+        """
+        Open a batch, or join the batch already open on the world.
+
+        :raises MismatchingPublishChangesAttribute: If the open batch was opened with a
+            different :attr:`publish_changes`.
+        """
         if self.world._state_change_batch_depth == 0:
             self.world._state_change_batch_publishes_changes = self.publish_changes
         elif self.world._state_change_batch_publishes_changes != self.publish_changes:
@@ -280,7 +286,14 @@ class WorldModelUpdateContextManager:
     model updates.
     """
 
-    def __enter__(self):
+    def __enter__(self) -> WorldModelUpdateContextManager:
+        """
+        Lock the world and mark it as being modified, joining a modification already in
+        progress.
+
+        :raises MismatchingPublishChangesAttribute: If the modification in progress was
+            opened with a different :attr:`publish_changes`.
+        """
         self.world._world_lock.acquire()
         model_manager = self.world._model_manager
         if model_manager._current_modifications_will_be_published is None:
@@ -881,6 +894,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
 
     @property
     def robot_bodies_with_collision(self) -> list[Body]:
+        """
+        The bodies with collision shapes of every robot in this world.
+        """
         from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
         return [
@@ -893,6 +909,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
 
     @property
     def robot_body_to_robot_mapping(self) -> dict[Body, AbstractRobot]:
+        """
+        The robot that each body of a robot in this world belongs to.
+        """
         from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
         return {
@@ -1038,7 +1057,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
             self._add_connection(connection=connection)
 
     @atomic_world_modification(modification=AddConnectionModification)
-    def _add_connection(self, *, connection: Connection):
+    def _add_connection(self, *, connection: Connection) -> None:
         """
         Adds a connection to the kinematic structure.
 
@@ -1057,14 +1076,20 @@ class World(HasSimulatorProperties, EuclideanSpace):
         self,
         *,
         body: KinematicStructureEntity,
-    ):
+    ) -> None:
+        """
+        Add a body to this world, as :meth:`add_kinematic_structure_entity` does.
+        """
         return self.add_kinematic_structure_entity(kinematic_structure_entity=body)
 
     def add_region(
         self,
         *,
         region: KinematicStructureEntity,
-    ):
+    ) -> None:
+        """
+        Add a region to this world, as :meth:`add_kinematic_structure_entity` does.
+        """
         return self.add_kinematic_structure_entity(kinematic_structure_entity=region)
 
     def add_kinematic_structure_entity(
@@ -1199,7 +1224,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
             )
 
     @atomic_world_modification(modification=AddSemanticAnnotationModification)
-    def _add_semantic_annotation(self, *, semantic_annotation: SemanticAnnotation):
+    def _add_semantic_annotation(
+        self, *, semantic_annotation: SemanticAnnotation
+    ) -> None:
         """
         The atomic method that adds a semantic annotation to the current list of
         semantic annotations.
@@ -1239,7 +1266,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
         actuator.add_to_world(world=self)
         self.actuators.append(actuator)
 
-    def _raise_error_if_belongs_to_other_world(self, *, world_entity: WorldEntity):
+    def _raise_error_if_belongs_to_other_world(
+        self, *, world_entity: WorldEntity
+    ) -> None:
         """
         Raises an AlreadyBelongsToAWorldError if the world_entity already belongs to
         another world.
@@ -1275,6 +1304,12 @@ class World(HasSimulatorProperties, EuclideanSpace):
 
     @atomic_world_modification(modification=RemoveConnectionModification)
     def _remove_connection(self, *, connection: Connection) -> None:
+        """
+        The atomic method that removes a connection from the kinematic structure and
+        from this world.
+
+        A connection whose edge is already gone is only detached from the world.
+        """
         parent_index = connection.parent.index
         child_index = connection.child.index
         if parent_index is not None and child_index is not None:
@@ -1344,6 +1379,10 @@ class World(HasSimulatorProperties, EuclideanSpace):
 
     @atomic_world_modification(modification=RemoveDegreeOfFreedomModification)
     def _remove_degree_of_freedom(self, *, dof: DegreeOfFreedom) -> None:
+        """
+        The atomic method that removes a degree of freedom and its entry in
+        :attr:`state`.
+        """
         dof.remove_from_world()
         self.degrees_of_freedom.remove(dof)
         del self.state[dof.id]
@@ -1366,7 +1405,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
         self._remove_semantic_annotation(semantic_annotation=semantic_annotation)
 
     @atomic_world_modification(modification=RemoveSemanticAnnotationModification)
-    def _remove_semantic_annotation(self, *, semantic_annotation: SemanticAnnotation):
+    def _remove_semantic_annotation(
+        self, *, semantic_annotation: SemanticAnnotation
+    ) -> None:
         """
         The atomic method that removes a semantic annotation from the current list of
         semantic annotations.
@@ -1400,7 +1441,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
         actuator.remove_from_world()
         self.actuators.remove(actuator)
 
-    def remove_branch_from_world(self, *, root: KinematicStructureEntity):
+    def remove_branch_from_world(self, *, root: KinematicStructureEntity) -> None:
         """
         Removes the subtree rooted at ``root`` from the world.
 
@@ -1576,6 +1617,11 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_semantic_annotation_by_name(
         self, *, name: str | PrefixedName
     ) -> SemanticAnnotation:
+        """
+        :return: The semantic annotation with the given name.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         semantic_annotation: SemanticAnnotation = (
             self._get_world_entity_by_name_from_iterable(
                 name=name, world_entity_iterable=self.semantic_annotations
@@ -1587,6 +1633,11 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_kinematic_structure_entity_by_name(
         self, *, name: str | PrefixedName
     ) -> KinematicStructureEntity:
+        """
+        :return: The kinematic structure entity with the given name.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         return self._get_world_entity_by_name_from_iterable(
             name=name, world_entity_iterable=self.kinematic_structure_entities
         )
@@ -1595,6 +1646,12 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_kinematic_structure_entity_in_branch_by_name(
         self, *, branch_root: KinematicStructureEntity, name: str | PrefixedName
     ) -> KinematicStructureEntity:
+        """
+        :return: The kinematic structure entity with the given name in the branch below
+            ``branch_root``, ``branch_root`` included.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         kinematic_structure_entities = self.get_kinematic_structure_entities_of_branch(
             root=branch_root
         )
@@ -1604,6 +1661,11 @@ class World(HasSimulatorProperties, EuclideanSpace):
 
     @memoize
     def get_body_by_name(self, *, name: str | PrefixedName) -> Body:
+        """
+        :return: The body with the given name.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         return self._get_world_entity_by_name_from_iterable(
             name=name, world_entity_iterable=self.bodies
         )
@@ -1626,6 +1688,12 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_body_in_branch_by_name(
         self, *, branch_root: KinematicStructureEntity, name: str | PrefixedName
     ) -> Body:
+        """
+        :return: The body with the given name in the branch below ``branch_root``,
+            ``branch_root`` included.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         bodies = [
             kse
             for kse in self.get_kinematic_structure_entities_of_branch(root=branch_root)
@@ -1639,12 +1707,22 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_degree_of_freedom_by_name(
         self, *, name: str | PrefixedName
     ) -> DegreeOfFreedom:
+        """
+        :return: The degree of freedom with the given name.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         return self._get_world_entity_by_name_from_iterable(
             name=name, world_entity_iterable=self.degrees_of_freedom
         )
 
     @memoize
     def get_connection_by_name(self, *, name: str | PrefixedName) -> Connection:
+        """
+        :return: The connection with the given name.
+        :raises WorldEntityNotFoundError: If none has that name.
+        :raises DuplicateWorldEntityError: If more than one has that name.
+        """
         return self._get_world_entity_by_name_from_iterable(
             name=name, world_entity_iterable=self.connections
         )
@@ -1687,6 +1765,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_semantic_annotations_by_name(
         self, *, name: str | PrefixedName
     ) -> list[SemanticAnnotation]:
+        """
+        :return: Every semantic annotation with the given name; empty when there is none.
+        """
         return self._get_world_entities_by_name_from_iterable(
             name=name, world_entity_iterable=self.semantic_annotations
         )
@@ -1695,12 +1776,18 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_kinematic_structure_entities_by_name(
         self, *, name: str | PrefixedName
     ) -> list[KinematicStructureEntity]:
+        """
+        :return: Every kinematic structure entity with the given name; empty when there is none.
+        """
         return self._get_world_entities_by_name_from_iterable(
             name=name, world_entity_iterable=self.kinematic_structure_entities
         )
 
     @memoize
     def get_bodies_by_name(self, *, name: str | PrefixedName) -> list[Body]:
+        """
+        :return: Every body with the given name; empty when there is none.
+        """
         return self._get_world_entities_by_name_from_iterable(
             name=name, world_entity_iterable=self.bodies
         )
@@ -1709,12 +1796,18 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_degrees_of_freedom_by_name(
         self, *, name: str | PrefixedName
     ) -> list[DegreeOfFreedom]:
+        """
+        :return: Every degree of freedom with the given name; empty when there is none.
+        """
         return self._get_world_entities_by_name_from_iterable(
             name=name, world_entity_iterable=self.degrees_of_freedom
         )
 
     @memoize
     def get_connections_by_name(self, *, name: str | PrefixedName) -> list[Connection]:
+        """
+        :return: Every connection with the given name; empty when there is none.
+        """
         return self._get_world_entities_by_name_from_iterable(
             name=name, world_entity_iterable=self.connections
         )
@@ -1789,6 +1882,10 @@ class World(HasSimulatorProperties, EuclideanSpace):
                 ]
 
     def get_degree_of_freedom_by_id(self, *, id: UUID) -> DegreeOfFreedom:
+        """
+        :return: The degree of freedom with the given id.
+        :raises WorldEntityNotFoundError: If this world holds none with that id.
+        """
         return self._get_world_entity_by_hash(entity_hash=hash(id))
 
     def get_world_entity_with_id_by_id(self, *, id: UUID) -> WorldEntityWithID:
@@ -1849,12 +1946,24 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def get_kinematic_structure_entity_by_id(
         self, *, id: UUID
     ) -> KinematicStructureEntity:
+        """
+        :return: The kinematic structure entity with the given id.
+        :raises WorldEntityNotFoundError: If this world holds none with that id.
+        """
         return self._get_world_entity_by_hash(entity_hash=hash(id))
 
     def get_actuator_by_id(self, *, id: UUID) -> Actuator:
+        """
+        :return: The actuator with the given id.
+        :raises WorldEntityNotFoundError: If this world holds none with that id.
+        """
         return self._get_world_entity_by_hash(entity_hash=hash(id))
 
     def get_semantic_annotation_by_id(self, *, id: UUID) -> SemanticAnnotation:
+        """
+        :return: The semantic annotation with the given id.
+        :raises WorldEntityWithIDNotFoundError: If this world holds none with that id.
+        """
         matches = [s for s in self.semantic_annotations if s.id == id]
         if not matches:
             raise WorldEntityWithIDNotFoundError(name_or_hash=id)
@@ -1876,6 +1985,10 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def is_semantic_annotation_in_world(
         self, *, semantic_annotation: SemanticAnnotation
     ) -> bool:
+        """
+        Whether the semantic annotation belongs to this world and is listed in
+        :attr:`semantic_annotations`.
+        """
         return (
             semantic_annotation._world == self
             and semantic_annotation in self.semantic_annotations
@@ -1906,6 +2019,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
         )
 
     def is_body_in_world(self, *, body: Body) -> bool:
+        """
+        Whether the body belongs to this world.
+        """
         return self._is_world_entity_with_hash_in_world_from_iterable(
             entity_hash=hash(body)
         )
@@ -1913,11 +2029,17 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def is_kinematic_structure_entity_in_world(
         self, *, kinematic_structure_entity: KinematicStructureEntity
     ) -> bool:
+        """
+        Whether the kinematic structure entity belongs to this world.
+        """
         return self._is_world_entity_with_hash_in_world_from_iterable(
             entity_hash=hash(kinematic_structure_entity)
         )
 
     def is_connection_in_world(self, *, connection: Connection) -> bool:
+        """
+        Whether the connection belongs to this world.
+        """
         return self._is_world_entity_with_hash_in_world_from_iterable(
             entity_hash=hash(connection)
         )
@@ -1925,11 +2047,17 @@ class World(HasSimulatorProperties, EuclideanSpace):
     def is_degree_of_freedom_in_world(
         self, *, degree_of_freedom: DegreeOfFreedom
     ) -> bool:
+        """
+        Whether the degree of freedom belongs to this world.
+        """
         return self._is_world_entity_with_hash_in_world_from_iterable(
             entity_hash=hash(degree_of_freedom)
         )
 
     def is_actuator_in_world(self, *, actuator: Actuator) -> bool:
+        """
+        Whether the actuator belongs to this world.
+        """
         return self._is_world_entity_with_hash_in_world_from_iterable(
             entity_hash=hash(actuator)
         )
@@ -2439,11 +2567,18 @@ class World(HasSimulatorProperties, EuclideanSpace):
         ]
 
     def is_body_controlled(self, *, body: KinematicStructureEntity) -> bool:
+        """
+        Whether a controlled connection lies on the chain from this world's root to the
+        body.
+        """
         return self.is_controlled_connection_in_chain(root=self.root, tip=body)
 
     def is_controlled_connection_in_chain(
         self, *, root: KinematicStructureEntity, tip: KinematicStructureEntity
     ) -> bool:
+        """
+        Whether any connection on the chain between ``root`` and ``tip`` is controlled.
+        """
         root_part, tip_part = self.compute_split_chain_of_connections(
             root=root, tip=tip
         )
@@ -2844,7 +2979,11 @@ class World(HasSimulatorProperties, EuclideanSpace):
 
         return spatial_object.transform(target_frame_T_reference_frame)
 
-    def __deepcopy__(self, memo):
+    def __deepcopy__(self, memo: dict[int, Any] | None) -> World:
+        """
+        A new world with this world's model, rebuilt from its recorded model
+        modifications, and a copy of its state.
+        """
         memo = {} if memo is None else memo
         me_id = id(self)
         if me_id in memo:

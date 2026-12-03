@@ -1,3 +1,7 @@
+"""
+The fonts, styles and measurements statechart drawings are made with.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

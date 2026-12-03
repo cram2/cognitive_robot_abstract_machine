@@ -1,3 +1,7 @@
+"""
+What motion statechart nodes need from motion control while they are built and run.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

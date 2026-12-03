@@ -104,6 +104,11 @@ class WorldMapping(HasSimulatorProperties, AlternativeMapping[World]):
 
 @dataclass(eq=False, kw_only=True)
 class WorldStateMapping(AlternativeMapping[WorldState]):
+    """
+    Maps a :class:`WorldState` to the database as its values and the ids of their degrees
+    of freedom.
+    """
+
     data: list[float]
     ids: list[UUID]
 

@@ -394,7 +394,10 @@ class AddSemanticAnnotationModification(WorldModification, SubclassJSONSerialize
         )
 
     @classmethod
-    def from_domain_object(cls, *, domain_object: SemanticAnnotation):
+    def from_domain_object(cls, *, domain_object: SemanticAnnotation) -> Self:
+        """
+        :return: The modification that adds ``domain_object`` to a world.
+        """
         return cls(
             semantic_annotation_json=to_json(domain_object),
             semantic_annotation_id=domain_object.id,
@@ -670,7 +673,10 @@ class WorldModelModificationBlock:
     def __len__(self):
         return len(self.modifications)
 
-    def append(self, *, modification: WorldModification):
+    def append(self, *, modification: WorldModification) -> None:
+        """
+        Append a modification to the end of this block.
+        """
         self.modifications.append(modification)
 
 
@@ -755,7 +761,10 @@ class SetDofHasHardwareInterface(WorldModification):
         }
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Rebuild the modification from :meth:`to_json`'s output.
+        """
         return cls(
             degree_of_freedom_ids=[
                 from_json(_id) for _id in data["degree_of_freedom_ids"]
@@ -836,8 +845,12 @@ class AttributeUpdateModification(WorldModification, SubclassJSONSerializer):
         world: World,
         current_value: list[Any],
         diff: JSONAttributeDiff,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
+        """
+        Apply ``diff`` to the list ``current_value`` in place, with the items it adds
+        and removes resolved in ``world``.
+        """
         diff.apply_to_list(
             items=current_value,
             removed_items=[
@@ -850,7 +863,11 @@ class AttributeUpdateModification(WorldModification, SubclassJSONSerializer):
             ],
         )
 
-    def _resolve_item(self, *, world: World, item: Any):
+    def _resolve_item(self, *, world: World, item: Any) -> Any:
+        """
+        :return: The world entity of ``world`` with the id ``item``, if ``item`` is an id;
+            ``item`` itself otherwise.
+        """
         if isinstance(item, UUID):
             return world.get_world_entity_with_id_by_id(id=item)
         return item

@@ -1,3 +1,8 @@
+"""
+Collision groups, which treat bodies that move together as one entity for collision
+checking, and the consumers that keep track of them.
+"""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -47,7 +52,10 @@ class CollisionGroup:
     .. note: `root` is only in bodies, if it is itself a body.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Put :attr:`root` into :attr:`bodies` if it has collision shapes.
+        """
         self.add_body(body=self.root)
 
     def __repr__(self) -> str:
@@ -67,7 +75,10 @@ class CollisionGroup:
     def __hash__(self):
         return hash(self.root)
 
-    def add_body(self, *, body: Body):
+    def add_body(self, *, body: Body) -> None:
+        """
+        Add the body to :attr:`bodies` if it has collision shapes; ignore it otherwise.
+        """
         if body.has_collision():
             self.bodies.add(body)
 
@@ -123,10 +134,10 @@ class CollisionGroupConsumer(CollisionConsumer, ABC):
     Collision groups defined by this post processor.
     """
 
-    def on_world_model_update(self, *, world: World):
+    def on_world_model_update(self, *, world: World) -> None:
         self.update_collision_groups(world=world)
 
-    def update_collision_groups(self, *, world: World):
+    def update_collision_groups(self, *, world: World) -> None:
         """
         Updates the collision groups based on the kinematic structure of the world.
 

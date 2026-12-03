@@ -1,3 +1,7 @@
+"""
+Publishes the results of collision checks as RViz markers.
+"""
+
 from __future__ import annotations
 
 import time
@@ -193,6 +197,10 @@ class CollisionVisualizationMarkerPublisher(CollisionConsumer, HasROS2Node):
     """
 
     def __post_init__(self):
+        """
+        Creates the marker publisher and registers this publisher as a collision
+        consumer of the world.
+        """
         self._publisher = self.node.create_publisher(
             MarkerArray, self.topic_name, self.qos_profile
         )
@@ -208,7 +216,7 @@ class CollisionVisualizationMarkerPublisher(CollisionConsumer, HasROS2Node):
         """
         self.world.collision_manager.remove_collision_consumer(consumer=self)
 
-    def on_world_model_update(self, *, world: World):
+    def on_world_model_update(self, *, world: World) -> None:
         self._root_frame_name = str(world.root.name)
 
     def on_collision_matrix_update(self):

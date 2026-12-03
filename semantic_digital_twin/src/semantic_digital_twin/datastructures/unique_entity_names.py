@@ -1,3 +1,7 @@
+"""
+Names for entities in formats that identify everything by a unique name.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

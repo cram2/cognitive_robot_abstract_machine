@@ -1,3 +1,7 @@
+"""
+The bases of the converters between ROS 2 messages and their semDT representation.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

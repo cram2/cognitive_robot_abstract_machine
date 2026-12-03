@@ -1,3 +1,9 @@
+"""
+Infers concepts about a world with Ripple Down Rules.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from os.path import dirname
 
@@ -36,6 +42,10 @@ class WorldReasoner:
     """
 
     def __post_init__(self):
+        """
+        Creates the case reasoner over :attr:`world`, with the rules in
+        :attr:`model_directory`.
+        """
         self.reasoner = CaseReasoner(
             case=self.world, model_directory=self.model_directory
         )

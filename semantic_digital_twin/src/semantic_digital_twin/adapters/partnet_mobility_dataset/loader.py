@@ -1,3 +1,9 @@
+"""
+Loads articulated assets of the PartNet-Mobility dataset into worlds.
+"""
+
+from __future__ import annotations
+
 import logging
 import os
 import subprocess
@@ -93,7 +99,7 @@ class PartNetMobilityDatasetLoader:
         self._apply_semantics_to_world(world=world, model_id=model_id)
         return world
 
-    def _apply_semantics_to_world(self, *, world: World, model_id: int):
+    def _apply_semantics_to_world(self, *, world: World, model_id: int) -> None:
         """
         Apply the semantics of a model to the world by creating semantic annotations.
 
@@ -121,7 +127,7 @@ class PartNetMobilityDatasetLoader:
             with world.modify_world():
                 world.add_semantic_annotation(semantic_annotation=semantic_annotation)
 
-    def _add_missing_information_to_limit_tags(self, *, file_path: str):
+    def _add_missing_information_to_limit_tags(self, *, file_path: str) -> None:
         """
         Add the missing information to all limit tags in a URDF file.
 
@@ -189,6 +195,10 @@ class PartNetMobilityDatasetLoader:
 
     @classmethod
     def class_name_from_label(cls, *, label: str) -> str:
+        """
+        :return: The class name of a PartNet label: the label without ``_body``, in upper camel
+            case.
+        """
         # remove _body
         label = label.replace("_body", "")
 

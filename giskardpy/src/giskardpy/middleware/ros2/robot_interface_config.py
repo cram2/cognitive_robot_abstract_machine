@@ -1,3 +1,8 @@
+"""
+How Giskard reads the state of a robot and commands it: simulated in place, or in a
+closed loop with the real robot.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

@@ -1,3 +1,7 @@
+"""
+The orders of derivatives of a position, and maps from them to values.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,7 +23,9 @@ class Derivatives(IntEnum):
     jerk = 3
 
     @classmethod
-    def range(cls, *, start: Derivatives, stop: Derivatives, step: int = 1):
+    def range(
+        cls, *, start: Derivatives, stop: Derivatives, step: int = 1
+    ) -> list[Derivatives]:
         """
         Includes stop!
         """
@@ -67,11 +73,17 @@ class DerivativeMap(Generic[T]):
         )
 
     def __mul__(self, other: float) -> DerivativeMap[T]:
+        """
+        :return: This map with every value that is not ``None`` multiplied by ``other``.
+        """
         return self._broadcast_callable(
             operand=lambda v: v * other if v is not None else None
         )
 
     def __add__(self, other: float) -> DerivativeMap[T]:
+        """
+        :return: This map with ``other`` added to every value that is not ``None``.
+        """
         return self._broadcast_callable(
             operand=lambda v: v + other if v is not None else None
         )

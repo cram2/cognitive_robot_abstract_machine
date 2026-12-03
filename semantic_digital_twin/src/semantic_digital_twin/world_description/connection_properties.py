@@ -1,3 +1,8 @@
+"""
+Properties of connections: joint dynamics, and the servos and drives that move them
+in a physical simulation.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, replace

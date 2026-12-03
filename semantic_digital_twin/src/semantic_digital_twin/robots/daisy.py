@@ -103,6 +103,10 @@ class DAiSyJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyLeftGripperLeftFinger(Finger):
+    """
+    The left finger of the DAiSy's left gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -125,6 +129,10 @@ class DAiSyLeftGripperLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyLeftGripperRightFinger(Finger):
+    """
+    The right finger of the DAiSy's left gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -147,6 +155,10 @@ class DAiSyLeftGripperRightFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyRightGripperLeftFinger(Finger):
+    """
+    The left finger of the DAiSy's right gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -169,6 +181,10 @@ class DAiSyRightGripperLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyRightGripperRightFinger(Finger):
+    """
+    The right finger of the DAiSy's right gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -350,6 +366,10 @@ class DAiSyRightGripper(
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyLeftArm(Arm[DAiSyLeftGripper]):
+    """
+    The left arm of the DAiSy, ending in its left gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -390,6 +410,10 @@ class DAiSyLeftArm(Arm[DAiSyLeftGripper]):
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyRightArm(Arm[DAiSyRightGripper]):
+    """
+    The right arm of the DAiSy, ending in its right gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 

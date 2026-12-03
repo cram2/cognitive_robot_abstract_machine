@@ -1,3 +1,8 @@
+"""
+Executors that tick statecharts, the pacers that set how fast they loop, and the
+extensions that add behaviour around them.
+"""
+
 from __future__ import annotations
 
 import logging

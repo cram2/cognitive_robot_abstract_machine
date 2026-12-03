@@ -119,6 +119,11 @@ class FetchWorldServer(HasROS2Node):
 
 @dataclass(kw_only=True)
 class NoServiceFoundError(Exception):
+    """
+    Raised when no world fetcher service with the given suffix is found in the ROS 2
+    network.
+    """
+
     service_suffix: str
 
 

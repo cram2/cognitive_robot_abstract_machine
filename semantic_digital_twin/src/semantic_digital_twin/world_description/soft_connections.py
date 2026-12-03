@@ -55,7 +55,10 @@ class PiecewiseConstantCurvatureConnection(Connection):
         return result
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Rebuild the connection from :meth:`to_json`'s output.
+        """
         tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
         return cls(
             name=from_json(data["name"]),
@@ -229,7 +232,10 @@ class CosseratRodConnection(Connection):
         return result
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Rebuild the connection from :meth:`to_json`'s output.
+        """
         tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
         return cls(
             name=from_json(data["name"]),

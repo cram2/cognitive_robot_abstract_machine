@@ -272,6 +272,12 @@ class RoboKudoActionClient:
 
 
 def main_cli(args: list[str] | None = None) -> None:
+    """
+    Send one test query from the command line and wait until it is done;
+    ``--preempt_timer`` cancels it after that many seconds.
+
+    :param args: The ROS arguments ``rclpy`` is initialized with.
+    """
     parser = argparse.ArgumentParser(description="RoboKudo Action Client")
     parser.add_argument(
         "--preempt_timer",

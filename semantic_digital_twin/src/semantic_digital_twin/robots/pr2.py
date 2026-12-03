@@ -188,6 +188,10 @@ class PR2BaseLidar(Lidar):
 
 @dataclass(eq=False, kw_only=True)
 class PR2RightGripperLeftFinger(Finger):
+    """
+    The left finger of the PR2's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -210,6 +214,10 @@ class PR2RightGripperLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class PR2RightGripperRightFinger(Finger):
+    """
+    The right finger of the PR2's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -232,6 +240,10 @@ class PR2RightGripperRightFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class PR2LeftGripperLeftFinger(Finger):
+    """
+    The left finger of the PR2's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -254,6 +266,10 @@ class PR2LeftGripperLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class PR2LeftGripperRightFinger(Finger):
+    """
+    The right finger of the PR2's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         return
 
@@ -403,6 +419,10 @@ class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFin
 
 @dataclass(eq=False, kw_only=True)
 class PR2Neck(Neck[PR2KinectV1], ServoedRobotPart):
+    """
+    The neck of the PR2, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self):
 
         controlled_joints = [
@@ -488,6 +508,10 @@ class PR2Arm(
 
 @dataclass(eq=False, kw_only=True)
 class PR2LeftArm(PR2Arm[PR2LeftGripper]):
+    """
+    The left arm of the PR2, ending in its left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             PR2Joint.LEFT_SHOULDER_PAN,
@@ -544,6 +568,10 @@ class PR2LeftArm(PR2Arm[PR2LeftGripper]):
 
 @dataclass(eq=False, kw_only=True)
 class PR2RightArm(PR2Arm[PR2RightGripper]):
+    """
+    The right arm of the PR2, ending in its right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             PR2Joint.RIGHT_SHOULDER_PAN,
@@ -597,6 +625,10 @@ class PR2Torso(
     HasNeck[PR2Neck],
     ServoedRobotPart,
 ):
+    """
+    The torso of the PR2, carrying its arms and its neck.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, *, robot_root: KinematicStructureEntity
@@ -739,7 +771,12 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
     def _get_root_body_name(cls) -> str:
         return "base_footprint"
 
-    def _setup_velocity_limits(self):
+    def _setup_velocity_limits(self) -> None:
+        """
+        Tighten the velocity limit of every 1-DOF connection to 1, and those of the head
+        tilt and of the shoulder pan and lift joints to the PR2's own values; replaces
+        :meth:`AbstractRobot._setup_velocity_limits`.
+        """
         vel_limits = defaultdict(
             lambda: 1.0,
             {

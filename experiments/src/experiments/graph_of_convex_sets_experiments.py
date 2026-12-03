@@ -402,6 +402,10 @@ class GraphOfConvexSetsFreespaceBenchmark:
         free_space_simple_set_count = len(list(free_space.simple_sets))
 
         def _materialise_free_space():
+            """
+            :return: The free space as a collection of volumetric bounding boxes in the world's
+                root frame.
+            """
             return BoundingBoxCollection.from_event(
                 box_type=VolumetricBoundingBox,
                 reference_frame=world.root,
@@ -413,6 +417,10 @@ class GraphOfConvexSetsFreespaceBenchmark:
         )
 
         def _compute_connectivity():
+            """
+            :return: The graph over the boxes of the free space, its edges connecting the boxes
+                that touch.
+            """
             graph_of_convex_sets = VolumetricGraphOfBoundingBoxes(
                 world=world, search_space=search_space
             )
@@ -465,6 +473,9 @@ class GraphOfConvexSetsFreespaceBenchmark:
         )
 
         def _grow_convex_polygons():
+            """
+            :return: The graph of convex polygons of the world's free space.
+            """
             return GraphOfConvexPolygons.from_world(
                 world=world, search_space=search_space
             )

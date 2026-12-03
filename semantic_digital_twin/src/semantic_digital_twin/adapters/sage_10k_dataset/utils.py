@@ -1,3 +1,7 @@
+"""
+Sage10k scenes for demonstrations, and a helper to add an HSR to a scene.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -33,8 +37,13 @@ class Sage10kActionableScenes(StrEnum):
     AMERICAN_BUFFET_RESTAURANT = "https://huggingface.co/datasets/nvidia/SAGE-10k/resolve/main/scenes/20251213_172548_layout_edf26267.zip"
 
 
-def create_hsrb_in_world(world: World):
+def create_hsrb_in_world(world: World) -> HSRB:
+    """
+    Adds an HSRB to ``world``, its base moved by an omnidirectional drive below an
+    ``odom_combined`` body.
 
+    :return: The HSRB in ``world``.
+    """
     urdf_dir = os.path.join(
         Path(files("semantic_digital_twin")).parent.parent.parent,
         "coraplex",

@@ -1,3 +1,7 @@
+"""
+Lidars, and the sources their readings come from.
+"""
+
 # %% Imports
 from __future__ import annotations
 

@@ -97,6 +97,10 @@ class FBXGlobalSettings:
     """
 
     def __post_init__(self):
+        """
+        Reads the up, front and coordinate axes from the global settings of the FBX
+        file.
+        """
         fbx = self.fbx_loader
 
         self.up_axis = CoordinateAxis.from_fbx(

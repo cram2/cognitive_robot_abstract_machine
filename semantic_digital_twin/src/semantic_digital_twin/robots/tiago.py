@@ -138,6 +138,10 @@ class TiagoJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoLeftThumb(Finger):
+    """
+    The thumb of the Tiago's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -160,6 +164,10 @@ class TiagoLeftThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoLeftIndexFinger(Finger):
+    """
+    The index finger of the Tiago's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -182,6 +190,10 @@ class TiagoLeftIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoRightThumb(Finger):
+    """
+    The thumb of the Tiago's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -204,6 +216,10 @@ class TiagoRightThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoRightIndexFinger(Finger):
+    """
+    The index finger of the Tiago's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -288,6 +304,10 @@ class TiagoGripper(EndEffector, HasParallelGripperCommandServer, ABC):
 class TiagoLeftGripper(
     TiagoGripper, HasTwoFingers[TiagoLeftThumb, TiagoLeftIndexFinger]
 ):
+    """
+    The left gripper of the Tiago.
+    """
+
     @classproperty
     def finger_joint(cls) -> TiagoJoint:
         return TiagoJoint.LEFT_GRIPPER_FINGER
@@ -314,6 +334,10 @@ class TiagoLeftGripper(
 class TiagoRightGripper(
     TiagoGripper, HasTwoFingers[TiagoRightThumb, TiagoRightIndexFinger]
 ):
+    """
+    The right gripper of the Tiago.
+    """
+
     @classproperty
     def finger_joint(cls) -> TiagoJoint:
         return TiagoJoint.RIGHT_GRIPPER_FINGER
@@ -338,6 +362,10 @@ class TiagoRightGripper(
 
 @dataclass(eq=False, kw_only=True)
 class TiagoLeftArm(Arm[TiagoLeftGripper]):
+    """
+    The left arm of the Tiago, ending in its left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             TiagoJoint.LEFT_ARM_1,
@@ -385,6 +413,10 @@ class TiagoLeftArm(Arm[TiagoLeftGripper]):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoRightArm(Arm[TiagoRightGripper]):
+    """
+    The right arm of the Tiago, ending in its right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             TiagoJoint.RIGHT_ARM_1,
@@ -469,6 +501,10 @@ class TiagoCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoNeck(Neck[TiagoCamera]):
+    """
+    The neck of the Tiago, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             TiagoJoint.HEAD_1,
@@ -503,6 +539,10 @@ class TiagoNeck(Neck[TiagoCamera]):
 class TiagoTorso(
     Torso, HasLeftRightArm[TiagoLeftArm, TiagoRightArm], HasNeck[TiagoNeck]
 ):
+    """
+    The torso of the Tiago, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             TiagoJoint.TORSO_LIFT,
@@ -799,6 +839,10 @@ class ServoedByItsMujocoModel(ServoedRobotPart, ABC):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoLeftThumb(Finger):
+    """
+    The thumb of the TIAGo MuJoCo model's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -822,6 +866,10 @@ class TiagoMujocoLeftThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoLeftIndexFinger(Finger):
+    """
+    The index finger of the TIAGo MuJoCo model's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -845,6 +893,10 @@ class TiagoMujocoLeftIndexFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoRightThumb(Finger):
+    """
+    The thumb of the TIAGo MuJoCo model's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -868,6 +920,10 @@ class TiagoMujocoRightThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoRightIndexFinger(Finger):
+    """
+    The index finger of the TIAGo MuJoCo model's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -1008,6 +1064,10 @@ class TiagoMujocoRightGripper(
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoLeftArm(Arm[TiagoMujocoLeftGripper], ServoedByItsMujocoModel):
+    """
+    The left arm of the TIAGo MuJoCo model, ending in its left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -1040,6 +1100,10 @@ class TiagoMujocoLeftArm(Arm[TiagoMujocoLeftGripper], ServoedByItsMujocoModel):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoRightArm(Arm[TiagoMujocoRightGripper], ServoedByItsMujocoModel):
+    """
+    The right arm of the TIAGo MuJoCo model, ending in its right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -1117,6 +1181,10 @@ class TiagoMujocoCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoNeck(Neck[TiagoMujocoCamera], ServoedByItsMujocoModel):
+    """
+    The neck of the TIAGo MuJoCo model, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -1144,6 +1212,10 @@ class TiagoMujocoTorso(
     HasNeck[TiagoMujocoNeck],
     ServoedByItsMujocoModel,
 ):
+    """
+    The torso of the TIAGo MuJoCo model, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 

@@ -1,3 +1,7 @@
+"""
+Errors raised while asking a part finding server for the parts of an object.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

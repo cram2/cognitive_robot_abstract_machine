@@ -1,3 +1,9 @@
+"""
+Runs Giskard as a ROS node that simulates Tracy in place, without hardware.
+"""
+
+from __future__ import annotations
+
 from rclpy.node import Node
 
 from giskardpy.middleware.ros2.giskard import Giskard

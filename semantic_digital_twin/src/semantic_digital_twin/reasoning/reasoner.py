@@ -1,3 +1,7 @@
+"""
+Infers concepts about cases with Ripple Down Rules.
+"""
+
 from __future__ import annotations
 
 from collections import UserDict

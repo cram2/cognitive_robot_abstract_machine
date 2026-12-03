@@ -1,3 +1,9 @@
+"""
+Errors raised while using the database.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from krrood.exceptions import DataclassException

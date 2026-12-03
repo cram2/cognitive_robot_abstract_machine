@@ -332,7 +332,7 @@ class Aperture(HasRootRegion):
             relationship=relationship,
         )
 
-    def _remove_aperture_geometry_from_parent(self, *, parent: HasRootBody):
+    def _remove_aperture_geometry_from_parent(self, *, parent: HasRootBody) -> None:
         """
         Remove the geometry of the aperture from the parent body's collision and visual
         geometry.
@@ -714,7 +714,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         return float(floor.floor_plane[0].z)
 
-    def drive_to_floor(self, *, floor: Level):
+    def drive_to_floor(self, *, floor: Level) -> None:
         """
         Drives the elevator to the floor given
         """
@@ -773,7 +773,10 @@ class Cabinet(Furniture, HasCaseAsRootBody, HasDoors, HasDrawers):
 
 
 @dataclass(eq=False, kw_only=True)
-class Fridge(Cabinet): ...
+class Fridge(Cabinet):
+    """
+    A cabinet that keeps its contents cool.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -790,19 +793,31 @@ class TumbleDryer(HasCaseAsRootBody, HasDoors, HasDrawers):
 
 
 @dataclass(eq=False, kw_only=True)
-class Oven(HasRootBody, HasDoors): ...
+class Oven(HasRootBody, HasDoors):
+    """
+    An appliance that cooks food by heating it behind its doors.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Dresser(Cabinet): ...
+class Dresser(Cabinet):
+    """
+    A cabinet whose drawers hold clothes.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Cupboard(Cabinet): ...
+class Cupboard(Cabinet):
+    """
+    A cabinet for dishes or food.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Wardrobe(Cabinet): ...
+class Wardrobe(Cabinet):
+    """
+    A cabinet for hanging clothes.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -896,19 +911,31 @@ class Room(SemanticAnnotation):
 
 
 @dataclass(eq=False, kw_only=True)
-class Kitchen(Room): ...
+class Kitchen(Room):
+    """
+    A room for cooking.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Bedroom(Room): ...
+class Bedroom(Room):
+    """
+    A room for sleeping.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Bathroom(Room): ...
+class Bathroom(Room):
+    """
+    A room for washing, with a bath or a shower.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class LivingRoom(Room): ...
+class LivingRoom(Room):
+    """
+    A room for sitting and relaxing.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -942,15 +969,24 @@ class Level(HasRootRegion):
 
 
 @dataclass(eq=False, kw_only=True)
-class GroundFloor(Level): ...
+class GroundFloor(Level):
+    """
+    The level of a building at the height of the ground outside.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class FirstFloor(Level): ...
+class FirstFloor(Level):
+    """
+    The level of a building directly above its ground floor.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class SecondFloor(Level): ...
+class SecondFloor(Level):
+    """
+    The level of a building directly above its first floor.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -965,6 +1001,9 @@ class Wall(HasApertures):
 
     @property
     def doors(self) -> Iterable[Door]:
+        """
+        :return: Every door whose entry way lies, at least by a tenth, inside this wall.
+        """
         return [
             door
             for door in self._world.get_semantic_annotations_by_type(
@@ -1145,7 +1184,10 @@ class MustardBottle(Bottle):
 
 
 @dataclass(eq=False, kw_only=True)
-class DrinkingContainer(Container, Tableware): ...
+class DrinkingContainer(Container, Tableware):
+    """
+    A container to drink from, such as a cup or a glass.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -1163,11 +1205,17 @@ class Mug(HasHandle, HasRim, DrinkingContainer):
 
 
 @dataclass(eq=False, kw_only=True)
-class CookingContainer(Container, Cookware): ...
+class CookingContainer(Container, Cookware):
+    """
+    A container to cook food in, such as a pot.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Lid(Cookware): ...
+class Lid(Cookware):
+    """
+    A cover for a piece of cookware.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -2216,11 +2264,17 @@ class Sink(HasRootBody):
 
 
 @dataclass(eq=False, kw_only=True)
-class Kettle(CookingContainer): ...
+class Kettle(CookingContainer):
+    """
+    A cooking container for boiling water.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class Decor(HasRootBody): ...
+class Decor(HasRootBody):
+    """
+    An object that is there for decoration.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -2294,11 +2348,17 @@ class GarbageBin(HasRootBody):
 
 
 @dataclass(eq=False, kw_only=True)
-class Drone(HasRootBody): ...
+class Drone(HasRootBody):
+    """
+    An unmanned flying robot.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
-class ProcthorBox(HasRootBody): ...
+class ProcthorBox(HasRootBody):
+    """
+    A box of a ProcTHOR scene.
+    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -2345,7 +2405,10 @@ class Book(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class BookFront(HasRootBody): ...
+class BookFront(HasRootBody):
+    """
+    The front cover of a :class:`Book`.
+    """
 
 
 @dataclass(eq=False, kw_only=True)

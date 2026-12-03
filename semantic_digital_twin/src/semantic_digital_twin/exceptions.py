@@ -1382,6 +1382,11 @@ class InvalidHingeActiveAxis(UsageError):
 
 @dataclass(kw_only=True)
 class SemanticAnnotationNotInWorldError(UsageError):
+    """
+    Raised when an operation needs the world of a semantic annotation that belongs to
+    none.
+    """
+
     semantic_annotation: SemanticAnnotation
 
     def error_message(self) -> str:
@@ -1396,6 +1401,11 @@ class SemanticAnnotationNotInWorldError(UsageError):
 
 @dataclass(kw_only=True)
 class MissingWorldModificationContextError(UsageError):
+    """
+    Raised when a method that modifies the world model is called outside a world
+    modification context.
+    """
+
     function: Callable
 
     def _public_function_name(self) -> str:
@@ -1446,6 +1456,11 @@ class MismatchingPublishChangesAttribute(UsageError):
 
 @dataclass(kw_only=True)
 class MissingPublishChangesKWARG(UsageError):
+    """
+    Raised when a synchronizer is notified without ``publish_changes`` passed as a
+    keyword argument.
+    """
+
     kwargs: dict[str, Any]
 
     def error_message(self) -> str:
@@ -1598,6 +1613,10 @@ class ApplyMissedMessagesWhileWorldIsBeingModifiedError(UsageError):
 
 @dataclass(kw_only=True)
 class DuplicateWorldEntityError(UsageError):
+    """
+    Raised when a lookup that must find one world entity finds several.
+    """
+
     world_entities: list[WorldEntity]
 
     def error_message(self) -> str:
@@ -1736,6 +1755,10 @@ class DatasetServerError(ParsingError):
 
 @dataclass(kw_only=True)
 class WorldEntityNotFoundError(UsageError):
+    """
+    Raised when no world entity has the name or hash looked up.
+    """
+
     name_or_hash: str | PrefixedName | int
 
     suggestions: list[str | PrefixedName] = field(default_factory=list)
@@ -1945,6 +1968,10 @@ class MissingWorldError(UsageError):
 
 @dataclass(kw_only=True)
 class WorldEntityWithIDNotFoundError(WorldEntityNotFoundError):
+    """
+    Raised when no world entity has the id looked up.
+    """
+
     name_or_hash: UUID = None
 
     def error_message(self) -> str:
@@ -1960,6 +1987,10 @@ class WorldEntityWithIDNotFoundError(WorldEntityNotFoundError):
 
 @dataclass(kw_only=True)
 class AlreadyBelongsToAWorldError(UsageError):
+    """
+    Raised when an entity that belongs to one world is added to another.
+    """
+
     world: World
     type_trying_to_add: type[WorldEntity]
 
@@ -2069,11 +2100,19 @@ class CollisionCheckingError(DataclassException):
 
 @dataclass(kw_only=True)
 class InvalidCollisionCheckError(CollisionCheckingError):
+    """
+    Base of the errors raised for a collision check that cannot be performed.
+    """
+
     collision_check: CollisionCheck
 
 
 @dataclass(kw_only=True)
 class NegativeCollisionCheckingDistanceError(InvalidCollisionCheckError):
+    """
+    Raised when a collision check has a negative distance.
+    """
+
     def error_message(self) -> str:
         return f"Distance must be positive, got {self.collision_check.distance}"
 
@@ -2083,6 +2122,10 @@ class NegativeCollisionCheckingDistanceError(InvalidCollisionCheckError):
 
 @dataclass(kw_only=True)
 class InvalidBodiesInCollisionCheckError(InvalidCollisionCheckError):
+    """
+    Raised when a collision check is between a body and itself.
+    """
+
     def error_message(self) -> str:
         return f"Body_a and body_b must be different, got {self.collision_check.body_a} and {self.collision_check.body_b}"
 
@@ -2092,6 +2135,10 @@ class InvalidBodiesInCollisionCheckError(InvalidCollisionCheckError):
 
 @dataclass(kw_only=True)
 class BodyHasNoGeometryError(InvalidCollisionCheckError):
+    """
+    Raised when a body of a collision check has no collision shapes.
+    """
+
     def error_message(self) -> str:
         bodies_without_geometry = [
             body

@@ -1,3 +1,7 @@
+"""
+Loads articulated objects of the ArtVIP dataset into worlds.
+"""
+
 from __future__ import annotations
 
 import logging

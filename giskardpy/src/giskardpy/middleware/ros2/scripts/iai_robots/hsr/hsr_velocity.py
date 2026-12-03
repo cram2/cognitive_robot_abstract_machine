@@ -1,3 +1,9 @@
+"""
+Runs Giskard as a ROS node that commands the real HSR through its velocity controllers.
+"""
+
+from __future__ import annotations
+
 from datetime import timedelta
 
 from giskardpy.middleware.ros2.giskard import Giskard

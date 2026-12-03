@@ -1,3 +1,8 @@
+"""
+Collision checks between pairs of bodies, the collision matrix that collects them, and
+the rules that build it.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -49,6 +54,9 @@ class CollisionCheck(SubclassJSONSerializer):
     """
 
     def copy_for_world(self, *, world: World) -> Self:
+        """
+        :return: This check between the bodies with the same ids in ``world``.
+        """
         return CollisionCheck(
             body_a=world.get_world_entity_with_id_by_id(id=self.body_a.id),
             body_b=world.get_world_entity_with_id_by_id(id=self.body_b.id),
@@ -166,7 +174,10 @@ class CollisionMatrix:
     def __hash__(self):
         return hash(id(self))
 
-    def apply_buffer(self, *, buffer: float):
+    def apply_buffer(self, *, buffer: float) -> None:
+        """
+        Widen the distance of every check that has one by ``buffer``.
+        """
         self.collision_checks = {
             CollisionCheck(
                 body_a=check.body_a,
@@ -180,6 +191,10 @@ class CollisionMatrix:
 
     @classmethod
     def create_all_checks(cls, *, distance: float, world: World) -> Self:
+        """
+        :return: A matrix checking every pair of bodies with collision shapes in ``world``
+            at ``distance``.
+        """
         return CollisionMatrix(
             collision_checks={
                 CollisionCheck(body_a=body_a, body_b=body_b, distance=distance)
@@ -187,7 +202,7 @@ class CollisionMatrix:
             }
         )
 
-    def add_collision_checks(self, *, collision_checks: set[CollisionCheck]):
+    def add_collision_checks(self, *, collision_checks: set[CollisionCheck]) -> None:
         """
         Adds collision checks to the matrix.
 
@@ -198,7 +213,10 @@ class CollisionMatrix:
             self.collision_checks - collision_checks
         ) | collision_checks
 
-    def remove_collision_checks(self, *, collision_checks: set[CollisionCheck]):
+    def remove_collision_checks(self, *, collision_checks: set[CollisionCheck]) -> None:
+        """
+        Remove the checks of the given body pairs from the matrix.
+        """
         self.collision_checks -= collision_checks
 
     def is_collision_groups_combination_checked(
@@ -233,7 +251,7 @@ class CollisionRule(ABC):
     """
 
     @abstractmethod
-    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix):
+    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix) -> None:
         """
         Modifies the collision matrix by adding or removing collision checks.
         """
@@ -244,7 +262,7 @@ class CollisionRule(ABC):
         """
         return self._last_world_model_version == world._model_manager.version
 
-    def update(self, *, world: World):
+    def update(self, *, world: World) -> None:
         """
         Updates the collision rule based on the current state of the world, if the world
         model has changed.
@@ -257,7 +275,7 @@ class CollisionRule(ABC):
         self._last_world_model_version = world._model_manager.version
 
     @abstractmethod
-    def _update(self, *, world: World):
+    def _update(self, *, world: World) -> None:
         """
         Specific update logic for the collision rule.
 

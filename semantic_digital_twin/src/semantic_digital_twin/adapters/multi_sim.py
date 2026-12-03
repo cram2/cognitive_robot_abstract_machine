@@ -392,7 +392,7 @@ class EntityConverter(ABC):
     """
 
     @classmethod
-    def convert(cls, *, entity: entity_type, **kwargs) -> dict[str, Any]:  # type: ignore
+    def convert(cls, *, entity: entity_type, **kwargs: Any) -> dict[str, Any]:  # type: ignore
         """
         Converts an entity object to a dictionary of properties for Multiverse simulator.
 
@@ -1556,13 +1556,21 @@ class MujocoBody(UniqueSimulatorProperty):
 
 
 @dataclass(kw_only=True)
-class MujocoConverter(EntityConverter, ABC): ...
+class MujocoConverter(EntityConverter, ABC):
+    """
+    Base of the converters that turn world entities into the properties of MuJoCo
+    elements.
+    """
 
 
 @dataclass(kw_only=True)
 class MujocoKinematicStructureEntityConverter(
     MujocoConverter, KinematicStructureEntityConverter, ABC
 ):
+    """
+    Converts a kinematic structure entity to the properties of a MuJoCo body.
+    """
+
     pos_str: str = "pos"
     quat_str: str = "quat"
 
@@ -1796,6 +1804,11 @@ class MujocoJointConverter(ConnectionConverter, ABC):
 
 @dataclass(kw_only=True)
 class Mujoco1DOFJointConverter(MujocoJointConverter, Connection1DOFConverter):
+    """
+    Converts a connection with one degree of freedom to the properties of a MuJoCo
+    joint along or about its axis, within its range.
+    """
+
     axis_str: str = "axis"
     range_str: str = "range"
 
@@ -1843,6 +1856,11 @@ class MujocoScrewAxisJointConverter(
 
 @dataclass(kw_only=True)
 class Mujoco6DOFJointConverter(MujocoJointConverter, Connection6DOFConverter):
+    """
+    Converts a connection with six degrees of freedom to the properties of a MuJoCo
+    free joint.
+    """
+
     type: mujoco.mjtJoint = mujoco.mjtJoint.mjJNT_FREE
 
 
@@ -2472,6 +2490,11 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
         return self._in_odom(base_velocity=numpy.array([forward_velocity, 0.0]))
 
     def build(self, *, builder: MujocoBuilder) -> None:
+        """
+        Like :meth:`MujocoWheeledDriveJoints.build`; when servoed, the forward velocity
+        actuator also gets a servo on the slide along y, named :attr:`sideways_servo_name`,
+        for the part of the forward velocity along the y of ``odom``.
+        """
         super().build(builder=builder)
         if not self.servoed:
             return
@@ -2512,6 +2535,11 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
 
 @dataclass(kw_only=True)
 class MujocoActuatorConverter(ActuatorConverter, ABC):
+    """
+    Base of the converters that turn an actuator into the properties of a MuJoCo
+    actuator.
+    """
+
     entity_type: ClassVar[type[Actuator]] = Actuator
 
 
@@ -2654,7 +2682,7 @@ class MultiSimBuilder(ABC):
     The name every entity of the last world built is built under.
     """
 
-    def build_world(self, *, world: World, file_path: str):
+    def build_world(self, *, world: World, file_path: str) -> None:
         """
         Builds the world in the simulator and saves it to a file.
 
@@ -2715,7 +2743,7 @@ class MultiSimBuilder(ABC):
 
         self._end_build(file_path=file_path)
 
-    def build_body(self, *, body: Body):
+    def build_body(self, *, body: Body) -> None:
         """
         Builds a body in the simulator including its shapes.
 
@@ -2737,7 +2765,7 @@ class MultiSimBuilder(ABC):
             elif isinstance(additional_property, MultiSimLight):
                 self._build_light(light=additional_property)
 
-    def build_region(self, *, region: Region):
+    def build_region(self, *, region: Region) -> None:
         """
         Builds a region in the simulator including its shapes.
 
@@ -2750,7 +2778,7 @@ class MultiSimBuilder(ABC):
             )
 
     @abstractmethod
-    def _start_build(self, *, file_path: str):
+    def _start_build(self, *, file_path: str) -> None:
         """
         Starts the building process for the simulator.
 
@@ -2759,7 +2787,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _end_build(self, *, file_path: str):
+    def _end_build(self, *, file_path: str) -> None:
         """
         Ends the building process for the simulator and saves the world to a file.
 
@@ -2768,7 +2796,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_body(self, *, body: Body):
+    def _build_body(self, *, body: Body) -> None:
         """
         Builds a body in the simulator.
 
@@ -2777,7 +2805,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_region(self, *, region: Region):
+    def _build_region(self, *, region: Region) -> None:
         """
         Builds a region in the simulator.
 
@@ -2805,7 +2833,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_connection(self, *, connection: Connection):
+    def _build_connection(self, *, connection: Connection) -> None:
         """
         Builds a connection in the simulator.
 
@@ -2814,7 +2842,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_actuator(self, *, actuator: Actuator):
+    def _build_actuator(self, *, actuator: Actuator) -> None:
         """
         Builds an actuator in the simulator.
 
@@ -2823,7 +2851,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_camera(self, *, camera: MultiSimCamera):
+    def _build_camera(self, *, camera: MultiSimCamera) -> None:
         """
         Builds a camera in the simulator.
 
@@ -2832,7 +2860,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_light(self, *, light: MultiSimLight):
+    def _build_light(self, *, light: MultiSimLight) -> None:
         """
         Builds a light in the simulator.
 
@@ -2913,7 +2941,7 @@ class MujocoBuilder(MultiSimBuilder):
     geoms is copied, and its texture registered, once.
     """
 
-    def _start_build(self, *, file_path: str):
+    def _start_build(self, *, file_path: str) -> None:
         self.spec = mujoco.MjSpec()
         self.spec.modelname = "scene"
         self.spec.compiler.degree = 0
@@ -2925,7 +2953,7 @@ class MujocoBuilder(MultiSimBuilder):
         self.spec.compiler.boundinertia = self.minimum_inertia
         self._thickened_mesh_paths = {}
 
-    def _end_build(self, *, file_path: str):
+    def _end_build(self, *, file_path: str) -> None:
         self._build_contact_exclusions()
         self._build_equalities()
         self._build_tendons()
@@ -2976,7 +3004,7 @@ class MujocoBuilder(MultiSimBuilder):
         key_element.set("qpos", " ".join(map(str, qpos)))
         tree.write(file_path, encoding="utf-8", xml_declaration=True)
 
-    def _build_body(self, *, body: Body):
+    def _build_body(self, *, body: Body) -> None:
         gravity_compensation = body.get_simulator_property_of_type(
             property_type=GravityCompensation
         )
@@ -2987,7 +3015,7 @@ class MujocoBuilder(MultiSimBuilder):
             entity=body, additional_properties=additional_properties
         )
 
-    def _build_region(self, *, region: Region):
+    def _build_region(self, *, region: Region) -> None:
         self._build_mujoco_body(entity=region)
 
     def _build_shape(
@@ -3327,12 +3355,12 @@ class MujocoBuilder(MultiSimBuilder):
             material.texuniform = texture_uniform
         return material_name
 
-    def _build_connection(self, *, connection: Connection):
+    def _build_connection(self, *, connection: Connection) -> None:
         MujocoConnectionJoints.of(
             connection=connection, world=self.world, element_names=self.element_names
         ).build(builder=self)
 
-    def _build_actuator(self, *, actuator: Actuator):
+    def _build_actuator(self, *, actuator: Actuator) -> None:
         [degree_of_freedom] = actuator.dofs
         self._add_actuator(
             actuator=actuator,
@@ -3420,7 +3448,7 @@ class MujocoBuilder(MultiSimBuilder):
             MujocoActuatorProperty.TRANSMISSION_TYPE: mujoco.mjtTrn.mjTRN_JOINT,
         }
 
-    def _build_camera(self, *, camera: MultiSimCamera):
+    def _build_camera(self, *, camera: MultiSimCamera) -> None:
         camera_name = camera.name
         camera_props = MujocoCameraConverter.convert(entity=camera)
         camera_props.pop("body")
@@ -3432,7 +3460,7 @@ class MujocoBuilder(MultiSimBuilder):
                 action="add",
             )
 
-    def _build_light(self, *, light: MultiSimLight):
+    def _build_light(self, *, light: MultiSimLight) -> None:
         """
         Builds a light in the Mujoco spec, attached to its parent body.
 
@@ -5057,7 +5085,9 @@ class MultiSim(ABC):
             element_names=builder.element_names,
         )
 
-    def start_simulation(self, *, constraints: SimulatorConstraints | None = None):
+    def start_simulation(
+        self, *, constraints: SimulatorConstraints | None = None
+    ) -> None:
         """
         Starts the simulation. This will start one physics simulation thread and render it at 60Hz.
 
@@ -5126,6 +5156,10 @@ class MujocoSimulationSnapshot:
 
 
 class MujocoSim(MultiSim):
+    """
+    Simulates a world in MuJoCo.
+    """
+
     simulator_class: ClassVar[type[BaseSimulator]] = MujocoSimulator
     synchronizer_class: ClassVar[type[MultiSimSynchronizer]] = MujocoSynchronizer
     builder_class: ClassVar[type[MultiSimBuilder]] = MujocoBuilder

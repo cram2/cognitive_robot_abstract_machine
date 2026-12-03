@@ -1,3 +1,7 @@
+"""
+The base of everything that communicates over a ROS 2 node.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

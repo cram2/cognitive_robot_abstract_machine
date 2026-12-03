@@ -176,6 +176,9 @@ class GiskardClientExecutor(Executor):
 
     @property
     def robot(self) -> AbstractRobot:
+        """
+        :return: The first robot in the world.
+        """
         return self.world.get_semantic_annotations_by_type(
             semantic_annotation_type=AbstractRobot
         )[0]

@@ -1,3 +1,7 @@
+"""
+The pixel dimensions of a camera image.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

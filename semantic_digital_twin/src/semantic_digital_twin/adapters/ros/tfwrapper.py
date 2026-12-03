@@ -1,3 +1,7 @@
+"""
+A wrapper around the ROS 2 tf library.
+"""
+
 from __future__ import annotations
 
 import io

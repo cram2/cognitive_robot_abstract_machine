@@ -1,3 +1,7 @@
+"""
+The field of view of a camera.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

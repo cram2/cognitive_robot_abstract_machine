@@ -72,7 +72,7 @@ class ShapeCollection(SubclassJSONSerializer):
             return self.reference_frame._world
         return None
 
-    def dye_shapes(self, *, color: Color):
+    def dye_shapes(self, *, color: Color) -> None:
         """
         Dye all shapes in this collection with the given color.
 
@@ -136,7 +136,11 @@ class ShapeCollection(SubclassJSONSerializer):
     def __contains__(self, shape: Shape) -> bool:
         return shape in self.shapes
 
-    def append(self, *, shape: Shape):
+    def append(self, *, shape: Shape) -> None:
+        """
+        Appends ``shape``, expressed in this collection's reference frame when the
+        collection belongs to a world.
+        """
         if self.world is not None:
             self._transform_shape_to_reference_frame(shape=shape)
         self.shapes.append(shape)

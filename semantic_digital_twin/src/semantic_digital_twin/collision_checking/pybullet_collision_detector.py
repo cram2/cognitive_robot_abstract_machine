@@ -332,6 +332,10 @@ def convert_to_decomposed_obj_and_save_in_tmp(
     trimesh_obj = mesh.mesh
 
     def write(unfinished_file_name: str) -> None:
+        """
+        Write the mesh, or its convex decomposition when it is not convex and a
+        decomposer is given, to ``unfinished_file_name``.
+        """
         Path(unfinished_file_name).write_text(
             trimesh.exchange.obj.export_obj(trimesh_obj)
         )
@@ -476,7 +480,10 @@ class BulletCollisionDetector(CollisionDetector):
                 self.get_all_collision_fks(),
             )
 
-    def add_body(self, *, body: Body):
+    def add_body(self, *, body: Body) -> None:
+        """
+        Add the collision shapes of the body to the Bullet world.
+        """
         o = create_shape_from_body(body=body, mesh_decomposer=self.mesh_decomposer)
         self.kineverse_world.add_collision_object(o)
         self.body_to_bullet_object[body] = o
@@ -491,6 +498,10 @@ class BulletCollisionDetector(CollisionDetector):
     def collision_matrix_to_bullet_query(
         self, *, collision_matrix: CollisionMatrix
     ) -> dict[tuple[bullet.CollisionObject, bullet.CollisionObject], float] | None:
+        """
+        :return: The distance threshold of every check in ``collision_matrix``, keyed by
+            the Bullet objects of its two bodies.
+        """
         return {
             (
                 self.body_to_bullet_object[check.body_a],

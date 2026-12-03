@@ -109,6 +109,10 @@ class MotionControl(TickingExecutorExtension):
             executor.context.world.collision_manager.compute_collisions()
 
     def after_tick(self, *, executor: StatechartExecutor) -> None:
+        """
+        Computes the next command of :attr:`qp_controller` and applies it to the world;
+        does nothing without a controller.
+        """
         if self.qp_controller is None:
             return
         world = executor.context.world

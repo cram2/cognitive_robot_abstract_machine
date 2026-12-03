@@ -238,7 +238,7 @@ class HasRobotParts(ABC):
 
     def _initialize_list_field(
         self, *, field_name: str, types_to_initialize: list[Any]
-    ):
+    ) -> None:
         """
         Helper to initialize all parts matching item_type and append them to a list
         field.
@@ -323,14 +323,14 @@ class AbstractRobotPart(HasRootBody, HasRobotParts, ABC):
         """
 
     @synchronized_attribute_modification
-    def add_joint_state(self, *, joint_state: JointState):
+    def add_joint_state(self, *, joint_state: JointState) -> None:
         """
         Adds a joint state to this semantic annotation.
         """
         self.joint_states.append(joint_state)
         joint_state.assign_to_robot(robot=self._robot)
 
-    def add_joint_states(self, *, joint_states: list[JointState]):
+    def add_joint_states(self, *, joint_states: list[JointState]) -> None:
         """
         Adds multiple joint states to this semantic annotation.
         """
@@ -531,6 +531,11 @@ class ServoedRobotPart(AbstractRobotPart, ABC):
         return False
 
     def _setup_servos(self) -> None:
+        """
+        Like :meth:`AbstractRobotPart._setup_servos`, but declares the servo of every joint
+        in :attr:`drive_of_each_joint`, and compensates gravity when the part
+        :attr:`holds_its_own_weight`.
+        """
         for joint_name, drive in self.drive_of_each_joint.items():
             connection = self._world.get_connection_by_name(name=joint_name)
             self._declare_servo(
@@ -859,7 +864,11 @@ class EndEffector(AbstractRobotPart, ABC):
             configuration.finger_velocity = finger_velocity
         return configuration
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        :raises GripperAxesNotPerpendicular: If :attr:`approach_axis` and
+            :attr:`closing_axis` are not perpendicular.
+        """
         super().__post_init__()
         approach = self.approach_axis.to_np()[:3]
         closing = self.closing_axis.to_np()[:3]
@@ -1173,6 +1182,10 @@ class MobileBase(
         )
 
     def _setup_servos(self) -> None:
+        """
+        Like :meth:`AbstractRobotPart._setup_servos`, but declares the servos of the drive
+        attaching this base's robot to its ``odom``, if the robot has one.
+        """
         drive = self._robot.drive
         if drive is None:
             return

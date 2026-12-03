@@ -1,3 +1,7 @@
+"""
+Lidar sources that read what a real scanner publishes on ROS 2.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

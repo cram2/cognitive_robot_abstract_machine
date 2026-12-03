@@ -224,7 +224,10 @@ class CollisionDetector(WorldEntityWithClassBasedID, abc.ABC):
     def get_all_collision_fks(self) -> np.ndarray:
         return self.world_model_updater.compiled_collision_fks._out
 
-    def get_collision_fk(self, *, body_id: UUID):
+    def get_collision_fk(self, *, body_id: UUID) -> None:
+        """
+        Does nothing and returns ``None``.
+        """
         pass
 
     @abc.abstractmethod

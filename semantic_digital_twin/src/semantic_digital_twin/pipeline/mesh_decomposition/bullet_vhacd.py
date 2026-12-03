@@ -1,3 +1,9 @@
+"""
+Convex decomposition of meshes with Bullet's V-HACD.
+"""
+
+from __future__ import annotations
+
 import logging
 import os
 import tempfile
@@ -5,9 +11,15 @@ from dataclasses import dataclass
 
 import giskardpy_bullet_bindings as bullet
 import trimesh
+from typing_extensions import TYPE_CHECKING
 
 from semantic_digital_twin.pipeline.mesh_decomposition.base import MeshDecomposer
 from semantic_digital_twin.world_description.geometry import Mesh
+
+if TYPE_CHECKING:
+    from krrood_spatial_math.spatial_types import (
+        HomogeneousTransformationMatrix3Dimensional,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +143,13 @@ class BulletVHACDMeshDecomposer(MeshDecomposer):
         return output_path
 
     @staticmethod
-    def _load_convex_parts(*, path: str, origin) -> list[Mesh]:
+    def _load_convex_parts(
+        *, path: str, origin: HomogeneousTransformationMatrix3Dimensional | None
+    ) -> list[Mesh]:
+        """
+        :return: The convex parts of the mesh in the file at ``path``, each placed at
+            ``origin``.
+        """
         loaded = trimesh.load(path, process=False)
         return [
             Mesh.from_trimesh(mesh=part, origin=origin)

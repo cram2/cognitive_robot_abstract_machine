@@ -51,6 +51,10 @@ _APARTMENT_URDF = "package://iai_apartment/urdf/apartment.urdf"
 
 
 def _build_hsrb_world() -> World:
+    """
+    :return: A world of the HSRB below ``map`` and ``odom_combined``, its base moved by
+        an omnidirectional drive whose degrees of freedom have a hardware interface.
+    """
     urdf_parser = URDFParser.from_file(file_path=HSRB.get_ros_file_path())
     world = urdf_parser.create_world()
     HSRB.from_world(world=world)

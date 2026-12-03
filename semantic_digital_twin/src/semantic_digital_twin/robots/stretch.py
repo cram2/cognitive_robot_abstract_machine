@@ -107,6 +107,10 @@ class StretchJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class StretchLeftFinger(Finger):
+    """
+    The left finger of the Stretch's gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -129,6 +133,10 @@ class StretchLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class StretchRightFinger(Finger):
+    """
+    The right finger of the Stretch's gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -203,6 +211,10 @@ class StretchGripper(EndEffector, HasTwoFingers[StretchLeftFinger, StretchRightF
 
 @dataclass(eq=False, kw_only=True)
 class StretchArm(Arm[StretchGripper]):
+    """
+    The telescoping arm of the Stretch, ending in its gripper.
+    """
+
     def setup_hardware_interfaces(self):
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -389,6 +401,10 @@ class StretchNeck(
         StretchCameraInfra2,
     ],
 ):
+    """
+    The neck of the Stretch, carrying the cameras in its head.
+    """
+
     def setup_hardware_interfaces(self):
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -411,6 +427,10 @@ class StretchNeck(
 
 @dataclass(eq=False, kw_only=True)
 class StretchTorso(Torso, HasNeck[StretchNeck], HasOneArm[StretchArm]):
+    """
+    The torso of the Stretch, carrying its arm and its neck.
+    """
+
     def setup_hardware_interfaces(self):
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -558,7 +578,12 @@ class Stretch(AbstractRobot, HasMobileBase[StretchMobileBase]):
             )
         )
 
-    def _setup_velocity_limits(self):
+    def _setup_velocity_limits(self) -> None:
+        """
+        Tighten the velocity limit of every 1-DOF connection to 0.1, and those of the
+        gripper fingers, the wrist yaw and the head joints to the Stretch's own values;
+        replaces :meth:`AbstractRobot._setup_velocity_limits`.
+        """
         vel_limits = defaultdict(lambda: 0.1)
         vel_limits[
             self._world.get_connection_by_name(name=StretchJoint.GRIPPER_LEFT_FINGER)

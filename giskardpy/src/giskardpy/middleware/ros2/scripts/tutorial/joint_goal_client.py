@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Tutorial client that sends Giskard a joint goal for a Universal Robots arm.
+"""
+
 from cramph.statechart import Statechart
 from semantic_digital_twin.adapters.ros import background_node
 from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecutor

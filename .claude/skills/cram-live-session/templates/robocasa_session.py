@@ -1,3 +1,8 @@
+"""
+Template of a live session: a PR2 in a RoboCasa kitchen, driven one action at a time in
+a physical simulation.
+"""
+
 # %% cell setup: a RoboCasa kitchen with a PR2 standing at a counter and an apple on it
 from __future__ import annotations
 

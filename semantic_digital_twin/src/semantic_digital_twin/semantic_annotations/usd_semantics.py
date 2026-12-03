@@ -1,3 +1,7 @@
+"""
+The semantic labels of USD prims.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

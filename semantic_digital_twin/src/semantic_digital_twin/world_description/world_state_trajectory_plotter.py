@@ -177,7 +177,10 @@ class WorldStateTrajectoryPlotter:
     Each degree of freedom will have the same color in each subplot.
     """
 
-    def reset(self, *, initial_state: WorldState, time: float = 0.0):
+    def reset(self, *, initial_state: WorldState, time: float = 0.0) -> None:
+        """
+        Restarts the recorded trajectory at ``initial_state`` and ``time``.
+        """
         self.world_state_trajectory = WorldStateTrajectory.from_world_state(
             state=initial_state, time=time
         )
@@ -334,7 +337,12 @@ class WorldStateTrajectoryPlotter:
             styles[degree_of_freedom_id] = {"color": color, "linestyle": line_style}
         return styles
 
-    def _create_legend(self, *, figure: plt.Figure, axes: list[plt.Axes]):
+    def _create_legend(self, *, figure: plt.Figure, axes: list[plt.Axes]) -> None:
+        """
+        Adds one legend shared by all ``axes`` at the top right of ``figure``, widening
+        the figure when the legend does not fit its right margin; does nothing without
+        labels.
+        """
         # Place a single shared legend at the top-right, outside the plotting area but inside the figure.
         handles, labels = axes[-1].get_legend_handles_labels()
         if not handles:

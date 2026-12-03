@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that simulates the Stretch in place, without hardware.
+"""
+
 from datetime import timedelta
 
 from rclpy.node import Node

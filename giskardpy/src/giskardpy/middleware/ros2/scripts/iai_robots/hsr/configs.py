@@ -1,3 +1,9 @@
+"""
+The robot interface of the HSR.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from giskardpy.middleware.ros2.robot_interface_config import (

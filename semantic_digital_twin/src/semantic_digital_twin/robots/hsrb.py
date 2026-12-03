@@ -115,6 +115,10 @@ class HSRBJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBLeftFinger(Finger):
+    """
+    The left finger of the HSR B's hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -137,6 +141,10 @@ class HSRBLeftFinger(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBRightFinger(Finger):
+    """
+    The right finger of the HSR B's hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -253,6 +261,10 @@ class HSRBGripper(
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHandCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The camera in the HSR B's hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -279,6 +291,10 @@ class HSRBHandCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBArm(Arm[HSRBGripper], HasSensors[HSRBHandCamera], ServoedRobotPart):
+    """
+    The arm of the HSR B, ending in its hand, which carries the hand camera.
+    """
+
     @property
     def drive_of_each_joint(self) -> dict[JointName, JointDrive]:
         wrist = JointDrive(
@@ -339,6 +355,10 @@ class HSRBArm(Arm[HSRBGripper], HasSensors[HSRBHandCamera], ServoedRobotPart):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadCenterCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The center camera in the HSR B's head.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -366,6 +386,10 @@ class HSRBHeadCenterCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadLeftCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The left camera of the stereo pair in the HSR B's head.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -392,6 +416,10 @@ class HSRBHeadLeftCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadRightCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The right camera of the stereo pair in the HSR B's head.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -418,6 +446,10 @@ class HSRBHeadRightCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadRGBDCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The RGB-D sensor in the HSR B's head.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -453,6 +485,10 @@ class HSRBNeck(
     ],
     ServoedRobotPart,
 ):
+    """
+    The neck of the HSR B, carrying the cameras in its head.
+    """
+
     @property
     def drive_of_each_joint(self) -> dict[JointName, JointDrive]:
         head = JointDrive(
@@ -488,6 +524,10 @@ class HSRBNeck(
 
 @dataclass(eq=False, kw_only=True)
 class HSRBTorso(Torso, HasOneArm[HSRBArm], HasNeck[HSRBNeck], ServoedRobotPart):
+    """
+    The torso of the HSR B, lifting its arm and its neck.
+    """
+
     @property
     def drive_of_each_joint(self) -> dict[JointName, JointDrive]:
         """

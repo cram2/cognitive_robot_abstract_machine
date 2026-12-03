@@ -163,6 +163,10 @@ class _CancelBecauseCollisionViolated(CancelStatechart):
         return sm.logic_or(*[node.observes_false for node in self.tasks])
 
     def create_exception(self) -> CollisionViolatedError:
+        """
+        :return: The error listing the violated collisions of every task whose observation is
+            false.
+        """
         return CollisionViolatedError(
             violated_collisions=[
                 violation
@@ -545,6 +549,9 @@ class UpdateTemporaryCollisionRules(MotionStatechartNode, EndedByOwner):
         )
 
     def on_end(self) -> None:
+        """
+        Takes :attr:`temporary_rules` out of force.
+        """
         self.context.world.collision_manager.take_temporary_rules_out_of_force(
             rules=self.temporary_rules
         )
@@ -564,6 +571,10 @@ class SetInitialTemporaryCollisionRules(MotionStatechartNode, SucceedsOnObservin
     """
 
     def build_artifacts(self) -> MotionNodeArtifacts:
+        """
+        Computes :attr:`collision_matrix` under :attr:`temporary_rules` alone, leaving
+        the world's temporary rules as they were.
+        """
         artifacts = MotionNodeArtifacts()
         # safe old rules
         old_temporary_rules = list(self.context.world.collision_manager.temporary_rules)
@@ -588,6 +599,9 @@ class SetInitialTemporaryCollisionRules(MotionStatechartNode, SucceedsOnObservin
         return artifacts
 
     def on_start(self) -> None:
+        """
+        Sets the world's collision matrix to the one :meth:`build_artifacts` computed.
+        """
         self.context.world.collision_manager.set_collision_matrix(
             collision_matrix=self.collision_matrix
         )

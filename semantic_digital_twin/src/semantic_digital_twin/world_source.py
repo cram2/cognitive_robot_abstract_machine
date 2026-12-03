@@ -8,7 +8,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
-from typing_extensions import TYPE_CHECKING, Self
+from typing_extensions import TYPE_CHECKING, Any, Self
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
@@ -59,7 +59,9 @@ class WorldModelParser(WorldSource, ABC):
 
     @classmethod
     @abstractmethod
-    def from_file(cls, *, file_path: str, prefix: str | None = None, **kwargs) -> Self:
+    def from_file(
+        cls, *, file_path: str, prefix: str | None = None, **kwargs: Any
+    ) -> Self:
         """
         Create a parser for the world described by a file.
 

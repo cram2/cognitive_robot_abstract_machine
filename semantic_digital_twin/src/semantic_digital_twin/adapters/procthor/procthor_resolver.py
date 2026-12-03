@@ -1,3 +1,7 @@
+"""
+Maps ProcTHOR object names to the classes that annotate them.
+"""
+
 from __future__ import annotations
 
 import re

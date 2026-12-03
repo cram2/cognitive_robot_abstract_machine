@@ -73,6 +73,7 @@ from semantic_digital_twin.world_description.world_modification import (
 )
 
 if TYPE_CHECKING:
+    from krrood.adapters.json_serializer import JSON_RETURN_TYPE
     from semantic_digital_twin.world_description.degree_of_freedom import (
         DegreeOfFreedom,
     )
@@ -105,7 +106,11 @@ class WorldEntity(Symbol, HasName[PrefixedName]):
     The identifier for this world entity.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Name the entity after its class and hash when it has no name, and add it to the
+        world it is given, if any.
+        """
         if self.name is None:
             self.name = PrefixedName(name=f"{self.__class__.__name__}_{hash(self)}")
         if self._world is not None:
@@ -172,13 +177,17 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
         return self._hash
 
     def to_json(self, **kwargs) -> dict[str, Any]:
+        """
+        Like :meth:`SubclassJSONSerializer.to_json`, plus every dataclass field; a world
+        entity with an id, alone or in a list or set, is written as its id.
+        """
         result = super().to_json(**kwargs)
         introspector = DataclassOnlyIntrospector()
         for field_ in introspector.discover(owner_cls=self.__class__):
             value = getattr(self, field_.public_name)
 
             if isinstance(value, (list, set)):
-                current_result = [
+                current_result: JSON_RETURN_TYPE = [
                     self._item_to_json(item=item, **kwargs) for item in value
                 ]
             else:
@@ -187,7 +196,7 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
         return result
 
     @classmethod
-    def _item_to_json(cls, *, item: Any, **kwargs):
+    def _item_to_json(cls, *, item: Any, **kwargs: Any) -> JSON_RETURN_TYPE:
         """
         Convert an item to JSON format, handling WorldEntityWithID objects by
         serializing their ID.
@@ -199,7 +208,7 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
         return result
 
     def _track_object_in_from_json(
-        self, *, from_json_kwargs
+        self, *, from_json_kwargs: dict[str, Any]
     ) -> WorldEntityWithIDKwargsTracker:
         """
         Add this object to the WorldEntityWithIDKwargsTracker.
@@ -266,7 +275,11 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
         return half_initialized_instance
 
     @classmethod
-    def _item_from_json(cls, *, data: dict[str, Any], **kwargs) -> Any:
+    def _item_from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Any:
+        """
+        Rebuild an item that :meth:`_item_to_json` wrote; an item written as an id is
+        looked up among the entities tracked in ``kwargs``.
+        """
         state = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
         obj = from_json(data, **kwargs)
 
@@ -538,7 +551,10 @@ class KinematicStructureEntity(
     @abstractmethod
     def from_shape_collection(
         cls, *, name: PrefixedName, shape_collection: ShapeCollection
-    ) -> Self: ...
+    ) -> Self:
+        """
+        :return: An entity named ``name`` with the shapes of ``shape_collection``.
+        """
 
     @classmethod
     def from_3d_points(
@@ -620,7 +636,11 @@ class Body(KinematicStructureEntity):
     Inertia properties of the body, or ``None`` if its description gives none.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Name the body after its id when it has no name, and make it the reference frame of
+        its visual and collision shapes, each expressed in the body's own frame.
+        """
         if not self.name:
             self.name = PrefixedName(name=f"body_{self.id}")
 
@@ -746,7 +766,11 @@ class Region(KinematicStructureEntity):
         return result
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Rebuild a region from :meth:`to_json`'s output, with the shapes of its area
+        expressed in the region's frame.
+        """
         result = cls(name=from_json(data["name"]), id=from_json(data["id"]))
         result._track_object_in_from_json(from_json_kwargs=kwargs)
         area = from_json(data["area"], **kwargs)
@@ -866,6 +890,10 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         visited.add(id(self))
 
         def _resolve_item(item: Any) -> list[KinematicStructureEntity]:
+            """
+            :return: The kinematic structure entities of ``item``: the item itself if it is
+                one, those of a semantic annotation not visited yet, and none otherwise.
+            """
             if isinstance(item, KinematicStructureEntity):
                 return [item]
             elif isinstance(item, SemanticAnnotation):
@@ -1179,7 +1207,11 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         return result
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Rebuild a connection from :meth:`to_json`'s output, resolving the world entities it
+        references by their ids.
+        """
         arguments = {}
         for field_ in cls._serialized_fields():
             reference = WorldEntityReference(subject=field_.name)
@@ -1249,6 +1281,9 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
     def _generate_default_name(
         cls, *, parent: KinematicStructureEntity, child: KinematicStructureEntity
     ) -> PrefixedName:
+        """
+        :return: The name ``<parent>_T_<child>``, with the prefix of the child's name.
+        """
         return PrefixedName(
             name=f"{parent.name.name}_T_{child.name.name}", prefix=child.name.prefix
         )
@@ -1382,7 +1417,7 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
             ),
         )
 
-    def update_references_for_world(self, *, world: World):
+    def update_references_for_world(self, *, world: World) -> None:
         """
         Updates the parent and child references of this connection to the given world as
         well as the references from the expression.

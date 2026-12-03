@@ -34,6 +34,9 @@ from krrood_spatial_math.spatial_types import (
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
+    from semantic_digital_twin.world_description.world_entity import (
+        KinematicStructureEntity,
+    )
 
 
 @dataclass(kw_only=True)
@@ -123,7 +126,9 @@ class SoftEndEffector(EndEffector):
         return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
     @classmethod
-    def setup_default_configuration_in_world_below_robot_root(cls, *, robot_root):
+    def setup_default_configuration_in_world_below_robot_root(
+        cls, *, robot_root: KinematicStructureEntity
+    ) -> None:
         pass
 
     def setup_hardware_interfaces(self):
@@ -140,7 +145,9 @@ class SoftArm(Arm):
     """
 
     @classmethod
-    def setup_default_configuration_in_world_below_robot_root(cls, *, robot_root):
+    def setup_default_configuration_in_world_below_robot_root(
+        cls, *, robot_root: KinematicStructureEntity
+    ) -> None:
         pass
 
     def setup_hardware_interfaces(self):

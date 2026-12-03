@@ -71,6 +71,10 @@ class MMPDresdenJoint(JointName):
 
 @dataclass(eq=False, kw_only=True)
 class MMPDresdenThumb(Finger):
+    """
+    The thumb of the MMP Dresden's gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -95,6 +99,10 @@ class MMPDresdenThumb(Finger):
 
 @dataclass(eq=False, kw_only=True)
 class MMPDresdenIndexFinger(Finger):
+    """
+    The index finger of the MMP Dresden's gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -176,6 +184,10 @@ class MMPDresdenGripper(
 
 @dataclass(eq=False, kw_only=True)
 class MMPDresdenCamera(RobotCamera[FieldOfViewCameraModel]):
+    """
+    The pan and tilt camera of the MMP Dresden.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, *, robot_root: KinematicStructureEntity
@@ -201,6 +213,10 @@ class MMPDresdenCamera(RobotCamera[FieldOfViewCameraModel]):
 
 @dataclass(eq=False, kw_only=True)
 class MMPDresdenArm(Arm[MMPDresdenGripper]):
+    """
+    The arm of the MMP Dresden, ending in its gripper.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -238,6 +254,10 @@ class MMPDresdenArm(Arm[MMPDresdenGripper]):
 
 @dataclass(eq=False, kw_only=True)
 class MMPDresdenTorso(Torso, HasOneArm[MMPDresdenArm], HasSensors[MMPDresdenCamera]):
+    """
+    The torso of the MMP Dresden, carrying its arm and its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 

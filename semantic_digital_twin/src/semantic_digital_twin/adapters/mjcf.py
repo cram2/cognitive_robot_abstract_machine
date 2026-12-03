@@ -345,7 +345,7 @@ class MJCFParser(WorldModelParser):
         body.visual = ShapeCollection(shapes=visuals, reference_frame=body)
         body.collision = ShapeCollection(shapes=collisions, reference_frame=body)
 
-    def parse_body(self, *, mujoco_body: mujoco.MjsBody):
+    def parse_body(self, *, mujoco_body: mujoco.MjsBody) -> None:
         """
         Parse a Mujoco body and add it to the world.
 
@@ -411,7 +411,7 @@ class MJCFParser(WorldModelParser):
             inertia=inertia_tensor,
         )
 
-    def parse_joints(self, *, mujoco_body: mujoco.MjsBody):
+    def parse_joints(self, *, mujoco_body: mujoco.MjsBody) -> None:
         """
         Parse the joints of a Mujoco body and add them to the world.
 
@@ -773,7 +773,7 @@ class MJCFParser(WorldModelParser):
             self.world.add_degree_of_freedom(dof=dof)
             return dof
 
-    def parse_actuator(self, *, mujoco_actuator: mujoco.MjsActuator):
+    def parse_actuator(self, *, mujoco_actuator: mujoco.MjsActuator) -> None:
         """
         Parse a Mujoco actuator and add it to the world.
 
@@ -821,7 +821,10 @@ class MJCFParser(WorldModelParser):
         )
         self.world.add_actuator(actuator=actuator)
 
-    def parse_camera(self, *, mujoco_camera: mujoco.MjsCamera):
+    def parse_camera(self, *, mujoco_camera: mujoco.MjsCamera) -> None:
+        """
+        Attach the MuJoCo camera to its parent body as a simulator property.
+        """
         camera_name = mujoco_camera.name
         resolution = (
             [1, 1]
@@ -889,7 +892,7 @@ class MJCFParser(WorldModelParser):
             )
         )
 
-    def parse_light(self, *, mujoco_light: mujoco.MjsLight):
+    def parse_light(self, *, mujoco_light: mujoco.MjsLight) -> None:
         """
         Parse a Mujoco light and attach it to its parent body.
 
@@ -918,7 +921,12 @@ class MJCFParser(WorldModelParser):
             )
         )
 
-    def parse_equalities(self):
+    def parse_equalities(self) -> None:
+        """
+        Record the joint equalities of the MuJoCo model as mimic joints, and add its
+        weld and connect equalities to the world as simulator properties; skip any other
+        kind.
+        """
         self.mimic_joints = {}
         equality: mujoco.MjsEquality
         for equality in self.spec.equalities:

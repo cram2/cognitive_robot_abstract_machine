@@ -1,3 +1,9 @@
+"""
+Collision detection with FCL, through trimesh.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 
 import fcl
@@ -15,6 +21,11 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 @dataclass(kw_only=True)
 class FCLCollisionDetector(CollisionDetector):
+    """
+    A collision detector that computes closest points with FCL, through trimesh's
+    :class:`~trimesh.collision.CollisionManager`.
+    """
+
     collision_manager: CollisionManager = field(
         default_factory=CollisionManager, init=False
     )

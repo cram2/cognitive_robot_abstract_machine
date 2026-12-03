@@ -1,3 +1,9 @@
+"""
+Names with an optional prefix that tells equally named entities apart.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 
@@ -6,6 +12,11 @@ from krrood.entity_query_language.predicate import Symbol
 
 @dataclass(kw_only=True)
 class PrefixedName(Symbol):
+    """
+    The name of an entity, with an optional prefix that tells it apart from equally
+    named entities in other scopes.
+    """
+
     name: str
     """
     The local name identifying the entity.

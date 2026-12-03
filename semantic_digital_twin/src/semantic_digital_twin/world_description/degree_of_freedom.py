@@ -250,6 +250,11 @@ class DegreeOfFreedom(WorldEntityWithID, SubclassJSONSerializer):
     """
 
     def __post_init__(self):
+        """
+        Gives the degree of freedom default limits when it has none.
+
+        :raises InvalidConnectionLimits: If the lower position limit lies above the upper one.
+        """
         self.limits = self.limits or DegreeOfFreedomLimits()
         lower = self.limits.lower.position
         upper = self.limits.upper.position

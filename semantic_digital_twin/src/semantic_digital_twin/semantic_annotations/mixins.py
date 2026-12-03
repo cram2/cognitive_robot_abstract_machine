@@ -176,6 +176,9 @@ class HasRootKinematicStructureEntity(
 
     @property
     def scale(self) -> Scale:
+        """
+        The extent of the root's combined mesh along each axis.
+        """
         x, y, z = self.root.combined_mesh.bounds[1] - self.root.combined_mesh.bounds[0]
         return Scale(x=x, y=y, z=z)
 
@@ -330,11 +333,18 @@ class HasRootKinematicStructureEntity(
 
     @property
     def connections(self) -> list[Connection]:
+        """
+        The connections in the branch below the root.
+        """
         return self._world.get_connections_of_branch(root=self.root)
 
     def _kinematic_structure_entities(
         self, *, visited: set[int]
     ) -> list[KinematicStructureEntity]:
+        """
+        :return: The kinematic structure entities in the branch below the root, or none if
+            this annotation was visited already.
+        """
         if id(self) in visited:
             return []
         visited.add(id(self))
@@ -737,7 +747,12 @@ class IsStorageSpace(HasRootBody, Generic[THasRootBody], SubClassSafeGeneric):
     """
 
     @synchronized_attribute_modification
-    def add_object(self, *, object: HasRootBody):
+    def add_object(self, *, object: HasRootBody) -> None:
+        """
+        Move ``object`` below the root of this storage space and add it to
+        :attr:`objects`; the change is recorded as a world model modification, so it reaches synchronized
+        worlds.
+        """
         self._world.move_branch(
             branch_root=object.root,
             new_parent=self.root,
@@ -903,7 +918,12 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             self.add_object(object=obj)
 
     @synchronized_attribute_modification
-    def add_supporting_surface(self, *, region: Region):
+    def add_supporting_surface(self, *, region: Region) -> None:
+        """
+        Move ``region`` below the root and make it the :attr:`supporting_surface`;
+        the change is recorded as a world model modification, so it reaches synchronized
+        worlds.
+        """
         self._world.move_branch(
             branch_root=region,
             new_parent=self.root,

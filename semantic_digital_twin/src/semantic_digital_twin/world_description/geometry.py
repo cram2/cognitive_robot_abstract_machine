@@ -560,6 +560,9 @@ class Scale:
 
     @property
     def xy(self) -> Scale:
+        """
+        This scale with no extent along z.
+        """
         return Scale(x=self.x, y=self.y, z=0)
 
 
@@ -906,6 +909,10 @@ class Mesh(Shape):
 
     @classmethod
     def add_uv(cls, *, mesh: trimesh.Trimesh, uv: np.ndarray) -> trimesh.Trimesh:
+        """
+        :return: A copy of ``mesh`` with the texture coordinates ``uv``, one per face
+            corner, so each corner of each face gets a vertex of its own.
+        """
         faces = mesh.faces
         vertices = mesh.vertices
         # 1. Expand vertices so each face corner gets its own vertex
@@ -924,6 +931,9 @@ class Mesh(Shape):
     def add_texture(
         cls, *, mesh: trimesh.Trimesh, texture_file_path: str
     ) -> trimesh.Trimesh:
+        """
+        :return: ``mesh``, textured with the image at ``texture_file_path``.
+        """
         image = Image.open(texture_file_path)
         material_name = os.path.splitext(os.path.basename(texture_file_path))[0]
         mesh.visual.material = SimpleMaterial(name=material_name, image=image)
@@ -1024,7 +1034,7 @@ class Mesh(Shape):
 
     @classmethod
     def from_file(
-        cls, *, file_path: str, texture_file_path: str | None = None, **kwargs
+        cls, *, file_path: str, texture_file_path: str | None = None, **kwargs: Any
     ) -> Mesh:
         """
         Create a Mesh from a file path.
@@ -1650,12 +1660,18 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
     @property
     def lower(self) -> PointT:
+        """
+        The corner of this box at the lower end of every axis.
+        """
         return self._corner_at(
             coordinates=[interval.lower for interval in self._ordered_intervals]
         )
 
     @property
     def upper(self) -> PointT:
+        """
+        The corner of this box at the upper end of every axis.
+        """
         return self._corner_at(
             coordinates=[interval.upper for interval in self._ordered_intervals]
         )
@@ -1999,7 +2015,7 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         self.max_y += max_y
         self.max_z += max_z
 
-    def enlarge_all(self, *, amount: float):
+    def enlarge_all(self, *, amount: float) -> None:
         """
         Enlarge the axis-aligned bounding box in all dimensions by a given amount in-
         place.

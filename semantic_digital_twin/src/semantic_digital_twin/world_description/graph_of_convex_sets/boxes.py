@@ -153,13 +153,13 @@ class GraphOfBoundingBoxes(
         }
         return subgraph
 
-    def add_node(self, *, box: BoxT):
+    def add_node(self, *, box: BoxT) -> None:
         """
         :param box: The box to add as a node.
         """
         self.box_to_index_map[box] = self.graph.add_node(box)
 
-    def calculate_connectivity(self, *, tolerance: float = 0.001):
+    def calculate_connectivity(self, *, tolerance: float = 0.001) -> None:
         """
         Calculate the connectivity of the graph by checking for intersections between
         the bounding boxes of the nodes. This uses an R-tree for efficient spatial
@@ -535,7 +535,9 @@ class GraphOfBoundingBoxes(
         )
 
     @staticmethod
-    def _selected_variable_of(*, root) -> CanBehaveLikeAVariable | None:
+    def _selected_variable_of(
+        *, root: CanBehaveLikeAVariable
+    ) -> CanBehaveLikeAVariable | None:
         """
         :param root: The chain root of an eql variable.
         :return: The single variable ``root`` selects, or None if ``root`` is not a

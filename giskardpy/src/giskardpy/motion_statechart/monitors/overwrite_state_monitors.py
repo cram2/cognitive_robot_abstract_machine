@@ -49,6 +49,9 @@ class SetSeedConfiguration(MotionStatechartNode, SucceedsOnObservingTrue):
         return NodeArtifacts(observation=sm.Scalar.const_true())
 
     def on_start(self) -> None:
+        """
+        Applies :attr:`seed_configuration` to the world.
+        """
         self.seed_configuration.apply_to(world=self.context.world)
 
 

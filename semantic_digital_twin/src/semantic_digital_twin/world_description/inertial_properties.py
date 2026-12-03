@@ -140,7 +140,7 @@ class PrincipalAxes(NPMatrix3x3):
         return PrincipalAxes(data=self.data.T)
 
     @classmethod
-    def from_rotation_matrix(cls, *, rotation_matrix: RotationMatrix):
+    def from_rotation_matrix(cls, *, rotation_matrix: RotationMatrix) -> Self:
         """
         Construct PrincipalAxes from a RotationMatrix.
         """

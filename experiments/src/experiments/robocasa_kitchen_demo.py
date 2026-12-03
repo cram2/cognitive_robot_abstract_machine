@@ -390,6 +390,10 @@ def _spawn_robot_and_prepare_pick_up(
     )
 
     def perform() -> None:
+        """
+        Run the pick-up plan in a kinematic simulation and log how far it lifted the
+        apple.
+        """
         height_before = world.compute_forward_kinematics(
             root=world.root, tip=apple
         ).to_np()[2, 3]
