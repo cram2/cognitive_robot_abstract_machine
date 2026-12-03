@@ -29,13 +29,13 @@ from coraplex.plans.failures import (
     PlanFailure,
 )
 from coraplex.plans.plan_transformation import PlanRewriting, PlanTransformation
-from coraplex.plans.plan_watches import GraspWatch, PlanWatch
 from coraplex.plans.underspecified import UnderspecifiedChildChooser
 from coraplex.robot_plans.actions.base import Action
 from coraplex.robot_plans.plan_transformations import (
     CloseFingersToObjectWidth,
     DetectWithRoboKudo,
     LetContactCarryTheBodies,
+    WatchThatTheGraspHoldsItsObject,
     WriteTheOdometryInsteadOfCommandingAPose,
 )
 from coraplex.robot_plans.robot_specific_plan_transformations import (
@@ -137,8 +137,7 @@ class PlanExecutor(Executor, ABC):
     serves one executor. :meth:`compile` adds what a plan runs with: the collision
     avoidance of the robot of :attr:`context` if asked for, one
     :class:`~giskardpy.motion_statechart.graph_node.EndMotion` once every plan node
-    succeeded or one of them ended without succeeding, the stall detection, and the
-    nodes of its :attr:`plan_watches`.
+    succeeded or one of them ended without succeeding, and the stall detection.
     Underspecified actions are grounded while it runs, see
     :class:`~coraplex.plans.underspecified.UnderspecifiedChildChooser`.
     """
@@ -157,20 +156,6 @@ class PlanExecutor(Executor, ABC):
     collision_avoidance: bool = field(default=False, kw_only=True)
     """
     Whether the robot avoids colliding with its surroundings and with itself.
-    """
-
-    grasped_objects_stop_fingers: bool = field(default=True, kw_only=True)
-    """
-    Whether an object a gripper closes on stops its fingers, so fingers closing past it
-    mean they do not hold it; false where the fingers follow their commands through
-    objects, as in a kinematic simulation.
-    """
-
-    plan_watches: list[PlanWatch] = field(
-        default_factory=lambda: [GraspWatch()], kw_only=True
-    )
-    """
-    What watches every plan while it runs, besides its stall detection.
     """
 
     debug: bool = field(default=False, kw_only=True)
@@ -276,16 +261,20 @@ class PlanExecutor(Executor, ABC):
         rewriting = self.context.require_extension(extension_type=PlanRewriting)
         for plan_node in plan_nodes:
             rewriting.rewrite(root=plan_node)
-        # a transformation may have put a plan node below a node holding it
-        self.plan_nodes = list(statechart.top_level_nodes)
+        # a transformation may have put a plan node below a node holding it, or added
+        # nodes next to the plan
+        self.plan_nodes = list(
+            dict.fromkeys(
+                plan_node.path[-1] if plan_node.path else plan_node
+                for plan_node in plan_nodes
+            )
+        )
         if self.collision_avoidance:
             robot = self.context.require_extension(extension_type=RobotAccess).robot
             statechart.add_node(node=ExternalCollisionAvoidance(robot=robot))
             statechart.add_node(node=SelfCollisionAvoidance(robot=robot))
         self._add_end_of_plan(statechart=statechart)
         self._add_stall_detection(statechart=statechart)
-        for plan_watch in self.plan_watches:
-            plan_watch.add_nodes(statechart=statechart, executor=self)
 
     def _add_end_of_plan(self, *, statechart: Statechart) -> None:
         """
@@ -585,12 +574,6 @@ class KinematicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     def create_qp_controller_config(self) -> QPControllerConfig:
         return QPControllerConfig.create_with_fast_simulation_defaults()
 
-    grasped_objects_stop_fingers: bool = field(default=False, kw_only=True)
-    """
-    False by default, unlike :attr:`PlanExecutor.grasped_objects_stop_fingers`: the
-    fingers follow their commands, which close them past what they grasp.
-    """
-
 
 @dataclass(kw_only=True)
 class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
@@ -615,7 +598,10 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     """
 
     plan_adaptations: list[PlanTransformation] = field(
-        default_factory=lambda: [LetContactCarryTheBodies()],
+        default_factory=lambda: [
+            LetContactCarryTheBodies(),
+            WatchThatTheGraspHoldsItsObject(),
+        ],
         kw_only=True,
     )
     """
@@ -676,6 +662,7 @@ class RealRobotPlanExecutor(PlanExecutor):
             DriveRobotiqGrippersThroughTheirActionServers(),
             CloseFingersToObjectWidth(),
             DetectWithRoboKudo(),
+            WatchThatTheGraspHoldsItsObject(),
         ],
         kw_only=True,
     )

@@ -5,14 +5,18 @@ diagnosing a grasp that does not.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from functools import partial
+from dataclasses import dataclass, field, fields
 
 import numpy as np
 import pytest
 
 from coraplex.datastructures.enums import GraspOutcome
-from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
+from coraplex.plans.executors import (
+    KinematicallySimulatedPlanExecutor,
+    PhysicallySimulatedPlanExecutor,
+    PlanExecutor,
+    RealRobotPlanExecutor,
+)
 from coraplex.plans.failure_diagnosis.diagnosis import FailureDiagnoser
 from coraplex.plans.failure_diagnosis.exceptions import (
     DeclaredCause,
@@ -20,10 +24,14 @@ from coraplex.plans.failure_diagnosis.exceptions import (
     GraspDidNotHoldObject,
 )
 from coraplex.plans.failures import ObjectNotHeld
+from coraplex.plans.plan_transformation import PlanTransformation
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.actions.core.robot_body import MoveFingersToWidthAction
-from coraplex.robot_plans.plan_transformations import CloseFingersToObjectWidth
+from coraplex.robot_plans.plan_transformations import (
+    CloseFingersToObjectWidth,
+    WatchThatTheGraspHoldsItsObject,
+)
 from cramph.context import StatechartContext
 from cramph.node import StatechartNode
 from cramph.nodes_for_testing import ConstTrueNode
@@ -67,16 +75,15 @@ from ...plan_running import robot_extensions
 
 
 @dataclass(kw_only=True)
-class ExecutorWhoseFingersStopAtObjects(KinematicallySimulatedPlanExecutor):
+class ExecutorWatchingGrasps(KinematicallySimulatedPlanExecutor):
     """
-    A kinematic executor that reads a grasped object as stopping the fingers, as a
-    physically simulated or a real robot's executor does.
+    A kinematic executor that watches its grasps hold their objects, as a physically
+    simulated or a real robot's executor does, although its fingers close past them.
     """
 
-    grasped_objects_stop_fingers: bool = True
-    """
-    True, as a physically simulated or a real robot's executor reads it.
-    """
+    plan_adaptations: list[PlanTransformation] = field(
+        default_factory=lambda: [WatchThatTheGraspHoldsItsObject()], kw_only=True
+    )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -132,6 +139,25 @@ def grasp_of_a_carton() -> tuple[GraspingAction, list]:
     return grasp, robot_extensions(hsrb)
 
 
+def executor_with_grasp(
+    executor_type: type[KinematicallySimulatedPlanExecutor],
+    grasp: GraspingAction,
+    extensions: list,
+) -> tuple[KinematicallySimulatedPlanExecutor, Statechart]:
+    """
+    :return: An executor of ``executor_type`` in the world of ``grasp``, and a
+        statechart in its context holding ``grasp``.
+    """
+    executor = executor_type(
+        context=StatechartContext.with_extensions(
+            world=grasp.grasp_candidate.graspable.root._world, extensions=extensions
+        )
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=grasp)
+    return executor, statechart
+
+
 def prepared_statechart(
     executor_type: type[KinematicallySimulatedPlanExecutor],
     grasp: GraspingAction,
@@ -141,13 +167,7 @@ def prepared_statechart(
     :return: The statechart of ``grasp``, prepared by an executor of
         ``executor_type``.
     """
-    executor = executor_type(
-        context=StatechartContext.with_extensions(
-            world=grasp.grasp_candidate.graspable.root._world, extensions=extensions
-        )
-    )
-    statechart = Statechart(context=executor.context)
-    statechart.add_node(node=grasp)
+    executor, statechart = executor_with_grasp(executor_type, grasp, extensions)
     executor.prepare(statechart=statechart)
     return statechart
 
@@ -160,9 +180,7 @@ def test_a_grasp_is_watched_from_its_closing_step_for_its_objects_width(
 ) -> None:
     grasp, extensions = grasp_of_a_carton
 
-    statechart = prepared_statechart(
-        ExecutorWhoseFingersStopAtObjects, grasp, extensions
-    )
+    statechart = prepared_statechart(ExecutorWatchingGrasps, grasp, extensions)
 
     [still_grasping] = [
         node for node in statechart.nodes if isinstance(node, StillGrasping)
@@ -184,9 +202,7 @@ def test_a_watched_grasp_is_also_watched_for_when_it_first_held(
 ) -> None:
     grasp, extensions = grasp_of_a_carton
 
-    statechart = prepared_statechart(
-        ExecutorWhoseFingersStopAtObjects, grasp, extensions
-    )
+    statechart = prepared_statechart(ExecutorWatchingGrasps, grasp, extensions)
 
     [still_grasping] = [
         node for node in statechart.nodes if isinstance(node, StillGrasping)
@@ -201,9 +217,7 @@ def test_a_grasp_closed_without_a_finger_joint_goal_is_watched_from_its_closing_
     grasp, extensions = grasp_of_a_carton
     grasp.gripper_goal_type = GripperGoalNotMovingTheFingerJoints
 
-    statechart = prepared_statechart(
-        ExecutorWhoseFingersStopAtObjects, grasp, extensions
-    )
+    statechart = prepared_statechart(ExecutorWatchingGrasps, grasp, extensions)
 
     [still_grasping] = [
         node for node in statechart.nodes if isinstance(node, StillGrasping)
@@ -221,9 +235,7 @@ def test_a_grasp_of_an_object_without_collision_is_not_watched(
     root = grasp.grasp_candidate.graspable.root
     root.collision = ShapeCollection([], reference_frame=root)
 
-    statechart = prepared_statechart(
-        ExecutorWhoseFingersStopAtObjects, grasp, extensions
-    )
+    statechart = prepared_statechart(ExecutorWatchingGrasps, grasp, extensions)
 
     assert [node for node in statechart.nodes if isinstance(node, StillGrasping)] == []
 
@@ -241,19 +253,37 @@ def test_a_kinematic_executor_watches_no_grasp(grasp_of_a_carton) -> None:
     assert not any(isinstance(node, StillGrasping) for node in statechart.nodes)
 
 
-def test_an_executor_without_the_grasp_watch_watches_no_grasp(
-    grasp_of_a_carton,
+@pytest.mark.parametrize(
+    "executor_type", [PhysicallySimulatedPlanExecutor, RealRobotPlanExecutor]
+)
+def test_an_executor_whose_fingers_stop_at_objects_watches_grasps(
+    executor_type: type[PlanExecutor],
 ) -> None:
+    [plan_adaptations] = [
+        executor_field.default_factory()
+        for executor_field in fields(executor_type)
+        if executor_field.name == "plan_adaptations"
+    ]
+
+    assert [
+        adaptation
+        for adaptation in plan_adaptations
+        if isinstance(adaptation, WatchThatTheGraspHoldsItsObject)
+    ] == [WatchThatTheGraspHoldsItsObject()]
+
+
+def test_the_watch_of_a_grasp_is_not_part_of_the_plan(grasp_of_a_carton) -> None:
     """
-    Grasps are watched by a plan watch the executor holds, not by the executor itself.
+    The monitors watching a grasp run next to the plan, so the plan ends without them.
     """
     grasp, extensions = grasp_of_a_carton
-
-    statechart = prepared_statechart(
-        partial(ExecutorWhoseFingersStopAtObjects, plan_watches=[]), grasp, extensions
+    executor, statechart = executor_with_grasp(
+        ExecutorWatchingGrasps, grasp, extensions
     )
 
-    assert not any(isinstance(node, StillGrasping) for node in statechart.nodes)
+    executor.prepare(statechart=statechart)
+
+    assert executor.plan_nodes == [grasp]
 
 
 # %% what decides whether a grasp holds its object
@@ -384,13 +414,9 @@ def diagnosis_of_closing_past(
 
     :return: The failure of the plan and its diagnosis.
     """
-    executor = ExecutorWhoseFingersStopAtObjects(
-        context=StatechartContext.with_extensions(
-            world=grasp.grasp_candidate.graspable.root._world, extensions=extensions
-        )
+    executor, statechart = executor_with_grasp(
+        ExecutorWatchingGrasps, grasp, extensions
     )
-    statechart = Statechart(context=executor.context)
-    statechart.add_node(node=grasp)
     executor.compile(statechart=statechart)
     outcome = executor.attempt()
     [diagnosis] = FailureDiagnoser.from_statechart(
@@ -460,8 +486,10 @@ def test_a_cause_acting_through_another_is_listed_under_it(grasp_of_a_carton) ->
         if cause.endpoint.variable_name == "mass_density"
     ]
 
-    lines = diagnosis.cause_lines(
-        effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD), depth=0
+    lines = DeclaredCause.describe_causes_of(
+        effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD),
+        causes=diagnosis.declared_causes,
+        depth=0,
     )
 
     assert lines[lines.index(f"- {mass}") + 1] == f"    - {mass_density}"

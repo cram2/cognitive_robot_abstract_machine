@@ -137,3 +137,16 @@ class RootCause:
     """
     The edges from :attr:`causing_run` to the run where the failure started, in order.
     """
+
+    @property
+    def involved_actions(self) -> list[Action]:
+        """
+        :return: The actions holding the node of :attr:`causing_run`, the outermost
+            first, then that node and the actions below it, if they are actions.
+        """
+        node = self.causing_run.node
+        return [
+            candidate
+            for candidate in [*reversed(node.path), node, *node.descendants]
+            if isinstance(candidate, Action)
+        ]

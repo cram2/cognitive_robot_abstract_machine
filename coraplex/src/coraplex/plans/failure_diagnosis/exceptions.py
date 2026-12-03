@@ -270,6 +270,29 @@ class DeclaredCause:
             effects=effects,
         )
 
+    @classmethod
+    def describe_causes_of(
+        cls, *, effect: CausalEndpoint, causes: list[Self], depth: int
+    ) -> list[str]:
+        """
+        :param effect: A declared outcome or cause.
+        :param causes: Declared causes with their values.
+        :param depth: How far to indent the causes of ``effect``.
+        :return: One line per cause in ``causes`` acting directly on ``effect``, each
+            followed by the lines of its own causes, indented one level further.
+        """
+        lines = []
+        for cause in causes:
+            if effect not in cause.effects:
+                continue
+            lines.append(f"{'    ' * depth}- {cause}")
+            lines.extend(
+                cls.describe_causes_of(
+                    effect=cause.endpoint, causes=causes, depth=depth + 1
+                )
+            )
+        return lines
+
     @staticmethod
     def describe_value(*, value: Any) -> str:
         """
@@ -500,14 +523,7 @@ class GraspDidNotHoldObject(FailureDiagnosis):
         root_causes = diagnoser.find_causes_of_observation(run=origin_run)
         actions = list(
             dict.fromkeys(
-                node
-                for root in root_causes
-                for node in [
-                    *reversed(root.causing_run.node.path),
-                    root.causing_run.node,
-                    *root.causing_run.node.descendants,
-                ]
-                if isinstance(node, Action)
+                action for root in root_causes for action in root.involved_actions
             )
         )
         return cls(
@@ -579,8 +595,10 @@ class GraspDidNotHoldObject(FailureDiagnosis):
             f"What decides whether the {held_object} is held, with this run's values:"
         )
         lines.extend(
-            self.cause_lines(
-                effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD), depth=1
+            DeclaredCause.describe_causes_of(
+                effect=OutcomeEndpoint(outcome=GraspOutcome.OBJECT_HELD),
+                causes=self.declared_causes,
+                depth=1,
             )
         )
         lines.append(self.suggest_correction())
@@ -619,21 +637,6 @@ class GraspDidNotHoldObject(FailureDiagnosis):
             f"The {held_object} slipped out of the fingers{during}, after the grasp "
             f"had held it."
         )
-
-    def cause_lines(self, *, effect: CausalEndpoint, depth: int) -> list[str]:
-        """
-        :param effect: A declared outcome or cause.
-        :param depth: How far to indent the causes of ``effect``.
-        :return: One line per declared cause of ``effect``, each followed by the lines
-            of its own causes, indented one level further.
-        """
-        lines = []
-        for cause in self.declared_causes:
-            if effect not in cause.effects:
-                continue
-            lines.append(f"{'    ' * depth}- {cause}")
-            lines.extend(self.cause_lines(effect=cause.endpoint, depth=depth + 1))
-        return lines
 
     def suggest_correction(self) -> str:
         """

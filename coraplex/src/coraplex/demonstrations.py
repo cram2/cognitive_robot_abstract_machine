@@ -27,6 +27,7 @@ from coraplex.plans.executors import (
     PlanExecutor,
     SimulatedPlanExecutor,
 )
+from coraplex.plans.plan_transformation import PlanTransformation
 from cramph.visualization import RvizVisualization, WorldVisualization
 from cramph.context import ContextExtension, StatechartContext
 from cramph.statechart import Statechart
@@ -179,10 +180,10 @@ class RobotDemonstration(ABC):
     Whether collision avoidance is added to every motion state chart of this run.
     """
 
-    grasped_objects_stop_fingers: bool | None = None
+    plan_adaptations: list[PlanTransformation] | None = None
     """
-    Whether an object a gripper closes on stops its fingers in this run; ``None`` keeps
-    the default of :attr:`executor_type`.
+    The plan transformations adapting the plan to how the executor runs it in this
+    run; ``None`` keeps the defaults of :attr:`executor_type`.
     """
 
     event_segmentation: bool = True
@@ -405,10 +406,9 @@ class RobotDemonstration(ABC):
         executor_type = self.executor_type
         if self.simulation is not None:
             executor_type = partial(executor_type, simulation=self.simulation)
-        if self.grasped_objects_stop_fingers is not None:
+        if self.plan_adaptations is not None:
             executor_type = partial(
-                executor_type,
-                grasped_objects_stop_fingers=self.grasped_objects_stop_fingers,
+                executor_type, plan_adaptations=self.plan_adaptations
             )
         executor = executor_type(
             context=StatechartContext.with_extensions(
