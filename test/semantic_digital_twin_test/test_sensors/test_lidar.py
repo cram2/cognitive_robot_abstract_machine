@@ -28,7 +28,10 @@ from krrood_spatial_math.spatial_types import (
     Point3,
 )
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.connections import (
+    Connection6DoF,
+    FixedConnection,
+)
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
@@ -266,31 +269,146 @@ def test_simulated_source_reports_infinity_beyond_its_maximum_range():
     assert reading.ranges.tolist() == [math.inf]
 
 
-def test_simulated_source_does_not_see_the_robot_carrying_it():
-    world, mount = world_with_walls(FAR_WALL_DISTANCE)
-    robot_root = Body(name=PrefixedName("robot_root"))
-    robot_shell = Body(
-        name=PrefixedName("robot_shell"),
-        collision=ShapeCollection([Box(scale=Scale(WALL_THICKNESS, 2.0, 2.0))]),
+def box_in_front_of_the_lidar() -> ShapeCollection:
+    """
+    :return: A box centered :data:`NEAR_WALL_DISTANCE` ahead of the body it belongs to,
+        across the beam of a lidar mounted at that body's origin.
+    """
+    return ShapeCollection(
+        [
+            Box(
+                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    x=NEAR_WALL_DISTANCE
+                ),
+                scale=Scale(WALL_THICKNESS, 2.0, 2.0),
+            )
+        ]
     )
-    lidar = simulated_lidar(mount, forward_beam_pattern())
+
+
+def carry_mount_on_robot_root(
+    world: World, mount: Body, robot_root_collision: ShapeCollection | None = None
+) -> Body:
+    """
+    Hangs the lidar's mount from a new robot root body fixed to the world root.
+
+    :param robot_root_collision: The collision geometry of the robot root, none if not
+        given.
+    :return: The robot root.
+    """
+    robot_root = Body(
+        name=PrefixedName("robot_root"),
+        collision=(
+            ShapeCollection() if robot_root_collision is None else robot_root_collision
+        ),
+    )
     with world.modify_world():
         world.add_body(robot_root)
-        world.add_body(robot_shell)
         world.remove_connection(mount.parent_connection)
         world.add_connection(FixedConnection(parent=world.root, child=robot_root))
         world.add_connection(FixedConnection(parent=robot_root, child=mount))
+    return robot_root
+
+
+def add_box_in_front_of_the_lidar(
+    world: World,
+    parent: Body,
+    name: str,
+    connection_type: type[FixedConnection] | type[Connection6DoF],
+) -> Body:
+    """
+    Adds a body holding :func:`box_in_front_of_the_lidar` at the origin of ``parent``.
+
+    :return: The body.
+    """
+    box = Body(name=PrefixedName(name), collision=box_in_front_of_the_lidar())
+    with world.modify_world():
+        world.add_body(box)
         world.add_connection(
-            FixedConnection(
-                parent=robot_root,
-                child=robot_shell,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    x=NEAR_WALL_DISTANCE
-                ),
-            )
+            connection_type.create_with_dofs(world=world, parent=parent, child=box)
         )
+    return box
+
+
+def test_simulated_source_does_not_see_the_robot_carrying_it():
+    world, mount = world_with_walls(FAR_WALL_DISTANCE)
+    lidar = simulated_lidar(mount, forward_beam_pattern())
+    robot_root = carry_mount_on_robot_root(
+        world, mount, robot_root_collision=box_in_front_of_the_lidar()
+    )
+    with world.modify_world():
         world.add_semantic_annotation_recursively(
             RobotCarryingLidar(root=robot_root, lidar=lidar)
+        )
+
+    reading = lidar.get_lidar_reading()
+
+    [distance] = reading.ranges
+    assert distance == pytest.approx(wall_surface_distance(FAR_WALL_DISTANCE))
+
+
+def test_simulated_source_sees_the_robot_beside_its_mount():
+    world, mount = world_with_walls(FAR_WALL_DISTANCE)
+    lidar = simulated_lidar(mount, forward_beam_pattern())
+    robot_root = carry_mount_on_robot_root(world, mount)
+    add_box_in_front_of_the_lidar(world, robot_root, "mast", FixedConnection)
+    with world.modify_world():
+        world.add_semantic_annotation_recursively(
+            RobotCarryingLidar(root=robot_root, lidar=lidar)
+        )
+
+    reading = lidar.get_lidar_reading()
+
+    [distance] = reading.ranges
+    assert distance == pytest.approx(wall_surface_distance(NEAR_WALL_DISTANCE))
+
+
+def test_simulated_source_sees_the_arm_of_the_robot_carrying_it():
+    world, mount = world_with_walls(FAR_WALL_DISTANCE)
+    lidar = simulated_lidar(mount, forward_beam_pattern())
+    robot_root = carry_mount_on_robot_root(world, mount)
+    add_box_in_front_of_the_lidar(world, robot_root, "arm", Connection6DoF)
+    with world.modify_world():
+        world.add_semantic_annotation_recursively(
+            RobotCarryingLidar(root=robot_root, lidar=lidar)
+        )
+
+    reading = lidar.get_lidar_reading()
+
+    [distance] = reading.ranges
+    assert distance == pytest.approx(wall_surface_distance(NEAR_WALL_DISTANCE))
+
+
+def test_simulated_source_sees_what_the_robot_carrying_it_holds():
+    world, mount = world_with_walls(FAR_WALL_DISTANCE)
+    lidar = simulated_lidar(mount, forward_beam_pattern())
+    robot_root = carry_mount_on_robot_root(world, mount)
+    gripper = Body(name=PrefixedName("gripper"))
+    with world.modify_world():
+        world.add_body(gripper)
+        world.add_connection(
+            Connection6DoF.create_with_dofs(
+                world=world, parent=robot_root, child=gripper
+            )
+        )
+    add_box_in_front_of_the_lidar(world, gripper, "held_box", FixedConnection)
+    with world.modify_world():
+        world.add_semantic_annotation_recursively(
+            RobotCarryingLidar(root=robot_root, lidar=lidar)
+        )
+
+    reading = lidar.get_lidar_reading()
+
+    [distance] = reading.ranges
+    assert distance == pytest.approx(wall_surface_distance(NEAR_WALL_DISTANCE))
+
+
+def test_simulated_source_sees_the_world_when_the_robot_root_is_the_world_root():
+    world, mount = world_with_walls(FAR_WALL_DISTANCE)
+    lidar = simulated_lidar(mount, forward_beam_pattern())
+    with world.modify_world():
+        world.add_semantic_annotation_recursively(
+            RobotCarryingLidar(root=world.root, lidar=lidar)
         )
 
     reading = lidar.get_lidar_reading()

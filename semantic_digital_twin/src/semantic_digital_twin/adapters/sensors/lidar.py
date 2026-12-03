@@ -22,6 +22,7 @@ from semantic_digital_twin.robots.robot_part_mixins import (
     TGenericInputSource,
 )
 from semantic_digital_twin.robots.robot_parts import AbstractRobotPart, Sensor
+from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -62,8 +63,8 @@ class SimulatedLidarSource(LidarSource):
     A source that measures the world's collision geometry by casting a ray along every
     beam of the lidar's scan pattern.
 
-    The robot carrying the lidar is invisible to it, as a real scanner filters out its
-    own robot.
+    The lidar's :attr:`Lidar.mounting_bodies` are invisible to it, as a real scanner is
+    built not to see the body it is mounted on.
     """
 
     @property
@@ -84,7 +85,7 @@ class SimulatedLidarSource(LidarSource):
             min_distance=lidar.scan_pattern.minimum_range,
             max_distance=lidar.scan_pattern.maximum_range,
         )
-        seen = self._hits_beside_carrying_robot(
+        seen = self._hits_beside_mounting(
             lidar=lidar, ray_intersections=ray_intersections
         )
 
@@ -99,23 +100,18 @@ class SimulatedLidarSource(LidarSource):
             ),
         )
 
-    def _hits_beside_carrying_robot(
+    def _hits_beside_mounting(
         self, *, lidar: Lidar, ray_intersections: RayIntersections
     ) -> npt.NDArray[np.bool_]:
         """
         :param lidar: The lidar whose beams were cast.
         :param ray_intersections: Every surface the beams met.
         :return: For every intersection, whether it lies on something other than the
-            robot carrying the lidar; all true for a lidar no robot carries.
+            lidar's :attr:`Lidar.mounting_bodies`.
         """
-        robot = lidar._robot
-        if robot is None:
-            return np.ones(len(ray_intersections.bodies), dtype=bool)
-        robot_entities = set(
-            lidar.root._world.get_kinematic_structure_entities_of_branch(robot.root)
-        )
+        mounting_bodies = lidar.mounting_bodies
         return np.array(
-            [body not in robot_entities for body in ray_intersections.bodies],
+            [body not in mounting_bodies for body in ray_intersections.bodies],
             dtype=bool,
         )
 
@@ -170,6 +166,31 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
     """
     Where the readings of this lidar come from.
     """
+
+    @property
+    def mounting_bodies(self) -> set[KinematicStructureEntity]:
+        """
+        :return: The mount of this lidar and the bodies it hangs from through fixed
+            connections, up to the root of its robot and below the world root; empty for
+            a lidar no robot carries.
+
+        .. note:: Bodies beside the mount, and bodies behind a movable connection such
+            as an arm and what it holds, are not mounting bodies.
+        """
+        robot = self._robot
+        if robot is None:
+            return set()
+        world_root = self.root._world.root
+        body = self.root
+        mounting_bodies = {body}
+        while (
+            body is not robot.root
+            and isinstance(body.parent_connection, FixedConnection)
+            and body.parent_connection.parent is not world_root
+        ):
+            body = body.parent_connection.parent
+            mounting_bodies.add(body)
+        return mounting_bodies
 
     def get_lidar_reading(self) -> LidarReading:
         """
