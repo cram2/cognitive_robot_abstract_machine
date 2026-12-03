@@ -149,7 +149,7 @@ def test_the_objects_of_a_task_in_a_lowered_kitchen_rest_on_the_lowered_counter(
     those stand.
     """
     task = robocasa_loader.load_task(
-        "BreadAndCheese",
+        task_name="BreadAndCheese",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=6,
