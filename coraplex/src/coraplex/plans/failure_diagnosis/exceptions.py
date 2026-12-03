@@ -163,6 +163,22 @@ class FailureDiagnosis(PlanFailure, ABC):
 # %% a declared cause and its value
 
 
+class MissingCauseValue(StrEnum):
+    """
+    What it means that a declared cause has no value in a run.
+    """
+
+    QUALITY_NOT_DESCRIBED = "unknown for this object"
+    """
+    The description of the object has no value for the quality.
+    """
+
+    PARAMETER_NOT_SET = "not set, so the robot's default applies"
+    """
+    The action left the parameter unset.
+    """
+
+
 @dataclass(kw_only=True, frozen=True)
 class DeclaredCause:
     """
@@ -182,7 +198,12 @@ class DeclaredCause:
 
     value: Any
     """
-    Its value for the action that ran; None if it was not given.
+    Its value for the action that ran; None if it has none.
+    """
+
+    missing_value: MissingCauseValue
+    """
+    What it means if :attr:`value` is None.
     """
 
     effects: tuple[CausalEndpoint, ...]
@@ -207,16 +228,43 @@ class DeclaredCause:
                 continue
             ancestors = graph.ancestors(effect)
             causes.extend(
-                cls(
+                cls.read_from(
                     endpoint=cause,
-                    bearer_name=cls.name_of(bearer=cause.bearer(instance=action)),
-                    value=cause.value_of(instance=action),
+                    action=action,
                     effects=tuple(graph.successors(cause)),
                 )
                 for cause in graph.nodes()
                 if cause in ancestors and isinstance(cause, FieldChainEndpoint)
             )
         return causes
+
+    @classmethod
+    def read_from(
+        cls,
+        *,
+        endpoint: FieldChainEndpoint,
+        action: Action,
+        effects: tuple[CausalEndpoint, ...],
+    ) -> Self:
+        """
+        :param endpoint: A cause ``action`` declares.
+        :param action: An action that ran.
+        :param effects: The variables and outcomes the cause acts on directly.
+        :return: The cause with its value for ``action``; without a value, a parameter
+            of a plan node is left unset and a quality of another object is unknown.
+        """
+        bearer = endpoint.bearer(instance=action)
+        return cls(
+            endpoint=endpoint,
+            bearer_name=cls.name_of(bearer=bearer),
+            value=endpoint.value_of(instance=action),
+            missing_value=(
+                MissingCauseValue.PARAMETER_NOT_SET
+                if isinstance(bearer, StatechartNode)
+                else MissingCauseValue.QUALITY_NOT_DESCRIBED
+            ),
+            effects=effects,
+        )
 
     @staticmethod
     def name_of(*, bearer: Any) -> str:
@@ -235,8 +283,6 @@ class DeclaredCause:
         :return: ``value`` in words: a number to three significant digits, a pose as
             its position in the frame it is given in.
         """
-        if value is None:
-            return "not given"
         if isinstance(value, float):
             return f"{value:.3g}"
         if isinstance(value, Pose3Dimensional):
@@ -249,11 +295,17 @@ class DeclaredCause:
 
     def __str__(self) -> str:
         """
-        :return: The cause, the object bearing it and its value, in words.
+        :return: The cause, the object bearing it and its value, in words, or what it
+            means that it has none.
         """
+        value = (
+            self.missing_value
+            if self.value is None
+            else self.describe_value(value=self.value)
+        )
         return (
             f"{self.endpoint.variable_name.replace('_', ' ')} of {self.bearer_name}: "
-            f"{self.describe_value(value=self.value)}"
+            f"{value}"
         )
 
 

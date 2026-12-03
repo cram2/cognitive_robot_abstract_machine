@@ -15,6 +15,7 @@ from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from coraplex.plans.failure_diagnosis.diagnosis import FailureDiagnoser
 from coraplex.plans.failure_diagnosis.exceptions import (
     DeclaredCause,
+    MissingCauseValue,
     GraspDidNotHoldObject,
 )
 from coraplex.plans.failures import ObjectNotHeld
@@ -326,6 +327,32 @@ def test_a_cause_that_is_a_pose_reads_as_its_position_in_its_frame(
     assert (
         DeclaredCause.describe_value(value=pose)
         == f"(1.0, 2.0, 3.0) cm from the origin of {milk.root.name}"
+    )
+
+
+def test_a_cause_without_a_value_says_whether_it_is_unset_or_unknown(
+    grasp_of_a_carton,
+) -> None:
+    grasp, _ = grasp_of_a_carton
+    causes = {
+        cause.endpoint.variable_name: cause
+        for cause in DeclaredCause.all_of(
+            outcome=GraspOutcome.OBJECT_HELD, actions=[grasp]
+        )
+    }
+    elasticity = causes["material_elasticity"]
+    velocity = causes["max_grasp_closing_velocity"]
+
+    assert (
+        (elasticity.value, str(elasticity).endswith(str(elasticity.missing_value))),
+        (velocity.value, str(velocity).endswith(str(velocity.missing_value))),
+        elasticity.missing_value,
+        velocity.missing_value,
+    ) == (
+        (None, True),
+        (None, True),
+        MissingCauseValue.QUALITY_NOT_DESCRIBED,
+        MissingCauseValue.PARAMETER_NOT_SET,
     )
 
 
