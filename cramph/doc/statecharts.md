@@ -699,9 +699,10 @@ is not executed may receive updates, since they are applied as they arrive, also
 tick.
 
 `cramph.ros`, which needs a ROS 2 installation and which nothing else in cramph imports,
-carries the updates over ROS. Every process holds one `StatechartTopic`, a connection to the
-topic all statechart updates travel on, which hands each update to the
-`StatechartSynchronizerOnTopic` of the process that keeps that statechart in step. A
+carries the updates over ROS. Every process holds one `StatechartTopic`, a
+`SharedTopicConnection` of `krrood_synchronization` to the topic all statechart updates
+travel on, which hands each update to the `StatechartSynchronizerOnTopic` of the process that
+keeps that statechart in step. A
 synchronizer follows the statechart it was last given, so one connection serves every goal
 of a long-running process. An update that cannot be applied is logged, and its publisher no
 longer counts as caught up with.

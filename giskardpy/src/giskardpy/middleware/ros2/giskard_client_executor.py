@@ -283,7 +283,7 @@ class GiskardClientExecutor(Executor):
             statechart caught up with the changes the feedback reports.
             """
             feedback = json.loads(feedback_message.feedback.feedback)
-            if not self._has_caught_up_with_the_statechart_of(report=feedback):
+            if not self._holds_reported_changes(report=feedback):
                 return
             with self.statechart_synchronizer.holding_updates_back():
                 choices = client.answer(feedback=feedback)
@@ -295,7 +295,7 @@ class GiskardClientExecutor(Executor):
         finally:
             self.node_handle.destroy_publisher(publisher)
 
-    def _has_caught_up_with_the_statechart_of(self, *, report: dict) -> bool:
+    def _holds_reported_changes(self, *, report: dict) -> bool:
         """
         :param report: A feedback of the running goal.
         :return: Whether the compiled statechart holds the changes Giskard reports to
@@ -315,18 +315,15 @@ class GiskardClientExecutor(Executor):
         self.statechart_synchronizer.apply_ready_messages()
         return self.statechart_synchronizer.has_caught_up_with(position=position)
 
-    def _catch_up_with_the_statechart(self, *, position: StreamPosition | None) -> bool:
+    def _wait_for_statechart_update(self, *, position: StreamPosition | None) -> bool:
         """
         Wait until the compiled statechart holds the change Giskard published at
         `position`, see :attr:`statechart_update_timeout`.
 
         :return: Whether it caught up, which it has if there is no `position`.
         """
-        return (
-            position is None
-            or self.statechart_synchronizer.wait_until_caught_up_with(
-                position=position, timeout=self.statechart_update_timeout
-            )
+        return position is None or self.statechart_synchronizer.wait_for_update(
+            position=position, timeout=self.statechart_update_timeout
         )
 
     def _take_over_result(self, *, result: JsonAction_Result) -> None:
@@ -350,13 +347,13 @@ class GiskardClientExecutor(Executor):
         position_json = result_json.get(MotionStatechartPayloadKey.STATECHART_POSITION)
         position = None if position_json is None else from_json(position_json)
         if result.status == GoalStatus.STATUS_ABORTED:
-            self._catch_up_with_the_statechart(position=position)
+            self._wait_for_statechart_update(position=position)
             raise self._client.create_abort_exception(
                 result=result,
                 **WorldEntityWithIDKwargsTracker.from_world(self.world).create_kwargs(),
             )
         self.world_updates.wait_for_the_changes_of_a_goal(result=result_json)
-        if not self._catch_up_with_the_statechart(position=position):
+        if not self._wait_for_statechart_update(position=position):
             raise GiskardStatechartUpdateNotReceivedError(
                 awaited_sequence_number=position.sequence_number,
                 timeout=self.statechart_update_timeout,

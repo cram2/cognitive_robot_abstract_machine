@@ -5,15 +5,13 @@ keep copies of a statechart in step over it.
 
 from __future__ import annotations
 
-import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
-from uuid import UUID
 
 from cramph.statechart import Statechart
 from cramph.statechart_stream import StatechartSynchronizer
-from krrood_synchronization.messages import Message, ReceivedMessage
-from krrood_synchronization.ros.topic_connection import TopicConnection
+from krrood_synchronization.messages import Message
+from krrood_synchronization.ros.topic_connection import SharedTopicConnection
 
 # %% the topic
 
@@ -30,54 +28,15 @@ class StatechartTopicName(StrEnum):
 
 
 @dataclass(kw_only=True)
-class StatechartTopic(TopicConnection):
+class StatechartTopic(SharedTopicConnection):
     """
-    A process's connection to the topic the updates of every statechart travel on. It
-    hands each update to the synchronizer of the process that keeps the statechart it
-    names in step, unless that synchronizer published it, and ignores the updates of the
-    other statecharts.
+    A process's connection to the topic the updates of every statechart travel on.
     """
 
     topic_name: str = StatechartTopicName.UPDATES
     """
     The topic the updates of every statechart travel on.
     """
-
-    _synchronizers: dict[UUID, StatechartSynchronizerOnTopic] = field(
-        default_factory=dict, init=False, repr=False
-    )
-    """
-    The synchronizers of the process, by the id of the statechart each keeps in step.
-    """
-
-    _registration_lock: threading.Lock = field(
-        default_factory=threading.Lock, init=False, repr=False
-    )
-    """
-    Guards :attr:`_synchronizers`, which the thread receiving the updates reads.
-    """
-
-    def follow(self, *, synchronizer: StatechartSynchronizerOnTopic) -> None:
-        """
-        Hand the updates of the statechart `synchronizer` keeps in step to it from now
-        on, instead of those of the statechart it kept in step before.
-        """
-        with self._registration_lock:
-            self._synchronizers = {
-                statechart_id: registered
-                for statechart_id, registered in self._synchronizers.items()
-                if registered is not synchronizer
-            }
-            self._synchronizers[synchronizer.statechart.statechart_id] = synchronizer
-
-    def _receive(self, *, received: ReceivedMessage) -> None:
-        with self._registration_lock:
-            synchronizer = self._synchronizers.get(received.position.origin.model_id)
-        if synchronizer is None or received.position.origin == synchronizer.origin:
-            return
-        self._hand_over(
-            received=received, receiver=synchronizer, handle=synchronizer.receive
-        )
 
 
 # %% the synchronizer
@@ -105,7 +64,7 @@ class StatechartSynchronizerOnTopic(StatechartSynchronizer):
         :meth:`StatechartSynchronizer.start_synchronizing`.
         """
         super().start_synchronizing(statechart=statechart)
-        self.topic.follow(synchronizer=self)
+        self.topic.follow(participant=self)
 
     def publish(self, *, message: Message) -> None:
         with self._publication_lock:
