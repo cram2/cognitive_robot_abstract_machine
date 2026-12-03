@@ -759,7 +759,7 @@ def test_a_simulated_body_without_an_inertial_weighs_what_its_annotations_densit
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="root"))
-        world.add_body(root)
+        world.add_body(body=root)
         carton = Body(
             name=PrefixedName(name="carton"),
             collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.07, y=0.07, z=0.2))]),
