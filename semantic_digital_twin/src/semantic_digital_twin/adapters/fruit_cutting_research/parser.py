@@ -124,7 +124,7 @@ class FruitCuttingSampleParser(USDStageParser):
         :return: A parser for the sample.
         """
         path_resolver = path_resolver or CompositePathResolver()
-        folder = Path(path_resolver.resolve(file_path))
+        folder = Path(path_resolver.resolve(uri=file_path))
         sample = FruitCuttingSample.from_json(
             data=json.loads((folder / FruitCuttingSampleFile.RECORD).read_text())
         )
@@ -166,7 +166,7 @@ class FruitCuttingSampleParser(USDStageParser):
         with world.modify_world():
             self._add_free_body(world=world, prim=fruit_prim, body=fruit_body)
             fruit = self.sample.fruit.to_semantic_annotation(root=fruit_body)
-            world.add_semantic_annotation(fruit)
+            world.add_semantic_annotation(semantic_annotation=fruit)
             for part_prim, part_body in zip(part_prims, part_bodies):
                 self._add_part(
                     world=world, fruit=fruit, part_prim=part_prim, body=part_body
@@ -258,9 +258,9 @@ class FruitCuttingSampleParser(USDStageParser):
         :param part_prim: The prim ``body`` was created from.
         :param body: The part's body.
         """
-        world.add_body(body)
+        world.add_body(body=body)
         world.add_connection(
-            FixedConnection.create_with_dofs(
+            connection=FixedConnection.create_with_dofs(
                 world=world,
                 parent=world.root,
                 child=body,
@@ -270,7 +270,7 @@ class FruitCuttingSampleParser(USDStageParser):
             )
         )
         part = part_prim.part_type(root=body)
-        world.add_semantic_annotation(part)
+        world.add_semantic_annotation(semantic_annotation=part)
         fruit.add(part=part)
         for quality in (
             part_prim.material.to_mass_density(),
