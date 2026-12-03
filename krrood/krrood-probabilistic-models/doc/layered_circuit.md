@@ -154,9 +154,10 @@ print(jax_model.log_likelihood(events=jnp.asarray([[0.5], [1.5]])))
 ```
 
 Under `jax.jit` the log-likelihood compiles into a single function. Structural queries
-(support, mode, truncation, conditioning, marginals, simplification) and sampling run on
-NumPy only and raise `HostOnlyQueryError` for other parameters; `to_namespace(numpy)`
-converts back.
+(support, mode, truncation, conditioning, marginals, simplification, folding) and sampling
+work on every backend too: the circuits they return keep the library, device and floating
+point type of the parameters, and so do the samples, unless the circuit has symbolic
+variables.
 
 The edges of sum and product layers are stored in an `EdgeMatrix`: `SparseEdgeMatrix`
 stores one value per edge, `DenseEdgeMatrix` the whole matrix of a layer. Dense matrices

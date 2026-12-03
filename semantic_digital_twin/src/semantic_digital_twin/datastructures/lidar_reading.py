@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 from semantic_digital_twin.datastructures.scan_pattern import ScanPattern
 
 if TYPE_CHECKING:
-    from krrood_spatial_math.spatial_types import Point3
+    from krrood_spatial_math.spatial_types import Point3Dimensional
     from semantic_digital_twin.world_description.world_entity import (
         KinematicStructureEntity,
     )
@@ -63,7 +63,7 @@ class LidarReading:
         return root_P_hits[:3].T
 
     def distances_to_segment(
-        self, *, start: Point3, end: Point3
+        self, *, start: Point3Dimensional, end: Point3Dimensional
     ) -> npt.NDArray[np.float64]:
         """
         Measures how far each beam travels before it crosses a line segment in the scan

@@ -144,6 +144,10 @@ class TorchExpectationMaximizationTraining(
                 ]
             )
 
+    @property
+    def accumulated_statistics(self) -> list[SufficientStatistics]:
+        return self.statistics
+
     def take_step(self, *, batch: tuple[torch.Tensor, ...]) -> torch.Tensor:
         """
         :param batch: The same rows of every training array.

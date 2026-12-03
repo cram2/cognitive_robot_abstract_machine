@@ -24,8 +24,8 @@ from semantic_digital_twin.robots.input_source import SimulatedJointPositionSour
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.robot_parts import Sensor
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -166,7 +166,7 @@ def world_with_walls(*wall_center_distances: float) -> tuple[World, Body]:
                 FixedConnection(
                     parent=world.root,
                     child=wall,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=distance
                     ),
                 )
@@ -277,7 +277,7 @@ def box_in_front_of_the_lidar() -> ShapeCollection:
     return ShapeCollection(
         [
             Box(
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=NEAR_WALL_DISTANCE
                 ),
                 scale=Scale(WALL_THICKNESS, 2.0, 2.0),
@@ -494,8 +494,8 @@ def test_distances_to_segment_measure_along_the_beams_that_cross_it():
     reading = unobstructed_reading(mount, three_beam_pattern())
 
     distances = reading.distances_to_segment(
-        start=Point3(1, -0.5, 0, reference_frame=mount),
-        end=Point3(1, 0.5, 0, reference_frame=mount),
+        start=Point3Dimensional(1, -0.5, 0, reference_frame=mount),
+        end=Point3Dimensional(1, 0.5, 0, reference_frame=mount),
     )
 
     assert distances.tolist() == [math.inf, pytest.approx(1.0), math.inf]
@@ -506,8 +506,8 @@ def test_distances_to_segment_ignore_a_segment_behind_the_lidar():
     reading = unobstructed_reading(mount, three_beam_pattern())
 
     distances = reading.distances_to_segment(
-        start=Point3(-1, -0.5, 0, reference_frame=mount),
-        end=Point3(-1, 0.5, 0, reference_frame=mount),
+        start=Point3Dimensional(-1, -0.5, 0, reference_frame=mount),
+        end=Point3Dimensional(-1, 0.5, 0, reference_frame=mount),
     )
 
     assert distances.tolist() == [math.inf] * reading.scan_pattern.beam_count
@@ -528,7 +528,7 @@ def world_with_mount_at(mount_x: float, mount_yaw: float = 0.0) -> tuple[World, 
             FixedConnection(
                 parent=world.root,
                 child=mount,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=mount_x, yaw=mount_yaw
                 ),
             )
@@ -543,8 +543,8 @@ def test_distances_to_segment_are_measured_from_the_readings_frame():
     segment_x = 2.0
 
     [distance] = reading.distances_to_segment(
-        start=Point3(segment_x, -0.5, 0, reference_frame=world.root),
-        end=Point3(segment_x, 0.5, 0, reference_frame=world.root),
+        start=Point3Dimensional(segment_x, -0.5, 0, reference_frame=world.root),
+        end=Point3Dimensional(segment_x, 0.5, 0, reference_frame=world.root),
     )
 
     assert distance == pytest.approx(segment_x - mount_x)
