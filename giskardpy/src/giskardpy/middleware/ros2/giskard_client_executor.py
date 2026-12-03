@@ -329,11 +329,8 @@ class GiskardClientExecutor(Executor):
     def _take_over_result(self, *, result: JsonAction_Result) -> None:
         """
         Wait until the final changes of a finished goal reached the world and the
-        compiled statechart.
-
-        An aborted goal whose statechart never compiled published no changes to it. The
-        statechart of one that compiled catches up as far as it can before the reason
-        for the abort is raised.
+        compiled statechart. For an aborted goal, a statechart that compiled catches up
+        as far as it can before the reason for the abort is raised.
 
         :param result: result of a goal that succeeded or was aborted
         :raises Exception: The exception that made Giskard abort the goal, see
@@ -415,8 +412,7 @@ class GiskardClientExecutor(Executor):
         graph and stop announcing this client's heartbeat to Giskard, if it announces
         one.
 
-        Does not touch :attr:`node_handle`: it was given to this executor by its caller,
-        who owns its lifecycle.
+        :attr:`node_handle` is left untouched, since its caller owns it.
         """
         self._client.close()
         self.statechart_topic.close()
