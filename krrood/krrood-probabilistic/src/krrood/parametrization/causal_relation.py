@@ -29,6 +29,7 @@ from krrood.entity_query_language.core.mapped_variable import (
     Call,
     MappedVariable,
 )
+from krrood.parametrization.feature_extraction.part_class_counts import PartClassCount
 
 # %% what a causal relation connects
 
@@ -117,6 +118,37 @@ class StatisticEndpoint(CausalEndpoint):
             return self.statistic._name_
         return ".".join(
             [self.collection.clazz.name, self.collection.name, self.statistic._name_]
+        )
+
+
+@dataclass(kw_only=True, frozen=True)
+class PartClassCountEndpoint(CausalEndpoint):
+    """
+    The number of parts of one concrete class in one of the collections of the class, or
+    of every part in one of its collections.
+    """
+
+    part_class_count: PartClassCount
+    """
+    The count.
+    """
+
+    collection: WrappedField | None = None
+    """
+    The field of the class holding the parts the count is taken for, or ``None`` if it
+    is taken for the class itself.
+    """
+
+    @property
+    def name(self) -> str:
+        if self.collection is None:
+            return self.part_class_count.name
+        return ".".join(
+            [
+                self.collection.clazz.name,
+                self.collection.name,
+                self.part_class_count.name,
+            ]
         )
 
 

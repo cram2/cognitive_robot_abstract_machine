@@ -41,6 +41,11 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
     position, and ``root.subcircuits[s]`` is ``P(observation | state = s)``.
     """
 
+    template_distribution: RelationalProbabilisticCircuit
+    """
+    The fitted ``RelationalProbabilisticCircuit`` shared by every grounded part.
+    """
+
     starting_distribution: SymbolicDistribution
     """
     Distribution over the chain's hidden state for the first grounded part. Its

@@ -14,9 +14,6 @@ from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
 
-from krrood.parametrization.feature_extraction.aggregations import (
-    compute_aggregation_statistics,
-)
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
@@ -88,6 +85,11 @@ class GroundedPartTemplate(Generic[CircuitType], SubClassSafeGeneric):
     prefix: str
     """
     The namespace of the child object.
+    """
+
+    template_distribution: RelationalProbabilisticCircuit
+    """
+    The fitted template of the class of the child object.
     """
 
 
@@ -321,9 +323,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                 if variable not in self.template.latent_variables
             )
             if not variables:
-                raise PartCircuitGroundingFailedError(
-                    self.template.template_distribution.class_
-                )
+                raise PartCircuitGroundingFailedError(part.template_distribution.class_)
             conditioned_copies.append(
                 ConditionedCopies(
                     part.circuit,
@@ -601,12 +601,11 @@ class RelationalGrounding:
         :return: The grounder of the part, with the templates of its child objects
             grounded.
         """
-        aggregation_statistics = compute_aggregation_statistics(
-            instance, exchangeable_part_name, template.latent_variables
-        )
         determined_statistics = {
             variable: value
-            for variable, value in aggregation_statistics.items()
+            for variable, value in template.aggregation_statistic_values(
+                instance=instance
+            ).items()
             if self._is_concrete_statistic(variable, value)
         }
         undetermined_latents = SortedSet(
@@ -614,19 +613,30 @@ class RelationalGrounding:
             for variable in template.latent_variables
             if variable not in determined_statistics
         )
-        nested_grounding = replace(
-            self, relational_circuit=template.template_distribution
-        )
         return ExchangeablePartGrounder(
             circuit=circuit,
             template=template,
             part_templates=template.grounded_templates_of_parts(
-                query._kwargs_[exchangeable_part_name], nested_grounding.ground
+                query._kwargs_[exchangeable_part_name],
+                lambda part: self.ground_part(template=template, part=part),
             ),
             determined_statistics=determined_statistics,
             undetermined_latents=undetermined_latents,
             monte_carlo_sample_count=self.relational_circuit.monte_carlo_sample_count,
         )
+
+    def ground_part(
+        self, *, template: ExchangeableDistributionTemplate, part: Match
+    ) -> GroundableCircuit:
+        """
+        :param template: The fitted template of the relation the part is in.
+        :param part: A query part of the relation.
+        :return: The template of the class of the part, grounded for it.
+        """
+        return replace(
+            self,
+            relational_circuit=template.template_of_part_class(part_class=part._type_),
+        ).ground(part)
 
     @staticmethod
     def _is_concrete_statistic(variable: Variable, value: Any) -> bool:
