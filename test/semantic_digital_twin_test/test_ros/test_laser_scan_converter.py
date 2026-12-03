@@ -157,7 +157,7 @@ class RootMountedLidar(Lidar):
 
     @classmethod
     def from_source(
-        cls, robot_root: KinematicStructureEntity, source: LidarSource
+        cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(root=robot_root, scan_pattern=DECLARED_PATTERN, source=source)
 
@@ -168,7 +168,8 @@ def subscribed_lidar(node, world: World) -> RootMountedLidar:
         :data:`TOPIC_NAME`.
     """
     return RootMountedLidar.from_source(
-        world.root, SubscribedLidarSource(node=node, topic_name=TOPIC_NAME)
+        robot_root=world.root,
+        source=SubscribedLidarSource(node=node, topic_name=TOPIC_NAME),
     )
 
 

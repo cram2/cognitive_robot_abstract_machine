@@ -83,7 +83,7 @@ class BodyMountedLidar(Lidar):
 
     @classmethod
     def from_source(
-        cls, robot_root: KinematicStructureEntity, source: LidarSource
+        cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(root=robot_root, scan_pattern=forward_beam_pattern(), source=source)
 
