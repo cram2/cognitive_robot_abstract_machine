@@ -131,8 +131,8 @@ from semantic_digital_twin.world_description.geometry import (
     Scale,
     Cylinder,
     Sphere,
-    Color,
 )
+from krrood_image.color import NamedColor
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
     Body,
@@ -1271,7 +1271,7 @@ def kitchen_environment_fixture():
             scale=Scale(0.10, 0.10, 0.10),
         )
         for color in apple.bodies[0].visual.shapes:
-            color.color = Color.RED()
+            color.color = NamedColor.RED
 
         orange = Orange.create_with_new_body_in_world(
             world=world,
@@ -1282,7 +1282,7 @@ def kitchen_environment_fixture():
             scale=Scale(0.10, 0.10, 0.10),
         )
         for color in orange.bodies[0].visual.shapes:
-            color.color = Color.ORANGE()
+            color.color = NamedColor.ORANGE
 
         banana1 = Banana.create_with_new_body_in_world(
             world=world,
@@ -1293,7 +1293,7 @@ def kitchen_environment_fixture():
             scale=Scale(0.10, 0.10, 0.60),
         )
         for color in banana1.bodies[0].visual.shapes:
-            color.color = Color.YELLOW()
+            color.color = NamedColor.YELLOW
 
         carrot = Carrot.create_with_new_body_in_world(
             world=world,
@@ -1304,7 +1304,7 @@ def kitchen_environment_fixture():
             scale=Scale(0.05, 0.05, 0.20),
         )
         for color in carrot.bodies[0].visual.shapes:
-            color.color = Color.ORANGE()
+            color.color = NamedColor.ORANGE
 
         lettuce = Lettuce.create_with_new_body_in_world(
             world=world,
@@ -1315,7 +1315,7 @@ def kitchen_environment_fixture():
             scale=Scale(0.15, 0.15, 0.10),
         )
         for color in lettuce.bodies[0].visual.shapes:
-            color.color = Color.GREEN()
+            color.color = NamedColor.GREEN
 
         banana = Banana.create_with_new_body_in_world(
             world=world,
@@ -1326,7 +1326,7 @@ def kitchen_environment_fixture():
             scale=Scale(0.20, 0.05, 0.05),
         )
         for color in banana.bodies[0].visual.shapes:
-            color.color = Color.YELLOW()
+            color.color = NamedColor.YELLOW
 
     fake_robot = Cylinder(width=0.45, height=1.5)
     shape_geometry = ShapeCollection([fake_robot])

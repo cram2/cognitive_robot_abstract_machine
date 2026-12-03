@@ -51,12 +51,12 @@ from semantic_digital_twin.world_description.contact import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Scale,
     Shape,
 )
+from krrood_image.color import NamedColor
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -110,12 +110,12 @@ class ShapeSortingPieceSet:
                 scale=Scale(
                     self.cube_edge_length, self.cube_edge_length, self.piece_height
                 ),
-                color=Color.CYAN(),
+                color=NamedColor.CYAN,
             ),
             HoleShape.CIRCLE: Cylinder(
                 width=self.cylinder_diameter,
                 height=self.piece_height,
-                color=Color.CYAN(),
+                color=NamedColor.CYAN,
             ),
             HoleShape.RECTANGLE: Box(
                 scale=Scale(
@@ -123,7 +123,7 @@ class ShapeSortingPieceSet:
                     self.rectangular_prism_length,
                     self.piece_height,
                 ),
-                color=Color.YELLOW(),
+                color=NamedColor.YELLOW,
             ),
             HoleShape.TRIANGLE: Mesh.triangular_prism(
                 self.triangular_prism_side, self.piece_height

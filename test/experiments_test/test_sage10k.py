@@ -27,7 +27,8 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
 )
-from semantic_digital_twin.world_description.geometry import Color, Scale
+from semantic_digital_twin.world_description.geometry import Scale
+from krrood_image.color import Color
 from coraplex.plans.executors import PlanExecutor
 from coraplex.plans.context_extensions import RobotAccess, StatementGrounding
 from ..plan_running import run_plan
@@ -47,7 +48,9 @@ def wall_door_handle_world():
             world=world,
             scale=Scale(0.1, 4, 2),
         )
-        wall.root.visual.dye_shapes(Color.from_rgba(red=0.6, green=0.6, blue=0.6))
+        wall.root.visual.dye_shapes(
+            Color.from_red_green_blue(red=0.6, green=0.6, blue=0.6)
+        )
 
         door = Door.create_with_new_body_in_world(
             name="door",
@@ -57,7 +60,9 @@ def wall_door_handle_world():
                 z=1.0
             ),
         )
-        door.root.visual.dye_shapes(Color.from_rgba(red=0.55, green=0.27, blue=0.07))
+        door.root.visual.dye_shapes(
+            Color.from_red_green_blue(red=0.55, green=0.27, blue=0.07)
+        )
 
     with world.modify_world():
         wall.add(part=door.entry_way)
@@ -74,7 +79,9 @@ def wall_door_handle_world():
             ),
             scale=Scale(0.05, 0.02, 0.2),
         )
-        handle.root.visual.dye_shapes(Color.from_rgba(red=0.8, green=0.8, blue=0.1))
+        handle.root.visual.dye_shapes(
+            Color.from_red_green_blue(red=0.8, green=0.8, blue=0.1)
+        )
         door.add(part=handle)
 
     door.mount_on_movable_joint(

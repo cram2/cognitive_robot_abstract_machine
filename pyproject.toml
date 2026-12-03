@@ -26,6 +26,7 @@ dependencies = [
   "krrood_spatial_math>=26.11.0",
   "krrood_compute_resources>=26.11.0",
   "krrood_synchronization>=26.11.0",
+  "krrood_image>=26.11.0",
   "ipykernel>=7.2.0",
   "lark-parser>=0.12.0",
   "tqdm"
@@ -115,7 +116,8 @@ members = [
   "segmind",
   "domain_models/krrood_spatial_math",
   "domain_models/krrood_compute_resources",
-  "domain_models/krrood_synchronization"
+  "domain_models/krrood_synchronization",
+  "domain_models/krrood_image"
 ]
 
 [tool.uv.sources]
@@ -145,6 +147,7 @@ experiments           = { workspace = true }
 krrood_spatial_math   = { workspace = true }
 krrood_compute_resources = { workspace = true }
 krrood_synchronization = { workspace = true }
+krrood_image          = { workspace = true }
 
 [tool.poetry]
 package-mode = false
@@ -176,6 +179,7 @@ segmind = { path = "segmind", develop = true }
 krrood_spatial_math = { path = "domain_models/krrood_spatial_math", develop = true }
 krrood_compute_resources = { path = "domain_models/krrood_compute_resources", develop = true }
 krrood_synchronization = { path = "domain_models/krrood_synchronization", develop = true }
+krrood_image = { path = "domain_models/krrood_image", develop = true }
 
 [tool.setuptools]
 packages = ["cognitive_robot_abstract_machine"]

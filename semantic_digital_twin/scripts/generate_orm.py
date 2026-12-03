@@ -1,6 +1,7 @@
 """
 Generate the ORM interface of semantic_digital_twin, built on the one of
-:mod:`krrood.probabilistic_models`.
+:mod:`krrood.probabilistic_models`, together with the colours of
+:mod:`krrood_image.color` and the images of :mod:`krrood_image.image`.
 
 Classes that :mod:`semantic_digital_twin.orm.model` maps itself are mapped there.
 """
@@ -13,6 +14,8 @@ from pathlib import Path
 import trimesh
 
 import krrood.probabilistic_models.orm.ormatic_interface
+import krrood_image.color
+import krrood_image.image
 import semantic_digital_twin
 import semantic_digital_twin.orm.model
 
@@ -42,6 +45,7 @@ from semantic_digital_twin.world import (
     WorldStateBatchContextManager,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
+from krrood_image.color import NamedColor
 
 # remove classes that should not be mapped
 ignore_classes = {
@@ -53,6 +57,8 @@ ignore_classes = {
     ForwardKinematicsManager,
     RayTracer,
     MeshFileStorage,
+    # A named color is stored as the plain color it names, by its channels.
+    NamedColor,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,
     # What a USD parser builds while it reads a stage, not something a world stores.
@@ -75,7 +81,7 @@ def generate_orm():
     logging.getLogger("krrood").setLevel(logging.DEBUG)
 
     ormatic = ORMatic.from_package(
-        packages=[semantic_digital_twin],
+        packages=[semantic_digital_twin, krrood_image.color, krrood_image.image],
         ormatic_interface_dependencies=[
             krrood.probabilistic_models.orm.ormatic_interface
         ],

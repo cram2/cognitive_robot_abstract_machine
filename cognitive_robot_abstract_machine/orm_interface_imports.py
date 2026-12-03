@@ -12,7 +12,7 @@ from typing_extensions import Iterator, override
 
 from cognitive_robot_abstract_machine.orm_interfaces import (
     INTERFACE_FILE_NAME,
-    OrmScriptFileName,
+    ObjectRelationalMappingScriptFileName,
 )
 from krrood.development_tools.agents.checker import CodeRuleChecker, CodeRuleViolation
 from krrood.source_analysis.import_graph import ModuleLevelImportFinder
@@ -29,7 +29,7 @@ class ModuleLevelOrmInterfaceImportChecker(CodeRuleChecker):
 
     @override
     def violations(self, *, path: Path) -> Iterator[CodeRuleViolation]:
-        if path.name == OrmScriptFileName.GENERATOR:
+        if path.name == ObjectRelationalMappingScriptFileName.GENERATOR:
             return
         finder = ModuleLevelImportFinder()
         finder.visit(ast.parse(path.read_text(), filename=str(path)))

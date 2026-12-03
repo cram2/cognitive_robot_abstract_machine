@@ -25,7 +25,11 @@ from semantic_digital_twin.world_description.connections import ScrewAxisConnect
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
 )
-from semantic_digital_twin.world_description.geometry import Box, Scale, Color
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -136,7 +140,7 @@ def test_insert(session):
 
     origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1, 2, 3, 1, 2, 3)
     scale = Scale(1.0, 1.0, 1.0)
-    color = Color.from_rgba(red=0.0, green=1.0, blue=1.0)
+    color = Color.from_red_green_blue(red=0.0, green=1.0, blue=1.0)
     shape1 = Box(origin=origin, scale=scale, color=color)
     b1 = Body(name=PrefixedName("b1"), collision=ShapeCollection([shape1]))
 

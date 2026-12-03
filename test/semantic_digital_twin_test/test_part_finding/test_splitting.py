@@ -32,7 +32,11 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color, Mesh, Shape
+from semantic_digital_twin.world_description.geometry import (
+    Mesh,
+    Shape,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -264,7 +268,7 @@ def test_a_part_is_split_off_a_single_body_without_annotating_it():
 
 def test_the_pieces_keep_the_color_of_the_shape():
     annotation = annotated_mug()
-    red = Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0)
+    red = Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0, opacity=1.0)
     annotation.root.visual.dye_shapes(red)
 
     handle = split_handle(annotation)

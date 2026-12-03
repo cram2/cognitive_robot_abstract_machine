@@ -13,7 +13,7 @@ import numpy as np
 import trimesh
 from PIL import Image
 
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from semantic_digital_twin.spatial_computations.exceptions import (
     UnsupportedCameraProjection,
 )
@@ -127,7 +127,9 @@ class BodyColorRenderingMode(ColorRenderingMode):
         color = body.collision[0].color
         channel_maximum = np.iinfo(np.uint8).max
         return np.clip(
-            np.round(np.asarray(color.to_rgb()) * channel_maximum), 0, channel_maximum
+            np.round(np.asarray(color.to_red_green_blue()) * channel_maximum),
+            0,
+            channel_maximum,
         ).astype(np.uint8)
 
 

@@ -28,8 +28,8 @@ from semantic_digital_twin.world_description.geometry import (
     AxisAlignedBox,
     PointT,
     VolumetricBoundingBox,
-    Color,
 )
+from krrood_image.color import Color
 
 BoxT = TypeVar("BoxT", bound=AxisAlignedBox)
 """

@@ -33,7 +33,8 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import Parc
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color, Scale
+from semantic_digital_twin.world_description.geometry import Scale
+from krrood_image.color import Color
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from cramph.context import StatechartContext
@@ -107,7 +108,7 @@ def build_world() -> World:
             BodySpecification.box(
                 "parcel",
                 PARCEL_SCALE,
-                color=Color.from_rgba(red=0.85, green=0.45, blue=0.1),
+                color=Color.from_red_green_blue(red=0.85, green=0.45, blue=0.1),
                 parent_T_self=PICK_POSE.to_coordinate_change(),
             )
         ],

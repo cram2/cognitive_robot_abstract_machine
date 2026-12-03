@@ -33,7 +33,12 @@ from semantic_digital_twin.world_description.connections import (
     OmniDrive,
     FixedConnection,
 )
-from semantic_digital_twin.world_description.geometry import Mesh, Box, Color, Scale
+from semantic_digital_twin.world_description.geometry import (
+    Mesh,
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body, Region
 
@@ -158,10 +163,10 @@ def test_visualization_marker_tracy(rclpy_node, tracy_world, ros_publishers):
     assert table_color != Color()
     for marker in callback.last_msg.markers:
         if marker.ns == str(table.name):
-            assert marker.color.r == pytest.approx(table_color.R)
-            assert marker.color.g == pytest.approx(table_color.G)
-            assert marker.color.b == pytest.approx(table_color.B)
-            assert marker.color.a == pytest.approx(table_color.A)
+            assert marker.color.r == pytest.approx(table_color.red)
+            assert marker.color.g == pytest.approx(table_color.green)
+            assert marker.color.b == pytest.approx(table_color.blue)
+            assert marker.color.a == pytest.approx(table_color.opacity)
             break
     else:
         assert False, "Marker not found"
@@ -182,7 +187,12 @@ def test_visualization_marker_regions_are_transparent(rclpy_node, cylinder_bot_w
     region = Region(
         name=PrefixedName("region"),
         area=ShapeCollection(
-            shapes=[Box(scale=Scale(0.1, 0.1, 0.1), color=Color.from_rgba(opacity=1.0))]
+            shapes=[
+                Box(
+                    scale=Scale(0.1, 0.1, 0.1),
+                    color=Color.from_red_green_blue(opacity=1.0),
+                )
+            ]
         ),
     )
     connection = FixedConnection(parent=cylinder_bot_world.root, child=region)
@@ -559,7 +569,7 @@ def test_the_parts_of_a_split_mesh_keep_its_color_and_origin(
         _world=world_showing(grid_too_large_for_rviz), node=rclpy_node
     )
 
-    expected_color = grid_too_large_for_rviz.color.to_rgba()
+    expected_color = grid_too_large_for_rviz.color.to_red_green_blue_opacity()
     for marker in mesh_markers(viz):
         color = (marker.color.r, marker.color.g, marker.color.b, marker.color.a)
         np.testing.assert_allclose(color, expected_color)

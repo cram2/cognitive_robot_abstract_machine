@@ -40,12 +40,12 @@ from krrood_spatial_math.spatial_types import (
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Scale,
     Cylinder,
     Sphere,
     Mesh,
 )
+from krrood_image.color import Color
 
 
 # %% transforms naming both frames
@@ -340,7 +340,7 @@ def test_convert_mesh_shape(cylinder_bot_world):
     )
     mesh = Mesh(
         filename=stl_file,
-        color=Color.from_rgba(red=0.0, green=0.0, blue=0.0, opacity=0.0),
+        color=Color.from_red_green_blue(red=0.0, green=0.0, blue=0.0, opacity=0.0),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             1, 2, 3, reference_frame=cylinder_bot_world.get_body_by_name("map")
         ),

@@ -9,11 +9,13 @@ from __future__ import annotations
 # Built before the imports below, which read a mapped datastructure: pytest imports every
 # conftest of a run before calling any hook, so a hook would fire too late. The build runs
 # once per process and never on an xdist worker.
-from cognitive_robot_abstract_machine.orm_interfaces import OrmPackage
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingPackage,
+)
 
 from ..orm_interface_build import regenerate_orm_interfaces
 
-regenerate_orm_interfaces(OrmPackage.GISKARDPY)
+regenerate_orm_interfaces(ObjectRelationalMappingPackage.GISKARDPY)
 
 
 # Below the ORM build at the top of this module, which has to run first.

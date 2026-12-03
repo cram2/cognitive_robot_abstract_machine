@@ -27,9 +27,9 @@ from semantic_digital_twin.world_description.geometry import (
     Box,
     Cylinder,
     Sphere,
-    Color,
     Mesh,
 )
+from krrood_image.color import Color
 
 
 @dataclass
@@ -173,9 +173,16 @@ class QuaternionToRos2Converter(
 
 @dataclass
 class ColorToRos2Converter(SemDTToRos2Converter[Color, ColorRGBA]):
+    """
+    Converts a color into a ROS color by its red, green and blue channels and opacity.
+    """
+
     @classmethod
     def convert(cls, data: Color) -> ColorRGBA:
-        return std_msgs.ColorRGBA(r=data.R, g=data.G, b=data.B, a=data.A)
+        """
+        :return: The ROS color with the channels and the opacity of the given color.
+        """
+        return std_msgs.ColorRGBA(r=data.red, g=data.green, b=data.blue, a=data.opacity)
 
 
 @dataclass

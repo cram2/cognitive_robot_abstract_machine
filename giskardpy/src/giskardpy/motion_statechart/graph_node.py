@@ -46,7 +46,7 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -83,7 +83,9 @@ class DebugExpression:
     """
 
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=1, green=0, blue=0, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=1, green=0, blue=0, opacity=1
+        )
     )
     """
     The color used when this expression is rendered in visualization tools.

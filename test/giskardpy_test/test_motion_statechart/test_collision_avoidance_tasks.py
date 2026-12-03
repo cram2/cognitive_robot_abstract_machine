@@ -105,8 +105,8 @@ from semantic_digital_twin.world_description.geometry import (
     Cylinder,
     Box,
     Scale,
-    Color,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
     Body,
@@ -208,7 +208,9 @@ def test_external_collision_avoidance_battle():
                     Cylinder(
                         width=0.1,
                         height=0.1,
-                        color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+                        color=Color.from_red_green_blue(
+                            red=1, green=0, blue=0, opacity=1
+                        ),
                     )
                 ]
             ),
@@ -225,7 +227,9 @@ def test_external_collision_avoidance_battle():
                     Cylinder(
                         width=0.1,
                         height=0.1,
-                        color=Color.from_rgba(red=0, green=0, blue=1, opacity=1),
+                        color=Color.from_red_green_blue(
+                            red=0, green=0, blue=1, opacity=1
+                        ),
                     )
                 ]
             ),
