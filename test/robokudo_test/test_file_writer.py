@@ -10,7 +10,10 @@ import json
 import numpy as np
 import pytest
 from krrood.adapters.json_serializer import from_json
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point2
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from py_trees.common import Status
 from robokudo.annotators.file_writer import FileWriter
 from robokudo.cas import CAS, CASViews
@@ -42,7 +45,7 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
         image_resolution=CameraResolution(width=4, height=3),
         focal_length_x=10.0,
         focal_length_y=11.0,
-        principal_point=Point2(x=2.0, y=1.0),
+        principal_point=Point2Dimensional(x=2.0, y=1.0),
     )
     camera_frame = Body(name=PrefixedName(name="camera_optical_frame"))
     camera = Camera(
@@ -51,7 +54,7 @@ def test_file_writer_and_reader_roundtrip_recorded_camera_metadata(
         camera_model=camera_model,
     )
     world_frame = Body(name=PrefixedName(name="map"))
-    world_T_camera = HomogeneousTransformationMatrix.from_xyz_quaternion(
+    world_T_camera = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
         pos_x=1.0,
         pos_y=2.0,
         pos_z=3.0,

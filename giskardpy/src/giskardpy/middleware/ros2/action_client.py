@@ -152,7 +152,9 @@ class GiskardActionClient:
         self._current_goal_id = self._goal_counter
         self._feedback_error = None
         if feedback_callback is not None:
-            feedback_callback = partial(self._receive_feedback, feedback_callback)
+            feedback_callback = partial(
+                self._receive_feedback, feedback_callback, goal_id=self._goal_counter
+            )
         future = self._client.send_goal_async(goal, feedback_callback=feedback_callback)
         future.add_done_callback(
             partial(self._receive_goal_response, goal_id=self._goal_counter)
@@ -161,18 +163,23 @@ class GiskardActionClient:
 
     @called_positionally
     def _receive_feedback(
-        self, feedback_callback: Callable[[Any], None], feedback_message: Any
+        self,
+        feedback_callback: Callable[[Any], None],
+        feedback_message: Any,
+        goal_id: int,
     ) -> None:
         """
-        Hand `feedback_message` to `feedback_callback`.
+        Hand `feedback_message` to `feedback_callback`, unless the goal ``goal_id`` is
+        no longer awaited, such as a goal given up whose server accepted it late.
 
         The first error the callback raises cancels the goal and is raised by
         :meth:`get_result`; the feedback that follows it is dropped.
 
         :param feedback_callback: The callback given with the goal.
-        :param feedback_message: One feedback of the goal sent last.
+        :param feedback_message: One feedback of the goal ``goal_id``.
+        :param goal_id: Identifier of the goal the feedback belongs to.
         """
-        if self._feedback_error is not None:
+        if goal_id != self._current_goal_id or self._feedback_error is not None:
             return
         try:
             feedback_callback(feedback_message)

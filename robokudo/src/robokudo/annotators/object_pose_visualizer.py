@@ -76,7 +76,10 @@ class ObjectPoseVisualizer(BaseAnnotator):
                     cluster_frame.transform(pose_transform)
 
                     geometries_to_visualize.append(
-                        {"name": f"Pose-Obj-{object_id}", "geometry": cluster_frame}
+                        {
+                            "name": f"Pose3Dimensional-Obj-{object_id}",
+                            "geometry": cluster_frame,
+                        }
                     )
 
             object_id += 1

@@ -5,7 +5,9 @@ world descriptor into the world, keeping the frames already in it.
 
 from __future__ import annotations
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from py_trees.common import Status
 from robokudo.annotators.world_descriptor_bootstrap import (
     WorldDescriptorBootstrapAnnotator,
@@ -41,7 +43,7 @@ class TestWorldDescriptorBootstrapAnnotator:
             world=runtime_world,
             reference_frame="map",
             camera_frame="camera",
-            world_T_camera=HomogeneousTransformationMatrix(),
+            world_T_camera=HomogeneousTransformationMatrix3Dimensional(),
         )
 
         camera_body = runtime_world.get_body_by_name("camera")
@@ -49,7 +51,7 @@ class TestWorldDescriptorBootstrapAnnotator:
         camera_body_id = camera_body.id
         map_body_id = map_body.id
 
-        transform = HomogeneousTransformationMatrix.from_xyz_quaternion(
+        transform = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
             pos_x=0.1,
             pos_y=0.2,
             pos_z=0.3,

@@ -4,12 +4,12 @@ World placement of directly configured semantic cameras.
 
 from __future__ import annotations
 
-from ..semantic_digital_twin_test.conftest import table_world as table_world
-
 # %% Imports
 import numpy as np
 import pytest
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from robokudo.world_descriptor import BaseWorldDescriptor, CameraPlacement
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
@@ -19,6 +19,8 @@ from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
+
+from ..semantic_digital_twin_test.conftest import table_world as table_world
 
 # %% Camera placement fixture
 
@@ -37,7 +39,7 @@ def camera_placement() -> CameraPlacement:
     )
     return CameraPlacement(
         camera=camera,
-        parent_T_camera=HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_camera=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.2, y=0.3, z=0.4, roll=0.5, pitch=0.6, yaw=0.7
         ),
     )
@@ -101,8 +103,10 @@ def test_camera_placement_follows_parent_motion(
         parent=parent, placement=camera_placement
     )
     with table_world.modify_world():
-        connection.origin = HomogeneousTransformationMatrix(
-            data=HomogeneousTransformationMatrix.from_xyz_rpy(y=0.8, pitch=0.7),
+        connection.origin = HomogeneousTransformationMatrix3Dimensional(
+            data=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                y=0.8, pitch=0.7
+            ),
             reference_frame=table_world.root,
             child_frame=parent,
         )

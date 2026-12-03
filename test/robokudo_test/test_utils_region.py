@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from robokudo.utils.region import (
     region_obb,
     region_obb_in_camera_coordinates,
@@ -29,7 +31,7 @@ class TestUtilsRegion:
         spec = RegionSpec(
             name="test_region",
             box_scale=Scale(1.0, 2.0, 3.0),
-            pose=HomogeneousTransformationMatrix.from_xyz_quaternion(
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 pos_x=3.0,
                 pos_y=2.0,
                 pos_z=1.0,

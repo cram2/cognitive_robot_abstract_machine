@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from krrood.patterns.classproperty import classproperty
-from krrood_spatial_math.spatial_types import Point2
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.cas import CASViews
 from robokudo.pipeline import Pipeline
@@ -104,7 +104,9 @@ class BlackWallScene:
             image_resolution=self.resolution,
             focal_length_x=100.0,
             focal_length_y=100.0,
-            principal_point=Point2(x=color_width / 2.0, y=color_height / 2.0),
+            principal_point=Point2Dimensional(
+                x=color_width / 2.0, y=color_height / 2.0
+            ),
         )
         camera = Camera(
             name=PrefixedName(name="camera"),

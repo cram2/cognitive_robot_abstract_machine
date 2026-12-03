@@ -44,3 +44,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.planning._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/planning/_version.py" },
+]

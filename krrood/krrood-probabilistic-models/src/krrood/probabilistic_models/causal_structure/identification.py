@@ -15,6 +15,7 @@ from functools import cached_property
 
 import inspect
 
+import numpy as np
 import pandas as pd
 from typing_extensions import Generic
 
@@ -644,24 +645,28 @@ class AdjustmentSelector:
         )
         if criterion.precondition_failure is not None:
             return criterion.precondition_failure
+        pool = sorted(eligible - {cause, effect} - criterion.forbidden_nodes)
         valid = [
             adjustment
-            for adjustment in self.candidate_adjustments(
-                sorted(eligible - {cause, effect} - criterion.forbidden_nodes)
-            )
+            for adjustment in self.candidate_adjustments(pool)
             if criterion.failure_of(adjustment=adjustment) is None
         ]
-        if valid:
-            return IdentifiedEffect(
-                min(
-                    valid,
-                    key=lambda adjustment: (
-                        self.under_supported_cells(cause, adjustment, training_rows),
-                        adjustment,
+        if not valid:
+            return criterion.identification_without_valid_set(eligible=eligible)
+        levels = self.discretize_training_rows(
+            training_rows=training_rows, nodes=[cause, *pool]
+        )
+        return IdentifiedEffect(
+            min(
+                valid,
+                key=lambda adjustment: (
+                    self.under_supported_cells(
+                        cause=cause, adjustment=adjustment, levels=levels
                     ),
-                )
+                    adjustment,
+                ),
             )
-        return criterion.identification_without_valid_set(eligible=eligible)
+        )
 
     def check_declared(
         self, cause: GraphNode, effect: GraphNode, declared: AdjustmentSet
@@ -694,27 +699,45 @@ class AdjustmentSelector:
             for adjustment in itertools.combinations(pool, size)
         ]
 
+    def discretize_training_rows(
+        self, *, training_rows: pd.DataFrame | None, nodes: list[GraphNode]
+    ) -> pd.DataFrame | None:
+        """
+        :param training_rows: The rows the model was fitted on.
+        :param nodes: The nodes whose columns to discretize.
+        :return: The rows' columns of those nodes they have, as levels of
+            :attr:`discretizer`; ``None`` if there are no rows or they have none of
+            those columns.
+        """
+        if training_rows is None:
+            return None
+        columns = [node.name for node in nodes if node.name in training_rows.columns]
+        if not columns:
+            return None
+        return self.discretizer.fit_transform(training_rows[columns])
+
     def under_supported_cells(
         self,
+        *,
         cause: GraphNode,
         adjustment: AdjustmentSet,
-        training_rows: pd.DataFrame | None,
+        levels: pd.DataFrame | None,
     ) -> int:
         """
         :param cause: The cause.
         :param adjustment: The nodes to adjust for.
-        :param training_rows: The rows the model was fitted on.
+        :param levels: The training rows as :meth:`discretize_training_rows` discretizes
+            them.
         :return: How many combinations of the cause's and the set's values hold some
             training rows but fewer than :attr:`minimum_rows_per_cell`; nothing if there
             are no rows, or they lack a column for one of the variables.
         """
         columns = [cause.name, *adjustment.names]
-        if training_rows is None or not set(columns) <= set(training_rows.columns):
+        if levels is None or levels.empty or not set(columns) <= set(levels.columns):
             return 0
-        cell_sizes = (
-            self.discretizer.fit_transform(training_rows[columns])
-            .groupby(columns)
-            .size()
+        cells = levels[columns].to_numpy()
+        cell_sizes = np.bincount(
+            np.ravel_multi_index(cells.T, dims=cells.max(axis=0) + 1)
         )
         return int(((cell_sizes > 0) & (cell_sizes < self.minimum_rows_per_cell)).sum())
 
@@ -798,22 +821,27 @@ class InvalidDeclaredAdjustmentRepair(DeclaredAdjustmentPolicy):
             return IdentifiedEffect(declared)
         forbidden = criterion.forbidden_nodes
         keepable = sorted(declared.nodes - {cause, effect} - forbidden)
-        added = selector.candidate_adjustments(
-            sorted(eligible - declared.nodes - {cause, effect} - forbidden)
-        )
+        addable = sorted(eligible - declared.nodes - {cause, effect} - forbidden)
         valid = [
             adjustment
-            for adjustment in self.sets_keeping(keepable, added)
+            for adjustment in self.sets_keeping(
+                keepable, selector.candidate_adjustments(addable)
+            )
             if criterion.failure_of(adjustment=adjustment) is None
         ]
         if not valid:
             return selector.identify(cause, effect, eligible, training_rows)
+        levels = selector.discretize_training_rows(
+            training_rows=training_rows, nodes=[cause, *keepable, *addable]
+        )
         return IdentifiedEffect(
             min(
                 valid,
                 key=lambda adjustment: (
                     len(declared.nodes - adjustment.nodes),
-                    selector.under_supported_cells(cause, adjustment, training_rows),
+                    selector.under_supported_cells(
+                        cause=cause, adjustment=adjustment, levels=levels
+                    ),
                     adjustment,
                 ),
             )

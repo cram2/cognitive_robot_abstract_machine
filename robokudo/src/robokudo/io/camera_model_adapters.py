@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import open3d
-from krrood_spatial_math.spatial_types import Point2
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import (
     CameraDistortion,
     CameraDistortionModel,
@@ -70,7 +70,7 @@ class RosCameraModelAdapter:
             ),
             focal_length_x=camera_info.k[0],
             focal_length_y=camera_info.k[4],
-            principal_point=Point2(x=camera_info.k[2], y=camera_info.k[5]),
+            principal_point=Point2Dimensional(x=camera_info.k[2], y=camera_info.k[5]),
             distortion=distortion,
         )
 

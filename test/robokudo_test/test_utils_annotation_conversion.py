@@ -13,7 +13,10 @@ import numpy as np
 import pytest
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import PoseStamped
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point2
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from robokudo.cas import CAS
 from robokudo.types.annotation import (
     Classification,
@@ -86,18 +89,20 @@ class TestUtilsAnnotationConversion(object):
             image_resolution=CameraResolution(width=1024, height=1280),
             focal_length_x=1050.0,
             focal_length_y=639.5,
-            principal_point=Point2(x=512.0, y=479.5),
+            principal_point=Point2Dimensional(x=512.0, y=479.5),
         )
-        world_T_camera = HomogeneousTransformationMatrix.from_xyz_quaternion(
-            pos_x=0.5,
-            pos_y=0.5,
-            pos_z=0.5,
-            quat_x=-0.5,
-            quat_y=0.5,
-            quat_z=-0.5,
-            quat_w=0.5,
-            reference_frame=world_body,
-            child_frame=camera_body,
+        world_T_camera = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
+                pos_x=0.5,
+                pos_y=0.5,
+                pos_z=0.5,
+                quat_x=-0.5,
+                quat_y=0.5,
+                quat_z=-0.5,
+                quat_w=0.5,
+                reference_frame=world_body,
+                child_frame=camera_body,
+            )
         )
         cas.camera_observation = CameraObservation(
             camera=Camera(

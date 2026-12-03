@@ -5,12 +5,11 @@ Tests that annotations name the class of the annotator that produced them.
 from __future__ import annotations
 
 # %% Imports
-
 import numpy
 import open3d
 import pytest
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from py_trees.common import Status
-
 from robokudo.annotators.cluster_color import ClusterColorAnnotator
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
@@ -26,22 +25,20 @@ from robokudo.cas import CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import (
     Classification,
+    Plane,
     PoseAnnotation,
     SemanticColor,
     Shape,
-    Plane,
     TSDFAnnotation,
 )
 from robokudo.types.camera import CameraObservation
 from robokudo.types.cv import ColorToDepthRatio, Rect
 from robokudo.types.scene import ObjectHypothesis
-from krrood_spatial_math.spatial_types import Point2
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world_description.world_entity import Body
-
 
 # %% Fixtures
 
@@ -64,7 +61,7 @@ def _square_camera_model(*, side_length: int) -> PinholeCameraModel:
         image_resolution=CameraResolution(width=side_length, height=side_length),
         focal_length_x=float(side_length),
         focal_length_y=float(side_length),
-        principal_point=Point2(x=side_length / 2, y=side_length / 2),
+        principal_point=Point2Dimensional(x=side_length / 2, y=side_length / 2),
     )
 
 

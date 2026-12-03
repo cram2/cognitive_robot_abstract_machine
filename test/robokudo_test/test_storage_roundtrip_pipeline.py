@@ -18,7 +18,9 @@ import robokudo.defs
 import robokudo.descriptors.camera_configs.config_filereader_playback
 import robokudo.descriptors.camera_configs.config_mongodb_playback
 import robokudo.utils.tree_execution
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from rclpy.node import Node
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.storage import StorageWriter
@@ -52,7 +54,7 @@ def _build_writer_pipeline(database_name: str, recording_directory: Path) -> Pip
     camera_configuration = file_reader_descriptor.parameters.camera_configuration
     camera_configuration.static_camera_transform_enabled = True
     camera_configuration.static_world_T_camera = (
-        HomogeneousTransformationMatrix.from_xyz_quaternion(
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
             pos_x=0.1,
             pos_y=0.2,
             pos_z=0.3,

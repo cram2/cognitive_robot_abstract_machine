@@ -7,7 +7,9 @@ from __future__ import annotations
 # %% Imports
 from dataclasses import dataclass, field
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
@@ -103,7 +105,7 @@ class RayTracingContextResolver:
         *,
         world: World,
         camera: Camera,
-        camera_pose: HomogeneousTransformationMatrix,
+        camera_pose: HomogeneousTransformationMatrix3Dimensional,
     ) -> None:
         """
         Apply the configured initial camera pose.
@@ -125,7 +127,7 @@ class RayTracingContextResolver:
             )
 
         reference_frame = camera_pose.reference_frame or parent_connection.parent
-        reference_T_camera = HomogeneousTransformationMatrix(
+        reference_T_camera = HomogeneousTransformationMatrix3Dimensional(
             data=camera_pose,
             reference_frame=reference_frame,
             child_frame=camera.root,

@@ -10,7 +10,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from krrood.adapters.json_serializer import DataclassJSONSerializer
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from robokudo.cas import CAS
 from robokudo.exceptions import (
     CameraObservationMissing,
@@ -54,7 +56,7 @@ def test_cas_exposes_camera_observation_without_copying_camera():
         root=root,
         camera_model=model,
     )
-    world_T_camera = HomogeneousTransformationMatrix(
+    world_T_camera = HomogeneousTransformationMatrix3Dimensional(
         reference_frame=root,
         child_frame=root,
     )
@@ -133,7 +135,7 @@ def test_camera_observation_returns_copy_with_pose():
         world_T_camera=None,
         timestamp_nanoseconds=123,
     )
-    world_T_camera = HomogeneousTransformationMatrix(
+    world_T_camera = HomogeneousTransformationMatrix3Dimensional(
         reference_frame=root,
         child_frame=root,
     )
@@ -175,9 +177,10 @@ def test_observation_rejects_pose_without_reference_frame(
     unposed_camera_observation: CameraObservation,
 ) -> None:
     """
-    Pose replacement validates the reference frame before accepting the observation.
+    Pose3Dimensional replacement validates the reference frame before accepting the
+    observation.
     """
-    pose = HomogeneousTransformationMatrix(
+    pose = HomogeneousTransformationMatrix3Dimensional(
         child_frame=unposed_camera_observation.camera.root
     )
     with pytest.raises(InvalidCameraObservation):
@@ -190,7 +193,7 @@ def test_observation_rejects_pose_for_another_camera(
     """
     A sampled child must identify the observation's own optical camera.
     """
-    pose = HomogeneousTransformationMatrix(
+    pose = HomogeneousTransformationMatrix3Dimensional(
         reference_frame=Body(name=PrefixedName(name="world")),
         child_frame=Body(name=PrefixedName(name="another_camera")),
     )
@@ -209,7 +212,7 @@ def test_observation_resolves_unspecified_child_to_camera_root(
     observation = unposed_camera_observation
     if with_pose:
         observation = observation.copy_with_world_T_camera(
-            world_T_camera=HomogeneousTransformationMatrix(
+            world_T_camera=HomogeneousTransformationMatrix3Dimensional(
                 reference_frame=Body(name=PrefixedName(name="world"))
             )
         )
@@ -224,7 +227,7 @@ def test_observation_accepts_ros_frame_alias(
     """
     root = unposed_camera_observation.camera.root
     alias = Body(name=PrefixedName(name="/" + root.name.name, prefix=root.name.prefix))
-    pose = HomogeneousTransformationMatrix(
+    pose = HomogeneousTransformationMatrix3Dimensional(
         reference_frame=Body(name=PrefixedName(name="world")), child_frame=alias
     )
     observation = unposed_camera_observation.copy_with_world_T_camera(
@@ -241,7 +244,7 @@ def test_observation_rejects_alias_from_another_robot(
     """
     root = unposed_camera_observation.camera.root
     alias = Body(name=PrefixedName(name="/" + root.name.name, prefix="another_robot"))
-    pose = HomogeneousTransformationMatrix(
+    pose = HomogeneousTransformationMatrix3Dimensional(
         reference_frame=Body(name=PrefixedName(name="world")), child_frame=alias
     )
     with pytest.raises(InvalidCameraObservation):
@@ -275,7 +278,7 @@ def test_decoded_observation_rejects_invalid_pose_frames(
     recorded = RecordedCameraObservation(
         camera_id=str(observation.camera.id),
         effective_camera_model=observation.effective_camera_model,
-        world_T_camera=HomogeneousTransformationMatrix(
+        world_T_camera=HomogeneousTransformationMatrix3Dimensional(
             reference_frame=None if missing_reference else reference,
             child_frame=observation.camera.root if missing_reference else other_camera,
         ),

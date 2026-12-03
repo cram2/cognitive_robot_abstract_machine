@@ -4,26 +4,6 @@ Tests of the RoboKudo perception process of :mod:`robokudo.process`.
 
 from __future__ import annotations
 
-from ._perception_world import wait_until as wait_until
-
-from ._perception_world import cas_seen_from as cas_seen_from
-
-from ._perception_world import camera_pose as camera_pose
-
-from ._perception_world import SharedWorld as SharedWorld
-
-from ._perception_world import FrameName as FrameName
-
-from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
-
-from ._perception_process import put_pass_into_world as put_pass_into_world
-
-from ._perception_process import FindsAnObjectInView as FindsAnObjectInView
-
-from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
-
-from ._perception_process import EngineFindingAnObject as EngineFindingAnObject
-
 import threading
 import time
 from collections.abc import Iterator
@@ -37,7 +17,9 @@ import pytest
 import rclpy
 from krrood.exceptions import DataclassException
 from krrood.patterns.called_positionally import called_positionally
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from py_trees.behaviour import Behaviour
 from py_trees.behaviours import Failure, Running, Success
 from py_trees.blackboard import Blackboard
@@ -70,20 +52,16 @@ from semantic_digital_twin.world_description.world_entity import Body
 from std_srvs.srv import Trigger
 
 from ._object_hypotheses import make_object_hypothesis
-from ._perception_process import (
-    EngineFindingAnObject,
-    EngineRunningABehaviour,
-    FindsAnObjectInView,
-    put_pass_into_world,
-    robokudo_of_its_own,
-)
-from ._perception_world import (
-    FrameName,
-    SharedWorld,
-    camera_pose,
-    cas_seen_from,
-    wait_until,
-)
+from ._perception_process import EngineFindingAnObject as EngineFindingAnObject
+from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
+from ._perception_process import FindsAnObjectInView as FindsAnObjectInView
+from ._perception_process import put_pass_into_world as put_pass_into_world
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
+from ._perception_world import FrameName as FrameName
+from ._perception_world import SharedWorld as SharedWorld
+from ._perception_world import camera_pose as camera_pose
+from ._perception_world import cas_seen_from as cas_seen_from
+from ._perception_world import wait_until as wait_until
 
 
 @dataclass(kw_only=True)
@@ -371,15 +349,15 @@ class TestJoiningSharedWorld:
         world_released_during_publish = []
         publish = synchronizer.publish
 
-        def publish_noting_the_world_lock(update: WorldUpdate) -> None:
+        def publish_noting_the_world_lock(*, message: WorldUpdate) -> None:
             """
-            Note whether the world is released when ``update`` is published, then
+            Note whether the world is released when ``message`` is published, then
             publish it.
             """
             world_released_during_publish.append(
                 lock_is_free_for_another_thread(world_lock)
             )
-            publish(update)
+            publish(message=message)
 
         monkeypatch.setattr(synchronizer, "publish", publish_noting_the_world_lock)
 
@@ -525,8 +503,10 @@ class TestJoiningAWorldWithARobot:
         shared = shared_world_with_a_robot.world
         shared.get_body_by_name(
             FrameName.HEAD
-        ).parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=0.5, z=1.2, yaw=0.3, reference_frame=shared.root
+        ).parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=0.5, z=1.2, yaw=0.3, reference_frame=shared.root
+            )
         )
         moved_camera_pose = shared.get_body_by_name(
             FrameName.CAMERA
@@ -559,7 +539,7 @@ class TestJoiningAWorldWithARobot:
         )
         expected_pose = (
             shared.get_body_by_name(FrameName.CAMERA).global_transform.to_np()
-            @ HomogeneousTransformationMatrix.from_xyz_quaternion(
+            @ HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 *bounding_box.pose.translation, *bounding_box.pose.rotation
             ).to_np()
         )
@@ -568,7 +548,7 @@ class TestJoiningAWorldWithARobot:
             robokudo_joined_to_a_robot,
             cas_seen_from(
                 robokudo_joined_to_a_robot.world,
-                HomogeneousTransformationMatrix(
+                HomogeneousTransformationMatrix3Dimensional(
                     data=shared.get_body_by_name(
                         FrameName.CAMERA
                     ).global_transform.to_np()

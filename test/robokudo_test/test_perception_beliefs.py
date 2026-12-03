@@ -5,16 +5,6 @@ into.
 
 from __future__ import annotations
 
-from ._perception_world import cas_seen_from as cas_seen_from
-
-from ._perception_world import camera_pose as camera_pose
-
-from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
-
-from ._perception_process import put_pass_into_world as put_pass_into_world
-
-from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
-
 import logging
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -24,7 +14,9 @@ from threading import Thread
 import numpy as np
 import open3d as o3d
 import pytest
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from rclpy.node import Node
 from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
 from robokudo.annotators.exceptions import CameraPoseOutsideWorldError
@@ -52,12 +44,12 @@ from semantic_digital_twin.world_description.shape_collection import ShapeCollec
 from semantic_digital_twin.world_description.world_entity import Body
 
 from ._object_hypotheses import make_object_hypothesis
-from ._perception_process import (
-    EngineRunningABehaviour,
-    put_pass_into_world,
-    robokudo_of_its_own,
-)
-from ._perception_world import FrameName, camera_pose, cas_seen_from
+from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
+from ._perception_process import put_pass_into_world as put_pass_into_world
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
+from ._perception_world import FrameName
+from ._perception_world import camera_pose as camera_pose
+from ._perception_world import cas_seen_from as cas_seen_from
 
 # %% fixtures and helpers
 
@@ -158,7 +150,7 @@ def add_perceivable_object(
     :return: The body of the object.
     """
     world_body = world.get_body_by_name(PrefixedName(name=FrameName.WORLD))
-    world_T_object = HomogeneousTransformationMatrix.from_xyz_rpy(
+    world_T_object = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         *position, yaw=yaw, reference_frame=world_body
     )
     body = Body(
@@ -380,7 +372,9 @@ class TestNewObjects:
         cylinder_center = (0.0, 0.01, 1.02)
         cylinder = Cylinder(
             geometry=geometry.Cylinder(
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(*cylinder_center),
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    *cylinder_center
+                ),
                 width=0.08,
                 height=0.12,
             )
@@ -408,7 +402,7 @@ class TestNewObjects:
         hypothesis.annotations.append(
             Cylinder(
                 geometry=geometry.Cylinder(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         *cylinder_center
                     ),
                     width=0.08,

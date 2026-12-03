@@ -86,3 +86,25 @@ jobs:
       - name: Import every module of ${{ matrix.distribution }}
         run: |
           "$INTERPRETER" scripts/import_distribution_modules.py "krrood/${{ matrix.distribution }}/src"
+
+      # The impurity of joint probability trees is compiled, so their tests also run
+      # against the wheel built here, on Windows as on Linux.
+      - name: Test the joint probability trees of the installed wheel
+        if: matrix.distribution == 'krrood-probabilistic-models'
+        run: |
+          "$INTERPRETER" -m pip install pytest
+          "$INTERPRETER" -m pytest -p no:cacheprovider \
+            --confcutdir=test/krrood_probabilistic_models_test \
+            test/krrood_probabilistic_models_test/test_jpts
+
+      # random_events_lib is compiled C++, so the tests of random events also run against
+      # the wheel built here, on Windows as on Linux.
+      - name: Test the random events of the installed wheel
+        if: matrix.distribution == 'krrood-random-events'
+        run: |
+          # a constraint by URL cannot take an extra, so the extra comes from the wheel itself
+          wheel=$(ls wheels/krrood_random_events-*.whl)
+          "$INTERPRETER" -m pip install "${wheel}[polytope]" pytest
+          "$INTERPRETER" -m pytest -p no:cacheprovider \
+            --confcutdir=test/krrood_test/test_random_events \
+            test/krrood_test/test_random_events

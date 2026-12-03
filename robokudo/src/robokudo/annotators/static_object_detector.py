@@ -19,10 +19,12 @@ from timeit import default_timer
 
 import cv2
 import numpy as np
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from py_trees.common import Status
 
 # %% Imports
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from py_trees.common import Status
 from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import TYPE_CHECKING
 
@@ -226,7 +228,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator[StaticObjectDetectorDescriptor
         *,
         body: Body,
         object_id: int = 0,
-        camera_T_world: HomogeneousTransformationMatrix | None = None,
+        camera_T_world: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> ObjectHypothesis | None:
         """
         Create a camera-relative hypothesis from the body's collision or visual bounds.
@@ -253,12 +255,12 @@ class StaticObjectDetectorAnnotator(BaseAnnotator[StaticObjectDetectorDescriptor
                 self._body_name(body=body),
             )
             return None
-        bounding_box = shape_collection.as_bounding_box_collection_in_frame(
-            body
+        bounding_box = shape_collection.bounding_box_collection_in_frame(
+            reference_frame=body
         ).bounding_box()
         bounding_box_scale = bounding_box.scale
         body_T_bounding_box = (
-            HomogeneousTransformationMatrix.from_point_rotation_matrix(
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                 point=bounding_box.center,
                 reference_frame=body,
             )
@@ -327,7 +329,9 @@ class StaticObjectDetectorAnnotator(BaseAnnotator[StaticObjectDetectorDescriptor
         return object_hypothesis
 
     def detect_from_body_base(
-        self, *, camera_T_world: HomogeneousTransformationMatrix | None = None
+        self,
+        *,
+        camera_T_world: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> list[ObjectHypothesis]:
         """
         Detect configured bodies using their world-descriptor geometry.
