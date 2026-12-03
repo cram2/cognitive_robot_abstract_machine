@@ -63,6 +63,13 @@ class ArticulateGraspedMechanism(EndedByOwner, CompositeNode, HasTipLinkParamete
     while this goal runs, or None to keep every collision check.
     """
 
+    mechanism_tolerance: float = 0.1
+    """
+    How far, in rad or m, the degree of freedom may stay from :attr:`goal_position` for
+    the mechanism to count as in position, since the real mechanism can stop short of
+    where the model puts it.
+    """
+
     mechanism_weight: float = DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE
     """
     Weight of the goal driving the degree of freedom of the mechanism.
@@ -112,6 +119,7 @@ class ArticulateGraspedMechanism(EndedByOwner, CompositeNode, HasTipLinkParamete
                         {self.connection: self.goal_position}
                     ),
                     weight=self.mechanism_weight,
+                    threshold=self.mechanism_tolerance,
                 ),
                 CartesianPose(
                     name="hold handle",

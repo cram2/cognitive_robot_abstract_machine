@@ -1460,6 +1460,26 @@ class TestArticulateGraspedMechanism:
         assert mechanism_node.weight == DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE
         assert grasp_node.weight == DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
 
+    def test_the_mechanism_counts_as_in_position_within_its_tolerance(
+        self, *, prismatic_bot
+    ):
+        """
+        The real mechanism may stop short of where the model puts it, so its goal counts
+        as reached within :attr:`ArticulateGraspedMechanism.mechanism_tolerance`.
+        """
+        goal = ArticulateGraspedMechanism(
+            tip_link=prismatic_bot.root,
+            environment_link=prismatic_bot.get_body_by_name("robot"),
+            goal_position=0.0,
+        )
+
+        nodes = self._expanded_nodes(goal=goal, world=prismatic_bot)
+
+        mechanism_node = next(
+            node for node in nodes if isinstance(node, JointPositionList)
+        )
+        assert mechanism_node.threshold == goal.mechanism_tolerance
+
     def test_mechanism_and_grasp_are_weighed_separately(self, *, prismatic_bot):
         """
         Driving the mechanism and holding the grasped part are separate goals, so a
