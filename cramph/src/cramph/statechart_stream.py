@@ -76,12 +76,9 @@ class StatechartUpdate(Message):
 @dataclass(kw_only=True)
 class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
     """
-    Keeps one copy of a statechart in step with the other copies.
-
-    It publishes the blocks of changes the copy made and the states of its nodes once its executor
-    compiled it, after every tick and once a run stopped. It applies the updates of the
-    other copies as they arrive, each once, and only once the process caught up with
-    what the update requires.
+    Keeps one copy of a statechart in step with the other copies: publishes what the
+    copy changed once compiled, after every tick and when a run stops, and applies each
+    update of the other copies once the process caught up with what it requires.
 
     .. warning:: Updates are applied as they arrive, also while the copy ticks, so only
         a copy that is not executed may receive updates yet.
