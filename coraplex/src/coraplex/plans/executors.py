@@ -29,9 +29,9 @@ from coraplex.plans.failures import (
     PlanFailure,
 )
 from coraplex.plans.plan_transformation import PlanRewriting, PlanTransformation
+from coraplex.plans.plan_watches import GraspWatch, PlanWatch
 from coraplex.plans.underspecified import UnderspecifiedChildChooser
 from coraplex.robot_plans.actions.base import Action
-from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.plan_transformations import (
     CloseFingersToObjectWidth,
     DetectWithRoboKudo,
@@ -65,7 +65,6 @@ from giskardpy.motion_statechart.exceptions import (
     NoProgressError,
     ObjectNotHeldError,
 )
-from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
 from giskardpy.motion_statechart.tasks.collision_avoidance import (
     ExternalCollisionAvoidance,
     SelfCollisionAvoidance,
@@ -138,7 +137,8 @@ class PlanExecutor(Executor, ABC):
     serves one executor. :meth:`compile` adds what a plan runs with: the collision
     avoidance of the robot of :attr:`context` if asked for, one
     :class:`~giskardpy.motion_statechart.graph_node.EndMotion` once every plan node
-    succeeded or one of them ended without succeeding, and the stall detection.
+    succeeded or one of them ended without succeeding, the stall detection, and the
+    nodes of its :attr:`plan_watches`.
     Underspecified actions are grounded while it runs, see
     :class:`~coraplex.plans.underspecified.UnderspecifiedChildChooser`.
     """
@@ -164,6 +164,13 @@ class PlanExecutor(Executor, ABC):
     Whether an object a gripper closes on stops its fingers, so fingers closing past it
     mean they do not hold it; false where the fingers follow their commands through
     objects, as in a kinematic simulation.
+    """
+
+    plan_watches: list[PlanWatch] = field(
+        default_factory=lambda: [GraspWatch()], kw_only=True
+    )
+    """
+    What watches every plan while it runs, besides its stall detection.
     """
 
     debug: bool = field(default=False, kw_only=True)
@@ -277,42 +284,8 @@ class PlanExecutor(Executor, ABC):
             statechart.add_node(node=SelfCollisionAvoidance(robot=robot))
         self._add_end_of_plan(statechart=statechart)
         self._add_stall_detection(statechart=statechart)
-        if self.grasped_objects_stop_fingers:
-            self._watch_grasps(statechart=statechart)
-
-    def _watch_grasps(self, *, statechart: Statechart) -> None:
-        """
-        Cancel the statechart once a grasp of a two-finger gripper does not hold its
-        object, watched by :meth:`StillGrasping.watching` and its
-        :meth:`~StillGrasping.holding` monitor.
-
-        .. note::
-            Only the grasps a plan node holds when it is compiled are watched, and only
-            those of an object with a width to measure, whose fingers close past it with
-            nothing between them.
-
-        :param statechart: The statechart the plan was added to, which expanded it.
-        """
-        for plan_node in self.plan_nodes:
-            for grasp in [plan_node, *plan_node.descendants]:
-                if not (
-                    isinstance(grasp, GraspingAction)
-                    and isinstance(grasp.arm.end_effector, HasTwoFingers)
-                    and grasp.grasp_candidate.graspable.root.has_collision()
-                ):
-                    continue
-                still_grasping = StillGrasping.from_closing_step(
-                    two_finger_gripper=grasp.arm.end_effector,
-                    object_width=grasp.grasp_candidate.width_along_closing_axis,
-                    closing_step=CloseFingersToObjectWidth.closing_step(
-                        plan_node=grasp
-                    ),
-                )
-                if not still_grasping.tells_holding_from_missing:
-                    continue
-                statechart.add_node(node=still_grasping)
-                statechart.add_node(node=still_grasping.holding())
-                statechart.add_node(node=still_grasping.cancel_motion())
+        for plan_watch in self.plan_watches:
+            plan_watch.add_nodes(statechart=statechart, executor=self)
 
     def _add_end_of_plan(self, *, statechart: Statechart) -> None:
         """

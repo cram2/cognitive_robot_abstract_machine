@@ -6,6 +6,7 @@ diagnosing a grasp that does not.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import pytest
@@ -235,6 +236,21 @@ def test_a_kinematic_executor_watches_no_grasp(grasp_of_a_carton) -> None:
 
     statechart = prepared_statechart(
         KinematicallySimulatedPlanExecutor, grasp, extensions
+    )
+
+    assert not any(isinstance(node, StillGrasping) for node in statechart.nodes)
+
+
+def test_an_executor_without_the_grasp_watch_watches_no_grasp(
+    grasp_of_a_carton,
+) -> None:
+    """
+    Grasps are watched by a plan watch the executor holds, not by the executor itself.
+    """
+    grasp, extensions = grasp_of_a_carton
+
+    statechart = prepared_statechart(
+        partial(ExecutorWhoseFingersStopAtObjects, plan_watches=[]), grasp, extensions
     )
 
     assert not any(isinstance(node, StillGrasping) for node in statechart.nodes)
