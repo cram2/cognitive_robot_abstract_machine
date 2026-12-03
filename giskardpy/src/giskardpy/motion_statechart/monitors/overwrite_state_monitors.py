@@ -10,8 +10,10 @@ from typing_extensions import Self
 
 import krrood.symbolic_math.symbolic_math as sm
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.connections import (
     OmniDrive,
 )
@@ -47,7 +49,10 @@ class SetSeedConfiguration(MotionStatechartNode, SucceedsOnObservingTrue):
         return NodeArtifacts(observation=sm.Scalar.const_true())
 
     def on_start(self) -> None:
-        self.seed_configuration.apply_to(self.context.world)
+        """
+        Applies :attr:`seed_configuration` to the world.
+        """
+        self.seed_configuration.apply_to(world=self.context.world)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -56,7 +61,7 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
     Sets the odometry of the robot to the given pose.
     """
 
-    base_pose: HomogeneousTransformationMatrix
+    base_pose: HomogeneousTransformationMatrix3Dimensional
     """
     The pose of the robot base.
     """
@@ -75,7 +80,7 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
 
     @classmethod
     def moving_base_of(
-        cls, *, robot: AbstractRobot, goal_pose: Pose, threshold: float
+        cls, *, robot: AbstractRobot, goal_pose: Pose3Dimensional, threshold: float
     ) -> Self:
         """
         Differs from :meth:`MobileBasePoseGoal.moving_base_of` in setting the odometry
@@ -83,7 +88,7 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
         `goal_pose` at once, so `threshold` is ignored.
         """
         return cls(
-            base_pose=goal_pose.homogeneous_matrix,
+            base_pose=goal_pose.to_coordinate_change(),
             odom_connection=robot.root.parent_connection,
         )
 
@@ -121,7 +126,7 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
             return self.odom_connection.child.parent_connection
 
         drive_connections = self.context.world.get_connections_by_type(
-            self._odom_joints
+            connection_type=self._odom_joints
         )
         if len(drive_connections) != 1:
             raise UnexpectedWorldEntityCountError(
@@ -133,9 +138,13 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
         return drive_connections[0]
 
     def on_start(self) -> None:
-        parent_T_pose_ref = HomogeneousTransformationMatrix(
+        """
+        Sets the odometry connection so that the robot's base stands at
+        :attr:`base_pose`.
+        """
+        parent_T_pose_ref = HomogeneousTransformationMatrix3Dimensional(
             self.context.world.compute_forward_kinematics_np(
-                self.odom_connection.parent, self.base_pose.reference_frame
+                root=self.odom_connection.parent, tip=self.base_pose.reference_frame
             )
         )
         parent_T_pose = parent_T_pose_ref @ self.base_pose

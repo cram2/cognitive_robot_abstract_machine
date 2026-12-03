@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from krrood.symbolic_math.symbolic_math import trinary_logic_and
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.world_entity import (
@@ -93,7 +93,7 @@ class ArticulateGraspedMechanism(
         clipped to the joint's limits, while the tip keeps holding the handle.
         """
         self.connection = self.environment_link.get_first_parent_connection_of_type(
-            ActiveConnection1DOF
+            connection_type=ActiveConnection1DOF
         )
         limits = self.connection.dof.limits
         self.goal_position = float(
@@ -113,7 +113,7 @@ class ArticulateGraspedMechanism(
                 JointPositionList(
                     name="hinge goal",
                     goal_state=JointState.from_mapping(
-                        {self.connection: self.goal_position}
+                        mapping={self.connection: self.goal_position}
                     ),
                     weight=self.mechanism_weight,
                 ),
@@ -122,7 +122,7 @@ class ArticulateGraspedMechanism(
                     kinematic_chain=KinematicChain(
                         root=self.environment_link, tip=self.tip_link
                     ),
-                    goal_pose=Pose(reference_frame=self.tip_link),
+                    goal_pose=Pose3Dimensional(reference_frame=self.tip_link),
                     weight=self.grasp_weight,
                 ),
                 RigidCoupling(

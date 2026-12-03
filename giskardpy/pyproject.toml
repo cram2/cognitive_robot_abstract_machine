@@ -45,7 +45,7 @@ dependencies = [
     "krrood_synchronization>=26.11.0",
     "cramph>=26.11.0",
 ]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 
 [project.urls]
 "Source" = 'https://github.com/SemRoCo/giskardpy'

@@ -587,10 +587,9 @@ class ProductLayer(InnerLayer):
             )
             new_child_layers.append(marginal_child)
 
-        if not new_child_layers:
-            return None
-
         kept_nodes = self.nodes_over(kept=kept, cache=cache)
+        if not new_child_layers or not kept_nodes.any():
+            return None
         joined = InnerLayerEdges.concatenate(new_edges)
         return self.from_edges(
             new_child_layers,

@@ -11,7 +11,9 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from py_trees.common import Status
 from semantic_digital_twin.datastructures.camera_model import (
     CameraModality,
@@ -271,7 +273,9 @@ class PlacesItsFixedCamera(CameraInterface):
         )
 
 
-def fixed_camera_at(world_T_camera: HomogeneousTransformationMatrix) -> CameraInterface:
+def fixed_camera_at(
+    world_T_camera: HomogeneousTransformationMatrix3Dimensional,
+) -> CameraInterface:
     """
     :param world_T_camera: The pose of the camera in the world frame.
     :return: A camera interface whose configuration fixes its camera at
@@ -317,7 +321,7 @@ class TestCameraPoseOfAFrame:
 
         world_T_camera = pipeline.cas.camera_observation.world_T_camera
         assert world_T_camera.child_frame is pipeline.world.get_body_by_name(
-            FrameName.CAMERA
+            name=FrameName.CAMERA
         )
         assert np.allclose(
             world_T_camera.to_np(),
@@ -329,7 +333,7 @@ class TestCameraPoseOfAFrame:
     ) -> None:
         world = World()
         with world.modify_world():
-            world.add_body(Body(name=PrefixedName("root_of_another_world")))
+            world.add_body(body=Body(name=PrefixedName(name="root_of_another_world")))
         pipeline = pipeline_reading(fixed_camera_at(camera_pose()))
         pipeline.world = world
         [reader] = pipeline.children

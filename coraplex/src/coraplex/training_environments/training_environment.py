@@ -44,7 +44,14 @@ from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.robots.pr2 import PR2
-from krrood_spatial_math.spatial_types import Point2, Point3, Pose, Pose2D
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -187,33 +194,37 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
 
         urdf_parser = URDFParser.from_file(file_path=pr2_file)
         world_with_urdf = urdf_parser.create_world()
-        pr2 = PR2.from_world(world_with_urdf)
+        pr2 = PR2.from_world(world=world_with_urdf)
 
         with world_with_urdf.modify_world():
             old_root = world_with_urdf.root
-            map = Body(name=PrefixedName("map"))
-            localization_body = Body(name=PrefixedName("odom_combined"))
+            map_body = Body(name=PrefixedName(name="map"))
+            localization_body = Body(name=PrefixedName(name="odom_combined"))
 
             map_C_localization = Connection6DoF.create_with_dofs(
-                world=world_with_urdf, parent=map, child=localization_body
+                world=world_with_urdf, parent=map_body, child=localization_body
             )
-            world_with_urdf.add_connection(map_C_localization)
+            world_with_urdf.add_connection(connection=map_C_localization)
 
             c_root_bf = OmniDrive.create_with_dofs(
                 parent=localization_body,
                 child=old_root,
                 world=world_with_urdf,
             )
-            world_with_urdf.add_connection(c_root_bf)
-            world_with_urdf.set_dofs_has_hardware_interface(c_root_bf.active_dofs, True)
+            world_with_urdf.add_connection(connection=c_root_bf)
+            world_with_urdf.set_dofs_has_hardware_interface(
+                dofs=c_root_bf.active_dofs, value=True
+            )
 
         return world_with_urdf
 
     def setup_episode(self, *, limit: int = 10, **kwargs: Any) -> TrainingEpisode:
 
         world = self.setup_world()
-        [robot] = world.get_semantic_annotations_by_type(AbstractRobot)
-        target_pose = Pose.from_xyz_rpy(
+        [robot] = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )
+        target_pose = Pose3Dimensional.from_xyz_rpy(
             x=0,
             y=0,
             z=1,
@@ -222,8 +233,8 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
 
         move_to_reach = a(MoveToReach)(
             reference_T_grasp=target_pose,
-            target_pose_offset_robot=a(Pose2D)(
-                position=a(Point2)(x=..., y=..., reference_frame=None),
+            target_pose_offset_robot=a(Pose2Dimensional)(
+                position=a(Point2Dimensional)(x=..., y=..., reference_frame=None),
                 yaw=...,
                 reference_frame=None,
             ),

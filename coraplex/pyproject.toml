@@ -49,7 +49,7 @@ dependencies = [
     "krrood-serialization>=26.11.0",
     "krrood-symbolic-math>=26.11.0",
 ]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 
 [project.urls]
 "Source" = 'https://github.com/cram2/coraplex'

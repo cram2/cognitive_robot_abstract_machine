@@ -29,9 +29,11 @@ from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose
-from krrood_spatial_math.spatial_types import Pose2D
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.pr2 import PR2
@@ -92,28 +94,30 @@ class KitchenWithFilledDrawer:
         """
         :return: The surface of the kitchen island the objects are set down on.
         """
-        return self.world.get_body_by_name("kitchen_island_surface")
+        return self.world.get_body_by_name(name="kitchen_island_surface")
 
     @property
-    def world_T_bowl_goal(self) -> Pose:
+    def world_T_bowl_goal(self) -> Pose3Dimensional:
         """
         :return: Where the bowl is set down on the kitchen island.
         """
         return self.world.transform(
-            Pose.from_xyz_rpy(x=0.2, z=0.05, reference_frame=self.kitchen_island),
-            self.world.root,
+            spatial_object=Pose3Dimensional.from_xyz_rpy(
+                x=0.2, z=0.05, reference_frame=self.kitchen_island
+            ),
+            target_frame=self.world.root,
         )
 
     @property
-    def world_T_cup_goal(self) -> Pose:
+    def world_T_cup_goal(self) -> Pose3Dimensional:
         """
         :return: Where the cup is set down on the kitchen island.
         """
         return self.world.transform(
-            Pose.from_xyz_rpy(
+            spatial_object=Pose3Dimensional.from_xyz_rpy(
                 x=0.15, y=0.25, z=0.07, reference_frame=self.kitchen_island
             ),
-            self.world.root,
+            target_frame=self.world.root,
         )
 
 
@@ -122,7 +126,7 @@ def add_cylinder(
     name: str,
     radius: float,
     height: float,
-    parent_T_cylinder: HomogeneousTransformationMatrix,
+    parent_T_cylinder: HomogeneousTransformationMatrix3Dimensional,
 ) -> Body:
     """
     :param world: The world the cylinder is added to.
@@ -133,12 +137,12 @@ def add_cylinder(
         fixed to.
     :return: A cylinder fixed to the reference frame of `parent_T_cylinder`.
     """
-    shapes = ShapeCollection([Cylinder(width=2 * radius, height=height)])
-    cylinder = Body(name=PrefixedName(name), collision=shapes, visual=shapes)
+    shapes = ShapeCollection(shapes=[Cylinder(width=2 * radius, height=height)])
+    cylinder = Body(name=PrefixedName(name=name), collision=shapes, visual=shapes)
     with world.modify_world():
-        world.add_kinematic_structure_entity(cylinder)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=cylinder)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=parent_T_cylinder.reference_frame,
                 child=cylinder,
                 parent_T_connection_expression=parent_T_cylinder,
@@ -152,18 +156,18 @@ def kitchen_with_filled_drawer(
     pr2_world_copy: World, kitchen_world: World
 ) -> KitchenWithFilledDrawer:
     world = pr2_world_copy
-    world.merge_world(deepcopy(kitchen_world))
-    robot = world.get_semantic_annotations_by_type(PR2)[0]
+    world.merge_world(other=deepcopy(kitchen_world))
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
     # Collision avoidance moves the base, so the goals have to hold still in the world.
     robot.mobile_base.full_body_controlled = True
-    drawer = world.get_body_by_name("sink_area_left_middle_drawer_main")
+    drawer = world.get_body_by_name(name="sink_area_left_middle_drawer_main")
     cup = Cup(
         root=add_cylinder(
             world,
             name="cup",
             radius=0.04,
             height=0.07,
-            parent_T_cylinder=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_cylinder=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.1, y=0.2, z=-0.05, reference_frame=drawer
             ),
         )
@@ -174,16 +178,16 @@ def kitchen_with_filled_drawer(
             name="bowl",
             radius=0.07,
             height=0.05,
-            parent_T_cylinder=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_cylinder=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=0.1, y=-0.2, z=-0.05, reference_frame=drawer
             ),
         )
     )
     drawer_handle = Handle(
-        root=world.get_body_by_name("sink_area_left_middle_drawer_handle")
+        root=world.get_body_by_name(name="sink_area_left_middle_drawer_handle")
     )
     with world.modify_world():
-        world.add_semantic_annotations([cup, bowl, drawer_handle])
+        world.add_semantic_annotations(semantic_annotations=[cup, bowl, drawer_handle])
     return KitchenWithFilledDrawer(
         world=world,
         robot=robot,
@@ -220,13 +224,13 @@ def transport_plan(
         once.
     """
     world, robot = kitchen.world, kitchen.robot
-    in_front_of_the_closed_drawer = Pose2D.from_xy_yaw(
+    in_front_of_the_closed_drawer = Pose2Dimensional.from_xy_yaw(
         x=0.4, y=0.7, reference_frame=world.root
     )
-    in_front_of_the_open_drawer = Pose2D.from_xy_yaw(
+    in_front_of_the_open_drawer = Pose2Dimensional.from_xy_yaw(
         x=0.3, y=0.89, reference_frame=world.root
     )
-    facing_the_kitchen_island = Pose2D.from_xy_yaw(
+    facing_the_kitchen_island = Pose2Dimensional.from_xy_yaw(
         x=-0.25, y=1.85, yaw=np.pi, reference_frame=world.root
     )
     return Sequence(
@@ -348,7 +352,7 @@ def test_the_drawer_stays_open_while_its_contents_are_carried_away(
 ) -> None:
     kitchen = kitchen_with_filled_drawer
     drawer_joint = kitchen.world.get_body_by_name(
-        "sink_area_left_middle_drawer_main"
+        name="sink_area_left_middle_drawer_main"
     ).parent_connection
 
     run_plan(
