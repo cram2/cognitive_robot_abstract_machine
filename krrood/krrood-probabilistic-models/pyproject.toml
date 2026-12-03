@@ -21,7 +21,7 @@ classifiers = [
 ]
 keywords=["probabilistic models", "probabilistic machine learning", "probability theory", "variables",
     "reasoning under uncertainty"]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
     "krrood-random-events==26.11.0",
