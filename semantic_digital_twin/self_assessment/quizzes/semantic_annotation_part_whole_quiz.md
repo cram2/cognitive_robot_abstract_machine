@@ -45,13 +45,13 @@ questions = [
       ],
     },
     {
-      "question": "When is declaring your own field with IsPartWholeRelationship metadata appropriate?",
+      "question": "Your annotation has a part kind no built-in mixin covers, and no other annotation has it yet. Where does its part-whole relationship field go?",
       "type": "multiple_choice",
       "answers": [
-        {"answer": "Only for a part kind that no built-in mixin covers", "correct": True},
-        {"answer": "Whenever you want to rename an inherited part field", "correct": False},
-        {"answer": "Always; mixins are only a convenience for the library itself", "correct": False},
-        {"answer": "Never; part-whole fields are reserved for built-in annotations", "correct": False}
+        {"answer": "Into a new Has... mixin that your annotation inherits", "correct": True},
+        {"answer": "Directly onto your annotation, until a second annotation needs it", "correct": False},
+        {"answer": "Into a plain field without IsPartWholeRelationship metadata", "correct": False},
+        {"answer": "Into an existing built-in mixin, such as HasHandle", "correct": False}
       ],
     },
     {

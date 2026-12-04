@@ -43,7 +43,7 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 logger = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ class ReachAction(
             children.append(
                 self.gripper_goal_type.create_gripper_goal(
                     configuration=self.arm.end_effector.default_configuration(
-                        GripperState.OPEN
+                        state_type=GripperState.OPEN
                     )
                 )
             )
@@ -146,8 +146,8 @@ class PickUpAction(
             z-axis.
         """
         grasp = GraspCandidate(
-            graspable,
-            Pose(
+            graspable=graspable,
+            grasp_pose=Pose3Dimensional(
                 orientation=RotationMatrix.from_rpy(pitch=np.pi / 2).quaternion,
                 reference_frame=graspable.root,
             ),
@@ -254,7 +254,7 @@ class GraspingAction(
             self.closing_step(
                 closing_goal=self.gripper_goal_type.create_gripper_goal(
                     configuration=self.arm.end_effector.default_configuration(
-                        GripperState.CLOSE,
+                        state_type=GripperState.CLOSE,
                         finger_velocity=self.max_grasp_closing_velocity,
                     ),
                     finger_stall_minimum_time=self.finger_stall_minimum_time,
@@ -322,7 +322,7 @@ class FixateObjectAction(ParallelAction):
             CartesianPose(
                 name="Keep the gripper in place",
                 kinematic_chain=KinematicChain(root=self.world.root, tip=tool_frame),
-                goal_pose=Pose(reference_frame=tool_frame),
+                goal_pose=Pose3Dimensional(reference_frame=tool_frame),
                 # Holding on has to matter more than keeping clear of what is held.
                 weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
             )

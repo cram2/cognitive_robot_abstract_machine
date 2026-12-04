@@ -40,8 +40,8 @@ from semantic_digital_twin.robots.robot_parts import MobileBase
 from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
     VizMarkerPublisher,
 )
-from krrood_spatial_math.spatial_types import Point3
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from giskardpy.motion_control import MotionControl
 from cramph.context import StatechartContext
@@ -70,15 +70,17 @@ def unreachable_arm_goal(world: World) -> CartesianPosition:
     """
     return CartesianPosition(
         kinematic_chain=KinematicChain(
-            root=world.get_kinematic_structure_entity_by_name("base_footprint"),
-            tip=world.get_kinematic_structure_entity_by_name("r_gripper_tool_frame"),
+            root=world.get_kinematic_structure_entity_by_name(name="base_footprint"),
+            tip=world.get_kinematic_structure_entity_by_name(
+                name="r_gripper_tool_frame"
+            ),
         ),
-        goal_point=Point3(
+        goal_point=Point3Dimensional(
             5,
             0,
             0,
             reference_frame=world.get_kinematic_structure_entity_by_name(
-                "base_footprint"
+                name="base_footprint"
             ),
         ),
     )
@@ -182,9 +184,13 @@ class TestStallDetection:
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(
                 root=cylinder_bot_world.root,
-                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name("bot"),
+                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name(
+                    name="bot"
+                ),
             ),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
         progressing = StillProgressing(monitored_node=goal, timeout=STALL_TIMEOUT)
         motion_control = MotionControl()
@@ -198,7 +204,7 @@ class TestStallDetection:
         motion_statechart.add_node(node=progressing.cancel_motion())
 
         executor.compile(statechart=motion_statechart)
-        drive = cylinder_bot_world.get_connections_by_type(OmniDrive)[0]
+        drive = cylinder_bot_world.get_connections_by_type(connection_type=OmniDrive)[0]
         cycles = 4 * ceil(
             STALL_TIMEOUT.total_seconds()
             / motion_control.qp_controller_config.control_time_step.total_seconds()
@@ -232,9 +238,13 @@ class TestStallDetection:
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(
                 root=cylinder_bot_world.root,
-                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name("bot"),
+                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name(
+                    name="bot"
+                ),
             ),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
         motion_statechart.add_node(node=goal)
         motion_statechart.add_node(node=EndMotion.when_true(node=goal))
@@ -265,9 +275,9 @@ class TestStallDetection:
         motion_statechart = Statechart(context=executor.context)
         goal = DifferentialDriveBaseGoal(
             mobile_base=cylinder_bot_diff_world.get_semantic_annotations_by_type(
-                MobileBase
+                semantic_annotation_type=MobileBase
             )[0],
-            goal_pose=Pose.from_xyz_rpy(
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
                 x=1, y=1, reference_frame=cylinder_bot_diff_world.root
             ),
         )
@@ -303,20 +313,20 @@ class TestStallDetection:
         reported, not just the sequence as a whole.
         """
         base_footprint = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         reachable = CartesianPosition(
             name="reachable",
             kinematic_chain=KinematicChain(root=base_footprint, tip=tip),
-            goal_point=Point3(0, 0, 0.1, reference_frame=tip),
+            goal_point=Point3Dimensional(0, 0, 0.1, reference_frame=tip),
         )
         unreachable = CartesianPosition(
             name="unreachable",
             kinematic_chain=KinematicChain(root=base_footprint, tip=tip),
-            goal_point=Point3(5, 0, 0, reference_frame=base_footprint),
+            goal_point=Point3Dimensional(5, 0, 0, reference_frame=base_footprint),
         )
         executor = StatechartExecutor(
             context=StatechartContext(world=pr2_world_state_reset),
@@ -351,23 +361,23 @@ class TestStallDetection:
         approaching anything, so the stall must not blame it.
         """
         base_footprint = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         other_tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "l_gripper_tool_frame"
+            name="l_gripper_tool_frame"
         )
         holding = CartesianPosition(
             name="holding",
             kinematic_chain=KinematicChain(root=base_footprint, tip=other_tip),
-            goal_point=Point3(0, 0, 0, reference_frame=other_tip),
+            goal_point=Point3Dimensional(0, 0, 0, reference_frame=other_tip),
         )
         unreachable = CartesianPosition(
             name="unreachable",
             kinematic_chain=KinematicChain(root=base_footprint, tip=tip),
-            goal_point=Point3(5, 0, 0, reference_frame=base_footprint),
+            goal_point=Point3Dimensional(5, 0, 0, reference_frame=base_footprint),
         )
         executor = StatechartExecutor(
             context=StatechartContext(world=pr2_world_state_reset),
@@ -403,10 +413,10 @@ class TestStallDetection:
         Counting either as work still in progress makes every wait after the last goal
         was reached a stall.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         arrived = CartesianPosition(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
-            goal_point=Point3(0, 0, 0, reference_frame=bot),
+            goal_point=Point3Dimensional(0, 0, 0, reference_frame=bot),
         )
         progressing = StillProgressing(monitored_node=arrived, timeout=STALL_TIMEOUT)
         motion_control = MotionControl()
@@ -446,9 +456,13 @@ class TestStallDetection:
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(
                 root=cylinder_bot_world.root,
-                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name("bot"),
+                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name(
+                    name="bot"
+                ),
             ),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
         blocker = ConstFalseNode()
         motion_statechart.add_nodes(nodes=[goal, blocker])
@@ -479,9 +493,13 @@ class TestStallDetection:
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(
                 root=cylinder_bot_world.root,
-                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name("bot"),
+                tip=cylinder_bot_world.get_kinematic_structure_entity_by_name(
+                    name="bot"
+                ),
             ),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
         progressing = StillProgressing(monitored_node=goal, timeout=timeout)
         executor = StatechartExecutor(
@@ -507,11 +525,13 @@ class TestStallDetection:
         A plan holds dozens of converging tasks, and a monitor per task made the
         statechart several times larger than the plan itself.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         tasks = [
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
-                goal_point=Point3(x, 0, 0, reference_frame=cylinder_bot_world.root),
+                goal_point=Point3Dimensional(
+                    x, 0, 0, reference_frame=cylinder_bot_world.root
+                ),
             )
             for x in (1, 2, 3)
         ]
@@ -542,11 +562,11 @@ class TestStallDetection:
         A task that is exactly at its goal has nothing left to approach, so it must not
         read as the progress that keeps a stalled motion from being given up on.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         arrived = CartesianPosition(
             name="arrived",
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
-            goal_point=Point3(0, 0, 0, reference_frame=bot),
+            goal_point=Point3Dimensional(0, 0, 0, reference_frame=bot),
         )
         monitor = NoMonitoredTaskApproachingItsGoal(monitored_tasks=[arrived])
         executor = StatechartExecutor(
@@ -634,9 +654,11 @@ class ScriptedErrorRun:
                 name=f"goal at {goal_x}",
                 kinematic_chain=KinematicChain(
                     root=self.world.root,
-                    tip=self.world.get_kinematic_structure_entity_by_name("bot"),
+                    tip=self.world.get_kinematic_structure_entity_by_name(name="bot"),
                 ),
-                goal_point=Point3(goal_x, 0, 0, reference_frame=self.world.root),
+                goal_point=Point3Dimensional(
+                    goal_x, 0, 0, reference_frame=self.world.root
+                ),
                 threshold=TASK_THRESHOLD,
             )
             for goal_x in self.goal_xs
@@ -686,7 +708,7 @@ class ScriptedErrorRun:
         :param positions: The bot's x position on each control cycle.
         :return: What the monitor observes on each of those control cycles.
         """
-        drive = self.world.get_connections_by_type(OmniDrive)[0]
+        drive = self.world.get_connections_by_type(connection_type=OmniDrive)[0]
         observations = []
         for position in positions:
             self.world.state[drive.x.id].position = position
@@ -821,8 +843,8 @@ class TestErrorDrivesObservation:
         """
         CartesianPosition reports the distance between tip and goal as its error.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
-        goal_point = Point3(1, 0, 0, reference_frame=cylinder_bot_world.root)
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
+        goal_point = Point3Dimensional(1, 0, 0, reference_frame=cylinder_bot_world.root)
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
             goal_point=goal_point,
@@ -832,7 +854,7 @@ class TestErrorDrivesObservation:
         artifacts = goal.build()
 
         tip_position = cylinder_bot_world.compute_forward_kinematics_np(
-            cylinder_bot_world.root, bot
+            root=cylinder_bot_world.root, tip=bot
         )[:3, 3]
         expected = np.linalg.norm(goal_point.to_np()[:3] - tip_position)
         assert artifacts.error.evaluate()[0] == pytest.approx(expected)
@@ -842,10 +864,12 @@ class TestErrorDrivesObservation:
         The success condition is derived from the error and the threshold rather than
         written out a second time.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
 
         add_to_statechart_with_motion_control(goal, cylinder_bot_world)
@@ -861,10 +885,12 @@ class TestErrorDrivesObservation:
         Dividing by the threshold makes errors of different tasks comparable, with 1
         meaning "exactly at the threshold".
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
         executor = StatechartExecutor(
             context=StatechartContext(world=cylinder_bot_world),
@@ -908,9 +934,10 @@ def position_task_at_its_goal(world: World) -> CartesianPosition:
     """
     return CartesianPosition(
         kinematic_chain=KinematicChain(
-            root=world.root, tip=world.get_kinematic_structure_entity_by_name("bot")
+            root=world.root,
+            tip=world.get_kinematic_structure_entity_by_name(name="bot"),
         ),
-        goal_point=Point3(GOAL_DISTANCE, 0, 0, reference_frame=world.root),
+        goal_point=Point3Dimensional(GOAL_DISTANCE, 0, 0, reference_frame=world.root),
         threshold=THRESHOLD_WIDER_THAN_THE_GOAL_DISTANCE,
     )
 
@@ -922,10 +949,11 @@ def trajectory_task_at_its_goal(world: World) -> CartesianPositionTrajectory:
     """
     return CartesianPositionTrajectory(
         kinematic_chain=KinematicChain(
-            root=world.root, tip=world.get_kinematic_structure_entity_by_name("bot")
+            root=world.root,
+            tip=world.get_kinematic_structure_entity_by_name(name="bot"),
         ),
         goal_points=[
-            Point3(GOAL_DISTANCE * x / 100, 0, 0, reference_frame=world.root)
+            Point3Dimensional(GOAL_DISTANCE * x / 100, 0, 0, reference_frame=world.root)
             for x in range(100)
         ],
         threshold=THRESHOLD_WIDER_THAN_THE_GOAL_DISTANCE,
@@ -984,7 +1012,7 @@ class TestNothingToConverge:
         nothing beneath it can approach one and the timeout alone decides when to give
         up on it.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         hold_orientation = HoldOrientation(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot)
         )
@@ -1060,10 +1088,12 @@ class TestNodeDependencies:
         The monitor finds the tasks of the goal it watches when it expands, which is
         when it joins, so the goal has to join first.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         goal = CartesianPosition(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
-            goal_point=Point3(1, 0, 0, reference_frame=cylinder_bot_world.root),
+            goal_point=Point3Dimensional(
+                1, 0, 0, reference_frame=cylinder_bot_world.root
+            ),
         )
         sequence = Sequence(nodes=[goal])
         progressing = StillProgressing(
@@ -1114,11 +1144,13 @@ class TestTrajectoryProgress:
         A trajectory task knows how far it has come only from its own bookkeeping, and
         following it reads as progress for the whole motion.
         """
-        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name("bot")
+        bot = cylinder_bot_world.get_kinematic_structure_entity_by_name(name="bot")
         trajectory = CartesianPositionTrajectory(
             kinematic_chain=KinematicChain(root=cylinder_bot_world.root, tip=bot),
             goal_points=[
-                Point3(x / 100, 0, 0, reference_frame=cylinder_bot_world.root)
+                Point3Dimensional(
+                    x / 100, 0, 0, reference_frame=cylinder_bot_world.root
+                )
                 for x in range(100)
             ],
         )

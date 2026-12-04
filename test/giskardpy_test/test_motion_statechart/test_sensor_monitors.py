@@ -10,7 +10,7 @@ from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.monitors.sensor_monitors import PassageClear
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -36,8 +36,8 @@ def passage_monitor(mount: Body, passage_x: float) -> PassageClear:
     """
     return PassageClear(
         lidar=simulated_lidar(mount, forward_beam_pattern()),
-        passage_start=Point3(passage_x, -0.5, 0, reference_frame=mount),
-        passage_end=Point3(passage_x, 0.5, 0, reference_frame=mount),
+        passage_start=Point3Dimensional(passage_x, -0.5, 0, reference_frame=mount),
+        passage_end=Point3Dimensional(passage_x, 0.5, 0, reference_frame=mount),
     )
 
 

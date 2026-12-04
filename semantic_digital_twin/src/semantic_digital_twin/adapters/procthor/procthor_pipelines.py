@@ -25,8 +25,8 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Door,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Scale
@@ -49,13 +49,13 @@ def drawer_from_body_in_world(drawer_body: Body, world: World) -> Drawer:
             world=world,
         )
         world_T_drawer = drawer_body.global_transform
-        drawer_T_handle = HomogeneousTransformationMatrix.from_xyz_rpy(
+        drawer_T_handle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=drawer_scale.x / 2, roll=np.pi / 2
         )
         world_T_handle = world_T_drawer @ drawer_T_handle
         handle = Handle.create_with_new_body_in_world(
             name=drawer_body.name.name + "_handle",
-            scale=Scale(0.05, 0.02, 0.1),
+            scale=Scale(x=0.05, y=0.02, z=0.1),
             world=world,
             world_root_T_self=world_T_handle,
         )
@@ -80,11 +80,11 @@ def door_from_body_in_world(door_body: Body, world: World) -> Door:
     )
     scale = door_body.collision.scale
     sampled_2d_point = semantic_handle_position.sample_point_from_event(
-        scale.to_simple_event()
+        event=scale.to_simple_event()
         .as_composite_set()
         .marginal(variables=SpatialVariables.yz)
     )
-    door_T_handle = HomogeneousTransformationMatrix.from_xyz_rpy(
+    door_T_handle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=scale.x / 2, y=sampled_2d_point[0], z=sampled_2d_point[1], roll=np.pi / 2
     )
     world_T_door = door_body.global_transform
@@ -99,14 +99,16 @@ def door_from_body_in_world(door_body: Body, world: World) -> Door:
 
         handle = Handle.create_with_new_body_in_world(
             name=door_body.name.name + "_handle",
-            scale=Scale(0.05, 0.02, 0.1),
+            scale=Scale(x=0.05, y=0.02, z=0.1),
             world=world,
             world_root_T_self=world_T_handle,
         )
         door.add(part=handle)
     door.mount_on_movable_joint(
-        ScrewAxisConnectionSpecification(
-            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.Z()),
+        connection_specification=ScrewAxisConnectionSpecification(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
         )
     )
 
@@ -131,7 +133,7 @@ def dresser_from_body_in_world(dresser: Body, world: World) -> Dresser:
             world=world,
         )
         for child in dresser._world.compute_child_kinematic_structure_entities(
-            dresser.root
+            kinematic_structure_entity=dresser.root
         ):
             child: Body
             if bool(drawer_pattern.fullmatch(child.name.name)):

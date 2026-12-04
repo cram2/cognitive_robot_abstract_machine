@@ -12,7 +12,7 @@ import numpy as np
 from cramph.data_types import ObservationStateValue
 from cramph.node import EndedByOwner
 from giskardpy.ticked_node import GiskardTickedNode
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.adapters.sensors.lidar import Lidar
 
 # %% lidar monitors
@@ -34,12 +34,12 @@ class PassageClear(GiskardTickedNode, EndedByOwner):
     The lidar that looks through the passage.
     """
 
-    passage_start: Point3
+    passage_start: Point3Dimensional
     """
     One side of the passage.
     """
 
-    passage_end: Point3
+    passage_end: Point3Dimensional
     """
     The other side of the passage.
     """

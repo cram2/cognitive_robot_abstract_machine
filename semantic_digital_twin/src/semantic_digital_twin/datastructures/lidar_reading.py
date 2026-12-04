@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 from semantic_digital_twin.datastructures.scan_pattern import ScanPattern
 
 if TYPE_CHECKING:
-    from krrood_spatial_math.spatial_types import Point3
+    from krrood_spatial_math.spatial_types import Point3Dimensional
     from semantic_digital_twin.world_description.world_entity import (
         KinematicStructureEntity,
     )
@@ -54,14 +54,16 @@ class LidarReading:
             in the frame of the world root.
         """
         hits = np.isfinite(self.ranges)
-        frame_P_hits = (
+        frame_P_hits = np.ones((np.count_nonzero(hits), 4))
+        frame_P_hits[:, :3] = (
             self.scan_pattern.beam_directions[hits] * self.ranges[hits, np.newaxis]
         )
         root_T_frame = self.reference_frame.global_transform.to_np()
-        return frame_P_hits @ root_T_frame[:3, :3].T + root_T_frame[:3, 3]
+        root_P_hits = root_T_frame @ frame_P_hits.T
+        return root_P_hits[:3].T
 
     def distances_to_segment(
-        self, *, start: Point3, end: Point3
+        self, *, start: Point3Dimensional, end: Point3Dimensional
     ) -> npt.NDArray[np.float64]:
         """
         Measures how far each beam travels before it crosses a line segment in the scan
@@ -77,8 +79,12 @@ class LidarReading:
             :attr:`reference_frame`.
         """
         world = self.reference_frame._world
-        frame_P_start = world.transform(start, self.reference_frame).to_np()[:2]
-        frame_P_end = world.transform(end, self.reference_frame).to_np()[:2]
+        frame_P_start = world.transform(
+            spatial_object=start, target_frame=self.reference_frame
+        ).to_np()[:2]
+        frame_P_end = world.transform(
+            spatial_object=end, target_frame=self.reference_frame
+        ).to_np()[:2]
         frame_V_segment = frame_P_end - frame_P_start
         beam_directions = self.scan_pattern.beam_directions[:, :2]
 

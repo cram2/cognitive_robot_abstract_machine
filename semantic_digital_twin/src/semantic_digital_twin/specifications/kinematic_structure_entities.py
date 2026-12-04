@@ -13,7 +13,10 @@ from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
 from krrood.random_events.product_algebra import Event
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.specifications.base import SpawnSpecification
 from semantic_digital_twin.specifications.connections import (
     ConnectionSpecification,
@@ -49,7 +52,7 @@ TKinematicStructureEntity = TypeVar(
 # %% kinematic structure entity specifications
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KinematicStructureEntitySpecification(
     SpawnSpecification[TKinematicStructureEntity],
     SubClassSafeGeneric,
@@ -78,8 +81,8 @@ class KinematicStructureEntitySpecification(
     If set, the spawned entity will be a parent of the children.
     """
 
-    parent_T_self: HomogeneousTransformationMatrix = field(
-        default_factory=HomogeneousTransformationMatrix
+    parent_T_self: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=HomogeneousTransformationMatrix3Dimensional
     )
     """
     Default placement of the entity in its parent frame, used by :meth:`spawn` when the
@@ -106,9 +109,10 @@ class KinematicStructureEntitySpecification(
         so a specification can be measured before anything is spawned.
         """
         bounds = self.shapes.combined_mesh.bounds
-        return Scale(*(bounds[1] - bounds[0]))
+        x, y, z = bounds[1] - bounds[0]
+        return Scale(x=x, y=y, z=z)
 
-    def to_domain_object(self, name: str | None = None) -> TKinematicStructureEntity:
+    def to_domain_object(self, *, name: str | None = None) -> TKinematicStructureEntity:
         """
         Materialize a new, world-independent kinematic structure entity from this spec.
 
@@ -122,17 +126,18 @@ class KinematicStructureEntitySpecification(
             self, KinematicStructureEntitySpecification
         )
         return domain_object_type.from_shape_collection(
-            self._resolved_name(name),
-            self.shapes.copy_without_reference_frame(),
+            name=self._resolved_name(name=name),
+            shape_collection=self.shapes.copy_without_reference_frame(),
         )
 
     def attach_and_spawn_children(
         self,
+        *,
         world: World,
         entity: KinematicStructureEntity,
         connection_specification: ConnectionSpecification,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> None:
         """
         Attach an already materialized ``entity`` to ``parent`` via
@@ -151,23 +156,24 @@ class KinematicStructureEntitySpecification(
         """
         with world.modify_world():
             connection_specification.connect(
-                world,
+                world=world,
                 child=entity,
                 parent=parent,
                 parent_T_connection=connection_specification.parent_T_connection_for_child_at(
-                    parent_T_self or self.parent_T_self
+                    parent_T_child=parent_T_self or self.parent_T_self
                 ),
             )
             for child in self.child_specifications:
-                child.spawn(world, parent=entity)
+                child.spawn(world=world, parent=entity)
 
     def _spawn_attached(
         self,
+        *,
         world: World,
         connection_specification: ConnectionSpecification,
         name: str | None = None,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> TKinematicStructureEntity:
         """
         Materialize this entity, attach it to ``parent`` via
@@ -182,18 +188,23 @@ class KinematicStructureEntitySpecification(
             None, the stored default is used.
         :return: The materialized kinematic structure entity.
         """
-        entity = self.to_domain_object(name)
+        entity = self.to_domain_object(name=name)
         self.attach_and_spawn_children(
-            world, entity, connection_specification, parent, parent_T_self
+            world=world,
+            entity=entity,
+            connection_specification=connection_specification,
+            parent=parent,
+            parent_T_self=parent_T_self,
         )
         return entity
 
     def spawn(
         self,
+        *,
         world: World,
         name: str | None = None,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> TKinematicStructureEntity:
         """
         Materialize the entity and attach it to ``parent`` via
@@ -212,17 +223,22 @@ class KinematicStructureEntitySpecification(
             self.connection_specification or FixedConnectionSpecification()
         )
         return self._spawn_attached(
-            world, connection_specification, name, parent, parent_T_self
+            world=world,
+            connection_specification=connection_specification,
+            name=name,
+            parent=parent,
+            parent_T_self=parent_T_self,
         )
 
     @classmethod
     def box(
         cls,
+        *,
         name: str,
         scale: Scale,
         color: Color | None = None,
-        origin: HomogeneousTransformationMatrix | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         child_specifications: list[KinematicStructureEntitySpecification] | None = None,
         connection_specification: ConnectionSpecification | None = None,
     ) -> Self:
@@ -242,25 +258,28 @@ class KinematicStructureEntitySpecification(
         :return: The created specification.
         """
         return cls(
-            name,
-            Box(
+            name=name,
+            shapes=Box(
                 scale=scale,
-                origin=(origin or HomogeneousTransformationMatrix()),
+                origin=(origin or HomogeneousTransformationMatrix3Dimensional()),
                 color=color or Color(),
             ).as_shape_collection(),
             child_specifications=(child_specifications or []),
-            parent_T_self=(parent_T_self or HomogeneousTransformationMatrix()),
+            parent_T_self=(
+                parent_T_self or HomogeneousTransformationMatrix3Dimensional()
+            ),
             connection_specification=connection_specification,
         )
 
     @classmethod
     def sphere(
         cls,
+        *,
         name: str,
         radius: float,
         color: Color | None = None,
-        origin: HomogeneousTransformationMatrix | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         child_specifications: list[KinematicStructureEntitySpecification] | None = None,
         connection_specification: ConnectionSpecification | None = None,
     ) -> Self:
@@ -281,26 +300,29 @@ class KinematicStructureEntitySpecification(
         :return: The created specification.
         """
         return cls(
-            name,
-            Sphere(
+            name=name,
+            shapes=Sphere(
                 radius=radius,
-                origin=(origin or HomogeneousTransformationMatrix()),
+                origin=(origin or HomogeneousTransformationMatrix3Dimensional()),
                 color=color or Color(),
             ).as_shape_collection(),
             child_specifications=(child_specifications or []),
-            parent_T_self=(parent_T_self or HomogeneousTransformationMatrix()),
+            parent_T_self=(
+                parent_T_self or HomogeneousTransformationMatrix3Dimensional()
+            ),
             connection_specification=connection_specification,
         )
 
     @classmethod
     def cylinder(
         cls,
+        *,
         name: str,
         width: float,
         height: float,
         color: Color | None = None,
-        origin: HomogeneousTransformationMatrix | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         child_specifications: list[KinematicStructureEntitySpecification] | None = None,
         connection_specification: ConnectionSpecification | None = None,
     ) -> Self:
@@ -322,27 +344,30 @@ class KinematicStructureEntitySpecification(
         :return: The created specification.
         """
         return cls(
-            name,
-            Cylinder(
+            name=name,
+            shapes=Cylinder(
                 width=width,
                 height=height,
-                origin=(origin or HomogeneousTransformationMatrix()),
+                origin=(origin or HomogeneousTransformationMatrix3Dimensional()),
                 color=color or Color(),
             ).as_shape_collection(),
             child_specifications=(child_specifications or []),
-            parent_T_self=(parent_T_self or HomogeneousTransformationMatrix()),
+            parent_T_self=(
+                parent_T_self or HomogeneousTransformationMatrix3Dimensional()
+            ),
             connection_specification=connection_specification,
         )
 
     @classmethod
     def mesh(
         cls,
+        *,
         name: str,
         filename: str,
         scale: Scale | None = None,
         color: Color | None = None,
-        origin: HomogeneousTransformationMatrix | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         child_specifications: list[KinematicStructureEntitySpecification] | None = None,
         connection_specification: ConnectionSpecification | None = None,
     ) -> Self:
@@ -365,24 +390,27 @@ class KinematicStructureEntitySpecification(
         :return: The created specification.
         """
         return cls(
-            name,
-            Mesh(
+            name=name,
+            shapes=Mesh(
                 filename=filename,
-                origin=(origin or HomogeneousTransformationMatrix()),
+                origin=(origin or HomogeneousTransformationMatrix3Dimensional()),
                 scale=scale or Scale(),
                 color=color or Color(),
             ).as_shape_collection(),
             child_specifications=(child_specifications or []),
-            parent_T_self=(parent_T_self or HomogeneousTransformationMatrix()),
+            parent_T_self=(
+                parent_T_self or HomogeneousTransformationMatrix3Dimensional()
+            ),
             connection_specification=connection_specification,
         )
 
     @classmethod
     def from_event(
         cls,
+        *,
         name: str,
         event: Event,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         child_specifications: list[KinematicStructureEntitySpecification] | None = None,
         connection_specification: ConnectionSpecification | None = None,
     ) -> Self:
@@ -404,27 +432,30 @@ class KinematicStructureEntitySpecification(
         """
         # BoundingBoxCollection requires a reference frame, so the shapes are
         # built around a throwaway body and unbound again for the specification.
-        anchor = Body(name=PrefixedName("spec_anchor"))
+        anchor = Body(name=PrefixedName(name="spec_anchor"))
         return cls(
             name=name,
             shapes=BoundingBoxCollection.from_event(
-                VolumetricBoundingBox, anchor, event
+                box_type=VolumetricBoundingBox, reference_frame=anchor, event=event
             )
-            .as_shapes()
+            .to_shape_collection()
             .copy_without_reference_frame(),
             child_specifications=(child_specifications or []),
-            parent_T_self=(parent_T_self or HomogeneousTransformationMatrix()),
+            parent_T_self=(
+                parent_T_self or HomogeneousTransformationMatrix3Dimensional()
+            ),
             connection_specification=connection_specification,
         )
 
     @classmethod
     def from_3d_points(
         cls,
+        *,
         name: str,
-        points_3d: list[Point3],
+        points_3d: list[Point3Dimensional],
         minimum_thickness: float = 0.005,
         singular_value_ratio_tolerance: float = 1e-7,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
         child_specifications: list[KinematicStructureEntitySpecification] | None = None,
         connection_specification: ConnectionSpecification | None = None,
     ) -> Self:
@@ -447,21 +478,23 @@ class KinematicStructureEntitySpecification(
         return cls(
             name=name,
             shapes=ShapeCollection(
-                [
+                shapes=[
                     Mesh.from_3d_points(
-                        points_3d,
+                        points_3d=points_3d,
                         minimum_thickness=minimum_thickness,
                         singular_value_ratio_tolerance=singular_value_ratio_tolerance,
                     )
                 ]
             ).copy_without_reference_frame(),
             child_specifications=(child_specifications or []),
-            parent_T_self=(parent_T_self or HomogeneousTransformationMatrix()),
+            parent_T_self=(
+                parent_T_self or HomogeneousTransformationMatrix3Dimensional()
+            ),
             connection_specification=connection_specification,
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BodySpecification(KinematicStructureEntitySpecification[Body]):
     """
     World-independent description of a
@@ -486,7 +519,7 @@ class BodySpecification(KinematicStructureEntitySpecification[Body]):
     means no visual geometry.
     """
 
-    def to_domain_object(self, name: str | None = None) -> Body:
+    def to_domain_object(self, *, name: str | None = None) -> Body:
         """
         Create a new, world-independent body from this specification.
 
@@ -495,8 +528,8 @@ class BodySpecification(KinematicStructureEntitySpecification[Body]):
         :return: The created body.
         """
         body = Body.from_shape_collection(
-            self._resolved_name(name),
-            self.shapes.copy_without_reference_frame(),
+            name=self._resolved_name(name=name),
+            shape_collection=self.shapes.copy_without_reference_frame(),
             visuals_shape_collection=(
                 self.visual_shapes.copy_without_reference_frame()
                 if self.visual_shapes is not None
@@ -508,7 +541,7 @@ class BodySpecification(KinematicStructureEntitySpecification[Body]):
         return body
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RegionSpecification(KinematicStructureEntitySpecification[Region]):
     """
     World-independent description of a

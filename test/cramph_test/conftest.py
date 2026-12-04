@@ -20,7 +20,7 @@ import pytest
 
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -96,21 +96,21 @@ def sliding_world() -> SlidingWorld:
     :return: A world with a slider moving along x and a box fixed beside it.
     """
     world = World()
-    root = Body(name=PrefixedName("root"))
-    slider = Body(name=PrefixedName("slider"))
-    box = Body(name=PrefixedName("box"))
+    root = Body(name=PrefixedName(name="root"))
+    slider = Body(name=PrefixedName(name="slider"))
+    box = Body(name=PrefixedName(name="box"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         slider_connection = ScrewAxisConnection.create_with_dofs(
             screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                axis=Vector3.X()
+                axis=Vector3Dimensional.X()
             ),
             world=world,
             parent=root,
             child=slider,
         )
-        world.add_connection(slider_connection)
-        world.add_connection(FixedConnection(parent=root, child=box))
+        world.add_connection(connection=slider_connection)
+        world.add_connection(connection=FixedConnection(parent=root, child=box))
     return SlidingWorld(
         world=world, slider=slider, box=box, slider_connection=slider_connection
     )
