@@ -4,11 +4,10 @@ Executors that run a statechart on a remote Giskard over ROS.
 
 from __future__ import annotations
 
-from cramph.reported_statechart import StatechartPayloadKey
+from cramph.reported_statechart import NodeStatesReceiver, StatechartPayloadKey
 import json
 from dataclasses import dataclass, field
 from time import sleep
-from typing_extensions import Any
 
 from json_msgs.action import JsonAction
 from json_msgs.action._json_action import (
@@ -32,7 +31,6 @@ from giskardpy.middleware.ros2.exceptions import (
 )
 from giskardpy.middleware.ros2.motion_goal import DebugOutput, MotionGoal
 from giskardpy.middleware.ros2.action_client import GiskardActionClient
-from giskardpy.middleware.ros2.state_updates import StatechartStateUpdate
 from giskardpy.middleware.ros2.world_updates import ClientWorldUpdates
 from giskardpy.motion_control import MotionControl
 from rclpy import Context, Parameter, Future
@@ -89,6 +87,13 @@ class GiskardClientExecutor(Executor):
     Keeps this world in step with the world Giskard controls around a goal.
     """
 
+    node_states_receiver: NodeStatesReceiver = field(
+        default_factory=NodeStatesReceiver, init=False, repr=False
+    )
+    """
+    Takes over the node states Giskard reports in its feedback and its results.
+    """
+
     announces_presence: bool = field(default=False, kw_only=True)
     """
     Whether this client announces itself to Giskard from the start, see
@@ -121,7 +126,7 @@ class GiskardClientExecutor(Executor):
             self.context = StatechartContext(world=self.world)
             MotionControl().extend_context(context=self.context)
         self.world_updates = ClientWorldUpdates(
-            world_synchronizer=WorldSynchronizer.of_world(self.world)
+            world_synchronizer=WorldSynchronizer.from_world(world=self.world)
         )
         if self.announces_presence:
             self.announce_presence()
@@ -171,7 +176,12 @@ class GiskardClientExecutor(Executor):
 
     @property
     def robot(self) -> AbstractRobot:
-        return self.world.get_semantic_annotations_by_type(AbstractRobot)[0]
+        """
+        :return: The first robot in the world.
+        """
+        return self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )[0]
 
     def compile(self, *, statechart: Statechart) -> None:
         """
@@ -215,8 +225,11 @@ class GiskardClientExecutor(Executor):
             if child_chooser_access is None:
                 result = self._client.send_goal(
                     goal=goal_message,
-                    feedback_callback=lambda feedback_message: self._follow_states(
-                        feedback=json.loads(feedback_message.feedback.feedback)
+                    feedback_callback=lambda feedback_message: (
+                        self.node_states_receiver.take_over_node_states(
+                            payload=json.loads(feedback_message.feedback.feedback),
+                            statechart=self.statechart,
+                        )
                     ),
                 )
             else:
@@ -228,22 +241,12 @@ class GiskardClientExecutor(Executor):
         finally:
             self.finish_run()
 
-    def _follow_states(self, *, feedback: dict[str, Any]) -> None:
-        """
-        Write the states Giskard reports in `feedback` into the compiled statechart.
-
-        :param feedback: The feedback of the running goal.
-        """
-        StatechartStateUpdate.from_json(
-            payload=feedback, statechart=self.statechart
-        ).apply()
-
     def _send_action_goal_choosing_children(
         self, *, child_chooser_access: ChildChooserAccess, goal_message: JsonAction.Goal
     ) -> JsonAction_Result:
         """
-        Send the goal, follow the states Giskard reports, see :meth:`_follow_states`,
-        and answer every node Giskard reports as waiting for a child.
+        Send the goal, take over the node states Giskard reports, and answer every node
+        Giskard reports as waiting for a child.
 
         .. note:: The states are followed and the children are chosen in the thread that
             receives the feedback.
@@ -263,8 +266,13 @@ class GiskardClientExecutor(Executor):
         )
 
         def answer(feedback_message: JsonAction_FeedbackMessage) -> None:
+            """
+            Processes the node states feedback from the action server and applies it to the statechart
+            """
             feedback = json.loads(feedback_message.feedback.feedback)
-            self._follow_states(feedback=feedback)
+            self.node_states_receiver.take_over_node_states(
+                payload=feedback, statechart=self.statechart
+            )
             for choice in client.answer(feedback=feedback):
                 publisher.publish(String(data=json.dumps(choice.to_json())))
 
@@ -287,18 +295,20 @@ class GiskardClientExecutor(Executor):
         """
         result_json = json.loads(result.result.result)
         if result.status == GoalStatus.STATUS_ABORTED:
-            if StatechartPayloadKey.LIFE_CYCLE_STATE in result_json:
-                StatechartStateUpdate.from_json(
+            if StatechartPayloadKey.NODE_STATES in result_json:
+                self.node_states_receiver.take_over_node_states(
                     payload=result_json, statechart=self.statechart
-                ).apply()
+                )
             raise self._client.create_abort_exception(
                 result=result,
-                **WorldEntityWithIDKwargsTracker.from_world(self.world).create_kwargs(),
+                **WorldEntityWithIDKwargsTracker.from_world(
+                    world=self.world
+                ).create_kwargs(),
             )
         self.world_updates.wait_for_the_changes_of_a_goal(result=result_json)
-        StatechartStateUpdate.from_json(
+        self.node_states_receiver.take_over_node_states(
             payload=result_json, statechart=self.statechart
-        ).apply()
+        )
         if not self.statechart.is_ended():
             raise StatechartNotEndedByResultError()
 

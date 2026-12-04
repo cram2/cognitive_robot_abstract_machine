@@ -31,7 +31,7 @@ from coraplex.robot_plans.actions.core.robot_body import MoveTorsoAction, ParkAr
 from cramph.monitors import CountNodeResets
 from cramph.nodes_for_testing import ConstFalseNode, ConstTrueNode
 from semantic_digital_twin.datastructures.definitions import TorsoState
-from krrood_spatial_math.spatial_types import Pose2D
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.robots.pr2 import PR2Joint
 from cramph.threaded_nodes import FunctionCall
 from ...plan_running import run_plan
@@ -41,7 +41,7 @@ def test_factory_construction():
     """
     A sequence holds the actions it was built from as its children.
     """
-    act = NavigateAction(planar_goal_pose=Pose2D())
+    act = NavigateAction(planar_goal_pose=Pose2Dimensional())
     act2 = MoveTorsoAction(torso_state=TorsoState.HIGH)
     act3 = DetectAction(technique=DetectionTechnique.TYPES)
 
@@ -54,7 +54,7 @@ def test_parallel_construction():
     """
     A parallel holds the actions it was built from as its children.
     """
-    act = NavigateAction(planar_goal_pose=Pose2D())
+    act = NavigateAction(planar_goal_pose=Pose2Dimensional())
     act2 = MoveTorsoAction(torso_state=TorsoState.HIGH)
     act3 = DetectAction(technique=DetectionTechnique.TYPES)
 
@@ -67,7 +67,7 @@ def test_try_in_order_construction():
     """
     Trying in order holds the actions it was built from as its children.
     """
-    act = NavigateAction(planar_goal_pose=Pose2D())
+    act = NavigateAction(planar_goal_pose=Pose2Dimensional())
     act2 = MoveTorsoAction(torso_state=TorsoState.HIGH)
     act3 = DetectAction(technique=DetectionTechnique.TYPES)
 
@@ -80,7 +80,7 @@ def test_try_all_construction():
     """
     Trying all holds the actions it was built from as its children.
     """
-    act = NavigateAction(planar_goal_pose=Pose2D())
+    act = NavigateAction(planar_goal_pose=Pose2Dimensional())
     act2 = MoveTorsoAction(torso_state=TorsoState.HIGH)
     act3 = DetectAction(technique=DetectionTechnique.TYPES)
 
@@ -93,7 +93,7 @@ def test_combination_construction():
     """
     A parallel can hold a sequence beside an action.
     """
-    act = NavigateAction(planar_goal_pose=Pose2D())
+    act = NavigateAction(planar_goal_pose=Pose2Dimensional())
     act2 = MoveTorsoAction(torso_state=TorsoState.HIGH)
     act3 = DetectAction(technique=DetectionTechnique.TYPES)
     root = Parallel(nodes=[Sequence(nodes=[act, act2]), act3])
@@ -110,7 +110,9 @@ def test_perform_execute_single(pr2_apartment_context):
     """
     world, robot_view, extensions = pr2_apartment_context
     act = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=0.3, y=-1.3, reference_frame=world.root)
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=0.3, y=-1.3, reference_frame=world.root
+        )
     )
     act2 = MoveTorsoAction(torso_state=TorsoState.HIGH)
     act3 = ParkArmsAction(arms=robot_view.all_arms)
@@ -121,7 +123,7 @@ def test_perform_execute_single(pr2_apartment_context):
         robot_view.root.global_transform.to_np()[:3, 3], [0.3, -1.3, 0], decimal=1
     )
     assert world.state[
-        world.get_degree_of_freedom_by_name(PR2Joint.TORSO_LIFT).id
+        world.get_degree_of_freedom_by_name(name=PR2Joint.TORSO_LIFT).id
     ].position == pytest.approx(0.3, abs=0.1)
 
 
@@ -132,7 +134,7 @@ def test_perform_single_designator(pr2_apartment_context):
     run_plan(plan, extensions)
 
     assert world.state[
-        world.get_degree_of_freedom_by_name(PR2Joint.TORSO_LIFT).id
+        world.get_degree_of_freedom_by_name(name=PR2Joint.TORSO_LIFT).id
     ].position == pytest.approx(0.3, abs=0.1)
 
 
@@ -180,7 +182,7 @@ def test_perform_repeat_runs_a_succeeding_motion_once(pr2_apartment_context):
     run_plan(plan, extensions)
 
     assert world.state[
-        world.get_degree_of_freedom_by_name("torso_lift_joint").id
+        world.get_degree_of_freedom_by_name(name="torso_lift_joint").id
     ].position == pytest.approx(0.3, abs=0.05)
     assert plan.life_cycle_state == LifeCycleValue.SUCCEEDED
 
@@ -195,7 +197,9 @@ def test_exception_sequential(pr2_apartment_context):
         raise PlanFailure()
 
     act = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=1, y=-1, reference_frame=world.root)
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=1, y=-1, reference_frame=world.root
+        )
     )
     act2 = FunctionCall(function=raise_except, failure_types=(PlanFailure,))
 
@@ -220,7 +224,9 @@ def test_exception_try_in_order(pr2_apartment_context):
         raise PlanFailure()
 
     act = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=1, y=-1, reference_frame=world.root)
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=1, y=-1, reference_frame=world.root
+        )
     )
     act2 = FunctionCall(function=raise_except, failure_types=(PlanFailure,))
 
@@ -240,7 +246,7 @@ def test_exception_try_all(pr2_apartment_context):
         raise PlanFailure()
 
     act = NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=-2, reference_frame=world.root)
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=-2, reference_frame=world.root)
     )
     act2 = FunctionCall(function=raise_except, failure_types=(PlanFailure,))
 
@@ -272,7 +278,9 @@ def test_try_in_order_recovers_from_a_failing_code_step(pr2_apartment_context) -
     run_plan(plan, extensions)
 
     [torso_up] = (
-        robot_view.get_torso().get_joint_state_by_type(TorsoState.HIGH).target_values
+        robot_view.get_torso()
+        .get_joint_state_by_type(state_type=TorsoState.HIGH)
+        .target_values
     )
     assert _torso_position(world) == pytest.approx(torso_up, abs=0.05)
     assert plan.life_cycle_state == LifeCycleValue.SUCCEEDED
@@ -321,7 +329,7 @@ def test_cancel_monitor_construction(pr2_apartment_context):
 
 def _torso_position(world):
     return world.state[
-        world.get_degree_of_freedom_by_name("torso_lift_joint").id
+        world.get_degree_of_freedom_by_name(name="torso_lift_joint").id
     ].position
 
 

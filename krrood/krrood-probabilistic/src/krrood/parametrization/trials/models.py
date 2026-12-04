@@ -19,9 +19,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
     PeterClarkStructureLearner,
     RelationalCausalStructureLearner,
 )
-from krrood.probabilistic_models.learning.structure.jpt.construction import (
-    build_joint_probability_tree,
-)
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -71,9 +69,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
     """
 
     learning_method: LearningMethod = field(
-        default_factory=lambda: build_joint_probability_tree(
-            minimum_samples_per_leaf=20
-        )
+        default_factory=lambda: JointProbabilityTree(minimum_samples_per_leaf=20)
     )
     """
     What the joint model is fitted with; leaves of at least 20 trials keep a success

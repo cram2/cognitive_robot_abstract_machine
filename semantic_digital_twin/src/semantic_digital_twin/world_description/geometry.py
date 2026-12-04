@@ -38,16 +38,18 @@ from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from semantic_digital_twin.exceptions import MalformedHexColor
 from semantic_digital_twin.mixin import HasSimulatorProperties
+from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
+from krrood_spatial_math.point import Point
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point,
-    Point2,
-    Point3,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Vector3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world_description.exceptions import (
     InvalidColorChannelCount,
     MeshFileNotPlaceableByAPose,
+    TooFewRegionPointsError,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import (
     MeshFileSources,
@@ -70,7 +72,7 @@ logger = logging.getLogger(__name__)
 # %% Color representation
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class Color:
     """
     A color stored in HSV with RGB channel access and independent opacity.
@@ -99,7 +101,7 @@ class Color:
     Opacity from zero to one inclusive.
     """
 
-    def set_rgb(self, red: float, green: float, blue: float) -> None:
+    def set_rgb(self, *, red: float, green: float, blue: float) -> None:
         """
         Replace the color's RGB channels while preserving opacity.
         """
@@ -159,7 +161,7 @@ class Color:
 
     @classmethod
     def from_opencv_hue_saturation_value_full(
-        cls, hue: int, saturation: int, value: int
+        cls, *, hue: int, saturation: int, value: int
     ) -> Self:
         """Create a color from OpenCV's 8-bit HSV_FULL channels."""
         return cls(
@@ -176,7 +178,7 @@ class Color:
             round(self.value * self.opencv_maximum_channel_value),
         )
 
-    def to_hex(self, prefix: str = "#") -> str:
+    def to_hex(self, *, prefix: str = "#") -> str:
         """
         Return two hexadecimal digits per RGB channel, excluding opacity.
         """
@@ -185,17 +187,21 @@ class Color:
         )
 
     @classmethod
-    def from_list(cls, color: Sequence[float]) -> Self:
+    def from_list(cls, *, color: Sequence[float]) -> Self:
         """
         Create a color from three RGB or four RGBA channels.
         """
         if len(color) not in (3, 4):
             raise InvalidColorChannelCount(channel_count=len(color))
-        return cls.from_rgba(*color)
+        red, green, blue = color[:3]
+        if len(color) == 3:
+            return cls.from_rgba(red=red, green=green, blue=blue)
+        return cls.from_rgba(red=red, green=green, blue=blue, opacity=color[3])
 
     @classmethod
     def from_rgba(
         cls,
+        *,
         red: float = 1.0,
         green: float = 1.0,
         blue: float = 1.0,
@@ -205,12 +211,13 @@ class Color:
         Create a color from normalized RGB channels and independent opacity.
         """
         color = cls(opacity=float(opacity))
-        color.set_rgb(red, green, blue)
+        color.set_rgb(red=red, green=green, blue=blue)
         return color
 
     @classmethod
     def from_hex(
         cls,
+        *,
         hex_color: str,
         prefix: str = "#",
         pattern: str = "(?:[0-9a-fA-F]{2}){3,4}",
@@ -222,9 +229,9 @@ class Color:
         """
         digits = hex_color.removeprefix(prefix)
         if re.fullmatch(pattern, digits) is None:
-            raise MalformedHexColor(hex_color)
+            raise MalformedHexColor(hex_color=hex_color)
         return cls.from_list(
-            [
+            color=[
                 int(digits[index : index + 2], 16) / 255
                 for index in range(0, len(digits), 2)
             ]
@@ -322,7 +329,7 @@ class Color:
         return cls.from_rgba(red=1, green=0.647, blue=0, opacity=1)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Texture:
     """
     A 2D image texture applied to a geometric primitive's surface (for example a MuJoCo
@@ -413,7 +420,7 @@ class MeshFileFormat(StrEnum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MeshGeometry:
     """
     The geometry a :class:`Mesh` is serialized as, in place of the file it reads.
@@ -447,7 +454,7 @@ class TrimeshMetadataKey(StrEnum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Scale:
     """
     Dataclass for storing the scale of geometric objects.
@@ -479,11 +486,23 @@ class Scale:
         self.y = float(self.y)
         self.z = float(self.z)
 
+    @property
+    def volume(self) -> float:
+        """
+        Volume of the box these extents span.
+        """
+        return self.x * self.y * self.z
+
     def to_simple_event(
         self,
-        extend_result_in_direction: Vector3 | None = None,
+        *,
+        extend_result_in_direction: Vector3Dimensional | None = None,
         amount: float = 0.0,
     ) -> SimpleEvent:
+        """
+        :return: The box of this scale centred at the origin, as an event over the spatial
+            variables, extended by ``amount`` along ``extend_result_in_direction``.
+        """
         simple_event = SimpleEvent.from_data(
             {
                 SpatialVariables.x.value: closed(-self.x / 2, self.x / 2),
@@ -494,13 +513,15 @@ class Scale:
 
         if extend_result_in_direction is not None:
             self._extend_simple_event_in_direction(
-                simple_event, extend_result_in_direction, amount
+                simple_event=simple_event,
+                direction=extend_result_in_direction,
+                amount=amount,
             )
 
         return simple_event
 
     def _extend_simple_event_in_direction(
-        self, simple_event: SimpleEvent, direction: Vector3, amount: float
+        self, *, simple_event: SimpleEvent, direction: Vector3Dimensional, amount: float
     ) -> SimpleEvent:
         """
         Extend the inner event in the specified direction to create the container
@@ -537,27 +558,38 @@ class Scale:
         return simple_event
 
     def to_bounding_box(self) -> VolumetricBoundingBox:
-        min_point = Point3(-self.x / 2, -self.y / 2, -self.z / 2)
-        max_point = Point3(self.x / 2, self.y / 2, self.z / 2)
-        return VolumetricBoundingBox.from_min_max(min_point, max_point, None)
+        """
+        :return: The box of this scale centred at the origin of no frame.
+        """
+        min_point = Point3Dimensional(-self.x / 2, -self.y / 2, -self.z / 2)
+        max_point = Point3Dimensional(self.x / 2, self.y / 2, self.z / 2)
+        return VolumetricBoundingBox.from_min_max(
+            min_point=min_point, max_point=max_point, origin=None
+        )
 
     def to_np(self) -> np.ndarray:
         return np.array([self.x, self.y, self.z])
 
     @property
     def xy(self) -> Scale:
-        return Scale(self.x, self.y, 0)
+        """
+        This scale with no extent along z.
+        """
+        return Scale(x=self.x, y=self.y, z=0)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
     """
     Base class for all shapes in the world.
     """
 
-    origin: HomogeneousTransformationMatrix = field(
-        default_factory=HomogeneousTransformationMatrix
+    origin: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=HomogeneousTransformationMatrix3Dimensional
     )
+    """
+    The pose of the shape in its body's frame.
+    """
 
     color: Color = field(default_factory=Color)
 
@@ -606,7 +638,9 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         This should be implemented by subclasses.
         """
 
-    def mesh_in_frame(self, target_frame: KinematicStructureEntity) -> trimesh.Trimesh:
+    def mesh_in_frame(
+        self, *, target_frame: KinematicStructureEntity
+    ) -> trimesh.Trimesh:
         """
         :param target_frame: The kinematic structure entity to express the mesh
             relative to.
@@ -615,7 +649,11 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         """
         world = self.origin.reference_frame._world
         world_mesh = self.mesh.copy()
-        world_mesh.apply_transform(world.transform(self.origin, target_frame).to_np())
+        world_mesh.apply_transform(
+            world.transform(
+                spatial_object=self.origin, target_frame=target_frame
+            ).to_np()
+        )
         return world_mesh
 
     @classmethod
@@ -654,7 +692,7 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         for field_ in fields(self):
             self_value = getattr(self, field_.name)
             other_value = getattr(other, field_.name)
-            if isinstance(self_value, HomogeneousTransformationMatrix):
+            if isinstance(self_value, HomogeneousTransformationMatrix3Dimensional):
                 values_equal = np.allclose(self_value.to_np(), other_value.to_np())
             else:
                 values_equal = self_value == other_value
@@ -666,7 +704,7 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         """
         Creates a copy of this shape without the reference frame.
         """
-        new_origin = HomogeneousTransformationMatrix(
+        new_origin = HomogeneousTransformationMatrix3Dimensional(
             self.origin.to_np(),
         )
         shape_props = fields(self)
@@ -702,10 +740,12 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         center_x = (bounding_box.min_x + bounding_box.max_x) / 2
         center_y = (bounding_box.min_y + bounding_box.max_y) / 2
         center_z = (bounding_box.min_z + bounding_box.max_z) / 2
-        self.origin = HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            point=Point3(-center_x, -center_y, -center_z),
-            rotation_matrix=self.origin.rotation_matrix,
-            reference_frame=self.origin.reference_frame,
+        self.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                point=Point3Dimensional(-center_x, -center_y, -center_z),
+                rotation_matrix=self.origin.rotation_matrix,
+                reference_frame=self.origin.reference_frame,
+            )
         )
 
 
@@ -765,7 +805,7 @@ class DecodedTextureImages:
 # %% meshes
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Mesh(Shape):
     """
     Abstract mesh class.
@@ -788,8 +828,8 @@ class Mesh(Shape):
     Filename of the mesh.
     """
 
-    file_T_mesh: HomogeneousTransformationMatrix = field(
-        default_factory=HomogeneousTransformationMatrix
+    file_T_mesh: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=HomogeneousTransformationMatrix3Dimensional
     )
     """
     The mesh's own frame in the coordinates its file stores the vertices in; the
@@ -798,7 +838,7 @@ class Mesh(Shape):
     """
 
     @property
-    def file_origin(self) -> HomogeneousTransformationMatrix:
+    def file_origin(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where to place the file's vertices, once :attr:`scale` stretched them along the
         file's axes, for them to lie where this mesh lies, relative to the frame
@@ -815,7 +855,7 @@ class Mesh(Shape):
         mesh_T_scaled_file = np.eye(4)
         mesh_T_scaled_file[:3, :3] = mesh_R_file
         mesh_T_scaled_file[:3, 3] = -scale * (mesh_R_file @ file_T_mesh[:3, 3])
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             self.origin.to_np() @ mesh_T_scaled_file,
             reference_frame=self.origin.reference_frame,
         )
@@ -835,10 +875,10 @@ class Mesh(Shape):
 
         The bounding box is axis-aligned and centered at the origin.
         """
-        return VolumetricBoundingBox.from_mesh(self.mesh, self.origin)
+        return VolumetricBoundingBox.from_mesh(mesh=self.mesh, origin=self.origin)
 
     @staticmethod
-    def _load_in_meters(filename: str, process: bool = True) -> trimesh.Trimesh:
+    def _load_in_meters(*, filename: str, process: bool = True) -> trimesh.Trimesh:
         """
         Load a mesh file, converting its coordinates to meters when the file declares
         the unit they are written in.
@@ -941,7 +981,11 @@ class Mesh(Shape):
         )
 
     @classmethod
-    def add_uv(cls, mesh: trimesh.Trimesh, uv: np.ndarray) -> trimesh.Trimesh:
+    def add_uv(cls, *, mesh: trimesh.Trimesh, uv: np.ndarray) -> trimesh.Trimesh:
+        """
+        :return: A copy of ``mesh`` with the texture coordinates ``uv``, one per face
+            corner, so each corner of each face gets a vertex of its own.
+        """
         faces = mesh.faces
         vertices = mesh.vertices
         # 1. Expand vertices so each face corner gets its own vertex
@@ -975,7 +1019,7 @@ class Mesh(Shape):
         )
         return mesh
 
-    def scale_mesh(self, scale: Scale) -> trimesh.Trimesh:
+    def scale_mesh(self, *, scale: Scale) -> trimesh.Trimesh:
         """
         Scales the mesh according to the given scale.
 
@@ -995,7 +1039,7 @@ class Mesh(Shape):
         whichever registered source claims it, which copies it here first. The material
         and texture files the mesh refers to by name sit beside the answer.
         """
-        return MeshFileSources().resolve(self.filename)
+        return MeshFileSources().resolve(uri=self.filename)
 
     @property
     def package_uri(self) -> str | None:
@@ -1018,7 +1062,7 @@ class Mesh(Shape):
         shape's scale is applied. Its texture images are shared with every loaded mesh
         painted with the same images.
         """
-        mesh = self._load_in_meters(str(self.local_file), process=False)
+        mesh = self._load_in_meters(filename=str(self.local_file), process=False)
         if isinstance(mesh.visual, TextureVisuals):
             self.decoded_texture_images.share_textures(material=mesh.visual.material)
         return mesh
@@ -1074,7 +1118,7 @@ class Mesh(Shape):
 
     @classmethod
     def from_file(
-        cls, file_path: str, texture_file_path: str | None = None, **kwargs
+        cls, *, file_path: str, texture_file_path: str | None = None, **kwargs: Any
     ) -> Mesh:
         """
         Create a Mesh from a file path.
@@ -1093,9 +1137,10 @@ class Mesh(Shape):
     @classmethod
     def from_ply_file(
         cls,
+        *,
         ply_file_path: str,
         texture_file_path: str | None = None,
-        origin: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
         scale: Scale | None = None,
     ) -> Mesh:
         """
@@ -1146,8 +1191,9 @@ class Mesh(Shape):
     @classmethod
     def from_trimesh(
         cls,
+        *,
         mesh: trimesh.Trimesh,
-        origin: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
         scale: Scale | None = None,
         uv: np.ndarray | None = None,
         texture_file_path: str | None = None,
@@ -1177,7 +1223,7 @@ class Mesh(Shape):
         """
         file_type = file_type.lower()
         if origin is None:
-            origin = HomogeneousTransformationMatrix()
+            origin = HomogeneousTransformationMatrix3Dimensional()
         if scale is None:
             scale = Scale()
         if uv is not None:
@@ -1188,7 +1234,7 @@ class Mesh(Shape):
         mesh_directory = (
             MeshFileStorage().allocate_directory()
             if directory is None
-            else MeshFileStorage.create_mesh_directory(Path(directory))
+            else MeshFileStorage.create_mesh_directory(parent=Path(directory))
         )
         mesh_file_path = mesh_directory / f"{mesh_directory.name}.{file_type}"
 
@@ -1208,8 +1254,9 @@ class Mesh(Shape):
     @classmethod
     def box(
         cls,
+        *,
         extents: tuple[float, float, float] = (1.0, 1.0, 1.0),
-        origin: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
         scale: Scale | None = None,
     ) -> Mesh:
         """
@@ -1229,9 +1276,10 @@ class Mesh(Shape):
     @classmethod
     def triangular_prism(
         cls,
+        *,
         side: float,
         height: float,
-        origin: HomogeneousTransformationMatrix | None = None,
+        origin: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Mesh:
         """
         Create an upright prism of equilateral cross-section, its apex pointing along +x.
@@ -1258,6 +1306,7 @@ class Mesh(Shape):
     @classmethod
     def from_vertices_and_faces(
         cls,
+        *,
         vertices: np.ndarray,
         faces: np.ndarray,
         origin: np.ndarray,
@@ -1287,7 +1336,8 @@ class Mesh(Shape):
     @classmethod
     def from_3d_points(
         cls,
-        points_3d: list[Point3],
+        *,
+        points_3d: list[Point3Dimensional],
         reference_frame: KinematicStructureEntity | None = None,
         minimum_thickness: float = 0.005,
         singular_value_ratio_tolerance: float = 1e-7,
@@ -1308,9 +1358,11 @@ class Mesh(Shape):
         """
         points = np.asarray([point.to_np()[:3] for point in points_3d], dtype=float)
         points = np.unique(points, axis=0)
-        assert len(points) >= 3, (
-            "At least 4 unique points are required to define a 3D region."
-        )
+        minimum_point_count = 3
+        if len(points) < minimum_point_count:
+            raise TooFewRegionPointsError(
+                unique_point_count=len(points), minimum_point_count=minimum_point_count
+            )
 
         centered_points = points - points.mean(axis=0, keepdims=True)
         assert np.any(centered_points), "Points must not be all identical."
@@ -1359,12 +1411,15 @@ class Mesh(Shape):
 
         return cls.from_trimesh(
             mesh=hull,
-            origin=HomogeneousTransformationMatrix(reference_frame=reference_frame),
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=reference_frame
+            ),
         )
 
     @classmethod
     def project_texture_coordinates(
         cls,
+        *,
         mesh: trimesh.Trimesh,
         projection_axis: np.ndarray,
         scale: np.ndarray,
@@ -1398,7 +1453,7 @@ class Mesh(Shape):
         return cls.add_uv(mesh=mesh, uv=uv)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sphere(Shape):
     """
     A sphere shape.
@@ -1428,17 +1483,17 @@ class Sphere(Shape):
         Returns the bounding box of the sphere.
         """
         return VolumetricBoundingBox(
-            -self.radius,
-            -self.radius,
-            -self.radius,
-            self.radius,
-            self.radius,
-            self.radius,
-            self.origin,
+            min_x=-self.radius,
+            min_y=-self.radius,
+            min_z=-self.radius,
+            max_x=self.radius,
+            max_y=self.radius,
+            max_z=self.radius,
+            origin=self.origin,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cylinder(Shape):
     """
     A cylinder shape.
@@ -1479,17 +1534,17 @@ class Cylinder(Shape):
         half_width = self.width / 2
         half_height = self.height / 2
         return VolumetricBoundingBox(
-            -half_width,
-            -half_width,
-            -half_height,
-            half_width,
-            half_width,
-            half_height,
-            self.origin,
+            min_x=-half_width,
+            min_y=-half_width,
+            min_z=-half_height,
+            max_x=half_width,
+            max_y=half_width,
+            max_z=half_height,
+            origin=self.origin,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Box(Shape):
     """
     A box shape.
@@ -1525,33 +1580,33 @@ class Box(Shape):
         half_y = self.scale.y / 2
         half_z = self.scale.z / 2
         return VolumetricBoundingBox(
-            -half_x,
-            -half_y,
-            -half_z,
-            half_x,
-            half_y,
-            half_z,
-            self.origin,
+            min_x=-half_x,
+            min_y=-half_y,
+            min_z=-half_z,
+            max_x=half_x,
+            max_y=half_y,
+            max_z=half_z,
+            origin=self.origin,
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CoordinateBounds(Bounds[npt.NDArray[np.float64]]):
     """
     Bounds whose corners are plain coordinate vectors, one coordinate per axis.
     """
 
     def clip_segment(
-        self, start: npt.NDArray[np.float64], direction: npt.NDArray[np.float64]
+        self, *, start: npt.NDArray[np.float64], direction: npt.NDArray[np.float64]
     ) -> SimpleInterval | None:
         """
         Clip the parametrized segment ``start + t * direction`` (``t`` in ``[0, 1]``)
         against this region, using the slab method.
 
         .. note::
-            ``start``/``direction`` are plain arrays rather than :class:`Point3`/
-            :class:`Vector3` on purpose: this runs once per graph node on every
-            collision check, and :class:`Point3`/:class:`Vector3` arithmetic pays a
+            ``start``/``direction`` are plain arrays rather than :class:`Point3Dimensional`/
+            :class:`Vector3Dimensional` on purpose: this runs once per graph node on every
+            collision check, and :class:`Point3Dimensional`/:class:`Vector3Dimensional` arithmetic pays a
             symbolic (casadi) cost on every access. Callers should convert to arrays
             once before looping, not per call.
 
@@ -1584,13 +1639,13 @@ class CoordinateBounds(Bounds[npt.NDArray[np.float64]]):
 PointT = TypeVar("PointT", bound=Point)
 """
 The point type an :class:`AxisAlignedBox` subclass is asked about --
-:class:`~krrood_spatial_math.spatial_types.Point3` for a box expressed over three
-axes, :class:`~krrood_spatial_math.spatial_types.Point2` for one expressed over a
-plane.
+:class:`~krrood_spatial_math.spatial_types.Point3Dimensional` for a box expressed over
+three axes, :class:`~krrood_spatial_math.spatial_types_2_dimensional.Point2Dimensional` for one
+expressed over a plane.
 """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class AxisAlignedBox(BoundsInterface[PointT], ABC):
     """
     Shared behaviour for an axis-aligned box expressed over a fixed set of spatial axes.
@@ -1604,7 +1659,7 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
     @staticmethod
     def _interval(
-        minimum: float, maximum: float, origin_component: Any
+        *, minimum: float, maximum: float, origin_component: Any
     ) -> SimpleInterval:
         """
         :param minimum: The lower bound, relative to ``origin_component``.
@@ -1644,7 +1699,7 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         return len(cls.axes())
 
     @abstractmethod
-    def contains(self, point: PointT) -> bool:
+    def contains(self, *, point: PointT) -> bool:
         """
         Check whether this box contains a point.
 
@@ -1663,7 +1718,10 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
     @classmethod
     @abstractmethod
     def from_simple_event(
-        cls, simple_event: SimpleEvent, origin: HomogeneousTransformationMatrix
+        cls,
+        *,
+        simple_event: SimpleEvent,
+        origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> list[Self]:
         """
         Create a list of bounding boxes from a simple random event.
@@ -1688,13 +1746,23 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
     @property
     def lower(self) -> PointT:
-        return self._corner_at([interval.lower for interval in self._ordered_intervals])
+        """
+        The corner of this box at the lower end of every axis.
+        """
+        return self._corner_at(
+            coordinates=[interval.lower for interval in self._ordered_intervals]
+        )
 
     @property
     def upper(self) -> PointT:
-        return self._corner_at([interval.upper for interval in self._ordered_intervals])
+        """
+        The corner of this box at the upper end of every axis.
+        """
+        return self._corner_at(
+            coordinates=[interval.upper for interval in self._ordered_intervals]
+        )
 
-    def _corner_at(self, coordinates: list[float]) -> PointT:
+    def _corner_at(self, *, coordinates: list[float]) -> PointT:
         """
         :param coordinates: The corner's coordinate along each of :meth:`axes`.
         :return: The corner, in the reference frame of the box's origin.
@@ -1706,9 +1774,9 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         """
         Express this bounding box's lower and upper corners as plain-float vectors.
 
-        Array-based, not ``Point3``-based, for the same reason as
+        Array-based, not ``Point3Dimensional``-based, for the same reason as
         :meth:`from_array_bounds`: :meth:`~semantic_digital_twin.world_description.graph_of_convex_sets.boxes.GraphOfBoundingBoxes.calculate_connectivity`
-        reads these generically across dimensionality, and a 2D box has no ``Point3``
+        reads these generically across dimensionality, and a 2D box has no ``Point3Dimensional``
         corners of its own.
 
         :return: The corners, in the same frame as ``origin``.
@@ -1721,28 +1789,33 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
     @classmethod
     def from_array_bounds(
         cls,
+        *,
         lower: npt.NDArray[np.float64],
         upper: npt.NDArray[np.float64],
-        origin: HomogeneousTransformationMatrix,
+        origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> Self:
         """
         Rebuild a bounding box from the plain-float corners :meth:`to_array_bounds`
         returns.
 
-        Array-based rather than ``Point3``-based on purpose:
+        Array-based rather than ``Point3Dimensional``-based on purpose:
         :meth:`~semantic_digital_twin.world_description.graph_of_convex_sets.boxes.GraphOfBoundingBoxes.calculate_connectivity`
         uses this to rebuild a box generically across dimensionality, and a 2D box has
-        no ``Point3`` corners to build from.
+        no ``Point3Dimensional`` corners to build from.
 
         :param lower: The lower corner.
         :param upper: The upper corner.
         :param origin: The origin of the bounding box.
         :return: The bounding box.
         """
-        return cls(*lower, *upper, origin)
+        return cls(
+            **{f"min_{axis.name}": value for axis, value in zip(cls.axes(), lower)},
+            **{f"max_{axis.name}": value for axis, value in zip(cls.axes(), upper)},
+            origin=origin,
+        )
 
     def transform_to_origin(
-        self, reference_T_new_origin: HomogeneousTransformationMatrix
+        self, *, reference_T_new_origin: HomogeneousTransformationMatrix3Dimensional
     ) -> Self:
         """
         Transform the bounding box to a different reference frame.
@@ -1750,20 +1823,23 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         :param reference_T_new_origin: The origin to express the box relative to.
         :return: The box, re-expressed relative to ``reference_T_new_origin``.
         """
-        reference_T_new_origin = HomogeneousTransformationMatrix(
+        reference_T_new_origin = HomogeneousTransformationMatrix3Dimensional(
             data=reference_T_new_origin.to_np(),
             reference_frame=reference_T_new_origin.reference_frame,
         )
 
         new_origin_reference_T_self = self.origin.reference_frame._world.transform(
-            self.origin, reference_T_new_origin.reference_frame
+            spatial_object=self.origin,
+            target_frame=reference_T_new_origin.reference_frame,
         )
 
         self_T_new_pose = reference_T_new_origin.inverse() @ new_origin_reference_T_self
 
         list_self_T_corner = [
-            HomogeneousTransformationMatrix.from_point_rotation_matrix(
-                corner.to_point3() if isinstance(corner, Point2) else corner
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                corner.to_point_3_dimensional()
+                if isinstance(corner, Point2Dimensional)
+                else corner
             ).to_np()
             for corner in self.get_points()
         ]
@@ -1783,10 +1859,10 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         max_corner = np.max(list_reference_P_corner, axis=0).flatten()
 
         return self.__class__.from_array_bounds(
-            min_corner, max_corner, reference_T_new_origin
+            lower=min_corner, upper=max_corner, origin=reference_T_new_origin
         )
 
-    def intersection_with(self, other: Self) -> Self | None:
+    def intersection_with(self, *, other: Self) -> Self | None:
         """
         Compute the intersection of two bounding boxes.
 
@@ -1794,17 +1870,21 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
         :return: The intersection of the two bounding boxes or None if they do not
             intersect.
         """
-        other_in_same_frame = other.transform_to_origin(self.origin)
+        other_in_same_frame = other.transform_to_origin(
+            reference_T_new_origin=self.origin
+        )
         result = self.simple_event.intersection_with(
             other=other_in_same_frame.simple_event
         )
         if result.is_empty():
             return None
-        return self.__class__.from_simple_event(result, self.origin)[0]
+        return self.__class__.from_simple_event(
+            simple_event=result, origin=self.origin
+        )[0]
 
 
-@dataclass(eq=False)
-class VolumetricBoundingBox(AxisAlignedBox[Point3]):
+@dataclass(eq=False, kw_only=True)
+class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
     """
     An axis-aligned box in three-dimensional space.
     """
@@ -1839,7 +1919,7 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
     The maximum z-coordinate of the bounding box, relative to the origin.
     """
 
-    origin: HomogeneousTransformationMatrix
+    origin: HomogeneousTransformationMatrix3Dimensional
     """
     The origin of the bounding box.
     """
@@ -1863,28 +1943,34 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         """
         :return: The x interval of the bounding box.
         """
-        return self._interval(self.min_x, self.max_x, self.origin.x)
+        return self._interval(
+            minimum=self.min_x, maximum=self.max_x, origin_component=self.origin.x
+        )
 
     @property
     def y_interval(self) -> SimpleInterval:
         """
         :return: The y interval of the bounding box.
         """
-        return self._interval(self.min_y, self.max_y, self.origin.y)
+        return self._interval(
+            minimum=self.min_y, maximum=self.max_y, origin_component=self.origin.y
+        )
 
     @property
     def z_interval(self) -> SimpleInterval:
         """
         :return: The z interval of the bounding box.
         """
-        return self._interval(self.min_z, self.max_z, self.origin.z)
+        return self._interval(
+            minimum=self.min_z, maximum=self.max_z, origin_component=self.origin.z
+        )
 
     @property
     def scale(self) -> Scale:
         """
         :return: The scale of the bounding box.
         """
-        return Scale(self.depth, self.width, self.height)
+        return Scale(x=self.depth, y=self.width, z=self.height)
 
     @property
     def depth(self) -> float:
@@ -1913,11 +1999,11 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         return [self.depth, self.width, self.height]
 
     @property
-    def center(self) -> Point3:
+    def center(self) -> Point3Dimensional:
         """
         :return: The center point of the bounding box, in the same frame as ``origin``.
         """
-        return Point3(
+        return Point3Dimensional(
             self.x_interval.center(),
             self.y_interval.center(),
             self.z_interval.center(),
@@ -1925,7 +2011,7 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         )
 
     def bloat(
-        self, x_amount: float = 0.0, y_amount: float = 0, z_amount: float = 0
+        self, *, x_amount: float = 0.0, y_amount: float = 0, z_amount: float = 0
     ) -> VolumetricBoundingBox:
         """
         Enlarges the bounding box by a given amount in all dimensions.
@@ -1936,28 +2022,31 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         :return: New enlarged bounding box
         """
         return self.__class__(
-            self.min_x - x_amount,
-            self.min_y - y_amount,
-            self.min_z - z_amount,
-            self.max_x + x_amount,
-            self.max_y + y_amount,
-            self.max_z + z_amount,
-            self.origin,
+            min_x=self.min_x - x_amount,
+            min_y=self.min_y - y_amount,
+            min_z=self.min_z - z_amount,
+            max_x=self.max_x + x_amount,
+            max_y=self.max_y + y_amount,
+            max_z=self.max_z + z_amount,
+            origin=self.origin,
         )
 
-    def contains(self, point: Point3) -> bool:
+    def contains(self, *, point: Point3Dimensional) -> bool:
         """
         Check if the bounding box contains a point.
         """
         point_in_bb = point.reference_frame._world.transform(
-            point, self.origin.reference_frame
+            spatial_object=point, target_frame=self.origin.reference_frame
         )
         x, y, z = (float(point_in_bb.x), float(point_in_bb.y), float(point_in_bb.z))
         return self.simple_event.contains(item=(x, y, z))
 
     @classmethod
     def from_simple_event(
-        cls, simple_event: SimpleEvent, origin: HomogeneousTransformationMatrix
+        cls,
+        *,
+        simple_event: SimpleEvent,
+        origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> list[Self]:
         """
         Create a list of bounding boxes from a simple random event.
@@ -1973,12 +2062,21 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
             simple_event[SpatialVariables.z.value].simple_sets,
         ):
             result.append(
-                cls(x.lower, y.lower, z.lower, x.upper, y.upper, z.upper, origin)
+                cls(
+                    min_x=x.lower,
+                    min_y=y.lower,
+                    min_z=z.lower,
+                    max_x=x.upper,
+                    max_y=y.upper,
+                    max_z=z.upper,
+                    origin=origin,
+                )
             )
         return result
 
     def enlarge(
         self,
+        *,
         min_x: float = 0.0,
         min_y: float = 0,
         min_z: float = 0,
@@ -2003,20 +2101,28 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         self.max_y += max_y
         self.max_z += max_z
 
-    def enlarge_all(self, amount: float):
+    def enlarge_all(self, *, amount: float) -> None:
         """
         Enlarge the axis-aligned bounding box in all dimensions by a given amount in-
         place.
 
         :param amount: The amount to enlarge the bounding box
         """
-        self.enlarge(amount, amount, amount, amount, amount, amount)
+        self.enlarge(
+            min_x=amount,
+            min_y=amount,
+            min_z=amount,
+            max_x=amount,
+            max_y=amount,
+            max_z=amount,
+        )
 
     @classmethod
     def from_mesh(
         cls,
+        *,
         mesh: trimesh.Trimesh,
-        origin: HomogeneousTransformationMatrix,
+        origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> Self:
         """
         Create a bounding box from a trimesh object.
@@ -2027,23 +2133,23 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         """
         bounds = mesh.bounds
         return cls(
-            bounds[0][0],
-            bounds[0][1],
-            bounds[0][2],
-            bounds[1][0],
-            bounds[1][1],
-            bounds[1][2],
+            min_x=bounds[0][0],
+            min_y=bounds[0][1],
+            min_z=bounds[0][2],
+            max_x=bounds[1][0],
+            max_y=bounds[1][1],
+            max_z=bounds[1][2],
             origin=origin,
         )
 
-    def get_points(self) -> list[Point3]:
+    def get_points(self) -> list[Point3Dimensional]:
         """
-        Get the 8 corners of the bounding box as Point3 objects.
+        Get the 8 corners of the bounding box as Point3Dimensional objects.
 
-        :return: A list of Point3 objects representing the corners of the bounding box.
+        :return: A list of Point3Dimensional objects representing the corners of the bounding box.
         """
         return [
-            Point3(x, y, z)
+            Point3Dimensional(x, y, z)
             for x in (self.min_x, self.max_x)
             for y in (self.min_y, self.max_y)
             for z in (self.min_z, self.max_z)
@@ -2052,9 +2158,10 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
     @classmethod
     def from_min_max(
         cls,
-        min_point: Point3,
-        max_point: Point3,
-        origin: HomogeneousTransformationMatrix,
+        *,
+        min_point: Point3Dimensional,
+        max_point: Point3Dimensional,
+        origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> Self:
         """
         Set the axis-aligned bounding box from a minimum and maximum point.
@@ -2062,12 +2169,28 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         :param min_point: The minimum point
         :param max_point: The maximum point
         """
-        assert min_point.reference_frame == max_point.reference_frame, (
-            "The reference frames of the minimum and maximum points must be the same."
+        if min_point.reference_frame != max_point.reference_frame:
+            raise ReferenceFrameMismatchError(
+                expected_frame=min_point.reference_frame,
+                actual_frame=max_point.reference_frame,
+                context="the maximum corner",
+            )
+        min_x, min_y, min_z = min_point.to_np()[:3]
+        max_x, max_y, max_z = max_point.to_np()[:3]
+        return cls(
+            min_x=min_x,
+            min_y=min_y,
+            min_z=min_z,
+            max_x=max_x,
+            max_y=max_y,
+            max_z=max_z,
+            origin=origin,
         )
-        return cls(*min_point.to_np()[:3], *max_point.to_np()[:3], origin=origin)
 
-    def as_shape(self) -> Box:
+    def to_box(self) -> Box:
+        """
+        :return: The box this bounding box spans, placed at its origin.
+        """
         scale = Scale(
             x=self.max_x - self.min_x,
             y=self.max_y - self.min_y,
@@ -2076,7 +2199,7 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         x = (self.max_x + self.min_x) / 2 + float(self.origin.x)
         y = (self.max_y + self.min_y) / 2 + float(self.origin.y)
         z = (self.max_z + self.min_z) / 2 + float(self.origin.z)
-        origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x, y, z, 0, 0, 0, self.origin.reference_frame
         )
         return Box(origin=origin, scale=scale)
@@ -2093,8 +2216,8 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3]):
         )
 
 
-@dataclass(eq=False)
-class PlanarBoundingBox(AxisAlignedBox[Point2]):
+@dataclass(eq=False, kw_only=True)
+class PlanarBoundingBox(AxisAlignedBox[Point2Dimensional]):
     """
     An axis-aligned box in the x-y plane, with no z-extent.
 
@@ -2123,7 +2246,7 @@ class PlanarBoundingBox(AxisAlignedBox[Point2]):
     The maximum y-coordinate of the bounding box, relative to the origin.
     """
 
-    origin: HomogeneousTransformationMatrix
+    origin: HomogeneousTransformationMatrix3Dimensional
     """
     The origin of the bounding box.
     """
@@ -2144,14 +2267,18 @@ class PlanarBoundingBox(AxisAlignedBox[Point2]):
         """
         :return: The x interval of the bounding box.
         """
-        return self._interval(self.min_x, self.max_x, self.origin.x)
+        return self._interval(
+            minimum=self.min_x, maximum=self.max_x, origin_component=self.origin.x
+        )
 
     @property
     def y_interval(self) -> SimpleInterval:
         """
         :return: The y interval of the bounding box.
         """
-        return self._interval(self.min_y, self.max_y, self.origin.y)
+        return self._interval(
+            minimum=self.min_y, maximum=self.max_y, origin_component=self.origin.y
+        )
 
     @property
     def depth(self) -> float:
@@ -2176,17 +2303,19 @@ class PlanarBoundingBox(AxisAlignedBox[Point2]):
         return self.depth * self.width
 
     @property
-    def center(self) -> Point2:
+    def center(self) -> Point2Dimensional:
         """
         :return: The center of the bounding box, in the same frame as ``origin``.
         """
-        return Point2(
+        return Point2Dimensional(
             self.x_interval.center(),
             self.y_interval.center(),
             reference_frame=self.origin.reference_frame,
         )
 
-    def bloat(self, x_amount: float = 0.0, y_amount: float = 0.0) -> PlanarBoundingBox:
+    def bloat(
+        self, *, x_amount: float = 0.0, y_amount: float = 0.0
+    ) -> PlanarBoundingBox:
         """
         Enlarges the bounding box by a given amount in both dimensions.
 
@@ -2195,24 +2324,24 @@ class PlanarBoundingBox(AxisAlignedBox[Point2]):
         :return: New enlarged bounding box
         """
         return self.__class__(
-            self.min_x - x_amount,
-            self.min_y - y_amount,
-            self.max_x + x_amount,
-            self.max_y + y_amount,
-            self.origin,
+            min_x=self.min_x - x_amount,
+            min_y=self.min_y - y_amount,
+            max_x=self.max_x + x_amount,
+            max_y=self.max_y + y_amount,
+            origin=self.origin,
         )
 
-    def contains(self, point: Point2) -> bool:
+    def contains(self, *, point: Point2Dimensional) -> bool:
         """
         Check if the bounding box contains a point.
         """
         point_in_box_frame = point.reference_frame._world.transform(
-            point, self.origin.reference_frame
+            spatial_object=point, target_frame=self.origin.reference_frame
         )
         x, y = float(point_in_box_frame.x), float(point_in_box_frame.y)
         return self.simple_event.contains(item=(x, y))
 
-    def extrude(self, half_height: float) -> VolumetricBoundingBox:
+    def extrude(self, *, half_height: float) -> VolumetricBoundingBox:
         """
         Extrude this floor-plan box into a 3D slab, centered on the plane it was built
         on.
@@ -2221,18 +2350,21 @@ class PlanarBoundingBox(AxisAlignedBox[Point2]):
         :return: The slab, in the same frame as ``origin``.
         """
         return VolumetricBoundingBox(
-            self.min_x,
-            self.min_y,
-            -half_height,
-            self.max_x,
-            self.max_y,
-            half_height,
-            self.origin,
+            min_x=self.min_x,
+            min_y=self.min_y,
+            min_z=-half_height,
+            max_x=self.max_x,
+            max_y=self.max_y,
+            max_z=half_height,
+            origin=self.origin,
         )
 
     @classmethod
     def from_simple_event(
-        cls, simple_event: SimpleEvent, origin: HomogeneousTransformationMatrix
+        cls,
+        *,
+        simple_event: SimpleEvent,
+        origin: HomogeneousTransformationMatrix3Dimensional,
     ) -> list[Self]:
         """
         Create a list of bounding boxes from a simple random event.
@@ -2246,18 +2378,26 @@ class PlanarBoundingBox(AxisAlignedBox[Point2]):
             simple_event[SpatialVariables.x.value].simple_sets,
             simple_event[SpatialVariables.y.value].simple_sets,
         ):
-            result.append(cls(x.lower, y.lower, x.upper, y.upper, origin))
+            result.append(
+                cls(
+                    min_x=x.lower,
+                    min_y=y.lower,
+                    max_x=x.upper,
+                    max_y=y.upper,
+                    origin=origin,
+                )
+            )
         return result
 
-    def get_points(self) -> list[Point2]:
+    def get_points(self) -> list[Point2Dimensional]:
         """
-        Get the 4 corners of the bounding box as ``Point2`` objects, in the box's own
+        Get the 4 corners of the bounding box as ``Point2Dimensional`` objects, in the box's own
         local frame.
 
-        :return: A list of Point2 objects representing the corners of the bounding box.
+        :return: A list of Point2Dimensional objects representing the corners of the bounding box.
         """
         return [
-            Point2(x, y, reference_frame=self.origin.reference_frame)
+            Point2Dimensional(x, y, reference_frame=self.origin.reference_frame)
             for x in (self.min_x, self.max_x)
             for y in (self.min_y, self.max_y)
         ]

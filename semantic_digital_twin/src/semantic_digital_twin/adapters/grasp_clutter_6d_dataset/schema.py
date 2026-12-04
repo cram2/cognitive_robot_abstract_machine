@@ -1,3 +1,8 @@
+"""
+The scenes, frames, camera information and object poses of the GraspClutter6D
+dataset.
+"""
+
 from __future__ import annotations
 
 import json
@@ -21,8 +26,8 @@ from semantic_digital_twin.semantic_annotations.natural_language import (
     NaturalLanguageDescription,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
 )
 from semantic_digital_twin.world import World
@@ -48,7 +53,7 @@ def _millimeters_to_meters(value: npt.ArrayLike) -> np.ndarray:
     return np.array(value, dtype=float) * 1e-3
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraspClutter6DCameraInfo:
     """
     Camera parameters of one frame, parsed from one entry of a scene's
@@ -71,7 +76,7 @@ class GraspClutter6DCameraInfo:
     depth_scale: float
     """Multiply this frame's raw depth image values by this factor to get millimeters."""
 
-    camera_T_world: HomogeneousTransformationMatrix | None = None
+    camera_T_world: HomogeneousTransformationMatrix3Dimensional | None = None
     """
     This frame's world-to-camera transform (`cam_R_w2c`/`cam_t_w2c` bundled together):
     rotates/translates a point given in the dataset's world frame into this camera's
@@ -82,16 +87,22 @@ class GraspClutter6DCameraInfo:
     """
 
     @classmethod
-    def from_json(cls, data: dict) -> Self:
+    def from_json(cls, *, data: dict) -> Self:
+        """
+        :param data: The camera entry of a scene's ``scene_camera.json``.
+        :return: The camera's intrinsics and, when given, its pose in the world, in metres.
+        """
         rotation = data.get("cam_R_w2c")
         translation = data.get("cam_t_w2c")
         camera_T_world = None
         if rotation is not None and translation is not None:
-            camera_T_world = HomogeneousTransformationMatrix.from_point_rotation_matrix(
-                point=Point3(*_millimeters_to_meters(translation)),
-                rotation_matrix=RotationMatrix(
-                    data=np.array(rotation, dtype=float).reshape(3, 3)
-                ),
+            camera_T_world = (
+                HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                    point=Point3Dimensional(*_millimeters_to_meters(translation)),
+                    rotation_matrix=RotationMatrix(
+                        data=np.array(rotation, dtype=float).reshape(3, 3)
+                    ),
+                )
             )
         intrinsics = np.array(data["cam_K"], dtype=float).reshape(3, 3)
         focal_x, focal_y = intrinsics[0, 0], intrinsics[1, 1]
@@ -106,7 +117,7 @@ class GraspClutter6DCameraInfo:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraspClutter6DObjectPose:
     """
     One object's ground-truth pose in one frame, parsed from one entry of a scene's
@@ -119,20 +130,24 @@ class GraspClutter6DObjectPose:
     and `models_info.json` keys.
     """
 
-    camera_T_object: HomogeneousTransformationMatrix
+    camera_T_object: HomogeneousTransformationMatrix3Dimensional
     """
     This object's pose (`cam_R_m2c`/`cam_t_m2c` bundled together) relative to the
     camera. Not yet bound to a reference/child frame - `GraspClutter6DScene` rebinds it
     to the actual camera/object bodies once they exist, e.g.
-    ``HomogeneousTransformationMatrix(data=pose.camera_T_object, reference_frame=camera_body, child_frame=object_body)``.
+    ``HomogeneousTransformationMatrix3Dimensional(data=pose.camera_T_object, reference_frame=camera_body, child_frame=object_body)``.
     """
 
     @classmethod
-    def from_json(cls, data: dict) -> Self:
+    def from_json(cls, *, data: dict) -> Self:
+        """
+        :param data: An object entry of a scene's ``scene_gt.json``.
+        :return: The object's identifier and its pose in the camera's frame, in metres.
+        """
         return cls(
             object_id=int(data["obj_id"]),
-            camera_T_object=HomogeneousTransformationMatrix.from_point_rotation_matrix(
-                point=Point3(*_millimeters_to_meters(data["cam_t_m2c"])),
+            camera_T_object=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                point=Point3Dimensional(*_millimeters_to_meters(data["cam_t_m2c"])),
                 rotation_matrix=RotationMatrix(
                     data=np.array(data["cam_R_m2c"], dtype=float).reshape(3, 3)
                 ),
@@ -140,7 +155,7 @@ class GraspClutter6DObjectPose:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraspClutter6DFrame:
     """
     One annotated camera frame of a scene: its camera parameters and the ground-truth pose
@@ -162,7 +177,7 @@ class GraspClutter6DFrame:
     """The ground-truth pose of every object visible in this frame."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraspClutter6DScene:
     """
     One scene of the GraspClutter6D dataset (https://sites.google.com/view/graspclutter6d),
@@ -184,7 +199,7 @@ class GraspClutter6DScene:
     frames: list[GraspClutter6DFrame] = field(default_factory=list)
     """Every frame of this scene. Each frame carries its own `image_id` - see :meth:`frame`."""
 
-    def frame(self, image_id: str) -> GraspClutter6DFrame:
+    def frame(self, *, image_id: str) -> GraspClutter6DFrame:
         """
         :param image_id: The frame id to look up, e.g. ``"1"``.
         :raises GraspClutter6DImageNotFoundError: if no frame in `self.frames` has this id.
@@ -198,7 +213,7 @@ class GraspClutter6DScene:
         )
 
     @classmethod
-    def from_directory(cls, scene_id: str, directory: Path) -> Self:
+    def from_directory(cls, *, scene_id: str, directory: Path) -> Self:
         """
         Parse a scene from its extracted directory.
 
@@ -221,9 +236,9 @@ class GraspClutter6DScene:
         frames = [
             GraspClutter6DFrame(
                 image_id=image_id,
-                camera=GraspClutter6DCameraInfo.from_json(camera_data),
+                camera=GraspClutter6DCameraInfo.from_json(data=camera_data),
                 object_poses=[
-                    GraspClutter6DObjectPose.from_json(pose)
+                    GraspClutter6DObjectPose.from_json(data=pose)
                     for pose in gt_json.get(image_id, [])
                 ],
             )
@@ -233,9 +248,9 @@ class GraspClutter6DScene:
 
     def create_world(
         self,
+        *,
         image_id: str,
         models_directory: Path,
-        *,
         with_world_frame: bool = False,
         mesh_unit_scale: float = float(_millimeters_to_meters(1.0)),
         object_names: dict[int, str] | None = None,
@@ -274,7 +289,7 @@ class GraspClutter6DScene:
             found in `models_directory`.
         :return: The built world.
         """
-        frame = self.frame(image_id)
+        frame = self.frame(image_id=image_id)
 
         world = World.create_with_root_body(
             root_body_name="camera", prefix=f"{self.scene_id}_{image_id}"
@@ -287,7 +302,9 @@ class GraspClutter6DScene:
                 scene_id=self.scene_id, image_id=image_id
             )
         if with_world_frame:
-            root_body = self._add_world_frame(world, frame.camera, camera_body)
+            root_body = self._add_world_frame(
+                world=world, camera_info=frame.camera, camera_body=camera_body
+            )
 
         for index, pose in enumerate(frame.object_poses):
             self._create_object_in_world(
@@ -305,7 +322,7 @@ class GraspClutter6DScene:
         return world
 
     def _add_world_frame(
-        self, world: World, camera_info: GraspClutter6DCameraInfo, camera_body: Body
+        self, *, world: World, camera_info: GraspClutter6DCameraInfo, camera_body: Body
     ) -> Body:
         """
         Add a `map` root body and place `camera_body` under it via the inverse of the
@@ -320,7 +337,7 @@ class GraspClutter6DScene:
 
         # `camera_T_world` rotates/translates a point from the dataset's world frame
         # into the camera frame; the camera's pose in the map frame is its inverse.
-        camera_T_map = HomogeneousTransformationMatrix(
+        camera_T_map = HomogeneousTransformationMatrix3Dimensional(
             data=camera_info.camera_T_world,
             reference_frame=camera_body,
             child_frame=map_body,
@@ -334,13 +351,14 @@ class GraspClutter6DScene:
                 child=camera_body,
                 parent_T_connection_expression=map_T_camera,
             )
-            world.add_body(map_body)
-            world.add_connection(connection)
+            world.add_body(body=map_body)
+            world.add_connection(connection=connection)
 
         return map_body
 
     def _create_object_in_world(
         self,
+        *,
         world: World,
         pose: GraspClutter6DObjectPose,
         index: int,
@@ -384,19 +402,21 @@ class GraspClutter6DScene:
             )
         )
 
-        camera_T_object = HomogeneousTransformationMatrix(
+        camera_T_object = HomogeneousTransformationMatrix3Dimensional(
             data=pose.camera_T_object, reference_frame=camera_body, child_frame=body
         )
-        root_T_object = world.transform(camera_T_object, root_body)
+        root_T_object = world.transform(
+            spatial_object=camera_T_object, target_frame=root_body
+        )
 
         loaded_mesh = trimesh.load(str(mesh_path), process=False, force="mesh")
         loaded_mesh.apply_scale(mesh_unit_scale)
         mesh = Mesh.from_trimesh(
             mesh=loaded_mesh,
-            origin=HomogeneousTransformationMatrix(reference_frame=body),
+            origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=body),
         )
-        body.visual = ShapeCollection([mesh], reference_frame=body)
-        body.collision = ShapeCollection([mesh], reference_frame=body)
+        body.visual = ShapeCollection(shapes=[mesh], reference_frame=body)
+        body.collision = ShapeCollection(shapes=[mesh], reference_frame=body)
 
         with world.modify_world():
             connection = Connection6DoF.create_with_dofs(
@@ -405,12 +425,14 @@ class GraspClutter6DScene:
                 child=body,
                 parent_T_connection_expression=root_T_object,
             )
-            world.add_body(body)
-            world.add_connection(connection)
+            world.add_body(body=body)
+            world.add_connection(connection=connection)
 
         with world.modify_world():
             world.add_semantic_annotation(
-                NaturalLanguageDescription(root=body, description=name)
+                semantic_annotation=NaturalLanguageDescription(
+                    root=body, description=name
+                )
             )
 
         return body

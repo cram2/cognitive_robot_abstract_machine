@@ -10,7 +10,10 @@ from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from cramph.statechart import Statechart
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.stretch import Stretch
@@ -32,17 +35,19 @@ def test_a_carry_runs_against_a_controller_in_another_process(
     session = stretch_controller_process.session
     world = session.fetch_world()
     WorldSynchronizer(_world=world, node=session.node)
-    stretch = world.get_semantic_annotations_by_type(Stretch)[0]
+    stretch = world.get_semantic_annotations_by_type(semantic_annotation_type=Stretch)[
+        0
+    ]
     arm = stretch.all_arms[0]
     tool_frame = arm.end_effector.tool_frame
-    held_body = Body(name=PrefixedName("held_body"))
+    held_body = Body(name=PrefixedName(name="held_body"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(held_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=held_body)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=tool_frame,
                 child=held_body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     roll=0.4, pitch=0.3, reference_frame=tool_frame
                 ),
             )
@@ -55,7 +60,9 @@ def test_a_carry_runs_against_a_controller_in_another_process(
     )
     carry = CarryAction(
         navigate=NavigateAction(
-            planar_goal_pose=Pose.from_xyz_rpy(x=0.3, reference_frame=stretch.root)
+            planar_goal_pose=Pose3Dimensional.from_xyz_rpy(
+                x=0.3, reference_frame=stretch.root
+            )
         ),
         holding_arms=[arm],
     )

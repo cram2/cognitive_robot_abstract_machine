@@ -1,3 +1,7 @@
+"""
+A parser of FBX scenes into worlds.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,7 +18,9 @@ from semantic_digital_twin.adapters.exceptions import (
 )
 from semantic_digital_twin.adapters.mesh import MeshParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Mesh
@@ -22,7 +28,7 @@ from semantic_digital_twin.world_description.shape_collection import ShapeCollec
 from semantic_digital_twin.world_description.world_entity import Body
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CoordinateAxis(Enum):
     """
     Enum for coordinate axes with direction.
@@ -39,7 +45,7 @@ class CoordinateAxis(Enum):
     NEGATIVE_Z = (2, -1)
 
     @classmethod
-    def from_fbx(cls, axis_value: int, sign: int) -> CoordinateAxis:
+    def from_fbx(cls, *, axis_value: int, sign: int) -> CoordinateAxis:
         """
         Map FBX axis index + sign into a CoordinateAxis enum.
 
@@ -60,7 +66,7 @@ class CoordinateAxis(Enum):
         return v
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FBXGlobalSettings:
     """
     Class to handle FBX global settings, particularly the coordinate system.
@@ -91,21 +97,25 @@ class FBXGlobalSettings:
     """
 
     def __post_init__(self):
+        """
+        Reads the up, front and coordinate axes from the global settings of the FBX
+        file.
+        """
         fbx = self.fbx_loader
 
         self.up_axis = CoordinateAxis.from_fbx(
-            fbx.fbxtree["GlobalSettings"]["UpAxis"]["value"],
-            fbx.fbxtree["GlobalSettings"]["UpAxisSign"]["value"],
+            axis_value=fbx.fbxtree["GlobalSettings"]["UpAxis"]["value"],
+            sign=fbx.fbxtree["GlobalSettings"]["UpAxisSign"]["value"],
         )
 
         self.front_axis = CoordinateAxis.from_fbx(
-            fbx.fbxtree["GlobalSettings"]["FrontAxis"]["value"],
-            fbx.fbxtree["GlobalSettings"]["FrontAxisSign"]["value"],
+            axis_value=fbx.fbxtree["GlobalSettings"]["FrontAxis"]["value"],
+            sign=fbx.fbxtree["GlobalSettings"]["FrontAxisSign"]["value"],
         )
 
         self.coord_axis = CoordinateAxis.from_fbx(
-            fbx.fbxtree["GlobalSettings"]["CoordAxis"]["value"],
-            fbx.fbxtree["GlobalSettings"]["CoordAxisSign"]["value"],
+            axis_value=fbx.fbxtree["GlobalSettings"]["CoordAxis"]["value"],
+            sign=fbx.fbxtree["GlobalSettings"]["CoordAxisSign"]["value"],
         )
 
     def get_semantic_digital_twin_T_fbx(self) -> np.ndarray:
@@ -125,7 +135,7 @@ class FBXGlobalSettings:
         return M
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FBXParser(MeshParser):
     """
     Adapter for FBX files.
@@ -133,7 +143,7 @@ class FBXParser(MeshParser):
 
     @staticmethod
     def transform_vertices(
-        fbx_vertices: np.ndarray, semantic_digital_twin_T_fbx: np.ndarray
+        *, fbx_vertices: np.ndarray, semantic_digital_twin_T_fbx: np.ndarray
     ) -> np.ndarray:
         """
         Transform vertices from FBX coordinate system to Semantic Digital Twin
@@ -173,7 +183,7 @@ class FBXParser(MeshParser):
         """
         fbx = fbxloader.FBXLoader(self.file_path)
 
-        global_settings = FBXGlobalSettings(fbx)
+        global_settings = FBXGlobalSettings(fbx_loader=fbx)
         semantic_digital_twin_T_fbx = global_settings.get_semantic_digital_twin_T_fbx()
 
         world = World()
@@ -190,13 +200,14 @@ class FBXParser(MeshParser):
                         if isinstance(o, FBXMesh):
                             transformed_vertices = (
                                 self.transform_vertices(
-                                    o.vertices, semantic_digital_twin_T_fbx
+                                    fbx_vertices=o.vertices,
+                                    semantic_digital_twin_T_fbx=semantic_digital_twin_T_fbx,
                                 )
                                 / 100
                             )
 
                             t_mesh = Mesh.from_trimesh(
-                                origin=HomogeneousTransformationMatrix(),
+                                origin=HomogeneousTransformationMatrix3Dimensional(),
                                 mesh=trimesh.Trimesh(
                                     vertices=transformed_vertices, faces=o.faces
                                 ),
@@ -204,11 +215,11 @@ class FBXParser(MeshParser):
 
                             meshes.append(t_mesh)
                     body = Body(
-                        name=PrefixedName(name),
-                        collision=ShapeCollection(meshes),
-                        visual=ShapeCollection(meshes),
+                        name=PrefixedName(name=name),
+                        collision=ShapeCollection(shapes=meshes),
+                        visual=ShapeCollection(shapes=meshes),
                     )
-                    world.add_body(body)
+                    world.add_body(body=body)
 
             for obj in fbx.objects.values():
                 if type(obj) is Object3D:
@@ -225,16 +236,18 @@ class FBXParser(MeshParser):
                     if not parent_name:
                         continue
 
-                    obj_body = world.get_body_by_name(name)
-                    parent_body = world.get_body_by_name(parent_name)
+                    obj_body = world.get_body_by_name(name=name)
+                    parent_body = world.get_body_by_name(name=parent_name)
 
-                    parent_T_child = HomogeneousTransformationMatrix(obj.matrix)
+                    parent_T_child = HomogeneousTransformationMatrix3Dimensional(
+                        obj.matrix
+                    )
 
                     connection = FixedConnection(
                         parent=parent_body,
                         child=obj_body,
                         parent_T_connection_expression=parent_T_child,
                     )
-                    world.add_connection(connection)
+                    world.add_connection(connection=connection)
 
         return world

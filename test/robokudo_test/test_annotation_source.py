@@ -35,7 +35,7 @@ from robokudo.types.annotation import (
 from robokudo.types.camera import CameraObservation
 from robokudo.types.cv import ColorToDepthRatio, Rect
 from robokudo.types.scene import ObjectHypothesis
-from krrood_spatial_math.spatial_types import Point2
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -64,7 +64,7 @@ def _square_camera_model(*, side_length: int) -> PinholeCameraModel:
         image_resolution=CameraResolution(width=side_length, height=side_length),
         focal_length_x=float(side_length),
         focal_length_y=float(side_length),
-        principal_point=Point2(x=side_length / 2, y=side_length / 2),
+        principal_point=Point2Dimensional(x=side_length / 2, y=side_length / 2),
     )
 
 
@@ -253,8 +253,8 @@ def test_renamed_tsdf_annotator_names_its_class(
     camera_model = _square_camera_model(side_length=side_length)
     pipeline.cas.camera_observation = CameraObservation(
         camera=Camera(
-            name=PrefixedName("camera"),
-            root=Body(name=PrefixedName("optical_frame")),
+            name=PrefixedName(name="camera"),
+            root=Body(name=PrefixedName(name="optical_frame")),
             camera_model=camera_model,
         ),
         effective_camera_model=camera_model,

@@ -43,10 +43,10 @@ from semantic_digital_twin.specifications.connections import (
     ScrewAxisConnectionSpecification,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
-    Vector3,
+    Vector3Dimensional,
     ScrewAxis,
 )
 from semantic_digital_twin.world import World
@@ -83,21 +83,21 @@ logger = logging.getLogger(__name__)
 # krrood.class_diagrams.mocking.MockedClass.
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedUSDPrim(MockedClass):
     """
     Mocked class for Usd.Prim in pxr.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedUSDStage(MockedClass):
     """
     Mocked class for Usd.Stage in pxr.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedUSDModule(MockedModule):
     """
     Mocked module for pxr.Usd.
@@ -107,14 +107,14 @@ class _MockedUSDModule(MockedModule):
     Stage: type[_MockedUSDStage] = _MockedUSDStage
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedGfMatrix4d(MockedClass):
     """
     Mocked class for Gf.Matrix4d in pxr.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedGfModule(MockedModule):
     """
     Mocked module for pxr.Gf.
@@ -143,18 +143,18 @@ except ImportError:
 
 def _usd_pose_to_transform(
     position: Gf.Vec3d, rotation: Gf.Quatf, **kwargs
-) -> HomogeneousTransformationMatrix:
+) -> HomogeneousTransformationMatrix3Dimensional:
     """
     Build a transform from a USD position and quaternion rotation.
 
     :param position: The translation.
     :param rotation: The rotation.
-    :param kwargs: Forwarded to ``HomogeneousTransformationMatrix.from_xyz_quaternion``
+    :param kwargs: Forwarded to ``HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion``
         (typically ``reference_frame``/``child_frame``).
     :return: The built transform.
     """
     imaginary = rotation.GetImaginary()
-    return HomogeneousTransformationMatrix.from_xyz_quaternion(
+    return HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
         pos_x=position[0],
         pos_y=position[1],
         pos_z=position[2],
@@ -168,7 +168,7 @@ def _usd_pose_to_transform(
 
 def _decompose_local_transform(
     prim: Usd.Prim, link_to_world: Gf.Matrix4d
-) -> tuple[HomogeneousTransformationMatrix, Gf.Vec3d]:
+) -> tuple[HomogeneousTransformationMatrix3Dimensional, Gf.Vec3d]:
     """
     Decompose a prim's pose relative to its enclosing link into a rigid transform and a
     scale, regardless of how the prim's ``xformOpOrder`` was authored.
@@ -239,7 +239,7 @@ class USDPhysicsJointType(StrEnum):
             USDPhysicsJointType.PRISMATIC: ScrewAxisConnectionSpecification,
         }[self]
 
-    def create_screw_axis(self, *, direction: Vector3) -> ScrewAxis:
+    def create_screw_axis(self, *, direction: Vector3Dimensional) -> ScrewAxis:
         """
         :param direction: The unit vector this movable joint moves along or about.
         :return: The screw axis of the connection this movable joint type becomes.
@@ -259,7 +259,7 @@ class USDAxis(StrEnum):
     Y = "Y"
     Z = "Z"
 
-    def vector(self, reference_frame: Body) -> Vector3:
+    def vector(self, *, reference_frame: Body) -> Vector3Dimensional:
         """
         :param reference_frame: The frame the returned vector is expressed in.
         :return: The unit vector this axis token denotes.
@@ -269,7 +269,7 @@ class USDAxis(StrEnum):
             USDAxis.Y: (0.0, 1.0, 0.0),
             USDAxis.Z: (0.0, 0.0, 1.0),
         }
-        return Vector3(*unit_vectors[self], reference_frame=reference_frame)
+        return Vector3Dimensional(*unit_vectors[self], reference_frame=reference_frame)
 
 
 @dataclass(kw_only=True)
@@ -308,7 +308,7 @@ class USDCubeShapeBuilder(USDShapeBuilder):
         return [
             Box(
                 origin=origin,
-                scale=Scale(side * scale[0], side * scale[1], side * scale[2]),
+                scale=Scale(x=side * scale[0], y=side * scale[1], z=side * scale[2]),
             )
         ]
 
@@ -347,13 +347,17 @@ class USDCylinderShapeBuilder(USDShapeBuilder):
         # below (which only reorients origin), so the axis also picks out which scale
         # components are the cylinder's height vs. its two radial directions.
         if axis == USDAxis.X:
-            alignment = HomogeneousTransformationMatrix.from_xyz_rpy(pitch=math.pi / 2)
+            alignment = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                pitch=math.pi / 2
+            )
             height_scale, radial_scale = scale[0], (scale[1] + scale[2]) / 2.0
         elif axis == USDAxis.Y:
-            alignment = HomogeneousTransformationMatrix.from_xyz_rpy(roll=-math.pi / 2)
+            alignment = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                roll=-math.pi / 2
+            )
             height_scale, radial_scale = scale[1], (scale[0] + scale[2]) / 2.0
         else:
-            alignment = HomogeneousTransformationMatrix()
+            alignment = HomogeneousTransformationMatrix3Dimensional()
             height_scale, radial_scale = scale[2], (scale[0] + scale[1]) / 2.0
         origin = origin @ alignment
         return [
@@ -385,7 +389,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
 
         mesh_geometry = UsdGeom.Mesh(self.prim)
         local_vertices = np.array(mesh_geometry.GetPointsAttr().Get())
-        vertices = self._transform_points(local_vertices, mesh_to_link)
+        vertices = self._transform_points(points=local_vertices, matrix=mesh_to_link)
         face_vertex_counts = np.array(
             mesh_geometry.GetFaceVertexCountsAttr().Get(), dtype=np.int64
         )
@@ -393,12 +397,13 @@ class USDMeshShapeBuilder(USDShapeBuilder):
             mesh_geometry.GetFaceVertexIndicesAttr().Get(), dtype=np.int64
         )
         triangle_corners = self._triangulate(
-            face_vertex_counts, np.arange(len(face_vertex_indices))
+            face_vertex_counts=face_vertex_counts,
+            face_vertex_indices=np.arange(len(face_vertex_indices)),
         )
         triangle_faces = np.repeat(
             np.arange(len(face_vertex_counts)), np.maximum(face_vertex_counts - 2, 0)
         )
-        uv_per_corner = self._uv_coordinates(self.prim)
+        uv_per_corner = self._uv_coordinates(mesh_prim=self.prim)
 
         shapes = []
         faces_by_texture = self._faces_by_diffuse_texture(
@@ -416,7 +421,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
             shapes.append(
                 Mesh.from_trimesh(
                     mesh=part,
-                    origin=HomogeneousTransformationMatrix(),
+                    origin=HomogeneousTransformationMatrix3Dimensional(),
                     uv=uv_per_corner[corners.reshape(-1)] if is_textured else None,
                     texture_file_path=texture_file_path if is_textured else None,
                 )
@@ -439,14 +444,15 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         subsets = UsdShade.MaterialBindingAPI(self.prim).GetMaterialBindSubsets()
         for subset in subsets:
             face_indices = np.array(subset.GetIndicesAttr().Get(), dtype=np.int64)
-            texture_file_path = self._diffuse_texture_path(subset.GetPrim())
+            texture_file_path = self._diffuse_texture_path(mesh_prim=subset.GetPrim())
             face_mask = faces_by_texture.setdefault(
                 texture_file_path, np.zeros(face_count, dtype=bool)
             )
             face_mask[face_indices] = True
             in_a_subset[face_indices] = True
         mesh_face_mask = faces_by_texture.setdefault(
-            self._diffuse_texture_path(self.prim), np.zeros(face_count, dtype=bool)
+            self._diffuse_texture_path(mesh_prim=self.prim),
+            np.zeros(face_count, dtype=bool),
         )
         mesh_face_mask[~in_a_subset] = True
         return {
@@ -457,7 +463,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
 
     @staticmethod
     def _transform_points(
-        points: NDArray[np.float64], matrix: Gf.Matrix4d
+        *, points: NDArray[np.float64], matrix: Gf.Matrix4d
     ) -> NDArray[np.float64]:
         """
         Applies a USD transform to an array of points.
@@ -470,7 +476,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         return (points_homogeneous @ np.array(matrix))[:, :3]
 
     @staticmethod
-    def _diffuse_texture_path(mesh_prim: Usd.Prim) -> str | None:
+    def _diffuse_texture_path(*, mesh_prim: Usd.Prim) -> str | None:
         """
         Resolves the file path of the diffuse texture bound to a mesh prim's material.
 
@@ -501,7 +507,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         return asset_path.resolvedPath
 
     @staticmethod
-    def _uv_coordinates(mesh_prim: Usd.Prim) -> NDArray[np.float64] | None:
+    def _uv_coordinates(*, mesh_prim: Usd.Prim) -> NDArray[np.float64] | None:
         """
         Reads the UV coordinates of a mesh prim's face corners from its ``st`` primvar.
 
@@ -527,7 +533,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
 
     @staticmethod
     def _triangulate(
-        face_vertex_counts: Sequence[int], face_vertex_indices: Sequence[int]
+        *, face_vertex_counts: Sequence[int], face_vertex_indices: Sequence[int]
     ) -> NDArray[np.int64]:
         """
         Fan-triangulates a USD mesh's polygonal faces.
@@ -603,6 +609,7 @@ class USDStageParser(WorldModelParser, ABC):
     @classmethod
     def from_file(
         cls,
+        *,
         file_path: str,
         prefix: str | None = None,
         path_resolver: PathResolver | None = None,
@@ -616,7 +623,7 @@ class USDStageParser(WorldModelParser, ABC):
         :return: A parser for the described world.
         """
         path_resolver = path_resolver or CompositePathResolver()
-        resolved_path = path_resolver.resolve(file_path)
+        resolved_path = path_resolver.resolve(uri=file_path)
         parser = cls(stage=Usd.Stage.Open(resolved_path), prefix=prefix)
         parser.path_resolver = path_resolver
         return parser
@@ -656,7 +663,9 @@ class USDStageParser(WorldModelParser, ABC):
         """
         root_prim = self._root_prim()
         root_body_name = root_prim.GetName() if root_prim is not None else self.prefix
-        return World.create_with_root_body(root_body_name, self.prefix)
+        return World.create_with_root_body(
+            root_body_name=root_body_name, prefix=self.prefix
+        )
 
     def _top_level_prims(self) -> list[Usd.Prim]:
         """
@@ -726,9 +735,9 @@ class USDStageParser(WorldModelParser, ABC):
             link_to_world=link_to_world,
             excluded_prim_paths=excluded_prim_paths,
         )
-        shape_collection = ShapeCollection(shapes)
+        shape_collection = ShapeCollection(shapes=shapes)
         body = Body(
-            name=PrefixedName(name, self.prefix),
+            name=PrefixedName(name=name, prefix=self.prefix),
             visual=shape_collection,
             collision=shape_collection,
         )
@@ -769,14 +778,24 @@ class USDStageParser(WorldModelParser, ABC):
         :param prim: The prim ``body`` was created from.
         :param body: The body to add.
         """
-        world.add_body(body)
+        world.add_body(body=body)
         self._attach_semantic_labels(world=world, prim=prim, body=body)
         connection = Connection6DoF.create_with_dofs(
             world=world, parent=world.root, child=body
         )
-        world.add_connection(connection)
+        world.add_connection(connection=connection)
+        connection.origin = self._world_root_T_prim(world=world, prim=prim)
+
+    def _world_root_T_prim(
+        self, *, world: World, prim: Usd.Prim
+    ) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        :param world: The world, whose root body's frame is the stage's world frame.
+        :param prim: A prim of the stage.
+        :return: The prim's pose without its scale, relative to ``world``'s root body.
+        """
         # Gf matrices act on row vectors, so the transpose is the pose.
-        connection.origin = HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             data=np.array(self._pose_in_world(prim=prim)).T,
             reference_frame=world.root,
         )
@@ -988,12 +1007,12 @@ class USDStageParser(WorldModelParser, ABC):
         :param jointed_links: The links and connections to add.
         """
         for path_string, link_body in jointed_links.link_bodies.items():
-            world.add_body(link_body)
+            world.add_body(body=link_body)
             self._attach_semantic_labels(
                 world=world, prim=self.stage.GetPrimAtPath(path_string), body=link_body
             )
         for connection in jointed_links.connections:
-            connection.connect(world)
+            connection.connect(world=world)
 
     @abstractmethod
     def _create_joint_link_body(self, *, prim: Usd.Prim) -> Body:
@@ -1036,13 +1055,13 @@ class USDStageParser(WorldModelParser, ABC):
         inertia_tensor = InertiaTensor.from_principal_moments_and_axes(
             moments=principal_moments,
             axes=PrincipalAxes.from_rotation_matrix(
-                RotationMatrix(data=axes_rotation.to_np()[:3, :3])
+                rotation_matrix=RotationMatrix(data=axes_rotation.to_np()[:3, :3])
             ),
         )
 
         return Inertial(
             mass=mass,
-            center_of_mass=Point3(*center_of_mass, reference_frame=body),
+            center_of_mass=Point3Dimensional(*center_of_mass, reference_frame=body),
             inertia=inertia_tensor,
         )
 
@@ -1075,7 +1094,9 @@ class USDStageParser(WorldModelParser, ABC):
         """
         for taxonomy, labels in USDStageParser._read_semantic_labels(prim=prim).items():
             world.add_semantic_annotation(
-                USDSemanticLabels(root=body, taxonomy=taxonomy, labels=labels)
+                semantic_annotation=USDSemanticLabels(
+                    root=body, taxonomy=taxonomy, labels=labels
+                )
             )
 
     @staticmethod
@@ -1127,9 +1148,9 @@ class USDParser(USDStageParser):
         joint_prims = self._physics_joint_prims()
         if not joint_prims:
             return self._parse_jointless_stage()
-        return self._parse_joint_graph(joint_prims)
+        return self._parse_joint_graph(joint_prims=joint_prims)
 
-    def _parse_joint_graph(self, joint_prims: list[Usd.Prim]) -> World:
+    def _parse_joint_graph(self, *, joint_prims: list[Usd.Prim]) -> World:
         """
         Builds the world for a stage with physics joints.
 
@@ -1172,7 +1193,9 @@ class USDParser(USDStageParser):
             shapes = self._shapes_in_subtree(
                 link_prim=root_prim, link_to_world=self._local_to_world(prim=root_prim)
             )
-            shape_collection = ShapeCollection(shapes, reference_frame=world.root)
+            shape_collection = ShapeCollection(
+                shapes=shapes, reference_frame=world.root
+            )
             shape_collection.transform_all_shapes_to_own_frame()
             world.root.visual = shape_collection
             world.root.collision = shape_collection
@@ -1272,7 +1295,9 @@ class USDComponentParser(USDStageParser):
         # Every shape and joint is built before the world is modified: a World left
         # partway through a failed modification is unusable.
         content = self._scene_content(scene_root=self._scene_root())
-        root_shapes = ShapeCollection(content.root_shapes, reference_frame=world.root)
+        root_shapes = ShapeCollection(
+            shapes=content.root_shapes, reference_frame=world.root
+        )
         world.root.visual = root_shapes
         world.root.collision = root_shapes
         components = self._create_components(component_prims=content.component_prims)

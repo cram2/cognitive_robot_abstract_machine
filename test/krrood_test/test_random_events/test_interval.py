@@ -229,5 +229,15 @@ class IntervalTestCase(unittest.TestCase):
         self.assertEqual(reals().size, float("inf"))
 
 
+# %% order of the simple sets
+
+
+def test_simple_sets_of_an_interval_are_sorted():
+    interval = closed(10, 11) | closed(-3, -2) | closed(4, 5) | closed(0, 1)
+
+    lower_bounds = [simple_interval.lower for simple_interval in interval.simple_sets]
+    assert lower_bounds == sorted(lower_bounds)
+
+
 if __name__ == "__main__":
     unittest.main()

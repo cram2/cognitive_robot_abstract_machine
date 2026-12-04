@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Trees and graph visualization on rustworkx graphs."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -53,3 +53,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.rustworkx_utils._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/rustworkx_utils/_version.py" },
+]
