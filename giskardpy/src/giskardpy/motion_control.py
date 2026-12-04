@@ -70,14 +70,14 @@ class MotionControl(TickingExecutorExtension):
     _positions_at_tick_start: np.ndarray | None = field(default=None, init=False)
     """
     The position of every degree of freedom of the world when the current tick started,
-    None outside a run.
+    None until the first tick after a compile.
     """
 
     _measured_velocities: np.ndarray | None = field(default=None, init=False)
     """
     The velocity of every degree of freedom of the world over the last tick, measured
     from how far its position moved, so a simulation that holds a joint back shows it at
-    rest; None until a run has started two ticks.
+    rest; None until two ticks started after a compile.
     """
 
     _compiled_world_state_data: np.ndarray | None = field(default=None, init=False)
@@ -126,7 +126,13 @@ class MotionControl(TickingExecutorExtension):
         )
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
+        """
+        Builds the controller and forgets the motion measured so far, which may belong
+        to other degrees of freedom than the ones now compiled.
+        """
         self._holding_still = False
+        self._positions_at_tick_start = None
+        self._measured_velocities = None
         world = executor.context.world
         self._compiled_world_state_data = world.state._data
         self._compile_qp_controller(executor=executor)
@@ -179,26 +185,18 @@ class MotionControl(TickingExecutorExtension):
     def _measure_velocities(self, *, executor: StatechartExecutor) -> None:
         """
         Sets :attr:`_measured_velocities` from how far every degree of freedom moved
-        since the previous tick started, or to None when the world's degrees of freedom
-        changed in between.
+        since the previous tick started.
         """
         positions = executor.context.world.state.positions
         previous_positions = self._positions_at_tick_start
         self._positions_at_tick_start = positions.copy()
-        if previous_positions is None or previous_positions.shape != positions.shape:
-            self._measured_velocities = None
+        if previous_positions is None:
             return
         self._measured_velocities = (
             positions - previous_positions
         ) / executor.context.require_tick_duration()
 
     def after_run(self, *, executor: StatechartExecutor) -> None:
-        """
-        Forgets the measured motion and clears the commanded derivatives, see
-        :meth:`~cramph.executor.ExecutorExtension.after_run`.
-        """
-        self._positions_at_tick_start = None
-        self._measured_velocities = None
         self.set_velocity_acceleration_jerk_to_zero(world=executor.context.world)
 
     @staticmethod
