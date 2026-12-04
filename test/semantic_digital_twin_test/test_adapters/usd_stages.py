@@ -260,6 +260,66 @@ def build_stage_with_two_material_subsets(
     return stage
 
 
+def _define_unit_quad(stage: Usd.Stage) -> UsdGeom.Mesh:
+    """
+    Define ``/object/mesh``, a unit quad of two triangles whose ``faceVarying`` ``st``
+    UVs equal the corners' x and y.
+    """
+    mesh = UsdGeom.Mesh.Define(stage, "/object/mesh")
+    mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
+    mesh.CreateFaceVertexCountsAttr([3, 3])
+    mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 0, 2, 3])
+    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+        "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.faceVarying
+    )
+    st.Set([(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)])
+    return mesh
+
+
+def build_stage_with_a_quad_bound_to_an_mdl_shader(
+    sub_identifier: str, *, render_context: str = ""
+) -> Usd.Stage:
+    """
+    A minimal in-memory stage with the unit quad of :func:`_define_unit_quad` bound to
+    ``/object/material``, whose surface is the MDL shader ``/object/material/Shader``
+    with none of its inputs authored, as Omniverse writes it.
+
+    :param sub_identifier: The MDL material the shader runs, such as ``OmniPBR``.
+    :param render_context: The render context of the surface output the shader drives,
+        the universal one by default.
+    :return: The built in-memory stage.
+    """
+    stage = Usd.Stage.CreateInMemory()
+    mesh = _define_unit_quad(stage)
+    material = UsdShade.Material.Define(stage, "/object/material")
+    shader = UsdShade.Shader.Define(stage, "/object/material/Shader")
+    shader.SetSourceAsset(Sdf.AssetPath(f"{sub_identifier}.mdl"), "mdl")
+    shader.SetSourceAssetSubIdentifier(sub_identifier, "mdl")
+    material.CreateSurfaceOutput(render_context).ConnectToSource(
+        shader.ConnectableAPI(), "out"
+    )
+    _bind(mesh.GetPrim(), material)
+    return stage
+
+
+def build_stage_with_a_quad_bound_to_a_preview_surface() -> Usd.Stage:
+    """
+    A minimal in-memory stage with the unit quad of :func:`_define_unit_quad` bound to
+    ``/object/material``, whose surface is the UsdPreviewSurface shader
+    ``/object/material/Shader`` with none of its inputs authored.
+
+    :return: The built in-memory stage.
+    """
+    stage = Usd.Stage.CreateInMemory()
+    mesh = _define_unit_quad(stage)
+    material = UsdShade.Material.Define(stage, "/object/material")
+    shader = UsdShade.Shader.Define(stage, "/object/material/Shader")
+    shader.CreateIdAttr("UsdPreviewSurface")
+    material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
+    _bind(mesh.GetPrim(), material)
+    return stage
+
+
 def build_stage_with_scaled_mesh(scale: tuple[float, float, float]) -> Usd.Stage:
     """
     A minimal in-memory stage with a quad mesh under a child ``Xform`` authored with

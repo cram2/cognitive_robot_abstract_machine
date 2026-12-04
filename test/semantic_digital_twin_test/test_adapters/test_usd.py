@@ -23,9 +23,15 @@ from semantic_digital_twin.adapters.usd.exceptions import (
     USDPhysicsJointMissingChildBodyError,
 )
 from semantic_digital_twin.adapters.usd.parser import (
+    OmniPBRShaderReader,
+    TexturedDiffuseColor,
+    UnstatedDiffuseColor,
     USDComponentParser,
     USDParser,
     USDMeshShapeBuilder,
+    USDRenderContext,
+    USDShaderInput,
+    USDSurfaceShaderType,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.usd_semantics import USDSemanticLabels
@@ -36,6 +42,7 @@ from semantic_digital_twin.world_description.connections import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
+    Color,
     Cylinder,
     Mesh,
     Sphere,
@@ -66,12 +73,14 @@ from .usd_stages import (
     build_stage_with_primitive_shapes,
     build_stage_with_scaled_mesh,
     build_stage_with_a_face_varying_uv_seam,
+    build_stage_with_a_quad_bound_to_a_preview_surface,
+    build_stage_with_a_quad_bound_to_an_mdl_shader,
     build_stage_with_textured_mesh,
     build_stage_with_two_material_subsets,
 )
 
 if PXR_AVAILABLE:
-    from pxr import Gf, Usd, UsdGeom
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 
 if USD_SEMANTICS_AVAILABLE:
     from pxr import UsdSemantics
@@ -689,22 +698,22 @@ def texture_file(tmp_path):
     return str(path)
 
 
-def test_diffuse_texture_path_resolves_the_bound_texture(texture_file):
+def test_diffuse_color_resolves_the_bound_texture(texture_file):
     stage = build_stage_with_textured_mesh(texture_file)
     mesh_prim = stage.GetPrimAtPath("/object/mesh")
 
-    resolved = USDMeshShapeBuilder._diffuse_texture_path(mesh_prim)
+    diffuse_color = USDMeshShapeBuilder._diffuse_color(mesh_prim=mesh_prim)
 
-    assert resolved == texture_file
+    assert diffuse_color == TexturedDiffuseColor(texture_file_path=texture_file)
 
 
-def test_diffuse_texture_path_is_none_without_a_bound_material(texture_file):
+def test_diffuse_color_is_unstated_without_a_bound_material(texture_file):
     stage = build_stage_with_textured_mesh(texture_file)
     unbound_mesh_prim = stage.DefinePrim("/object/unbound_mesh", "Mesh")
 
-    resolved = USDMeshShapeBuilder._diffuse_texture_path(unbound_mesh_prim)
+    diffuse_color = USDMeshShapeBuilder._diffuse_color(mesh_prim=unbound_mesh_prim)
 
-    assert resolved is None
+    assert diffuse_color == UnstatedDiffuseColor()
 
 
 def test_uv_coordinates_reads_the_per_point_st_primvar(texture_file):
@@ -925,6 +934,145 @@ def test_parse_gives_a_body_one_shape_per_texture_of_its_mesh(
     world = parse(stage)
 
     assert len(world.root.visual.shapes) == 2
+
+
+# %% MDL and flat-colour materials
+
+
+def material_shader(stage) -> UsdShade.Shader:
+    """
+    The surface shader of the material the quad of
+    :func:`build_stage_with_a_quad_bound_to_an_mdl_shader` and
+    :func:`build_stage_with_a_quad_bound_to_a_preview_surface` is bound to.
+    """
+    return UsdShade.Shader(stage.GetPrimAtPath("/object/material/Shader"))
+
+
+def author_color(*, shader: UsdShade.Shader, input_name: str) -> Color:
+    """
+    Authors an orange colour on the shader's input.
+
+    :return: The authored colour.
+    """
+    color_input = shader.CreateInput(input_name, Sdf.ValueTypeNames.Color3f)
+    color_input.Set(Gf.Vec3f(0.9, 0.5, 0.1))
+    return Color.from_list(list(color_input.Get()))
+
+
+def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    color = author_color(
+        shader=material_shader(stage),
+        input_name=USDShaderInput.DIFFUSE_COLOR_CONSTANT,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == color
+
+
+def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == OmniPBRShaderReader.default_diffuse_color
+
+
+def test_create_mesh_shape_applies_the_diffuse_texture_of_an_omni_pbr_material(
+    red_texture,
+):
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    material_shader(stage).CreateInput(
+        USDShaderInput.DIFFUSE_TEXTURE, Sdf.ValueTypeNames.Asset
+    ).Set(red_texture.file_path)
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert texture_color(shape) == red_texture.color
+
+
+def test_create_mesh_shape_scales_then_translates_the_uvs_as_omni_pbr_does(
+    red_texture,
+):
+    """
+    OmniPBR looks a corner's ``st`` up in its texture at ``st * texture_scale +
+    texture_translate``; the quad's ``st`` equals its corners' x and y.
+    """
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    shader = material_shader(stage)
+    shader.CreateInput(USDShaderInput.DIFFUSE_TEXTURE, Sdf.ValueTypeNames.Asset).Set(
+        red_texture.file_path
+    )
+    scale = shader.CreateInput(USDShaderInput.TEXTURE_SCALE, Sdf.ValueTypeNames.Float2)
+    scale.Set(Gf.Vec2f(8.0, 2.0))
+    translation = shader.CreateInput(
+        USDShaderInput.TEXTURE_TRANSLATE, Sdf.ValueTypeNames.Float2
+    )
+    translation.Set(Gf.Vec2f(4.5, 0.25))
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    mesh = shape.unscaled_mesh
+    st_per_vertex = mesh.vertices[:, :2]
+    np.testing.assert_allclose(
+        mesh.visual.uv,
+        st_per_vertex * np.array(scale.Get()) + np.array(translation.Get()),
+    )
+
+
+def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_GLASS
+    )
+    color = author_color(
+        shader=material_shader(stage), input_name=USDShaderInput.GLASS_COLOR
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == color
+
+
+def test_create_mesh_shape_reads_a_material_whose_surface_drives_only_mdl():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR, render_context=USDRenderContext.MDL
+    )
+    color = author_color(
+        shader=material_shader(stage),
+        input_name=USDShaderInput.DIFFUSE_COLOR_CONSTANT,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == color
+
+
+def test_create_mesh_shape_shows_the_flat_diffuse_colour_of_a_preview_surface():
+    stage = build_stage_with_a_quad_bound_to_a_preview_surface()
+    color = author_color(
+        shader=material_shader(stage), input_name=USDShaderInput.DIFFUSE_COLOR
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == color
+
+
+def test_create_mesh_shape_leaves_the_colour_of_an_unknown_mdl_shader_unstated():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader("OmniSurface")
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == Color()
 
 
 # %% triangulation
