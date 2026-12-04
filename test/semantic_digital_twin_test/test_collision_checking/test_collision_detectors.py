@@ -34,7 +34,7 @@ def test_contact_distance(world_setup_simple, collision_detector):
     world, box, cylinder, sphere, mesh, compound = world_setup_simple
     cylinder.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, 0, 0, reference_frame=cylinder.parent_connection.parent
+            x=1, y=0, z=0, reference_frame=cylinder.parent_connection.parent
         )
     )
     tcd = collision_detector(_world=world)
@@ -69,9 +69,9 @@ def test_contact_distance_compound_front(
     world, box, cylinder, sphere, mesh, compound = world_setup_simple
     sphere.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            directions[0],
-            directions[1],
-            directions[2],
+            x=directions[0],
+            y=directions[1],
+            z=directions[2],
             reference_frame=sphere.parent_connection.parent,
         )
     )
@@ -108,7 +108,7 @@ def test_no_collision(world_setup_simple, collision_detector):
     world, body1, body2, body3, body4, body5 = world_setup_simple
     body1.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, 1, 1, reference_frame=body1.parent_connection.parent
+            x=1, y=1, z=1, reference_frame=body1.parent_connection.parent
         )
     )
     tcd = collision_detector(_world=world)
@@ -122,17 +122,17 @@ def test_all_collisions(world_setup_simple, collision_detector):
     tcd = collision_detector(_world=world)
     body3.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -10, -10, 10, reference_frame=body3.parent_connection.parent
+            x=-10, y=-10, z=10, reference_frame=body3.parent_connection.parent
         )
     )
     body4.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            10, 10, 10, reference_frame=body4.parent_connection.parent
+            x=10, y=10, z=10, reference_frame=body4.parent_connection.parent
         )
     )
     body5.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -10, -10, -10, reference_frame=body5.parent_connection.parent
+            x=-10, y=-10, z=-10, reference_frame=body5.parent_connection.parent
         )
     )
 

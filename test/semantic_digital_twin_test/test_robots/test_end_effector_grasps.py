@@ -48,7 +48,7 @@ How close two distances have to be, in meters, to count as the same distance her
 """
 
 HELD_BODY_OFFSET = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-    0.01, 0.02, 0.03
+    x=0.01, y=0.02, z=0.03
 )
 """
 Where the body a gripper holds sits relative to the tool frame.

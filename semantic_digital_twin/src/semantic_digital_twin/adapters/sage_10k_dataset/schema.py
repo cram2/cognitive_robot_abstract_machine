@@ -450,10 +450,12 @@ class Sage10kObject(Sage10kWithID):
 
         # Define the pose for the object in the world
         root_T_body = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            self.position.x,
-            self.position.y,
-            self.position.z,
-            *self.rotation.as_roll_pitch_yaw_in_radians(),
+            x=self.position.x,
+            y=self.position.y,
+            z=self.position.z,
+            roll=self.rotation.as_roll_pitch_yaw_in_radians()[0],
+            pitch=self.rotation.as_roll_pitch_yaw_in_radians()[1],
+            yaw=self.rotation.as_roll_pitch_yaw_in_radians()[2],
             reference_frame=parent,
             child_frame=body,
         )

@@ -701,7 +701,13 @@ class TrackingPoseUpdateMode(PoseUpdateMode, ABC):
         pose_annotation = candidate.pose_annotation
         return candidate.to_request(
             previous_pose=Pose3Dimensional.from_xyz_quaternion(
-                *pose_annotation.translation, *pose_annotation.rotation
+                pos_x=pose_annotation.translation[0],
+                pos_y=pose_annotation.translation[1],
+                pos_z=pose_annotation.translation[2],
+                quat_x=pose_annotation.rotation[0],
+                quat_y=pose_annotation.rotation[1],
+                quat_z=pose_annotation.rotation[2],
+                quat_w=pose_annotation.rotation[3],
             ),
             pose_annotation=(
                 pose_annotation if self.update_existing_pose_annotations else None

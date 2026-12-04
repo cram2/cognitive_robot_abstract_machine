@@ -155,7 +155,7 @@ def add_perceivable_object(
     """
     world_body = world.get_body_by_name(name=PrefixedName(name=FrameName.WORLD))
     world_T_object = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        *position, yaw=yaw, reference_frame=world_body
+        x=position[0], y=position[1], z=position[2], yaw=yaw, reference_frame=world_body
     )
     body = Body(
         name=PrefixedName(name="perceivable_object"),
@@ -379,7 +379,7 @@ class TestNewObjects:
         cylinder = Cylinder(
             geometry=geometry.Cylinder(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    *cylinder_center
+                    x=cylinder_center[0], y=cylinder_center[1], z=cylinder_center[2]
                 ),
                 width=0.08,
                 height=0.12,
@@ -409,7 +409,7 @@ class TestNewObjects:
             Cylinder(
                 geometry=geometry.Cylinder(
                     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        *cylinder_center
+                        x=cylinder_center[0], y=cylinder_center[1], z=cylinder_center[2]
                     ),
                     width=0.08,
                     height=0.12,

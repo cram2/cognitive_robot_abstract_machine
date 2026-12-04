@@ -56,7 +56,7 @@ def setup_multi_robot_simple_apartment(
         )
         view = view[0] if view else HSRB.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
     elif request.param == "stretch":
@@ -69,7 +69,7 @@ def setup_multi_robot_simple_apartment(
         )
         view = view[0] if view else Stretch.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -83,7 +83,7 @@ def setup_multi_robot_simple_apartment(
         )
         view = view[0] if view else Tiago.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -97,7 +97,7 @@ def setup_multi_robot_simple_apartment(
         )
         view = view[0] if view else PR2.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -110,7 +110,7 @@ def setup_multi_robot_simple_apartment(
             semantic_annotation_type=Garmi
         )[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 

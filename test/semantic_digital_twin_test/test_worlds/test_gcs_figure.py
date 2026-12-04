@@ -105,7 +105,7 @@ def add_box_body(world: World, name: str, scale: Scale, x: float, y: float) -> B
             parent=world.root,
             child=body,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                x, y, ROOM_HEIGHT / 2, reference_frame=world.root
+                x=x, y=y, z=ROOM_HEIGHT / 2, reference_frame=world.root
             ),
         )
     )
@@ -244,7 +244,9 @@ def test_footprint_projects_a_bounding_box_including_its_origin():
     A footprint is the box's x-y extent in the frame its origin is expressed in, not the
     extent relative to that origin.
     """
-    origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2.0, -1.0, 5.0)
+    origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=2.0, y=-1.0, z=5.0
+    )
     footprint = Footprint.from_bounding_box(
         bounding_box=VolumetricBoundingBox(
             min_x=-0.5,

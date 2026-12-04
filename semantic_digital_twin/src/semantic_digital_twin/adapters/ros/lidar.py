@@ -1,5 +1,5 @@
 """
-Lidar sources that read what a real scanner publishes on ROS 2.
+Reading a lidar from the scans a real scanner publishes on a ROS 2 topic.
 """
 
 from __future__ import annotations
@@ -37,6 +37,10 @@ class SubscribedLidarSource(LatestMessageSubscriber[LaserScan], LidarSource):
         if self.latest_message is None:
             raise NoLaserScanReceived(topic_name=self.topic_name)
         return self.latest_message
+
+    @property
+    def has_reading(self) -> bool:
+        return self.latest_message is not None
 
     def get_lidar_reading(self, *, lidar: Lidar) -> LidarReading:
         return LaserScanToSemDTConverter.convert(

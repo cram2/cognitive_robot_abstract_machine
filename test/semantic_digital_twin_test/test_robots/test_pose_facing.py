@@ -201,7 +201,11 @@ def test_forward_axis_points_along_the_heading(
     """
     mobile_base = spawn(robot_type)
     heading = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=heading_yaw, reference_frame=mobile_base.root._world.root
+        x=1.3,
+        y=2.0,
+        z=0.0,
+        yaw=heading_yaw,
+        reference_frame=mobile_base.root._world.root,
     )
 
     base_pose = mobile_base.pose_facing(heading=heading)
@@ -225,7 +229,7 @@ def test_the_position_is_the_headings_own(robot_type: type[AbstractRobot]):
     """
     mobile_base = spawn(robot_type)
     heading = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.3, reference_frame=mobile_base.root._world.root
+        x=1.3, y=2.0, z=0.0, yaw=0.3, reference_frame=mobile_base.root._world.root
     )
 
     base_pose = mobile_base.pose_facing(heading=heading)
@@ -274,14 +278,19 @@ def test_the_heading_of_a_base_pose_is_the_heading_it_was_placed_at(
     """
     mobile_base = spawn(robot_type)
     heading = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=heading_yaw, reference_frame=mobile_base.root._world.root
+        x=1.3,
+        y=2.0,
+        z=0.0,
+        yaw=heading_yaw,
+        reference_frame=mobile_base.root._world.root,
     )
 
     base_pose = mobile_base.pose_facing(heading=heading)
 
     read_back = HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-        base_pose.position,
-        base_pose.rotation_matrix.to_coordinate_change() @ mobile_base.base_R_front,
+        point=base_pose.position,
+        rotation_matrix=base_pose.rotation_matrix.to_coordinate_change()
+        @ mobile_base.base_R_front,
         reference_frame=base_pose.reference_frame,
     ).pose
 
@@ -299,7 +308,7 @@ def test_an_x_forward_base_takes_the_heading_unchanged(
     """
     mobile_base = spawn(x_forward_robot)
     heading = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.3, reference_frame=mobile_base.root._world.root
+        x=1.3, y=2.0, z=0.0, yaw=0.3, reference_frame=mobile_base.root._world.root
     )
 
     np.testing.assert_allclose(

@@ -349,7 +349,7 @@ def peak_angle_per_tick_towards_roll_goal(world: World, angle: float) -> float:
     orientation_goal = CartesianOrientation(
         kinematic_chain=KinematicChain(root=root, tip=tip),
         goal_orientation=RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.X(), angle, reference_frame=tip)
+            axis_angle=AxisAngle(Vector3Dimensional.X(), angle, reference_frame=tip)
         ),
     )
     motion_statechart.add_node(node=orientation_goal)
@@ -1505,7 +1505,7 @@ class TestCartesianTasks:
         )
 
         tip_goal = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), 4.0, reference_frame=tip)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), 4.0, reference_frame=tip)
         )
 
         executor = StatechartExecutor(
@@ -1712,10 +1712,12 @@ class TestCartesianTasks:
         )
 
         tip_rot1 = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), np.pi / 6, reference_frame=tip)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), np.pi / 6, reference_frame=tip)
         )
         tip_rot2 = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), -np.pi / 6, reference_frame=tip)
+            axis_angle=AxisAngle(
+                Vector3Dimensional.Z(), -np.pi / 6, reference_frame=tip
+            )
         )
 
         executor = StatechartExecutor(
@@ -1769,10 +1771,12 @@ class TestCartesianTasks:
         )
 
         tip_rot1 = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), np.pi / 6, reference_frame=tip)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), np.pi / 6, reference_frame=tip)
         )
         tip_rot2 = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), -np.pi / 6, reference_frame=tip)
+            axis_angle=AxisAngle(
+                Vector3Dimensional.Z(), -np.pi / 6, reference_frame=tip
+            )
         )
 
         executor = StatechartExecutor(
@@ -1859,7 +1863,7 @@ class TestCartesianTasks:
             name="odom_combined"
         )
 
-        goal_pose = Pose3Dimensional.from_xyz_rpy(0.1, 2, 0, reference_frame=tip)
+        goal_pose = Pose3Dimensional.from_xyz_rpy(x=0.1, y=2, z=0, reference_frame=tip)
 
         executor = StatechartExecutor(
             context=StatechartContext(world=pr2_world_state_reset),
@@ -1904,7 +1908,9 @@ class TestCartesianTasks:
         motion_statechart = Statechart(context=executor.context)
         goal = CartesianPoseStraight(
             kinematic_chain=KinematicChain(root=root, tip=tip),
-            goal_pose=Pose3Dimensional.from_xyz_rpy(0.1, 0, 0, reference_frame=tip),
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
+                x=0.1, y=0, z=0, reference_frame=tip
+            ),
             position_threshold=0.03,
             orientation_threshold=0.2,
         )

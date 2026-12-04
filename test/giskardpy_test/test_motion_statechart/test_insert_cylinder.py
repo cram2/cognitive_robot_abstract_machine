@@ -59,7 +59,7 @@ def test_insert_cylinder_with_tracy(tracy_world: World) -> None:
                 parent=tool_frame,
                 child=cylinder,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.0, 0.0, 0.02, reference_frame=tool_frame
+                    x=0.0, y=0.0, z=0.02, reference_frame=tool_frame
                 ),
             )
         )

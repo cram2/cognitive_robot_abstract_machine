@@ -1204,7 +1204,7 @@ class MujocoCamera(MultiSimCamera):
             camera_position=position, target_position=center
         )
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            position, rotation
+            point=position, rotation_matrix=rotation
         )
 
 
@@ -2305,7 +2305,7 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         child_body_spec = builder.body_spec_of(entity=self.connection.child)
         child_T_connection = (
             HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                self.connection.connection_T_child_expression.to_np()
+                f1_T_f2=self.connection.connection_T_child_expression.to_np()
             )
         )
         for axis in axes:
@@ -4815,7 +4815,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         parent_T_conn = connection.parent_T_connection_expression.to_np()
         conn_T_child = (
             HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                parent_T_conn
+                f1_T_f2=parent_T_conn
             )
             @ mj_T_world
         )

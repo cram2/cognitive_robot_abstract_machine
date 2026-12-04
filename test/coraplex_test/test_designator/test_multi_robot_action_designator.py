@@ -26,7 +26,10 @@ from coraplex.robot_plans.actions.composite.searching import (
 from coraplex.robot_plans.actions.composite.transporting import MoveAndPlaceAction
 from coraplex.robot_plans.actions.composite.transporting import TransportAction
 from coraplex.robot_plans.actions.core.container import OpenAction, CloseAction
-from coraplex.robot_plans.actions.core.exceptions import WidthBeyondGripperOpening
+from coraplex.robot_plans.actions.core.exceptions import (
+    NavigationGoalOutsideFreeSpace,
+    WidthBeyondGripperOpening,
+)
 from coraplex.robot_plans.actions.core.misc import DetectAction, MoveToReach
 from coraplex.robot_plans.actions.core.navigation import (
     FaceAtAction,
@@ -59,6 +62,7 @@ from cramph.composites import Parallel, Sequence, TryInOrder
 from cramph.context import ContextExtension, StatechartContext
 from cramph.data_types import LifeCycleValue
 from cramph.executor import StatechartExecutor
+from cramph.exceptions import ExecutionFailure
 from cramph.node import StatechartNode
 from cramph.statechart import Statechart
 from cramph.world_modification_nodes import MoveBranch
@@ -84,7 +88,7 @@ from giskardpy.motion_statechart.tasks.joint_tasks import (
 )
 from giskardpy.motion_statechart.tasks.pointing import Pointing
 from giskardpy.motion_statechart.weights import DefaultWeights
-from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.factories import a, variable
 from krrood_spatial_math.spatial_types import (
     Point3Dimensional,
     HomogeneousTransformationMatrix3Dimensional,
@@ -202,7 +206,9 @@ def heading_towards(
     """
     world_V_heading = np.asarray(world_P_target)[:2] - np.asarray(world_P_stand)[:2]
     return Pose3Dimensional.from_xyz_rpy(
-        *np.asarray(world_P_stand)[:3],
+        x=np.asarray(world_P_stand)[0],
+        y=np.asarray(world_P_stand)[1],
+        z=np.asarray(world_P_stand)[2],
         yaw=float(np.arctan2(world_V_heading[1], world_V_heading[0])),
         reference_frame=world.root,
     )
@@ -265,7 +271,7 @@ def setup_multi_robot_apartment(
     apartment_copy = deepcopy(_apartment_world_setup)
     apartment_copy.merge_world_at_pose(
         other=deepcopy(multi_story_building),
-        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, -5, 0),
+        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0, y=-5, z=0),
     )
 
     if request.param == "hsrb":
@@ -279,7 +285,7 @@ def setup_multi_robot_apartment(
         else:
             view = view[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
     elif request.param == "stretch":
@@ -295,7 +301,7 @@ def setup_multi_robot_apartment(
         else:
             view = view[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -312,7 +318,7 @@ def setup_multi_robot_apartment(
         else:
             view = view[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -329,7 +335,7 @@ def setup_multi_robot_apartment(
         else:
             view = view[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -342,7 +348,7 @@ def setup_multi_robot_apartment(
             semantic_annotation_type=Garmi
         )[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         for arm in view.all_arms:
             joint_state = arm.get_joint_state_by_type(state_type=StaticJointState.PARK)
@@ -475,7 +481,7 @@ def test_reach_action_multi(multiple_robot_apartment_context):
     milk_body = milk.root
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -2, 0.8, reference_frame=world.root
+            x=1, y=-2, z=0.8, reference_frame=world.root
         )
     )
     view.root.parent_connection.origin = stand_facing(
@@ -519,7 +525,7 @@ def test_follow_tcp_path_multi(multiple_robot_apartment_context):
         robot.mobile_base.full_body_controlled = False
         robot.root.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1.7, 1.7, 0, reference_frame=world.root
+                x=1.7, y=1.7, z=0, reference_frame=world.root
             )
         )
         world.notify_state_change()
@@ -529,7 +535,7 @@ def test_follow_tcp_path_multi(multiple_robot_apartment_context):
         robot.mobile_base.full_body_controlled = False
         robot.root.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                2.12, 2.2, 0, reference_frame=world.root
+                x=2.12, y=2.2, z=0, reference_frame=world.root
             )
         )
         world.notify_state_change()
@@ -582,7 +588,7 @@ def test_grasping(multiple_robot_apartment_context):
     milk_body = milk.root
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -2, 0.8, reference_frame=world.root
+            x=1, y=-2, z=0.8, reference_frame=world.root
         )
     )
     robot.root.parent_connection.origin = stand_facing(
@@ -615,7 +621,7 @@ def test_pick_up_multi(multiple_robot_apartment_context, rclpy_node):
     milk_body = world.get_body_by_name(name="milk.stl")
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -2, 0.6, reference_frame=world.root
+            x=1, y=-2, z=0.6, reference_frame=world.root
         )
     )
     view.root.parent_connection.origin = stand_facing(
@@ -663,7 +669,7 @@ def test_place_multi(multiple_robot_apartment_context):
     milk_body = world.get_body_by_name(name="milk.stl")
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -2, 0.6, reference_frame=world.root
+            x=1, y=-2, z=0.6, reference_frame=world.root
         )
     )
     view.root.parent_connection.origin = stand_facing(
@@ -734,11 +740,11 @@ def test_detect(multiple_robot_apartment_context):
     # East of the multi-storey building the fixture merges in, so that the robot looks
     # at the milk rather than at one of the building's room walls.
     robot.root.parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(5, -2, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=5, y=-2, z=0)
     )
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            6, -2, 1.2, reference_frame=world.root
+            x=6, y=-2, z=1.2, reference_frame=world.root
         )
     )
 
@@ -911,7 +917,7 @@ def test_transport_open_container(multiple_robot_apartment_context, rclpy_node):
     if isinstance(robot, HSRB):
         return
     target_pose = Pose3Dimensional.from_xyz_rpy(
-        5.1, 3.25, 0.75, yaw=1.57, reference_frame=world.root
+        x=5.1, y=3.25, z=0.75, yaw=1.57, reference_frame=world.root
     )
     plan_transformations = [OpenDrawerBeforeMoveAndPickUp()]
     description = TransportAction.from_graspable_by_closest_grasps(
@@ -1067,9 +1073,9 @@ def floor_sunk_into_by(*, world: World, robot: AbstractRobot, depth: float) -> F
             name="mat",
             world=world,
             world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                base_position[0],
-                base_position[1],
-                base_position[2] + depth - thickness / 2,
+                x=base_position[0],
+                y=base_position[1],
+                z=base_position[2] + depth - thickness / 2,
                 reference_frame=world.root,
             ),
             scale=Scale(x=span, y=span, z=thickness),
@@ -1154,8 +1160,9 @@ def place_robot_inside_an_obstacle_margin(
     )
     robot.root.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *inside_the_margin,
-            float(robot.root.global_pose.z),
+            x=inside_the_margin[0],
+            y=inside_the_margin[1],
+            z=float(robot.root.global_pose.z),
             reference_frame=world.root,
         )
     )
@@ -1236,7 +1243,7 @@ def test_gcs_navigation_needs_a_floor_below_the_robot(
     """
     world, robot, extensions = multiple_robot_apartment_context
     robot.root.parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(-50, -50, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=-50, y=-50, z=0)
     )
     world.notify_state_change()
 
@@ -1250,6 +1257,57 @@ def test_gcs_navigation_needs_a_floor_below_the_robot(
         attach_to_statechart(action, extensions)
 
     assert raised.value.robot is robot
+
+
+def test_gcs_navigation_to_a_goal_inside_furniture_is_an_execution_failure(
+    multiple_robot_apartment_context,
+):
+    """
+    A goal inside furniture is a target the robot cannot reach rather than a broken
+    world, so whoever runs the drive can recover from it.
+    """
+    world, robot, extensions = multiple_robot_apartment_context
+    table = world.get_body_by_name(name="table_area_main")
+
+    action = PathPlanningNavigateAction(
+        planar_goal_pose=Pose2Dimensional.from_pose(pose=table.global_pose)
+    )
+
+    with pytest.raises(NavigationGoalOutsideFreeSpace) as raised:
+        attach_to_statechart(action, extensions)
+
+    assert isinstance(raised.value, ExecutionFailure)
+    assert raised.value.goal is action.planar_goal_pose
+
+
+def test_gcs_navigation_with_an_open_goal_skips_a_goal_inside_furniture(
+    multiple_robot_apartment_context,
+):
+    """
+    A drive whose goal is left open tries the next goal when one lies inside furniture.
+    """
+    world, robot, extensions = multiple_robot_apartment_context
+    table = world.get_body_by_name(name="table_area_main")
+    reachable_position = [5, 1]
+
+    navigate = a(PathPlanningNavigateAction)(
+        planar_goal_pose=variable(
+            Pose2Dimensional,
+            domain=[
+                Pose2Dimensional.from_pose(pose=table.global_pose),
+                Pose2Dimensional.from_xy_yaw(
+                    x=reachable_position[0],
+                    y=reachable_position[1],
+                    reference_frame=world.root,
+                ),
+            ],
+        )
+    )
+
+    run_plan(Sequence(nodes=[navigate]), extensions)
+    robot_base_position = robot.global_transform.position.to_np().flatten()
+
+    assert robot_base_position[:2] == pytest.approx(reachable_position, abs=0.01)
 
 
 # %% riding an elevator
@@ -1371,7 +1429,7 @@ def test_elevator_navigation(multiple_robot_apartment_context, rclpy_node):
 
     robot.root.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -5, 0, reference_frame=world.root
+            x=1, y=-5, z=0, reference_frame=world.root
         )
     )
 
@@ -1414,7 +1472,7 @@ def test_search_action(multiple_robot_apartment_context) -> None:
     # clearance to stand somewhere the milk is visible from.
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            6, -2, 1.2, reference_frame=world.root
+            x=6, y=-2, z=1.2, reference_frame=world.root
         )
     )
     search = SearchAction.looking_around(
@@ -1440,7 +1498,7 @@ def test_a_search_looks_at_the_target_then_at_the_ends_of_a_cross_around_it(
     arm length around it.
     """
     world, robot, extensions = multiple_robot_apartment_context
-    target = Pose3Dimensional.from_xyz_rpy(6, -2, 1.2, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(x=6, y=-2, z=1.2, reference_frame=world.root)
     arm = 0.3
 
     search = SearchAction.looking_around(
@@ -1469,7 +1527,7 @@ def test_a_search_detects_within_its_cross_and_the_detection_margin(
     multiple_robot_apartment_context,
 ):
     world, robot, extensions = multiple_robot_apartment_context
-    target = Pose3Dimensional.from_xyz_rpy(6, -2, 1.2, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(x=6, y=-2, z=1.2, reference_frame=world.root)
     arm = 0.3
     margin = 0.2
 
@@ -1502,7 +1560,7 @@ def test_a_search_leaves_the_world_as_it_found_it(multiple_robot_apartment_conte
     milk_body = world.get_body_by_name(name="milk.stl")
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            6, -2, 1.2, reference_frame=world.root
+            x=6, y=-2, z=1.2, reference_frame=world.root
         )
     )
     bodies_before = list(world.kinematic_structure_entities)
@@ -1527,7 +1585,7 @@ def test_a_search_tries_the_looks_it_is_given_in_turn(
     """
     world, robot, extensions = multiple_robot_apartment_context
     above_the_target = Pose3Dimensional.from_xyz_rpy(
-        6, -2, 1.6, reference_frame=world.root
+        x=6, y=-2, z=1.6, reference_frame=world.root
     )
     look_up = LookAtAndDetectAction(
         look_at=LookAtAction(look_target=above_the_target),
@@ -2169,7 +2227,7 @@ def test_a_physically_simulated_place_is_released_by_its_own_grip(
                 arm=right_or_only_arm(robot),
                 graspable=milk,
                 goal_pose=Pose3Dimensional.from_xyz_rpy(
-                    1, 1, 0.8, reference_frame=world.root
+                    x=1, y=1, z=0.8, reference_frame=world.root
                 ),
             ),
         ]
@@ -2221,7 +2279,7 @@ def cup_in_reach(robot: AbstractRobot, name: str, roll: float = 0.0) -> Cup:
         world,
         name,
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -2, 0.8, roll=roll, reference_frame=world.root
+            x=1, y=-2, z=0.8, roll=roll, reference_frame=world.root
         ),
     )
     # A Stretch keeps its heading while it reaches, so it stands behind the cup, where

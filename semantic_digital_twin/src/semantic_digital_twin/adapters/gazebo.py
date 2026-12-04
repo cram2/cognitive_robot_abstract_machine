@@ -975,7 +975,13 @@ class GazeboParser(WorldModelParser):
             raise MalformedPose(text=text)
 
         return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *(float(value) for value in values), reference_frame=reference_frame
+            x=float(values[0]),
+            y=float(values[1]),
+            z=float(values[2]),
+            roll=float(values[3]),
+            pitch=float(values[4]),
+            yaw=float(values[5]),
+            reference_frame=reference_frame,
         )
 
     @staticmethod
