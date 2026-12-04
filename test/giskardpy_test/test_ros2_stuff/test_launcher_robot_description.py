@@ -5,7 +5,7 @@ Coverage for where the launcher scripts of the robots take the robot description
 from __future__ import annotations
 
 import inspect
-from pathlib import Path
+from importlib.resources import files
 from types import ModuleType
 
 import pytest
@@ -31,7 +31,6 @@ from giskardpy.middleware.ros2.scripts.iai_robots.tracy import (
     tracy_standalone,
     tracy_velocity,
 )
-from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.adapters.ros import background_node
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.robots.daisy import DAiSy
@@ -75,11 +74,11 @@ def published_robot_description(init_background_node) -> Iterator[str]:
     .. note:: The description is of none of the robots that have a launcher, so it cannot
         be confused with the one a robot class declares.
     """
-    description = Path(
-        PackageUriResolver().resolve(
-            uri="package://iai_objects/urdf/simple_two_arm_robot.urdf"
-        )
-    ).read_text()
+    description = (
+        files("semantic_digital_twin")
+        .parent.parent.joinpath("resources", "urdf", "simple_two_arm_robot.urdf")
+        .read_text()
+    )
     topic = inspect.signature(RosGraph.robot_description).parameters["topic"].default
     publisher = background_node.get_node().create_publisher(
         String,
@@ -91,9 +90,7 @@ def published_robot_description(init_background_node) -> Iterator[str]:
     background_node.get_node().destroy_publisher(publisher)
 
 
-@pytest.mark.parametrize(
-    "launcher", [tracy_velocity, daisy_velocity, hsr_velocity, stretch_velocity]
-)
+@pytest.mark.parametrize("launcher", [tracy_velocity, daisy_velocity, stretch_velocity])
 def test_a_velocity_launcher_uses_the_description_the_robot_publishes(
     launcher: ModuleType, published_robot_description: str
 ) -> None:
@@ -102,6 +99,17 @@ def test_a_velocity_launcher_uses_the_description_the_robot_publishes(
     assert urdfs_read_by(giskard.world_source) == [
         URDFParser(urdf=published_robot_description).urdf
     ]
+
+
+def test_the_hsr_velocity_launcher_ignores_the_published_description(
+    published_robot_description: str,
+) -> None:
+    giskard = hsr_velocity.create_giskard(background_node.get_node())
+
+    assert urdfs_read_by(giskard.world_source) == [
+        URDFParser.from_file(HSRB.get_ros_file_path()).urdf
+    ]
+    assert robot_classes_of(giskard.world_source) == [HSRB]
 
 
 # %% simulating a robot
@@ -135,6 +143,6 @@ def test_a_standalone_launcher_uses_the_description_its_robot_class_declares(
     giskard = launcher.create_giskard(background_node.get_node())
 
     assert urdfs_read_by(giskard.world_source) == [
-        URDFParser.from_file(file_path=robot_class.get_ros_file_path()).urdf
+        URDFParser.from_file(robot_class.get_ros_file_path()).urdf
     ]
     assert robot_classes_of(giskard.world_source) == [robot_class]
