@@ -4,6 +4,7 @@ The shapes of bodies, with their colors, textures, meshes and scales.
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 from colorsys import hsv_to_rgb, rgb_to_hsv
 import logging
@@ -11,6 +12,7 @@ import math
 import os
 import re
 import shutil
+import weakref
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, Field
@@ -24,8 +26,9 @@ import trimesh
 import trimesh.exchange.stl
 from PIL import Image
 from plyfile import PlyData
+from trimesh.visual.material import Material, PBRMaterial
 from trimesh.visual.texture import TextureVisuals, SimpleMaterial
-from typing_extensions import Any, Self, TYPE_CHECKING, TypeVar, Sequence
+from typing_extensions import Any, ClassVar, Self, TYPE_CHECKING, TypeVar, Sequence
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.bounds import Bounds, BoundsInterface
@@ -746,12 +749,77 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         )
 
 
+# %% texture images shared between meshes
+
+
+@dataclass(kw_only=True)
+class DecodedTextureImages:
+    """
+    The decoded texture images of loaded meshes, one per distinct image content, kept
+    only while a mesh uses it.
+    """
+
+    images_by_content: weakref.WeakValueDictionary[bytes, Image.Image] = field(
+        default_factory=weakref.WeakValueDictionary
+    )
+    """
+    Each image in use, keyed by a digest of its mode, size, palette, transparent colour
+    and pixels.
+    """
+
+    def share_textures(self, *, material: Material) -> None:
+        """
+        Replaces every texture image of the material with the image in use that has the
+        same content, so meshes painted with one texture hold it once. A material that
+        is neither a :class:`SimpleMaterial` nor a :class:`PBRMaterial` stays as it is.
+
+        :param material: The material of a loaded mesh, changed in place.
+        """
+        if isinstance(material, SimpleMaterial):
+            material.image = self.image_in_use(image=material.image)
+            return
+        if not isinstance(material, PBRMaterial):
+            return
+        material.baseColorTexture = self.image_in_use(image=material.baseColorTexture)
+        material.metallicRoughnessTexture = self.image_in_use(
+            image=material.metallicRoughnessTexture
+        )
+        material.normalTexture = self.image_in_use(image=material.normalTexture)
+        material.emissiveTexture = self.image_in_use(image=material.emissiveTexture)
+        material.occlusionTexture = self.image_in_use(image=material.occlusionTexture)
+
+    def image_in_use(self, *, image: Image.Image | None) -> Image.Image | None:
+        """
+        :param image: A decoded texture image, or ``None`` for a texture slot the
+            material leaves empty.
+        :return: The image in use with the content of ``image``, which becomes that
+            image if none is in use yet; ``None`` if ``image`` is ``None``.
+        """
+        if image is None:
+            return None
+        content = hashlib.sha1(image.tobytes())
+        # a palette image's pixels are palette indices, so equal pixels can differ in colour
+        content.update(
+            f"{image.mode}{image.size}{image.getpalette()}"
+            f"{image.info.get('transparency')}".encode()
+        )
+        return self.images_by_content.setdefault(content.digest(), image)
+
+
+# %% meshes
+
+
 @dataclass(eq=False, kw_only=True)
 class Mesh(Shape):
     """
     Abstract mesh class.
 
     Subclasses must provide a `mesh` property returning a trimesh.Trimesh.
+    """
+
+    decoded_texture_images: ClassVar[DecodedTextureImages] = DecodedTextureImages()
+    """
+    The texture images every mesh loaded in this process shares.
     """
 
     scale: Scale = field(default_factory=Scale)
@@ -995,9 +1063,13 @@ class Mesh(Shape):
     def stored_mesh(self) -> trimesh.Trimesh:
         """
         The mesh with exactly the vertices and faces its file stores, before this
-        shape's scale is applied.
+        shape's scale is applied. Its texture images are shared with every loaded mesh
+        painted with the same images.
         """
-        return self._load_in_meters(filename=str(self.local_file), process=False)
+        mesh = self._load_in_meters(filename=str(self.local_file), process=False)
+        if isinstance(mesh.visual, TextureVisuals):
+            self.decoded_texture_images.share_textures(material=mesh.visual.material)
+        return mesh
 
     @property
     def unscaled_mesh(self) -> trimesh.Trimesh:
