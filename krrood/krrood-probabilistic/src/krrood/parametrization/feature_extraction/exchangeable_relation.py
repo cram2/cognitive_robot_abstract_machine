@@ -160,9 +160,17 @@ class ExchangeableRelation(Association):
         return ClassDiagram(classes=[owner_class, *element_classes])
 
     def __hash__(self) -> int:
+        """
+        Hash the relation by its field and part classes rather than by the indices of
+        its classes in a class diagram, as :meth:`Association.__hash__` does.
+        """
         return hash((self.wrapped_field, self.part_classes))
 
     def __eq__(self, other: object) -> bool:
+        """
+        Compare the relation by its field and part classes rather than by the indices
+        of its classes in a class diagram, as :meth:`Association.__eq__` does.
+        """
         if not isinstance(other, ExchangeableRelation):
             return False
         return (self.wrapped_field, self.part_classes) == (
