@@ -30,7 +30,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 # %% a drawer on its rails
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DrawerOnRails:
     """
     A world with a cabinet and a drawer sliding out of it, and the detector watching the
@@ -88,7 +88,9 @@ def segmenting_executor(world: World, detector: OpeningDetector) -> StatechartEx
         context=StatechartContext(world=world), extensions=[EpisodeSegmentation()]
     )
     executor.compile(
-        statechart=DetectorStatechartBuilder([detector]).build(executor.context)
+        statechart=DetectorStatechartBuilder(detectors=[detector]).build(
+            executor.context
+        )
     )
     return executor
 
@@ -134,7 +136,13 @@ def drawer_on_rails(starting_position: float) -> DrawerOnRails:
     detector = OpeningDetector(tracked_object=drawer)
     executor = segmenting_executor(world, detector)
     executor.tick()
-    return DrawerOnRails(world, semantic_drawer, rails, detector, executor)
+    return DrawerOnRails(
+        world=world,
+        drawer=semantic_drawer,
+        rails=rails,
+        detector=detector,
+        executor=executor,
+    )
 
 
 def test_a_drawer_pulled_out_past_its_open_ratio_is_reported_opened():

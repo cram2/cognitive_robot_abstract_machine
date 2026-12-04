@@ -21,7 +21,7 @@ from semantic_digital_twin.semantic_annotations.mixins import HasMovableJoint
 from semantic_digital_twin.world_description.world_entity import Body
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class OpeningDetector(AbstractDetector):
     """
     Reports a moving part, such as a door or a drawer, coming to stand open or closed.

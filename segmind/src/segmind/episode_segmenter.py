@@ -64,7 +64,7 @@ class EpisodeSegmentation(TickingExecutorExtension):
                 segmind_context.holes.append(body)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EpisodeSceneLoader:
     """
     Loads the models of an episode's scene into a world.

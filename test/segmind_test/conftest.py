@@ -62,7 +62,7 @@ def milk_in_the_apartment(_simple_apartment_setup):
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BoxAndTrays:
     """
     A world of its own with a box free to move and two trays standing on the ground -

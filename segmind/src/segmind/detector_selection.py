@@ -23,7 +23,7 @@ from segmind.detectors import (  # noqa: F401
 from segmind.detectors.base import AbstractDetector
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class DetectorSelection:
     """
     The kinds of detector a run uses: those asked for and every kind they are read from.

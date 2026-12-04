@@ -124,7 +124,7 @@ def _supporters_detected_for(
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(
-            [SupportDetector(tracked_object=box, exclude_robot=exclude_robot)]
+            detectors=[SupportDetector(tracked_object=box, exclude_robot=exclude_robot)]
         ).build(executor.context)
     )
     executor.tick()
@@ -177,7 +177,7 @@ def _contacts_detected_for(
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(
-            [ContactDetector(tracked_object=box, exclude_robot=exclude_robot)]
+            detectors=[ContactDetector(tracked_object=box, exclude_robot=exclude_robot)]
         ).build(executor.context)
     )
     executor.tick()
@@ -268,7 +268,7 @@ def _containers_detected_for(
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(
-            [
+            detectors=[
                 SupportDetector(tracked_object=box, exclude_robot=exclude_robot),
                 ContainmentDetector(tracked_object=box, exclude_robot=exclude_robot),
             ]

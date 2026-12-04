@@ -78,7 +78,7 @@ def test_contact_detector(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([ContactDetector()]).build(
+    statechart = DetectorStatechartBuilder(detectors=[ContactDetector()]).build(
         segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
@@ -136,7 +136,7 @@ def test_support_detector(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([SupportDetector()]).build(
+    statechart = DetectorStatechartBuilder(detectors=[SupportDetector()]).build(
         segmind_executor.context
     )
     milk.parent_connection.origin = (
@@ -204,7 +204,7 @@ def test_containment_detector(box_and_trays):
         extension_type=SegmindContext
     )
     statechart = DetectorStatechartBuilder(
-        [SupportDetector(), ContainmentDetector()]
+        detectors=[SupportDetector(), ContainmentDetector()]
     ).build(segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -240,7 +240,7 @@ def test_containment_detector_ignores_an_object_held_up_inside_a_container(
         extension_type=SegmindContext
     )
     statechart = DetectorStatechartBuilder(
-        [SupportDetector(), ContainmentDetector()]
+        detectors=[SupportDetector(), ContainmentDetector()]
     ).build(segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
 
@@ -266,7 +266,7 @@ def test_containment_is_not_looked_for_without_the_supports_it_is_read_from(
         extension_type=SegmindContext
     )
     segmind_executor.compile(
-        statechart=DetectorStatechartBuilder([ContainmentDetector()]).build(
+        statechart=DetectorStatechartBuilder(detectors=[ContainmentDetector()]).build(
             segmind_executor.context
         )
     )
@@ -295,7 +295,7 @@ def test_pickup(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             PickUpDetector(),
             SupportDetector(),
             TranslationDetector(),
@@ -338,7 +338,7 @@ def test_placing(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             SupportDetector(),
             TranslationDetector(),
             PlacingDetector(),
@@ -386,7 +386,7 @@ def test_pickup_then_place_back_on_same_surface(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             PickUpDetector(),
             PlacingDetector(),
             SupportDetector(),
@@ -461,7 +461,7 @@ def test_translation(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([TranslationDetector()]).build(
+    statechart = DetectorStatechartBuilder(detectors=[TranslationDetector()]).build(
         segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
@@ -492,7 +492,7 @@ def test_a_motion_event_states_its_poses_in_the_world_frame(_simple_apartment_se
     world = _simple_apartment_setup
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(world)
     segmind_executor.compile(
-        statechart=DetectorStatechartBuilder([TranslationDetector()]).build(
+        statechart=DetectorStatechartBuilder(detectors=[TranslationDetector()]).build(
             segmind_executor.context
         )
     )
@@ -525,7 +525,7 @@ def test_a_contact_event_states_the_poses_of_both_objects_in_the_world_frame(
     world = _simple_apartment_setup
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(world)
     segmind_executor.compile(
-        statechart=DetectorStatechartBuilder([ContactDetector()]).build(
+        statechart=DetectorStatechartBuilder(detectors=[ContactDetector()]).build(
             segmind_executor.context
         )
     )
@@ -555,7 +555,7 @@ def test_stop_translation(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             SupportDetector(),
             TranslationDetector(),
             PlacingDetector(),
@@ -598,7 +598,7 @@ def test_insertion(box_and_trays):
         extension_type=SegmindContext
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             ContactDetector(),
             SupportDetector(),
             InsertionDetector(),
@@ -623,7 +623,7 @@ def test_rotation(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([RotationDetector()]).build(
+    statechart = DetectorStatechartBuilder(detectors=[RotationDetector()]).build(
         segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
@@ -664,7 +664,7 @@ def test_stop_rotation(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([RotationDetector()]).build(
+    statechart = DetectorStatechartBuilder(detectors=[RotationDetector()]).build(
         segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
@@ -728,7 +728,7 @@ def test_slow_motion_with_all_motion_detectors(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             TranslationDetector(),
             RotationDetector(),
         ]

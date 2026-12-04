@@ -29,7 +29,7 @@ from semantic_digital_twin.world_description.world_entity import (
 logger = logging.getLogger(__name__)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Segmind:
     """
     SegMind segmenting a run into events while it goes on.
@@ -89,7 +89,7 @@ class Segmind:
             extensions=[EpisodeSegmentation()],
         )
         self.executor.compile(
-            statechart=DetectorStatechartBuilder(self.detectors).build(
+            statechart=DetectorStatechartBuilder(detectors=self.detectors).build(
                 self.executor.context
             )
         )
@@ -149,7 +149,9 @@ class Segmind:
                 semantic_annotation_type=semantic_annotation_type
             )
             if not annotations:
-                raise NoSemanticAnnotationToWatch(semantic_annotation_type)
+                raise NoSemanticAnnotationToWatch(
+                    semantic_annotation_type=semantic_annotation_type
+                )
             bodies.extend(
                 body for annotation in annotations for body in annotation.bodies
             )

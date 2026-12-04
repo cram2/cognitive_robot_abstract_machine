@@ -23,7 +23,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FrameData:
     """
     A dataclass to store the frame data.
@@ -48,7 +48,7 @@ class FrameData:
 FrameDataGenerator = Generator[FrameData, None, None]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DataPlayer(EpisodePlayer, ABC):
     """
     Abstract class for players that play the episode from a data source.
@@ -151,7 +151,7 @@ class DataPlayer(EpisodePlayer, ABC):
         pass
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class FilePlayer(DataPlayer, ABC):
     """
     Plays the episode from a file.

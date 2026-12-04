@@ -57,7 +57,9 @@ def _ticking(world: World, *detectors: AbstractDetector):
     )
     segmind_context = executor.context.require_extension(extension_type=SegmindContext)
     executor.compile(
-        statechart=DetectorStatechartBuilder(list(detectors)).build(executor.context)
+        statechart=DetectorStatechartBuilder(detectors=list(detectors)).build(
+            executor.context
+        )
     )
     executor.tick()
     return executor, segmind_context

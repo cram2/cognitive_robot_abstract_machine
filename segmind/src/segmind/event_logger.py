@@ -41,7 +41,7 @@ class EventCallbacks(UserDict):
             self.__setitem__(subclass, value)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EventLogger:
     """
     A class that logs events that are happening in the simulation.

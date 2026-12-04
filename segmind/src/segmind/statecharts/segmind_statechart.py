@@ -20,7 +20,7 @@ from segmind.detectors.spatial_relation_detector_nodes import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DetectorStatechartBuilder:
     """
     Builds a statechart that runs detectors against a shared

@@ -8,10 +8,13 @@ from dataclasses import field, dataclass
 
 logger = logging.getLogger(__name__)
 
-@dataclass(eq=False)
+
+@dataclass(eq=False, kw_only=True)
 class PropagatingThread(threading.Thread, ABC):
     """
-    A dataclass-compatible thread base that supports cooperative stopping via a kill event.
+    A dataclass-compatible thread base that supports cooperative stopping via a kill
+    event.
+
     ``eq=False`` preserves identity-based hashing, which ``threading.Thread`` requires
     when registering instances internally on initialization.
     """

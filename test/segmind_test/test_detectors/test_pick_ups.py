@@ -135,7 +135,7 @@ def _pick_ups_concluded_beside_a_grasp_detector(
     the same statechart.
     """
     pick_up = PickUpDetector()
-    DetectorStatechartBuilder([GraspDetector(), pick_up]).build(
+    DetectorStatechartBuilder(detectors=[GraspDetector(), pick_up]).build(
         StatechartContext(world=World())
     )
     return [

@@ -24,7 +24,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 logger = logging.getLogger(__name__)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JSONPlayer(FilePlayer):
     """
     Plays the episode from a JSON file.
@@ -92,7 +92,9 @@ class JSONPlayer(FilePlayer):
         self.data_frames = dict(sorted(self.data_frames.items(), key=lambda x: x[0]))
         for i, (frame_id, objects_data) in enumerate(self.data_frames.items()):
             yield FrameData(
-                i * self.time_between_frames.total_seconds(), objects_data, frame_idx=i
+                time=i * self.time_between_frames.total_seconds(),
+                objects_data=objects_data,
+                frame_idx=i,
             )
 
     def _pause(self): ...
