@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cognitive-robot-abstract-machine"
 description = "Meta-package that wires local subprojects together"
 requires-python = ">=3.12,<3.13"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 readme = "README.md"
 authors = [{ name = "AICOR Institute", email = "you@example.com" }]

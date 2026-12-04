@@ -141,7 +141,9 @@ def the_fruit(world: World, fruit_type: type[Fruit]) -> Fruit:
     :param fruit_type: The type of that fruit.
     :return: The fruit.
     """
-    [fruit] = world.get_semantic_annotations_by_type(fruit_type)
+    [fruit] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=fruit_type
+    )
     return fruit
 
 
@@ -477,9 +479,12 @@ def test_released_model_becomes_its_fruit_with_qualities(folder: Path) -> None:
 
     fruit = the_fruit(world, sample.fruit.fruit_type)
     assert fruit.ripeness == sample.fruit.ripeness
-    assert {id(part) for part in world.get_semantic_annotations_by_type(FruitPart)} == {
-        id(part) for part in fruit.parts
-    }
+    assert {
+        id(part)
+        for part in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=FruitPart
+        )
+    } == {id(part) for part in fruit.parts}
     recorded_densities = [material.to_mass_density() for material in sample.materials]
     for part in fruit.parts:
         assert part.mass_density in recorded_densities

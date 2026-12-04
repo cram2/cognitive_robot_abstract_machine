@@ -1,6 +1,6 @@
 """
-Executors that tick a statechart, and the pacers that decide how long they wait between
-two ticks.
+Executors that tick statecharts, the pacers that set how fast they loop, and the
+extensions that add behaviour around them.
 """
 
 from __future__ import annotations
@@ -178,7 +178,9 @@ class SteppedSimulationPacer(Pacer):
     """
 
     def sleep(self) -> None:
-        self.simulation.step_simulation(timedelta(seconds=1 / self.target_frequency))
+        self.simulation.step_simulation(
+            duration=timedelta(seconds=1 / self.target_frequency)
+        )
 
     def wait_for_standstill(self) -> None:
         """

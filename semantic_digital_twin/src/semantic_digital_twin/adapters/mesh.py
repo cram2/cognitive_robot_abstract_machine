@@ -18,7 +18,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world_source import WorldSource
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeshParser(WorldSource):
     """
     Adapter for mesh files.
@@ -40,48 +40,76 @@ class MeshParser(WorldSource):
             filename=self.file_path,
         )
         body = Body(
-            name=PrefixedName(file_name),
-            collision=ShapeCollection([mesh_shape]),
-            visual=ShapeCollection([mesh_shape]),
+            name=PrefixedName(name=file_name),
+            collision=ShapeCollection(shapes=[mesh_shape]),
+            visual=ShapeCollection(shapes=[mesh_shape]),
         )
 
         world = World()
         with world.modify_world():
-            world.add_kinematic_structure_entity(body)
+            world.add_kinematic_structure_entity(kinematic_structure_entity=body)
 
         return world
 
 
-@dataclass
+@dataclass(kw_only=True)
 class STLParser(MeshParser):
+    """
+    Parses a STL file.
+    """
+
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OBJParser(MeshParser):
+    """
+    Parses a Wavefront OBJ file.
+    """
+
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DAEParser(MeshParser):
+    """
+    Parses a COLLADA (DAE) file.
+    """
+
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PLYParser(MeshParser):
+    """
+    Parses a PLY file.
+    """
+
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OFFParser(MeshParser):
+    """
+    Parses a OFF file.
+    """
+
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GLBParser(MeshParser):
+    """
+    Parses a glTF binary (GLB) file.
+    """
+
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class XYZParser(MeshParser):
+    """
+    Parses a XYZ point cloud file.
+    """
+
     pass
