@@ -3172,10 +3172,13 @@ class World(HasSimulatorProperties, EuclideanSpace):
         self.state._apply_control_commands(
             commands=commands, dt=dt, derivative=derivative
         )
-        for connection in self.connections:
-            match connection:
-                case HasUpdateState():
-                    connection.update_state(dt=dt)
-                case _:
-                    pass
+        connections_with_state = [
+            connection
+            for connection in self.connections
+            if isinstance(connection, HasUpdateState)
+        ]
+        for connection in connections_with_state:
+            connection.prepare_state_update()
+        for connection in connections_with_state:
+            connection.update_state(dt=dt)
         self.notify_state_change()
