@@ -269,7 +269,9 @@ def test_the_finger_servos_close_the_gripper(mounted_tiago):
         )
         world.notify_state_change()
         simulation.step_simulation(duration=timedelta(seconds=1))
-        reached = simulation.simulator.get_joint_value(finger_joint.name.name).result
+        reached = simulation.simulator.get_joint_value(
+            joint_name=finger_joint.name.name
+        ).result
     finally:
         simulation.stop_simulation()
 
