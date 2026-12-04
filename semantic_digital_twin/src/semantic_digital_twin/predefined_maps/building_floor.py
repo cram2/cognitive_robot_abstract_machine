@@ -52,7 +52,7 @@ class SingleDoorRoom:
     Extents of the door mounted into the room's last wall.
     """
 
-    door_color: Color = field(default_factory=lambda: NamedColor.RED)
+    door_color: Color = field(default_factory=lambda: NamedColor.RED.color)
     """
     Color of the door to to visually distinguish it from the wall.
     """

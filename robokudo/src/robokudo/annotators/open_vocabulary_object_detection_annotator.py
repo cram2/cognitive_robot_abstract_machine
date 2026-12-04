@@ -334,11 +334,11 @@ class OpenVocabularyObjectDetectionAnnotator(
         if not self.descriptor.parameters.precision_mode:
             return visualization
         palette = (
-            NamedColor.BLUE,
-            NamedColor.GREEN,
-            NamedColor.RED,
-            NamedColor.MAGENTA,
-            NamedColor.CYAN,
+            NamedColor.BLUE.color,
+            NamedColor.GREEN.color,
+            NamedColor.RED.color,
+            NamedColor.MAGENTA.color,
+            NamedColor.CYAN.color,
         )
         # Convert normalized RGB colors to OpenCV's byte-valued BGR.
         mask_colors = numpy.rint(

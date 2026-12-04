@@ -14,7 +14,7 @@ from krrood_image.color import Color
 from krrood_image.coordinates import (
     ImageBox,
     ImagePoint,
-    Pixel,
+    PixelLocation,
     PixelBox,
     ImageResolution,
 )
@@ -32,7 +32,8 @@ class ColorImage:
 
     pixels: NDArray[np.uint8]
     """
-    The bytes, rows by columns by channel.
+    The bytes, rows by columns by channel: the pixel at a :class:`PixelLocation`
+    ``location`` is ``pixels[location.row, location.column]``.
     """
 
     @classmethod
@@ -148,8 +149,8 @@ class ColorImage:
         box = PixelBox.nearest(box=around)
         cv2.rectangle(
             result,
-            (box.left, box.top),
-            (box.right, box.bottom),
+            astuple(box.lower),
+            astuple(box.upper),
             tuple(color.to_red_green_blue_bytes()),
             thickness,
         )
@@ -173,8 +174,8 @@ class ColorImage:
         result = self.pixels.copy()
         cv2.line(
             result,
-            astuple(Pixel.nearest(point=start)),
-            astuple(Pixel.nearest(point=end)),
+            astuple(PixelLocation.nearest(point=start)),
+            astuple(PixelLocation.nearest(point=end)),
             tuple(color.to_red_green_blue_bytes()),
             thickness,
             cv2.LINE_AA,
@@ -202,8 +203,8 @@ class ColorImage:
         length = max(np.hypot(end.x - start.x, end.y - start.y), 1.0)
         cv2.arrowedLine(
             result,
-            astuple(Pixel.nearest(point=start)),
-            astuple(Pixel.nearest(point=end)),
+            astuple(PixelLocation.nearest(point=start)),
+            astuple(PixelLocation.nearest(point=end)),
             tuple(color.to_red_green_blue_bytes()),
             thickness,
             cv2.LINE_AA,

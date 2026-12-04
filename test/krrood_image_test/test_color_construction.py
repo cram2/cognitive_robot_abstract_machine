@@ -7,6 +7,7 @@ from __future__ import annotations
 
 # %% Imports
 import pytest
+import webcolors
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood_image.color import Color, NamedColor
@@ -52,22 +53,30 @@ def test_default_color_is_opaque_white() -> None:
 
 # %% Named colors
 @pytest.mark.parametrize("named_color", list(NamedColor))
-def test_a_named_color_equals_the_color_of_its_channels(
-    named_color: NamedColor,
-) -> None:
+def test_a_named_color_is_the_css_color_of_its_name(named_color: NamedColor) -> None:
     """
-    A named color is the opaque color its red, green and blue channels make.
+    A named color is the opaque color CSS gives its name.
     """
-    assert named_color == named_color._value_
-    assert hash(named_color) == hash(named_color._value_)
-    assert named_color.opacity == Color().opacity
+    assert named_color.color.to_red_green_blue_bytes() == bytes(
+        webcolors.name_to_rgb(named_color)
+    )
+    assert named_color.color.opacity == Color().opacity
 
 
-def test_a_named_color_keeps_its_value_channel() -> None:
+def test_changing_a_named_colors_color_leaves_the_name_unchanged() -> None:
     """
-    A named color's :attr:`Color.value` is its value channel, not the enum's value.
+    Each read of a named color makes a new color, so changing one changes no other.
     """
-    assert NamedColor.GREY.value == 0.5
+    changed = NamedColor.RED.color
+    changed.opacity = 0.5
+    assert NamedColor.RED.color.opacity == Color().opacity
+
+
+def test_pink_and_magenta_are_different_colors() -> None:
+    """
+    Pink is the light red of CSS, not magenta.
+    """
+    assert NamedColor.PINK.color != NamedColor.MAGENTA.color
 
 
 @pytest.mark.parametrize("named_color", list(NamedColor))

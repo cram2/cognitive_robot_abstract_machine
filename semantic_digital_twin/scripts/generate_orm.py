@@ -45,7 +45,6 @@ from semantic_digital_twin.world import (
     WorldStateBatchContextManager,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
-from krrood_image.color import NamedColor
 
 # remove classes that should not be mapped
 ignore_classes = {
@@ -57,8 +56,6 @@ ignore_classes = {
     ForwardKinematicsManager,
     RayTracer,
     MeshFileStorage,
-    # A named color is stored as the plain color it names, by its channels.
-    NamedColor,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,
     # What a USD parser builds while it reads a stage, not something a world stores.

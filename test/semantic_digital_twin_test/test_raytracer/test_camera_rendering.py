@@ -208,7 +208,7 @@ def test_body_color_assignments_preserve_bodies_sharing_a_color(
     """
     fixture = camera_intersections
     _, first_body, second_body, *_ = ray_test_world
-    color = NamedColor.RED
+    color = NamedColor.RED.color
     first_body.collision[0].color = color
     second_body.collision[0].color = color
     fixture.query.return_value.bodies = [first_body, second_body]

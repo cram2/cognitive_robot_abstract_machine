@@ -25,10 +25,10 @@ def test_color_image_keeps_its_pixels_after_database_roundtrip(
     An image read back from the database has the same bytes, shape and byte type.
     """
     image = ColorImage.uniform(
-        resolution=ImageResolution(width=7, height=5), color=NamedColor.BLACK
+        resolution=ImageResolution(width=7, height=5), color=NamedColor.BLACK.color
     ).framed(
         around=ImageBox.from_corner_and_size(left=1, top=1, width=4, height=3),
-        color=NamedColor.ORANGE,
+        color=NamedColor.ORANGE.color,
     )
     stored_image = to_dao(image)
     with in_memory_session_maker() as session:

@@ -56,7 +56,7 @@ def test_red_green_blue_converts_to_normalized_hue_saturation_value() -> None:
     Colors created from red, green and blue expose normalized hue, saturation, and
     value.
     """
-    color = NamedColor.GREEN
+    color = NamedColor.LIME.color
 
     assert color.hue == 1 / 3
     assert color.saturation == 1.0
@@ -88,7 +88,7 @@ def test_red_green_blue_and_hue_saturation_value_construction_share_equality_and
     """
     Equivalent colors constructed from either channel format share a dictionary key.
     """
-    red_green_blue_color = NamedColor.RED
+    red_green_blue_color = NamedColor.RED.color
     hue_saturation_value_color = Color(hue=0.0, saturation=1.0, value=1.0)
 
     assert hue_saturation_value_color == red_green_blue_color

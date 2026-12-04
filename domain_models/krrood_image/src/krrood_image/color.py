@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import re
 from colorsys import hsv_to_rgb, rgb_to_hsv
-from dataclasses import astuple, dataclass
-from enum import Enum
+from dataclasses import dataclass
+from enum import StrEnum
 
 import numpy as np
+import webcolors
 from typing_extensions import Self, Sequence
 
 from krrood.patterns.classproperty import classproperty
@@ -47,15 +48,6 @@ class Color:
     """
     Opacity from zero to one inclusive.
     """
-
-    def __eq__(self, other: object) -> bool:
-        """
-        A color equals every other color, of any subclass of :class:`Color`, with the
-        same hue, saturation, value and opacity.
-        """
-        if not isinstance(other, Color):
-            return NotImplemented
-        return astuple(self) == astuple(other)
 
     def set_red_green_blue(self, *, red: float, green: float, blue: float) -> None:
         """
@@ -200,42 +192,28 @@ class Color:
 # %% named colours
 
 
-class NamedColor(Color, Enum):
+class NamedColor(StrEnum):
     """
-    Opaque colors with a common name, each given by its red, green and blue channels.
-
-    .. note:: :attr:`Color.value` stays the value channel; ``_value_`` holds the member
-        as a plain :class:`Color`.
+    Opaque colors named by their CSS color keyword.
     """
 
-    PINK = 1.0, 0.0, 1.0
-    BLACK = 0.0, 0.0, 0.0
-    WHITE = 1.0, 1.0, 1.0
-    RED = 1.0, 0.0, 0.0
-    GREEN = 0.0, 1.0, 0.0
-    BLUE = 0.0, 0.0, 1.0
-    YELLOW = 1.0, 1.0, 0.0
-    CYAN = 0.0, 1.0, 1.0
-    MAGENTA = 1.0, 0.0, 1.0
-    GREY = 0.5, 0.5, 0.5
-    GRAY = 0.498, 0.498, 0.498
-    BEIGE = 1.0, 0.827, 0.6078
-    ORANGE = 1.0, 0.647, 0.0
+    PINK = "pink"
+    BLACK = "black"
+    WHITE = "white"
+    RED = "red"
+    GREEN = "green"
+    LIME = "lime"
+    BLUE = "blue"
+    YELLOW = "yellow"
+    CYAN = "cyan"
+    MAGENTA = "magenta"
+    GRAY = "gray"
+    BEIGE = "beige"
+    ORANGE = "orange"
 
-    def __new__(cls, red: float, green: float, blue: float) -> Self:
+    @property
+    def color(self) -> Color:
         """
-        Create the member, with the plain color of the given channels as its enum value.
+        A new opaque color with the red, green and blue channels CSS gives this name.
         """
-        member = object.__new__(cls)
-        member._value_ = Color.from_red_green_blue(red=red, green=green, blue=blue)
-        return member
-
-    def __init__(self, red: float, green: float, blue: float) -> None:
-        """
-        Store the hue, saturation and value of the member's enum value.
-        """
-        super().__init__(
-            hue=self._value_.hue,
-            saturation=self._value_.saturation,
-            value=self._value_.value,
-        )
+        return Color.from_hexadecimal(hexadecimal_color=webcolors.name_to_hex(self))

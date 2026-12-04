@@ -416,7 +416,7 @@ class PoseVisualization:
         corners = numpy.asarray(edges.points)
         for start, end in numpy.asarray(edges.lines):
             self.draw_line(
-                start=corners[start], end=corners[end], color=NamedColor.GREEN
+                start=corners[start], end=corners[end], color=NamedColor.GREEN.color
             )
         corners_in_front = corners[corners[:, 2] > 0]
         if len(corners_in_front) == 0:
@@ -430,7 +430,7 @@ class PoseVisualization:
             (int(left), int(top)),
             cv2.FONT_HERSHEY_SIMPLEX,
             self.label_font_scale,
-            self.blue_green_red_bytes(color=NamedColor.WHITE),
+            self.blue_green_red_bytes(color=NamedColor.WHITE.color),
             lineType=cv2.LINE_AA,
         )
 

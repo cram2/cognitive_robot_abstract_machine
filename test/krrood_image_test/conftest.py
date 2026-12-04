@@ -27,7 +27,7 @@ def black_image(resolution: ImageResolution) -> ColorImage:
     """
     An image of that size, every pixel black.
     """
-    return ColorImage.uniform(resolution=resolution, color=NamedColor.BLACK)
+    return ColorImage.uniform(resolution=resolution, color=NamedColor.BLACK.color)
 
 
 @pytest.fixture

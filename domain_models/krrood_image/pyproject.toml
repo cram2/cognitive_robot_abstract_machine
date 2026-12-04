@@ -23,6 +23,7 @@ dependencies = [
     "numpy",
     "opencv-python>=4.11.0.86",
     "typing_extensions",
+    "webcolors>=25.10.0",
 ]
 
 [project.optional-dependencies]

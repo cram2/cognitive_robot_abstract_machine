@@ -286,12 +286,12 @@ def test_predict_mask_returns_full_color_resolution_byte_mask(
     list(
         enumerate(
             (
-                NamedColor.BLUE,
-                NamedColor.GREEN,
-                NamedColor.RED,
-                NamedColor.MAGENTA,
-                NamedColor.CYAN,
-                NamedColor.BLUE,
+                NamedColor.BLUE.color,
+                NamedColor.GREEN.color,
+                NamedColor.RED.color,
+                NamedColor.MAGENTA.color,
+                NamedColor.CYAN.color,
+                NamedColor.BLUE.color,
             )
         )
     ),

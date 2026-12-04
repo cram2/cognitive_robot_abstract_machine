@@ -227,9 +227,12 @@ class ImageBox(Bounds[ImagePoint[GenericCoordinate]], Generic[GenericCoordinate]
 
 
 @dataclass(frozen=True, kw_only=True)
-class Pixel:
+class PixelLocation:
     """
-    The pixel at a column and row of an image.
+    Where a pixel lies in an image: its column and row, not its colour.
+
+    It indexes :attr:`krrood_image.image.ColorImage.pixels` as
+    ``pixels[location.row, location.column]``.
     """
 
     column: int
@@ -243,16 +246,16 @@ class Pixel:
     """
 
     @classmethod
-    def nearest(cls, *, point: ImagePoint[float]) -> Pixel:
+    def nearest(cls, *, point: ImagePoint[float]) -> PixelLocation:
         """
         :param point: A position on an image.
-        :return: The pixel it falls on.
+        :return: The location of the pixel it falls on.
         """
         return cls(column=round(point.x), row=round(point.y))
 
 
 @dataclass(kw_only=True)
-class PixelBox(Bounds[Pixel]):
+class PixelBox(Bounds[PixelLocation]):
     """
     A box of whole pixels of an image, from its top left pixel to its bottom right one.
     """
@@ -267,8 +270,8 @@ class PixelBox(Bounds[Pixel]):
         :return: The box of the pixels between those edges.
         """
         return cls(
-            lower=Pixel(column=left, row=top),
-            upper=Pixel(column=right - 1, row=bottom - 1),
+            lower=PixelLocation(column=left, row=top),
+            upper=PixelLocation(column=right - 1, row=bottom - 1),
         )
 
     @classmethod

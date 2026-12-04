@@ -110,12 +110,12 @@ class ShapeSortingPieceSet:
                 scale=Scale(
                     self.cube_edge_length, self.cube_edge_length, self.piece_height
                 ),
-                color=NamedColor.CYAN,
+                color=NamedColor.CYAN.color,
             ),
             HoleShape.CIRCLE: Cylinder(
                 width=self.cylinder_diameter,
                 height=self.piece_height,
-                color=NamedColor.CYAN,
+                color=NamedColor.CYAN.color,
             ),
             HoleShape.RECTANGLE: Box(
                 scale=Scale(
@@ -123,7 +123,7 @@ class ShapeSortingPieceSet:
                     self.rectangular_prism_length,
                     self.piece_height,
                 ),
-                color=NamedColor.YELLOW,
+                color=NamedColor.YELLOW.color,
             ),
             HoleShape.TRIANGLE: Mesh.triangular_prism(
                 self.triangular_prism_side, self.piece_height

@@ -15,7 +15,7 @@ from krrood_image.coordinates import (
     ImagePlane,
     ImagePoint,
     ImageVector,
-    Pixel,
+    PixelLocation,
     PixelBox,
     ImageResolution,
 )
@@ -221,11 +221,13 @@ def test_the_largest_centred_box_keeps_the_aspect_ratio(
 # %% whole pixels
 
 
-def test_a_position_falls_on_the_nearest_pixel() -> None:
+def test_a_position_falls_on_the_location_of_the_nearest_pixel() -> None:
     """
     A position is rounded to the pixel whose centre is closest.
     """
-    assert Pixel.nearest(point=ImagePoint(x=3.4, y=7.6)) == Pixel(column=3, row=8)
+    assert PixelLocation.nearest(point=ImagePoint(x=3.4, y=7.6)) == PixelLocation(
+        column=3, row=8
+    )
 
 
 def test_a_pixel_box_runs_from_its_top_left_pixel_to_its_bottom_right_one() -> None:
@@ -234,8 +236,8 @@ def test_a_pixel_box_runs_from_its_top_left_pixel_to_its_bottom_right_one() -> N
     """
     left, top, width, height = 10, 20, 10, 5
     box = PixelBox.between(left=left, top=top, right=left + width, bottom=top + height)
-    assert box.lower == Pixel(column=left, row=top)
-    assert box.upper == Pixel(column=left + width - 1, row=top + height - 1)
+    assert box.lower == PixelLocation(column=left, row=top)
+    assert box.upper == PixelLocation(column=left + width - 1, row=top + height - 1)
     assert (box.width, box.height) == (width, height)
 
 

@@ -13,7 +13,7 @@ simulator.
 - `krrood_image.image`: `ColorImage`, red, green and blue bytes, with drawing that
   returns a new image.
 - `krrood_image.color`: `Color`, which the semantic digital twin also uses for its
-  shapes, and `NamedColor`, the opaque colors with a common name.
+  shapes, and `NamedColor`, the opaque colors named by their CSS keyword.
 
 ```python
 from krrood_image.color import NamedColor
@@ -21,10 +21,10 @@ from krrood_image.coordinates import ImageBox, ImageResolution
 from krrood_image.image import ColorImage
 
 image = ColorImage.uniform(
-    resolution=ImageResolution(width=640, height=480), color=NamedColor.BLACK
+    resolution=ImageResolution(width=640, height=480), color=NamedColor.BLACK.color
 )
 image = image.framed(
     around=ImageBox.from_corner_and_size(left=100, top=80, width=200, height=120),
-    color=NamedColor.RED,
+    color=NamedColor.RED.color,
 )
 ```

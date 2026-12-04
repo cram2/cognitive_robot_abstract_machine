@@ -195,25 +195,27 @@ def test_filter_annotations_by_color(kitchen_environment_fixture):
     orange = kitchen_environment_fixture.get_semantic_annotation_by_name("orange")
     carrot = kitchen_environment_fixture.get_semantic_annotation_by_name("carrot")
 
-    assert filter_annotations_by_color(NamedColor.RED, [apple, orange]).tolist() == [
-        apple
-    ]
-    assert filter_annotations_by_color(NamedColor.ORANGE, [apple, orange]).tolist() == [
-        orange
-    ]
+    assert filter_annotations_by_color(
+        NamedColor.RED.color, [apple, orange]
+    ).tolist() == [apple]
+    assert filter_annotations_by_color(
+        NamedColor.ORANGE.color, [apple, orange]
+    ).tolist() == [orange]
     assert (
-        filter_annotations_by_color(NamedColor.BLUE, [apple, orange, carrot]).tolist()
+        filter_annotations_by_color(
+            NamedColor.BLUE.color, [apple, orange, carrot]
+        ).tolist()
         == []
     )
     assert filter_annotations_by_color(
-        NamedColor.ORANGE,
+        NamedColor.ORANGE.color,
         (
             semantic_annotations_on_surfaces(
                 [table1, table2], kitchen_environment_fixture
             )
         ),
     ).tolist() == [orange, carrot]
-    assert filter_annotations_by_color(NamedColor.YELLOW, []).tolist() == []
+    assert filter_annotations_by_color(NamedColor.YELLOW.color, []).tolist() == []
 
 
 def test_annotation_class_by_label():

@@ -146,7 +146,9 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
         depth_in_millimeters=np.full((2, 3), 1000, dtype=np.uint16),
         segmentation=np.full((2, 3), context.camera.root.index, dtype=np.int32),
         body_colors=[
-            BodyColorAssignment(color=NamedColor.RED, bodies=[context.camera.root])
+            BodyColorAssignment(
+                color=NamedColor.RED.color, bodies=[context.camera.root]
+            )
         ],
         camera_model=context.camera.camera_model,
     )

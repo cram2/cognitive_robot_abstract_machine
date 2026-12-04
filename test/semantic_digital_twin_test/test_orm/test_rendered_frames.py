@@ -67,7 +67,7 @@ def test_rendered_frame_retains_body_color_assignments(
             ],
         ),
         BodyColorAssignment(
-            color=NamedColor.BLUE, bodies=[Body(name=PrefixedName("third"))]
+            color=NamedColor.BLUE.color, bodies=[Body(name=PrefixedName("third"))]
         ),
     ]
     color_image = np.zeros((2, 2, 3), dtype=np.uint8)

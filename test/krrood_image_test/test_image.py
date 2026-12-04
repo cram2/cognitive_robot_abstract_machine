@@ -118,7 +118,7 @@ def test_blending_mixes_two_images_by_the_weight(
     A weight of zero keeps this image, one shows the other, and a half mixes them
     evenly.
     """
-    light = ColorImage.uniform(resolution=resolution, color=NamedColor.WHITE)
+    light = ColorImage.uniform(resolution=resolution, color=NamedColor.WHITE.color)
     white = np.iinfo(np.uint8).max
     assert black_image.blended(other=light, weight=0.0).pixels.max() == 0
     assert black_image.blended(other=light, weight=1.0).pixels.min() == white
@@ -141,6 +141,20 @@ def test_filling_a_box_paints_it_in_the_colour(black_image: ColorImage) -> None:
     assert filled.pixels[50, 50].max() == 0
 
 
+def test_filling_a_box_paints_exactly_its_pixels(black_image: ColorImage) -> None:
+    """
+    A filled box paints as many columns and rows as the box is wide and tall.
+    """
+    box = ImageBox.from_corner_and_size(left=10, top=20, width=4, height=3)
+    painted = black_image.filled(around=box, color=NamedColor.WHITE.color).pixels.any(
+        axis=2
+    )
+    assert (painted.any(axis=0).sum(), painted.any(axis=1).sum()) == (
+        box.width,
+        box.height,
+    )
+
+
 def test_framing_a_box_outlines_it_and_leaves_its_inside(
     black_image: ColorImage,
 ) -> None:
@@ -149,7 +163,7 @@ def test_framing_a_box_outlines_it_and_leaves_its_inside(
     """
     framed = black_image.framed(
         around=ImageBox.from_corner_and_size(left=20, top=20, width=60, height=40),
-        color=NamedColor.WHITE,
+        color=NamedColor.WHITE.color,
     )
     assert framed.pixels[20, 50].min() == np.iinfo(np.uint8).max
     assert framed.pixels[40, 50].max() == 0
@@ -163,8 +177,8 @@ def test_a_line_and_an_arrow_are_drawn_between_their_points(
     also draws a head.
     """
     start, end = ImagePoint(x=10, y=50), ImagePoint(x=190, y=50)
-    lined = black_image.lined(start=start, end=end, color=NamedColor.WHITE)
-    arrowed = black_image.arrowed(start=start, end=end, color=NamedColor.WHITE)
+    lined = black_image.lined(start=start, end=end, color=NamedColor.WHITE.color)
+    arrowed = black_image.arrowed(start=start, end=end, color=NamedColor.WHITE.color)
     white = np.iinfo(np.uint8).max
     assert lined.pixels[50, 100].min() == white
     assert lined.pixels[10, 100].max() == 0
