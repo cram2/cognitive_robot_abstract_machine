@@ -101,7 +101,7 @@ def test_vector_renders_arrow_anchored_at_visualisation_frame():
 def test_homogeneous_matrix_renders_axis_triad():
     frame = Body(name=PrefixedName(name="frame"))
     pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        1, 1, 1, reference_frame=frame
+        x=1, y=1, z=1, reference_frame=frame
     )
 
     markers = render(pose)
@@ -116,7 +116,7 @@ def test_homogeneous_matrix_renders_axis_triad():
 
 
 def test_pose_like_adds_text_marker_when_labeled():
-    pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, 0, 0)
+    pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0, y=0, z=0)
 
     markers = render(pose, label="goal")
 
@@ -196,7 +196,7 @@ def test_pose_like_renders_position_and_quaternion():
     """
     A transformation is drawn from its position followed by its quaternion.
     """
-    pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1, 2, 3)
+    pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1, y=2, z=3)
 
     assert rendered_value(pose).tolist() == [1, 2, 3, 0, 0, 0, 1]
 

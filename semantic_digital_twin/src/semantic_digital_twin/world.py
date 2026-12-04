@@ -2979,7 +2979,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
             root=target_frame, tip=spatial_object.reference_frame
         )
 
-        return spatial_object.transform(target_frame_T_reference_frame)
+        return spatial_object.transform(
+            target_frame_T_reference_frame=target_frame_T_reference_frame
+        )
 
     def __deepcopy__(self, memo: dict[int, Any] | None) -> World:
         """

@@ -212,7 +212,7 @@ def test_a_place_finds_the_grasp_of_the_pick_up_before_it(
         arm=robot.left_arm,
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            0.8, -1.9, 0.7, reference_frame=world.root
+            x=0.8, y=-1.9, z=0.7, reference_frame=world.root
         ),
     )
     statechart = Statechart(context=simulated_executor(extensions).context)
@@ -241,7 +241,7 @@ def test_a_place_below_a_pausing_composite_finds_the_pick_up_before_that(
         arm=robot.left_arm,
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            0.8, -1.9, 0.7, reference_frame=world.root
+            x=0.8, y=-1.9, z=0.7, reference_frame=world.root
         ),
     )
     paused_place = PausedUntilTrue(monitor=ConstTrueNode(), monitored_node=place)
@@ -561,7 +561,9 @@ def test_an_expanded_action_is_received_with_the_steps_it_runs(
     created again.
     """
     world, robot, extensions = pr2_apartment_context
-    target = Pose3Dimensional.from_xyz_rpy(1.0, 0.0, 1.0, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=1.0, y=0.0, z=1.0, reference_frame=world.root
+    )
     sent = Statechart(context=simulated_executor(extensions).context)
     sent.add_node(
         node=(

@@ -94,19 +94,25 @@ def robot_setup(request):
     with world.modify_world():
         if request.param[1] == Tracy:
             box1_transformationmatrix = (
-                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0.8, 0.5, 0.93)
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.8, y=0.5, z=0.93
+                )
             )
             box2_transformationmatrix = (
                 HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.8, -0.5, 0.93
+                    x=0.8, y=-0.5, z=0.93
                 )
             )
         elif request.param[1] == DAiSy:
             box1_transformationmatrix = (
-                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0.6, 1.0, 0.9)
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.6, y=1.0, z=0.9
+                )
             )
             box2_transformationmatrix = (
-                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0.6, 0.1, 1.2)
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.6, y=0.1, z=1.2
+                )
             )
         else:
             box1_transformationmatrix = (
@@ -453,7 +459,7 @@ def physically_simulated_block_context(stationary_block_context):
                 child=narrow_box,
                 name=PrefixedName(name="narrow_box_connection"),
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.8, 0.3, view.table.top_z + edge / 2
+                    x=0.8, y=0.3, z=view.table.top_z + edge / 2
                 ),
             )
         )

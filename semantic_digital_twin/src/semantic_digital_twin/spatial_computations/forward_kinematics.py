@@ -234,7 +234,7 @@ class ForwardKinematicsManager(ModelChangeCallback):
             map_T_root = self.forward_kinematics_for_all_bodies[i : i + 4]
             root_T_map = (
                 HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                    map_T_root
+                    f1_T_f2=map_T_root
                 )
             )
             if tip_is_world:

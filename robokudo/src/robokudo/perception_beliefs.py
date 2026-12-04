@@ -153,7 +153,13 @@ class PerceptionBelief:
         if bounding_box is not None:
             return geometry.Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
-                    *bounding_box.pose.translation, *bounding_box.pose.rotation
+                    pos_x=bounding_box.pose.translation[0],
+                    pos_y=bounding_box.pose.translation[1],
+                    pos_z=bounding_box.pose.translation[2],
+                    quat_x=bounding_box.pose.rotation[0],
+                    quat_y=bounding_box.pose.rotation[1],
+                    quat_z=bounding_box.pose.rotation[2],
+                    quat_w=bounding_box.pose.rotation[3],
                 ),
                 scale=geometry.Scale(
                     x=bounding_box.x_length,

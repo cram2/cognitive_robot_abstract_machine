@@ -607,7 +607,7 @@ three numbers (see [Rates of motion](rates_of_motion.md)).
 
 ### Roll, pitch and yaw
 
-`RotationMatrix.from_rpy(roll, pitch, yaw)` rotates first by `roll` about the x axis,
+`RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)` rotates first by `roll` about the x axis,
 then by `pitch` about the y axis, then by `yaw` about the z axis, all three axes of the
 fixed reference frame:
 
@@ -622,7 +622,7 @@ turned y axis, then about its twice-turned x axis: the ZYX Euler angles
 
 ```{code-cell} ipython3
 roll, pitch, yaw = 0.3, 0.4, 0.5
-matrix = RotationMatrix.from_rpy(roll, pitch, yaw)
+matrix = RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
 assert np.allclose(
     matrix[:3, :3], Rotation.from_euler("xyz", [roll, pitch, yaw]).as_matrix()
 )
@@ -917,10 +917,10 @@ show(lock_figure, lock_script)
 In code, at a pitch of exactly 90°:
 
 ```{code-cell} ipython3
-locked = RotationMatrix.from_rpy(0.3, math.pi / 2, 0.5)
+locked = RotationMatrix.from_rpy(roll=0.3, pitch=math.pi / 2, yaw=0.5)
 print("read back:", [round(float(angle), 3) for angle in locked.rpy])
 assert np.allclose(
-    locked, RotationMatrix.from_rpy(0.3 + 1, math.pi / 2, 0.5 + 1)
+    locked, RotationMatrix.from_rpy(roll=0.3 + 1, pitch=math.pi / 2, yaw=0.5 + 1)
 )
 ```
 
@@ -943,7 +943,7 @@ therefore call two equal rotations different. `rotational_distance` compares the
 rotations instead:
 
 ```{code-cell} ipython3
-q = Quaternion.from_rpy(0.3, 0.4, 0.5)
+q = Quaternion.from_rpy(roll=0.3, pitch=0.4, yaw=0.5)
 print("q: ", [round(value, 3) for value in q.to_list()])
 print("-q:", [round(value, 3) for value in (-q).to_list()])
 assert np.allclose(q.to_coordinate_change(), (-q).to_coordinate_change())

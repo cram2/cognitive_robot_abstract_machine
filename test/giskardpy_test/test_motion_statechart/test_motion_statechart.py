@@ -437,7 +437,7 @@ class TestTemplates:
         pre_cut_pose = Pose3Dimensional(
             position=Point3Dimensional(x=0.85, y=0.2, z=0.75, reference_frame=map_link),
             orientation=Quaternion.from_rotation_matrix(
-                RotationMatrix.from_vectors(
+                r=RotationMatrix.from_vectors(
                     x=Vector3Dimensional(z=1, reference_frame=map_link),
                     y=Vector3Dimensional(y=-1, reference_frame=map_link),
                 )

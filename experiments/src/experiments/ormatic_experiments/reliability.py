@@ -85,7 +85,7 @@ def build_cram_world():
     hsrb_world.get_body_by_name(
         name="base_footprint"
     ).parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.3, 2, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.3, y=2, z=0)
     )
     hsrb = hsrb_world.get_semantic_annotations_by_type(semantic_annotation_type=HSRB)[0]
     extensions = [

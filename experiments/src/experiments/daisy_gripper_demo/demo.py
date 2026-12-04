@@ -128,7 +128,7 @@ class DAiSyGripperDemonstration(RobotDemonstration):
         return RobotSpecification(
             semantic_annotation_type=self.used_robot,
             localization_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1, 1
+                x=1, y=1
             ),
         )
 

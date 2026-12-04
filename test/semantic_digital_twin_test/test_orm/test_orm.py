@@ -138,7 +138,9 @@ def test_insert(session):
     """
     from semantic_digital_twin.orm.ormatic_interface import BodyDAO, BoxDAO, ShapeDAO
 
-    origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1, 2, 3, 1, 2, 3)
+    origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=1, y=2, z=3, roll=1, pitch=2, yaw=3
+    )
     scale = Scale(x=1.0, y=1.0, z=1.0)
     color = Color.from_rgba(red=0.0, green=1.0, blue=1.0)
     shape1 = Box(origin=origin, scale=scale, color=color)

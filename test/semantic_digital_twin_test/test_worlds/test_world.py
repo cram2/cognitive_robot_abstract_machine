@@ -156,7 +156,7 @@ def test_set_state(world_setup):
     c2.position = 1337
     assert c2.position == 1337
     c3: Connection6DoF = world.get_connection(parent=world.root, child=bf)
-    transform = RotationMatrix.from_rpy(1, 0, 0).to_np()
+    transform = RotationMatrix.from_rpy(roll=1, pitch=0, yaw=0).to_np()
     transform[0, 3] = 69
     c3.origin = HomogeneousTransformationMatrix3Dimensional(
         data=transform, reference_frame=world.root, child_frame=bf
@@ -1094,7 +1094,7 @@ def test_merge_with_pose_rotation(world_setup, pr2_world_copy):
     assert fk_base[1, 3] == pytest.approx(1.0, abs=1e-6)
     assert fk_base[2, 3] == pytest.approx(0.0, abs=1e-6)
     np.testing.assert_array_almost_equal(
-        RotationMatrix.from_rpy(0, 0, np.pi / 2).to_np()[:3, :3],
+        RotationMatrix.from_rpy(roll=0, pitch=0, yaw=np.pi / 2).to_np()[:3, :3],
         fk_base[:3, :3],
         decimal=6,
     )
@@ -1884,7 +1884,7 @@ def test_set_omni_after_copy(pr2_world_state_reset):
     pr2_copy.get_body_by_name(
         name="base_footprint"
     ).parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(10, 10, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=10, y=10, z=0)
     )
     pr2_copy.notify_state_change()
 
@@ -2237,10 +2237,10 @@ def test_a_connection_leaves_the_offset_it_is_given_without_frames(
     """
     world, l1, l2, bf, r1, r2 = world_setup
     parent_T_connection = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0.1, 0.2, 0.3
+        x=0.1, y=0.2, z=0.3
     )
     connection_T_child = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0.3, 0.2, 0.1
+        x=0.3, y=0.2, z=0.1
     )
 
     with world.modify_world():
@@ -2827,7 +2827,7 @@ def test_reset_state_context(pr2_world_state_reset):
         pr2_world_state_reset.get_body_by_name(
             name="base_footprint"
         ).parent_connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(10, 10, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=10, y=10, z=0)
         )
     assert np.allclose(state_copy, pr2_world_state_reset.state._data)
 

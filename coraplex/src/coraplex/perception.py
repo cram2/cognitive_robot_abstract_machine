@@ -438,13 +438,13 @@ class RoboKudoPerception(PerceptionInterface):
         return Detection(
             semantic_annotation=query.semantic_annotation,
             pose=Pose3Dimensional.from_xyz_quaternion(
-                pose_stamped.pose.position.x,
-                pose_stamped.pose.position.y,
-                pose_stamped.pose.position.z,
-                pose_stamped.pose.orientation.x,
-                pose_stamped.pose.orientation.y,
-                pose_stamped.pose.orientation.z,
-                pose_stamped.pose.orientation.w,
+                pos_x=pose_stamped.pose.position.x,
+                pos_y=pose_stamped.pose.position.y,
+                pos_z=pose_stamped.pose.position.z,
+                quat_x=pose_stamped.pose.orientation.x,
+                quat_y=pose_stamped.pose.orientation.y,
+                quat_z=pose_stamped.pose.orientation.z,
+                quat_w=pose_stamped.pose.orientation.w,
                 reference_frame=world.get_kinematic_structure_entity_by_name(
                     name=pose_stamped.header.frame_id
                 ),

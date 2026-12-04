@@ -147,7 +147,7 @@ class BaseWorldDescriptor:
         center_y = (bb.min_y + bb.max_y) / 2
         center_z = (bb.min_z + bb.max_z) / 2
         mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -center_x, -center_y, -center_z, 0, 0, 0
+            x=-center_x, y=-center_y, z=-center_z, roll=0, pitch=0, yaw=0
         )
 
     def build_objects(

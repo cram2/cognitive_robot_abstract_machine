@@ -202,7 +202,7 @@ class Sage10kGymDemo(Sage10kAbstractDemoHSRB):
     @property
     def place_pose(self) -> Pose3Dimensional:
         return Pose3Dimensional.from_xyz_rpy(
-            -0.15, 4.55, 0.865, yaw=np.pi / 2, reference_frame=self.world.root
+            x=-0.15, y=4.55, z=0.865, yaw=np.pi / 2, reference_frame=self.world.root
         )
 
     @property
@@ -798,7 +798,7 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self):
-        return Pose3Dimensional.from_xyz_rpy(3.8, 6.5)
+        return Pose3Dimensional.from_xyz_rpy(x=3.8, y=6.5)
 
     @property
     def pickup_navigation_pose(self) -> Pose2Dimensional:
@@ -812,7 +812,7 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
     @property
     def place_pose(self) -> Pose3Dimensional:
         return Pose3Dimensional.from_xyz_rpy(
-            4.41, 4.46, z=0.368, reference_frame=self.world.root
+            x=4.41, y=4.46, z=0.368, reference_frame=self.world.root
         )
 
     @property
@@ -930,7 +930,7 @@ class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self):
-        return Pose3Dimensional.from_xyz_rpy(18.5, 8)
+        return Pose3Dimensional.from_xyz_rpy(x=18.5, y=8)
 
     @property
     def pickup_navigation_pose(self) -> Pose2Dimensional:
@@ -944,7 +944,7 @@ class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
     @property
     def place_pose(self) -> Pose3Dimensional:
         return Pose3Dimensional.from_xyz_rpy(
-            0.32, 5.81, 0.588, yaw=np.pi / 2, reference_frame=self.world.root
+            x=0.32, y=5.81, z=0.588, yaw=np.pi / 2, reference_frame=self.world.root
         )
 
     @property
@@ -1013,7 +1013,7 @@ class Sage10kAmericanBuffetDemo(Sage10kAbstractDemoHSRB):
     @property
     def robot_starting_pose(self):
         return Pose3Dimensional.from_xyz_rpy(
-            5.45, 13.00, reference_frame=self.world.root
+            x=5.45, y=13.00, reference_frame=self.world.root
         )
 
     @property
@@ -1067,7 +1067,7 @@ class Sage10kAmericanBuffetDemo(Sage10kAbstractDemoHSRB):
     @property
     def place_pose(self) -> Pose3Dimensional:
         return Pose3Dimensional.from_xyz_rpy(
-            7.61, 0.997, 0.6, yaw=np.pi / 2, reference_frame=self.world.root
+            x=7.61, y=0.997, z=0.6, yaw=np.pi / 2, reference_frame=self.world.root
         )
 
     @property

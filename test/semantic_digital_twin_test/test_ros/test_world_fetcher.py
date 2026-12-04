@@ -168,7 +168,7 @@ def test_world_fetching(rclpy_node):
         name="body_2"
     ).parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, 1, 1, reference_frame=world.get_body_by_name(name="body_1")
+            x=1, y=1, z=1, reference_frame=world.get_body_by_name(name="body_1")
         )
     )
     fetcher = FetchWorldServer(node=rclpy_node, world=world)
@@ -239,7 +239,7 @@ def test_fetched_world_accepts_new_specification_spawns(rclpy_node):
         ).spawn(
             world=fetched_world,
             parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1, 0, shelf_scale.z / 2, reference_frame=fetched_world.root
+                x=1, y=0, z=shelf_scale.z / 2, reference_frame=fetched_world.root
             ),
         )
         shelf.add(
@@ -247,7 +247,7 @@ def test_fetched_world_accepts_new_specification_spawns(rclpy_node):
                 world=fetched_world,
                 name="shelf_layer1",
                 world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    1, 0, 0.283, reference_frame=fetched_world.root
+                    x=1, y=0, z=0.283, reference_frame=fetched_world.root
                 ),
                 scale=Scale(x=0.305, y=0.85, z=0.018),
             )

@@ -28,7 +28,7 @@ def origin() -> HomogeneousTransformationMatrix3Dimensional:
             kinematic_structure_entity=Body(name=PrefixedName(name="map"))
         )
     return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        1, 2, 3, reference_frame=world.root
+        x=1, y=2, z=3, reference_frame=world.root
     )
 
 

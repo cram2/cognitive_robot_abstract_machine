@@ -186,7 +186,7 @@ class ScenePlacement:
         :return: The placement as a transform.
         """
         return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            self.x, self.y, self.z, pitch=self.pitch, yaw=self.yaw
+            x=self.x, y=self.y, z=self.z, pitch=self.pitch, yaw=self.yaw
         )
 
     def pose(self, *, reference_frame: KinematicStructureEntity) -> Pose3Dimensional:
@@ -195,9 +195,9 @@ class ScenePlacement:
         :return: The placement as a pose in `reference_frame`.
         """
         return Pose3Dimensional.from_xyz_rpy(
-            self.x,
-            self.y,
-            self.z,
+            x=self.x,
+            y=self.y,
+            z=self.z,
             pitch=self.pitch,
             yaw=self.yaw,
             reference_frame=reference_frame,

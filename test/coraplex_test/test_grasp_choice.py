@@ -80,7 +80,7 @@ def test_pick_up_keeps_its_grasp_even_when_it_cannot_be_reached(pr2_apartment_co
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     arm = view.left_arm
     view.root.parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(10, 10, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=10, y=10, z=0)
     )
     world.notify_state_change()
     out_of_reach = np.linalg.norm(

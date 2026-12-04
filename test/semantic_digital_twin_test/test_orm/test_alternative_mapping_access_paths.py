@@ -99,7 +99,9 @@ def test_every_field_of_an_alternative_mapping_is_reachable_on_its_domain_class(
     [
         (
             RotationMatrixMapping,
-            lambda axis, angle: RotationMatrix.from_axis_angle(AxisAngle(axis, angle)),
+            lambda axis, angle: RotationMatrix.from_axis_angle(
+                axis_angle=AxisAngle(axis, angle)
+            ),
         ),
         (
             HomogeneousTransformationMatrix3DimensionalMapping,

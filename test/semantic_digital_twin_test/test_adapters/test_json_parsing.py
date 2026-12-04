@@ -64,7 +64,7 @@ def test_body_json_serialization():
     collision = [
         Box(
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                0, 1, 0, 0, 0, 1, body
+                x=0, y=1, z=0, roll=0, pitch=0, yaw=1, reference_frame=body
             )
         )
     ]
@@ -497,11 +497,19 @@ def test_joint_state_resolves_the_connection_it_was_built_from():
         Point2Dimensional(1.0, 2.0),
         Vector3Dimensional(1.0, 2.0, 3.0),
         Quaternion(0.0, 0.0, 0.0, 1.0),
-        RotationMatrix.from_rpy(0.1, 0.2, 0.3),
+        RotationMatrix.from_rpy(roll=0.1, pitch=0.2, yaw=0.3),
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1.0, 2.0, 3.0, 0.1, 0.2, 0.3
+            x=1.0, y=2.0, z=3.0, roll=0.1, pitch=0.2, yaw=0.3
         ),
-        Pose3Dimensional.from_xyz_quaternion(1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1.0),
+        Pose3Dimensional.from_xyz_quaternion(
+            pos_x=1.0,
+            pos_y=2.0,
+            pos_z=3.0,
+            quat_x=0.0,
+            quat_y=0.0,
+            quat_z=0.0,
+            quat_w=1.0,
+        ),
         Pose2Dimensional.from_xy_yaw(x=1.0, y=2.0, yaw=0.3),
     ],
 )
@@ -578,24 +586,38 @@ def symbolic_vector3(variable: FloatVariable, frame: Body) -> Vector3Dimensional
 
 
 def symbolic_quaternion(variable: FloatVariable, frame: Body) -> Quaternion:
-    return Quaternion.from_rpy(variable, 0.2, 0.3, reference_frame=frame)
+    return Quaternion.from_rpy(roll=variable, pitch=0.2, yaw=0.3, reference_frame=frame)
 
 
 def symbolic_rotation_matrix(variable: FloatVariable, frame: Body) -> RotationMatrix:
-    return RotationMatrix.from_rpy(variable, 0.2, 0.3, reference_frame=frame)
+    return RotationMatrix.from_rpy(
+        roll=variable, pitch=0.2, yaw=0.3, reference_frame=frame
+    )
 
 
 def symbolic_transformation_matrix(
     variable: FloatVariable, frame: Body
 ) -> HomogeneousTransformationMatrix3Dimensional:
     return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        variable, 2.0, 3.0, 0.1, variable, 0.3, reference_frame=frame
+        x=variable,
+        y=2.0,
+        z=3.0,
+        roll=0.1,
+        pitch=variable,
+        yaw=0.3,
+        reference_frame=frame,
     )
 
 
 def symbolic_pose(variable: FloatVariable, frame: Body) -> Pose3Dimensional:
     return Pose3Dimensional.from_xyz_rpy(
-        variable, 2.0, 3.0, 0.1, variable, 0.3, reference_frame=frame
+        x=variable,
+        y=2.0,
+        z=3.0,
+        roll=0.1,
+        pitch=variable,
+        yaw=0.3,
+        reference_frame=frame,
     )
 
 
@@ -645,7 +667,7 @@ def test_a_transformation_over_a_variable_keeps_its_child_frame():
     # the transformation does not keep its variable alive, so the test has to
     variable = FloatVariable(name="muh")
     transformation = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        variable,
+        x=variable,
         reference_frame=reference_frame,
         child_frame=child_frame,
     )
