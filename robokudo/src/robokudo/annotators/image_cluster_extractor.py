@@ -1,5 +1,6 @@
 """Extract object clusters using hue, saturation, and value bounds and depth images."""
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -12,7 +13,6 @@ import cv2
 import numpy as np
 import open3d
 
-# %% Imports
 from krrood.patterns.field_metadata import JSONMetadata
 from py_trees.common import Status
 from semantic_digital_twin.world_description.geometry import Color

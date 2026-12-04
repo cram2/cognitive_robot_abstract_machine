@@ -1,5 +1,6 @@
 """Clip annotator configuration and annotation behavior."""
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -9,7 +10,6 @@ import faiss
 import numpy as np
 import torch
 
-# %% Imports
 from PIL import Image
 from transformers import CLIPModel, CLIPProcessor
 from typing_extensions import TYPE_CHECKING

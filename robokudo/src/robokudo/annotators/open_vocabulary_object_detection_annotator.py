@@ -2,6 +2,7 @@
 Open-vocabulary object detection with optional Segment Anything masks.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -14,7 +15,6 @@ import numpy
 import py_trees
 import torch
 
-# %% Imports
 from semantic_digital_twin.world_description.geometry import Color
 from transformers import Owlv2ForObjectDetection, Owlv2Processor
 from typing_extensions import TYPE_CHECKING

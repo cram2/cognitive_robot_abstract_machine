@@ -4,6 +4,7 @@ This module provides a minimal, pure-Python annotator that fits primitive
 shape models to segmented object point clouds.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -13,7 +14,6 @@ from dataclasses import dataclass, field
 import numpy as np
 import open3d as o3d
 
-# %% Imports
 from py_trees.common import Status
 from typing_extensions import Any
 

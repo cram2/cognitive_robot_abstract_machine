@@ -3,13 +3,13 @@ Acquire sensor data from one camera interface and initialize the pipeline data
 structures.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
 from timeit import default_timer
 
-# %% Imports
 from py_trees.common import Status
 from py_trees.composites import Sequence
 from py_trees.display import unicode_tree

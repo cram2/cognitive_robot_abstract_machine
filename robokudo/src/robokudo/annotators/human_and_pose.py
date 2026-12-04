@@ -10,9 +10,9 @@ clearly visible keypoint.
    The model needs the packages of RoboKudo's optional ``dev`` extra.
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path

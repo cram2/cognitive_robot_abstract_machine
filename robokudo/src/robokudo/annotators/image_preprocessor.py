@@ -12,6 +12,7 @@ This module provides an annotator for:
    Depth values are expected to be in millimeters.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -23,7 +24,6 @@ import cv2
 import numpy
 import open3d
 
-# %% Imports
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 

@@ -2,9 +2,9 @@
 Exceptions raised by RoboKudo annotators.
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 from dataclasses import dataclass
 
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution

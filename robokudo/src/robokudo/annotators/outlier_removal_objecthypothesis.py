@@ -17,6 +17,7 @@ Authors:
 * Naser Azizi
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -27,7 +28,6 @@ import numpy as np
 import open3d as o3d
 from krrood.patterns.called_positionally import called_positionally
 
-# %% Imports
 from py_trees.common import Status
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.parameter import Parameter

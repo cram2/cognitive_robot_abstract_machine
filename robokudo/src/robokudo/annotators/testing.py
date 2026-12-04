@@ -18,6 +18,7 @@ The module is used for:
 * Debug visualization
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -30,7 +31,6 @@ import cv2
 import numpy as np
 from krrood.patterns.called_positionally import called_positionally
 
-# %% Imports
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 from py_trees.composites import Sequence

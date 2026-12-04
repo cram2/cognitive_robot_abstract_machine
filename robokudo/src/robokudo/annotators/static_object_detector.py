@@ -9,6 +9,7 @@ The detector can create object hypotheses with poses, masks, and class labels.
    All poses are defined relative to the camera frame by default unless pose_in_world_coordinates is True.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -24,7 +25,6 @@ from krrood_spatial_math.spatial_types import (
 )
 from py_trees.common import Status
 
-# %% Imports
 from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import TYPE_CHECKING
 

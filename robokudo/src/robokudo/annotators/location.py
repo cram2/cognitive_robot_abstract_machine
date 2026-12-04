@@ -18,12 +18,12 @@ The module is used for:
 * Region-based filtering
 """
 
+# %% Imports
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from timeit import default_timer
 
-# %% Imports
 from py_trees.common import Status
 from semantic_digital_twin.world_description.world_entity import Region
 from typing_extensions import TYPE_CHECKING

@@ -17,6 +17,7 @@ The module uses:
    Histogram plotting is optional and can be disabled for performance.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -28,7 +29,6 @@ from timeit import default_timer
 import cv2
 import numpy as np
 
-# %% Imports
 from matplotlib import pyplot as plt
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING

@@ -5,11 +5,11 @@ This module provides an annotator for visualizing camera viewpoints and referenc
 in 3D space using Open3D.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
 
-# %% Imports
 from dataclasses import dataclass
 
 import open3d as o3d

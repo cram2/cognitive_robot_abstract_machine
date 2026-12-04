@@ -12,6 +12,7 @@ This module provides an annotator for:
    Cropping can be done in either sensor coordinates (default) or world coordinates.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -21,7 +22,6 @@ from timeit import default_timer
 import cv2
 import open3d
 
-# %% Imports
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 

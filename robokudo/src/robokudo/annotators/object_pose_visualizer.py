@@ -5,11 +5,11 @@ This module provides an annotator for visualizing the poses of detected objects 
 2D (image overlays) and 3D (coordinate frames) representations.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
 
-# %% Imports
 from dataclasses import dataclass
 from timeit import default_timer
 

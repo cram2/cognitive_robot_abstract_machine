@@ -18,6 +18,7 @@ The module is used for:
 * Asynchronous data exchange
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -30,7 +31,6 @@ import rclpy
 from geometry_msgs.msg import PoseStamped
 from krrood.patterns.called_positionally import called_positionally
 
-# %% Imports
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 from rclpy.action import CancelResponse, GoalResponse

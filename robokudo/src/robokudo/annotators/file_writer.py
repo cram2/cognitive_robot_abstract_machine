@@ -19,6 +19,7 @@ The module uses:
    Designed to work with robokudo.io.file_reader_interface.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import json
@@ -30,7 +31,6 @@ from timeit import default_timer
 import cv2
 from krrood.adapters.json_serializer import to_json
 
-# %% Imports
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator

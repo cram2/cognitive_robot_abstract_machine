@@ -2,11 +2,11 @@
 The base of annotators that classify perceived objects with a zero-shot model.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
 
-# %% Imports
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field

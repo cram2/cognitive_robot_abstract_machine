@@ -19,6 +19,7 @@ The plane detection uses:
    Plane visualization includes both inlier points and a mesh model.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
@@ -30,7 +31,6 @@ from timeit import default_timer
 import numpy as np
 import open3d
 
-# %% Imports
 from py_trees.common import Status
 
 from robokudo.annotators.core import ThreadedAnnotator

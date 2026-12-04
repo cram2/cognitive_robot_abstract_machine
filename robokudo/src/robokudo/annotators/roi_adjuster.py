@@ -5,12 +5,12 @@ boundaries for object hypotheses. It can grow or shrink ROIs and their associate
 masks by a specified pixel offset.
 """
 
+# %% Imports
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from timeit import default_timer
 
-# %% Imports
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator

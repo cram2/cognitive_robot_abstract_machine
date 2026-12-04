@@ -11,11 +11,11 @@ This module provides an annotator for:
    The pipeline will remain in RUNNING state until triggered.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
 
-# %% Imports
 from dataclasses import dataclass
 
 from py_trees.blackboard import Blackboard

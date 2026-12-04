@@ -9,9 +9,9 @@ using HSV color space segmentation.
    The non-numba version of color counting may contain bugs in color counting.
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 import copy
 import logging
 from dataclasses import dataclass, field

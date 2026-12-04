@@ -4,6 +4,7 @@ World visualization for RoboKudo.
 This annotator visualizes predefined objects and regions from a world descriptor.
 """
 
+# %% Imports
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,7 +14,6 @@ import numpy as np
 import open3d
 import py_trees
 
-# %% Imports
 from semantic_digital_twin.world_description.world_entity import Body, Region
 
 import robokudo.annotators.core

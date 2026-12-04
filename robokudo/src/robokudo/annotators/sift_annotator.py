@@ -2,11 +2,11 @@
 Extract and match SIFT features on object hypotheses across camera observations.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import colorsys
 
-# %% Imports
 from dataclasses import dataclass, field
 
 import cv2

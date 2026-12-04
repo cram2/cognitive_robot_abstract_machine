@@ -2,11 +2,11 @@
 6D pose estimation and tracking of classified object hypotheses whose meshes are known.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import logging
 
-# %% Imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum, auto

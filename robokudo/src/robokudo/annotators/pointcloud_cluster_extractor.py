@@ -13,6 +13,7 @@ The module uses DBSCAN clustering and oriented bounding boxes (OBB) for object d
    The clustering process requires a plane annotation in the CAS to function.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -24,7 +25,6 @@ import cv2
 import numpy as np
 import open3d
 
-# %% Imports
 from matplotlib import pyplot as plt
 from py_trees.common import Status
 from scipy.spatial.transform import Rotation as R

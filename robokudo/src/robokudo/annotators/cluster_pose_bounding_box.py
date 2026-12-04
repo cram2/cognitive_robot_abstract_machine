@@ -3,6 +3,7 @@ Estimate object poses and oriented bounding boxes from point clusters.
 The default orientation aligns the vertical axis with the world frame.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -15,7 +16,6 @@ import cv2
 import numpy.linalg
 import open3d as o3d
 
-# %% Imports
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 

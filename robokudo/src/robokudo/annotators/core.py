@@ -16,9 +16,9 @@ This module provides base classes for implementing annotators in RoboKudo.
     * Action client integration
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 import logging
 import threading
 import time

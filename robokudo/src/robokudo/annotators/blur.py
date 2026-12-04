@@ -11,6 +11,7 @@ blur exceeds a threshold.
    * Lower values indicate more blur
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -19,7 +20,6 @@ from timeit import default_timer
 
 import cv2
 
-# %% Imports
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 

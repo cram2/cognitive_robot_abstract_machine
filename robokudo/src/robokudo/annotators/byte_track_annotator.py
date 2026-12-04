@@ -2,12 +2,12 @@
 Track detected object hypotheses across successive camera observations.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
 import logging
 
-# %% Imports
 from dataclasses import dataclass, field
 
 import numpy as np

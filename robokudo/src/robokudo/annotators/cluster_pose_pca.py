@@ -19,12 +19,12 @@ The module uses:
    Requires at least 10 points per object hypothesis.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
 import logging
 
-# %% Imports
 from dataclasses import dataclass
 from timeit import default_timer
 

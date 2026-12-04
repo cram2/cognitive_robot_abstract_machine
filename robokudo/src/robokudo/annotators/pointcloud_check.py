@@ -18,6 +18,7 @@ The annotator supports:
    Point cloud must be available in CAS under CASViews.CLOUD.
 """
 
+# %% Imports
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -25,7 +26,6 @@ from timeit import default_timer
 
 import open3d as o3d
 
-# %% Imports
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator

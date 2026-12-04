@@ -10,6 +10,7 @@ This module provides an annotator for:
    Regions are defined in a shared semantic_digital_twin World.
 """
 
+# %% Imports
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -17,7 +18,6 @@ from timeit import default_timer
 
 import open3d as o3d
 
-# %% Imports
 from py_trees.common import Status
 from semantic_digital_twin.world_description.world_entity import Region
 

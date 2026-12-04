@@ -17,11 +17,11 @@ The module is used for:
 * Quick prototyping
 """
 
+# %% Imports
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-# %% Imports
 from py_trees.common import Status
 from typing_extensions import Callable
 

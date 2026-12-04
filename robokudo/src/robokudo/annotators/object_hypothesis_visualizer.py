@@ -4,6 +4,7 @@ This module provides an annotator for visualizing object hypotheses in both
 2D (image overlays) and 3D (point clouds) representations.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
@@ -16,7 +17,6 @@ import cv2
 import open3d as o3d
 import trimesh
 
-# %% Imports
 from py_trees.common import Status
 from semantic_digital_twin.world_description.geometry import Mesh
 from semantic_digital_twin.world_description.world_entity import Body

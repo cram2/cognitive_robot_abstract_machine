@@ -18,9 +18,9 @@ The module is used for:
 * Output buffer management
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 from dataclasses import dataclass
 
 from py_trees.blackboard import Blackboard

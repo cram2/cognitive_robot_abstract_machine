@@ -13,9 +13,9 @@ class, that carries the detected class as a classification. Optionally:
    The models need the packages of RoboKudo's optional ``dev`` extra.
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 import json
 from dataclasses import dataclass, field
 from pathlib import Path

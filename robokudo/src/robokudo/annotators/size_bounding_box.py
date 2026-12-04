@@ -2,12 +2,12 @@
 Estimate object dimensions from oriented bounding boxes of their point clouds.
 """
 
+# %% Imports
 from __future__ import annotations
 
 import copy
 import logging
 
-# %% Imports
 from dataclasses import dataclass
 from timeit import default_timer
 
