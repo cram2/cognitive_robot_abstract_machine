@@ -421,7 +421,7 @@ class ObjectTypeClassifier:
     keyword decides the category.
     """
 
-    def classify(self, raw_type: str) -> ObjectType:
+    def classify(self, *, raw_type: str) -> ObjectType:
         """
         Return the :class:`ObjectType` category whose keywords best match *raw_type*.
 
@@ -472,7 +472,7 @@ class ShelfMembershipClassifier:
     Keywords identifying shelf-like furniture, matched as substrings of the raw name.
     """
 
-    def is_shelf_like(self, raw_type: str) -> bool:
+    def is_shelf_like(self, *, raw_type: str) -> bool:
         """
         Decide whether a raw furniture name describes shelf-like storage furniture.
 

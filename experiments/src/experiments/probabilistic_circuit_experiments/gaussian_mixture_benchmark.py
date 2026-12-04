@@ -321,7 +321,7 @@ def main(datasets_to_run: Sequence[Dataset] = tuple(Dataset)):
     for dataset in datasets_to_run:
         print(
             TypstRenderer(experiments_table=benchmark(dataset)).render_figure(
-                f"Gaussian mixtures and joint probability trees fitted and scored on "
+                caption=f"Gaussian mixtures and joint probability trees fitted and scored on "
                 f"the whole {dataset} dataset. Higher log-likelihoods are better. Node "
                 f"counts are not comparable across methods."
             )

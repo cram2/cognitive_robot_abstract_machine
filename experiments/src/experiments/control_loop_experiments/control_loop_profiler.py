@@ -222,7 +222,7 @@ class PhaseSamples(SubclassJSONSerializer):
         """
         return float(np.max(self.inclusive_durations))
 
-    def inclusive_percentile(self, percentile: float) -> float:
+    def inclusive_percentile(self, *, percentile: float) -> float:
         """
         Seconds below which the given share of calls stayed.
 
@@ -240,7 +240,7 @@ class PhaseSamples(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         """
         Rebuild the samples, turning the stored path back into the tuple that keys it.
 
@@ -328,7 +328,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         """
         return self.control_cycle.inclusive_mean / self.control_dt
 
-    def children_of(self, path: PhasePath) -> list[PhaseSamples]:
+    def children_of(self, *, path: PhasePath) -> list[PhaseSamples]:
         """
         The phases that were called directly by the phase at the given path.
 
@@ -352,7 +352,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         """
         Rebuild a profile, keying the phases by the path each one carries.
 
@@ -452,7 +452,7 @@ class ControlLoopProfiler(AbstractContextManager):
 
     def __enter__(self) -> ControlLoopProfiler:
         for definition in self.phase_definitions:
-            self._install_phase(definition)
+            self._install_phase(definition=definition)
         self._install_compile_measurement()
         self._started_at = time.perf_counter()
         return self
@@ -476,7 +476,7 @@ class ControlLoopProfiler(AbstractContextManager):
             phases=self.phases,
         )
 
-    def _install_phase(self, definition: PhaseDefinition) -> None:
+    def _install_phase(self, *, definition: PhaseDefinition) -> None:
         """
         Replace the method of the definition by a wrapper that times it.
 
@@ -499,11 +499,20 @@ class ControlLoopProfiler(AbstractContextManager):
             finally:
                 open_phases.pop()
                 duration = time.perf_counter() - phase.started_at
-                self._record(path, duration, duration - phase.time_spent_in_children)
+                self._record(
+                    path=path,
+                    inclusive=duration,
+                    exclusive=duration - phase.time_spent_in_children,
+                )
                 if open_phases:
                     open_phases[-1].time_spent_in_children += duration
 
-        self._replace_method(definition.owner, definition.method_name, original, timed)
+        self._replace_method(
+            owner=definition.owner,
+            method_name=definition.method_name,
+            original=original,
+            replacement=timed,
+        )
 
     def _install_compile_measurement(self) -> None:
         """
@@ -518,10 +527,16 @@ class ControlLoopProfiler(AbstractContextManager):
             finally:
                 self.compile_duration = time.perf_counter() - started_at
 
-        self._replace_method(StatechartExecutor, "compile", original, timed)
+        self._replace_method(
+            owner=StatechartExecutor,
+            method_name="compile",
+            original=original,
+            replacement=timed,
+        )
 
     def _replace_method(
         self,
+        *,
         owner: type[Any],
         method_name: str,
         original: Callable[..., Any],
@@ -553,7 +568,7 @@ class ControlLoopProfiler(AbstractContextManager):
         """
         return self._open_phases.stack
 
-    def _record(self, path: PhasePath, inclusive: float, exclusive: float) -> None:
+    def _record(self, *, path: PhasePath, inclusive: float, exclusive: float) -> None:
         """
         Remember one measurement of the phase at the given path.
 

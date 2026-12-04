@@ -210,7 +210,7 @@ class RunGroup:
         values = measurement.values(runs=finished).dropna().tolist()
         if not values:
             return None
-        return MeanAndStandardDeviation.from_measurements(values)
+        return MeanAndStandardDeviation.from_measurements(measurements=values)
 
 
 @dataclass(kw_only=True)
@@ -626,10 +626,10 @@ class BenchmarkReport:
                 SortabilityRow(
                     mechanism=mechanism,
                     variance_sortability=MeanAndStandardDeviation.from_measurements(
-                        variance.dropna().tolist()
+                        measurements=variance.dropna().tolist()
                     ),
                     coefficient_of_determination_sortability=MeanAndStandardDeviation.from_measurements(
-                        Measurement.COEFFICIENT_OF_DETERMINATION_SORTABILITY.values(
+                        measurements=Measurement.COEFFICIENT_OF_DETERMINATION_SORTABILITY.values(
                             runs=of_mechanism
                         )
                         .dropna()

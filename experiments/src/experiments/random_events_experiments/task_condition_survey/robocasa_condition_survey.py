@@ -110,5 +110,7 @@ class RoboCasaConditionSurvey(ComputedConditionReader):
         :raises SuiteSourceNotFound: When RoboCasa is not installed.
         """
         return cls(
-            task_root=cls.installed_source_directory("robocasa", "environments/kitchen")
+            task_root=cls.installed_source_directory(
+                package_name="robocasa", tasks_within="environments/kitchen"
+            )
         )

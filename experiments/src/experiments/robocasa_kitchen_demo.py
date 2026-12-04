@@ -126,7 +126,7 @@ class KitchenSceneSummary:
 
     @classmethod
     def from_world(
-        cls, world: World, layout: LayoutType, style: StyleType
+        cls, *, world: World, layout: LayoutType, style: StyleType
     ) -> KitchenSceneSummary:
         """
         Build a summary from a loaded kitchen world.
@@ -484,7 +484,12 @@ def main() -> None:
 
     world = load_kitchen(layout, style)
     logger.info("%s", world.root.name)
-    logger.info("%s", KitchenSceneSummary.from_world(world, layout, style).render())
+    logger.info(
+        "%s",
+        KitchenSceneSummary.from_world(
+            world=world, layout=layout, style=style
+        ).render(),
+    )
 
     # Spawn the robot (a one-off topology change) before starting the publisher, then start the
     # publisher, then perform the plan: this way the publisher is already live and shows the robot

@@ -205,7 +205,7 @@ def test_content_frame_yaw_adds_the_offset_to_the_shelfs_own_yaw() -> None:
     offset_degrees = 30.0
 
     content_frame_yaw = RelationalCircuitExperimentShelf.content_frame_yaw(
-        shelf_yaw_radians, offset_degrees=offset_degrees
+        shelf_yaw_radians=shelf_yaw_radians, offset_degrees=offset_degrees
     )
 
     assert content_frame_yaw == pytest.approx(
@@ -285,8 +285,10 @@ def test_the_corpus_interior_matches_the_shelfs_learned_dimensions() -> None:
     wide = _make_shelf(scale=Scale(x=0.40, y=1.43, z=1.5))
 
     corpus_wall_thickness = 0.03
-    narrow_footprint = narrow.corpus_footprint(corpus_wall_thickness)
-    wide_footprint = wide.corpus_footprint(corpus_wall_thickness)
+    narrow_footprint = narrow.corpus_footprint(
+        corpus_wall_thickness=corpus_wall_thickness
+    )
+    wide_footprint = wide.corpus_footprint(corpus_wall_thickness=corpus_wall_thickness)
     assert narrow_footprint.y == pytest.approx(
         0.62 + 2 * corpus_wall_thickness, abs=1e-6
     )
@@ -440,7 +442,7 @@ def test_a_shelf_without_mesh_candidates_matches_no_meshes() -> None:
     shelf = _make_shelf(relative_heights=(0.3, 1.0))
     shelf.source_ids = None
 
-    matches = shelf.match_meshes(shelf.layers_with_geometry())
+    matches = shelf.match_meshes(layers=shelf.layers_with_geometry())
 
     assert matches == {layer_index: {} for layer_index in range(len(shelf.layers))}
 

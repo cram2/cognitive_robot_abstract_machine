@@ -138,13 +138,16 @@ def test_the_default_route_names_the_interface_it_leaves_over(tmp_path):
 def test_an_interface_with_no_wireless_entry_is_wired(tmp_path):
     machine = build_machine(tmp_path, WIRED_ROUTE, wireless=False, **TUNED)
 
-    assert not machine.is_wireless("eth0")
+    assert not machine.is_wireless(interface="eth0")
 
 
 def test_a_setting_is_read_as_the_number_the_kernel_reports(tmp_path):
     machine = build_machine(tmp_path, WIRED_ROUTE, wireless=False, **TUNED)
 
-    assert machine.read(KernelSetting.FRAGMENT_LIFETIME) == TUNED["FRAGMENT_LIFETIME"]
+    assert (
+        machine.read(setting=KernelSetting.FRAGMENT_LIFETIME)
+        == TUNED["FRAGMENT_LIFETIME"]
+    )
 
 
 # %% the check

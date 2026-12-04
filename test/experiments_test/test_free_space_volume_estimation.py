@@ -61,7 +61,9 @@ def test_watertight_mesh_containment_matches_the_real_geometry():
 
     points = np.array([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]])
 
-    np.testing.assert_array_equal(containment_checker.contains(points), [True, False])
+    np.testing.assert_array_equal(
+        containment_checker.contains(points=points), [True, False]
+    )
 
 
 def _non_watertight_ring_mesh() -> trimesh.Trimesh:
@@ -106,17 +108,17 @@ def test_non_watertight_mesh_is_convex_decomposed_instead_of_using_its_bounding_
     center_hole_and_outside = np.array([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]])
 
     np.testing.assert_array_equal(
-        containment_checker.contains(center_hole_and_outside), [False, False]
+        containment_checker.contains(points=center_hole_and_outside), [False, False]
     )
 
     # A point actually inside the ring's material is still reported as occupied.
     inside_ring_material = np.array([[0.4, 0.0, 0.0]])
-    assert containment_checker.contains(inside_ring_material)[0]
+    assert containment_checker.contains(points=inside_ring_material)[0]
 
 
 def test_decomposition_yielding_no_pieces_falls_back_to_the_bounding_box(tmp_path):
     class _EmptyMeshDecomposer:
-        def apply_to_shape(self, shape):
+        def apply_to_shape(self, *, shape):
             return []
 
     world = World()
@@ -142,7 +144,7 @@ def test_decomposition_yielding_no_pieces_falls_back_to_the_bounding_box(tmp_pat
     center_and_outside = np.array([[0.0, 0.0, 0.0], [10.0, 10.0, 10.0]])
 
     np.testing.assert_array_equal(
-        containment_checker.contains(center_and_outside), [True, False]
+        containment_checker.contains(points=center_and_outside), [True, False]
     )
 
 

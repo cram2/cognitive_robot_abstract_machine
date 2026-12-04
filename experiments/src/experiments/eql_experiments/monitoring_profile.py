@@ -317,8 +317,9 @@ def run_ab_comparison(
     ]
     stats = {
         level: MeanAndStandardDeviation.from_measurements(
-            measure_level(level, workloads, iterations, warmups), unit=Unit.SECONDS
-        ).to(Unit.MILLISECONDS)
+            measurements=measure_level(level, workloads, iterations, warmups),
+            unit=Unit.SECONDS,
+        ).to(unit=Unit.MILLISECONDS)
         for level in ordered_levels
     }
     baseline_ms = stats[MonitoringLevel.BOTH_OFF].mean

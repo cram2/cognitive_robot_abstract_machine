@@ -111,10 +111,10 @@ def test_generated_objects_flow_into_the_confidence_model_unchanged(mass_distrib
     """
     np.random.seed(0)
     generated = generate_familiar_objects(mass_distributions)
-    model = ConfidenceModel.fit_from_instances(generated)
+    model = ConfidenceModel.fit_from_instances(instances=generated)
 
     familiar_probe = Cup(root=Body(inertial=Inertial(mass=0.25)))
     outlier_probe = Cup(root=Body(inertial=Inertial(mass=50.0)))
 
-    assert model.is_familiar(familiar_probe)
-    assert not model.is_familiar(outlier_probe)
+    assert model.is_familiar(instance=familiar_probe)
+    assert not model.is_familiar(instance=outlier_probe)

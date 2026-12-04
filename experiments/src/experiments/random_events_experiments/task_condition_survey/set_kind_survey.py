@@ -124,7 +124,7 @@ class GeometryMarker:
     The shape a predicate written with it describes.
     """
 
-    def marks(self, written_as: str) -> bool:
+    def marks(self, *, written_as: str) -> bool:
         """
         :param written_as: The part of a proposition this marker is about, as the task
             writes it.
@@ -155,7 +155,7 @@ class PredicateGeometryVocabulary:
     Shape assigned by the name a measure is taken under, consulted in order.
     """
 
-    def geometry_of(self, proposition: StatedProposition) -> PredicateGeometry:
+    def geometry_of(self, *, proposition: StatedProposition) -> PredicateGeometry:
         """
         What the measure was applied to decides first, since the same measure taken over a
         whole position and over a slice of one describes regions of different dimension.
@@ -170,10 +170,10 @@ class PredicateGeometryVocabulary:
         if proposition.kind is PredicateKind.UNCLASSIFIED:
             return PredicateGeometry.UNCLASSIFIED
         for marker in self.shapes_by_application:
-            if marker.marks(proposition.stated_of):
+            if marker.marks(written_as=proposition.stated_of):
                 return marker.geometry
         for marker in self.shapes_by_measure:
-            if marker.marks(proposition.stated_under):
+            if marker.marks(written_as=proposition.stated_under):
                 return marker.geometry
         return PredicateGeometry.UNCLASSIFIED
 
@@ -365,10 +365,10 @@ class SetKindSurvey:
         return [
             frequency
             for dataset in self.datasets
-            for frequency in self.frequencies_of(dataset)
+            for frequency in self.frequencies_of(dataset=dataset)
         ]
 
-    def frequencies_of(self, dataset: SurveyedDataset) -> list[SetKindFrequency]:
+    def frequencies_of(self, *, dataset: SurveyedDataset) -> list[SetKindFrequency]:
         """
         :param dataset: A dataset's conditions and the shapes its predicates describe.
         :return: One entry per kind of set occurring in that dataset.
@@ -386,10 +386,10 @@ class SetKindSurvey:
                 set_kind=set_kind,
                 condition_count=len(group),
                 percentage=100.0 * len(group) / total,
-                first_order_condition_count=len(self.first_order(group)),
-                average_simple_sets=self.average_simple_sets(group),
+                first_order_condition_count=len(self.first_order(conditions=group)),
+                average_simple_sets=self.average_simple_sets(conditions=group),
                 average_intersection_over_union=self.average_fidelity(
-                    group, dataset.geometry
+                    conditions=group, geometry=dataset.geometry
                 ),
             )
             for set_kind, group in sorted(
@@ -399,6 +399,7 @@ class SetKindSurvey:
 
     @staticmethod
     def first_order(
+        *,
         conditions: list[StatedTaskCondition],
     ) -> list[StatedTaskCondition]:
         """
@@ -408,7 +409,7 @@ class SetKindSurvey:
         return [condition for condition in conditions if condition.quantifications()]
 
     def average_simple_sets(
-        self, conditions: list[StatedTaskCondition]
+        self, *, conditions: list[StatedTaskCondition]
     ) -> float | None:
         """
         A quantified condition is left out rather than instantiated over a chosen number
@@ -426,12 +427,14 @@ class SetKindSurvey:
             return None
         return float(
             statistics.mean(
-                translator.simple_set_count(condition) for condition in propositional
+                translator.simple_set_count(condition=condition)
+                for condition in propositional
             )
         )
 
     def average_fidelity(
         self,
+        *,
         conditions: list[StatedTaskCondition],
         geometry: PredicateGeometryVocabulary,
     ) -> float | None:
@@ -444,7 +447,7 @@ class SetKindSurvey:
             ``None`` when none of them has an established shape.
         """
         fidelities = [
-            geometry.geometry_of(proposition).intersection_over_union
+            geometry.geometry_of(proposition=proposition).intersection_over_union
             for condition in conditions
             for proposition in condition.propositions()
         ]
@@ -500,10 +503,12 @@ def main() -> None:
     ]
 
     table = ExperimentsTable(experiments=SetKindSurvey(datasets=datasets).run())
-    table.write_manifest(output_directory, "set_kind_frequencies.json")
+    table.write_manifest(
+        output_directory=output_directory, file_name="set_kind_frequencies.json"
+    )
     print(
         TypstRenderer(experiments_table=table).render_figure(
-            "Kinds of set occurring in the task conditions of each dataset, the "
+            caption="Kinds of set occurring in the task conditions of each dataset, the "
             "percentage of that dataset's conditions describing each kind, how many of "
             "them quantify over the objects a scene provides and so are first order, "
             "the average number of simple sets the random event representing the "

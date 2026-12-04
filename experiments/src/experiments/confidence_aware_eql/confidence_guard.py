@@ -87,8 +87,8 @@ class ConfidenceGuardObserver(EvaluationObserver):
             instance = result.bindings.get(conclusion.variable._id_)
             if instance is None:
                 continue
-            log_likelihood = self.confidence_model.log_likelihood_of(instance)
-            threshold = self.confidence_model.threshold_for(instance)
+            log_likelihood = self.confidence_model.log_likelihood_of(instance=instance)
+            threshold = self.confidence_model.threshold_for(instance=instance)
             if log_likelihood < threshold:
                 raise UnfamiliarInstanceError(
                     instance=instance,

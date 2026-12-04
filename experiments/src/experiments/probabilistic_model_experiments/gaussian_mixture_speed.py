@@ -119,7 +119,7 @@ class ClusteredSamplesFactory:
     Number of samples drawn to fit the mixture.
     """
 
-    def samples(self, number_of_clusters: int) -> pd.DataFrame:
+    def samples(self, *, number_of_clusters: int) -> pd.DataFrame:
         """
         :param number_of_clusters: How many clusters to draw from.
         :return: The samples, one column per variable.
@@ -141,14 +141,16 @@ class ClusteredSamplesFactory:
             columns=[f"x_{index}" for index in range(self.number_of_variables)],
         )
 
-    def learn_circuit(self, number_of_components: int) -> RustworkxProbabilisticCircuit:
+    def learn_circuit(
+        self, *, number_of_components: int
+    ) -> RustworkxProbabilisticCircuit:
         """
         :param number_of_components: How many Gaussians the mixture has.
         :return: The mixture as the Gaussian mixture learning method creates it.
         """
         return GaussianMixtureModel(
             model=GaussianMixture(n_components=number_of_components, random_state=0)
-        ).fit(self.samples(number_of_components))
+        ).fit(self.samples(number_of_clusters=number_of_components))
 
 
 @dataclass(kw_only=True)
@@ -214,6 +216,7 @@ class GaussianMixtureBenchmark:
 
     def result_of(
         self,
+        *,
         query: GaussianMixtureQuery,
         rustworkx_call: TimedCall,
         layered_call: TimedCall,
@@ -240,8 +243,8 @@ class GaussianMixtureBenchmark:
         first, second = self.variables[:2]
         return SimpleEvent.from_data(
             {
-                first: self.window_of(first, 0.25, 0.75),
-                second: self.window_of(second, 0.25, 0.75),
+                first: self.window_of(variable=first, lower=0.25, upper=0.75),
+                second: self.window_of(variable=second, lower=0.25, upper=0.75),
             }
         ).as_composite_set()
 
@@ -253,7 +256,9 @@ class GaussianMixtureBenchmark:
         """
         return np.quantile(self.rustworkx_circuit.sample(2000), [0.01, 0.99], axis=0)
 
-    def window_of(self, variable: Continuous, lower: float, upper: float) -> Interval:
+    def window_of(
+        self, *, variable: Continuous, lower: float, upper: float
+    ) -> Interval:
         """
         :param variable: A variable of the circuit.
         :param lower: Where the window starts, as a fraction of the range of samples.
@@ -290,19 +295,29 @@ class GaussianMixtureBenchmark:
         ):
             samples = rustworkx_circuit.sample(amount)
             rustworkx_call = TimedCall.of(
-                lambda: rustworkx_circuit.log_likelihood(events=samples)
+                function=lambda: rustworkx_circuit.log_likelihood(events=samples)
             )
-            layered_call = TimedCall.of(lambda: layered.log_likelihood(events=samples))
+            layered_call = TimedCall.of(
+                function=lambda: layered.log_likelihood(events=samples)
+            )
             raise_if_answers_disagree(
                 query.value, rustworkx_call.result, layered_call.result
             )
-            results.append(self.result_of(query, rustworkx_call, layered_call))
+            results.append(
+                self.result_of(
+                    query=query,
+                    rustworkx_call=rustworkx_call,
+                    layered_call=layered_call,
+                )
+            )
 
         results.append(
             self.result_of(
-                GaussianMixtureQuery.SAMPLE,
-                TimedCall.of(lambda: rustworkx_circuit.sample(1000)),
-                TimedCall.of(lambda: layered.sample(1000)),
+                query=GaussianMixtureQuery.SAMPLE,
+                rustworkx_call=TimedCall.of(
+                    function=lambda: rustworkx_circuit.sample(1000)
+                ),
+                layered_call=TimedCall.of(function=lambda: layered.sample(1000)),
             )
         )
 
@@ -310,9 +325,11 @@ class GaussianMixtureBenchmark:
         box = box.__deepcopy__()
         box.fill_missing_variables(variables=set(self.variables))
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.probability_of_simple_event(box)
+            function=lambda: rustworkx_circuit.probability_of_simple_event(box)
         )
-        layered_call = TimedCall.of(lambda: layered.probability_of_simple_event(box))
+        layered_call = TimedCall.of(
+            function=lambda: layered.probability_of_simple_event(box)
+        )
         raise_if_answers_disagree(
             GaussianMixtureQuery.PROBABILITY_OF_A_BOX.value,
             rustworkx_call.result,
@@ -321,7 +338,9 @@ class GaussianMixtureBenchmark:
         )
         results.append(
             self.result_of(
-                GaussianMixtureQuery.PROBABILITY_OF_A_BOX, rustworkx_call, layered_call
+                query=GaussianMixtureQuery.PROBABILITY_OF_A_BOX,
+                rustworkx_call=rustworkx_call,
+                layered_call=layered_call,
             )
         )
         return results
@@ -336,9 +355,11 @@ class GaussianMixtureBenchmark:
         rustworkx_circuit, layered = self.rustworkx_circuit, self.layered
         box = self.central_box()
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(box.__deepcopy__())
+            function=lambda: rustworkx_circuit.truncated(box.__deepcopy__())
         )
-        layered_call = TimedCall.of(lambda: layered.truncated(box.__deepcopy__()))
+        layered_call = TimedCall.of(
+            function=lambda: layered.truncated(box.__deepcopy__())
+        )
         rustworkx_truncated = rustworkx_call.result.distribution
         layered_truncated = layered_call.result.distribution
         raise_if_answers_disagree(
@@ -349,7 +370,9 @@ class GaussianMixtureBenchmark:
         )
         results = [
             self.result_of(
-                GaussianMixtureQuery.TRUNCATION_TO_A_BOX, rustworkx_call, layered_call
+                query=GaussianMixtureQuery.TRUNCATION_TO_A_BOX,
+                rustworkx_call=rustworkx_call,
+                layered_call=layered_call,
             )
         ]
 
@@ -357,15 +380,16 @@ class GaussianMixtureBenchmark:
         staircase = staircase_of_boxes(
             first,
             second,
-            self.window_of(first, 0.0, 1.0).simple_sets[0],
-            self.window_of(second, 0.0, 1.0).simple_sets[0],
+            self.window_of(variable=first, lower=0.0, upper=1.0).simple_sets[0],
+            self.window_of(variable=second, lower=0.0, upper=1.0).simple_sets[0],
             self.configuration.number_of_boxes,
         )
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(staircase.__deepcopy__()), repeats=1
+            function=lambda: rustworkx_circuit.truncated(staircase.__deepcopy__()),
+            repeats=1,
         )
         layered_call = TimedCall.of(
-            lambda: layered.truncated(staircase.__deepcopy__()), repeats=1
+            function=lambda: layered.truncated(staircase.__deepcopy__()), repeats=1
         )
         raise_if_answers_disagree(
             GaussianMixtureQuery.TRUNCATION_TO_SEVERAL_BOXES.value,
@@ -375,18 +399,18 @@ class GaussianMixtureBenchmark:
         )
         results.append(
             self.result_of(
-                GaussianMixtureQuery.TRUNCATION_TO_SEVERAL_BOXES,
-                rustworkx_call,
-                layered_call,
+                query=GaussianMixtureQuery.TRUNCATION_TO_SEVERAL_BOXES,
+                rustworkx_call=rustworkx_call,
+                layered_call=layered_call,
             )
         )
 
         samples = rustworkx_truncated.sample(1000)
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_truncated.log_likelihood(events=samples)
+            function=lambda: rustworkx_truncated.log_likelihood(events=samples)
         )
         layered_call = TimedCall.of(
-            lambda: layered_truncated.log_likelihood(events=samples)
+            function=lambda: layered_truncated.log_likelihood(events=samples)
         )
         raise_if_answers_disagree(
             GaussianMixtureQuery.LOG_LIKELIHOOD_AFTER_TRUNCATION.value,
@@ -396,16 +420,20 @@ class GaussianMixtureBenchmark:
         )
         results.append(
             self.result_of(
-                GaussianMixtureQuery.LOG_LIKELIHOOD_AFTER_TRUNCATION,
-                rustworkx_call,
-                layered_call,
+                query=GaussianMixtureQuery.LOG_LIKELIHOOD_AFTER_TRUNCATION,
+                rustworkx_call=rustworkx_call,
+                layered_call=layered_call,
             )
         )
         results.append(
             self.result_of(
-                GaussianMixtureQuery.SAMPLE_AFTER_TRUNCATION,
-                TimedCall.of(lambda: rustworkx_truncated.sample(1000), repeats=1),
-                TimedCall.of(lambda: layered_truncated.sample(1000), repeats=1),
+                query=GaussianMixtureQuery.SAMPLE_AFTER_TRUNCATION,
+                rustworkx_call=TimedCall.of(
+                    function=lambda: rustworkx_truncated.sample(1000), repeats=1
+                ),
+                layered_call=TimedCall.of(
+                    function=lambda: layered_truncated.sample(1000), repeats=1
+                ),
             )
         )
         return results
@@ -432,15 +460,21 @@ class GaussianMixtureBenchmark:
                 for index, variable in enumerate(self.variables[:number_of_conditioned])
             }
             rustworkx_call = TimedCall.of(
-                lambda: rustworkx_circuit.log_conditional(point)
+                function=lambda: rustworkx_circuit.log_conditional(point)
             )
-            layered_call = TimedCall.of(lambda: layered.log_conditional(point))
+            layered_call = TimedCall.of(function=lambda: layered.log_conditional(point))
             raise_if_answers_disagree(
                 query.value,
                 rustworkx_call.result.log_likelihood,
                 layered_call.result.log_likelihood,
             )
-            results.append(self.result_of(query, rustworkx_call, layered_call))
+            results.append(
+                self.result_of(
+                    query=query,
+                    rustworkx_call=rustworkx_call,
+                    layered_call=layered_call,
+                )
+            )
         return results
 
 
@@ -448,7 +482,9 @@ def main():
     factory = ClusteredSamplesFactory()
     results = []
     for configuration in GaussianMixtureConfiguration.variants():
-        rustworkx_circuit = factory.learn_circuit(configuration.number_of_components)
+        rustworkx_circuit = factory.learn_circuit(
+            number_of_components=configuration.number_of_components
+        )
         layered = RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit)
         results.extend(
             GaussianMixtureBenchmark(
@@ -461,7 +497,7 @@ def main():
         TypstRenderer(
             experiments_table=ExperimentsTable(experiments=results)
         ).render_figure(
-            f"Query durations on a Gaussian mixture over "
+            caption=f"Query durations on a Gaussian mixture over "
             f"{factory.number_of_variables} variables with a growing number of "
             f"components, rustworkx vs the layered numpy circuit."
         )

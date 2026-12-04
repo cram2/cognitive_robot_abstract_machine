@@ -304,22 +304,22 @@ def run_reliability_experiment(
     aggregate = ORMaticReliabilityAggregateResult(
         plan_size=plan_size,
         world_building_duration=MeanAndStandardDeviation.from_measurements(
-            [r.world_building_duration for r in raw]
+            measurements=[r.world_building_duration for r in raw]
         ),
         plan_execution_duration=MeanAndStandardDeviation.from_measurements(
-            [r.plan_execution_duration for r in raw]
+            measurements=[r.plan_execution_duration for r in raw]
         ),
         to_data_access_object_duration=MeanAndStandardDeviation.from_measurements(
-            [r.to_data_access_object_duration for r in raw]
+            measurements=[r.to_data_access_object_duration for r in raw]
         ),
         writing_to_database_duration=MeanAndStandardDeviation.from_measurements(
-            [r.writing_to_database_duration for r in raw]
+            measurements=[r.writing_to_database_duration for r in raw]
         ),
         reading_from_database_duration=MeanAndStandardDeviation.from_measurements(
-            [r.reading_from_database_duration for r in raw]
+            measurements=[r.reading_from_database_duration for r in raw]
         ),
         reconstruction_duration=MeanAndStandardDeviation.from_measurements(
-            [r.reconstruction_duration for r in raw]
+            measurements=[r.reconstruction_duration for r in raw]
         ),
     )
     return aggregate, raw

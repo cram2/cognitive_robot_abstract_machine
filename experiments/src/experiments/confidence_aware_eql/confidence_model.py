@@ -130,7 +130,7 @@ class PerClassConfidenceModel:
     """
 
     @classmethod
-    def fit(cls, instances: list[Any]) -> PerClassConfidenceModel:
+    def fit(cls, *, instances: list[Any]) -> PerClassConfidenceModel:
         """
         Fit a relational probabilistic circuit and calibrate its threshold.
 
@@ -145,12 +145,12 @@ class PerClassConfidenceModel:
         circuit.fit(instances)
         model = cls(circuit=circuit, threshold=-np.inf)
         training_log_likelihoods = [
-            model.log_likelihood_of(instance) for instance in instances
+            model.log_likelihood_of(instance=instance) for instance in instances
         ]
         model.threshold = float(np.percentile(training_log_likelihoods, 1.0))
         return model
 
-    def log_likelihood_of(self, instance: Any) -> float:
+    def log_likelihood_of(self, *, instance: Any) -> float:
         """
         Score a single instance of this model's class under the fitted circuit.
 
@@ -197,7 +197,7 @@ class ConfidenceModel:
     """
 
     @classmethod
-    def fit_from_instances(cls, instances: list[Any]) -> ConfidenceModel:
+    def fit_from_instances(cls, *, instances: list[Any]) -> ConfidenceModel:
         """
         Fit one confidence model per distinct class found among the instances.
 
@@ -209,12 +209,12 @@ class ConfidenceModel:
         for instance in instances:
             instances_by_class.setdefault(type(instance), []).append(instance)
         models_by_class = {
-            domain_class: PerClassConfidenceModel.fit(class_instances)
+            domain_class: PerClassConfidenceModel.fit(instances=class_instances)
             for domain_class, class_instances in instances_by_class.items()
         }
         return cls(models_by_class=models_by_class)
 
-    def _model_for(self, instance: Any) -> PerClassConfidenceModel:
+    def _model_for(self, *, instance: Any) -> PerClassConfidenceModel:
         """
         Look up the per-class model for an instance's class.
 
@@ -240,7 +240,7 @@ class ConfidenceModel:
             raise AmbiguousThresholdError(fitted_classes=list(self.models_by_class))
         return next(iter(self.models_by_class.values())).threshold
 
-    def threshold_for(self, instance: Any) -> float:
+    def threshold_for(self, *, instance: Any) -> float:
         """
         Return the familiarity threshold that applies to an instance's class.
 
@@ -248,9 +248,9 @@ class ConfidenceModel:
         :return: The familiarity threshold of the instance's class.
         :raises UnmodeledClassError: If no model was fitted for the instance's class.
         """
-        return self._model_for(instance).threshold
+        return self._model_for(instance=instance).threshold
 
-    def log_likelihood_of(self, instance: Any) -> float:
+    def log_likelihood_of(self, *, instance: Any) -> float:
         """
         Return the log-likelihood of a single object under its class's model.
 
@@ -258,9 +258,9 @@ class ConfidenceModel:
         :return: The instance's log-likelihood under its class's fitted circuit.
         :raises UnmodeledClassError: If no model was fitted for the instance's class.
         """
-        return self._model_for(instance).log_likelihood_of(instance)
+        return self._model_for(instance=instance).log_likelihood_of(instance=instance)
 
-    def is_familiar(self, instance: Any) -> bool:
+    def is_familiar(self, *, instance: Any) -> bool:
         """
         Whether an object is familiar under its class's model.
 
@@ -269,4 +269,6 @@ class ConfidenceModel:
             familiarity threshold, ``False`` otherwise.
         :raises UnmodeledClassError: If no model was fitted for the instance's class.
         """
-        return self.log_likelihood_of(instance) >= self.threshold_for(instance)
+        return self.log_likelihood_of(instance=instance) >= self.threshold_for(
+            instance=instance
+        )

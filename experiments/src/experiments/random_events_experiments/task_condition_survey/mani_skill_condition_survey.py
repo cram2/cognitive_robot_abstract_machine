@@ -112,4 +112,8 @@ class ManiSkillConditionSurvey(ComputedConditionReader):
         :return: A survey reading the task definitions of the installed ManiSkill.
         :raises SuiteSourceNotFound: When ManiSkill is not installed.
         """
-        return cls(task_root=cls.installed_source_directory("mani_skill", "envs/tasks"))
+        return cls(
+            task_root=cls.installed_source_directory(
+                package_name="mani_skill", tasks_within="envs/tasks"
+            )
+        )

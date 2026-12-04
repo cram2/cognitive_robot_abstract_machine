@@ -15,7 +15,7 @@ from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tens
 def benchmark() -> GaussianMixtureBenchmark:
     configuration = GaussianMixtureConfiguration(number_of_components=2)
     rustworkx_circuit = ClusteredSamplesFactory(number_of_samples=600).learn_circuit(
-        configuration.number_of_components
+        number_of_components=configuration.number_of_components
     )
     return GaussianMixtureBenchmark(
         configuration=configuration,

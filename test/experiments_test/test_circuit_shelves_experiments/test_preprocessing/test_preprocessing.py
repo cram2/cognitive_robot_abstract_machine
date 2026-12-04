@@ -153,10 +153,12 @@ def _layers_by_shelf(
     return [
         shelf.layers
         for shelf in ShelfExtractor().extract(
-            objects,
-            {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-            {"room_1_shelf_1"},
-            MeshMeasurements(source_id_to_path={}),
+            objects=objects,
+            bounds_by_source_id={
+                "room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)
+            },
+            shelf_ids={"room_1_shelf_1"},
+            measurements=MeshMeasurements(source_id_to_path={}),
         )
     ]
 
@@ -204,14 +206,14 @@ def test_classify_maps_raw_type_to_expected_object_type(
     raw_type: str,
     expected_object_type: ObjectType,
 ) -> None:
-    assert object_type_classifier.classify(raw_type) == expected_object_type
+    assert object_type_classifier.classify(raw_type=raw_type) == expected_object_type
 
 
 def test_classify_falls_back_to_other_for_unrecognized_type(
     object_type_classifier: ObjectTypeClassifier,
 ) -> None:
     assert (
-        object_type_classifier.classify("xyzzy_totally_unknown_object")
+        object_type_classifier.classify(raw_type="xyzzy_totally_unknown_object")
         == ObjectType.OTHER
     )
 
@@ -219,7 +221,10 @@ def test_classify_falls_back_to_other_for_unrecognized_type(
 def test_an_object_type_classifier_classifies_by_the_rules_it_is_given() -> None:
     rule = ClassificationRule(object_type=ObjectType.BOOK, keywords=("tome",))
 
-    assert ObjectTypeClassifier(rules=(rule,)).classify("tome3") is rule.object_type
+    assert (
+        ObjectTypeClassifier(rules=(rule,)).classify(raw_type="tome3")
+        is rule.object_type
+    )
 
 
 # %% ShelfMembershipClassifier -- deciding which furniture names are shelf-like
@@ -254,7 +259,7 @@ def test_shelf_like_furniture_is_recognized(
     """
     Any of the modelled keyword groups, in any casing, is recognized as shelf-like.
     """
-    assert shelf_membership_classifier.is_shelf_like(raw_type)
+    assert shelf_membership_classifier.is_shelf_like(raw_type=raw_type)
 
 
 @pytest.mark.parametrize(
@@ -272,11 +277,13 @@ def test_furniture_outside_the_modelled_types_is_not_classified(
     the modelled keywords, and a catch-all would pull them plus every table and chair
     back in.
     """
-    assert not shelf_membership_classifier.is_shelf_like(raw_type)
+    assert not shelf_membership_classifier.is_shelf_like(raw_type=raw_type)
 
 
 def test_a_shelf_membership_classifier_matches_the_keywords_it_is_given() -> None:
-    assert ShelfMembershipClassifier(keywords=("crate",)).is_shelf_like("woodencrate")
+    assert ShelfMembershipClassifier(keywords=("crate",)).is_shelf_like(
+        raw_type="woodencrate"
+    )
 
 
 # %% MeshMeasurements -- correcting a recorded position to the mesh's centre
@@ -313,7 +320,7 @@ def test_measured_bounds_fields_are_ordinary_floats(tmp_path: Path) -> None:
     scene_directory = _cache_off_center_mesh(tmp_path, "book_src")
     measurements = MeshMeasurements(source_id_to_path={"book_src": scene_directory})
 
-    bounds = measurements.bounds("book_src")
+    bounds = measurements.bounds(source_id="book_src")
 
     assert type(bounds.min_x) is float
     assert type(bounds.min_y) is float
@@ -425,9 +432,9 @@ def _sage10k_object(
 
 def test_conversion_maps_the_raw_type_onto_a_unified_object_type() -> None:
     converted = PreprocessedObject.from_sage10k_object(
-        _sage10k_object(raw_type="bookshelf1"),
-        ObjectTypeClassifier(),
-        MeshMeasurements(source_id_to_path={}),
+        sage10k_object=_sage10k_object(raw_type="bookshelf1"),
+        classifier=ObjectTypeClassifier(),
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert converted.object_type == ObjectType.SHELF
@@ -439,9 +446,9 @@ def test_conversion_carries_the_datasets_free_text_through() -> None:
     available for placement reasoning, and were previously dropped on conversion.
     """
     converted = PreprocessedObject.from_sage10k_object(
-        _sage10k_object(),
-        ObjectTypeClassifier(),
-        MeshMeasurements(source_id_to_path={}),
+        sage10k_object=_sage10k_object(),
+        classifier=ObjectTypeClassifier(),
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert converted.description == "A worn hardcover novel"
@@ -454,9 +461,9 @@ def test_conversion_corrects_the_position_and_records_that_it_did(
     scene_directory = _cache_off_center_mesh(tmp_path, "book_src")
 
     converted = PreprocessedObject.from_sage10k_object(
-        _sage10k_object(),
-        ObjectTypeClassifier(),
-        MeshMeasurements(source_id_to_path={"book_src": scene_directory}),
+        sage10k_object=_sage10k_object(),
+        classifier=ObjectTypeClassifier(),
+        measurements=MeshMeasurements(source_id_to_path={"book_src": scene_directory}),
     )
 
     assert converted.position_is_mesh_corrected
@@ -466,9 +473,9 @@ def test_conversion_corrects_the_position_and_records_that_it_did(
 
 def test_conversion_flags_an_object_whose_mesh_was_unavailable() -> None:
     converted = PreprocessedObject.from_sage10k_object(
-        _sage10k_object(x=0.3),
-        ObjectTypeClassifier(),
-        MeshMeasurements(source_id_to_path={}),
+        sage10k_object=_sage10k_object(x=0.3),
+        classifier=ObjectTypeClassifier(),
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert not converted.position_is_mesh_corrected
@@ -567,10 +574,10 @@ def test_a_wider_clustering_tolerance_merges_nearby_heights_into_one_layer() -> 
     ]
 
     [shelf] = ShelfExtractor(layer_clustering_tolerance=0.2).extract(
-        objects,
-        {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-        {"room_1_shelf_1"},
-        MeshMeasurements(source_id_to_path={}),
+        objects=objects,
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
+        shelf_ids={"room_1_shelf_1"},
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert len(shelf.layers) == 1
@@ -587,10 +594,10 @@ def test_a_wider_edge_margin_excludes_an_object_near_the_shelf_edge() -> None:
     ]
 
     shelves = ShelfExtractor(edge_margin_fraction=0.5).extract(
-        objects,
-        {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-        {"room_1_shelf_1"},
-        MeshMeasurements(source_id_to_path={}),
+        objects=objects,
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
+        shelf_ids={"room_1_shelf_1"},
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert shelves == []
@@ -729,10 +736,10 @@ def test_a_shelf_of_no_measurable_height_reads_as_sitting_at_its_base() -> None:
     ]
 
     shelves = ShelfExtractor().extract(
-        objects,
-        {"room_1_shelf_1_src": _bounding_box(bottom=0.0, top=0.0)},
-        {"room_1_shelf_1"},
-        MeshMeasurements(source_id_to_path={}),
+        objects=objects,
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=0.0, top=0.0)},
+        shelf_ids={"room_1_shelf_1"},
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     [layer] = shelves[0].layers
@@ -752,10 +759,10 @@ def test_a_shelf_whose_mesh_was_never_measured_is_skipped() -> None:
 
     assert (
         ShelfExtractor().extract(
-            objects,
-            {},
-            {"room_1_shelf_1"},
-            MeshMeasurements(source_id_to_path={}),
+            objects=objects,
+            bounds_by_source_id={},
+            shelf_ids={"room_1_shelf_1"},
+            measurements=MeshMeasurements(source_id_to_path={}),
         )
         == []
     )
@@ -767,10 +774,10 @@ def test_a_shelf_keeps_its_own_pose_and_measured_height() -> None:
     together and in what order.
     """
     [shelf] = ShelfExtractor().extract(
-        _three_layer_shelf(),
-        {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-        {"room_1_shelf_1"},
-        MeshMeasurements(source_id_to_path={}),
+        objects=_three_layer_shelf(),
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
+        shelf_ids={"room_1_shelf_1"},
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert shelf.scale.z == pytest.approx(2.0)
@@ -799,10 +806,10 @@ def test_a_shelfs_theme_is_the_object_type_its_objects_have_the_most_of() -> Non
     ]
 
     [shelf] = ShelfExtractor().extract(
-        objects,
-        {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-        {"room_1_shelf_1"},
-        MeshMeasurements(source_id_to_path={}),
+        objects=objects,
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
+        shelf_ids={"room_1_shelf_1"},
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert shelf.theme_dominant_type is ObjectType.BOOK
@@ -823,10 +830,10 @@ def test_a_tied_theme_breaks_alphabetically_by_type_value() -> None:
     ]
 
     [shelf] = ShelfExtractor().extract(
-        objects,
-        {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-        {"room_1_shelf_1"},
-        MeshMeasurements(source_id_to_path={}),
+        objects=objects,
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
+        shelf_ids={"room_1_shelf_1"},
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     assert shelf.theme_dominant_type is ObjectType.BOOK
@@ -850,7 +857,9 @@ def test_shelf_ids_come_from_the_classified_types_of_the_raw_objects(
     engine = _populated_sqlite_engine(tmp_path, objects)
 
     with Session(engine) as session:
-        contents = ShelfContents.from_raw_objects(session, ShelfMembershipClassifier())
+        contents = ShelfContents.from_raw_objects(
+            session=session, classifier=ShelfMembershipClassifier()
+        )
 
     assert contents.shelf_ids == {"shelf_1"}
 
@@ -884,7 +893,9 @@ def test_relevant_source_ids_are_shelves_and_their_members(tmp_path: Path) -> No
     engine = _populated_sqlite_engine(tmp_path, objects)
 
     with Session(engine) as session:
-        contents = ShelfContents.from_raw_objects(session, ShelfMembershipClassifier())
+        contents = ShelfContents.from_raw_objects(
+            session=session, classifier=ShelfMembershipClassifier()
+        )
 
     assert contents.relevant_source_ids == {"shelf_1_src", "book_1_src"}
 
@@ -896,7 +907,7 @@ def test_shelves_and_the_objects_standing_on_them_are_kept() -> None:
     contents = ShelfContents(shelf_ids={"room_1_shelf_1"})
 
     for processed_object in [shelf, on_shelf, elsewhere]:
-        contents.collect(processed_object)
+        contents.collect(processed_object=processed_object)
 
     assert contents.objects == [shelf, on_shelf]
 
@@ -917,10 +928,10 @@ def test_a_shelf_like_object_is_not_counted_as_another_shelfs_content() -> None:
     shelf_ids = {"room_1_shelf_1", "small_shelf_1"}
 
     [extracted_shelf] = ShelfExtractor().extract(
-        [shelf, nested_shelf_like_object, book],
-        {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
-        shelf_ids,
-        MeshMeasurements(source_id_to_path={}),
+        objects=[shelf, nested_shelf_like_object, book],
+        bounds_by_source_id={"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)},
+        shelf_ids=shelf_ids,
+        measurements=MeshMeasurements(source_id_to_path={}),
     )
 
     content_source_ids = {
@@ -1016,25 +1027,25 @@ def test_extraction_from_the_kept_objects_matches_extraction_from_all_of_them() 
     ]
     contents = ShelfContents(shelf_ids={"room_1_shelf_1"})
     for processed_object in every_object:
-        contents.collect(processed_object)
+        contents.collect(processed_object=processed_object)
 
     bounds_by_source_id = {"room_1_shelf_1_src": _bounding_box(bottom=-1.0, top=1.0)}
     measurements = MeshMeasurements(source_id_to_path={})
     assert [
         _shelf_snapshot(shelf)
         for shelf in ShelfExtractor().extract(
-            contents.objects,
-            bounds_by_source_id,
-            contents.shelf_ids,
-            measurements,
+            objects=contents.objects,
+            bounds_by_source_id=bounds_by_source_id,
+            shelf_ids=contents.shelf_ids,
+            measurements=measurements,
         )
     ] == [
         _shelf_snapshot(shelf)
         for shelf in ShelfExtractor().extract(
-            every_object,
-            bounds_by_source_id,
-            contents.shelf_ids,
-            measurements,
+            objects=every_object,
+            bounds_by_source_id=bounds_by_source_id,
+            shelf_ids=contents.shelf_ids,
+            measurements=measurements,
         )
     ]
 
@@ -1047,10 +1058,12 @@ def test_kept_shelves_supply_the_bounds_their_layers_need(tmp_path: Path) -> Non
     scene_directory = _cache_off_center_mesh(tmp_path, "room_1_shelf_1_src")
     contents = ShelfContents(shelf_ids={"room_1_shelf_1"})
     for processed_object in _three_layer_shelf():
-        contents.collect(processed_object)
+        contents.collect(processed_object=processed_object)
 
     bounds_by_source_id = contents.shelf_bounds(
-        MeshMeasurements(source_id_to_path={"room_1_shelf_1_src": scene_directory})
+        measurements=MeshMeasurements(
+            source_id_to_path={"room_1_shelf_1_src": scene_directory}
+        )
     )
 
     assert set(bounds_by_source_id) == {"room_1_shelf_1_src"}
@@ -1134,14 +1147,16 @@ def test_extracted_contents_spawn_within_the_layer_footprint(tmp_path: Path) -> 
 
 def test_partition_round_robin_splits_evenly_and_preserves_relative_order() -> None:
     partitions = Sage10kPreprocessingRun._partition_round_robin(
-        ["a", "b", "c", "d", "e"], 2
+        items=["a", "b", "c", "d", "e"], partition_count=2
     )
 
     assert partitions == [["a", "c", "e"], ["b", "d"]]
 
 
 def test_partition_round_robin_leaves_extra_partitions_empty() -> None:
-    partitions = Sage10kPreprocessingRun._partition_round_robin(["a", "b"], 5)
+    partitions = Sage10kPreprocessingRun._partition_round_robin(
+        items=["a", "b"], partition_count=5
+    )
 
     assert partitions == [["a"], ["b"], [], [], []]
 
@@ -1354,7 +1369,7 @@ def test_only_shelf_relevant_meshes_are_measured(tmp_path: Path) -> None:
     }
     with Session(engine) as session:
         shelf_contents = ShelfContents.from_raw_objects(
-            session, ShelfMembershipClassifier()
+            session=session, classifier=ShelfMembershipClassifier()
         )
     assert shelf_contents.relevant_source_ids == {"shelf_1_src", "book_1_src"}
     # Mirrors Sage10kPreprocessingRun.run(): MeshMeasurements.bounds() lazily measures

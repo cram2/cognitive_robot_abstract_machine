@@ -128,7 +128,7 @@ class RandomEventFactory:
                 variables.append(Continuous(name=f"continuous_variable_{index}"))
         return variables
 
-    def make_event(self, variables: list[Variable]) -> Event:
+    def make_event(self, *, variables: list[Variable]) -> Event:
         """
         Create a random event over the given variables.
 
@@ -138,12 +138,12 @@ class RandomEventFactory:
         """
         return Event.from_simple_sets(
             *[
-                self._make_simple_event(variables)
+                self._make_simple_event(variables=variables)
                 for _ in range(self.number_of_simple_sets)
             ]
         )
 
-    def _make_simple_event(self, variables: list[Variable]) -> SimpleEvent:
+    def _make_simple_event(self, *, variables: list[Variable]) -> SimpleEvent:
         """
         :param variables: The variables the simple event is defined over.
         :return: A simple event that assigns every symbolic variable a random,
@@ -152,7 +152,7 @@ class RandomEventFactory:
         """
         assignment = {
             variable: (
-                self._make_symbolic_value(variable)
+                self._make_symbolic_value(variable=variable)
                 if isinstance(variable, Symbolic)
                 else self._make_continuous_value()
             )
@@ -160,7 +160,7 @@ class RandomEventFactory:
         }
         return SimpleEvent.from_data(assignment)
 
-    def _make_symbolic_value(self, variable: Symbolic) -> list[int]:
+    def _make_symbolic_value(self, *, variable: Symbolic) -> list[int]:
         """
         :param variable: The symbolic variable to sample a value for.
         :return: A random, non-empty subset of the variable's domain elements.
@@ -443,8 +443,8 @@ def product_algebra_scalability_experiment(
         number_of_simple_sets=number_of_simple_sets,
     )
     variables = factory.make_variables()
-    event_a = factory.make_event(variables)
-    event_b = factory.make_event(variables)
+    event_a = factory.make_event(variables=variables)
+    event_b = factory.make_event(variables=variables)
 
     measurements = {}
     for operation in ProductAlgebraOperation:
@@ -498,7 +498,7 @@ def run_scalability_experiment(
         :return: Mean and standard deviation of that field across :data:`results`.
         """
         return MeanAndStandardDeviation.from_measurements(
-            [getattr(result, attribute) for result in results]
+            measurements=[getattr(result, attribute) for result in results]
         )
 
     return ProductAlgebraScalabilityAggregateResult(
@@ -610,7 +610,7 @@ class ScalabilitySummaryPlot:
     Minimum and maximum marker diameter (px) used to encode resulting simple set counts.
     """
 
-    def render(self, sweeps: list[ScalabilitySweep]) -> go.Figure:
+    def render(self, *, sweeps: list[ScalabilitySweep]) -> go.Figure:
         """
         Summarize every scalability sweep in a single figure.
 
@@ -724,7 +724,7 @@ def main():
 
     print(
         TypstRenderer(experiments_table=variable_table).render_figure(
-            "Product algebra operation timings and resulting simple set counts as "
+            caption="Product algebra operation timings and resulting simple set counts as "
             "the number of variables varies, with domain size and simple sets per "
             "event held fixed at their baseline values. Each row aggregates several "
             "independently sampled event pairs to report mean and standard "
@@ -734,7 +734,7 @@ def main():
     print()
     print(
         TypstRenderer(experiments_table=domain_size_table).render_figure(
-            "Product algebra operation timings and resulting simple set counts as "
+            caption="Product algebra operation timings and resulting simple set counts as "
             "the symbolic domain size varies, with the number of variables and "
             "simple sets per event held fixed at their baseline values. Each row "
             "aggregates several independently sampled event pairs to report mean "
@@ -744,7 +744,7 @@ def main():
     print()
     print(
         TypstRenderer(experiments_table=simple_set_table).render_figure(
-            "Product algebra operation timings and resulting simple set counts as "
+            caption="Product algebra operation timings and resulting simple set counts as "
             "the number of simple sets per event varies, with the number of "
             "variables and domain size held fixed at their baseline values. Each "
             "row aggregates several independently sampled event pairs to report "
@@ -761,7 +761,7 @@ def main():
             factor=ScalabilityFactor.NUMBER_OF_SIMPLE_SETS, table=simple_set_table
         ),
     ]
-    ScalabilitySummaryPlot().render(sweeps).show()
+    ScalabilitySummaryPlot().render(sweeps=sweeps).show()
 
 
 if __name__ == "__main__":

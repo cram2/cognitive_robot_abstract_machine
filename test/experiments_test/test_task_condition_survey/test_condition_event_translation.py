@@ -29,7 +29,7 @@ def translated(expression) -> Event:
     :param expression: The EQL condition to represent.
     :return: The event representing it.
     """
-    return ConditionEventTranslator().translate(condition(expression))
+    return ConditionEventTranslator().translate(condition=condition(expression))
 
 
 # %% terms a condition needs
@@ -115,7 +115,7 @@ def test_unread_condition_is_refused_rather_than_guessed():
     refused rather than represented as though the part were absent.
     """
     with pytest.raises(ConditionNotFullyRead):
-        translated(and_(relation("a"), UnreadCondition.found("unread")))
+        translated(and_(relation("a"), UnreadCondition.found(description="unread")))
 
 
 def test_first_order_condition_is_refused_rather_than_instantiated():
@@ -151,7 +151,7 @@ def test_first_order_condition_has_no_fixed_variable_set():
     quantified = condition(for_all(SceneObject.provided_by_the_scene(), relation("a")))
 
     with pytest.raises(WhereExpressionIsFirstOrder):
-        ConditionEventTranslator.variables_of(quantified)
+        ConditionEventTranslator.variables_of(condition=quantified)
 
 
 # %% size of a condition's representation
@@ -175,7 +175,9 @@ def test_alternatives_on_private_relation_pairs_multiply_the_terms():
 
     translator = ConditionEventTranslator()
 
-    assert translator.simple_set_count(alternatives) == 2**alternative_count - 1
+    assert (
+        translator.simple_set_count(condition=alternatives) == 2**alternative_count - 1
+    )
 
 
 def test_shared_relations_keep_the_representation_small():
@@ -192,7 +194,7 @@ def test_shared_relations_keep_the_representation_small():
 
     translator = ConditionEventTranslator()
 
-    assert translator.simple_set_count(overlapping) == 1
+    assert translator.simple_set_count(condition=overlapping) == 1
 
 
 def test_outcome_settled_outright_costs_nothing_to_require():
@@ -202,4 +204,4 @@ def test_outcome_settled_outright_costs_nothing_to_require():
     """
     settled = condition(and_(relation("a"), ConstantCondition.ALWAYS.expression))
 
-    assert ConditionEventTranslator().simple_set_count(settled) == 1
+    assert ConditionEventTranslator().simple_set_count(condition=settled) == 1

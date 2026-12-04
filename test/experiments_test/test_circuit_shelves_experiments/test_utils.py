@@ -86,7 +86,7 @@ def test_a_candidate_at_the_maximum_size_ratio_is_still_matched() -> None:
     at_limit = _book_candidate("at_limit", maximum_size_ratio)
 
     match = MeshTypeMatcher(candidates=[at_limit]).random_match(
-        ObjectType.BOOK,
+        object_type=ObjectType.BOOK,
         target_extents=Scale(x=1.0, y=1.0, z=1.0),
         maximum_size_ratio=maximum_size_ratio,
     )
@@ -99,7 +99,7 @@ def test_a_candidate_beyond_the_maximum_size_ratio_is_not_matched() -> None:
     beyond_limit = _book_candidate("beyond_limit", maximum_size_ratio * 1.1)
 
     match = MeshTypeMatcher(candidates=[beyond_limit]).random_match(
-        ObjectType.BOOK,
+        object_type=ObjectType.BOOK,
         target_extents=Scale(x=1.0, y=1.0, z=1.0),
         maximum_size_ratio=maximum_size_ratio,
     )

@@ -35,7 +35,9 @@ def relation(
     :param stated_of: The objects it is stated of, as a task would write them.
     :return: The EQL condition stating that relation.
     """
-    return kind.relation_stated_of(name, SceneObject.written_as(stated_of))
+    return kind.relation_stated_of(
+        stated_under=name, objects=SceneObject.written_as(source_text=stated_of)
+    )
 
 
 def measured_value(
@@ -49,7 +51,9 @@ def measured_value(
     :param stated_of: The objects it is measured over, as a task would write them.
     :return: The EQL value a task compares.
     """
-    return kind.value_measured_over(name, SceneObject.written_as(stated_of))
+    return kind.value_measured_over(
+        stated_under=name, objects=SceneObject.written_as(source_text=stated_of)
+    )
 
 
 def condition(expression) -> StatedTaskCondition:
@@ -227,7 +231,10 @@ def test_unread_part_is_reported_rather_than_dropped():
     partial reading is never reported as a complete one.
     """
     partial = condition(
-        and_(relation("first"), UnreadCondition.found("unbound name 'decided'"))
+        and_(
+            relation("first"),
+            UnreadCondition.found(description="unbound name 'decided'"),
+        )
     )
 
     assert not partial.is_fully_read()
@@ -251,11 +258,11 @@ def test_constant_condition_is_recovered_from_the_condition_it_states():
     EQL condition and read back as the outcome it states.
     """
     assert (
-        ConstantCondition.stated_by(ConstantCondition.ALWAYS.expression)
+        ConstantCondition.stated_by(expression=ConstantCondition.ALWAYS.expression)
         is ConstantCondition.ALWAYS
     )
     assert (
-        ConstantCondition.stated_by(ConstantCondition.NEVER.expression)
+        ConstantCondition.stated_by(expression=ConstantCondition.NEVER.expression)
         is ConstantCondition.NEVER
     )
 
@@ -265,7 +272,7 @@ def test_a_relation_states_no_constant_outcome():
     A condition about a scene is not an outcome of its own, so reading one as a constant
     would report a requirement as though it were already settled.
     """
-    assert ConstantCondition.stated_by(relation("OU.door_is_open")) is None
+    assert ConstantCondition.stated_by(expression=relation("OU.door_is_open")) is None
 
 
 # %% classifying the names a suite states its conditions under
@@ -279,10 +286,17 @@ def test_comparison_kind_follows_the_value_compared_against():
     vocabulary = PredicateVocabulary()
 
     assert (
-        vocabulary.classify_comparison("distance", (0.15,)) is PredicateKind.CONTINUOUS
+        vocabulary.classify_comparison(measure_name="distance", compared_values=(0.15,))
+        is PredicateKind.CONTINUOUS
     )
-    assert vocabulary.classify_comparison("mode", ("open",)) is PredicateKind.DISCRETE
-    assert vocabulary.classify_comparison("latched", (True,)) is PredicateKind.DISCRETE
+    assert (
+        vocabulary.classify_comparison(measure_name="mode", compared_values=("open",))
+        is PredicateKind.DISCRETE
+    )
+    assert (
+        vocabulary.classify_comparison(measure_name="latched", compared_values=(True,))
+        is PredicateKind.DISCRETE
+    )
 
 
 def test_naming_convention_recognises_the_names_stated_outright():
@@ -296,8 +310,8 @@ def test_naming_convention_recognises_the_names_stated_outright():
         name_rules=(PredicateNameRule(marker="check_", kind=PredicateKind.DISCRETE),),
     )
 
-    assert vocabulary.classify("OU.gripper_obj_far") is PredicateKind.CONTINUOUS
-    assert vocabulary.classify("OU.check_anything") is PredicateKind.DISCRETE
+    assert vocabulary.classify(name="OU.gripper_obj_far") is PredicateKind.CONTINUOUS
+    assert vocabulary.classify(name="OU.check_anything") is PredicateKind.DISCRETE
 
 
 def test_unrecognised_name_is_reported_rather_than_assumed():
@@ -306,6 +320,6 @@ def test_unrecognised_name_is_reported_rather_than_assumed():
     so the survey never claims to represent what it does not recognise.
     """
     assert (
-        PredicateVocabulary().classify("self.some_new_helper")
+        PredicateVocabulary().classify(name="self.some_new_helper")
         is PredicateKind.UNCLASSIFIED
     )

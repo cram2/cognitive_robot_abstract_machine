@@ -106,23 +106,25 @@ def row(
 
 
 def test_str_has_no_suffix_for_an_untagged_unit():
-    value = MeanAndStandardDeviation.from_measurements([1.0, 3.0])
+    value = MeanAndStandardDeviation.from_measurements(measurements=[1.0, 3.0])
 
     assert str(value) == "2.0 ± 1.41"
 
 
 def test_str_appends_the_unit_suffix():
-    value = MeanAndStandardDeviation.from_measurements([1.0, 3.0], unit=Unit.SECONDS)
+    value = MeanAndStandardDeviation.from_measurements(
+        measurements=[1.0, 3.0], unit=Unit.SECONDS
+    )
 
     assert str(value) == "2.0 ± 1.41 s"
 
 
 def test_converting_seconds_to_milliseconds_scales_by_a_thousand():
     seconds = MeanAndStandardDeviation.from_measurements(
-        [0.01, 0.03], unit=Unit.SECONDS
+        measurements=[0.01, 0.03], unit=Unit.SECONDS
     )
 
-    milliseconds = seconds.to(Unit.MILLISECONDS)
+    milliseconds = seconds.to(unit=Unit.MILLISECONDS)
 
     assert milliseconds.mean == seconds.mean * 1000
     assert milliseconds.standard_deviation == seconds.standard_deviation * 1000
@@ -134,20 +136,20 @@ def test_converting_milliseconds_to_microseconds_scales_by_a_thousand():
     A microsecond is a thousandth of a millisecond.
     """
     milliseconds = MeanAndStandardDeviation.from_measurements(
-        [2.0, 4.0], unit=Unit.MILLISECONDS
+        measurements=[2.0, 4.0], unit=Unit.MILLISECONDS
     )
 
-    microseconds = milliseconds.to(Unit.MICROSECONDS)
+    microseconds = milliseconds.to(unit=Unit.MICROSECONDS)
 
     assert microseconds.mean == milliseconds.mean * 1000
     assert microseconds.unit is Unit.MICROSECONDS
 
 
 def test_converting_an_untagged_value_is_rejected():
-    value = MeanAndStandardDeviation.from_measurements([1.0, 3.0])
+    value = MeanAndStandardDeviation.from_measurements(measurements=[1.0, 3.0])
 
     with pytest.raises(IncompatibleUnitConversionError):
-        value.to(Unit.MILLISECONDS)
+        value.to(unit=Unit.MILLISECONDS)
 
 
 # %% PercentageBound
@@ -157,7 +159,7 @@ def test_ratio_of_pairs_worst_case_ends():
     numerator = VolumeBound(lower=8.0, upper=10.0)
     denominator = VolumeBound(lower=20.0, upper=40.0)
 
-    bound = PercentageBound.ratio_of(numerator, denominator)
+    bound = PercentageBound.ratio_of(numerator=numerator, denominator=denominator)
 
     # lower: smallest numerator over largest denominator; upper: largest numerator
     # over smallest denominator.
@@ -169,7 +171,7 @@ def test_ratio_of_clips_at_one_hundred_percent():
     numerator = VolumeBound(lower=9.0, upper=10.0)
     denominator = VolumeBound(lower=9.0, upper=10.0)
 
-    bound = PercentageBound.ratio_of(numerator, denominator)
+    bound = PercentageBound.ratio_of(numerator=numerator, denominator=denominator)
 
     assert bound.upper == 100.0
 
@@ -177,7 +179,7 @@ def test_ratio_of_clips_at_one_hundred_percent():
 def test_ratio_of_a_fully_covered_exact_match_is_exactly_one_hundred_percent():
     exact = VolumeBound(lower=5.0, upper=5.0)
 
-    bound = PercentageBound.ratio_of(exact, exact)
+    bound = PercentageBound.ratio_of(numerator=exact, denominator=exact)
 
     assert bound.lower == pytest.approx(100.0)
     assert bound.upper == pytest.approx(100.0)
@@ -260,7 +262,7 @@ def test_table_presented_to_a_reader_carries_its_caption():
     """
     renderer = TypstRenderer(experiments_table=ExperimentsTable(experiments=[row()]))
 
-    figure = renderer.render_figure("What the experiment measured.")
+    figure = renderer.render_figure(caption="What the experiment measured.")
 
     assert renderer.render_table() in figure
     assert "caption: [What the experiment measured.]" in figure
@@ -285,7 +287,9 @@ def test_manifest_records_every_row_in_a_readable_form(tmp_path: pathlib.Path):
         experiments=[row(score=0.5), row(quality=MeasuredQuality.NOT_ESTABLISHED)]
     )
 
-    manifest_path = table.write_manifest(tmp_path, "results.json")
+    manifest_path = table.write_manifest(
+        output_directory=tmp_path, file_name="results.json"
+    )
 
     recorded = json.loads(manifest_path.read_text())
     assert [each["quality"] for each in recorded] == [
@@ -319,7 +323,7 @@ def test_manifest_records_a_nested_result_flat(tmp_path: pathlib.Path):
 
     manifest_path = ExperimentsTable(
         experiments=[ComposedRow(nested=NestedMeasurement(trials=7), score=0.5)]
-    ).write_manifest(tmp_path, "results.json")
+    ).write_manifest(output_directory=tmp_path, file_name="results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
     assert recorded == {"trials": 7, "score": 0.5}
@@ -334,7 +338,7 @@ def test_manifest_keeps_an_unestablished_measurement_distinguishable(
     """
     manifest_path = ExperimentsTable(
         experiments=[row(unestablished_score=None)]
-    ).write_manifest(tmp_path, "results.json")
+    ).write_manifest(output_directory=tmp_path, file_name="results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
     assert recorded["unestablished_score"] is None
@@ -365,7 +369,7 @@ def test_manifest_records_a_measurement_reported_as_a_spread(tmp_path: pathlib.P
                 )
             )
         ]
-    ).write_manifest(tmp_path, "results.json")
+    ).write_manifest(output_directory=tmp_path, file_name="results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
     assert recorded["duration"] == {
@@ -394,7 +398,7 @@ def test_manifest_records_several_measurements_of_one_column(tmp_path: pathlib.P
 
     manifest_path = ExperimentsTable(
         experiments=[SeriesRow(durations=[0.5, 1.5])]
-    ).write_manifest(tmp_path, "results.json")
+    ).write_manifest(output_directory=tmp_path, file_name="results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
     assert recorded["durations"] == [0.5, 1.5]

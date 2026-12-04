@@ -136,7 +136,7 @@ class MeanAndStandardDeviation:
 
     @classmethod
     def from_measurements(
-        cls, measurements: list[float], unit: Unit = Unit.NONE
+        cls, *, measurements: list[float], unit: Unit = Unit.NONE
     ) -> MeanAndStandardDeviation:
         std = 0.0 if len(measurements) < 2 else statistics.stdev(measurements)
         return cls(
@@ -145,7 +145,7 @@ class MeanAndStandardDeviation:
             unit=unit,
         )
 
-    def to(self, unit: Unit) -> MeanAndStandardDeviation:
+    def to(self, *, unit: Unit) -> MeanAndStandardDeviation:
         """
         Convert this value to another unit.
 
@@ -195,7 +195,7 @@ class PercentageBound(Bounds[float]):
 
     @classmethod
     def ratio_of(
-        cls, numerator: VolumeBound, denominator: VolumeBound
+        cls, *, numerator: VolumeBound, denominator: VolumeBound
     ) -> PercentageBound:
         """
         :param numerator: Bound on the covered quantity.
@@ -330,7 +330,7 @@ class ExperimentsTable:
         return type(self.experiments[0])
 
     def write_manifest(
-        self, output_directory: pathlib.Path, file_name: str
+        self, *, output_directory: pathlib.Path, file_name: str
     ) -> pathlib.Path:
         """
         Records the rows as JSON alongside the table presenting them.
@@ -350,7 +350,7 @@ class ExperimentsTable:
         """
         return [
             {
-                field_.field.name: self.as_json_value(value)
+                field_.field.name: self.as_json_value(value=value)
                 for field_, value in zip(
                     row.recursive_fields(), row.get_column_values()
                 )
@@ -359,7 +359,7 @@ class ExperimentsTable:
         ]
 
     @classmethod
-    def as_json_value(cls, value: Any) -> Any:
+    def as_json_value(cls, *, value: Any) -> Any:
         """
         :param value: A value that may contain enum members or nested results, neither of
             which :mod:`json` can serialise on its own.
@@ -369,11 +369,11 @@ class ExperimentsTable:
         if isinstance(value, enum.Enum):
             return value.name
         if isinstance(value, dict):
-            return {key: cls.as_json_value(entry) for key, entry in value.items()}
+            return {key: cls.as_json_value(value=entry) for key, entry in value.items()}
         if isinstance(value, (list, tuple)):
-            return [cls.as_json_value(entry) for entry in value]
+            return [cls.as_json_value(value=entry) for entry in value]
         if is_dataclass(value) and not isinstance(value, type):
-            return cls.as_json_value(asdict(value))
+            return cls.as_json_value(value=asdict(value))
         return value
 
 
@@ -398,7 +398,7 @@ class TypstRenderer:
     What is written where an experiment established no value.
     """
 
-    def render_cell(self, value: Any) -> str:
+    def render_cell(self, *, value: Any) -> str:
         """
         Renders a single value as a reader of the table should see it.
 
@@ -417,12 +417,12 @@ class TypstRenderer:
             return f"{value:.{self.reported_decimals}f}"
         return str(value)
 
-    def render_row(self, row: ExperimentResult) -> str:
+    def render_row(self, *, row: ExperimentResult) -> str:
         """
         Renders the cells of a single row in Typst format.
         """
         return ", ".join(
-            [f"[{self.render_cell(value)}]" for value in row.get_column_values()]
+            [f"[{self.render_cell(value=value)}]" for value in row.get_column_values()]
         )
 
     def render_table(self) -> str:
@@ -447,7 +447,7 @@ class TypstRenderer:
         # 3. Build the rows content
         rows_content = []
         for row in self.experiments_table.experiments:
-            rows_content.append(self.render_row(row))
+            rows_content.append(self.render_row(row=row))
 
         all_cells = header_cells
         if rows_content:
@@ -463,7 +463,7 @@ class TypstRenderer:
         )
         return typst_markup
 
-    def render_figure(self, caption: str) -> str:
+    def render_figure(self, *, caption: str) -> str:
         """
         Renders the table wrapped in a Typst #figure with a caption.
 

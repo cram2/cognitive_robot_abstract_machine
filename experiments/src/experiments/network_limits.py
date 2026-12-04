@@ -90,7 +90,7 @@ class MachineSettings:
     File the kernel writes its routing table to.
     """
 
-    def read(self, setting: KernelSetting) -> int:
+    def read(self, *, setting: KernelSetting) -> int:
         """
         Read one setting's current value.
 
@@ -105,7 +105,7 @@ class MachineSettings:
         :return: The current value of every setting a large message depends on.
         """
         return [
-            SettingValue(setting=setting, value=self.read(setting))
+            SettingValue(setting=setting, value=self.read(setting=setting))
             for setting in KernelSetting
         ]
 
@@ -120,7 +120,7 @@ class MachineSettings:
                 return interface
         return None
 
-    def is_wireless(self, interface: str) -> bool:
+    def is_wireless(self, *, interface: str) -> bool:
         """
         Whether an interface is a wireless one.
 
@@ -238,7 +238,7 @@ class LargeMessageReceiver:
             too low.
         """
         interface = self.machine.default_route_interface()
-        if interface is None or not self.machine.is_wireless(interface):
+        if interface is None or not self.machine.is_wireless(interface=interface):
             return
         unmet = self.unmet_requirements().tolist()
         if not unmet:

@@ -41,13 +41,13 @@ class CurvedRegion(ABC):
     """
 
     @abstractmethod
-    def covering_boxes(self, subdivisions: int) -> tuple[VolumetricBoundingBox, ...]:
+    def covering_boxes(self, *, subdivisions: int) -> tuple[VolumetricBoundingBox, ...]:
         """
         :param subdivisions: Number of parts each subdivided axis is cut into.
         :return: Boxes whose union covers the region.
         """
 
-    def half_width_at(self, radius: float, lower: float, upper: float) -> float:
+    def half_width_at(self, *, radius: float, lower: float, upper: float) -> float:
         """
         :param radius: Radius of the circle being cut into strips.
         :param lower: Lower bound of the strip.
@@ -59,7 +59,7 @@ class CurvedRegion(ABC):
         nearest = 0.0 if lower <= 0.0 <= upper else min(abs(lower), abs(upper))
         return math.sqrt(max(radius * radius - nearest * nearest, 0.0))
 
-    def strips(self, radius: float, subdivisions: int) -> list[tuple[float, float]]:
+    def strips(self, *, radius: float, subdivisions: int) -> list[tuple[float, float]]:
         """
         :param radius: Radius the strips span.
         :param subdivisions: Number of strips.
@@ -82,7 +82,7 @@ class EuclideanDisc(CurvedRegion, Cylinder):
     covering, so it cancels out of the fidelity and what is measured is the disc's.
     """
 
-    def covering_boxes(self, subdivisions: int) -> tuple[VolumetricBoundingBox, ...]:
+    def covering_boxes(self, *, subdivisions: int) -> tuple[VolumetricBoundingBox, ...]:
         """
         :param subdivisions: Number of strips the disc is cut into.
         :return: Boxes whose union covers the cylinder, one per strip, each spanning its
@@ -99,8 +99,12 @@ class EuclideanDisc(CurvedRegion, Cylinder):
                 max_z=half_height,
                 origin=self.origin,
             )
-            for lower, upper in self.strips(self.radius, subdivisions)
-            for half_width in [self.half_width_at(self.radius, lower, upper)]
+            for lower, upper in self.strips(
+                radius=self.radius, subdivisions=subdivisions
+            )
+            for half_width in [
+                self.half_width_at(radius=self.radius, lower=lower, upper=upper)
+            ]
         )
 
 
@@ -110,7 +114,7 @@ class EuclideanBall(CurvedRegion, Sphere):
     The region a threshold on a distance taken in space describes.
     """
 
-    def covering_boxes(self, subdivisions: int) -> tuple[VolumetricBoundingBox, ...]:
+    def covering_boxes(self, *, subdivisions: int) -> tuple[VolumetricBoundingBox, ...]:
         """
         A ball cut into slabs alone is not captured any better than one box captures a
         disc, because each slab still holds a circular cross-section. Two axes therefore
@@ -130,11 +134,21 @@ class EuclideanBall(CurvedRegion, Sphere):
                 max_z=slab_upper,
                 origin=self.origin,
             )
-            for slab_lower, slab_upper in self.strips(self.radius, subdivisions)
-            for slab_radius in [self.half_width_at(self.radius, slab_lower, slab_upper)]
-            for strip_lower, strip_upper in self.strips(slab_radius, subdivisions)
+            for slab_lower, slab_upper in self.strips(
+                radius=self.radius, subdivisions=subdivisions
+            )
+            for slab_radius in [
+                self.half_width_at(
+                    radius=self.radius, lower=slab_lower, upper=slab_upper
+                )
+            ]
+            for strip_lower, strip_upper in self.strips(
+                radius=slab_radius, subdivisions=subdivisions
+            )
             for half_width in [
-                self.half_width_at(slab_radius, strip_lower, strip_upper)
+                self.half_width_at(
+                    radius=slab_radius, lower=strip_lower, upper=strip_upper
+                )
             ]
         )
 
@@ -164,7 +178,7 @@ class CoveringApproximation:
         """
         :return: The boxes covering the region.
         """
-        return self.region.covering_boxes(self.subdivisions)
+        return self.region.covering_boxes(subdivisions=self.subdivisions)
 
     @cached_property
     def event(self) -> Event:
@@ -249,14 +263,14 @@ class RegionApproximationExperiment:
         :return: One entry per region and number of subdivisions.
         """
         return [
-            self.measure(name, region, subdivisions)
+            self.measure(name=name, region=region, subdivisions=subdivisions)
             for name, region in self.regions.items()
             for subdivisions in self.subdivision_counts
         ]
 
     @staticmethod
     def measure(
-        name: str, region: CurvedRegion, subdivisions: int
+        *, name: str, region: CurvedRegion, subdivisions: int
     ) -> RegionApproximationFidelity:
         """
         :param name: Name the region is reported under.
@@ -296,7 +310,7 @@ def main() -> None:
         TypstRenderer(
             experiments_table=ExperimentsTable(experiments=experiment.run())
         ).render_figure(
-            "How much of the region a distance threshold describes its axis-aligned "
+            caption="How much of the region a distance threshold describes its axis-aligned "
             "representation captures, against the number of simple sets that "
             "representation needs."
         )

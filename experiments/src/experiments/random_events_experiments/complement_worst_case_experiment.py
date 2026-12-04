@@ -211,7 +211,7 @@ def main():
 
     print(
         TypstRenderer(experiments_table=disjoint_table).render_figure(
-            "Complement of n mutually independent clauses, each pinning its own "
+            caption="Complement of n mutually independent clauses, each pinning its own "
             "private pair of fresh binary variables to 1 and leaving every other "
             "variable unconstrained. Because no two clauses share a variable, no two "
             "candidate complement terms can ever merge, so the minimal complement "
@@ -222,7 +222,7 @@ def main():
     print()
     print(
         TypstRenderer(experiments_table=shared_table).render_figure(
-            "Control: the same number of clauses as the table above, but every "
+            caption="Control: the same number of clauses as the table above, but every "
             "clause constrains the SAME two shared variables instead of private "
             "ones. Because clauses can now interact along shared axes, later clauses "
             "split and absorb earlier clauses' leftover pieces instead of "

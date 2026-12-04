@@ -305,25 +305,25 @@ def run_scalability_experiment(
     return ORMaticScalabilityAggregateResult(
         class_drop_probability=class_drop_probability,
         number_of_classes=MeanAndStandardDeviation.from_measurements(
-            [r.number_of_classes for r in results]
+            measurements=[r.number_of_classes for r in results]
         ),
         number_of_associations=MeanAndStandardDeviation.from_measurements(
-            [r.number_of_associations for r in results]
+            measurements=[r.number_of_associations for r in results]
         ),
         number_of_inheritances=MeanAndStandardDeviation.from_measurements(
-            [r.number_of_inheritances for r in results]
+            measurements=[r.number_of_inheritances for r in results]
         ),
         total_duration=MeanAndStandardDeviation.from_measurements(
-            [r.total_duration for r in results]
+            measurements=[r.total_duration for r in results]
         ),
         class_diagram_creation_duration=MeanAndStandardDeviation.from_measurements(
-            [r.class_diagram_creation_duration for r in results]
+            measurements=[r.class_diagram_creation_duration for r in results]
         ),
         ormatic_reasoning_duration=MeanAndStandardDeviation.from_measurements(
-            [r.ormatic_reasoning_duration for r in results]
+            measurements=[r.ormatic_reasoning_duration for r in results]
         ),
         writing_to_file_duration=MeanAndStandardDeviation.from_measurements(
-            [r.writing_to_file_duration for r in results]
+            measurements=[r.writing_to_file_duration for r in results]
         ),
     )
 

@@ -187,7 +187,7 @@ class TimedCall:
     """
 
     @classmethod
-    def of(cls, function: Callable[[], Any], repeats: int = 3) -> TimedCall:
+    def of(cls, *, function: Callable[[], Any], repeats: int = 3) -> TimedCall:
         """
         :param function: The function to time.
         :param repeats: How often to run it.
@@ -201,7 +201,7 @@ class TimedCall:
             durations.append((time.perf_counter() - start) * 1000)
         return cls(
             duration=MeanAndStandardDeviation.from_measurements(
-                durations, Unit.MILLISECONDS
+                measurements=durations, unit=Unit.MILLISECONDS
             ),
             result=result,
         )
@@ -315,6 +315,7 @@ class QueryDurationResult(ExperimentResult):
     @classmethod
     def of(
         cls,
+        *,
         stage: BenchmarkStage,
         query: str,
         rustworkx_call: TimedCall,
@@ -355,34 +356,47 @@ def measure_query_durations(
     for amount in (100, 1000, 10000):
         samples = rustworkx_circuit.sample(amount)
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.log_likelihood(events=samples)
+            function=lambda: rustworkx_circuit.log_likelihood(events=samples)
         )
-        layered_call = TimedCall.of(lambda: layered.log_likelihood(events=samples))
+        layered_call = TimedCall.of(
+            function=lambda: layered.log_likelihood(events=samples)
+        )
         query = f"log_likelihood, {amount} events"
         raise_if_answers_disagree(query, rustworkx_call.result, layered_call.result)
         results.append(
-            QueryDurationResult.of(stage, query, rustworkx_call, layered_call)
+            QueryDurationResult.of(
+                stage=stage,
+                query=query,
+                rustworkx_call=rustworkx_call,
+                layered_call=layered_call,
+            )
         )
 
     for amount in (1000, 10000):
         results.append(
             QueryDurationResult.of(
-                stage,
-                f"sample, {amount}",
-                TimedCall.of(lambda: rustworkx_circuit.sample(amount)),
-                TimedCall.of(lambda: layered.sample(amount)),
+                stage=stage,
+                query=f"sample, {amount}",
+                rustworkx_call=TimedCall.of(
+                    function=lambda: rustworkx_circuit.sample(amount)
+                ),
+                layered_call=TimedCall.of(function=lambda: layered.sample(amount)),
             )
         )
 
     bounding_box = rustworkx_circuit.support.bounding_box()
     results.append(
         QueryDurationResult.of(
-            stage,
-            "probability_of_simple_event",
-            TimedCall.of(
-                lambda: rustworkx_circuit.probability_of_simple_event(bounding_box)
+            stage=stage,
+            query="probability_of_simple_event",
+            rustworkx_call=TimedCall.of(
+                function=lambda: rustworkx_circuit.probability_of_simple_event(
+                    bounding_box
+                )
             ),
-            TimedCall.of(lambda: layered.probability_of_simple_event(bounding_box)),
+            layered_call=TimedCall.of(
+                function=lambda: layered.probability_of_simple_event(bounding_box)
+            ),
         )
     )
 
@@ -491,9 +505,11 @@ def measure_truncation_scaling(
         )
 
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(event.__deepcopy__())
+            function=lambda: rustworkx_circuit.truncated(event.__deepcopy__())
         )
-        layered_call = TimedCall.of(lambda: layered.truncated(event.__deepcopy__()))
+        layered_call = TimedCall.of(
+            function=lambda: layered.truncated(event.__deepcopy__())
+        )
         rustworkx_truncated = rustworkx_call.result.distribution
         layered_truncated = layered_call.result.distribution
         raise_if_answers_disagree(
@@ -580,11 +596,14 @@ def measure_conditioning(
         expected_log_probability = float(marginal_check.log_likelihood(events=row)[0])
 
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(point),
+            function=lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(
+                point
+            ),
             repeats=5,
         )
         layered_call = TimedCall.of(
-            lambda: layered.__deepcopy__().log_conditional_in_place(point), repeats=5
+            function=lambda: layered.__deepcopy__().log_conditional_in_place(point),
+            repeats=5,
         )
         raise_if_answers_disagree(
             f"conditioning on {number_of_conditioned} variables",
@@ -615,7 +634,7 @@ def main():
     )
     print(
         TypstRenderer(experiments_table=before_table).render_figure(
-            f"Query durations on a joint probability tree with "
+            caption=f"Query durations on a joint probability tree with "
             f"{layered.number_of_nodes} nodes, rustworkx vs the layered numpy circuit."
         )
     )
@@ -628,7 +647,7 @@ def main():
         TypstRenderer(
             experiments_table=ExperimentsTable(experiments=scaling.results)
         ).render_figure(
-            "Truncating the circuit to a staircase of disjoint boxes with a growing "
+            caption="Truncating the circuit to a staircase of disjoint boxes with a growing "
             "number of simple sets. The layered result stays at a constant number of "
             "layers regardless of how many simple sets it was truncated to."
         )
@@ -644,7 +663,7 @@ def main():
     )
     print(
         TypstRenderer(experiments_table=after_table).render_figure(
-            f"Query durations on the circuit truncated to "
+            caption=f"Query durations on the circuit truncated to "
             f"{scaling.largest_number_of_simple_sets} simple sets "
             f"({scaling.layered_truncated.number_of_nodes} nodes)."
         )
@@ -656,7 +675,7 @@ def main():
         TypstRenderer(
             experiments_table=ExperimentsTable(experiments=conditioning_results)
         ).render_figure(
-            f"Conditioning durations on a joint probability tree with "
+            caption=f"Conditioning durations on a joint probability tree with "
             f"{layered.number_of_nodes} nodes, as the number of conditioned "
             f"variables grows, rustworkx vs the layered numpy circuit."
         )

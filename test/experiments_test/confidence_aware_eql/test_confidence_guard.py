@@ -34,7 +34,7 @@ def confidence_model():
         Cup(root=Body(inertial=Inertial(mass=float(mass))))
         for mass in np.random.normal(0.25, 0.03, 40)
     ]
-    return ConfidenceModel.fit_from_instances(cups)
+    return ConfidenceModel.fit_from_instances(instances=cups)
 
 
 def _concluding_rule_for(cup: Cup) -> SymbolicExpression:

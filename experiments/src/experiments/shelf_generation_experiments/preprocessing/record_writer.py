@@ -40,7 +40,7 @@ class BatchedRecordWriter:
     How many records to stage before committing and detaching them.
     """
 
-    def store(self, record: Any) -> None:
+    def store(self, *, record: Any) -> None:
         """
         Convert *record* to its data access object and stage it for the next commit.
 
@@ -52,14 +52,14 @@ class BatchedRecordWriter:
             self._commit()
             print(f"  committed {self.stored_count} {self.label}")
 
-    def store_all(self, records: Iterable[Any]) -> None:
+    def store_all(self, *, records: Iterable[Any]) -> None:
         """
         Store every record in *records* and commit what is left over.
 
         :param records: The processed records to persist.
         """
         for record in records:
-            self.store(record)
+            self.store(record=record)
         self.finish()
 
     def finish(self) -> None:

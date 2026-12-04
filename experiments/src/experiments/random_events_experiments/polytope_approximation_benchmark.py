@@ -214,7 +214,7 @@ def main():
 
     print(
         TypstRenderer(experiments_table=table, reported_decimals=4).render_figure(
-            "Timings and approximation quality of inner_box_approximation and "
+            caption="Timings and approximation quality of inner_box_approximation and "
             "outer_box_approximation on convex hulls of random point clouds in 2D "
             "and 3D. min_volume is the minimum-volume threshold passed to both "
             "algorithms. inner_volume_diff and outer_volume_diff are the exact gap "

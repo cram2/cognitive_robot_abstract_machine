@@ -107,7 +107,9 @@ class Sage10kAbstractDemoHSRB:
             )
         )
 
-        self.remove_rooted_annotations(obstacles_of_main_entrance.evaluate())
+        self.remove_rooted_annotations(
+            semantic_annotations=obstacles_of_main_entrance.evaluate()
+        )
 
     @cached_property
     def robot(self) -> HSRB:
@@ -125,7 +127,7 @@ class Sage10kAbstractDemoHSRB:
         """
         return self.robot.all_arms[0]
 
-    def remove_rooted_annotations(self, semantic_annotations: Iterable[HasRootBody]):
+    def remove_rooted_annotations(self, *, semantic_annotations: Iterable[HasRootBody]):
         """
         Remove the given semantic annotations and their root bodies from the world.
         Updated self.world `in-place`.
@@ -880,8 +882,10 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
             )
         )
         benches = an(entity(v).where(contains(v.type_description, "bench")))
-        self.remove_rooted_annotations(obstacles_of_main_entrance.evaluate())
-        self.remove_rooted_annotations(benches.evaluate())
+        self.remove_rooted_annotations(
+            semantic_annotations=obstacles_of_main_entrance.evaluate()
+        )
+        self.remove_rooted_annotations(semantic_annotations=benches.evaluate())
 
 
 @dataclass(kw_only=True)
