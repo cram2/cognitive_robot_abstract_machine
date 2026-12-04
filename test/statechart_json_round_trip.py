@@ -32,7 +32,7 @@ from semantic_digital_twin.world import World
 # %% a statechart and what a receiver reads from its JSON
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StatechartSentThroughJSON:
     """
     A statechart together with the one a receiver in the same world reads from its JSON.
@@ -116,7 +116,7 @@ class WorldFixture(StrEnum):
     PR2_APARTMENT_CONTEXT = "pr2_apartment_context"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NodeTypeMissingFromCaseError(DataclassException):
     """
     Raised when the nodes of a case do not hold a node of the class the case is for.
@@ -137,7 +137,7 @@ class NodeTypeMissingFromCaseError(DataclassException):
         return "Build a node of that class in the case, or one that expands to it."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NodeRoundTripCase:
     """
     The nodes that send one node class through JSON.

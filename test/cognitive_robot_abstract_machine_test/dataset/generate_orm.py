@@ -41,7 +41,7 @@ def interface_content(package_name: str) -> str:
     return f"# ORM interface of {package_name}\n"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GenerationRecord:
     """
     What a single generator saw of the checkout when it ran.
@@ -77,10 +77,10 @@ class GenerationRecord:
         """
         package_name, generated, process_id, handlers = line.split(":")
         return cls(
-            package_name,
-            generated.split(",") if generated else [],
-            int(process_id),
-            int(handlers),
+            package_name=package_name,
+            generated_packages=generated.split(",") if generated else [],
+            process_id=int(process_id),
+            root_logger_handlers=int(handlers),
         )
 
     def to_line(self) -> str:
@@ -154,10 +154,10 @@ def main() -> None:
     logging.getLogger().addHandler(logging.NullHandler())
 
     record = GenerationRecord(
-        package_root.name,
-        generated_packages(repository_root),
-        os.getpid(),
-        len(logging.getLogger().handlers),
+        package_name=package_root.name,
+        generated_packages=generated_packages(repository_root),
+        process_id=os.getpid(),
+        root_logger_handlers=len(logging.getLogger().handlers),
     )
     with (repository_root / GENERATION_LOG_NAME).open("a", encoding="utf-8") as log:
         log.write(record.to_line())

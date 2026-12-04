@@ -95,7 +95,9 @@ class OrmBuild(StrEnum):
         :raises UnknownOrmBuildChoiceError: If it names none.
         """
         if choice not in cls.choices():
-            raise UnknownORMBuildChoiceError(source, choice, cls.choices())
+            raise UnknownORMBuildChoiceError(
+                source=source, choice=choice, choices=cls.choices()
+            )
         return cls(choice)
 
     @classmethod
@@ -116,7 +118,7 @@ class OrmBuild(StrEnum):
             if separator:
                 return cls.named(choice, option)
             if position + 1 == len(arguments):
-                raise MissingORMBuildChoiceError(option, cls.choices())
+                raise MissingORMBuildChoiceError(option=option, choices=cls.choices())
             return cls.named(arguments[position + 1], option)
         return None
 

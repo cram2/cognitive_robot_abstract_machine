@@ -27,7 +27,7 @@ Action this pipeline answers queries on.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CannedDetectionPipeline:
     """
     Answers every query with the same single object.

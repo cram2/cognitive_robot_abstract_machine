@@ -35,7 +35,7 @@ What a type creates its instances with, and what the record replaces to see them
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldsLeftBehind:
     """
     How many of the worlds one test created are still in memory.
@@ -52,7 +52,7 @@ class WorldsLeftBehind:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldCreation:
     """
     A world that was created, and the test that created it.
@@ -77,7 +77,7 @@ class WorldCreation:
         return self.world() is not None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnwatchableWorldTypeError(DataclassException, TypeError):
     """
     Raised when a type is already watched by a record, which a second record would take
@@ -96,7 +96,7 @@ class UnwatchableWorldTypeError(DataclassException, TypeError):
         return "Read the worlds from the record that already watches the type."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LeakedWorldsError(DataclassException, MemoryError):
     """
     Raised when a test module leaves more worlds in memory than a run allows.
@@ -144,7 +144,7 @@ class LeakedWorldsError(DataclassException, MemoryError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LivingWorlds:
     """
     The record of which test created each world, and of the worlds still in memory.
@@ -190,7 +190,7 @@ class LivingWorlds:
         if isinstance(creation, MethodType) and isinstance(
             creation.__self__, LivingWorlds
         ):
-            raise UnwatchableWorldTypeError(self.world_type)
+            raise UnwatchableWorldTypeError(world_type=self.world_type)
         self.creation_of_the_type = creation
         self.world_type.__new__ = self.create_and_record
 
@@ -223,7 +223,9 @@ class LivingWorlds:
 
         :param world: The world that was just created.
         """
-        self.creations.append(WorldCreation(self.current_test, weakref.ref(world)))
+        self.creations.append(
+            WorldCreation(test=self.current_test, world=weakref.ref(world))
+        )
 
     def forget_collected_worlds(self) -> None:
         """
@@ -239,7 +241,7 @@ class LivingWorlds:
         """
         worlds_per_test = Counter(creation.test for creation in self.creations)
         return tuple(
-            WorldsLeftBehind(test, worlds)
+            WorldsLeftBehind(test=test, worlds=worlds)
             for test, worlds in worlds_per_test.most_common()
         )
 

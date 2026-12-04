@@ -1139,7 +1139,7 @@ def pr2_apartment_state_reset(pr2_apartment_world):
 ###############################
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RosPublishers:
     """
     Keeps the ros publishers a test started and stops them when the test ends.

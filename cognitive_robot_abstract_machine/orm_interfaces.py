@@ -85,7 +85,7 @@ What a generator is told to report the classes it finishes.
 # %% what a build shows while it runs
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BuildProgress:
     """
     A bar counting the classes of the interface being built, and how many of the
@@ -173,7 +173,7 @@ class BuildProgress:
 # %% a single package's interface
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OrmInterface:
     """
     The ORM interface a single package generates.
@@ -305,13 +305,15 @@ class OrmInterface:
         :raises MissingOrmGeneratorError: If the package has no generator.
         """
         if not self.generator.exists():
-            raise MissingORMGeneratorError(self.package_name, self.generator)
+            raise MissingORMGeneratorError(
+                package_name=self.package_name, path=self.generator
+            )
 
 
 # %% reading a run's output back
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GenerationOutput:
     """
     What a generation run writes, read back one line at a time.
@@ -371,7 +373,7 @@ class GenerationOutput:
 # %% every interface of the repository
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorkspaceOrmInterfaces:
     """
     The ORM interfaces of a checkout, as one unit.
@@ -403,7 +405,9 @@ class WorkspaceOrmInterfaces:
             )
             if buildable is None:
                 raise UnorderableOrmInterfacesError(
-                    tuple(interface.package_name for interface in remaining)
+                    package_names=tuple(
+                        interface.package_name for interface in remaining
+                    )
                 )
             ordered.append(buildable)
             placed_package_names.add(buildable.package_name)
@@ -420,7 +424,10 @@ class WorkspaceOrmInterfaces:
             interface.package_name: interface for interface in self.interfaces
         }
         if package_name not in interfaces_by_package:
-            raise UnknownOrmPackageError(package_name, tuple(interfaces_by_package))
+            raise UnknownOrmPackageError(
+                package_name=package_name,
+                known_package_names=tuple(interfaces_by_package),
+            )
         needed_package_names = set()
         unvisited_package_names = [package_name]
         while unvisited_package_names:
@@ -428,7 +435,7 @@ class WorkspaceOrmInterfaces:
             needed_package_names.add(visited)
             unvisited_package_names.extend(interfaces_by_package[visited].dependencies)
         return WorkspaceOrmInterfaces(
-            tuple(
+            interfaces=tuple(
                 interface
                 for interface in self.interfaces
                 if interface.package_name in needed_package_names
@@ -463,7 +470,10 @@ class WorkspaceOrmInterfaces:
         for interface in self.interfaces:
             interface.require_generator()
 
-        with BuildProgress(len(self.interfaces), show_generator_output) as progress:
+        with BuildProgress(
+            total_interfaces=len(self.interfaces),
+            show_generator_output=show_generator_output,
+        ) as progress:
             if show_generator_output:
                 self.run_writing_to_the_terminal()
                 return
@@ -494,7 +504,9 @@ class WorkspaceOrmInterfaces:
             interface.
         """
         if subprocess.run(self.command).returncode != 0:
-            raise OrmGenerationFailedError(self.unbuilt_package_name, "")
+            raise OrmGenerationFailedError(
+                package_name=self.unbuilt_package_name, output=""
+            )
 
     def run_reporting_to(self, progress: BuildProgress) -> None:
         """
@@ -518,12 +530,12 @@ class WorkspaceOrmInterfaces:
                 ProgressEnvironmentVariable.REPORT_PROGRESS: PROGRESS_REQUESTED,
             },
         )
-        output = GenerationOutput(progress)
+        output = GenerationOutput(progress=progress)
         for line in generation.stdout:
             output.read(line)
         if generation.wait() != 0:
             raise OrmGenerationFailedError(
-                self.unbuilt_package_name, "".join(output.written)
+                package_name=self.unbuilt_package_name, output="".join(output.written)
             )
         output.finish()
 
@@ -586,18 +598,25 @@ class OrmPackage(StrEnum):
 
 
 WORKSPACE_ORM_INTERFACES = WorkspaceOrmInterfaces(
-    (
+    interfaces=(
         OrmInterface(
-            OrmPackage.PROBABILISTIC_MODELS,
-            REPOSITORY_ROOT,
-            Path("krrood", "krrood-probabilistic-models"),
+            package_name=OrmPackage.PROBABILISTIC_MODELS,
+            repository_root=REPOSITORY_ROOT,
+            member_directory=Path("krrood", "krrood-probabilistic-models"),
         ),
-        OrmInterface(OrmPackage.SEMANTIC_DIGITAL_TWIN, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.CRAMPH, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.SEGMIND, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.GISKARDPY, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.CORAPLEX, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.EXPERIMENTS, REPOSITORY_ROOT),
+        OrmInterface(
+            package_name=OrmPackage.SEMANTIC_DIGITAL_TWIN,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        OrmInterface(package_name=OrmPackage.CRAMPH, repository_root=REPOSITORY_ROOT),
+        OrmInterface(package_name=OrmPackage.SEGMIND, repository_root=REPOSITORY_ROOT),
+        OrmInterface(
+            package_name=OrmPackage.GISKARDPY, repository_root=REPOSITORY_ROOT
+        ),
+        OrmInterface(package_name=OrmPackage.CORAPLEX, repository_root=REPOSITORY_ROOT),
+        OrmInterface(
+            package_name=OrmPackage.EXPERIMENTS, repository_root=REPOSITORY_ROOT
+        ),
     )
 )
 """
