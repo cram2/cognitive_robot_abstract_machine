@@ -4,6 +4,17 @@ Fixtures shared by the krrood tests, and the generation of their ORM interface.
 
 from __future__ import annotations
 
+# %% ORM interface this one builds on
+
+# Built before generate_sqlalchemy_interface below imports it: the test interface builds
+# on the interface of krrood.probabilistic_models, so circuits and the test classes are
+# stored together. The build runs once per process and never on an xdist worker.
+from cognitive_robot_abstract_machine.orm_interfaces import OrmPackage
+
+from ..orm_interface_build import regenerate_orm_interfaces
+
+regenerate_orm_interfaces(OrmPackage.PROBABILISTIC_MODELS)
+
 import logging
 import os
 import traceback
@@ -86,6 +97,14 @@ def generate_sqlalchemy_interface():
     This ensures the file exists before any imports attempt to use it, solving
     krrood_test isolation issues when running all tests.
     """
+    import krrood.probabilistic_models.orm.ormatic_interface
+
+    dependencies = ORMatic.read_dependencies(
+        ormatic_interface_dependencies=[
+            krrood.probabilistic_models.orm.ormatic_interface
+        ]
+    )
+
     # build the symbol graph
     SymbolGraph.clear()
     symbol_graph = SymbolGraph(packages=["krrood", "test.krrood"])
@@ -114,6 +133,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= set(classes_of_module(mixed_part_classes))
     all_classes |= {Symbol, Role}
+    all_classes |= set(dependencies.classes)
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
 
     # remove classes that don't need persistence
@@ -145,9 +165,15 @@ def generate_sqlalchemy_interface():
     instance = ORMatic(
         class_dependency_graph=class_diagram,
         interface_information=OrmaticInterfaceInformation(
-            type_mappings=TypeDict(_dict={KRROODPhysicalObject: ConceptType}),
+            type_mappings=TypeDict(
+                _dict={**dependencies.type_mappings, KRROODPhysicalObject: ConceptType}
+            ),
             alternative_mappings=recursive_subclasses(AlternativeMapping),
+            externally_mapped_classes=dependencies.externally_mapped_classes,
         ),
+        ormatic_interface_dependencies=[
+            krrood.probabilistic_models.orm.ormatic_interface
+        ],
     )
 
     instance.make_all_tables()

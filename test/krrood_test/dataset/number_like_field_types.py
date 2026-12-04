@@ -40,7 +40,7 @@ class Count(int):
 
 
 @dataclass(kw_only=True)
-class Measurement(Symbol):
+class NumberLikeFields(Symbol):
     """
     A record with one field of every type a number-like field check tells apart.
     """
