@@ -168,7 +168,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         """
         if len(self.part_class_templates) != 1:
             raise SeveralPartClassesError(
-                relation_name=self.relation.collection.name,
+                relation_name=self.relation.wrapped_field.name,
                 part_classes=[
                     template.class_ for template in self.part_class_templates
                 ],
@@ -188,7 +188,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
             if template.class_ is part_class:
                 return template
         raise UnknownPartClassError(
-            relation_name=self.relation.collection.name,
+            relation_name=self.relation.wrapped_field.name,
             part_class=part_class,
             fitted_part_classes=[
                 template.class_ for template in self.part_class_templates
@@ -203,7 +203,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
             declared and counted, keyed by their latent variable.
         """
         statistics = compute_aggregation_statistics(
-            instance, self.relation.collection.name, self.latent_variables
+            instance, self.relation.wrapped_field.name, self.latent_variables
         )
         latent_variable_by_name = {
             variable.name: variable for variable in self.latent_variables
@@ -461,7 +461,7 @@ class RelationalProbabilisticCircuit:
             their instance's aggregation statistics of the relation, as the template of
             the class is fitted on them.
         """
-        relation_name = relation.collection.name
+        relation_name = relation.wrapped_field.name
         aggregation_functions = self.feature_extractor.exchangeable_features.get(
             relation_name, []
         )
@@ -550,7 +550,7 @@ class RelationalProbabilisticCircuit:
             template.
         :return: A fitted ``ExchangeableDistributionTemplate`` for the given part.
         """
-        relation_name = relation.collection.name
+        relation_name = relation.wrapped_field.name
         part_tables = [
             self._part_training_table(
                 relation=relation, part_class=part_class, instances=instances
@@ -659,11 +659,11 @@ class RelationalProbabilisticCircuit:
         )
         unknown_parts = {
             path.split(".")[0] for path in self.part_learning_methods.methods_by_path
-        } - {relation.collection.name for relation in relations}
+        } - {relation.wrapped_field.name for relation in relations}
         if unknown_parts:
             raise UnknownExchangeablePartsError(self.class_, sorted(unknown_parts))
         for relation in relations:
-            self.exchangeable_distribution_templates[relation.collection.name] = (
+            self.exchangeable_distribution_templates[relation.wrapped_field.name] = (
                 self._fit_exchangeable_part(relation=relation, instances=instances)
             )
         return self
