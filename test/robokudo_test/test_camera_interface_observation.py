@@ -23,6 +23,9 @@ from rclpy.time import Time as ROSClockTime
 from robokudo.cas import CAS
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import TfComponent
+from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
+    OpenCVCameraConfig,
+)
 from robokudo.exceptions import CameraPoseMissing, InvalidCameraObservation
 from robokudo.io.camera_interface import (
     CameraFrame,
@@ -100,48 +103,6 @@ class LiveColorCameraConfig:
 
 
 @dataclass(kw_only=True)
-class OpenCVCameraTestConfig:
-    """
-    Provide the options consumed by one OpenCV frame conversion.
-    """
-
-    camera_info: CameraInfo
-    """
-    Calibration for the configured capture resolution.
-    """
-
-    camera_frame: str = "opencv_optical_frame"
-    """
-    Fallback optical frame when the calibration declares no frame.
-    """
-
-    normalize_rgb: bool = False
-    """
-    Whether to normalize the captured color values.
-    """
-
-    depth: np.ndarray | None = None
-    """
-    Optional static depth image.
-    """
-
-    camera_intrinsic: object | None = None
-    """
-    Legacy intrinsic value replaced from the declared calibration.
-    """
-
-    color_to_depth_ratio: ColorToDepthRatio = field(default_factory=ColorToDepthRatio)
-    """
-    Scale from color resolution to optional depth resolution.
-    """
-
-    update_global_with_depth_parameter: bool = False
-    """
-    Whether to change the process-wide depth setting.
-    """
-
-
-@dataclass(kw_only=True)
 class SeekableImageSequence:
     """
     Provide the metadata operations used after an OpenCV frame is retrieved.
@@ -200,6 +161,40 @@ def camera_info() -> CameraInfo:
     message.distortion_model = CameraDistortionModel.RATIONAL_POLYNOMIAL.value
     message.d = [0.1, -0.2, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06]
     return message
+
+
+@pytest.fixture
+def opencv_configuration(camera_info: CameraInfo) -> OpenCVCameraConfig:
+    """Configure calibrated frame acquisition without contrast normalization or looping."""
+    return OpenCVCameraConfig(
+        camera_info=camera_info, normalize_color_image=False, loop_mode=0
+    )
+
+
+@pytest.fixture
+def captured_color_image(camera_info: CameraInfo) -> np.ndarray:
+    """Provide three distinct channel intensities for detecting contrast normalization."""
+    return np.broadcast_to(
+        np.array([20, 60, 100], dtype=np.uint8),
+        (camera_info.height, camera_info.width, 3),
+    ).copy()
+
+
+@pytest.fixture
+def opencv_capture_factory(
+    monkeypatch: pytest.MonkeyPatch, captured_color_image: np.ndarray
+) -> Mock:
+    """Replace physical capture with an opened device delivering a controlled frame."""
+    metadata = SeekableImageSequence()
+    capture = Mock(spec=cv2.VideoCapture)
+    capture.isOpened.return_value = True
+    capture.get.side_effect = metadata.get
+    capture.set.side_effect = metadata.set
+    capture.grab.return_value = True
+    capture.retrieve.return_value = (True, captured_color_image)
+    factory = Mock(return_value=capture)
+    monkeypatch.setattr(cv2, "VideoCapture", factory)
+    return factory
 
 
 # %% Camera model conversion
@@ -815,20 +810,15 @@ def test_opencv_reader_stores_camera_observation(
     runtime_world: World,
     camera_info: CameraInfo,
     monkeypatch: pytest.MonkeyPatch,
+    opencv_configuration: OpenCVCameraConfig,
+    opencv_capture_factory: Mock,
 ) -> None:
     """
     The physical OpenCV reader publishes the common camera metadata contract.
     """
-    interface = object.__new__(OpenCVCameraWithoutDepthInterface)
-    interface.camera_configuration = OpenCVCameraTestConfig(camera_info=camera_info)
-    interface.video_capture = SeekableImageSequence()
-    interface.device_driver_flag = 0
-    interface.stream_type = 1
-    interface._loop_counter = 0
-    interface._backup_color = np.zeros(
-        (camera_info.height, camera_info.width, 3), dtype=np.uint8
+    interface = OpenCVCameraWithoutDepthInterface(
+        camera_configuration=opencv_configuration
     )
-    interface._has_new_data = True
     cas = CAS()
     timestamp_nanoseconds = 123_456_789
     monkeypatch.setattr(
@@ -847,6 +837,50 @@ def test_opencv_reader_stores_camera_observation(
     assert cas.camera_observation.world_T_camera is None
     assert cas.camera_observation.timestamp_nanoseconds == timestamp_nanoseconds
     assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+
+
+# %% OpenCV capture configuration
+
+
+def test_opencv_reader_uses_configured_capture_backend(
+    opencv_configuration: OpenCVCameraConfig, opencv_capture_factory: Mock
+) -> None:
+    """The selected device and backend are passed to OpenCV when opening capture."""
+    opencv_configuration.device = 7
+    opencv_configuration.capture_backend = cv2.CAP_FFMPEG
+
+    OpenCVCameraWithoutDepthInterface(camera_configuration=opencv_configuration)
+
+    opencv_capture_factory.assert_called_once_with(
+        opencv_configuration.device, opencv_configuration.capture_backend
+    )
+
+
+@pytest.mark.parametrize("normalize_color_image", [False, True])
+def test_opencv_reader_applies_configured_color_normalization(
+    runtime_world: World,
+    opencv_configuration: OpenCVCameraConfig,
+    opencv_capture_factory: Mock,
+    captured_color_image: np.ndarray,
+    normalize_color_image: bool,
+) -> None:
+    """Captured intensities are preserved or stretched to the full range as configured."""
+    opencv_configuration.normalize_color_image = normalize_color_image
+    expected_color_image = (
+        np.broadcast_to(
+            np.array([0, 128, 255], dtype=np.uint8), captured_color_image.shape
+        )
+        if normalize_color_image
+        else captured_color_image.copy()
+    )
+    interface = OpenCVCameraWithoutDepthInterface(
+        camera_configuration=opencv_configuration
+    )
+    cas = CAS()
+
+    interface.set_data(cas=cas, world=runtime_world)
+
+    np.testing.assert_array_equal(cas.color_image, expected_color_image)
 
 
 # %% Camera-root world binding

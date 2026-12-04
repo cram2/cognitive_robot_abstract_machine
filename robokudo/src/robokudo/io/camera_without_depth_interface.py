@@ -80,7 +80,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
         device = camera_configuration.device
 
         self.video_capture: cv2.VideoCapture = cv2.VideoCapture(
-            device, camera_configuration.api_preference
+            device, camera_configuration.capture_backend
         )
         """
         OpenCV video capture object.
@@ -196,7 +196,7 @@ class OpenCVCameraWithoutDepthInterface(CameraInterface):
                 self._loop_counter = self._loop_counter - 1
 
         # stabilise contrast/brightness
-        if self.camera_configuration.normalize_rgb:
+        if self.camera_configuration.normalize_color_image:
             cv2.normalize(color, color, 0, 255, cv2.NORM_MINMAX)
 
         # update additional (fake) data
