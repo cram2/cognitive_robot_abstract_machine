@@ -22,7 +22,7 @@ def create_giskard(node: Node) -> Giskard:
     """
     return Giskard(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(HSRB)]
+            robots=[RobotSpecification.specify_real_robot(urdf=HSRB)]
         ),
         robot_interface_config=HSRVelocityInterface(),
         server_config=GiskardServerConfig(),

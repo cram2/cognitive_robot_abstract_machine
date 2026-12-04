@@ -107,9 +107,9 @@ def test_the_hsr_velocity_launcher_ignores_the_published_description(
     giskard = hsr_velocity.create_giskard(background_node.get_node())
 
     assert urdfs_read_by(giskard.world_source) == [
-        URDFParser.from_file(HSRB.get_ros_file_path()).urdf
+        URDFParser.from_file(file_path=HSRB.get_ros_file_path()).urdf
     ]
-    assert robot_classes_of(giskard.world_source) == [HSRB]
+    assert robot_classes_of(specification=giskard.world_source) == [HSRB]
 
 
 # %% simulating a robot
@@ -143,6 +143,6 @@ def test_a_standalone_launcher_uses_the_description_its_robot_class_declares(
     giskard = launcher.create_giskard(background_node.get_node())
 
     assert urdfs_read_by(giskard.world_source) == [
-        URDFParser.from_file(robot_class.get_ros_file_path()).urdf
+        URDFParser.from_file(file_path=robot_class.get_ros_file_path()).urdf
     ]
     assert robot_classes_of(giskard.world_source) == [robot_class]
