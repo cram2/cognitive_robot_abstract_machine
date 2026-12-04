@@ -16,10 +16,10 @@ from experiments.circuit_learning.datasets import DatasetName
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind
 from experiments.circuit_learning.settings import ComputationSetting
-from probabilistic_model.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     HiddenChowLiuTree,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 

@@ -262,4 +262,4 @@ then add `bundledPlugin("PythonCore")` to its `intellijPlatform { … }` depende
 
 ## License
 
-MIT.
+BSD 3-Clause, see the [krrood LICENSE](../../../LICENSE).

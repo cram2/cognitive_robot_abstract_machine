@@ -8,13 +8,8 @@ from __future__ import annotations
 # %% imports
 from dataclasses import dataclass
 from enum import StrEnum
-from types import ModuleType
 
-import array_api_compat.torch as torch_namespace
-import jax
-import jax.numpy as jnp
 import numpy as np
-import torch
 from krrood.entity_query_language.backends import (
     EntityQueryLanguageGenerativeBackend,
 )
@@ -22,39 +17,22 @@ from krrood.entity_query_language.factories import a, variable_from
 from krrood_compute_resources.devices import Device
 from typing_extensions import Any, Self
 
-from probabilistic_model.learning.parameters.torch_circuit_parameter_learning import (
-    TorchDeviceType,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
+    ArrayStorage,
+    FloatingPointType,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
     DenseEdgeMatrix,
     EdgeMatrix,
     SparseEdgeMatrix,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
 
 # %% values
-
-
-class ArrayLibrary(StrEnum):
-    """
-    The array library a circuit computes with.
-    """
-
-    NUMPY = "numpy"
-    JAX = "jax"
-    TORCH = "torch"
-
-
-class FloatingPointType(StrEnum):
-    """
-    The floating point type of a circuit's parameters and computations.
-    """
-
-    FLOAT32 = "float32"
-    FLOAT64 = "float64"
 
 
 class EdgeRepresentation(StrEnum):
@@ -82,24 +60,9 @@ class EdgeRepresentation(StrEnum):
 
 
 @dataclass(kw_only=True, frozen=True)
-class ComputationSetting:
+class ComputationSetting(ArrayStorage):
     """
-    One combination of array library, device, floating point type and edge storage.
-    """
-
-    array_library: ArrayLibrary
-    """
-    The array library.
-    """
-
-    device: Device
-    """
-    The device.
-    """
-
-    floating_point_type: FloatingPointType
-    """
-    The floating point type.
+    The storage of a circuit's parameters together with the storage of its edges.
     """
 
     edge_representation: EdgeRepresentation
@@ -177,37 +140,6 @@ class ComputationSetting:
         :return: Whether the setting computes on the GPU.
         """
         return self.device is Device.GRAPHICS_PROCESSOR
-
-    @property
-    def namespace(self) -> ModuleType:
-        """
-        :return: The Array API namespace of the array library.
-        """
-        if self.array_library is ArrayLibrary.JAX:
-            return jnp
-        if self.array_library is ArrayLibrary.TORCH:
-            return torch_namespace
-        return np
-
-    @property
-    def device_object(self) -> Any:
-        """
-        :return: The device as the array library names it.
-        """
-        if self.array_library is ArrayLibrary.JAX:
-            return jax.devices(self.device)[0]
-        if self.array_library is ArrayLibrary.TORCH:
-            return torch.device(TorchDeviceType.from_device(device=self.device))
-        return None
-
-    @property
-    def dtype(self) -> Any:
-        """
-        :return: The floating point type as the array library names it.
-        """
-        if self.floating_point_type is FloatingPointType.FLOAT32:
-            return self.namespace.float32
-        return self.namespace.float64
 
     @property
     def edge_matrix_type(self) -> type[EdgeMatrix]:

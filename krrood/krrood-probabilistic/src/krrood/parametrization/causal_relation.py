@@ -8,8 +8,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from probabilistic_model.causal_structure.exceptions import UnknownGraphNode
-from probabilistic_model.causal_structure.graph import (
+from krrood.probabilistic_models.causal_structure.exceptions import UnknownGraphNode
+from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
     EdgeMark,
     EdgeMarkedGraph,

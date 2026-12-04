@@ -11,10 +11,10 @@ import numpy as np
 from typing_extensions import TYPE_CHECKING
 
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
-    Vector3,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.exceptions import GraspNotOnObjectError
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 # %% grasps on an object's surface
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SurfaceGrasp(ObjectRelativeGrasp):
     """
     A grasp placed on the surface of an object around its root body's z-axis.
@@ -68,43 +68,52 @@ class SurfaceGrasp(ObjectRelativeGrasp):
 
     def grasp_candidate(self, *, graspable: IsGraspable) -> GraspCandidate:
         root_V_outward = self._outward_direction()
-        root_P_surface = self._surface_point(graspable, root_V_outward)
+        root_P_surface = self._surface_point(
+            graspable=graspable, root_V_outward=root_V_outward
+        )
         if root_P_surface is None:
             raise GraspNotOnObjectError(grasp=self, graspable=graspable)
-        root_V_approach = Vector3.NEGATIVE_Z() * math.cos(
+        root_V_approach = Vector3Dimensional.NEGATIVE_Z() * math.cos(
             self.pitch
         ) - root_V_outward * math.sin(self.pitch)
         root_V_across = root_V_outward - root_V_approach * root_V_outward.dot(
-            root_V_approach
+            other=root_V_approach
         )
-        root_V_across.scale(1)
+        root_V_across.scale(a=1)
         root_V_closing = root_V_across * math.cos(self.roll) + root_V_approach.cross(
-            root_V_across
+            other=root_V_across
         ) * math.sin(self.roll)
-        root_T_grasp = HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            point=root_P_surface - root_V_outward * self.depth,
-            rotation_matrix=RotationMatrix.from_vectors(
-                x=root_V_approach, y=root_V_closing
-            ),
-            reference_frame=graspable.root,
+        root_T_grasp = (
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                point=root_P_surface - root_V_outward * self.depth,
+                rotation_matrix=RotationMatrix.from_vectors(
+                    x=root_V_approach, y=root_V_closing
+                ),
+                reference_frame=graspable.root,
+            )
         )
-        return GraspCandidate(graspable, root_T_grasp.pose)
+        return GraspCandidate(graspable=graspable, grasp_pose=root_T_grasp.pose)
 
     def reaches_surface_of(self, *, graspable: IsGraspable) -> bool:
         """
         :return: Whether the object's grasp surface reaches ``root_P_surface``.
         """
-        return self._surface_point(graspable, self._outward_direction()) is not None
+        return (
+            self._surface_point(
+                graspable=graspable, root_V_outward=self._outward_direction()
+            )
+            is not None
+        )
 
-    def _outward_direction(self) -> Vector3:
+    def _outward_direction(self) -> Vector3Dimensional:
         """
         :return: ``root_V_outward``.
         """
-        return Vector3(math.cos(self.yaw), math.sin(self.yaw), 0.0)
+        return Vector3Dimensional(math.cos(self.yaw), math.sin(self.yaw), 0.0)
 
     def _surface_point(
-        self, graspable: IsGraspable, root_V_outward: Vector3
-    ) -> Point3 | None:
+        self, *, graspable: IsGraspable, root_V_outward: Vector3Dimensional
+    ) -> Point3Dimensional | None:
         """
         :param graspable: The object whose grasp surface the ray is cast against.
         :param root_V_outward: The horizontal direction the ray comes from.
@@ -122,6 +131,6 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         )
         if len(locations) == 0:
             return None
-        return Point3(
+        return Point3Dimensional(
             *locations[int(np.argmin(np.linalg.norm(locations - origin, axis=1)))]
         )

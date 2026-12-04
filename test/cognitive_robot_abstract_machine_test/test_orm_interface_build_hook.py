@@ -82,7 +82,7 @@ class TestOrmInterfacesBuiltOnlyByTheXdistController:
 
         assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is True
         assert recorded_builds == [
-            [OrmPackage.PROBABILISTIC_MODEL, OrmPackage.SEMANTIC_DIGITAL_TWIN]
+            [OrmPackage.PROBABILISTIC_MODELS, OrmPackage.SEMANTIC_DIGITAL_TWIN]
         ]
 
     def test_a_second_ask_does_not_build_again(self, monkeypatch, recorded_builds):
@@ -91,7 +91,7 @@ class TestOrmInterfacesBuiltOnlyByTheXdistController:
 
         assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is True
         assert recorded_builds == [
-            [OrmPackage.PROBABILISTIC_MODEL, OrmPackage.SEMANTIC_DIGITAL_TWIN]
+            [OrmPackage.PROBABILISTIC_MODELS, OrmPackage.SEMANTIC_DIGITAL_TWIN]
         ]
 
 
@@ -111,7 +111,7 @@ def test_a_run_builds_only_the_interfaces_its_package_needs(
 
     assert recorded_builds == [
         [
-            OrmPackage.PROBABILISTIC_MODEL,
+            OrmPackage.PROBABILISTIC_MODELS,
             OrmPackage.SEMANTIC_DIGITAL_TWIN,
             OrmPackage.CRAMPH,
         ]

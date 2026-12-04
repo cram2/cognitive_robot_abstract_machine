@@ -50,22 +50,26 @@ from experiments.circuit_learning.records import (
     BenchmarkRun,
     RunKind,
     RunRecord,
-    RunStatus,
 )
 from experiments.circuit_learning.rows import BenchmarkConfiguration
+from experiments.experiment_definitions import RunStatus
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     Device,
 )
-from probabilistic_model.learning.parameters.jax_circuit_parameter_learning import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
+)
+from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
     CompilerVariable,
 )
-from probabilistic_model.learning.parameters.torch_circuit_parameter_learning import (
+from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
     TorchDeviceType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
 
 # %% names
 
@@ -180,7 +184,7 @@ class RunExecution:
                         learning_method=self.run.method,
                         dataset=self.run.dataset,
                         setting=self.run.setting,
-                        seed=method.seed,
+                        seed_sequence=method.seed_sequence,
                     ),
                     setting=self.run.setting,
                     circuit=self.circuits.read(training_run=self.run.training_run()),

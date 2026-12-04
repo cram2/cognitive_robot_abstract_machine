@@ -20,13 +20,17 @@ from experiments.circuit_learning.methods import (
     TrainingContext,
 )
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     EdgeRepresentation,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
     FloatingPointType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.learning.structure.latent_variable_distillation.latent_variable_distillation import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     MaskedAutoencoderTraining,
     TransformerArchitecture,
 )

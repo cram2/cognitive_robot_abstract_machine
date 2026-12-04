@@ -13,7 +13,9 @@ from robokudo.exceptions import InvalidCameraObservation
 from robokudo.types.camera import CameraObservation
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
@@ -87,7 +89,7 @@ class RecordedCameraWorld:
             if source_reference is source_root
             else Body(name=deepcopy(source_reference.name), id=source_reference.id)
         )
-        pose = HomogeneousTransformationMatrix(
+        pose = HomogeneousTransformationMatrix3Dimensional(
             data=source_pose, reference_frame=reference, child_frame=pose_child
         )
         return replace(self.observation, camera=camera, world_T_camera=pose)
@@ -108,15 +110,15 @@ class RecordedCameraWorld:
         sensor_world = World()
         with sensor_world.modify_world():
             if reference is not None and reference is not root:
-                sensor_world.add_body(reference)
+                sensor_world.add_body(body=reference)
             if pose_child is not root:
-                sensor_world.add_body(pose_child)
-            sensor_world.add_body(root)
+                sensor_world.add_body(body=pose_child)
+            sensor_world.add_body(body=root)
             for parent, child in pairwise((reference, pose_child, root)):
                 if parent is None or parent is child:
                     continue
                 sensor_world.add_connection(
-                    Connection6DoF.create_with_dofs(
+                    connection=Connection6DoF.create_with_dofs(
                         parent=parent,
                         child=child,
                         world=sensor_world,
@@ -125,7 +127,7 @@ class RecordedCameraWorld:
                         ),
                     )
                 )
-            sensor_world.add_semantic_annotation(camera)
+            sensor_world.add_semantic_annotation(semantic_annotation=camera)
         return sensor_world
 
     def install(self, *, reasoning_world: World) -> Camera:
@@ -137,12 +139,12 @@ class RecordedCameraWorld:
         :raises InvalidCameraObservation: If the merged camera or root has an invalid
             type.
         """
-        reasoning_world.merge_world(self.project())
+        reasoning_world.merge_world(other=self.project())
         camera = reasoning_world.get_semantic_annotation_by_id(
-            self.observation.camera.id
+            entity_id=self.observation.camera.id
         )
         root = reasoning_world.get_kinematic_structure_entity_by_id(
-            self.observation.camera.root.id
+            entity_id=self.observation.camera.root.id
         )
         if not isinstance(camera, Camera) or not isinstance(root, Body):
             raise InvalidCameraObservation(
@@ -175,7 +177,7 @@ class RecordedCameraWorld:
                 reason="camera pose is not connected to its reference frame"
             )
         with world.modify_world():
-            connection.origin = HomogeneousTransformationMatrix(
+            connection.origin = HomogeneousTransformationMatrix3Dimensional(
                 data=observation.world_T_camera,
                 reference_frame=pose.reference_frame,
                 child_frame=pose_child,

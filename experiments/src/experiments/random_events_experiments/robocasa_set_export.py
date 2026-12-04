@@ -1,32 +1,8 @@
 """
-This module exports RoboCasa's own ground truth for what a scene or a task admits, for a
-curated set of tasks.
-
-RoboCasa states this admissible information in whatever form its own implementation
-happens to use: a placement region as sampler parameters (a reference pose plus local
-ranges), a gripper exclusion zone as a body position and a threshold, a fixture's open
-or closed state as a normalized position on a MuJoCo joint, a device's state as an entry
-in a plain dictionary. Reading a candidate representation's fidelity directly off those
-forms would tie the ground truth to whatever RoboCasa happens to store internally.
-
-The two Cartesian tracks -- placement regions and gripper exclusion zones -- are
-therefore attached to a :class:`~semantic_digital_twin.world.World` as
-:class:`~semantic_digital_twin.world_description.world_entity.Region`\\ s, in exactly the
-shape model (:class:`~semantic_digital_twin.world_description.geometry.Box`,
-:class:`~semantic_digital_twin.world_description.geometry.Sphere`) the rest of that world
-already uses, via
-:mod:`semantic_digital_twin.adapters.robocasa_dataset.region_extraction`. The remaining
-two tracks -- joint openness and discrete device state -- are not shapes at all, so they
-are read directly into plain intervals and values instead.
-
-For placement regions, this module additionally measures how faithfully an axis-aligned
-:mod:`random_events` representation captures that ground truth: a region's oriented
-rectangle is compared, by intersection over union, against the smallest axis-aligned box
-that contains it -- the only shape :class:`~random_events.product_algebra.Event` can
-express. Gripper exclusion zones are spheres, which no union of axis-aligned boxes can
-represent tightly, and approximating those is deliberately left for a later step. Joint
-openness and discrete device state are not shapes at all, so they are read directly into
-plain intervals and values instead, with no approximation to measure.
+Exports RoboCasa's ground truth of what a scene or a task admits, for a curated set of
+tasks: placement regions and gripper exclusion zones as regions of a world, joint openness
+and device state as plain intervals and values. For a placement region it measures how
+much of its oriented rectangle its axis-aligned bounding box captures.
 """
 
 from __future__ import annotations
@@ -53,8 +29,8 @@ from experiments.experiment_definitions import (
     ExperimentsTable,
     TypstRenderer,
 )
-from random_events.interval import Bound, SimpleInterval
-from random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.interval import Bound, SimpleInterval
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from semantic_digital_twin.adapters.robocasa_dataset.loader import (
     RoboCasaDatasetLoader,
 )
@@ -64,7 +40,7 @@ from semantic_digital_twin.adapters.robocasa_dataset.region_extraction import (
     PlacementSamplerRegionReader,
 )
 from semantic_digital_twin.datastructures.variables import SpatialVariables
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
 ALL_LAYOUTS_AND_STYLES = -3
 """
@@ -193,13 +169,13 @@ class PlacementRegionAttacher:
         :return: One entry per region the task resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
-        task = loader.load_task_from_environment(environment)
+        task = loader.load_task_from_environment(environment=environment)
         region_data = PlacementSamplerRegionReader().read_all(
-            environment, name_prefix=task_name
+            environment=environment, name_prefix=task_name
         )
         records = [self.attach(task.world, data) for data in region_data]
         environment.close()
@@ -212,7 +188,7 @@ class PlacementRegionAttacher:
         :param region_data: The region to attach.
         :return: The attached region's summary statistics.
         """
-        region_data.attach_to(world)
+        region_data.attach_to(world=world)
         world_position = region_data.world_T_sampler.position
         return AttachedPlacementRegion(
             task=region_data.name.prefix,
@@ -301,12 +277,12 @@ class PlacementRegionFidelityMeasurer:
         :return: One entry per placement region the task resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
         region_data = PlacementSamplerRegionReader().read_all(
-            environment, name_prefix=task_name
+            environment=environment, name_prefix=task_name
         )
         records = [self.measure(data) for data in region_data]
         environment.close()
@@ -322,7 +298,7 @@ class PlacementRegionFidelityMeasurer:
         start = time.perf_counter()
 
         local_corners = [
-            Point3(
+            Point3Dimensional(
                 region.local_center.x + x_sign * region.width / 2.0,
                 region.local_center.y + y_sign * region.depth / 2.0,
                 region.local_center.z + z_sign * region.thickness / 2.0,
@@ -331,7 +307,9 @@ class PlacementRegionFidelityMeasurer:
             for y_sign in (-1.0, 1.0)
             for z_sign in (-1.0, 1.0)
         ]
-        world_corners = [region.world_T_sampler.dot(corner) for corner in local_corners]
+        world_corners = [
+            region.world_T_sampler.dot(other=corner) for corner in local_corners
+        ]
         x_values = [float(corner.x) for corner in world_corners]
         y_values = [float(corner.y) for corner in world_corners]
         z_values = [float(corner.z) for corner in world_corners]
@@ -452,16 +430,16 @@ class ForbiddenZoneAttacher:
         :return: One entry per zone the task resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
-        task = loader.load_task_from_environment(environment)
+        task = loader.load_task_from_environment(environment=environment)
         records = [
             self.attach(
                 task.world,
                 GripperExclusionZoneReader.read(
-                    environment,
+                    environment=environment,
                     name_prefix=task_name,
                     object_name=object_name,
                     radius=radius,
@@ -479,7 +457,7 @@ class ForbiddenZoneAttacher:
         :param zone_data: The zone to attach.
         :return: The attached zone's summary statistics.
         """
-        zone_data.attach_to(world)
+        zone_data.attach_to(world=world)
         return AttachedForbiddenZone(
             task=zone_data.name.prefix,
             body_name=zone_data.name.name,
@@ -493,12 +471,8 @@ class ForbiddenZoneAttacher:
 @dataclass
 class JointOpennessInterval(ExperimentResult):
     """
-    The physical range of a fixture's door joint, together with the sub intervals of it
-    RoboCasa treats as open and as closed.
-
-    Unlike a placement region, a joint's admissible range is already a plain interval on
-    both the RoboCasa side and the :mod:`random_events` side, so no mesh or other
-    intermediate format is needed to compare them.
+    The physical range of a fixture's door joint, with the sub intervals of it RoboCasa
+    treats as open and as closed. Both sides state it as a plain interval.
     """
 
     task: str
@@ -590,7 +564,7 @@ class ScalarStateExporter:
         :return: One entry per door joint the task's fixture resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
@@ -718,7 +692,7 @@ class SymbolicStateExporter:
         :return: One entry per state dictionary key the task's fixture resolved.
         """
         environment = loader.build_task_environment(
-            task_name,
+            task_name=task_name,
             layout_id=ALL_LAYOUTS_AND_STYLES,
             style_id=ALL_LAYOUTS_AND_STYLES,
         )

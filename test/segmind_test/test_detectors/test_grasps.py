@@ -35,7 +35,9 @@ from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import EndEffector
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -72,7 +74,9 @@ def _left_gripper(world: World) -> EndEffector:
     """
     [gripper] = [
         end_effector
-        for end_effector in world.get_semantic_annotations_by_type(EndEffector)
+        for end_effector in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=EndEffector
+        )
         if end_effector.root.name.name.startswith("l_")
     ]
     return gripper
@@ -82,7 +86,9 @@ def _bottom_of(body: Body) -> float:
     """
     :return: How low the bottom of ``body``'s collision geometry hangs in the world.
     """
-    boxes = body.collision.as_bounding_box_collection_in_frame(body._world.root)
+    boxes = body.collision.bounding_box_collection_in_frame(
+        reference_frame=body._world.root
+    )
     return min(box.min_z for box in boxes)
 
 
@@ -95,12 +101,14 @@ def _box_at(
     :param size: The box's edge length.
     """
     box = Body(
-        name=PrefixedName("held_box"),
-        collision=ShapeCollection([Box(scale=Scale(size, size, size))]),
+        name=PrefixedName(name="held_box"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=size, y=size, z=size))]),
     )
     with world.modify_world():
         world.add_connection(
-            Connection6DoF.create_with_dofs(world=world, parent=world.root, child=box)
+            connection=Connection6DoF.create_with_dofs(
+                world=world, parent=world.root, child=box
+            )
         )
     _move_to(box, position)
     return box
@@ -110,8 +118,10 @@ def _move_to(box: Body, position: tuple[float, float, float]) -> None:
     """
     Stand ``box`` at ``position``, in the world's own frame.
     """
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        *position, reference_frame=box.parent_connection.parent
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            *position, reference_frame=box.parent_connection.parent
+        )
     )
 
 
@@ -260,8 +270,13 @@ def test_a_body_the_gripper_no_longer_holds_is_let_go_of(pr2_world_copy):
     )
     executor.tick()
 
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        CARRIED_AWAY, CARRIED_AWAY, CARRIED_AWAY, reference_frame=pr2_world_copy.root
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            CARRIED_AWAY,
+            CARRIED_AWAY,
+            CARRIED_AWAY,
+            reference_frame=pr2_world_copy.root,
+        )
     )
     executor.tick()
 
@@ -301,9 +316,9 @@ def _surface_under(world: World, box: Body, aside: float = 0.0) -> Body:
         reaches it only once it is moved that far.
     """
     surface = Body(
-        name=PrefixedName("surface"),
+        name=PrefixedName(name="surface"),
         collision=ShapeCollection(
-            [Box(scale=Scale(TABLE_SIZE, TABLE_SIZE, TABLE_SIZE))]
+            shapes=[Box(scale=Scale(x=TABLE_SIZE, y=TABLE_SIZE, z=TABLE_SIZE))]
         ),
     )
     x, y, _ = box.global_pose.position.to_np()[:3]
@@ -311,10 +326,10 @@ def _surface_under(world: World, box: Body, aside: float = 0.0) -> Body:
     bottom = _bottom_of(box)
     with world.modify_world():
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=world.root,
                 child=surface,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x, y, bottom - TABLE_SIZE / 2, reference_frame=world.root
                 ),
             )
@@ -327,8 +342,10 @@ def _raise_by(box: Body, height: float) -> None:
     Move ``box`` straight up by ``height``.
     """
     x, y, z = box.global_pose.position.to_np()[:3]
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z + height, reference_frame=box.parent_connection.parent
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x, y, z + height, reference_frame=box.parent_connection.parent
+        )
     )
 
 
@@ -385,8 +402,10 @@ def test_an_object_is_placed_where_the_agent_let_go_of_it(pr2_world_copy):
     assert _events_of(executor, PlacingEvent, box) == []
 
     x, y, z = box.global_pose.position.to_np()[:3]
-    box.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x + MOVED_ASIDE, y, z, reference_frame=pr2_world_copy.root
+    box.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x + MOVED_ASIDE, y, z, reference_frame=pr2_world_copy.root
+        )
     )
     executor.tick()
 

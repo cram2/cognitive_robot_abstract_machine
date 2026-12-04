@@ -19,7 +19,7 @@ from krrood.entity_query_language.factories import (
 from krrood.entity_query_language.core.variable import Variable as KRROODVariable
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from random_events.interval import singleton, reals
+from krrood.random_events.interval import singleton, reals
 
 from ..dataset.example_classes import (
     KRROODOrientation,

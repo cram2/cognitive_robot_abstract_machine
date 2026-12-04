@@ -17,13 +17,13 @@ from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
-from probabilistic_model.distributions.distributions import IntegerDistribution
-from probabilistic_model.distributions.uniform import UniformDistribution
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
 )
-from probabilistic_model.probabilistic_circuit.relational.exceptions import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     CircuitNotFittedError,
     InstanceNotOfClassError,
     NoCommonSuperclassError,
@@ -34,36 +34,36 @@ from probabilistic_model.probabilistic_circuit.relational.exceptions import (
     UndeterminedLatentsNotPartitionedError,
     UnknownExchangeablePartsError,
 )
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
     ExchangeablePartGrounder,
     GroundingMode,
     InstanceMixture,
     WeightedAssignments,
 )
-from probabilistic_model.learning.learning_method import (
+from krrood.probabilistic_models.learning.learning_method import (
     LayeredLearning,
     StratifiedLearning,
 )
-from probabilistic_model.probabilistic_circuit.relational.part_learning_methods import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from probabilistic_model.utils import MissingDict
-from random_events.interval import closed
-from random_events.product_algebra import Event, SimpleEvent
-from random_events.variable import Continuous, Integer, Symbolic
+from krrood.probabilistic_models.utils import MissingDict
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Continuous, Integer, Symbolic
 from ..dataset.example_classes import (
     KRROODOrientation,
     KRROODPosition,
