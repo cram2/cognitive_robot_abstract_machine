@@ -480,8 +480,8 @@ class AllowDefaultInCollision(AllowCollisionRule):
                 lower_limit = degree_of_freedom.limits.lower.position
                 upper_limit = degree_of_freedom.limits.upper.position
                 world.state[degree_of_freedom.id].position = (
-                    lower_limit + upper_limit / 2
-                )
+                    lower_limit + upper_limit
+                ) / 2
             else:
                 world.state[degree_of_freedom.id].position = 0
         world.notify_state_change()

@@ -13,6 +13,7 @@ import numpy as np
 import numpy.typing as npt
 from trimesh import Trimesh
 from trimesh.util import concatenate
+from trimesh.visual.texture import TextureVisuals
 from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
 
@@ -157,15 +158,29 @@ class ShapeCollection(SubclassJSONSerializer):
     def combined_mesh(self) -> Trimesh:
         """
         Combines all shapes into a single mesh, applying the respective transformations.
+        Shapes painted with the same texture image share it in the combined mesh.
+
+        .. warning:: The combined mesh shares the materials of textured shapes, so
+            changing its material in place changes the shape's material too.
 
         :return: A single Trimesh representing the combined collision geometry.
         """
         transformed_meshes = []
         for shape in self.shapes:
-            transform = shape.origin.to_np()
-            mesh = shape.mesh.copy()
-            mesh.apply_transform(transform)
+            shape_mesh = shape.mesh
+            mesh = shape_mesh.copy(include_visual=False)
+            if isinstance(shape_mesh.visual, TextureVisuals):
+                # a copied material copies its images, once per shape
+                mesh.visual = TextureVisuals(
+                    uv=shape_mesh.visual.uv, material=shape_mesh.visual.material
+                )
+            else:
+                mesh.visual = shape_mesh.visual.copy()
+            mesh.apply_transform(shape.origin.to_np())
             transformed_meshes.append(mesh)
+        if len(transformed_meshes) == 1:
+            # trimesh copies a single mesh it is asked to combine, images included
+            return transformed_meshes[0]
         return concatenate(transformed_meshes)
 
     def bounding_box_collection_at_origin(

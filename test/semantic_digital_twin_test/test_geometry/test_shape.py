@@ -1,5 +1,6 @@
 """
-Tests of shapes, their meshes and their serialization.
+Tests of the shapes of bodies: their geometry, the mesh files they read and write, their
+textures and colours, and their serialization.
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ from semantic_digital_twin.world_description.geometry import (
     TrimeshMetadataKey,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
 
@@ -479,6 +481,114 @@ def test_a_file_of_several_meshes_reads_as_all_of_them_in_place(tmp_path):
     np.testing.assert_allclose(mesh.unscaled_mesh.bounds, scene.bounds)
 
 
+def textured_triangle(*, texture_file_path: Path) -> Mesh:
+    """
+    :return: A triangle painted with the texture, written to a file of its own.
+    """
+    return Mesh.from_trimesh(
+        mesh=trimesh.Trimesh(
+            vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+        ),
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        texture_file_path=str(texture_file_path),
+    )
+
+
+def test_meshes_painted_with_one_texture_share_its_decoded_image(tmp_path):
+    """
+    A scene of thousands of meshes painted with a few textures holds each texture in
+    memory once, not once per mesh.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    first = textured_triangle(texture_file_path=texture_file_path)
+    second = textured_triangle(texture_file_path=texture_file_path)
+
+    assert (
+        first.mesh.visual.material.baseColorTexture
+        is second.mesh.visual.material.baseColorTexture
+    )
+
+
+def test_meshes_painted_with_different_textures_keep_their_own_images(tmp_path):
+    """
+    Sharing texture images never paints a mesh with another mesh's texture.
+    """
+    wood_colour = (120, 80, 40)
+    wood_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=wood_colour).save(wood_file_path)
+    stone_colour = (90, 90, 90)
+    stone_file_path = tmp_path / "stone.png"
+    Image.new("RGB", (4, 4), color=stone_colour).save(stone_file_path)
+
+    wood = textured_triangle(texture_file_path=wood_file_path)
+    stone = textured_triangle(texture_file_path=stone_file_path)
+
+    assert wood.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == wood_colour
+    assert stone.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == stone_colour
+
+
+def test_meshes_painted_with_palettes_of_different_colours_keep_their_own_images(
+    tmp_path,
+):
+    """
+    Two palette textures whose pixels point at the same palette entries, but whose
+    palettes give those entries different colours, stay two textures.
+    """
+    red = (255, 0, 0)
+    blue = (0, 0, 255)
+    texture_file_paths = []
+    for colour in (red, blue):
+        texture = Image.new("P", (4, 4), color=0)
+        texture.putpalette(colour)
+        texture_file_paths.append(tmp_path / f"{colour}.png")
+        texture.save(texture_file_paths[-1])
+
+    red_mesh, blue_mesh = (
+        textured_triangle(texture_file_path=texture_file_path)
+        for texture_file_path in texture_file_paths
+    )
+
+    red_texture = red_mesh.mesh.visual.material.baseColorTexture
+    blue_texture = blue_mesh.mesh.visual.material.baseColorTexture
+    assert red_texture.convert("RGB").getpixel((0, 0)) == red
+    assert blue_texture.convert("RGB").getpixel((0, 0)) == blue
+
+
+def test_combining_shapes_painted_with_one_texture_keeps_its_image(tmp_path):
+    """
+    Combining a body of hundreds of parts painted with a few textures holds each texture
+    once, not once per part.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    first = textured_triangle(texture_file_path=texture_file_path)
+    second = textured_triangle(texture_file_path=texture_file_path)
+
+    combined = ShapeCollection(shapes=[first, second]).combined_mesh
+
+    assert (
+        combined.visual.material.baseColorTexture
+        is first.mesh.visual.material.baseColorTexture
+    )
+
+
+def test_combining_a_single_textured_shape_keeps_its_image(tmp_path):
+    """
+    A body of one textured part holds its texture once after combining its shapes.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    board = textured_triangle(texture_file_path=texture_file_path)
+
+    combined = ShapeCollection(shapes=[board]).combined_mesh
+
+    assert (
+        combined.visual.material.baseColorTexture
+        is board.mesh.visual.material.baseColorTexture
+    )
+
+
 # %% the units a mesh file declares
 
 
@@ -907,3 +1017,27 @@ def test_an_unevenly_scaled_mesh_turned_within_its_file_has_no_file_origin():
 
     with pytest.raises(MeshFileNotPlaceableByAPose):
         mesh.file_origin
+
+
+# %% the colours a textured mesh shows
+
+
+def test_a_textured_mesh_shows_its_texture_undimmed(tmp_path):
+    """
+    A texture-mapped mesh's material leaves the texture's colours as they are: its base
+    colour factor, which a renderer multiplies into the texture, is white.
+    """
+    texture_file_path = tmp_path / "paint.png"
+    Image.new("RGB", (2, 2), color=(240, 235, 230)).save(texture_file_path)
+    triangle = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+    )
+
+    mesh = Mesh.from_trimesh(
+        mesh=triangle,
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        texture_file_path=str(texture_file_path),
+    )
+
+    base_color_factor = mesh.unscaled_mesh.visual.material.baseColorFactor
+    np.testing.assert_array_equal(base_color_factor, [255, 255, 255, 255])
