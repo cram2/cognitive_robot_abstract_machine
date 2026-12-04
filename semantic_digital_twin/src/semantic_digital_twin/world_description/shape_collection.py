@@ -153,20 +153,27 @@ class ShapeCollection(SubclassJSONSerializer):
         Combines all shapes into a single mesh, applying the respective transformations.
         Shapes painted with the same texture image share it in the combined mesh.
 
+        .. warning:: The combined mesh shares the materials of textured shapes, so
+            changing its material in place changes the shape's material too.
+
         :return: A single Trimesh representing the combined collision geometry.
         """
         transformed_meshes = []
         for shape in self.shapes:
-            mesh = shape.mesh.copy(include_visual=False)
-            if isinstance(shape.mesh.visual, TextureVisuals):
+            shape_mesh = shape.mesh
+            mesh = shape_mesh.copy(include_visual=False)
+            if isinstance(shape_mesh.visual, TextureVisuals):
                 # a copied material copies its images, once per shape
                 mesh.visual = TextureVisuals(
-                    uv=shape.mesh.visual.uv, material=shape.mesh.visual.material
+                    uv=shape_mesh.visual.uv, material=shape_mesh.visual.material
                 )
             else:
-                mesh.visual = shape.mesh.visual.copy()
+                mesh.visual = shape_mesh.visual.copy()
             mesh.apply_transform(shape.origin.to_np())
             transformed_meshes.append(mesh)
+        if len(transformed_meshes) == 1:
+            # trimesh copies a single mesh it is asked to combine, images included
+            return transformed_meshes[0]
         return concatenate(transformed_meshes)
 
     def as_bounding_box_collection_at_origin(
