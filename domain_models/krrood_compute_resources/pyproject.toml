@@ -15,7 +15,7 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
 ]
 keywords = ["compute resources", "memory", "gpu", "scheduling"]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
     "krrood-core>=26.11.0",
@@ -58,4 +58,12 @@ core = [
 dependencies = [
     "krrood-core",
     "typing-extensions",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood_compute_resources/_version.py" },
 ]

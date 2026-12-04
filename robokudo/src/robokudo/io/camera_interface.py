@@ -77,7 +77,9 @@ from semantic_digital_twin.datastructures.camera_model import (
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
@@ -146,8 +148,8 @@ class CameraInterface(object):
         world: World,
         reference_frame: str,
         camera_frame: str,
-        world_T_camera: HomogeneousTransformationMatrix,
-    ) -> HomogeneousTransformationMatrix:
+        world_T_camera: HomogeneousTransformationMatrix3Dimensional,
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Bind a sampled camera pose to the bodies of ``world``.
 
@@ -180,7 +182,7 @@ class CameraInterface(object):
         ):
             raise UnknownWorldFrameError(world_frame=reference_frame)
         if camera_body is None and not self.adds_missing_camera(world=world):
-            return HomogeneousTransformationMatrix(
+            return HomogeneousTransformationMatrix3Dimensional(
                 data=world_T_camera, reference_frame=reference_body
             )
 
@@ -192,12 +194,12 @@ class CameraInterface(object):
             camera_body=camera_body,
         )
         if mount is None:
-            return HomogeneousTransformationMatrix(
+            return HomogeneousTransformationMatrix3Dimensional(
                 data=world_T_camera,
                 reference_frame=reference_body,
                 child_frame=camera_body,
             )
-        bound_world_T_camera = HomogeneousTransformationMatrix(
+        bound_world_T_camera = HomogeneousTransformationMatrix3Dimensional(
             data=world_T_camera, reference_frame=mount.parent, child_frame=mount.child
         )
         with world.modify_world():
@@ -252,17 +254,17 @@ class CameraInterface(object):
         with world.modify_world():
             if reference_body is None:
                 reference_body = Body(name=PrefixedName(name=reference_frame))
-                world.add_body(reference_body)
+                world.add_body(body=reference_body)
             if camera_body is None:
                 camera_body = Body(name=PrefixedName(name=camera_frame))
-                world.add_body(camera_body)
+                world.add_body(body=camera_body)
             mount = Connection6DoF.create_with_dofs(
                 parent=reference_body,
                 child=camera_body,
                 world=world,
                 name=self._standalone_mount_name(camera_body=camera_body),
             )
-            world.add_connection(mount)
+            world.add_connection(connection=mount)
         return mount
 
     @classmethod
@@ -288,7 +290,7 @@ class CameraInterface(object):
 
     def static_world_T_camera_if_configured(
         self, *, world: World, camera_frame: str
-    ) -> HomogeneousTransformationMatrix | None:
+    ) -> HomogeneousTransformationMatrix3Dimensional | None:
         """
         Return the configured static camera pose bound to ``world``.
 
@@ -315,7 +317,7 @@ class CameraInterface(object):
         camera_frame: str,
         timestamp_nanoseconds: int,
         modalities: tuple[CameraModality, ...],
-        world_T_camera: HomogeneousTransformationMatrix | None,
+        world_T_camera: HomogeneousTransformationMatrix3Dimensional | None,
     ) -> None:
         """
         Store semantic identity and effective calibration for a camera frame.
@@ -345,7 +347,7 @@ class CameraInterface(object):
         )
         if world_T_camera is not None and world_T_camera.child_frame is not camera.root:
             observation = observation.copy_with_world_T_camera(
-                world_T_camera=HomogeneousTransformationMatrix(
+                world_T_camera=HomogeneousTransformationMatrix3Dimensional(
                     data=world_T_camera,
                     reference_frame=world_T_camera.reference_frame,
                     child_frame=camera.root,
@@ -382,7 +384,9 @@ class CameraInterface(object):
             camera_body = Body(name=PrefixedName(name=camera_frame))
         body_cameras = [
             camera
-            for camera in world.get_semantic_annotations_by_type(Camera)
+            for camera in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Camera
+            )
             if camera.root is camera_body
         ]
         if len(body_cameras) > 1:
@@ -407,7 +411,7 @@ class CameraInterface(object):
         :param world: The world perception perceives into.
         :param camera: Semantic camera whose observation has passed frame validation.
         """
-        if world.find_world_entity_with_id(camera.id) is camera:
+        if world.find_world_entity_with_id(entity_id=camera.id) is camera:
             return
         if not self.adds_missing_camera(world=world):
             return
@@ -415,19 +419,19 @@ class CameraInterface(object):
         camera_body = camera.root
         with world.modify_world():
             if camera_body._world is None:
-                world.add_body(camera_body)
+                world.add_body(body=camera_body)
                 if existing_root is not None:
                     # An unconstrained mount keeps the world connected without
                     # representing an observed camera pose.
                     world.add_connection(
-                        Connection6DoF.create_with_dofs(
+                        connection=Connection6DoF.create_with_dofs(
                             parent=existing_root,
                             child=camera_body,
                             world=world,
                             name=self._standalone_mount_name(camera_body=camera_body),
                         )
                     )
-            world.add_semantic_annotation(camera)
+            world.add_semantic_annotation(semantic_annotation=camera)
 
     def set_data(self, *, cas: CAS, world: World) -> bool | None:
         """
@@ -535,7 +539,7 @@ class ROSCameraInterface(CameraInterface):
         """
         return not (
             self.lookup_viewpoint
-            and WorldSynchronizer.all_callbacks_of_this_type_from_world(world)
+            and WorldSynchronizer.all_callbacks_of_this_type_from_world(world=world)
         )
 
     def lookup_transform(self, *, timestamp: Time | None = None) -> bool:
@@ -565,7 +569,7 @@ class ROSCameraInterface(CameraInterface):
 
     def world_T_camera_from_tf(
         self, *, world: World, timestamp: builtin_interfaces.msg.Time
-    ) -> HomogeneousTransformationMatrix | None:
+    ) -> HomogeneousTransformationMatrix3Dimensional | None:
         """
         Return the camera pose TF provides at ``timestamp``, bound to ``world``.
 
@@ -593,7 +597,10 @@ class ROSCameraInterface(CameraInterface):
         return world_T_camera
 
     def warn_if_world_disagrees_with_tf(
-        self, *, world: World, world_T_camera: HomogeneousTransformationMatrix
+        self,
+        *,
+        world: World,
+        world_T_camera: HomogeneousTransformationMatrix3Dimensional,
     ) -> None:
         """
         Log a warning if the world currently places a camera another process attached
@@ -615,7 +622,7 @@ class ROSCameraInterface(CameraInterface):
             ).transform,
             world=world,
         )
-        disagreement = HomogeneousTransformationMatrix(
+        disagreement = HomogeneousTransformationMatrix3Dimensional(
             data=np.linalg.inv(latest_world_T_camera.to_np())
             @ np.linalg.inv(world_T_camera.reference_frame.global_transform.to_np())
             @ camera_body.global_transform.to_np()

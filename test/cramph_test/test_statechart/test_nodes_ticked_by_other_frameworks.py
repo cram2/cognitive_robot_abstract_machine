@@ -209,14 +209,14 @@ def test_a_node_no_framework_ticks_is_read_as_itself_by_every_framework() -> Non
     assert type(read) is type(node)
 
 
-def test_a_reader_naming_no_framework_reads_a_stand_in() -> None:
+def test_a_reader_naming_no_framework_builds_every_node() -> None:
     """
-    Without a :class:`~cramph.node.ReadingFramework`, no framework-ticked node is built.
+    Without a :class:`~cramph.node.ReadingFramework`, the reader ticks every node
+    itself.
     """
-    read = from_json(
-        through_json_string(document=to_json(node_reaching())),
-    )
-    assert type(read) is StructureCopyNode
+    node = node_reaching()
+    read = from_json(through_json_string(document=to_json(node)))
+    assert type(read) is type(node)
 
 
 def test_a_stand_in_child_keeps_its_parent() -> None:

@@ -41,10 +41,10 @@ We build a 3-section uniform robot using the symbolic factory.
 from semantic_digital_twin.adapters.ros.visualization.viz_marker import VizMarkerPublisher
 
 world_pcc = World()
-sections = [SoftTrunkSection(0.3, 0.02, 10)] * 3
+sections = [SoftTrunkSection(length=0.3, radius=0.02, resolution=10)] * 3
 
 # Build the robot in the world
-trunk_pcc = SoftTrunk.build_piecewise_constant_curvature(world_pcc, sections)
+trunk_pcc = SoftTrunk.build_piecewise_constant_curvature(world=world_pcc, sections=sections)
 
 # Set up visualizer with automatic TF publishing
 viz_pcc = VizMarkerPublisher(_world=world_pcc, node=background_node.get_node())
@@ -64,7 +64,7 @@ from cramph.composites import Sequence
 from giskardpy.motion_statechart.graph_node import EndMotion
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPosition
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 
 executor_pcc = StatechartExecutor(
     context=StatechartContext(world=world_pcc),
@@ -77,15 +77,15 @@ msc_pcc.add_node(
         nodes=[
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=world_pcc.root, tip=trunk_pcc.arms[0].tip),
-                goal_point=Point3(x=0.4, y=0.0, z=0.5, reference_frame=world_pcc.root),
+                goal_point=Point3Dimensional(x=0.4, y=0.0, z=0.5, reference_frame=world_pcc.root),
             ),
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=world_pcc.root, tip=trunk_pcc.arms[0].tip),
-                goal_point=Point3(x=0.0, y=0.4, z=0.5, reference_frame=world_pcc.root),
+                goal_point=Point3Dimensional(x=0.0, y=0.4, z=0.5, reference_frame=world_pcc.root),
             ),
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=world_pcc.root, tip=trunk_pcc.arms[0].tip),
-                goal_point=Point3(x=0.0, y=0.0, z=0.9, reference_frame=world_pcc.root),
+                goal_point=Point3Dimensional(x=0.0, y=0.0, z=0.9, reference_frame=world_pcc.root),
             )
         ]
     ))
@@ -107,7 +107,7 @@ world_cosserat = World()
 sections = [SoftTrunkSection(length=0.3, radius=0.02, resolution=10)] * 3
 
 # Build the robot
-trunk_cos = SoftTrunk.build_cosserat(world_cosserat, sections)
+trunk_cos = SoftTrunk.build_cosserat(world=world_cosserat, sections=sections)
 
 # Set up visualizer
 viz_cos = VizMarkerPublisher(_world=world_cosserat, node=background_node.get_node())
@@ -131,16 +131,16 @@ msc_cos.add_node(
         nodes=[
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=world_cosserat.root, tip=trunk_cos.arms[0].tip),
-                goal_point=Point3(x=0.4, y=0.0, z=0.5, reference_frame=world_cosserat.root),
+                goal_point=Point3Dimensional(x=0.4, y=0.0, z=0.5, reference_frame=world_cosserat.root),
             ),
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=world_cosserat.root, tip=trunk_cos.arms[0].tip),
-                goal_point=Point3(x=0.0, y=0.7, z=0.4, reference_frame=world_cosserat.root),
+                goal_point=Point3Dimensional(x=0.0, y=0.7, z=0.4, reference_frame=world_cosserat.root),
             ),
             # Distal target (stretching)
             CartesianPosition(
                 kinematic_chain=KinematicChain(root=world_cosserat.root, tip=trunk_cos.arms[0].tip),
-                goal_point=Point3(x=0.4, y=0.5, z=1.2, reference_frame=world_cosserat.root),
+                goal_point=Point3Dimensional(x=0.4, y=0.5, z=1.2, reference_frame=world_cosserat.root),
             )
         ]
     ))

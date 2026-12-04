@@ -14,7 +14,7 @@ authors = [
 description = "Cognitive robot perception framework"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -68,4 +68,12 @@ dev = [
     "pytest>=7.0.0,<8.0.0",
     "torch",
     "ultralytics",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/robokudo/_version.py" },
 ]
