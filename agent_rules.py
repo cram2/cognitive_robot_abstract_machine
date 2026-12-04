@@ -136,23 +136,24 @@ class SemanticAnnotationsRules(Section):
     The rules on designing a semantic annotation of the semantic digital twin.
     """
 
-    READ_THE_GUIDE_FIRST = (
-        "Before adding or changing a semantic annotation, read "
-        f"`{RepositoryFile.SEMANTIC_ANNOTATION_GUIDE}`"
+    FOLLOW_THE_GUIDE = (
+        "Follow the guide on designing semantic annotations, "
+        f"@{RepositoryFile.SEMANTIC_ANNOTATION_GUIDE}"
     )
 
     AN_ANNOTATION_IS_A_VIEW = (
         "A semantic annotation is a typed view on entities of the world: its fields "
         "are the kinematic structure entities it gives meaning to, the annotations it "
-        "is made of, and qualities of what it describes - never state some caller "
-        "needs alongside it"
+        "is made of, and qualities of what it describes that no entity holds - never "
+        "state some caller needs alongside it"
     )
 
     THE_ROOT_IS_THE_MINIMAL_PART = (
-        "The root of an annotation is the smallest part without which nothing is left "
-        "to call by its name: a door's root is its door plane, never its handle. An "
-        "annotation built on its root alone is valid, and every other part may be "
-        "missing and added later"
+        "Not every annotation has a root; one that inherits "
+        "`HasRootKinematicStructureEntity` does. Its root is the smallest part without "
+        "which nothing is left to call by its name: a door's root is its door plane, "
+        "never its handle. Such an annotation built on its root alone is valid, and "
+        "every other part may be missing and added later"
     )
 
     ONLY_BEHAVIOUR_THE_MEANING_IMPLIES = (
@@ -178,15 +179,10 @@ class SemanticAnnotationsRules(Section):
         "on that annotation alone. Each mixin stands for one capability"
     )
 
-    KEEP_THE_CONTRACTS = (
-        "Keep the contracts of an annotation:",
-        (
-            "its identity is its type and its root, or its type and its entities "
-            "where it has no root; no annotation type overrides the `__hash__` or "
-            "`__eq__` it inherits",
-            "a subclass keeps every meaning of its base: a `Fridge` is a `Cabinet` "
-            "everywhere a `Cabinet` is expected",
-        ),
+    KEEP_THE_IDENTITY = (
+        "The identity of an annotation is its type and its root, or its type and its "
+        "entities where it has no root; no annotation type overrides the `__hash__` or "
+        "`__eq__` it inherits"
     )
 
 

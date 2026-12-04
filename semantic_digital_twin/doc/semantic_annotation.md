@@ -23,40 +23,43 @@ or change one; the tutorials [](semantic_annotations), [](semantic_annotation_pa
 
 ## An annotation is a view
 
-A semantic annotation works like a view in a relational database. A view stores no rows of its
-own: it is a named query that presents rows of existing tables under a meaning. Dropping a view
-deletes no rows, several views can show the same rows, and nobody puts business logic into a view
+A semantic annotation works like a view in a relational database. A view is a named query: its
+rows are derived from existing tables, and one row of a view can combine columns of several tables
+into a new kind of row. The view holds no source data of its own. Dropping it deletes no rows of
+the tables, several views can draw on the same rows, and nobody puts business logic into a view
 because some report happens to read it.
 
 An annotation relates to the world the same way:
 
 - It owns no geometry. Its fields are the
   {py:class}`~semantic_digital_twin.world_description.world_entity.KinematicStructureEntity`
-  objects it gives meaning to, the annotations it is made of, and qualities of what it describes,
-  such as the ripeness of a fruit.
+  objects it gives meaning to and the annotations it is made of.
 - Removing it from the world leaves every body in place.
 - The same body may appear in several annotations.
+
+Qualities are where the analogy ends. A quality, such as the ripeness of a fruit, is a fact about
+what the annotation describes that no body holds, so the annotation does carry it as a field. It
+is still a fact about the thing itself.
 
 State that a caller needs *next to* the annotation, such as a planner's cache or the result of
 some computation, is not something the annotation claims about the world, so it is not a field.
 
 ## The root is the smallest part that justifies the name
 
-Annotations that inherit
+Not every annotation has a root: a
+{py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.DoubleDoor` is made
+of two doors and has none. Annotations that inherit
 {py:class}`~semantic_digital_twin.semantic_annotations.mixins.HasRootKinematicStructureEntity`,
-above all {py:class}`~semantic_digital_twin.semantic_annotations.mixins.HasRootBody`, have a
-`root`. The root is the *smallest* part without which nothing is left that could be called by
-the annotation's name.
+above all {py:class}`~semantic_digital_twin.semantic_annotations.mixins.HasRootBody`, do have a
+`root`, and most annotations are of this kind. Their root is the *smallest* part without which
+nothing is left that could be called by the annotation's name.
 
 Take a door. A door plane with a handle is a door. A door plane without a handle is still a door:
 the perception may not have found the handle yet, or the door opens electrically and has none.
 Remove the plane, however, and nothing is left to call a door. So the plane is the root, and the
 handle is an optional part.
 
-In database terms, the root is the table the view selects *from*; every other part is a
-`LEFT JOIN` that may come back empty.
-
-This has three consequences:
+For an annotation with a root, this has three consequences:
 
 1. An annotation built on its root alone is valid.
 2. Every other part may be missing, and may be added later without creating a new annotation.
@@ -158,22 +161,17 @@ them:
   root by its type and its entities. Rules use this to recognise an annotation they have already
   inferred. No annotation type overrides the `__hash__` or `__eq__` it inherits, and every
   annotation is declared with `@dataclass(eq=False)` so the dataclass does not generate them.
-- **Substitutability.** A subclass keeps every meaning of its base. A
-  {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Fridge` is a
-  {py:class}`~semantic_digital_twin.semantic_annotations.semantic_annotations.Cabinet` everywhere a
-  cabinet is expected; a subclass that has to switch off what its base promises is not a
-  subclass.
 
 ## Checklist
 
 Before you open a pull request that adds or changes an annotation, check:
 
 - Every field is an entity, an annotation it is made of, or a quality of what it describes.
-- The root is the smallest part without which the name no longer applies.
-- The annotation is valid with its root alone; optional parts default to `None` or empty.
+- If the annotation has a root, the root is the smallest part without which the name no longer
+  applies, and the annotation is valid with its root alone; optional parts default to `None` or
+  empty.
 - Every method follows from the annotation's meaning; helpers that only need it as input
   live elsewhere.
 - No existing annotation or mixin already expresses this meaning.
 - Every capability the annotation has comes from a `Has...` or `Is...` mixin.
 - `__hash__` and `__eq__` are inherited unchanged, and the class uses `@dataclass(eq=False)`.
-- The subclass can stand in for its base everywhere.
