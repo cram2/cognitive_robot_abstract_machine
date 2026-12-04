@@ -16,6 +16,7 @@ Modules:
 - :mod:`semantic_digital_twin.world_description.world_modification`
 - :mod:`krrood_synchronization.messages`
 - :mod:`krrood_synchronization.stream_participants`
+- :mod:`krrood_synchronization.ros.topic_synchronizer`
 
 Classes:
 
@@ -54,6 +55,13 @@ how far it received and applied that stream. With that, two processes can tell e
 (:meth:`~krrood_synchronization.stream_participants.StreamReceiver.has_applied`), a gap in a stream reveals lost messages,
 and a message that could not be applied stops its publisher from counting as caught up with until
 :meth:`~krrood_synchronization.stream_participants.StreamReceiver.forget_divergence_from` is called.
+
+Carrying such a stream over a ROS topic does not depend on worlds either: every synchronizer is a
+:class:`~krrood_synchronization.ros.topic_synchronizer.TopicSynchronizer`, which connects to its topic, publishes
+messages as JSON, drops its own echo, warns about lost messages and logs a message that cannot be applied.
+:class:`~semantic_digital_twin.adapters.ros.world_synchronizer.Synchronizer` adds the world: the id of the world as the
+model of the stream, the order of publications of the world, and building a received message against the world as it is
+when the message is applied.
 
 Expanding Modifications
 -----------------------

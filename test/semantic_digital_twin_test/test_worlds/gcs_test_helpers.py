@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import rustworkx as rx
 from typing_extensions import Generic
 
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.world_description.graph_of_convex_sets.base import PointT
 from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import (
     BoxT,
@@ -24,7 +24,7 @@ from semantic_digital_twin.world_description.graph_of_convex_sets.exceptions imp
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PathQuery(Generic[PointT]):
     """
     A start and a goal to plan a path between.
@@ -77,7 +77,7 @@ def hardest_path_query(
         if source < target
     ]
     if not connected_pairs:
-        raise UnconnectedGraphError(graph.graph.num_nodes())
+        raise UnconnectedGraphError(convex_set_count=graph.graph.num_nodes())
 
     # Ties are broken on the pair's coordinates rather than on its graph indices, which
     # depend on the order the world happened to yield its obstacles in.
@@ -106,5 +106,5 @@ def _coordinates_of(
         coordinate reads as 0 for a planar graph, whose centers have no z.
     """
     center = graph.graph[index].center
-    z = float(center.z) if isinstance(center, Point3) else 0.0
+    z = float(center.z) if isinstance(center, Point3Dimensional) else 0.0
     return float(center.x), float(center.y), z

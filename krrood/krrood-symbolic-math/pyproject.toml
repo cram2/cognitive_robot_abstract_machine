@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Symbolic mathematics on CasADi expressions."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -47,3 +47,11 @@ include = ["krrood*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "krrood.symbolic_math._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/symbolic_math/_version.py" },
+]

@@ -36,7 +36,7 @@ from semantic_digital_twin.robots.pr2 import PR2
 
 world = setup_world()
 
-pr2 = PR2.from_world(world)
+pr2 = PR2.from_world(world=world)
 
 plan_transformations = []
 
@@ -86,9 +86,9 @@ def show(node, depth=0):
 from cramph.composites import Sequence
 from coraplex.robot_plans.actions.core.pick_up import ReachAction
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import Pose2D
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 
-milk = world.get_semantic_annotations_by_type(Milk)[0]
+milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
 grasp = milk.grasp_candidates()[0]
 
 reach = expand(Sequence(nodes=[ReachAction(grasp_candidate=grasp, arm=pr2.right_arm)]))
@@ -149,31 +149,31 @@ drawer of cabinet 10:
 ```python
 from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Drawer, Handle, Spoon
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional
 from semantic_digital_twin.world_description.connections import FixedConnection
 
 spoon = STLParser(
-    "package://iai_objects/objects/spoon.stl"
+    file_path="package://iai_objects/objects/spoon.stl"
 ).create_world()
 
 with world.modify_world():
     world.merge_world(
-        spoon,
-        FixedConnection(
-            parent=world.get_body_by_name("cabinet10_drawer_top"),
+        other=spoon,
+        root_connection=FixedConnection(
+            parent=world.get_body_by_name(name="cabinet10_drawer_top"),
             child=spoon.root,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 -0.05, -0.05, 0
             ),
         ),
     )
 
 with world.modify_world():
-    world.add_semantic_annotation(Spoon(root=world.get_body_by_name("spoon.stl")))
+    world.add_semantic_annotation(semantic_annotation=Spoon(root=world.get_body_by_name(name="spoon.stl")))
     world.add_semantic_annotation_recursively(
-        Drawer(
-            root=world.get_body_by_name("cabinet10_drawer_top"),
-            handle=Handle(root=world.get_body_by_name("handle_cab10_t")),
+        semantic_annotation=Drawer(
+            root=world.get_body_by_name(name="cabinet10_drawer_top"),
+            handle=Handle(root=world.get_body_by_name(name="handle_cab10_t")),
         )
     )
 ```
@@ -186,7 +186,7 @@ from coraplex.robot_plans.plan_transformations import OpenDrawerBeforePickUp
 
 plan_transformations = [OpenDrawerBeforePickUp()]
 
-spoon_annotation = world.get_semantic_annotations_by_type(Spoon)[0]
+spoon_annotation = world.get_semantic_annotations_by_type(semantic_annotation_type=Spoon)[0]
 
 pick_up = expand(
     Sequence(nodes=[PickUpAction(grasp_candidate=spoon_annotation.grasp_candidates()[0], arm=pr2.right_arm)])
@@ -256,7 +256,7 @@ plan_transformations = [ParkArmsBeforeNavigating()]
 
 navigate = expand(
     Sequence(
-        nodes=[NavigateAction(planar_goal_pose=Pose2D.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
+        nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
     )
 )
 
@@ -267,7 +267,7 @@ The parking is part of the plan like any other action, so it is performed with i
 
 ```python
 navigate = Sequence(
-    nodes=[NavigateAction(planar_goal_pose=Pose2D.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
+    nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
 )
 
 executor, statechart = statechart_for(navigate)
@@ -301,7 +301,7 @@ plan_transformations = [ParkArmsAfterNavigating()]
 
 navigate = expand(
     Sequence(
-        nodes=[NavigateAction(planar_goal_pose=Pose2D.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
+        nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
     )
 )
 
@@ -337,7 +337,7 @@ plan_transformations = [LookAtTheGoalWhileNavigating()]
 
 navigate = expand(
     Sequence(
-        nodes=[NavigateAction(planar_goal_pose=Pose2D.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
+        nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=1.5, y=2.4, reference_frame=world.root))]
     )
 )
 
@@ -363,9 +363,9 @@ class ParkArmsBeforeLongDrives(ParkArmsBeforeNavigating):
 
     def is_applicable(self, plan_node: NavigateAction) -> bool:
         navigate = plan_node
-        target = navigate.world.transform(navigate.planar_goal_pose, navigate.world.root)
+        target = navigate.world.transform(spatial_object=navigate.planar_goal_pose, target_frame=navigate.world.root)
         distance = navigate.robot.root.global_pose.position.euclidean_distance(
-            target.pose.position
+            other=target.pose.position
         )
         return float(distance) > self.minimum_distance
 ```
@@ -373,7 +373,7 @@ class ParkArmsBeforeLongDrives(ParkArmsBeforeNavigating):
 ```python
 plan_transformations = [ParkArmsBeforeLongDrives()]
 
-navigate = expand(Sequence(nodes=[NavigateAction(planar_goal_pose=Pose2D.from_pose(pr2.root.global_pose))]))
+navigate = expand(Sequence(nodes=[NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=pr2.root.global_pose))]))
 
 show(navigate)
 ```

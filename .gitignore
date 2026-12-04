@@ -184,3 +184,6 @@ robokudo/src/robokudo/models/
 
 # temporary files a file is written to before it replaces its destination
 .pending_writes/
+
+# C++ that Cython generates from the impurity of joint probability trees
+krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/learning/structure/jpt/impurity.cpp

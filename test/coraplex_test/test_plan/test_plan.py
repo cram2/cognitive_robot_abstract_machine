@@ -18,7 +18,7 @@ from krrood.parametrization.model_registries import (
 )
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from semantic_digital_twin.datastructures.definitions import TorsoState
-from krrood_spatial_math.spatial_types import Pose2D
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.robots.pr2 import PR2Joint
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 
@@ -28,7 +28,7 @@ from ...plan_running import run_plan, with_grounding
 
 def _torso_position(world):
     return world.state[
-        world.get_degree_of_freedom_by_name(PR2Joint.TORSO_LIFT).id
+        world.get_degree_of_freedom_by_name(name=PR2Joint.TORSO_LIFT).id
     ].position
 
 
@@ -61,7 +61,7 @@ def test_algebra_sequential_plan(apartment_world_pr2_copy_with_context):
     """
     world, robot_view, extensions = apartment_world_pr2_copy_with_context
 
-    target_location = a(Pose2D.from_xy_yaw)(
+    target_location = a(Pose2Dimensional.from_xy_yaw)(
         x=..., y=..., yaw=0.0, reference_frame=variable_from([robot_view.root])
     )
 
@@ -96,7 +96,7 @@ def test_parameterization_of_pick_up(apartment_world_pr2_copy_with_context):
     """
     world, robot_view, extensions = apartment_world_pr2_copy_with_context
 
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
 
     grasp_variable = variable_from(milk.grasp_candidates())
 

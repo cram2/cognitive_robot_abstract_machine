@@ -16,7 +16,7 @@ from krrood.symbolic_math.symbolic_math import FloatVariable, Scalar
 if TYPE_CHECKING:
     from cramph.composites import ChildChooser, CompositeNodeChoosingItsChild
     from cramph.context import ContextExtension
-    from cramph.data_types import TransitionKind
+    from cramph.data_types import Framework, TransitionKind
     from cramph.node import NodeStateVariable, StatechartNode, TransitionCondition
 
 
@@ -280,6 +280,52 @@ class NodeNotFoundError(StatechartError):
 
     def suggest_correction(self) -> str:
         return ""
+
+
+@dataclass(kw_only=True)
+class NodeWithIdNotFoundError(StatechartError):
+    """
+    Raised when a node is looked up by its id and the statechart has no such node.
+    """
+
+    node_id: str
+    """
+    The id that was looked up.
+    """
+
+    def error_message(self) -> str:
+        return f"The statechart holds no node with the id '{self.node_id}'."
+
+    def suggest_correction(self) -> str:
+        return (
+            "Look the node up in the statechart it joined, or in a copy that took over "
+            "every change the node joined that statechart through."
+        )
+
+
+@dataclass(kw_only=True)
+class ReportedNodeNotInStatechartError(StatechartError):
+    """
+    Raised when a server reports the states of nodes a copy of its statechart does not
+    hold.
+    """
+
+    node_ids: list[str]
+    """
+    The ids of the reported nodes the copy does not hold.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The states of the nodes {self.node_ids} were reported, but the statechart "
+            f"holds no nodes with these ids."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Take over the states only into a copy of the reported statechart that "
+            "holds every node the server added, for example through its change blocks."
+        )
 
 
 @dataclass(kw_only=True)
@@ -865,6 +911,71 @@ class NotHeldByControlStructureNodeError(NodeInitializationError):
         return (
             f"Replace the node above {self.node.name} that a control structure node or the "
             f"top level holds."
+        )
+
+
+@dataclass(kw_only=True)
+class ChildrenOwnedByAnotherFrameworkError(StatechartError):
+    """
+    Raised when a framework changes the children of a composite node whose children
+    another framework owns.
+    """
+
+    node_name: str
+    """
+    The name of the composite node.
+    """
+
+    structure_owner: Framework
+    """
+    The framework that owns the children of the node.
+    """
+
+    framework: Framework
+    """
+    The framework that tried to change them.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The framework '{self.framework}' changed the children of the node "
+            f"'{self.node_name}', which '{self.structure_owner}' owns."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Change the children in '{self.structure_owner}', or name the framework "
+            f"that changes them as the structuring framework of the node."
+        )
+
+
+@dataclass(kw_only=True)
+class TerminalNodeTickedByAFrameworkError(StatechartError):
+    """
+    Raised when a node that ends or cancels the statechart names a framework that ticks
+    it, since every framework has to end its statechart through it.
+    """
+
+    node_name: str
+    """
+    The name of the terminal node.
+    """
+
+    ticking_framework: Framework
+    """
+    The framework the node names.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The terminal node '{self.node_name}' names the framework "
+            f"'{self.ticking_framework}' as the one ticking it."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Leave the ticking framework of terminal nodes at None, so that every "
+            "framework builds and ticks them."
         )
 
 
