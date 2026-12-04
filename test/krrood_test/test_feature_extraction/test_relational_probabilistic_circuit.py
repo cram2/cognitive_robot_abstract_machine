@@ -464,25 +464,8 @@ def test_deserialized_circuit_preserves_likelihoods(
 
 @pytest.fixture(
     params=[
-        pytest.param(
-            "relational_probabilistic_circuit",
-            marks=pytest.mark.xfail(
-                raises=ValueError,
-                strict=True,
-                reason="ORMatic restores the annotated variables property of a "
-                "circuit before its graph is loaded, and the graph of a circuit of "
-                "rustworkx is not stored.",
-            ),
-        ),
-        pytest.param(
-            "layered_relational_probabilistic_circuit",
-            marks=pytest.mark.xfail(
-                raises=ValueError,
-                strict=True,
-                reason="ORMatic restores the annotated variables property of a "
-                "circuit before its graph is loaded.",
-            ),
-        ),
+        "relational_probabilistic_circuit",
+        "layered_relational_probabilistic_circuit",
     ]
 )
 def stored_circuit(request) -> RelationalProbabilisticCircuit:

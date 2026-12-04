@@ -233,12 +233,6 @@ def test_a_deserialized_circuit_keeps_the_template_of_every_part_class(
 # %% storage
 
 
-@pytest.mark.xfail(
-    raises=ValueError,
-    strict=True,
-    reason="Loading a joint probability tree's circuit reads its variables before its "
-    "graph has a root.",
-)
 def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
     toolbox_circuit, session, database, two_hammers_and_a_screwdriver
 ):
