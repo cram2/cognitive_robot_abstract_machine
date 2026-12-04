@@ -14,7 +14,9 @@ from semantic_digital_twin.datastructures.camera_resolution import CameraResolut
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
@@ -37,7 +39,7 @@ def camera_placement() -> CameraPlacement:
     )
     return CameraPlacement(
         camera=camera,
-        parent_T_camera=HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_camera=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.2, y=0.3, z=0.4, roll=0.5, pitch=0.6, yaw=0.7
         ),
     )
@@ -59,7 +61,7 @@ def test_camera_placement_registers_supplied_annotation_and_root(
     )
     assert camera is camera_placement.camera
     assert camera.root is root
-    assert table_world.get_semantic_annotation_by_id(camera.id) is camera
+    assert table_world.get_semantic_annotation_by_id(entity_id=camera.id) is camera
 
 
 # %% Optical poses
@@ -96,13 +98,15 @@ def test_camera_placement_follows_parent_motion(
         connection = Connection6DoF.create_with_dofs(
             parent=table_world.root, child=parent, world=table_world
         )
-        table_world.add_connection(connection)
+        table_world.add_connection(connection=connection)
     camera = BaseWorldDescriptor(world=table_world).build_camera(
         parent=parent, placement=camera_placement
     )
     with table_world.modify_world():
-        connection.origin = HomogeneousTransformationMatrix(
-            data=HomogeneousTransformationMatrix.from_xyz_rpy(y=0.8, pitch=0.7),
+        connection.origin = HomogeneousTransformationMatrix3Dimensional(
+            data=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                y=0.8, pitch=0.7
+            ),
             reference_frame=table_world.root,
             child_frame=parent,
         )

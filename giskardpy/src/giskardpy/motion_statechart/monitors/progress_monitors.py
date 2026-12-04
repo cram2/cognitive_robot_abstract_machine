@@ -22,6 +22,7 @@ from krrood.symbolic_math.symbolic_math import (
 )
 from giskardpy.motion_statechart.context import MotionControlContext
 from krrood.patterns.classproperty import classproperty
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -46,7 +47,7 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NoMonitoredTaskApproachingItsGoal(EndedByOwner, MotionStatechartNode):
+class NoMonitoredTaskApproachingItsGoal(MotionStatechartNode, EndedByOwner):
     """
     Turns ``True`` while none of :attr:`monitored_tasks` is closing on its goal fast
     enough.
@@ -371,7 +372,7 @@ class NoMonitoredTaskApproachingItsGoal(EndedByOwner, MotionStatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class AnyMonitoredTaskShortOfItsGoal(EndedByOwner, MotionStatechartNode):
+class AnyMonitoredTaskShortOfItsGoal(MotionStatechartNode, EndedByOwner):
     """
     Turns ``True`` while at least one of :attr:`monitored_tasks` is running and has not
     reached its goal.
@@ -441,7 +442,7 @@ class BlockedPositionLimit:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class StillProgressing(EndedByOwner, CompositeNode):
+class StillProgressing(GiskardTickedNode, EndedByOwner, CompositeNode):
     """
     Turns ``False`` once nothing under :attr:`monitored_node` has approached its goal
     for :attr:`timeout`.

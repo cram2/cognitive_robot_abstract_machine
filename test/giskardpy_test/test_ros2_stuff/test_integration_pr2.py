@@ -50,7 +50,10 @@ from giskardpy.middleware.ros2.exceptions import (
 )
 from krrood.symbolic_math import symbolic_math as sm
 from semantic_digital_twin.robots.pr2 import PR2Joint
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
@@ -82,17 +85,19 @@ class PR2Tester(GiskardTester):
     def __post_init__(self):
         super().__post_init__()
         self.right_tip = self.api.world.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         self.base_footprint = self.api.world.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
-        self.map = self.api.world.get_kinematic_structure_entity_by_name("map")
+        self.map = self.api.world.get_kinematic_structure_entity_by_name(name="map")
 
     def setup_giskard(self) -> Giskard:
         return Giskard(
             world_source=WorldSpecification(
-                robots=[RobotSpecification.specify_real_robot(PR2)]
+                robots=[
+                    RobotSpecification.specify_real_robot(semantic_annotation_type=PR2)
+                ]
             ),
             robot_interface_config=StandAloneRobotInterfaceConfig(),
             server_config=GiskardServerConfig(),
@@ -154,7 +159,9 @@ class TestJointGoals:
         statechart.add_node(
             node=(
                 joint_goal := JointPositionList(
-                    goal_state=JointState.from_str_dict(js, giskard.api.world),
+                    goal_state=JointState.from_str_dict(
+                        mapping=js, world=giskard.api.world
+                    ),
                 )
             )
         )
@@ -163,7 +170,7 @@ class TestJointGoals:
         giskard.api.execute()
         sleep(0.1)
         for joint, goal in js.items():
-            connection = giskard.api.world.get_connection_by_name(joint)
+            connection = giskard.api.world.get_connection_by_name(name=joint)
             actual = giskard.api.world.state[connection.dof.id].position
             if (
                 isinstance(connection, ScrewAxisConnection)
@@ -187,7 +194,7 @@ class TestCartGoals:
         """
         A pose goal of the PR2's right gripper runs through the ROS 2 interface.
         """
-        tip_goal = HomogeneousTransformationMatrix.from_xyz_quaternion(
+        tip_goal = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
             pos_x=-0.2, reference_frame=giskard.right_tip
         )
 
@@ -219,16 +226,16 @@ def test_bodies_added_relative_to_the_gripper_are_placed_there_on_the_server(
     """
     r_tip = pocky_pose_setup.right_tip
     poses_relative_to_r_tip = {
-        "box": HomogeneousTransformationMatrix.from_xyz_rpy(
+        "box": HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.08, reference_frame=r_tip
         ),
-        "b1": HomogeneousTransformationMatrix.from_xyz_rpy(
+        "b1": HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.2, reference_frame=r_tip
         ),
-        "bl": HomogeneousTransformationMatrix.from_xyz_rpy(
+        "bl": HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.15, y=0.04, reference_frame=r_tip
         ),
-        "br": HomogeneousTransformationMatrix.from_xyz_rpy(
+        "br": HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.15, y=-0.04, reference_frame=r_tip
         ),
     }
@@ -250,11 +257,13 @@ def test_bodies_added_relative_to_the_gripper_are_placed_there_on_the_server(
 
     server_world = pocky_pose_setup.world
     server_r_tip = server_world.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
     for name, pose in poses_relative_to_r_tip.items():
-        body = server_world.get_kinematic_structure_entity_by_name(name)
-        r_tip_T_body = server_world.compute_forward_kinematics(server_r_tip, body)
+        body = server_world.get_kinematic_structure_entity_by_name(name=name)
+        r_tip_T_body = server_world.compute_forward_kinematics(
+            root=server_r_tip, tip=body
+        )
         assert np.allclose(r_tip_T_body.position, pose.position, atol=1e-4)
 
 
@@ -267,9 +276,9 @@ def _closest_contact_with(*, world: World, body: Body) -> ClosestPoints:
     :param body: The body whose contact with the robot is measured.
     :return: The closest contact between any body of the robot and `body`.
     """
-    robot = world.get_semantic_annotations_by_type(PR2)[0]
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
     world.collision_manager.put_temporary_rules_in_force(
-        [
+        rules=[
             AvoidCollisionBetweenGroups(
                 buffer_zone_distance=1.0,
                 violated_distance=0.0,
@@ -297,15 +306,15 @@ def test_buffer_zone_scaling_sent_to_the_server_shrinks_the_buffer_zone_near_the
     giskard.add_box_to_world(
         name="wall",
         size=(0.1, 0.4, 0.4),
-        pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.3, reference_frame=giskard.right_tip
         ),
     )
     world = giskard.api.world
-    wall = world.get_kinematic_structure_entity_by_name("wall")
-    robot = world.get_semantic_annotations_by_type(PR2)[0]
+    wall = world.get_kinematic_structure_entity_by_name(name="wall")
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
     scaling = LinearBufferZoneScaling(
-        goal_point=Point3(reference_frame=wall), full_scale_goal_distance=0.5
+        goal_point=Point3Dimensional(reference_frame=wall), full_scale_goal_distance=0.5
     )
     buffer_zone_distance = 0.1
     statechart = Statechart(context=giskard.api.context)
@@ -340,8 +349,8 @@ def test_buffer_zone_scaling_sent_to_the_server_shrinks_the_buffer_zone_near_the
     contact = _closest_contact_with(world=world, body=wall)
     factor = scaling.scale_factor(
         world=world,
-        root_P_contact_point=Point3.from_iterable(
-            contact.root_P_point_on_body_a[:3], reference_frame=world.root
+        root_P_contact_point=Point3Dimensional.from_iterable(
+            data=contact.root_P_point_on_body_a[:3], reference_frame=world.root
         ),
     ).evaluate()[0]
     assert 0 < contact.distance < buffer_zone_distance / 2
@@ -361,7 +370,7 @@ class TestActionServerEvents:
         statechart.add_node(
             node=(
                 joint_goal := JointPositionList(
-                    goal_state=HomogeneousTransformationMatrix(),
+                    goal_state=HomogeneousTransformationMatrix3Dimensional(),
                 )
             )
         )
@@ -375,7 +384,7 @@ class TestActionServerEvents:
             node=(
                 joint_goal := JointPositionList(
                     goal_state=JointState.from_str_dict(
-                        giskard.better_pose_left, world=giskard.api.world
+                        mapping=giskard.better_pose_left, world=giskard.api.world
                     ),
                 )
             )
@@ -395,7 +404,7 @@ class TestActionServerEvents:
                 kinematic_chain=KinematicChain(
                     root=giskard.map, tip=giskard.base_footprint
                 ),
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=100, reference_frame=giskard.base_footprint
                 ),
             )
@@ -414,7 +423,7 @@ class TestActionServerEvents:
                     kinematic_chain=KinematicChain(
                         root=giskard.map, tip=giskard.base_footprint
                     ),
-                    goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         y=1, reference_frame=giskard.base_footprint
                     ),
                 )
@@ -439,7 +448,7 @@ class TestActionServerEvents:
                 kinematic_chain=KinematicChain(
                     root=giskard.map, tip=giskard.base_footprint
                 ),
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.5, reference_frame=giskard.base_footprint
                 ),
             )
@@ -472,7 +481,7 @@ class TestActionServerEvents:
                 kinematic_chain=KinematicChain(
                     root=giskard.map, tip=giskard.base_footprint
                 ),
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.5, reference_frame=giskard.base_footprint
                 ),
             )
@@ -514,7 +523,7 @@ class TestActionServerEvents:
                 kinematic_chain=KinematicChain(
                     root=giskard.map, tip=giskard.base_footprint
                 ),
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.5, reference_frame=giskard.base_footprint
                 ),
             )
@@ -529,7 +538,7 @@ class TestActionServerEvents:
         giskard.add_box_to_world(
             name="box",
             size=(0.05, 0.01, 0.15),
-            pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=0.06, reference_frame=giskard.right_tip
             ),
             parent_link=giskard.right_tip,
@@ -541,7 +550,7 @@ class TestActionServerEvents:
         await asyncio.sleep(1)
 
         # the modification is applied once the motion is over
-        assert giskard.api.world.get_kinematic_structure_entity_by_name("box")
+        assert giskard.api.world.get_kinematic_structure_entity_by_name(name="box")
         assert giskard.giskard.executor.context.world.get_kinematic_structure_entity_by_name(
-            "box"
+            name="box"
         )

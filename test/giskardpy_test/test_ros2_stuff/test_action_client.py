@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from threading import Thread
+from threading import Event, Thread
 from time import sleep
 
 import pytest
@@ -151,8 +151,9 @@ class ServerNeverAnswering:
 @dataclass(kw_only=True)
 class ServerAcceptingLate:
     """
-    An action server that accepts every goal only after :attr:`acceptance_delay`, and
-    then runs it until its client cancels it or :attr:`patience` ran out.
+    An action server that accepts every goal only after :attr:`acceptance_delay`, then
+    sends one feedback and runs the goal until its client cancels it or :attr:`patience`
+    ran out.
     """
 
     action_name: str
@@ -228,9 +229,10 @@ class ServerAcceptingLate:
     @called_positionally
     def _run_goal(self, goal_handle: ServerGoalHandle) -> JsonAction.Result:
         """
-        Wait for the goal to be canceled, and record it in :attr:`canceled_goals` if it
-        is.
+        Send one feedback, wait for the goal to be canceled, and record it in
+        :attr:`canceled_goals` if it is.
         """
+        goal_handle.publish_feedback(JsonAction.Feedback(feedback="{}"))
         deadline = datetime.now() + self.patience
         while (
             not goal_handle.is_cancel_requested
@@ -441,5 +443,28 @@ def test_a_late_acceptance_does_not_take_the_place_of_the_goal_sent_after_it(
     client_of_server_accepting_late.send_goal_async(goal=JsonAction.Goal(goal="next"))
 
     server_accepting_late.wait_until_a_goal_was_canceled()
+
+    assert server_accepting_late.canceled_goals == ["abandoned"]
+
+
+def test_the_feedback_of_a_goal_given_up_does_not_cancel_the_goal_sent_after_it(
+    server_accepting_late: ServerAcceptingLate,
+    client_of_server_accepting_late: GiskardActionClient,
+) -> None:
+    """
+    The abandoned goal is accepted late and sends feedback its callback rejects, after
+    the next goal was sent but before the next goal is accepted.
+    """
+    with pytest.raises(GoalRequestNotAnsweredError):
+        client_of_server_accepting_late.send_goal(
+            goal=JsonAction.Goal(goal="abandoned"), feedback_callback=reject_feedback
+        )
+    next_goal_answered = Event()
+    client_of_server_accepting_late.send_goal_async(
+        goal=JsonAction.Goal(goal="next")
+    ).add_done_callback(lambda _: next_goal_answered.set())
+
+    next_goal_answered.wait(server_accepting_late.patience.total_seconds())
+    sleep(server_accepting_late.acceptance_delay.total_seconds() / 2)
 
     assert server_accepting_late.canceled_goals == ["abandoned"]

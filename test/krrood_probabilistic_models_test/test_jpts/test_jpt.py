@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
@@ -14,13 +15,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 import sklearn.datasets
-from jpt.learning.preprocessing import preprocess_data as old_preprocess_data
-from jpt.trees import JPT as OldJPT
-from jpt.variables import infer_from_dataframe as old_infer_from_dataframe
+from typing_extensions import Any, Self
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
-from krrood.random_events.variable import Continuous, Integer, Symbolic
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
+from krrood.random_events.variable import Continuous, Integer, Symbolic, Variable
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.probabilistic_models.distributions.distributions import (
@@ -28,12 +28,18 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
 )
 from krrood.probabilistic_models.learning.structure.nyga_induction import NygaInduction
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
+)
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
@@ -109,14 +115,13 @@ def test_a_column_of_unknown_type_is_refused():
         infer_variables_from_dataframe(pd.DataFrame({"time": [datetime.now()]}))
 
 
-def test_string_dtype_column_is_treated_as_symbolic(monkeypatch):
+def test_string_dtype_column_is_treated_as_symbolic():
     """
-    With pandas' ``future.infer_string`` option enabled, the default from pandas 3.0
-    onward, the dtype of a string column no longer equals ``object``.
+    A column of pandas' string dtype, the default for strings from pandas 3.0 onward,
+    whose dtype no longer equals ``object``.
     """
-    monkeypatch.setattr(pd.options.future, "infer_string", True)
     (annotated_variable,) = infer_variables_from_dataframe(
-        pd.DataFrame({"symbol": ["a", "b", "c"]})
+        pd.DataFrame({"symbol": pd.array(["a", "b", "c"], dtype=pd.StringDtype())})
     )
     assert annotated_variable.variable.name == "symbol"
     assert isinstance(annotated_variable.variable, Symbolic)
@@ -136,13 +141,45 @@ def tree(mixed_data) -> JointProbabilityTree:
 
 
 def test_leaf_node_has_a_distribution_per_variable(tree, mixed_data):
-    leaf_node = tree.create_leaf_node(tree.preprocess_data(mixed_data))
+    leaf_node = tree.create_leaf_node(data=tree.preprocess_data(mixed_data))
     assert len(leaf_node.subcircuits) == 3
     assert isinstance(leaf_node.subcircuits[2].distribution, IntegerDistribution)
     assert isinstance(leaf_node.subcircuits[1], SumUnit)
     assert isinstance(leaf_node.subcircuits[0].distribution, SymbolicDistribution)
     likelihood = leaf_node.probabilistic_circuit.likelihood(mixed_data.to_numpy())
     assert np.all(likelihood > 0)
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class VariableWithoutLeafDistribution(Variable):
+    """
+    A variable of a kind that no leaf distribution is fitted for.
+    """
+
+    @property
+    def is_numeric(self) -> bool:
+        return True
+
+    @classmethod
+    def _from_cpp(cls, *, cpp_object: Any) -> Self:
+        raise NotImplementedError
+
+    def make_value(self, *, value: Any) -> AbstractCompositeSet:
+        raise NotImplementedError
+
+
+def test_leaf_node_of_a_variable_without_leaf_distribution_is_refused():
+    """
+    A leaf is fitted only for continuous, symbolic and integer variables.
+    """
+    tree = JointProbabilityTree(
+        annotated_variables=[
+            AnnotatedVariable(variable=VariableWithoutLeafDistribution(name="x"))
+        ]
+    )
+
+    with pytest.raises(UnsupportedStructureVariableError):
+        tree.create_leaf_node(data=np.zeros((3, 1)))
 
 
 def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_data):
@@ -152,7 +189,7 @@ def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_da
     )
     tree = JointProbabilityTree(annotated_variables=[annotated_variable])
     data = tree.preprocess_data(real)
-    leaf_node = tree.create_leaf_node(data)
+    leaf_node = tree.create_leaf_node(data=data)
     expected = NygaInduction(
         annotated_variable.variable,
         split_penalty_factor=annotated_variable.split_penalty_factor,
@@ -179,39 +216,67 @@ def test_fit_has_at_most_one_leaf_per_minimal_number_of_samples(tree, mixed_data
     assert np.all(circuit.likelihood(mixed_data.to_numpy()) > 0)
 
 
-def test_preprocessing_agrees_with_the_original_implementation(tree, mixed_data):
-    variables = old_infer_from_dataframe(
-        mixed_data, scale_numeric_types=False, precision=0.0
+def seeded_mixed_data(*, seed: int) -> pd.DataFrame:
+    """
+    The columns of :func:`mixed_data`, drawn from a generator seeded with ``seed``.
+    """
+    generator = np.random.default_rng(seed)
+    letters = list(Letter)
+    return pd.DataFrame(
+        {
+            "integer": np.concatenate(
+                (generator.integers(0, 4, 50), generator.integers(7, 10, 50))
+            ).astype(int),
+            "real": generator.normal(2, 4, 100).astype(np.float32),
+            "symbol": [letters[index] for index in generator.integers(0, 3, 100)],
+        }
     )
-    original_tree = OldJPT(
-        variables,
-        min_samples_leaf=tree.minimum_samples_leaf,
-        min_impurity_improvement=tree.minimum_impurity_improvement,
-    )
-    original = old_preprocess_data(original_tree, mixed_data).to_numpy()
-    # symbolic columns are not preprocessed in order in the original implementation
-    assert np.all(original[:, :-1] == tree.preprocess_data(mixed_data)[:, :-1])
 
 
-def test_fit_has_as_many_leaves_as_the_original_implementation(tree, mixed_data):
-    tree.minimum_samples_per_leaf = 10
-    tree.keep_sample_indices = True
-    tree.fit(mixed_data)
-    variables = old_infer_from_dataframe(
-        mixed_data, scale_numeric_types=False, precision=0.0
+@pytest.mark.parametrize("seed", range(5))
+def test_the_leaves_of_a_tree_partition_its_training_rows(seed):
+    data = seeded_mixed_data(seed=seed)
+    tree = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data),
+        minimum_samples_per_leaf=10,
+        keep_sample_indices=True,
     )
-    original_tree = OldJPT(
-        variables,
-        min_samples_leaf=tree.minimum_samples_leaf,
-        min_impurity_improvement=tree.minimum_impurity_improvement,
-    ).learn(mixed_data, keep_samples=True)
-    assert len(tree.root.subcircuits) == len(original_tree.leaves)
+    tree.fit(data)
+
+    rows = np.concatenate([leaf.sample_indices for leaf in tree.root.subcircuits])
+    assert np.array_equal(np.sort(rows), np.arange(len(data)))
+
+
+@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize(
+    "columns",
+    [
+        ["integer"],
+        ["real"],
+        ["symbol"],
+        ["integer", "real"],
+        ["integer", "symbol"],
+        ["real", "symbol"],
+        ["integer", "real", "symbol"],
+    ],
+)
+def test_every_training_row_is_likely_under_the_fitted_tree(seed, columns):
+    data = seeded_mixed_data(seed=seed)[columns]
+    tree = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data),
+        minimum_samples_per_leaf=10,
+    )
+    circuit = tree.fit(data)
+
+    assert np.all(circuit.likelihood(data.to_numpy()) > 0)
 
 
 @pytest.mark.parametrize("column", ["real", "integer", "symbol"])
 def test_a_tree_over_one_variable_is_one_leaf(mixed_data, column):
     data = mixed_data[[column]]
-    circuit = JointProbabilityTree(infer_variables_from_dataframe(data)).fit(data)
+    circuit = JointProbabilityTree(
+        annotated_variables=infer_variables_from_dataframe(data)
+    ).fit(data)
     assert len(circuit.root.subcircuits) == 1
 
 
@@ -250,8 +315,12 @@ def test_leaves_stay_deterministic_when_data_is_denser_than_tolerance():
     left_rows, right_rows = preprocessed[:50], preprocessed[50:]
 
     model.root = SumUnit(probabilistic_circuit=model.probabilistic_circuit)
-    model.root.add_subcircuit(model.create_leaf_node(left_rows, right_rows), 0.0)
-    model.root.add_subcircuit(model.create_leaf_node(right_rows, left_rows), 0.0)
+    model.root.add_subcircuit(
+        model.create_leaf_node(data=left_rows, other_data=right_rows), 0.0
+    )
+    model.root.add_subcircuit(
+        model.create_leaf_node(data=right_rows, other_data=left_rows), 0.0
+    )
     assert model.probabilistic_circuit.is_deterministic()
 
 
@@ -414,7 +483,9 @@ def tree_of_gaussian_samples(product_of_gaussians) -> ProbabilisticCircuit:
         columns=[variable.name for variable in product_of_gaussians.variables],
     )
     variables = infer_variables_from_dataframe(data, minimum_samples_per_quantile=20)
-    return JointProbabilityTree(variables, minimum_samples_per_leaf=0.9).fit(data)
+    return JointProbabilityTree(
+        annotated_variables=variables, minimum_samples_per_leaf=0.9
+    ).fit(data)
 
 
 @pytest.mark.parametrize(
@@ -424,3 +495,10 @@ def test_surface_plot_of_a_two_dimensional_circuit_has_traces(circuit_fixture, r
     circuit = request.getfixturevalue(circuit_fixture)
     figure = go.Figure(circuit.plot(500, surface=True), circuit.plotly_layout())
     assert len(figure.data) > 0
+
+
+# %% joint probability trees as the default learning method
+
+
+def test_the_default_part_learning_method_is_a_joint_probability_tree():
+    assert isinstance(PartLearningMethods().default, JointProbabilityTree)

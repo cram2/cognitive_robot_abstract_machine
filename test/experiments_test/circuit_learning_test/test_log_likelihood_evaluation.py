@@ -10,7 +10,7 @@ import numpy as np
 from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
 
-from experiments.circuit_learning.measurements import ChunkedLogLikelihoodEvaluation
+from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
 from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
     RegionGraph,
 )
