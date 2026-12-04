@@ -12,20 +12,16 @@ from uuid import UUID
 from typing_extensions import Any, Self, get_args, get_type_hints
 
 from krrood.adapters.json_serializer import (
-    JSONData,
     SubclassJSONSerializer,
     to_json,
     from_json,
 )
-from krrood_synchronization.messages import Message, MessageField, StreamPosition
+from krrood_synchronization.messages import (
+    Message,
+    ReceivedMessage,
+    StreamPosition,
+)
 from krrood.patterns.classproperty import classproperty
-from semantic_digital_twin.adapters.ros.exceptions import (
-    WorldUpdateReferencesUnknownEntityError,
-)
-from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
-    WorldEntityWithIDKwargsTracker,
-)
-from semantic_digital_twin.exceptions import WorldEntityWithIDNotInKwargs
 from semantic_digital_twin.world import World
 
 from semantic_digital_twin.world_description.world_modification import (
@@ -33,7 +29,7 @@ from semantic_digital_twin.world_description.world_modification import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldStateUpdate(Message):
     """
     Class describing the updates to the free variables of a world state.
@@ -46,7 +42,7 @@ class WorldStateUpdate(Message):
     """The states of the changed free variables."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ModificationBlock(Message):
     """
     Message describing the modifications done to a world.
@@ -56,7 +52,7 @@ class ModificationBlock(Message):
     """The modifications done to a world."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldUpdate(Message):
     """
     Combined model and state update published on a single ordered ROS topic.
@@ -89,8 +85,16 @@ class WorldUpdate(Message):
         ]
         return key
 
+    @classmethod
+    def carries_model_modification(cls, *, received: ReceivedMessage) -> bool:
+        """
+        :param received: A message of a world synchronizer, not yet built.
+        :return: Whether the message is a world update that modifies the model.
+        """
+        return received.content.get(cls.modification_block_json_key) is not None
 
-@dataclass
+
+@dataclass(kw_only=True)
 class LoadModel(Message):
     """
     Message for requesting the loading of a model identified by its primary key.
@@ -98,62 +102,6 @@ class LoadModel(Message):
 
     primary_key: int
     """The primary key identifying the model to be loaded."""
-
-
-@dataclass(kw_only=True)
-class ReceivedMessage:
-    """
-    A message as it arrived: its position read, everything else still json.
-
-    The rest refers to entities of the world it is applied to, so it is built only when
-    the message is applied, against the world as it is then.
-    """
-
-    content: JSONData
-    """
-    The serialized message.
-    """
-
-    position: StreamPosition
-    """
-    The position of the message in the stream of its publisher.
-    """
-
-    @classmethod
-    def from_json(cls, *, content: JSONData) -> Self:
-        """
-        :param content: A serialized message.
-        :return: The message with its position read.
-        """
-        return cls(
-            content=content,
-            position=from_json(content[MessageField.POSITION]),
-        )
-
-    @property
-    def carries_model_modification(self) -> bool:
-        """
-        Whether the message is a world update that modifies the model.
-        """
-        return self.content.get(WorldUpdate.modification_block_json_key) is not None
-
-    def to_message(self, *, world: World) -> Message:
-        """
-        :param world: The world whose entities the message refers to.
-        :return: The message built against the world as it is now.
-        :raises WorldUpdateReferencesUnknownEntityError: If the message refers to an
-            entity the world does not have.
-        """
-        with world._world_lock:
-            tracker = WorldEntityWithIDKwargsTracker.from_world(world)
-            try:
-                return from_json(self.content, **tracker.create_kwargs())
-            except WorldEntityWithIDNotInKwargs as unknown_entity:
-                raise WorldUpdateReferencesUnknownEntityError(
-                    sender=self.position.origin.sender,
-                    entity_id=unknown_entity.key,
-                    entity_name=unknown_entity.world_entity_name,
-                ) from unknown_entity
 
 
 class SnapshotField(StrEnum):
@@ -177,7 +125,7 @@ class SnapshotField(StrEnum):
     """How far the snapshot caught up with each publisher."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorldModelSnapshot(SubclassJSONSerializer):
     """
     Snapshot containing the complete modification history and the latest world state.
@@ -244,7 +192,7 @@ class WorldModelSnapshot(SubclassJSONSerializer):
 
     @staticmethod
     def apply_to_json_snapshot_to_world(
-        world: World, json_data: dict[str, Any], **kwargs
+        *, world: World, json_data: dict[str, Any], **kwargs: Any
     ):
         """
         Deserialize modifications and state from JSON and apply them to the world.
@@ -262,10 +210,12 @@ class WorldModelSnapshot(SubclassJSONSerializer):
         state = json_data.get(SnapshotField.STATE, {})
         ids = from_json(state[SnapshotField.IDS])
         states = state.get(SnapshotField.STATES, [])
-        WorldModelSnapshot._apply_json_state(world, ids, states)
+        WorldModelSnapshot._apply_json_state(world=world, ids=ids, states=states)
 
     @staticmethod
-    def _apply_json_state(world: World, ids: list[float], states: list[UUID]):
+    def _apply_json_state(
+        *, world: World, ids: list[float], states: list[UUID]
+    ) -> None:
         """
         Apply the state contained in the JSON snapshot to the world.
 

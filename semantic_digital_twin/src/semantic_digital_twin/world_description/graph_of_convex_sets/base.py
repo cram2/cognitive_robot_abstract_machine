@@ -1,18 +1,25 @@
+"""
+Graphs of convex free-space regions a robot can move through.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
-from random_events.interval import Interval, SimpleInterval
-from random_events.product_algebra import Event
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import Interval, SimpleInterval
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.product_algebra import SimpleEvent
 from typing_extensions import Generic, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import (
@@ -31,7 +38,7 @@ a three-dimensional :class:`BoundingBoxCollection` or its planar counterpart.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphOfConvexSets(Generic[PointT, SearchSpaceT], SubClassSafeGeneric, ABC):
     """
     Abstract base for planning graphs whose nodes are convex sets of free space.
@@ -63,7 +70,7 @@ class GraphOfConvexSets(Generic[PointT, SearchSpaceT], SubClassSafeGeneric, ABC)
             self.search_space = self._default_search_space()
 
     @abstractmethod
-    def path_from_to(self, start: PointT, goal: PointT) -> list[PointT] | None:
+    def path_from_to(self, *, start: PointT, goal: PointT) -> list[PointT] | None:
         """
         Calculate a connected path from a start pose to a goal pose.
 
@@ -89,7 +96,7 @@ class GraphOfConvexSets(Generic[PointT, SearchSpaceT], SubClassSafeGeneric, ABC)
                     max_x=np.inf,
                     max_y=np.inf,
                     max_z=np.inf,
-                    origin=HomogeneousTransformationMatrix(
+                    origin=HomogeneousTransformationMatrix3Dimensional(
                         reference_frame=self.world.root
                     ),
                 )
@@ -100,7 +107,7 @@ class GraphOfConvexSets(Generic[PointT, SearchSpaceT], SubClassSafeGeneric, ABC)
 
 def translate_event_to(
     event: Event,
-    position: Point3,
+    position: Point3Dimensional,
 ) -> Event:
     """
     Translates an event by a given position.
@@ -151,8 +158,10 @@ def create_reference_frame_with_only_yaw_from_body(body: Body) -> Body:
         name=PrefixedName(prefix=str(body.name), name="base_with_yaw")
     )
 
-    world_T_body = world.transform(body.global_pose, world.root)
-    reference_frame_T_world = HomogeneousTransformationMatrix.from_xyz_rpy(
+    world_T_body = world.transform(
+        spatial_object=body.global_pose, target_frame=world.root
+    )
+    reference_frame_T_world = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=world_T_body.x,
         y=world_T_body.y,
         z=world_T_body.z,
@@ -163,12 +172,12 @@ def create_reference_frame_with_only_yaw_from_body(body: Body) -> Body:
     )
 
     with world.modify_world():
-        world.add_body(reference_frame)
+        world.add_body(body=reference_frame)
         reference_frame_C_world = FixedConnection(
-            world.root,
+            parent=world.root,
             child=reference_frame,
             parent_T_connection_expression=reference_frame_T_world,
         )
-        world.add_connection(reference_frame_C_world)
+        world.add_connection(connection=reference_frame_C_world)
 
     return reference_frame

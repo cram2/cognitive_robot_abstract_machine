@@ -22,9 +22,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 from semantic_digital_twin.part_finding.locating import LocatedFacesFinder
 from semantic_digital_twin.part_finding.splitting import PartSplitter
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
     Displacement,
-    Vector3,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Mesh
@@ -36,7 +36,7 @@ from ._statements import allowed_intervals
 # %% fixtures
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RecordingPerformer(GraspPerformer):
     """
     Lifts the object by every grasp it performs, and remembers which grasps they were.
@@ -52,7 +52,9 @@ class RecordingPerformer(GraspPerformer):
         return GraspResult(
             object_raised=True,
             motion_completed=True,
-            object_displacement=Displacement(translation=Vector3(0.0, 0.0, 0.2)),
+            object_displacement=Displacement(
+                translation=Vector3Dimensional(0.0, 0.0, 0.2)
+            ),
             slip=Displacement(),
         )
 
@@ -62,12 +64,14 @@ def in_world(annotation_type, shape: trimesh.Trimesh, name: str):
     :return: An annotation of ``annotation_type`` on a body colliding as ``shape``, in
         a world of its own.
     """
-    body = Body(name=PrefixedName(name, prefix="grasp_trials"))
+    body = Body(name=PrefixedName(name=name, prefix="grasp_trials"))
     body.collision = ShapeCollection(
-        [
+        shapes=[
             Mesh.from_trimesh(
                 mesh=shape,
-                origin=HomogeneousTransformationMatrix(reference_frame=body),
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=body
+                ),
             )
         ],
         reference_frame=body,
@@ -75,8 +79,8 @@ def in_world(annotation_type, shape: trimesh.Trimesh, name: str):
     annotation = annotation_type(root=body)
     world = World()
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(annotation)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+        world.add_semantic_annotation(semantic_annotation=annotation)
     return annotation
 
 
@@ -116,7 +120,7 @@ def test_drawn_grasps_lie_where_the_annotation_states(carton):
     trials = GraspTrials(
         graspable=carton, performer=RecordingPerformer(), number_of_trials=30
     )
-    allowed = allowed_intervals(carton.grasp_strategy.statement(carton))
+    allowed = allowed_intervals(carton.grasp_strategy.statement(graspable=carton))
 
     grasps = trials.drawn_grasps()
 
@@ -129,7 +133,7 @@ def test_drawn_grasps_lie_where_the_annotation_states(carton):
             (grasp.pitch, allowed["pitch"]),
             (grasp.roll, allowed["roll"]),
         ):
-            assert interval.contains(value)
+            assert interval.contains(item=value)
 
 
 def test_trials_draw_grasps_where_the_strategy_they_are_given_states(carton):
@@ -140,13 +144,13 @@ def test_trials_draw_grasps_where_the_strategy_they_are_given_states(carton):
         number_of_trials=30,
         grasp_strategy=strategy,
     )
-    allowed_depth = allowed_intervals(strategy.statement(carton))["depth"]
+    allowed_depth = allowed_intervals(strategy.statement(graspable=carton))["depth"]
 
     grasps = trials.drawn_grasps()
 
     assert len(grasps) == trials.number_of_trials
     for grasp in grasps:
-        assert allowed_depth.contains(grasp.depth)
+        assert allowed_depth.contains(item=grasp.depth)
 
 
 def test_every_tried_grasp_is_recorded_with_its_result(carton):

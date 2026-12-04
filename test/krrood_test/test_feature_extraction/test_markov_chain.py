@@ -1,26 +1,28 @@
 import numpy as np
 import pytest
-from random_events.product_algebra import SimpleEvent
-from random_events.set import Set
-from random_events.variable import Symbolic
+from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 
 from krrood.entity_query_language.factories import a
-from probabilistic_model.distributions.distributions import SymbolicDistribution
-from probabilistic_model.distributions.helper import make_dirac
-from probabilistic_model.distributions.multinomial import MultinomialDistribution
-from probabilistic_model.exceptions import ShapeMismatchError
-from probabilistic_model.probabilistic_circuit.relational.markov_chain import (
+from krrood.probabilistic_models.distributions.distributions import SymbolicDistribution
+from krrood.probabilistic_models.distributions.helper import make_dirac
+from krrood.probabilistic_models.distributions.multinomial import (
+    MultinomialDistribution,
+)
+from krrood.probabilistic_models.exceptions import ShapeMismatchError
+from krrood.probabilistic_models.probabilistic_circuit.relational.markov_chain import (
     MarkovChainDistributionTemplate,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     SumUnit,
     leaf,
 )
-from probabilistic_model.utils import MissingDict
+from krrood.probabilistic_models.utils import MissingDict
 from ..dataset.example_classes import (
     KRROODOrientation,
     KRROODPosition,
@@ -34,7 +36,7 @@ from ..dataset.example_classes import (
 
 @pytest.fixture
 def type_variable() -> Symbolic:
-    return Symbolic(name="type", domain=Set.from_iterable(SceneObjectType))
+    return Symbolic(name="type", domain=Set.from_iterable(iterable=SceneObjectType))
 
 
 @pytest.fixture
@@ -85,7 +87,7 @@ def type_by_state(dirac_hidden_state_template) -> list:
 
 @pytest.fixture
 def state_domain() -> Set:
-    return Set.from_iterable(range(2))
+    return Set.from_iterable(iterable=range(2))
 
 
 @pytest.fixture
@@ -149,12 +151,14 @@ def _scene_object_parts(count: int) -> list:
 
 
 def test_mismatched_transition_shape_raises(dirac_hidden_state_template):
-    mismatched_domain = Set.from_iterable(range(1))
+    mismatched_domain = Set.from_iterable(iterable=range(1))
     with pytest.raises(ShapeMismatchError):
         MarkovChainDistributionTemplate(
             template_distribution=dirac_hidden_state_template,
             starting_distribution=SymbolicDistribution(
-                variable=Symbolic(name="state", domain=Set.from_iterable(range(2))),
+                variable=Symbolic(
+                    name="state", domain=Set.from_iterable(iterable=range(2))
+                ),
                 probabilities=MissingDict(float, {0: 0.5, 1: 0.5}),
             ),
             transition_model=MultinomialDistribution(
