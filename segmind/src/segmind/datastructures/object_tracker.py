@@ -1,3 +1,7 @@
+"""
+Histories of the detected events of each body.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -20,13 +24,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class ObjectEventTracker:
     """
-    Tracks and manages events and movement status of an object.
-
-    The ObjectTracker class offers functionality to monitor, sort, filter, and retrieve
-    events associated with an object. It provides a structured way of storing and
-    accessing historical events while maintaining thread safety. The class also
-    integrates the ability to analyze the movement state of objects through its context
-    and body.
+    The time-ordered history of the events of one body, searchable by type and time.
     """
 
     context: SegmindContext | None
@@ -47,7 +45,7 @@ class ObjectEventTracker:
 
     def get_all_events_of_type(
         self, *, type_: type[DetectionEvent], latest_first: bool = True
-    ):
+    ) -> list[DetectionEvent]:
         """
         :param type_: Type of event to retrieve.
         :param latest_first: If True, returns events in chronological order (latest first). Otherwise, returns events in reverse chronological order (oldest first).
@@ -60,7 +58,7 @@ class ObjectEventTracker:
             return list(reversed(filtered_events))
         return filtered_events
 
-    def add_event(self, *, event: DetectionEvent):
+    def add_event(self, *, event: DetectionEvent) -> None:
         """
         Adds an event to the event history.
 
@@ -458,13 +456,8 @@ class ObjectEventTracker:
 @dataclass(kw_only=True)
 class ObjectTrackerFactory:
     """
-    Factory class to manage creation and access of ObjectTracker instances.
-
-    This class is used to manage a collection of ObjectTracker instances associated with
-    Body objects. It enforces synchronization to ensure thread safety and ensures a
-    single ObjectTracker instance per Body object. The factory allows retrieving all
-    registered ObjectTracker instances or creating/retrieving a specific tracker for a
-    given Body.
+    The registry of the :class:`ObjectEventTracker` instances, holding exactly one for
+    each body asked about.
     """
 
     _trackers: dict[Body, ObjectEventTracker] = field(default_factory=dict)

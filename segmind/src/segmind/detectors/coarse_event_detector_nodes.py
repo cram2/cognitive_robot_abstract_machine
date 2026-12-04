@@ -1,3 +1,8 @@
+"""
+Detectors that conclude interactions, such as placing and picking up, from the events of
+other detectors.
+"""
+
 from __future__ import annotations
 
 from abc import abstractmethod

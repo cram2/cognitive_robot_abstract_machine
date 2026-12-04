@@ -147,7 +147,9 @@ def test_a_run_is_given_every_detector_what_it_asks_for_is_read_from(
 
     assert Counter(segmentation.detector_names) == Counter(
         detector_type.__name__
-        for detector_type in DetectorSelection.of(PickUpDetector).detector_types
+        for detector_type in DetectorSelection.from_detector_types(
+            PickUpDetector
+        ).detector_types
     )
 
 
@@ -465,7 +467,7 @@ def test_watching_bodies_ticks_every_object_detector_for_each_body(
     world, milk, box = milk_in_the_apartment
     object_detector_types = [
         detector_type
-        for detector_type in DetectorSelection.of_every_kind().detector_types
+        for detector_type in DetectorSelection.from_all_detector_types().detector_types
         if not issubclass(detector_type, EventCombiningDetector)
     ]
 
@@ -491,7 +493,7 @@ def test_watching_bodies_combines_their_events_once_for_all_of_them(
     world, milk, box = milk_in_the_apartment
     event_combining_detector_types = [
         detector_type
-        for detector_type in DetectorSelection.of_every_kind().detector_types
+        for detector_type in DetectorSelection.from_all_detector_types().detector_types
         if issubclass(detector_type, EventCombiningDetector)
     ]
 
@@ -518,7 +520,7 @@ def test_watching_for_what_is_asked_watches_each_body_with_what_that_is_read_fro
         world=world, bodies=[milk, box], detector_types=[PickUpDetector]
     )
 
-    chosen = DetectorSelection.of(PickUpDetector).detector_types
+    chosen = DetectorSelection.from_detector_types(PickUpDetector).detector_types
     assert Counter(
         (type(detector), detector.tracked_object) for detector in segmentation.detectors
     ) == Counter(

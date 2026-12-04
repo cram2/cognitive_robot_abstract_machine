@@ -1,3 +1,7 @@
+"""
+Detectors of the spatial relations between bodies: support, containment and insertion.
+"""
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -45,10 +49,8 @@ class SupportDetector(AbstractDetector):
         """
         Detects newly established and newly lost support relationships.
 
-        A held object is carried rather than resting, so what it brushes on the way does
-        not become something it rests on. What already holds it up is left alone, so
-        taking hold of something that still stands on a surface does not take that
-        surface away from it.
+        A held object gains no new support from what it brushes while carried, but keeps
+        the supports it still has.
 
         :param segmind_context: The shared SegmindContext containing the information
             required to track events.

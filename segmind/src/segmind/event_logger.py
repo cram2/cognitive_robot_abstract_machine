@@ -1,3 +1,7 @@
+"""
+The record of detected events and the callbacks run when they happen.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -117,7 +121,9 @@ class EventLogger:
         with self.event_callbacks_lock:
             self.event_callbacks[event_type] = [(condition, callback)]
 
-    def log_event(self, *, event: DetectionEvent, factory: ObjectTrackerFactory):
+    def log_event(
+        self, *, event: DetectionEvent, factory: ObjectTrackerFactory
+    ) -> None:
         """
         Log an event, ignoring it if it is already in the timeline.
 
@@ -172,7 +178,7 @@ class EventLogger:
         if isinstance(event, EventWithTrackedObjects):
             event.update_object_trackers_with_event(factory=factory)
 
-    def plot_events(self, *, show: bool = True, save_path: str | None = None):
+    def plot_events(self, *, show: bool = True, save_path: str | None = None) -> None:
         """
         Plot all events that have been logged in a timeline.
         """

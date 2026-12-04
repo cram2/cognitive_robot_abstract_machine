@@ -45,6 +45,10 @@ class EpisodeSegmentation(TickingExecutorExtension):
         context.ensure_extension(extension=SegmindContext())
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
+        """
+        Also marks the holes of the world and starts :attr:`player`, see
+        :meth:`TickingExecutorExtension.after_compile`.
+        """
         self.detect_holes(context=executor.context)
         if self.player:
             self.player.start()
@@ -85,7 +89,9 @@ class EpisodeSceneLoader:
     Names of the models that are fixed to the root of the world.
     """
 
-    def spawn_scene(self, *, models_dir, file_resolver: FileUriResolver | None = None):
+    def spawn_scene(
+        self, *, models_dir: str | Path, file_resolver: FileUriResolver | None = None
+    ) -> None:
         """
         Spawns the scene from the given directory.
 
@@ -98,7 +104,9 @@ class EpisodeSceneLoader:
         for file in directory.glob("*.stl"):
             self._load_stl(file=file)
 
-    def _load_urdf(self, *, file: Path, file_resolver: FileUriResolver | None = None):
+    def _load_urdf(
+        self, *, file: Path, file_resolver: FileUriResolver | None = None
+    ) -> None:
         """
         Loads an URDF file into the simulation world.
 
@@ -124,7 +132,7 @@ class EpisodeSceneLoader:
         with self.world.modify_world():
             self.world.merge_world(other=obj_world, root_connection=connection)
 
-    def _load_stl(self, *, file: Path):
+    def _load_stl(self, *, file: Path) -> None:
         """
         Loads an STL file into the simulation world.
 

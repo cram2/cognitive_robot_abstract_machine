@@ -1,3 +1,7 @@
+"""
+Timeline plots of detected events.
+"""
+
 from __future__ import annotations
 import os
 import logging

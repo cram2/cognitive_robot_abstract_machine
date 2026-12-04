@@ -142,9 +142,13 @@ class JSONPlayer(FilePlayer):
         return objects_poses
 
     def get_joint_states(self, *, frame_data: FrameData) -> dict[str, float]:
-        pass
+        """
+        Read no joint states yet: the method returns nothing.
 
-    def transform_to_stl(self, *, path: str):
+        :param frame_data: The frame to read from.
+        """
+
+    def transform_to_stl(self, *, path: str) -> None:
         """
         Transform ply files to stl files.
 

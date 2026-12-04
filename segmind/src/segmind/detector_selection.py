@@ -39,7 +39,7 @@ class DetectorSelection:
     """
 
     @classmethod
-    def of_every_kind(cls) -> Self:
+    def from_all_detector_types(cls) -> Self:
         """
         :return: Every concrete kind of detector SegMind defines, each after the kinds
             it is read from.
@@ -51,7 +51,7 @@ class DetectorSelection:
             mechanism_detector_nodes.__name__,
             spatial_relation_detector_nodes.__name__,
         }
-        return cls.of(
+        return cls.from_detector_types(
             *(
                 candidate
                 for candidate in recursive_subclasses(AbstractDetector)
@@ -61,7 +61,7 @@ class DetectorSelection:
         )
 
     @classmethod
-    def of(cls, *asked_for: type[AbstractDetector]) -> Self:
+    def from_detector_types(cls, *asked_for: type[AbstractDetector]) -> Self:
         """
         :param asked_for: The kinds of detector a run is asked to use.
         :return: Those kinds and everything they need.

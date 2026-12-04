@@ -1,3 +1,7 @@
+"""
+A thread that can be asked to stop.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -44,5 +48,9 @@ class PropagatingThread(threading.Thread, ABC):
         self._join()
 
     @abstractmethod
-    def _join(self, *, timeout=None):
-        pass
+    def _join(self, *, timeout: float | None = None) -> None:
+        """
+        Finish up after the thread was asked to stop.
+
+        :param timeout: The longest to wait for the thread, in seconds.
+        """

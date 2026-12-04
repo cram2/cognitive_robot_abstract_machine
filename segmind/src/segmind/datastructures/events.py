@@ -22,6 +22,10 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 @dataclass(kw_only=True)
 class DetectionEvent(ABC):
+    """
+    Something detected to have happened at a point in time.
+    """
+
     timestamp: datetime = field(default_factory=datetime.now)
     """
     The time at which the event occurred, defaults to current time.
@@ -77,7 +81,7 @@ class EventWithTrackedObjects(DetectionEvent, ABC):
         return ObjectTrackerFactory.get_tracker(obj=self.tracked_object)
 
     @cached_property
-    def with_object_tracker(self) -> ObjectEventTracker | None:
+    def other_object_tracker(self) -> ObjectEventTracker | None:
         """
         :return: the event tracker for :attr:`with_object`, or ``None`` if absent.
         """

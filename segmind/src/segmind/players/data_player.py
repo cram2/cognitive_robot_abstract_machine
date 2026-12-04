@@ -127,7 +127,7 @@ class DataPlayer(EpisodePlayer, ABC):
             is_first_frame = False
         self._status = PlayerStatus.STOPPED
 
-    def process_objects_data(self, *, frame_data: FrameData):
+    def process_objects_data(self, *, frame_data: FrameData) -> None:
         """
         Process the objects data, by extracting and setting the poses of objects.
 

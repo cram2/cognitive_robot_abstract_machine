@@ -1,3 +1,7 @@
+"""
+Assembly of the statechart that runs a set of detectors.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

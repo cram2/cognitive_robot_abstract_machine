@@ -84,6 +84,9 @@ class Segmind:
     """
 
     def __post_init__(self) -> None:
+        """
+        Compiles :attr:`executor` with the statechart that runs :attr:`detectors`.
+        """
         self.executor = StatechartExecutor(
             context=StatechartContext(world=self.world),
             extensions=[EpisodeSegmentation()],
@@ -113,9 +116,9 @@ class Segmind:
             to be detected is enough. Without any, every kind SegMind defines.
         """
         selection = (
-            DetectorSelection.of(*detector_types)
+            DetectorSelection.from_detector_types(*detector_types)
             if detector_types
-            else DetectorSelection.of_every_kind()
+            else DetectorSelection.from_all_detector_types()
         )
         detectors: list[AbstractDetector] = [
             detector

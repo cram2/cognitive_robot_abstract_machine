@@ -1,3 +1,8 @@
+"""
+Players that replay an episode in a thread of their own, which can be paused and
+resumed.
+"""
+
 from __future__ import annotations
 
 import datetime
@@ -218,7 +223,7 @@ class EpisodePlayer(PropagatingThread, ABC, metaclass=SingletonABCMeta):
             func
         )
 
-    def _join(self, *, timeout=None):
+    def _join(self, *, timeout: float | None = None) -> None:
         """
         Joins the episode player thread and removes the instance from the singleton
         dictionary.
