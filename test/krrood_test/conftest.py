@@ -59,6 +59,7 @@ from .dataset import (
     multiple_inheritance,
     ordered_collections,
     single_value_classes,
+    wrapped_fields,
 )
 from .dataset.throwing_trials import (
     Court,
@@ -132,6 +133,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(multiple_inheritance))
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= set(classes_of_module(mixed_part_classes))
+    all_classes |= set(classes_of_module(wrapped_fields))
     all_classes |= {Symbol, Role}
     all_classes |= set(dependencies.classes)
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}

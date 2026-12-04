@@ -1,7 +1,3 @@
-"""
-The column types ORMatic stores values of common Python types in.
-"""
-
 from __future__ import annotations
 
 import datetime
@@ -19,7 +15,6 @@ import numpy as np
 import sqlalchemy
 
 from krrood.adapters.json_serializer import JSONData, SubclassJSONSerializer
-from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.ormatic.custom_types import (
     ByteArrayType,
     ComplexType,
@@ -46,7 +41,6 @@ from krrood.ormatic.custom_types import (
     PathType,
     PolymorphicEnumType,
     TypeType,
-    WrappedFieldType,
     ZoneInfoType,
 )
 
@@ -84,7 +78,6 @@ class DefaultTypeMapping(TypeMapping, enum.Enum):
     PATH = pathlib.Path, PathType
     JSON_DATA = JSONData, JSONDataType
     NONE = NoneType, TypeType
-    WRAPPED_FIELD = WrappedField, WrappedFieldType
 
     # %% dates and times
 
