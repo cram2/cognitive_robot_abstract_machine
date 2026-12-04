@@ -51,7 +51,7 @@ import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing_extensions import Callable
+from typing_extensions import TYPE_CHECKING, Any, Callable
 from urllib.parse import urlparse
 
 import tqdm
@@ -95,6 +95,9 @@ from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
 from semantic_digital_twin.world_description.world_entity import Body
+
+if TYPE_CHECKING:
+    from pydrake.geometry.optimization import HPolyhedron
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +304,11 @@ class GraphOfConvexSetsFreespaceBenchmark:
         :param urdf_path: Path to the ``.urdf`` file to benchmark.
         """
 
-        def _search_space_factory(world):
+        def _search_space_factory(world: World) -> BoundingBoxCollection:
+            """
+            :param world: The loaded environment.
+            :return: The minimal box covering its obstacles, widened by 1 m in x and y.
+            """
             return cls._compute_minimal_search_space(
                 obstacle_bounding_boxes=cls._collect_obstacles(world=world), world=world
             )
@@ -540,7 +547,9 @@ class GraphOfConvexSetsFreespaceBenchmark:
         )
 
     @staticmethod
-    def _measure(*, function_to_time, repetitions: int = 1):
+    def _measure(
+        *, function_to_time: Callable[[], Any], repetitions: int = 1
+    ) -> tuple[Any, list[float]]:
         """
         Call *function_to_time* *repetitions* times and return the last result together
         with all elapsed times.
@@ -549,13 +558,10 @@ class GraphOfConvexSetsFreespaceBenchmark:
         the value they want to inspect.
 
         :param function_to_time: Zero-argument callable to benchmark.
-        :type function_to_time: Callable[[], Any]
         :param repetitions: Number of times to invoke *function_to_time*.
-        :type repetitions: int
         :returns: A 2-tuple ``(last_result, elapsed_seconds_list)`` where *last_result*
             is the return value of the final invocation and *elapsed_seconds_list* is a
             list of wall-clock durations in seconds, one per repetition.
-        :rtype: tuple[Any, list[float]]
         """
         elapsed_times: list[float] = []
         result = None
@@ -607,7 +613,7 @@ class GraphOfConvexSetsFreespaceBenchmark:
         return box.depth * box.width * box.height
 
     @staticmethod
-    def _region_volume(*, region) -> float:
+    def _region_volume(*, region: HPolyhedron) -> float:
         """
         :param region: An IRIS region.
         :return: The region's volume.

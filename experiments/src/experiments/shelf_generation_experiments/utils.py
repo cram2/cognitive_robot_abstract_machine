@@ -1,3 +1,7 @@
+"""
+Object categories of the Sage10k dataset and matching meshes to them.
+"""
+
 from __future__ import annotations
 
 import math

@@ -1,3 +1,8 @@
+"""
+Classifying the raw Sage10k object types into :class:`ObjectType` categories and shelf
+membership.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

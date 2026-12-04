@@ -317,7 +317,12 @@ def benchmark(
     )
 
 
-def main(datasets_to_run: Sequence[Dataset] = tuple(Dataset)):
+def main(datasets_to_run: Sequence[Dataset] = tuple(Dataset)) -> None:
+    """
+    Print the benchmark's figure for each dataset.
+
+    :param datasets_to_run: The datasets to benchmark.
+    """
     for dataset in datasets_to_run:
         print(
             TypstRenderer(experiments_table=benchmark(dataset)).render_figure(

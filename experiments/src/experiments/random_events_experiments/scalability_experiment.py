@@ -678,7 +678,10 @@ class ScalabilitySummaryPlot:
         return fig
 
 
-def main():
+def main() -> None:
+    """
+    Print how the event operations scale in variables, domain size and simple sets.
+    """
     baseline_number_of_variables = 3
     baseline_domain_size = 4
     baseline_number_of_simple_sets = 5

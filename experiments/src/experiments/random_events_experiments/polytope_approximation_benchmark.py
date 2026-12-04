@@ -185,7 +185,10 @@ class PolytopeApproximationBenchmarkSweep:
     """
 
 
-def main():
+def main() -> None:
+    """
+    Print the polytope approximation benchmark for 2- and 3-dimensional polytopes.
+    """
     sweeps = [
         PolytopeApproximationBenchmarkSweep(
             number_of_dimensions=2,

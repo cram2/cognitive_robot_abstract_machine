@@ -396,6 +396,9 @@ class CollisionAvoidanceScenario(BenchmarkScenario):
         return robot.pocky_pose
 
     def prepare(self, *, robot: BenchmarkRobot) -> None:
+        """
+        Put a 1 m box in front of the robot, see :meth:`BenchmarkScenario.prepare`.
+        """
         robot.add_box_to_world(
             name="box",
             size=(1.0, 1.0, 1.0),
@@ -459,6 +462,9 @@ class ApartmentDrivingScenario(BenchmarkScenario):
         return robot.better_pose
 
     def prepare(self, *, robot: BenchmarkRobot) -> None:
+        """
+        Load the IAI apartment, see :meth:`BenchmarkScenario.prepare`.
+        """
         robot.add_environment(
             name="iai_apartment",
             package_path="package://iai_apartment/urdf/apartment.urdf",
@@ -501,6 +507,9 @@ class KitchenPointingScenario(BenchmarkScenario):
         return robot.better_pose
 
     def prepare(self, *, robot: BenchmarkRobot) -> None:
+        """
+        Load the IAI kitchen, see :meth:`BenchmarkScenario.prepare`.
+        """
         robot.add_environment(
             name="iai_kitchen",
             package_path="package://iai_kitchen/urdf_obj/iai_kitchen_python.urdf.xacro",

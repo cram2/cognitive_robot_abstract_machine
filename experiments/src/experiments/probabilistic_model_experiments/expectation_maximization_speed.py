@@ -238,11 +238,15 @@ class ExpectationMaximizationSpeedComparison:
         """
         for _ in range(self.warmup_repetitions):
             fit()
-        return TimedCall.of(function=fit, repeats=self.repetitions)
+        return TimedCall.measure(function=fit, repeats=self.repetitions)
 
 
 # %% main
-def main():
+def main() -> None:
+    """
+    Print the expectation maximization durations on the iris, wine and breast cancer
+    datasets.
+    """
     warnings.filterwarnings("ignore", category=ConvergenceWarning)
     comparison = ExpectationMaximizationSpeedComparison()
     results = [

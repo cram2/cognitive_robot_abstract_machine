@@ -381,7 +381,11 @@ def plot_scalability(table: ExperimentsTable) -> go.Figure:
     return fig
 
 
-def main():
+def main() -> None:
+    """
+    Run the scalability experiment for a falling share of dropped classes and print its
+    table.
+    """
     classes, alternative_mappings, type_mappings = build_cram_class_sets()
     required_classes = [StatementNode, Action]
     results = []

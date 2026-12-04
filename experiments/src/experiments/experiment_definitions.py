@@ -138,6 +138,11 @@ class MeanAndStandardDeviation:
     def from_measurements(
         cls, *, measurements: list[float], unit: Unit = Unit.NONE
     ) -> MeanAndStandardDeviation:
+        """
+        :param measurements: The measured values; a single one has no spread.
+        :param unit: The unit the measurements are expressed in.
+        :return: Their mean, rounded to 2 decimals, and standard deviation, rounded to 4.
+        """
         std = 0.0 if len(measurements) < 2 else statistics.stdev(measurements)
         return cls(
             mean=round(statistics.mean(measurements), 2),
@@ -340,17 +345,17 @@ class ExperimentsTable:
         :return: Path the manifest was written to.
         """
         manifest_path = output_directory / file_name
-        manifest_path.write_text(json.dumps(self.as_json_rows(), indent=2))
+        manifest_path.write_text(json.dumps(self.to_json_rows(), indent=2))
         return manifest_path
 
-    def as_json_rows(self) -> list[dict[str, Any]]:
+    def to_json_rows(self) -> list[dict[str, Any]]:
         """
         :return: One entry per row, holding the same columns the table presents, so that a
             result reported within another is recorded flat rather than nested.
         """
         return [
             {
-                field_.field.name: self.as_json_value(value=value)
+                field_.field.name: self.to_json_value(value=value)
                 for field_, value in zip(
                     row.recursive_fields(), row.get_column_values()
                 )
@@ -359,7 +364,7 @@ class ExperimentsTable:
         ]
 
     @classmethod
-    def as_json_value(cls, *, value: Any) -> Any:
+    def to_json_value(cls, *, value: Any) -> Any:
         """
         :param value: A value that may contain enum members or nested results, neither of
             which :mod:`json` can serialise on its own.
@@ -369,11 +374,11 @@ class ExperimentsTable:
         if isinstance(value, enum.Enum):
             return value.name
         if isinstance(value, dict):
-            return {key: cls.as_json_value(value=entry) for key, entry in value.items()}
+            return {key: cls.to_json_value(value=entry) for key, entry in value.items()}
         if isinstance(value, (list, tuple)):
-            return [cls.as_json_value(value=entry) for entry in value]
+            return [cls.to_json_value(value=entry) for entry in value]
         if is_dataclass(value) and not isinstance(value, type):
-            return cls.as_json_value(value=asdict(value))
+            return cls.to_json_value(value=asdict(value))
         return value
 
 

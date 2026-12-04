@@ -1,3 +1,7 @@
+"""
+Storing the preprocessed records in batches without keeping them all in memory.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Iterable

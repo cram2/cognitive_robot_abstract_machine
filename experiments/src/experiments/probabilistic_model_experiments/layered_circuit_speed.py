@@ -187,7 +187,7 @@ class TimedCall:
     """
 
     @classmethod
-    def of(cls, *, function: Callable[[], Any], repeats: int = 3) -> TimedCall:
+    def measure(cls, *, function: Callable[[], Any], repeats: int = 3) -> TimedCall:
         """
         :param function: The function to time.
         :param repeats: How often to run it.
@@ -313,7 +313,7 @@ class QueryDurationResult(ExperimentResult):
     """
 
     @classmethod
-    def of(
+    def from_calls(
         cls,
         *,
         stage: BenchmarkStage,
@@ -355,16 +355,16 @@ def measure_query_durations(
 
     for amount in (100, 1000, 10000):
         samples = rustworkx_circuit.sample(amount)
-        rustworkx_call = TimedCall.of(
+        rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_circuit.log_likelihood(events=samples)
         )
-        layered_call = TimedCall.of(
+        layered_call = TimedCall.measure(
             function=lambda: layered.log_likelihood(events=samples)
         )
         query = f"log_likelihood, {amount} events"
         raise_if_answers_disagree(query, rustworkx_call.result, layered_call.result)
         results.append(
-            QueryDurationResult.of(
+            QueryDurationResult.from_calls(
                 stage=stage,
                 query=query,
                 rustworkx_call=rustworkx_call,
@@ -374,27 +374,27 @@ def measure_query_durations(
 
     for amount in (1000, 10000):
         results.append(
-            QueryDurationResult.of(
+            QueryDurationResult.from_calls(
                 stage=stage,
                 query=f"sample, {amount}",
-                rustworkx_call=TimedCall.of(
+                rustworkx_call=TimedCall.measure(
                     function=lambda: rustworkx_circuit.sample(amount)
                 ),
-                layered_call=TimedCall.of(function=lambda: layered.sample(amount)),
+                layered_call=TimedCall.measure(function=lambda: layered.sample(amount)),
             )
         )
 
     bounding_box = rustworkx_circuit.support.bounding_box()
     results.append(
-        QueryDurationResult.of(
+        QueryDurationResult.from_calls(
             stage=stage,
             query="probability_of_simple_event",
-            rustworkx_call=TimedCall.of(
+            rustworkx_call=TimedCall.measure(
                 function=lambda: rustworkx_circuit.probability_of_simple_event(
                     bounding_box
                 )
             ),
-            layered_call=TimedCall.of(
+            layered_call=TimedCall.measure(
                 function=lambda: layered.probability_of_simple_event(bounding_box)
             ),
         )
@@ -504,10 +504,10 @@ def measure_truncation_scaling(
             truncation.number_of_simple_sets,
         )
 
-        rustworkx_call = TimedCall.of(
+        rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_circuit.truncated(event.__deepcopy__())
         )
-        layered_call = TimedCall.of(
+        layered_call = TimedCall.measure(
             function=lambda: layered.truncated(event.__deepcopy__())
         )
         rustworkx_truncated = rustworkx_call.result.distribution
@@ -595,13 +595,13 @@ def measure_conditioning(
         row = np.array([[point[variable] for variable in conditioned_variables]])
         expected_log_probability = float(marginal_check.log_likelihood(events=row)[0])
 
-        rustworkx_call = TimedCall.of(
+        rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(
                 point
             ),
             repeats=5,
         )
-        layered_call = TimedCall.of(
+        layered_call = TimedCall.measure(
             function=lambda: layered.__deepcopy__().log_conditional_in_place(point),
             repeats=5,
         )
@@ -623,7 +623,10 @@ def measure_conditioning(
     return results
 
 
-def main():
+def main() -> None:
+    """
+    Print the query durations of the layered circuit before and while truncating it.
+    """
     rustworkx_circuit = CorrelatedNormalTreeFactory().learn_circuit()
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit)
 

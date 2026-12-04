@@ -7,12 +7,16 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing_extensions import TYPE_CHECKING
 
 import numpy as np
 from krrood.entity_query_language.factories import a, cause, confounder, variable
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.random_events.product_algebra import SimpleEvent
+
+if TYPE_CHECKING:
+    from krrood.entity_query_language.query.match import Match
 
 from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisAtom,
@@ -334,7 +338,7 @@ class BranchingAtomCountCausalQuery:
         )
 
     @staticmethod
-    def _build_query(*, atom_count: int, bond_count: int):
+    def _build_query(*, atom_count: int, bond_count: int) -> Match[MutagenesisMolecule]:
         """
         Build a molecule query marking branching-atom count as the cause, ``ind1`` as
         a confounder to adjust for, and mutagenicity as the effect. Every atom's

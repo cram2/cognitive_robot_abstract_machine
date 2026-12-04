@@ -482,21 +482,21 @@ def main() -> None:
         SurveyedDataset(
             name="RoboCasa",
             conditions=stated_conditions(
-                RoboCasaConditionSurvey.for_installed_robocasa()
+                RoboCasaConditionSurvey.from_installed_robocasa()
             ),
             geometry=RoboCasaPredicateGeometry(),
         ),
         SurveyedDataset(
             name="ManiSkill",
             conditions=stated_conditions(
-                ManiSkillConditionSurvey.for_installed_mani_skill()
+                ManiSkillConditionSurvey.from_installed_mani_skill()
             ),
             geometry=ManiSkillPredicateGeometry(),
         ),
         SurveyedDataset(
             name="RLBench",
             conditions=stated_conditions(
-                RLBenchConditionSurvey.for_installed_rlbench()
+                RLBenchConditionSurvey.from_installed_rlbench()
             ),
             geometry=RLBenchPredicateGeometry(),
         ),

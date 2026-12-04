@@ -171,7 +171,10 @@ def measure_maintainability(
     )
 
 
-def main():
+def main() -> None:
+    """
+    Print how many lines of ORM code ORMatic generates against how many are maintained.
+    """
     result = measure_maintainability()
     print(
         TypstRenderer(

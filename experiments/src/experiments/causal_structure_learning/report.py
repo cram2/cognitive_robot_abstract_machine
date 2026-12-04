@@ -185,7 +185,7 @@ class RunGroup:
 
     runs: pd.DataFrame
     """
-    The runs, as :meth:`ExperimentsTable.as_json_rows` records them.
+    The runs, as :meth:`ExperimentsTable.to_json_rows` records them.
     """
 
     def finished(self) -> str:
@@ -500,9 +500,9 @@ class BenchmarkReport:
     @property
     def runs(self) -> pd.DataFrame:
         """
-        :return: The rows as :meth:`ExperimentsTable.as_json_rows` records them.
+        :return: The rows as :meth:`ExperimentsTable.to_json_rows` records them.
         """
-        return pd.DataFrame(ExperimentsTable(experiments=self.rows).as_json_rows())
+        return pd.DataFrame(ExperimentsTable(experiments=self.rows).to_json_rows())
 
     def groups(self, *, assumptions_hold: bool) -> list[RunGroup]:
         """

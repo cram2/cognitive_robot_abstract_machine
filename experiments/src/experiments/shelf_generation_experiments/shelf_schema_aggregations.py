@@ -1,3 +1,8 @@
+"""
+Aggregation statistics over the shelves and shelf layers of the relational circuit
+experiment.
+"""
+
 from __future__ import annotations
 
 import math

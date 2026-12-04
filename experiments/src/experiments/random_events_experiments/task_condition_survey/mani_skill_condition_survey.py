@@ -107,7 +107,7 @@ class ManiSkillConditionSurvey(ComputedConditionReader):
     """
 
     @classmethod
-    def for_installed_mani_skill(cls) -> ManiSkillConditionSurvey:
+    def from_installed_mani_skill(cls) -> ManiSkillConditionSurvey:
         """
         :return: A survey reading the task definitions of the installed ManiSkill.
         :raises SuiteSourceNotFound: When ManiSkill is not installed.

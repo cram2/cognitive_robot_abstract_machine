@@ -267,6 +267,10 @@ class MonteCarloFreeSpaceSampler:
         return self._volume_bound_for_count(success_count=covered_count)
 
     def _volume_bound_for_count(self, *, success_count: int) -> VolumeBound:
+        """
+        :param success_count: How many of the sample points were covered.
+        :return: The covered volume within the Wilson score interval of that count.
+        """
         lower_fraction, upper_fraction = self.wilson_score_interval(
             success_count=success_count,
             total=self.sample_count,

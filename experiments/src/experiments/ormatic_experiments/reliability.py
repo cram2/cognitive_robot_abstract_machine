@@ -365,7 +365,11 @@ def plot_reliability(
     return fig
 
 
-def main():
+def main() -> None:
+    """
+    Run the reliability experiment for plans of 1 and 3 actions, print its table and
+    show its plot.
+    """
     aggregate_results = []
     all_raw: list[ORMaticReliabilityExperimentResult] = []
     for plan_size in tqdm.tqdm(

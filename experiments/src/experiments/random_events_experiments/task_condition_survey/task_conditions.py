@@ -626,7 +626,7 @@ class ConditionKind(enum.Enum):
     """
 
     @classmethod
-    def of(cls, *, kinds: set[PredicateKind]) -> ConditionKind:
+    def from_proposition_kinds(cls, *, kinds: set[PredicateKind]) -> ConditionKind:
         """
         :param kinds: Kinds of the propositions a condition states.
         :return: The kind of the condition as a whole.
@@ -704,7 +704,7 @@ class StatedTaskCondition:
         """
         :return: The kind of set the condition as a whole describes.
         """
-        return ConditionKind.of(
+        return ConditionKind.from_proposition_kinds(
             kinds={proposition.kind for proposition in self.propositions()}
         )
 

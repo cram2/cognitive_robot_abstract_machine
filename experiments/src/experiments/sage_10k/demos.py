@@ -127,7 +127,9 @@ class Sage10kAbstractDemoHSRB:
         """
         return self.robot.all_arms[0]
 
-    def remove_rooted_annotations(self, *, semantic_annotations: Iterable[HasRootBody]):
+    def remove_rooted_annotations(
+        self, *, semantic_annotations: Iterable[HasRootBody]
+    ) -> None:
         """
         Remove the given semantic annotations and their root bodies from the world.
         Updated self.world `in-place`.
@@ -867,7 +869,10 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
         ).first()
         return main_entrance
 
-    def preprocess_world(self):
+    def preprocess_world(self) -> None:
+        """
+        Also remove the benches, see :meth:`Sage10kAbstractDemoHSRB.preprocess_world`.
+        """
         super().preprocess_world()
         v = variable(
             NaturalLanguageWithTypeDescription,

@@ -274,7 +274,7 @@ class RLBenchConditionSurvey(TaskConditionReader):
         return f"({', '.join(ast.unparse(argument) for argument in condition.args)})"
 
     @classmethod
-    def for_installed_rlbench(cls) -> RLBenchConditionSurvey:
+    def from_installed_rlbench(cls) -> RLBenchConditionSurvey:
         """
         :return: A survey reading the task definitions of the installed RLBench.
         :raises SuiteSourceNotFound: When RLBench is not installed.

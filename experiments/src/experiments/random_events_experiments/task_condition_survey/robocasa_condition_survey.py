@@ -104,7 +104,7 @@ class RoboCasaConditionSurvey(ComputedConditionReader):
     """
 
     @classmethod
-    def for_installed_robocasa(cls) -> RoboCasaConditionSurvey:
+    def from_installed_robocasa(cls) -> RoboCasaConditionSurvey:
         """
         :return: A survey reading the task definitions of the installed RoboCasa.
         :raises SuiteSourceNotFound: When RoboCasa is not installed.

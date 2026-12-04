@@ -1,3 +1,7 @@
+"""
+Measuring where the control loop of a motion spends its time, phase by phase.
+"""
+
 from __future__ import annotations
 
 import threading
@@ -240,7 +244,7 @@ class PhaseSamples(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         """
         Rebuild the samples, turning the stored path back into the tuple that keys it.
 
@@ -352,7 +356,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         """
         Rebuild a profile, keying the phases by the path each one carries.
 
@@ -451,6 +455,11 @@ class ControlLoopProfiler(AbstractContextManager):
     """
 
     def __enter__(self) -> ControlLoopProfiler:
+        """
+        Start timing the phases and the motion's compilation.
+
+        :return: This profiler.
+        """
         for definition in self.phase_definitions:
             self._install_phase(definition=definition)
         self._install_compile_measurement()
@@ -486,6 +495,10 @@ class ControlLoopProfiler(AbstractContextManager):
         is_control_cycle = definition.phase_name == CONTROL_CYCLE_PHASE
 
         def timed(instance: Any, *args: Any, **kwargs: Any) -> Any:
+            """
+            Call the original method, recording its duration under the phase when a
+            control cycle of the current thread is open.
+            """
             open_phases = self._open_phases_of_current_thread()
             if not open_phases and not is_control_cycle:
                 return original(instance, *args, **kwargs)

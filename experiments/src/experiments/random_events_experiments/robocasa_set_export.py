@@ -35,11 +35,13 @@ from semantic_digital_twin.adapters.robocasa_dataset.loader import (
     RoboCasaDatasetLoader,
 )
 from semantic_digital_twin.adapters.robocasa_dataset.region_extraction import (
+    GripperExclusionZoneData,
     GripperExclusionZoneReader,
     PlacementSamplerRegion,
     PlacementSamplerRegionReader,
 )
 from semantic_digital_twin.datastructures.variables import SpatialVariables
+from semantic_digital_twin.world import World
 from krrood_spatial_math.spatial_types import Point3Dimensional
 
 ALL_LAYOUTS_AND_STYLES = -3
@@ -185,7 +187,7 @@ class PlacementRegionAttacher:
 
     @staticmethod
     def attach(
-        *, world, region_data: PlacementSamplerRegion
+        *, world: World, region_data: PlacementSamplerRegion
     ) -> AttachedPlacementRegion:
         """
         :param world: The task's world to attach the region to.
@@ -458,7 +460,9 @@ class ForbiddenZoneAttacher:
         return records
 
     @staticmethod
-    def attach(*, world, zone_data) -> AttachedForbiddenZone:
+    def attach(
+        *, world: World, zone_data: GripperExclusionZoneData
+    ) -> AttachedForbiddenZone:
         """
         :param world: The task's world to attach the zone to.
         :param zone_data: The zone to attach.
@@ -590,7 +594,7 @@ class ScalarStateExporter:
 
     @staticmethod
     def joint_interval_of(
-        *, environment, task_name: str, fixture, joint_name: str
+        *, environment: Any, task_name: str, fixture: Any, joint_name: str
     ) -> JointOpennessInterval:
         """
         :param environment: The scene the fixture was resolved in.
@@ -729,7 +733,7 @@ class SymbolicStateExporter:
         return records
 
     @staticmethod
-    def state_of(*, fixture, environment) -> dict[str, Any]:
+    def state_of(*, fixture: Any, environment: Any) -> dict[str, Any]:
         """
         A fixture's ``get_state`` does not take the same parameters everywhere in
         RoboCasa: some read the scene they were resolved in, most do not need it.

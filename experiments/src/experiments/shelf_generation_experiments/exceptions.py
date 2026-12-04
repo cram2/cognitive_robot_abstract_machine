@@ -1,3 +1,7 @@
+"""
+Exceptions of the shelf generation experiments.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
