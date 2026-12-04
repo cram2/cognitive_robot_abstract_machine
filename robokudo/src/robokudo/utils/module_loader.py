@@ -115,7 +115,11 @@ class ModuleLoader:
         """
 
     def _load_module(
-        self, ros_package_name: str, module_type: RobokudoModuleType, module_name: str
+        self,
+        *,
+        ros_package_name: str,
+        module_type: RobokudoModuleType,
+        module_name: str,
     ) -> ModuleType:
         """
         Dynamically import a submodule of the 'robokudo' package (or another package).
@@ -157,7 +161,11 @@ class ModuleLoader:
                 :return: Root of loaded analysis engine
         """
         module_type = RobokudoModuleType.AnalysisEngine
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
 
         # e.g. the module should define: class AnalysisEngine: ...
         loaded_ae = loaded_module.AnalysisEngine()
@@ -175,7 +183,11 @@ class ModuleLoader:
         :rtype: module
         """
         module_type = RobokudoModuleType.Annotator
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
         return loaded_module
 
     def load_camera_config(self, *, ros_package_name: str, module_name: str) -> Any:
@@ -188,7 +200,11 @@ class ModuleLoader:
         :return: Loaded camera configuration
         """
         module_type = RobokudoModuleType.CameraConfig
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
         for name, obj in loaded_module.__dict__.items():
             if (
                 isinstance(obj, type)
@@ -208,12 +224,15 @@ class ModuleLoader:
         :return: Loaded IO module
         """
         module_type = RobokudoModuleType.IO
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
-        # return loaded_module.YourIoClass()
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
         return loaded_module
 
     def load_world_descriptor(
-        self, ros_package_name: str, module_name: str
+        self, *, ros_package_name: str, module_name: str
     ) -> BaseWorldDescriptor:
         """
         Load a WorldDescriptor given the module name and the ros package name.
@@ -247,7 +266,11 @@ class ModuleLoader:
         :return: Loaded tree components module
         """
         module_type = RobokudoModuleType.TreeComponents
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
         return loaded_module
 
     def load_types(self, *, ros_package_name: str, module_name: str) -> ModuleType:
@@ -259,7 +282,11 @@ class ModuleLoader:
         :return: Loaded types module
         """
         module_type = RobokudoModuleType.Types
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
         return loaded_module
 
     def load_utils(self, *, ros_package_name: str, module_name: str) -> ModuleType:
@@ -271,11 +298,16 @@ class ModuleLoader:
         :return: Loaded utility module
         """
         module_type = RobokudoModuleType.Utils
-        loaded_module = self._load_module(ros_package_name, module_type, module_name)
+        loaded_module = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=module_type,
+            module_name=module_name,
+        )
         return loaded_module
 
     def get_file_paths(
         self,
+        *,
         ros_package_name: str,
         module_type: RobokudoModuleType,
         dir_name: str,

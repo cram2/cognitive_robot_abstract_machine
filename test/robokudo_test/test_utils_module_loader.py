@@ -4,8 +4,37 @@ Verify dynamic loading of RoboKudo modules and invalid module errors.
 
 from __future__ import annotations
 
+# %% Imports
+from inspect import Parameter, signature
+
 import pytest
 from robokudo.utils.module_loader import ModuleLoader
+from typing_extensions import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+# %% Keyword-only API
+@pytest.mark.parametrize(
+    "loader_method",
+    [
+        ModuleLoader._load_module,
+        ModuleLoader.load_world_descriptor,
+        ModuleLoader.get_file_paths,
+    ],
+)
+def test_module_loader_requires_keyword_arguments(loader_method: Callable) -> None:
+    """
+    Loader arguments retain the keyword-only contract across merges.
+    """
+    parameters = list(signature(loader_method).parameters.values())[1:]
+    assert [parameter.kind for parameter in parameters] == [
+        Parameter.KEYWORD_ONLY
+    ] * len(parameters)
+
+
+# %% Module loading
 
 
 class TestUtilsModuleLoader(object):

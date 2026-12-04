@@ -75,20 +75,14 @@ class BlurAnnotator(BaseAnnotator[BlurDescriptor]):
        advancement when the blur threshold is exceeded.
     """
 
-    def compute_bluriness(self, img: npt.NDArray) -> float:
+    def compute_bluriness(self, *, img: npt.NDArray) -> float:
         """Compute the blur metric for an image.
-
-        Uses Laplacian variance to measure image sharpness:
-
-        * Converts image to grayscale
-        * Computes Laplacian operator
-        * Returns variance of Laplacian values
 
         :param img: Input image in BGR format
         :return: Blur metric value (higher = sharper)
         """
-        img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        return cv2.Laplacian(img, cv2.CV_64F).var()
+        grayscale_image = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        return cv2.Laplacian(grayscale_image, cv2.CV_64F).var()
 
     def update(self) -> Status:
         """Update blur detection and visualization.

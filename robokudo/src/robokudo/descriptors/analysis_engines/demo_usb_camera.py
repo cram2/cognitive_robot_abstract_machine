@@ -16,7 +16,9 @@ serving as a starting point for more complex video processing applications.
     modified to use other video sources by changing the device parameter.
 """
 
+# %% Imports
 from robokudo.analysis_engine import AnalysisEngineInterface
+from robokudo.datastructures.annotator_parameters import AnnotatorPredefinedParameters
 
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.object_hypothesis_visualizer import ObjectHypothesisVisualizer
@@ -29,6 +31,7 @@ from robokudo.descriptors.factories.cr_descriptor_factory import (
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
+# %% Analysis engine
 class AnalysisEngine(AnalysisEngineInterface):
     """
     Analysis engine for basic video capture and visualization.
@@ -67,6 +70,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             device = "/path/to/image.jpg"
             device = "https://example.com/video.gif"
         """
+        AnnotatorPredefinedParameters().global_with_depth = False
         device = 0
 
         cv_config = CollectionReaderDescriptorFactory.create_descriptor(

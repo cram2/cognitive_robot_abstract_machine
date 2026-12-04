@@ -10,6 +10,8 @@ from unittest.mock import Mock
 import cv2
 import pytest
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
+from robokudo.annotators.core import BaseAnnotator
+from robokudo.datastructures.annotator_parameters import AnnotatorPredefinedParameters
 from robokudo.descriptors.analysis_engines.demo_usb_camera import AnalysisEngine
 from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
     OpenCVCameraConfig,
@@ -21,6 +23,7 @@ from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
 from robokudo.io.storage_reader_interface import StorageReaderInterface
+from robokudo.pipeline import Pipeline
 
 
 class TestCrDescriptorFactory(object):
@@ -80,22 +83,47 @@ class TestCrDescriptorFactory(object):
 # %% USB camera demo
 
 
-def test_usb_camera_demo_builds_with_real_opencv_configuration(
+@pytest.fixture
+def usb_camera_pipeline(
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
+) -> Pipeline:
     """
-    The demo creates its camera reader using the registered OpenCV configuration.
+    Build the real demo without camera hardware and restore application defaults.
     """
+    monkeypatch.setattr(AnnotatorPredefinedParameters(), "global_with_depth", True)
     capture = Mock(spec=cv2.VideoCapture)
     capture.isOpened.return_value = True
     capture.get.return_value = -1.0
     monkeypatch.setattr(cv2, "VideoCapture", Mock(return_value=capture))
+    return AnalysisEngine().implementation()
 
-    pipeline = AnalysisEngine().implementation()
 
+def test_usb_camera_demo_builds_with_real_opencv_configuration(
+    usb_camera_pipeline: Pipeline,
+) -> None:
+    """
+    The demo creates its camera reader using the registered OpenCV configuration.
+    """
     reader = next(
         child
-        for child in pipeline.children
+        for child in usb_camera_pipeline.children
         if isinstance(child, CollectionReaderAnnotator)
     )
     assert type(reader.descriptor.parameters.camera_configuration) is OpenCVCameraConfig
+
+
+def test_usb_camera_demo_disables_depth_before_constructing_annotators(
+    usb_camera_pipeline: Pipeline,
+) -> None:
+    """
+    Every annotator snapshots color-only settings when the depthless demo is built.
+    """
+    annotators = [
+        child
+        for child in usb_camera_pipeline.children
+        if isinstance(child, BaseAnnotator)
+    ]
+    assert annotators
+    for annotator in annotators:
+        assert annotator.descriptor.parameters.global_with_depth is False
+    assert AnnotatorPredefinedParameters().global_with_depth is False
