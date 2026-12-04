@@ -163,7 +163,7 @@ with world.modify_world():
             parent=world.get_body_by_name(name="cabinet10_drawer_top"),
             child=spoon.root,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                -0.05, -0.05, 0
+                x=-0.05, y=-0.05, z=0
             ),
         ),
     )
