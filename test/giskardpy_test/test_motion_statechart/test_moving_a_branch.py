@@ -21,12 +21,13 @@ from cramph.nodes_for_testing import ConstTrueNode
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
-from cramph.executor import StatechartExecutor
+from cramph.executor import StatechartExecutor, TickingExecutorExtension
 from cramph.statechart import Statechart
 from cramph.world_modification_nodes import MoveBranch
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
+from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -294,3 +295,62 @@ def test_the_speed_at_rest_given_to_a_motion_control_decides_when_the_robot_is_a
 
     world.state[commanded.id].velocity = motion_control.speed_at_rest * 2
     assert not motion_control.before_recompile(executor=executor)
+
+
+# %% a joint held past its limit
+
+
+@dataclass(kw_only=True)
+class ContactHoldingTheJointsInPlace(TickingExecutorExtension):
+    """
+    Stands in for a physics simulation in which contact holds every joint where it is,
+    however the controller commands it.
+    """
+
+    held_positions: np.ndarray
+    """
+    The position of every degree of freedom of the world, restored after every tick.
+    """
+
+    def after_tick(self, *, executor: StatechartExecutor) -> None:
+        executor.context.world.state.positions[:] = self.held_positions
+
+
+def test_a_joint_held_past_its_limit_leaves_the_robot_at_rest(
+    prismatic_bot: World,
+) -> None:
+    """
+    A joint that contact holds a little past its position limit does not move, however
+    hard the controller commands it back, so a child is chosen all the same.
+    """
+    world = prismatic_bot
+    [connection] = world.controlled_connections
+    connection.position = connection.dof.limits.upper.position + 0.001
+    contact = ContactHoldingTheJointsInPlace(
+        held_positions=world.state.positions.copy()
+    )
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world),
+        extensions=[MotionControl(), contact],
+    )
+    chooser = ChooserNotingTheSpeed(world=world, child=ConstTrueNode())
+    executor.context.add_extension(extension=ChildChooserAccess(choosers=[chooser]))
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(
+        node=JointPositionList(
+            goal_state=JointState.from_mapping(mapping={connection: 0.0})
+        )
+    )
+    statechart.add_node(node=(pushing_a_while := CountTicks(ticks=5)))
+    statechart.add_node(
+        node=(choosing := CompositeNodeChoosingItsChild(name="choosing"))
+    )
+    choosing.start_condition = pushing_a_while.observes_true
+    executor.compile(statechart=statechart)
+
+    for _ in range(MAXIMUM_TICKS):
+        if chooser.speeds_when_asked:
+            break
+        executor.tick()
+
+    assert len(chooser.speeds_when_asked) == 1
