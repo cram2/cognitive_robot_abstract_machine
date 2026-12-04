@@ -18,6 +18,7 @@ from rclpy.action import ActionServer
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from robokudo_msgs.action import Query
+from krrood.patterns.called_positionally import called_positionally
 from robokudo_msgs.msg import ObjectDesignator
 from std_msgs.msg import Header
 
@@ -59,6 +60,7 @@ class CannedDetectionPipeline:
     def __post_init__(self):
         ActionServer(self.node, Query, QUERY_ACTION_NAME, self.answer_query)
 
+    @called_positionally
     def answer_query(self, goal_handle) -> Query.Result:
         """
         Report the configured object, whatever was asked for.

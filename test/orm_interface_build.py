@@ -85,7 +85,7 @@ class OrmBuild(StrEnum):
         return tuple(choice.value for choice in cls)
 
     @classmethod
-    def named(cls, choice: str, source: str) -> OrmBuild:
+    def named(cls, *, choice: str, source: str) -> OrmBuild:
         """
         Read the choice a value names.
 
@@ -101,7 +101,7 @@ class OrmBuild(StrEnum):
         return cls(choice)
 
     @classmethod
-    def stated_on(cls, arguments: Sequence[str]) -> OrmBuild | None:
+    def stated_on(cls, *, arguments: Sequence[str]) -> OrmBuild | None:
         """
         Read the choice a command line states, in either of the spellings argparse
         accepts.
@@ -116,10 +116,10 @@ class OrmBuild(StrEnum):
             if not names_the_orm_build_option(option):
                 continue
             if separator:
-                return cls.named(choice, option)
+                return cls.named(choice=choice, source=option)
             if position + 1 == len(arguments):
                 raise MissingORMBuildChoiceError(option=option, choices=cls.choices())
-            return cls.named(arguments[position + 1], option)
+            return cls.named(choice=arguments[position + 1], source=option)
         return None
 
     @classmethod
@@ -136,15 +136,17 @@ class OrmBuild(StrEnum):
         :raises UnknownOrmBuildChoiceError: If either states a choice that does not
             exist.
         """
-        stated = cls.stated_on(sys.argv)
+        stated = cls.stated_on(arguments=sys.argv)
         if stated is not None:
             return stated
         stated_in_environment = os.environ.get(PytestEnvironmentVariable.ORM_BUILD)
         if stated_in_environment is None:
             return cls.AUTO
-        return cls.named(stated_in_environment, PytestEnvironmentVariable.ORM_BUILD)
+        return cls.named(
+            choice=stated_in_environment, source=PytestEnvironmentVariable.ORM_BUILD
+        )
 
-    def builds(self, interfaces: WorkspaceOrmInterfaces) -> bool:
+    def builds(self, *, interfaces: WorkspaceOrmInterfaces) -> bool:
         """
         Whether this choice has the given interfaces built.
 
@@ -172,9 +174,9 @@ def regenerate_orm_interfaces(package_name: str) -> bool:
     if os.environ.get(PytestEnvironmentVariable.XDIST_WORKER):
         return False
     needed_interfaces = WORKSPACE_ORM_INTERFACES.interfaces_needed_by_package(
-        package_name
+        package_name=package_name
     )
-    if not OrmBuild.requested().builds(needed_interfaces):
+    if not OrmBuild.requested().builds(interfaces=needed_interfaces):
         return False
     needed_interfaces.regenerate()
     return True

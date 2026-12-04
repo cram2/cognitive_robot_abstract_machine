@@ -54,7 +54,7 @@ class StatechartSentThroughJSON:
     """
 
     @classmethod
-    def received_in(cls, sent: Statechart, context: StatechartContext) -> Self:
+    def received_in(cls, *, sent: Statechart, context: StatechartContext) -> Self:
         """
         :param sent: The statechart to send.
         :param context: The context the receiver builds its statechart in, on the world
@@ -71,7 +71,7 @@ class StatechartSentThroughJSON:
         )
         return cls(
             sent=sent,
-            sent_document=cls._read_with_rounded_numbers(sent_text),
+            sent_document=cls._read_with_rounded_numbers(text=sent_text),
             received=received,
         )
 
@@ -80,11 +80,11 @@ class StatechartSentThroughJSON:
         :return: The JSON document a receiver of :attr:`received` would get, with its
             numbers rounded like those of :attr:`sent_document`.
         """
-        return self._read_with_rounded_numbers(json.dumps(self.received.to_json()))
+        return self._read_with_rounded_numbers(text=json.dumps(self.received.to_json()))
 
     @staticmethod
     def _read_with_rounded_numbers(
-        text: str, decimal_places: int = 12
+        *, text: str, decimal_places: int = 12
     ) -> dict[str, Any]:
         """
         .. note:: A rotation is written as the quaternion of its matrix, which differs in
@@ -159,7 +159,7 @@ class NodeRoundTripCase:
     The fixture giving the world the nodes refer to.
     """
 
-    def build_statechart(self, context: StatechartContext) -> Statechart:
+    def build_statechart(self, *, context: StatechartContext) -> Statechart:
         """
         :param context: The context of the sender.
         :return: The statechart to send, holding a node of :attr:`node_type`.
@@ -205,6 +205,7 @@ class NodeRoundTripTests:
     @pytest.fixture()
     def round_trip(
         self,
+        *,
         case: NodeRoundTripCase,
         sending_context: StatechartContext,
         receiving_executor: StatechartExecutor,
@@ -215,15 +216,15 @@ class NodeRoundTripTests:
         .. note:: The sender releases what it registered in the world it shares with the
             receiver once its statechart is sent.
         """
-        sent = case.build_statechart(sending_context)
+        sent = case.build_statechart(context=sending_context)
         round_trip = StatechartSentThroughJSON.received_in(
-            sent, receiving_executor.context
+            sent=sent, context=receiving_executor.context
         )
         sending_context.cleanup()
         return round_trip
 
     def test_node_survives_json_round_trip(
-        self, round_trip: StatechartSentThroughJSON
+        self, *, round_trip: StatechartSentThroughJSON
     ) -> None:
         """
         What a receiver read writes the same JSON as what was sent, so nothing a node
@@ -233,6 +234,7 @@ class NodeRoundTripTests:
 
     def test_node_received_from_json_compiles(
         self,
+        *,
         round_trip: StatechartSentThroughJSON,
         receiving_executor: StatechartExecutor,
     ) -> None:
@@ -242,6 +244,7 @@ class NodeRoundTripTests:
 
     def test_every_node_class_has_a_round_trip_case(
         self,
+        *,
         cases: list[NodeRoundTripCase],
         node_types_needing_a_case: set[type[StatechartNode]],
     ) -> None:

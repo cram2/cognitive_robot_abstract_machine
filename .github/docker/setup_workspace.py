@@ -46,7 +46,7 @@ class FileEdit:
     The text to put in its place.
     """
 
-    def apply_to(self, repository_path: str):
+    def apply_to(self, *, repository_path: str) -> None:
         """
         Rewrite the file, leaving it untouched if the replacement is already in place.
 
@@ -94,7 +94,7 @@ class SystemDependencyManager:
     def __init__(self):
         self.is_root = os.geteuid() == 0
 
-    def install_packages(self, packages: list[str]):
+    def install_packages(self, *, packages: list[str]) -> None:
         """
         Installs a list of packages via apt.
         """
@@ -119,7 +119,7 @@ class GitManager:
     def __init__(self, workspace_src_path: str):
         self.workspace_src_path = workspace_src_path
 
-    def setup_repository(self, repo: Repository):
+    def setup_repository(self, *, repo: Repository) -> None:
         """
         Clones a repository if it doesn't exist, or pulls updates if it does.
         """
@@ -159,7 +159,7 @@ class GitManager:
 
         for edit in repo.edits:
             print(f"{bcolors.WARNING}Patching {repo.name}/{edit.path}{bcolors.ENDC}")
-            edit.apply_to(repo_path)
+            edit.apply_to(repository_path=repo_path)
 
 
 class WorkspaceManager:
@@ -252,7 +252,7 @@ def main():
         "libassimp-dev",
         "libopencv-dev",
     ]
-    manager.dep_manager.install_packages(packages)
+    manager.dep_manager.install_packages(packages=packages)
 
     # 2. Setup Directories
     manager.initialize_directories()
@@ -379,7 +379,7 @@ def main():
     ]
 
     for repo in repos:
-        manager.git_manager.setup_repository(repo)
+        manager.git_manager.setup_repository(repo=repo)
 
     # 4. Build and Source
     manager.build_workspace()

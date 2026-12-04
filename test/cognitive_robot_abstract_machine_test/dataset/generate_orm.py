@@ -68,7 +68,7 @@ class GenerationRecord:
     """
 
     @classmethod
-    def from_line(cls, line: str) -> GenerationRecord:
+    def from_line(cls, *, line: str) -> GenerationRecord:
         """
         Read a record back from its line in the log.
 
@@ -106,7 +106,7 @@ def read_generation_log(repository_root: Path) -> list[GenerationRecord]:
     if not log.exists():
         return []
     return [
-        GenerationRecord.from_line(line)
+        GenerationRecord.from_line(line=line)
         for line in log.read_text(encoding="utf-8").splitlines()
     ]
 

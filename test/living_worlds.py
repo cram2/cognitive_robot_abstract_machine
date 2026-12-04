@@ -214,10 +214,10 @@ class LivingWorlds:
             world = self.creation_of_the_type(
                 world_type, *arguments, **keyword_arguments
             )
-        self.record(world)
+        self.record(world=world)
         return world
 
-    def record(self, world: Any) -> None:
+    def record(self, *, world: Any) -> None:
         """
         Attribute a world to the test running now.
 
@@ -256,7 +256,7 @@ class LivingWorlds:
         self.forget_collected_worlds()
         return self.surviving_worlds()
 
-    def enforce_limit(self, module: str, limit: int = MAXIMUM_LIVING_WORLDS) -> None:
+    def enforce_limit(self, *, module: str, limit: int = MAXIMUM_LIVING_WORLDS) -> None:
         """
         Report the worlds a finished test module left in memory, when there are more of
         them than it may leave.

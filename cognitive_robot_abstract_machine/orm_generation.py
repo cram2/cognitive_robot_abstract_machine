@@ -45,7 +45,7 @@ class GeneratorStarted:
     """
 
     @classmethod
-    def from_line(cls, line: str) -> GeneratorStarted | None:
+    def from_line(cls, *, line: str) -> GeneratorStarted | None:
         """
         Read a report back from a line of this run's output.
 

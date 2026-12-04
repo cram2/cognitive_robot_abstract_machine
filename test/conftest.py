@@ -1153,7 +1153,7 @@ class RosPublishers:
     The publishers started so far, in the order they were started.
     """
 
-    def adopt(self, publisher: CallbackT) -> CallbackT:
+    def adopt(self, *, publisher: CallbackT) -> CallbackT:
         """
         :param publisher: The publisher whose lifetime ends with the test.
         :return: the publisher itself, so it can be adopted where it is created.

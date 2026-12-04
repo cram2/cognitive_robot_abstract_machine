@@ -327,7 +327,9 @@ def test_a_sent_plan_compiles_without_what_its_actions_read_to_expand(
     receiver = StatechartExecutor(
         context=StatechartContext(world=world), extensions=[MotionControl()]
     )
-    received = StatechartSentThroughJSON.received_in(sent, receiver.context).received
+    received = StatechartSentThroughJSON.received_in(
+        sent=sent, context=receiver.context
+    ).received
 
     receiver.compile(statechart=received)
 
