@@ -8,7 +8,18 @@ from collections import defaultdict
 from dataclasses import dataclass, field, fields
 from functools import cached_property, lru_cache
 
-from typing_extensions import TYPE_CHECKING, ClassVar, Any, Iterable, Dict, List, Self
+from types import ModuleType
+
+from typing_extensions import (
+    TYPE_CHECKING,
+    ClassVar,
+    Any,
+    Iterable,
+    Iterator,
+    Dict,
+    List,
+    Self,
+)
 
 from krrood.ontomatic.property_descriptor.mixins import HasChainAxioms
 from krrood.ontomatic.property_descriptor.monitored_container import (
@@ -18,14 +29,32 @@ from krrood.ontomatic.property_descriptor.monitored_container import (
 from krrood.ontomatic.property_descriptor.property_descriptor_relation import (
     PropertyDescriptorRelation,
 )
-from krrood.ontomatic.exceptions import UnMonitoredContainerTypeForDescriptor
+from krrood.ontomatic.exceptions import (
+    DescriptorNotDeclaredForDomain,
+    RangeIsNotASymbol,
+    UnMonitoredContainerTypeForDescriptor,
+)
 from krrood.class_diagrams.class_diagram import (
     WrappedClass,
     Association,
     AssociationThroughRoleTaker,
 )
+from krrood.class_diagrams.utils import classes_of_module
 from krrood.class_diagrams.wrapped_field import WrappedField
-from krrood.entity_query_language.predicate import Symbol
+from krrood.entity_query_language.core.variable import InstantiatedVariable
+from krrood.entity_query_language.factories import variable
+from krrood.entity_query_language.predicate import Predicate, RenderedFields, Symbol
+from krrood.entity_query_language.verbalization.fragments.base import (
+    VerbalizationFragment,
+)
+from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech import (
+    clause,
+    Noun,
+    Verb,
+)
+from krrood.ontomatic.anonymous_class import AnonymousClass, ClassifiedByAxiom
+from krrood.code_generation.naming import to_snake_case
+from krrood.patterns.role import Role
 from krrood.symbol_graph.symbol_graph import (
     SymbolGraph,
 )
@@ -183,9 +212,12 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
         """
         :param domain_type: A class.
         :return: The descriptor of exactly this descriptor class managing a field of the class, declared on the class
-            or else on the nearest class it inherits the field from; None if no such class declares one.
+            or else on the nearest class it inherits the field from, its role takers' classes included; None if no
+            such class declares one.
         """
-        for declaring_type in domain_type.__mro__:
+        for declaring_type in cls._types_a_domain_inherits_fields_from(
+            domain_type=domain_type
+        ):
             for attribute in vars(declaring_type).values():
                 if type(attribute) is cls:
                     return attribute
@@ -201,6 +233,16 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
             for base in cls.__bases__
             if base is not PropertyDescriptor and issubclass(base, PropertyDescriptor)
         ]
+
+    @classmethod
+    def attribute_name(cls) -> str:
+        """
+        :return: The name of the attribute a field managed by a descriptor of this class has by convention.
+
+        .. note:: The convention can differ from the field name an ontology declares for a name whose words are
+            not told apart by case, such as ``HAS_PART``.
+        """
+        return to_snake_case(cls.__name__)
 
     def __post_init__(self):
         self._validate_non_redundant_domain()
@@ -272,16 +314,72 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
         """
         Update the domain and range sets and the domain-range map for this descriptor type.
         """
+        self._register_for_domain(domain=self.domain)
+
+    def _register_for_domain(self, *, domain: SymbolType) -> None:
+        """
+        Register the domain as a domain of this descriptor type and its super descriptor types.
+        """
         range_type = self.wrapped_field.type_endpoint
-        assert issubclass(range_type, Symbol)
-        self.domain_range_map[self.__class__][self.domain] = range_type
+        if not issubclass(range_type, Symbol):
+            raise RangeIsNotASymbol(
+                descriptor_type=self.__class__, range_type=range_type
+            )
+        self.domain_range_map[self.__class__][domain] = range_type
         for super_class in self.__class__.__mro__:
             if (super_class is PropertyDescriptor) or not issubclass(
                 super_class, PropertyDescriptor
             ):
                 continue
-            self.all_domains[super_class].add(self.domain)
+            self.all_domains[super_class].add(domain)
             self.all_ranges[super_class].add(range_type)
+
+    @classmethod
+    def get_descriptor_instance_for_domain_type(
+        cls, *, domain_type: SymbolType
+    ) -> PropertyDescriptor:
+        """
+        :param domain_type: A class whose instances have the field this descriptor type manages.
+        :return: The descriptor instance declared for the class, or else for the nearest class it inherits the field
+            from, its role takers' classes included.
+        :raises DescriptorNotDeclaredForDomain: If neither the class nor a class it inherits from declares it.
+        """
+        descriptor = cls.declared_by(domain_type=domain_type)
+        if descriptor is None:
+            raise DescriptorNotDeclaredForDomain(
+                descriptor_type=cls, domain_type=domain_type
+            )
+        return descriptor
+
+    @staticmethod
+    def _types_a_domain_inherits_fields_from(*, domain_type: type) -> Iterator[type]:
+        """
+        :return: The classes of the method resolution order of the domain type, followed by those of the role-taker
+            type when the domain type is a role.
+        """
+        yield from domain_type.__mro__
+        if issubclass(domain_type, Role) and domain_type is not Role:
+            yield from PropertyDescriptor._types_a_domain_inherits_fields_from(
+                domain_type=domain_type.get_role_taker_type()
+            )
+
+    @classmethod
+    def update_domains_that_are_axiomatized_on_properties(
+        cls, *, module: ModuleType
+    ) -> None:
+        """
+        Register every class of the module whose classification axiom mentions a property as a domain of the
+        property's descriptor type.
+        """
+        for domain_type in classes_of_module(module):
+            if not issubclass(domain_type, ClassifiedByAxiom):
+                continue
+            for descriptor_type in HasProperty.descriptor_types_in_axiom_of(
+                cls=domain_type
+            ):
+                descriptor_type.get_descriptor_instance_for_domain_type(
+                    domain_type=domain_type
+                )._register_for_domain(domain=domain_type)
 
     @cached_property
     def range(self) -> SymbolType:
@@ -442,3 +540,64 @@ class PropertyDescriptor(Symbol, DataclassFieldDescriptor):
             clazz=domain_type, condition=association_condition
         )
         return tuple(associations_generator)
+
+
+@dataclass(eq=False, kw_only=True)
+class HasProperty(Predicate):
+    """
+    Predicate asserting that an instance has an attribute for the property of a
+    descriptor class.
+    """
+
+    instance: Any
+    """
+    The instance that is checked.
+    """
+
+    property_descriptor_type: type[PropertyDescriptor]
+    """
+    The descriptor class of the property.
+    """
+
+    def __call__(self) -> bool:
+        return hasattr(self.instance, self.property_descriptor_type.attribute_name())
+
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def descriptor_types_in_axiom_of(
+        *,
+        cls: type,
+    ) -> tuple[type[PropertyDescriptor], ...]:
+        """
+        :param cls: A class with a classification axiom.
+        :return: The descriptor types of the properties the axiom requires an individual to have.
+        """
+        conditions = cls.axiom(candidate=variable(AnonymousClass, None))
+        return tuple(
+            dict.fromkeys(
+                expression._kwargs_["property_descriptor_type"]
+                for condition in conditions
+                for expression in (condition, *condition._descendants_)
+                if isinstance(expression, InstantiatedVariable)
+                and issubclass(expression._type_, HasProperty)
+            )
+        )
+
+    @classmethod
+    def _verbalization_fragment_(
+        cls, *, fields: RenderedFields
+    ) -> VerbalizationFragment:
+        """:return: the clause *"<instance> has <property_descriptor_type>"*."""
+        return clause(
+            Noun(content=fields["instance"]),
+            Verb(lemma="have"),
+            Noun(content=fields["property_descriptor_type"]),
+        )
+
+    @classmethod
+    def _example_operand_values_(cls) -> dict[str, Any]:
+        """
+        A descriptor class stands for :attr:`property_descriptor_type`, see
+        :meth:`~krrood.entity_query_language.predicate.SymbolicCallable._example_operand_values_`.
+        """
+        return {"property_descriptor_type": PropertyDescriptor}
