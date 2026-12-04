@@ -13,7 +13,7 @@ from krrood.exceptions import DataclassException
 
 if TYPE_CHECKING:
     from coraplex.robot_plans.actions.core.misc import DetectAction
-    from krrood_spatial_math.spatial_types import Pose2D
+    from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
     from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
 
 # %% detecting
@@ -82,7 +82,7 @@ class NavigationGoalOutsideFreeSpace(PlanFailure):
     drives on.
     """
 
-    goal: Pose2D
+    goal: Pose2Dimensional
     """
     The goal the drive was sent to.
     """
