@@ -611,7 +611,7 @@ class CartesianPositionStraight(
         # scale normalizes in place, so the length has to be read before it
         line_length = root_V_line.norm()
         root_V_line.scale(a=1)
-        root_R_line = RotationMatrix.from_x_axis(root_V_line)
+        root_R_line = RotationMatrix.from_x_axis(x_vector=root_V_line)
         line_V_travelled = root_R_line.inverse().to_coordinate_change() @ (
             root_P_tip - root_P_line_start
         )
@@ -700,7 +700,7 @@ class CartesianOrientation(
             current=root_T_current,
         )
 
-        artifacts.error = sm.abs(root_R_current.rotational_distance(root_R_goal))
+        artifacts.error = sm.abs(root_R_current.rotational_distance(other=root_R_goal))
         return artifacts
 
 
@@ -838,7 +838,8 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
             name="orientation",
         )
         return (
-            sm.abs(root_R_tip.rotational_distance(root_R_tip_when_started)) <= threshold
+            sm.abs(root_R_tip.rotational_distance(other=root_R_tip_when_started))
+            <= threshold
         )
 
     def _hold_position(

@@ -42,7 +42,9 @@ def _target(world: World) -> Pose3Dimensional:
     """
     :return: A pose for the base, away from the origin of `world` and turned.
     """
-    return Pose3Dimensional.from_xyz_rpy(1, 2, 0, yaw=0.5, reference_frame=world.root)
+    return Pose3Dimensional.from_xyz_rpy(
+        x=1, y=2, z=0, yaw=0.5, reference_frame=world.root
+    )
 
 
 def test_a_holonomic_base_goal_moves_the_root_of_the_robot(
@@ -179,9 +181,9 @@ def test_a_holonomic_base_goal_reaches_the_pose_on_the_floor_below_its_target(
         semantic_annotation_type=MinimalRobot
     )[0]
     target = Pose3Dimensional.from_xyz_rpy(
-        1,
-        -0.5,
-        0.3,
+        x=1,
+        y=-0.5,
+        z=0.3,
         roll=0.2,
         pitch=-0.1,
         yaw=2.0,

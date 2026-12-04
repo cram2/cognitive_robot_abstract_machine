@@ -44,14 +44,14 @@ def _pr2_behind_an_odom(
 # displaced within that plane. A z or roll offset would make these tests assert the
 # drive's limits instead of the frame conversion.
 _DISPLACED_ODOM = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-    0.5, 0.5, 0, yaw=np.pi / 2
+    x=0.5, y=0.5, z=0, yaw=np.pi / 2
 )
 
 
 def test_root_reaches_a_world_pose_through_a_displaced_odom():
     world, robot = _pr2_behind_an_odom(_DISPLACED_ODOM)
     target = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root
+        x=1.3, y=2.0, z=0.0, yaw=0.25, reference_frame=world.root
     )
 
     robot.set_root_pose(pose=target)
@@ -64,7 +64,7 @@ def test_root_reaches_a_world_pose_through_a_displaced_odom():
 def test_root_reaches_a_world_pose_through_an_undisplaced_odom():
     world, robot = _pr2_behind_an_odom(HomogeneousTransformationMatrix3Dimensional())
     target = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root
+        x=1.3, y=2.0, z=0.0, yaw=0.25, reference_frame=world.root
     )
 
     robot.set_root_pose(pose=target)
@@ -81,7 +81,7 @@ def test_pose_in_the_root_connection_parent_frame_is_applied_unchanged():
     world, robot = _pr2_behind_an_odom(_DISPLACED_ODOM)
     connection = robot.root.parent_connection
     target = Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.25, reference_frame=connection.parent
+        x=1.3, y=2.0, z=0.0, yaw=0.25, reference_frame=connection.parent
     )
 
     robot.set_root_pose(pose=target)
@@ -108,7 +108,7 @@ def test_a_drive_origin_given_in_the_world_frame_is_reached_through_a_displaced_
         drive = OmniDrive.create_with_dofs(world=world, parent=odometry, child=base)
         world.add_connection(connection=drive)
     target = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.25, reference_frame=root
+        x=1.3, y=2.0, z=0.0, yaw=0.25, reference_frame=root
     )
 
     drive.origin = target

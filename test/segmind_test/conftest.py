@@ -57,7 +57,7 @@ def milk_in_the_apartment(_simple_apartment_setup):
     x, y, z = WHERE_THE_MILK_STOOD
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=x, y=y, z=z, yaw=np.pi, reference_frame=milk.parent_connection.parent
         )
     )
 
@@ -187,7 +187,7 @@ class BoxAndTrays:
         :return: The origin that puts the box's centre at the given point.
         """
         return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, reference_frame=self.box.parent_connection.parent
+            x=x, y=y, z=z, reference_frame=self.box.parent_connection.parent
         )
 
     def _add_tray(self, *, name: str, x: float) -> Body:

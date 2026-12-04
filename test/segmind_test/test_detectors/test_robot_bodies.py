@@ -107,9 +107,9 @@ def _box_resting_on(
     top = _top_of(supporter)
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x,
-            y,
-            top + BOX_SIZE / 2 - sunk_by,
+            x=x,
+            y=y,
+            z=top + BOX_SIZE / 2 - sunk_by,
             reference_frame=world.root,
         )
     )
@@ -240,9 +240,9 @@ def _box_inside(world: World, container: Body) -> Body:
                 parent=world.root,
                 child=shelf,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    middle_x,
-                    middle_y,
-                    middle_z - BOX_SIZE / 2 - SHELF_THICKNESS / 2,
+                    x=middle_x,
+                    y=middle_y,
+                    z=middle_z - BOX_SIZE / 2 - SHELF_THICKNESS / 2,
                     reference_frame=world.root,
                 ),
             )
@@ -254,7 +254,7 @@ def _box_inside(world: World, container: Body) -> Body:
         )
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            middle_x, middle_y, middle_z, reference_frame=world.root
+            x=middle_x, y=middle_y, z=middle_z, reference_frame=world.root
         )
     )
     return box

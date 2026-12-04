@@ -286,7 +286,10 @@ def test_convert_box_shape(cylinder_bot_world):
         scale=Scale(x=1, y=2, z=3),
         color=Color(),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, 2, 3, reference_frame=cylinder_bot_world.get_body_by_name(name="map")
+            x=1,
+            y=2,
+            z=3,
+            reference_frame=cylinder_bot_world.get_body_by_name(name="map"),
         ),
     )
     shape = SemDTToRos2Converter.convert(data=box)
@@ -304,9 +307,9 @@ def test_convert_cylinder_shape(cylinder_bot_world):
         height=2.0,
         color=Color(),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1.0,
-            2.0,
-            3.0,
+            x=1.0,
+            y=2.0,
+            z=3.0,
             reference_frame=cylinder_bot_world.get_body_by_name(name="map"),
         ),
     )
@@ -324,9 +327,9 @@ def test_convert_sphere_shape(cylinder_bot_world):
         radius=1.0,
         color=Color(),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1.0,
-            2.0,
-            3.0,
+            x=1.0,
+            y=2.0,
+            z=3.0,
             reference_frame=cylinder_bot_world.get_body_by_name(name="map"),
         ),
     )
@@ -350,7 +353,10 @@ def test_convert_mesh_shape(cylinder_bot_world):
         filename=stl_file,
         color=Color.from_rgba(red=0.0, green=0.0, blue=0.0, opacity=0.0),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, 2, 3, reference_frame=cylinder_bot_world.get_body_by_name(name="map")
+            x=1,
+            y=2,
+            z=3,
+            reference_frame=cylinder_bot_world.get_body_by_name(name="map"),
         ),
     )
     shape = SemDTToRos2Converter.convert(data=mesh)

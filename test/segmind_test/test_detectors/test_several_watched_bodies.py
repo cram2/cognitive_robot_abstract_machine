@@ -84,7 +84,7 @@ def _events_of(
 def _place(body: Body, x: float, y: float, z: float) -> None:
     body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, reference_frame=body.parent_connection.parent
+            x=x, y=y, z=z, reference_frame=body.parent_connection.parent
         )
     )
 

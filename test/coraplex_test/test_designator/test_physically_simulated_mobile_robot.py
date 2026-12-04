@@ -33,7 +33,7 @@ def test_the_hsrb_raises_its_torso_and_drives_to_where_it_is_sent(
     hsrb, simulation = simulated_hsrb
     world = hsrb._world
     goal = Pose3Dimensional.from_xyz_rpy(
-        1.0, 0.5, 0.0, yaw=0.5, reference_frame=world.root
+        x=1.0, y=0.5, z=0.0, yaw=0.5, reference_frame=world.root
     )
     raised = hsrb.mobile_base.torso.get_joint_state_by_type(state_type=TorsoState.HIGH)
     plan = Sequence(

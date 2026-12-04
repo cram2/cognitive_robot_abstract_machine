@@ -25,14 +25,14 @@ if TYPE_CHECKING:
 # %% spatial types
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SpatialTypesError(DataclassException):
     """
     A spatial type was used in a way it does not support.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InsufficientVectorsError(SpatialTypesError):
     """
     Raised when a rotation matrix is constructed from fewer than two vectors.
@@ -66,7 +66,7 @@ class InsufficientVectorsError(SpatialTypesError):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ReferenceFrameMismatchError(SpatialTypesError):
     """
     Raised when a value is given in another frame than an operation on it requires.
@@ -184,7 +184,7 @@ class MissingAxisCoordinatesError(SpatialTypesError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingReferenceFrameError(SpatialTypesError):
     """
     Represents an error that occurs when a spatial type lacks a reference frame, even
@@ -324,7 +324,7 @@ class XAxisNormalToPlaneError(SpatialTypesError):
 # %% serialized Cartesian frames
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingCartesianFrame3DimensionalResolver(SpatialTypesError):
     """
     Raised when a serialized coordinate representation refers to a three-dimensional

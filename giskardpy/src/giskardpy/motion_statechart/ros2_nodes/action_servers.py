@@ -377,7 +377,7 @@ class NavigateActionServerTask(
             other=root_T_current.position
         )
         rotation_error = root_T_goal.rotation_matrix.rotational_distance(
-            root_T_current.rotation_matrix
+            other=root_T_current.rotation_matrix
         )
 
         artifacts.observation = sm.trinary_logic_and(

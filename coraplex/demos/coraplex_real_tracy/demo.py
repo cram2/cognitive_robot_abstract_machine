@@ -136,7 +136,7 @@ with world.modify_world():
             child=box1,
             world=world,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                0.8, 0.0, table_top_z + box_edge / 2
+                x=0.8, y=0.0, z=table_top_z + box_edge / 2
             ),
         )
     )
@@ -147,7 +147,7 @@ with world.modify_world():
             child=box2,
             world=world,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                0.8, 0.25, table_top_z + box_edge / 2
+                x=0.8, y=0.25, z=table_top_z + box_edge / 2
             ),
         )
     )
@@ -158,7 +158,7 @@ with world.modify_world():
             child=box3,
             world=world,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                0.8, -0.25, table_top_z + box_edge / 2
+                x=0.8, y=-0.25, z=table_top_z + box_edge / 2
             ),
         )
     )
@@ -200,7 +200,7 @@ plan = Sequence(
             arm=tracy.left_arm,
             graspable=box2_annotation,
             goal_pose=Pose3Dimensional.from_xyz_rpy(
-                0.8, 0.0, table_top_z + 1.5 * box_edge, reference_frame=world.root
+                x=0.8, y=0.0, z=table_top_z + 1.5 * box_edge, reference_frame=world.root
             ),
         ),
         # Stack Box 3
@@ -218,7 +218,7 @@ plan = Sequence(
             arm=tracy.right_arm,
             graspable=box3_annotation,
             goal_pose=Pose3Dimensional.from_xyz_rpy(
-                0.8, 0.0, table_top_z + 2.5 * box_edge, reference_frame=world.root
+                x=0.8, y=0.0, z=table_top_z + 2.5 * box_edge, reference_frame=world.root
             ),
         ),
     ]

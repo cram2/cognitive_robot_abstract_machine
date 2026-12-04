@@ -217,7 +217,7 @@ def executor_reaching_out_of_range(
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     milk.root.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            2, 1.5, 50, reference_frame=milk.root.parent_connection.parent
+            x=2, y=1.5, z=50, reference_frame=milk.root.parent_connection.parent
         )
     )
     plan = ReachAction(

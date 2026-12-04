@@ -128,9 +128,9 @@ class SearchAction(SequentialAction):
                 LookAtAndDetectAction(
                     look_at=LookAtAction(
                         look_target=Pose3Dimensional.from_xyz_rpy(
-                            target_location.x + x_offset,
-                            target_location.y + y_offset,
-                            target_location.z,
+                            x=target_location.x + x_offset,
+                            y=target_location.y + y_offset,
+                            z=target_location.z,
                             reference_frame=reference_frame,
                         )
                     ),

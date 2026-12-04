@@ -63,7 +63,10 @@ def main() -> None:
                 arm=pr2.right_arm,
                 tool=sponge,
                 target_pose=Pose3Dimensional.from_xyz_rpy(
-                    *TARGET_POSITION_XYZ, reference_frame=world.root
+                    x=TARGET_POSITION_XYZ[0],
+                    y=TARGET_POSITION_XYZ[1],
+                    z=TARGET_POSITION_XYZ[2],
+                    reference_frame=world.root,
                 ),
             ),
         ]
