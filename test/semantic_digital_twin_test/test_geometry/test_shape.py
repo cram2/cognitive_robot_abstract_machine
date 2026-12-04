@@ -17,8 +17,8 @@ import numpy as np
 import pytest
 import trimesh
 from PIL import Image
-from trimesh.visual import TextureVisuals
-from trimesh.visual.material import SimpleMaterial
+from trimesh.visual import TextureVisuals, color
+from trimesh.visual.material import PBRMaterial, SimpleMaterial
 
 from krrood.adapters.json_serializer import from_json, to_json
 from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
@@ -594,6 +594,65 @@ def test_combining_shapes_painted_with_different_textures_keeps_their_colours(
     image = np.asarray(combined.visual.material.baseColorTexture.convert("RGBA"))
     colours = {tuple(pixel[:3]) for pixel in image.reshape(-1, 4) if pixel[3] > 0}
     assert colours == {(246, 201, 145), (90, 90, 90)}
+
+
+def tinted_textured_triangle(
+    *, texture_file_path: Path, base_colour_factor: list[int]
+) -> Mesh:
+    """
+    :return: A triangle painted with the texture tinted by the base colour factor,
+        written to a file of its own.
+    """
+    triangle = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+    )
+    triangle.visual = TextureVisuals(
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        material=PBRMaterial(
+            baseColorTexture=Image.open(texture_file_path),
+            baseColorFactor=base_colour_factor,
+        ),
+    )
+    return Mesh.from_trimesh(mesh=triangle)
+
+
+def test_combining_shapes_of_tinted_textures_shows_their_tinted_colours(tmp_path):
+    """
+    Shapes of different textures tinted by a base colour factor are combined into one
+    image showing each texture tinted as glTF defines it: the factor scales the linear
+    light of the sRGB texture.
+    """
+    base_colour_factor = [204, 204, 204, 255]
+    texture_colours = [(246, 201, 145), (90, 90, 90)]
+    shapes = []
+    for texture_colour in texture_colours:
+        texture_file_path = tmp_path / f"{texture_colour}.png"
+        Image.new("RGB", (4, 4), color=texture_colour).save(texture_file_path)
+        shapes.append(
+            tinted_textured_triangle(
+                texture_file_path=texture_file_path,
+                base_colour_factor=base_colour_factor,
+            )
+        )
+
+    combined = ShapeCollection(shapes=shapes).combined_mesh
+
+    image = np.asarray(combined.visual.material.baseColorTexture.convert("RGBA"))
+    colours = {tuple(pixel[:3]) for pixel in image.reshape(-1, 4) if pixel[3] > 0}
+    linear_factor = color.to_float(np.array(base_colour_factor, dtype=np.uint8))[:3]
+    tinted_colours = {
+        tuple(
+            np.round(
+                color.linear_to_srgb(
+                    color.srgb_to_linear(np.array(texture_colour, dtype=np.uint8))
+                    * linear_factor
+                )
+                * np.iinfo(np.uint8).max
+            ).astype(np.uint8)
+        )
+        for texture_colour in texture_colours
+    }
+    assert colours == tinted_colours
 
 
 def test_combining_a_single_textured_shape_keeps_its_image(tmp_path):
