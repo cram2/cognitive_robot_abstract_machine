@@ -47,7 +47,7 @@ box_world = World()
 with box_world.modify_world():
     box = Body(name=PrefixedName(name="box"), collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.5, y=0.5, z=0.5),
                                                         color=Color.from_rgba(red=1., green=1., blue=1., opacity=1.),
-                                                        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0,0,0,0,0,0),)],
+                                                        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0, y=0, z=0, roll=0, pitch=0, yaw=0),)],
                                                         ))
     box_world.add_kinematic_structure_entity(kinematic_structure_entity=box)
     

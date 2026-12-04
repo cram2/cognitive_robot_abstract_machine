@@ -51,7 +51,11 @@ def pr2_holding_milk(simple_pr2_context):
         world.add_semantic_annotation(semantic_annotation=milk)
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *HELD_AT, yaw=HELD_YAW, reference_frame=tool_frame
+            x=HELD_AT[0],
+            y=HELD_AT[1],
+            z=HELD_AT[2],
+            yaw=HELD_YAW,
+            reference_frame=tool_frame,
         )
     )
     world.notify_state_change()
@@ -92,7 +96,7 @@ def test_a_place_puts_the_held_object_on_the_target_however_it_is_held(
     """
     world, robot, milk, extensions = pr2_holding_milk
     target = Pose3Dimensional.from_xyz_rpy(
-        1.2, 0.4, 0.9, yaw=np.pi / 4, reference_frame=world.root
+        x=1.2, y=0.4, z=0.9, yaw=np.pi / 4, reference_frame=world.root
     )
     place = _start(
         PlaceAction(arm=robot.left_arm, graspable=milk, goal_pose=target),
@@ -117,7 +121,9 @@ def test_a_place_runs_the_grasp_backwards(pr2_holding_milk):
     and leaves the way a pick-up would approach it.
     """
     world, robot, milk, extensions = pr2_holding_milk
-    target = Pose3Dimensional.from_xyz_rpy(1.2, 0.4, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=1.2, y=0.4, z=0.9, reference_frame=world.root
+    )
     place = _start(
         PlaceAction(arm=robot.left_arm, graspable=milk, goal_pose=target),
         extensions,
@@ -178,7 +184,9 @@ def test_a_place_after_an_underspecified_pick_up_joins_the_statechart(
     """
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
-    target = Pose3Dimensional.from_xyz_rpy(1.2, 0.4, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=1.2, y=0.4, z=0.9, reference_frame=world.root
+    )
 
     pick_up = a(PickUpAction)(
         grasp_candidate=milk.grasp_candidates()[0], arm=robot.left_arm
@@ -207,7 +215,9 @@ def test_place_moves_only_the_arm_it_is_given(pr2_apartment_context):
     """
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
-    target = Pose3Dimensional.from_xyz_rpy(1.2, 0.4, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=1.2, y=0.4, z=0.9, reference_frame=world.root
+    )
     place = PlaceAction(arm=robot.right_arm, graspable=milk, goal_pose=target)
     expand(Sequence(nodes=[place]), extensions)
 

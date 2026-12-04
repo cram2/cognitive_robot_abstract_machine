@@ -96,9 +96,9 @@ def test_contact_detector(_simple_apartment_setup):
 
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            box1.global_pose.x,
-            box1.global_pose.y,
-            box1.global_pose.z,
+            x=box1.global_pose.x,
+            y=box1.global_pose.y,
+            z=box1.global_pose.z,
             reference_frame=milk.parent_connection.parent,
         )
     )
@@ -108,9 +108,9 @@ def test_contact_detector(_simple_apartment_setup):
 
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            box2.global_pose.x,
-            box2.global_pose.y,
-            box2.global_pose.z,
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z,
             reference_frame=milk.parent_connection.parent,
         )
     )
@@ -127,7 +127,11 @@ def test_contact_detector(_simple_apartment_setup):
     assert len(events_of(segmind_context, LossOfContactEvent)) == 2
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -141,7 +145,7 @@ def test_support_detector(_simple_apartment_setup):
     )
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 0.93, reference_frame=milk.parent_connection.parent
+            x=-1.7, y=0, z=0.93, reference_frame=milk.parent_connection.parent
         )
     )
     segmind_executor.compile(statechart=statechart)
@@ -158,9 +162,9 @@ def test_support_detector(_simple_apartment_setup):
 
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            box1.global_pose.x,
-            box1.global_pose.y,
-            box1.global_pose.z + 0.56,
+            x=box1.global_pose.x,
+            y=box1.global_pose.y,
+            z=box1.global_pose.z + 0.56,
             reference_frame=milk.parent_connection.parent,
         )
     )
@@ -170,9 +174,9 @@ def test_support_detector(_simple_apartment_setup):
 
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            box2.global_pose.x,
-            box2.global_pose.y,
-            box2.global_pose.z + 0.56,
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z + 0.56,
             reference_frame=milk.parent_connection.parent,
         )
     )
@@ -189,7 +193,11 @@ def test_support_detector(_simple_apartment_setup):
     assert len(events_of(segmind_context, LossOfSupportEvent)) == 3
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -303,7 +311,7 @@ def test_pickup(_simple_apartment_setup):
     ).build(segmind_executor.context)
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 0.93, reference_frame=milk.parent_connection.parent
+            x=-1.7, y=0, z=0.93, reference_frame=milk.parent_connection.parent
         )
     )
 
@@ -328,7 +336,11 @@ def test_pickup(_simple_apartment_setup):
     assert len(events_of(segmind_context, PickUpEvent)) == 1
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -376,7 +388,11 @@ def test_placing(_simple_apartment_setup):
     assert len(events_of(segmind_context, PlacingEvent)) == 1
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -452,7 +468,11 @@ def test_pickup_then_place_back_on_same_surface(_simple_apartment_setup):
     assert len(events_of(segmind_context, PlacingEvent)) == 1
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -483,7 +503,11 @@ def test_translation(_simple_apartment_setup):
     assert len(events_of(segmind_context, TranslationEvent)) == 1
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -514,7 +538,11 @@ def test_a_motion_event_states_its_poses_in_the_world_frame(_simple_apartment_se
     assert translation.world_T_current_pose.reference_frame is world.root
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -532,9 +560,9 @@ def test_a_contact_event_states_the_poses_of_both_objects_in_the_world_frame(
     segmind_executor.tick()
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            box1.global_pose.x,
-            box1.global_pose.y,
-            box1.global_pose.z,
+            x=box1.global_pose.x,
+            y=box1.global_pose.y,
+            z=box1.global_pose.z,
             reference_frame=milk.parent_connection.parent,
         )
     )
@@ -545,7 +573,11 @@ def test_a_contact_event_states_the_poses_of_both_objects_in_the_world_frame(
     assert contact_event.world_T_with_object.reference_frame is world.root
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -583,7 +615,11 @@ def test_stop_translation(_simple_apartment_setup):
     assert len(events_of(segmind_context, StopTranslationEvent)) == 1
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 
@@ -773,7 +809,11 @@ def test_slow_motion_with_all_motion_detectors(_simple_apartment_setup):
 
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
         )
     )
 

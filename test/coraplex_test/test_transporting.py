@@ -197,7 +197,9 @@ def test_a_transport_of_a_graspable_stands_around_the_object_then_the_target(
     """
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
-    target = Pose3Dimensional.from_xyz_rpy(4.0, 1.5, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=4.0, y=1.5, z=0.9, reference_frame=world.root
+    )
 
     transport = TransportAction.from_graspable_by_closest_grasps(
         graspable=milk,
@@ -346,7 +348,7 @@ def _standing_in_front_of(grasp: GraspCandidate, world: World) -> Pose3Dimension
     ).to_np()
     world_P_standing = world_T_grasp[:3, 3] - STANDING_DISTANCE * world_T_grasp[:3, 0]
     return Pose3Dimensional.from_xyz_rpy(
-        world_P_standing[0], world_P_standing[1], 0.0, reference_frame=world.root
+        x=world_P_standing[0], y=world_P_standing[1], z=0.0, reference_frame=world.root
     )
 
 
@@ -682,7 +684,7 @@ def test_a_transport_of_a_graspable_picks_it_up_by_the_closest_grasps(
     transport = TransportAction.from_graspable_by_closest_grasps(
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            4.0, 1.5, 0.9, reference_frame=world.root
+            x=4.0, y=1.5, z=0.9, reference_frame=world.root
         ),
         arm=robot.right_arm,
         context=context_of(extensions),
@@ -710,7 +712,7 @@ def test_a_transport_of_a_graspable_tries_as_many_closest_grasps_as_asked_for(
     transport = TransportAction.from_graspable_by_closest_grasps(
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            4.0, 1.5, 0.9, reference_frame=world.root
+            x=4.0, y=1.5, z=0.9, reference_frame=world.root
         ),
         arm=robot.right_arm,
         context=context_of(extensions),
@@ -749,7 +751,10 @@ def _move_the_milk(world: World) -> Milk:
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     milk.root.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *MOVED_MILK_POSITION, reference_frame=world.root
+            x=MOVED_MILK_POSITION[0],
+            y=MOVED_MILK_POSITION[1],
+            z=MOVED_MILK_POSITION[2],
+            reference_frame=world.root,
         )
     )
     return milk
@@ -782,7 +787,7 @@ def test_a_transport_of_a_graspable_faces_it_where_it_is_when_it_picks_it_up(
     transport = TransportAction.from_graspable_by_closest_grasps(
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            4.0, 1.5, 0.9, reference_frame=world.root
+            x=4.0, y=1.5, z=0.9, reference_frame=world.root
         ),
         arm=robot.right_arm,
         context=context_of(extensions),
@@ -888,7 +893,9 @@ def test_a_move_and_place_from_a_standing_position_places_with_the_given_arm(
     """
     world, robot, extensions = pr2_apartment_context
     standing_position = Pose2Dimensional(reference_frame=world.root)
-    target = Pose3Dimensional.from_xyz_rpy(4.0, 1.5, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=4.0, y=1.5, z=0.9, reference_frame=world.root
+    )
 
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     move_and_place = MoveAndPlaceAction.from_standing_position(
@@ -977,7 +984,7 @@ def test_an_opening_of_a_handle_first_tries_the_grasp_facing_the_robot(
     standing = _standing_in_front_of(facing_grasp, world)
     robot.root.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            standing.x, standing.y, 0.0, reference_frame=world.root
+            x=standing.x, y=standing.y, z=0.0, reference_frame=world.root
         )
     )
 
@@ -1061,7 +1068,7 @@ def _placing_the_held_milk(
             0
         ],
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            4.0, 1.5, 0.9, reference_frame=world.root
+            x=4.0, y=1.5, z=0.9, reference_frame=world.root
         ),
         arm=robot.left_arm,
     )
@@ -1121,7 +1128,9 @@ def test_facing_after_navigating_turns_where_the_robot_was_sent(
     it away.
     """
     world, robot, extensions = pr2_apartment_context
-    target = Pose3Dimensional.from_xyz_rpy(4.0, 2.5, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=4.0, y=2.5, z=0.9, reference_frame=world.root
+    )
     plan = Sequence(
         nodes=[
             NavigateAction(planar_goal_pose=_standing_pose(world)),
@@ -1165,7 +1174,9 @@ def test_facing_and_looking_at_a_target_turns_the_base_and_the_camera_towards_it
     it.
     """
     world, robot, extensions = pr2_apartment_context
-    target = Pose3Dimensional.from_xyz_rpy(4.0, 2.5, 0.9, reference_frame=world.root)
+    target = Pose3Dimensional.from_xyz_rpy(
+        x=4.0, y=2.5, z=0.9, reference_frame=world.root
+    )
     plan = Sequence(
         nodes=[
             NavigateAction(planar_goal_pose=_standing_pose(world)),

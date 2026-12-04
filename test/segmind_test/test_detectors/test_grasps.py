@@ -120,7 +120,10 @@ def _move_to(box: Body, position: tuple[float, float, float]) -> None:
     """
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *position, reference_frame=box.parent_connection.parent
+            x=position[0],
+            y=position[1],
+            z=position[2],
+            reference_frame=box.parent_connection.parent,
         )
     )
 
@@ -272,9 +275,9 @@ def test_a_body_the_gripper_no_longer_holds_is_let_go_of(pr2_world_copy):
 
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            CARRIED_AWAY,
-            CARRIED_AWAY,
-            CARRIED_AWAY,
+            x=CARRIED_AWAY,
+            y=CARRIED_AWAY,
+            z=CARRIED_AWAY,
             reference_frame=pr2_world_copy.root,
         )
     )
@@ -330,7 +333,7 @@ def _surface_under(world: World, box: Body, aside: float = 0.0) -> Body:
                 parent=world.root,
                 child=surface,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    x, y, bottom - TABLE_SIZE / 2, reference_frame=world.root
+                    x=x, y=y, z=bottom - TABLE_SIZE / 2, reference_frame=world.root
                 ),
             )
         )
@@ -344,7 +347,7 @@ def _raise_by(box: Body, height: float) -> None:
     x, y, z = box.global_pose.position.to_np()[:3]
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z + height, reference_frame=box.parent_connection.parent
+            x=x, y=y, z=z + height, reference_frame=box.parent_connection.parent
         )
     )
 
@@ -404,7 +407,7 @@ def test_an_object_is_placed_where_the_agent_let_go_of_it(pr2_world_copy):
     x, y, z = box.global_pose.position.to_np()[:3]
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x + MOVED_ASIDE, y, z, reference_frame=pr2_world_copy.root
+            x=x + MOVED_ASIDE, y=y, z=z, reference_frame=pr2_world_copy.root
         )
     )
     executor.tick()

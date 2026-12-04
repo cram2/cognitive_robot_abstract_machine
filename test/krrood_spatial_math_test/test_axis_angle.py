@@ -36,8 +36,12 @@ def axis_and_angle_of(axis_angle: AxisAngle) -> tuple[np.ndarray, float]:
 @pytest.mark.parametrize(
     "rotation_from_axis_angle",
     [
-        lambda axis, angle: RotationMatrix.from_axis_angle(AxisAngle(axis, angle)),
-        lambda axis, angle: Quaternion.from_axis_angle(AxisAngle(axis, angle)),
+        lambda axis, angle: RotationMatrix.from_axis_angle(
+            axis_angle=AxisAngle(axis, angle)
+        ),
+        lambda axis, angle: Quaternion.from_axis_angle(
+            axis_angle=AxisAngle(axis, angle)
+        ),
         HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle,
         Pose3Dimensional.from_xyz_axis_angle,
     ],

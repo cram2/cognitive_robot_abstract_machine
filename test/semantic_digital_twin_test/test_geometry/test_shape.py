@@ -85,7 +85,7 @@ def test_recenter_origin_preserves_existing_rotation():
         ]
     )
     mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0, 0, 0, 0, 0, np.pi / 2
+        x=0, y=0, z=0, roll=0, pitch=0, yaw=np.pi / 2
     )
     expected_rotation = mesh.origin.rotation_matrix.to_np()
 

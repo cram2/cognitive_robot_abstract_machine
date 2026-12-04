@@ -81,7 +81,7 @@ statechart = Statechart(context=executor.context)
 statechart.add_node(
     node=MoveToolCenterPointAction(
         arm=pr2.left_arm,
-        target=Pose3Dimensional.from_xyz_rpy(0.6, 0.3, 0.9, reference_frame=pr2.root),
+        target=Pose3Dimensional.from_xyz_rpy(x=0.6, y=0.3, z=0.9, reference_frame=pr2.root),
     )
 )
 executor.compile(statechart=statechart)

@@ -1841,7 +1841,7 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
         list_self_T_corner = [
             HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                corner.to_point_3_dimensional()
+                point=corner.to_point_3_dimensional()
                 if isinstance(corner, Point2Dimensional)
                 else corner
             ).to_np()
@@ -2204,7 +2204,13 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         y = (self.max_y + self.min_y) / 2 + float(self.origin.y)
         z = (self.max_z + self.min_z) / 2 + float(self.origin.z)
         origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, 0, 0, 0, self.origin.reference_frame
+            x=x,
+            y=y,
+            z=z,
+            roll=0,
+            pitch=0,
+            yaw=0,
+            reference_frame=self.origin.reference_frame,
         )
         return Box(origin=origin, scale=scale)
 

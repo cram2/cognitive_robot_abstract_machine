@@ -356,14 +356,14 @@ def _spawn_robot_and_prepare_pick_up(
         )
         world.merge_world(other=pr2_world, root_connection=drive)
         drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            place_x, robot_y, 0.0, 0.0, 0.0, robot_yaw
+            x=place_x, y=robot_y, z=0.0, roll=0.0, pitch=0.0, yaw=robot_yaw
         )
         world.merge_world_at_pose(
             other=apple_world,
             pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
-                place_x,
-                apple_y,
-                apple_z,
+                pos_x=place_x,
+                pos_y=apple_y,
+                pos_z=apple_z,
                 reference_frame=world.root,
             ),
         )

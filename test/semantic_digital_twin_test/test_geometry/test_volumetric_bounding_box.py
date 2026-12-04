@@ -33,7 +33,7 @@ def test_volumetric_bounding_box_transform_same_frame(pr2_apartment_state_reset)
     )
 
     new_origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0, 0, 1, reference_frame=pr2_apartment_state_reset.root
+        x=0, y=0, z=1, reference_frame=pr2_apartment_state_reset.root
     )
 
     assert bb.min_x == -1
@@ -67,9 +67,9 @@ def test_volumetric_bounding_box_transform_different_frame(pr2_apartment_state_r
     )
 
     new_origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0,
-        0,
-        0,
+        x=0,
+        y=0,
+        z=0,
         reference_frame=pr2_apartment_state_reset.get_body_by_name(
             name="base_footprint"
         ),
@@ -104,7 +104,7 @@ def test_volumetric_bounding_box_transform_rotated():
             parent=body1,
             child=body2,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1, 0, 0, yaw=np.pi / 2
+                x=1, y=0, z=0, yaw=np.pi / 2
             ),
         )
 

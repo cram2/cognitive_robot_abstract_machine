@@ -100,7 +100,7 @@ def add_box_body(
             parent=world.root,
             child=body,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                x, y, z, reference_frame=world.root
+                x=x, y=y, z=z, reference_frame=world.root
             ),
         )
     )

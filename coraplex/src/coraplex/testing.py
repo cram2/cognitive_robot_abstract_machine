@@ -126,21 +126,21 @@ def setup_world() -> World:
         )
         apartment_world.merge_world(other=pr2_sem_world, root_connection=c_root_bf)
         c_root_bf.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1.5, 2.5, 0, reference_frame=apartment_root
+            x=1.5, y=2.5, z=0, reference_frame=apartment_root
         )
 
     apartment_world.get_body_by_name(
         name="milk.stl"
     ).parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            2.37, 2, 1.0345, reference_frame=apartment_world.root
+            x=2.37, y=2, z=1.0345, reference_frame=apartment_world.root
         )
     )
     apartment_world.get_body_by_name(
         name="breakfast_cereal.stl"
     ).parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            2.37, 1.8, 1.0487, reference_frame=apartment_world.root
+            x=2.37, y=1.8, z=1.0487, reference_frame=apartment_world.root
         )
     )
     milk_view = Milk(root=apartment_world.get_body_by_name(name="milk.stl"))
@@ -234,13 +234,13 @@ def _make_sine_scan_poses(
         for x, y, z in zip(xc, yc, zc):
             poses.append(
                 Pose3Dimensional.from_xyz_quaternion(
-                    float(x),
-                    float(y),
-                    float(z),
-                    q.x,
-                    q.y,
-                    q.z,
-                    q.w,
+                    pos_x=float(x),
+                    pos_y=float(y),
+                    pos_z=float(z),
+                    quat_x=q.x,
+                    quat_y=q.y,
+                    quat_z=q.z,
+                    quat_w=q.w,
                     reference_frame=anchor.reference_frame,
                 )
             )

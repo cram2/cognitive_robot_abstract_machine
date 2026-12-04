@@ -94,7 +94,14 @@ description = TransportAction(
         standing_position=Pose2Dimensional.from_xy_yaw(x=1.64, y=3.24, reference_frame=world.root),
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_quaternion(
-            2.4, 3, 1.05, 0.0, 0.0, 0.0, 1.0, reference_frame=world.root
+            pos_x=2.4,
+            pos_y=3,
+            pos_z=1.05,
+            quat_x=0.0,
+            quat_y=0.0,
+            quat_z=0.0,
+            quat_w=1.0,
+            reference_frame=world.root,
         ),
         arm=pr2_view.left_arm,
     ),

@@ -76,7 +76,7 @@ def _stand_the_milk_on_the_table(milk: Body) -> None:
     rest_x, rest_y, rest_z = RESTING_ON_THE_TABLE
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            rest_x, rest_y, rest_z, reference_frame=milk.parent_connection.parent
+            x=rest_x, y=rest_y, z=rest_z, reference_frame=milk.parent_connection.parent
         )
     )
 
@@ -156,9 +156,9 @@ def test_what_happens_while_a_run_is_watched_is_detected(milk_in_the_apartment):
         rest_x, rest_y, rest_z = RESTING_ON_THE_TABLE
         milk.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                rest_x + MOVED_ALONG_X,
-                rest_y,
-                rest_z,
+                x=rest_x + MOVED_ALONG_X,
+                y=rest_y,
+                z=rest_z,
                 reference_frame=milk.parent_connection.parent,
             )
         )
@@ -247,7 +247,7 @@ def test_a_body_moved_while_watched_is_seen_translating(milk_in_the_apartment):
     rest_x, rest_y, rest_z = RESTING_ON_THE_TABLE
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            rest_x, rest_y, rest_z, reference_frame=milk.parent_connection.parent
+            x=rest_x, y=rest_y, z=rest_z, reference_frame=milk.parent_connection.parent
         )
     )
     translated = threading.Event()
@@ -261,9 +261,9 @@ def test_a_body_moved_while_watched_is_seen_translating(milk_in_the_apartment):
     with segmentation:
         milk.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                rest_x + MOVED_ALONG_X,
-                rest_y,
-                rest_z,
+                x=rest_x + MOVED_ALONG_X,
+                y=rest_y,
+                z=rest_z,
                 reference_frame=milk.parent_connection.parent,
             )
         )
@@ -312,9 +312,9 @@ def test_changing_the_world_is_not_held_up_by_watching_it(milk_in_the_apartment)
         for step in range(CHANGES_WHILE_WATCHED):
             milk.parent_connection.origin = (
                 HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    rest_x + 0.01 * step,
-                    rest_y,
-                    rest_z,
+                    x=rest_x + 0.01 * step,
+                    y=rest_y,
+                    z=rest_z,
                     reference_frame=milk.parent_connection.parent,
                 )
             )
@@ -343,9 +343,9 @@ def test_changing_the_world_is_not_held_up_by_ticks_longer_than_the_tick_period(
         for step in range(CHANGES_WHILE_WATCHED):
             milk.parent_connection.origin = (
                 HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    rest_x + 0.01 * step,
-                    rest_y,
-                    rest_z,
+                    x=rest_x + 0.01 * step,
+                    y=rest_y,
+                    z=rest_z,
                     reference_frame=milk.parent_connection.parent,
                 )
             )
@@ -407,7 +407,7 @@ def test_a_body_that_stopped_as_watching_ends_is_seen_at_rest(milk_in_the_apartm
     rest_x, rest_y, rest_z = RESTING_ON_THE_TABLE
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            rest_x, rest_y, rest_z, reference_frame=milk.parent_connection.parent
+            x=rest_x, y=rest_y, z=rest_z, reference_frame=milk.parent_connection.parent
         )
     )
     translated = threading.Event()
@@ -422,9 +422,9 @@ def test_a_body_that_stopped_as_watching_ends_is_seen_at_rest(milk_in_the_apartm
     with segmentation:
         milk.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                rest_x + MOVED_ALONG_X,
-                rest_y,
-                rest_z,
+                x=rest_x + MOVED_ALONG_X,
+                y=rest_y,
+                z=rest_z,
                 reference_frame=milk.parent_connection.parent,
             )
         )
