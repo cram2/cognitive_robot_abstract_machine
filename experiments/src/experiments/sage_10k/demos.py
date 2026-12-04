@@ -141,6 +141,9 @@ class Sage10kAbstractDemoHSRB:
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         raise NotImplementedError
 
     @cached_property
@@ -182,6 +185,9 @@ class Sage10kGymDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=3, y=-7, z=0, reference_frame=self.world.root
         )
@@ -201,6 +207,9 @@ class Sage10kGymDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def place_pose(self) -> Pose3Dimensional:
+        """
+        The pose at which the demo places the object.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=-0.15, y=4.55, z=0.865, yaw=np.pi / 2, reference_frame=self.world.root
         )
@@ -291,6 +300,9 @@ class Sage10kTVStudioDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=12.5, y=3, z=0, reference_frame=self.world.root
         )
@@ -370,6 +382,9 @@ class Sage10kCraftsmanLobbyDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=14, y=6, z=0, reference_frame=self.world.root
         )
@@ -463,6 +478,9 @@ class Sage10kTropicalWarehouse(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=14, y=4.5, z=0, reference_frame=self.world.root
         )
@@ -549,6 +567,9 @@ class Sage10kVaporwave(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=4.4, y=10, z=0, reference_frame=self.world.root
         )
@@ -632,6 +653,9 @@ class Sage10kEclecticResidence(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self) -> Pose3Dimensional:
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=1.5, y=8, z=0, yaw=np.pi / 2, reference_frame=self.world.root
         )
@@ -798,6 +822,9 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self):
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(x=3.8, y=6.5)
 
     @property
@@ -811,6 +838,9 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def place_pose(self) -> Pose3Dimensional:
+        """
+        The pose at which the demo places the object.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=4.41, y=4.46, z=0.368, reference_frame=self.world.root
         )
@@ -930,6 +960,9 @@ class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self):
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(x=18.5, y=8)
 
     @property
@@ -943,6 +976,9 @@ class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def place_pose(self) -> Pose3Dimensional:
+        """
+        The pose at which the demo places the object.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=0.32, y=5.81, z=0.588, yaw=np.pi / 2, reference_frame=self.world.root
         )
@@ -1012,6 +1048,9 @@ class Sage10kAmericanBuffetDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def robot_starting_pose(self):
+        """
+        The pose the robot starts the demo from.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=5.45, y=13.00, reference_frame=self.world.root
         )
@@ -1066,6 +1105,9 @@ class Sage10kAmericanBuffetDemo(Sage10kAbstractDemoHSRB):
 
     @property
     def place_pose(self) -> Pose3Dimensional:
+        """
+        The pose at which the demo places the object.
+        """
         return Pose3Dimensional.from_xyz_rpy(
             x=7.61, y=0.997, z=0.6, yaw=np.pi / 2, reference_frame=self.world.root
         )

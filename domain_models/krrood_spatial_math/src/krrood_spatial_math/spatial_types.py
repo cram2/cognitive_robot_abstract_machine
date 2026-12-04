@@ -230,7 +230,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
 
     @classmethod
     def _parse_optional_frame_from_json(
-        cls, *, data: dict[str, Any], frame: SpatialFrameKey, **kwargs
+        cls, *, data: dict[str, Any], frame: SpatialFrameKey, **kwargs: Any
     ) -> CartesianFrame3Dimensional | None:
         """
         Resolve a kinematic structure entity a serialized spatial type refers to.
@@ -638,7 +638,7 @@ class HomogeneousTransformationMatrix3Dimensional(
         self[3, :] = _ConstantMatrixParts.HOMOGENEOUS_BOTTOM_ROW
 
     @classmethod
-    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
@@ -1073,7 +1073,7 @@ class RotationMatrix(
         self[3, :] = _ConstantMatrixParts.HOMOGENEOUS_BOTTOM_ROW
 
     @classmethod
-    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         """
         A rotation matrix is stored as its quaternion alone.
         """
@@ -2277,7 +2277,7 @@ class Quaternion(
         return Quaternion.from_iterable(data=self.casadi_sx.__neg__())
 
     @classmethod
-    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
@@ -2453,6 +2453,9 @@ class Quaternion(
         return cls.from_rotation_matrix(r=change.rotation_matrix)
 
     def multiply(self, *, q: Quaternion) -> Quaternion:
+        """
+        Hamilton product of this quaternion with *q*.
+        """
         return Quaternion(
             x=self.x * q.w + self.y * q.z - self.z * q.y + self.w * q.x,
             y=-self.x * q.z + self.y * q.w + self.z * q.x + self.w * q.y,
@@ -2510,6 +2513,9 @@ class Quaternion(
         return self.to_coordinate_change().rpy
 
     def dot(self, *, other: Quaternion) -> sm.Scalar:
+        """
+        Inner product of this quaternion with *other*; not implemented for other types.
+        """
         if isinstance(other, Quaternion):
             return sm.Scalar(ca.mtimes(self.casadi_sx.T, other.casadi_sx))
         return NotImplemented
@@ -2602,7 +2608,7 @@ class AxisAngle(
             )
 
     @classmethod
-    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
@@ -3414,7 +3420,7 @@ class Pose3Dimensional(
         self[3, :] = _ConstantMatrixParts.HOMOGENEOUS_BOTTOM_ROW
 
     @classmethod
-    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
             data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
