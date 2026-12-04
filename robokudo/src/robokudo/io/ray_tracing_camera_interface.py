@@ -66,7 +66,8 @@ class RayTracingCameraInterface(CameraInterface):
         """
         context = self.context_resolver.resolve(perception_world=world)
         frame = context.world.ray_tracer.render(
-            context.camera, rgb_mode=self.camera_configuration.color_rendering_mode
+            camera=context.camera,
+            rgb_mode=self.camera_configuration.color_rendering_mode,
         )
         camera_model = frame.camera_model
 

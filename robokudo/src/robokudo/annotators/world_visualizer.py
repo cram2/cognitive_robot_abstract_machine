@@ -112,7 +112,7 @@ class WorldVisualizer(
 
         if self.descriptor.parameters.visualize_objects:
             predefined_objects = self.world.get_semantic_annotations_by_type(
-                PredefinedObject
+                semantic_annotation_type=PredefinedObject
             )
             for predefined_object in predefined_objects:
                 body = predefined_object.body
@@ -129,7 +129,9 @@ class WorldVisualizer(
                 visualized_geometries.append({"name": str(body.name), "geometry": obb})
 
         if self.descriptor.parameters.visualize_regions:
-            regions = self.world.get_kinematic_structure_entity_by_type(Region)
+            regions = self.world.get_kinematic_structure_entity_by_type(
+                entity_type=Region
+            )
             for region in regions:
                 obb = region_obb_in_camera_coordinates(
                     self.world, region, world_to_camera_transform

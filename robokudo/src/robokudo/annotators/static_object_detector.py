@@ -383,7 +383,7 @@ class StaticObjectDetectorAnnotator(BaseAnnotator[StaticObjectDetectorDescriptor
         camera_T_world = None
         if self.descriptor.parameters.mode == StaticObjectMode.WORLD_DESCRIPTOR:
             predefined_object_annotations = self.world.get_semantic_annotations_by_type(
-                PredefinedObject
+                semantic_annotation_type=PredefinedObject
             )
             object_bodies = [
                 annotation.body

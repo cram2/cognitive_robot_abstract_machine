@@ -250,8 +250,8 @@ def test_renamed_tsdf_annotator_names_its_class(
     camera_model = _square_camera_model(side_length=side_length)
     pipeline.cas.camera_observation = CameraObservation(
         camera=Camera(
-            name=PrefixedName("camera"),
-            root=Body(name=PrefixedName("optical_frame")),
+            name=PrefixedName(name="camera"),
+            root=Body(name=PrefixedName(name="optical_frame")),
             camera_model=camera_model,
         ),
         effective_camera_model=camera_model,

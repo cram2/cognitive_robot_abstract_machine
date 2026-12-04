@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 
+"""
+The engine-independent part of a physics simulator: its life cycle, the constraints that
+stop it, its renderer and the callbacks it serves.
+"""
+
 import atexit
 import logging
 import time
@@ -8,6 +13,8 @@ from enum import Enum
 from functools import partial
 from threading import Thread
 from typing_extensions import Any, Callable, ClassVar
+
+from krrood.patterns.called_positionally import called_positionally
 
 
 class SimulatorState(Enum):
@@ -33,14 +40,19 @@ class SimulatorStopReason(Enum):
     OTHER = 5
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatorConstraints:
+    """
+    Limits that stop a running simulator once one of them is reached; a limit left at
+    ``None`` does not apply.
+    """
+
     max_real_time: float = None
     max_simulation_time: float = None
     max_number_of_steps: int = None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatorRenderer:
     """
     Base class for Renderer.
@@ -78,7 +90,7 @@ class SimulatorRenderer:
         self._is_running = False
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatorCallbackResult:
     """
     Container for callback result, including its type, info, and result.
@@ -127,7 +139,7 @@ class SimulatorCallbackResult:
         return self
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatorCallback:
     """
     Base class for Simulator Callback.
@@ -164,7 +176,7 @@ class SimulatorCallback:
         return result
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BaseSimulator:
     """
     Base class for Base Simulator.
@@ -259,6 +271,10 @@ class BaseSimulator:
     """
 
     def __post_init__(self):
+        """
+        Leaves the simulator stopped, with :attr:`_callbacks` registered as instance
+        callbacks, and stops it when the interpreter exits.
+        """
         self._start_real_time = self.current_real_time
         self._state = SimulatorState.STOPPED
         self._stop_reason = None
@@ -266,7 +282,7 @@ class BaseSimulator:
         self._current_render_time = self.current_real_time
         self.instance_level_callbacks = []
         for func in self._callbacks:
-            self.add_instance_callback(func)
+            self.add_instance_callback(callback=func)
         atexit.register(self.stop)
 
     @property
@@ -281,6 +297,7 @@ class BaseSimulator:
 
     def start(
         self,
+        *,
         simulate_in_thread: bool = True,
         render_in_thread: bool = False,
         constraints: SimulatorConstraints = None,
@@ -303,16 +320,18 @@ class BaseSimulator:
                 break
             time.sleep(0.1)
             if i % 10 == 0:
-                self.log_info(f"Waiting for {self.renderer.__name__} to start")
+                self.log_info(message=f"Waiting for {self.renderer.__name__} to start")
         else:
-            self.log_error(f"{self.renderer.__name__} is not running")
+            self.log_error(message=f"{self.renderer.__name__} is not running")
             return
         self._current_number_of_steps = 0
         self._start_real_time = self.current_real_time
         self._state = SimulatorState.RUNNING
         self._stop_reason = None
         if simulate_in_thread:
-            self.simulation_thread = Thread(target=self.run, args=(constraints,))
+            self.simulation_thread = Thread(
+                target=self.run, kwargs={"constraints": constraints}
+            )
             self.simulation_thread.start()
         if not self.headless and render_in_thread:
 
@@ -325,7 +344,7 @@ class BaseSimulator:
             self.render_thread = Thread(target=render)
             self.render_thread.start()
 
-    def run(self, constraints: SimulatorConstraints = None):
+    def run(self, *, constraints: SimulatorConstraints = None) -> None:
         """
         Run the simulator while the state is RUNNING or until the constraints are met.
 
@@ -333,7 +352,7 @@ class BaseSimulator:
         """
         with self.renderer:
             while self.state != SimulatorState.STOPPED:
-                self._stop_reason = self.should_stop(constraints)
+                self._stop_reason = self.should_stop(constraints=constraints)
                 if self.stop_reason is not None:
                     self._state = SimulatorState.STOPPED
                     break
@@ -404,7 +423,7 @@ class BaseSimulator:
         It doesn't pause the renderer.
         """
         if self.state != SimulatorState.RUNNING:
-            self.log_warning("Cannot pause when the simulator is not running")
+            self.log_warning(message="Cannot pause when the simulator is not running")
         else:
             self._state = SimulatorState.PAUSED
 
@@ -416,7 +435,7 @@ class BaseSimulator:
             self.unpause_callback()
             self._state = SimulatorState.RUNNING
         else:
-            self.log_warning("Cannot unpause when the simulator is not paused")
+            self.log_warning(message="Cannot unpause when the simulator is not paused")
 
     def reset(self):
         """
@@ -429,7 +448,7 @@ class BaseSimulator:
         self._start_real_time = self.current_real_time
 
     def should_stop(
-        self, constraints: SimulatorConstraints = None
+        self, *, constraints: SimulatorConstraints = None
     ) -> SimulatorStopReason | None:
         """
         Check if the simulator should stop based on the constraints.
@@ -445,7 +464,7 @@ class BaseSimulator:
             >= constraints.max_real_time
         ):
             self.log_info(
-                f"Stopping simulation because max_real_time [{constraints.max_real_time}] reached"
+                message=f"Stopping simulation because max_real_time [{constraints.max_real_time}] reached"
             )
             return SimulatorStopReason.MAX_REAL_TIME
         if (
@@ -453,7 +472,7 @@ class BaseSimulator:
             and self.current_simulation_time >= constraints.max_simulation_time
         ):
             self.log_info(
-                f"Stopping simulation because max_simulation_time [{constraints.max_simulation_time}] reached"
+                message=f"Stopping simulation because max_simulation_time [{constraints.max_simulation_time}] reached"
             )
             return SimulatorStopReason.MAX_SIMULATION_TIME
         if (
@@ -461,7 +480,7 @@ class BaseSimulator:
             and self.current_number_of_steps >= constraints.max_number_of_steps
         ):
             self.log_info(
-                f"Stopping simulation because max_number_of_steps [{constraints.max_number_of_steps}] reached"
+                message=f"Stopping simulation because max_number_of_steps [{constraints.max_number_of_steps}] reached"
             )
             return SimulatorStopReason.MAX_NUMBER_OF_STEPS
         return self.should_stop_callback()
@@ -536,15 +555,24 @@ class BaseSimulator:
         )
 
     @classmethod
-    def log_info(cls, message: str):
+    def log_info(cls, *, message: str) -> None:
+        """
+        Logs *message* at info level, prefixed with the simulator's :attr:`name`.
+        """
         cls.logger.info(f"[{cls.name}] {message}")
 
     @classmethod
-    def log_warning(cls, message: str):
+    def log_warning(cls, *, message: str) -> None:
+        """
+        Logs *message* at warning level, prefixed with the simulator's :attr:`name`.
+        """
         cls.logger.warning(f"[{cls.name}] {message}")
 
     @classmethod
-    def log_error(cls, message: str):
+    def log_error(cls, *, message: str) -> None:
+        """
+        Logs *message* at error level, prefixed with the simulator's :attr:`name`.
+        """
         cls.logger.error(f"[{cls.name}] {message}")
 
     @property
@@ -586,9 +614,17 @@ class BaseSimulator:
     @classmethod
     def add_callback(
         cls,
+        *,
         callback: Callable | SimulatorCallback,
         callbacks: list[SimulatorCallback],
-    ):
+    ) -> None:
+        """
+        Appends *callback* to *callbacks*, wrapped in a :class:`SimulatorCallback` when
+        it is a plain callable.
+
+        :raises TypeError: When *callback* is not callable.
+        :raises AttributeError: When *callbacks* already holds a callback of that name.
+        """
         if not isinstance(callback, SimulatorCallback):
             if isinstance(callback, Callable):
                 callback = SimulatorCallback(callback=callback)
@@ -600,16 +636,30 @@ class BaseSimulator:
         if callback.__name__ in [callback.__name__ for callback in callbacks]:
             raise AttributeError(f"Function {callback.__name__} is already defined")
         callbacks.append(callback)
-        cls.log_info(f"Function {callback.__name__} is registered")
+        cls.log_info(message=f"Function {callback.__name__} is registered")
 
-    def add_instance_callback(self, callback: Callable | SimulatorCallback):
-        self.add_callback(callback, self.instance_level_callbacks)
+    def add_instance_callback(self, *, callback: Callable | SimulatorCallback) -> None:
+        """
+        Registers *callback* in :attr:`instance_level_callbacks`, served by this
+        simulator only.
+        """
+        self.add_callback(callback=callback, callbacks=self.instance_level_callbacks)
 
     @classmethod
-    def add_class_callback(cls, callback: Callable | SimulatorCallback):
-        cls.add_callback(callback, cls.class_level_callbacks)
+    def add_class_callback(cls, *, callback: Callable | SimulatorCallback) -> None:
+        """
+        Registers *callback* in :attr:`class_level_callbacks`, served by every simulator
+        that shares that list.
+        """
+        cls.add_callback(callback=callback, callbacks=cls.class_level_callbacks)
 
     @classmethod
-    def simulator_callback(cls, callback):
-        cls.add_class_callback(callback)
+    @called_positionally
+    def simulator_callback(cls, callback: Callable) -> Callable:
+        """
+        Decorator that registers the decorated method as a class callback.
+
+        :return: *callback* unchanged.
+        """
+        cls.add_class_callback(callback=callback)
         return callback
