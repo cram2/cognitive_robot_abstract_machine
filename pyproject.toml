@@ -47,6 +47,13 @@ dev = [
     "krrood-probabilistic-models[gui]>=26.11.0",
 ]
 
+ros = [
+    "catkin_pkg",
+    "empy==3.3.4",  # ROS 2 needs empy 3.x; empy 4 breaks rosidl (module name: em)
+    "numpy",  # rosidl_generator_py
+    "setuptools>=68",  # ament_package / ament_cmake_core
+]
+
 doc = [
     "jupyter-book<2.0.0",
     "jupyter",
