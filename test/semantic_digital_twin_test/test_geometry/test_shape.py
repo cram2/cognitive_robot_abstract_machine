@@ -505,16 +505,48 @@ def test_meshes_painted_with_one_texture_share_its_decoded_image(tmp_path):
 
 
 def test_meshes_painted_with_different_textures_keep_their_own_images(tmp_path):
+    """
+    Sharing texture images never paints a mesh with another mesh's texture.
+    """
+    wood_colour = (120, 80, 40)
     wood_file_path = tmp_path / "wood.png"
-    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(wood_file_path)
+    Image.new("RGB", (4, 4), color=wood_colour).save(wood_file_path)
+    stone_colour = (90, 90, 90)
     stone_file_path = tmp_path / "stone.png"
-    Image.new("RGB", (4, 4), color=(90, 90, 90)).save(stone_file_path)
+    Image.new("RGB", (4, 4), color=stone_colour).save(stone_file_path)
 
     wood = textured_triangle(texture_file_path=wood_file_path)
     stone = textured_triangle(texture_file_path=stone_file_path)
 
-    assert wood.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == (120, 80, 40)
-    assert stone.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == (90, 90, 90)
+    assert wood.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == wood_colour
+    assert stone.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == stone_colour
+
+
+def test_meshes_painted_with_palettes_of_different_colours_keep_their_own_images(
+    tmp_path,
+):
+    """
+    Two palette textures whose pixels point at the same palette entries, but whose
+    palettes give those entries different colours, stay two textures.
+    """
+    red = (255, 0, 0)
+    blue = (0, 0, 255)
+    texture_file_paths = []
+    for colour in (red, blue):
+        texture = Image.new("P", (4, 4), color=0)
+        texture.putpalette(colour)
+        texture_file_paths.append(tmp_path / f"{colour}.png")
+        texture.save(texture_file_paths[-1])
+
+    red_mesh, blue_mesh = (
+        textured_triangle(texture_file_path=texture_file_path)
+        for texture_file_path in texture_file_paths
+    )
+
+    red_texture = red_mesh.mesh.visual.material.baseColorTexture
+    blue_texture = blue_mesh.mesh.visual.material.baseColorTexture
+    assert red_texture.convert("RGB").getpixel((0, 0)) == red
+    assert blue_texture.convert("RGB").getpixel((0, 0)) == blue
 
 
 def test_combining_shapes_painted_with_one_texture_keeps_its_image(tmp_path):
@@ -556,6 +588,22 @@ def test_combining_shapes_painted_with_different_textures_keeps_their_colours(
     image = np.asarray(combined.visual.material.baseColorTexture.convert("RGBA"))
     colours = {tuple(pixel[:3]) for pixel in image.reshape(-1, 4) if pixel[3] > 0}
     assert colours == {(246, 201, 145), (90, 90, 90)}
+
+
+def test_combining_a_single_textured_shape_keeps_its_image(tmp_path):
+    """
+    A body of one textured part holds its texture once after combining its shapes.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    board = textured_triangle(texture_file_path=texture_file_path)
+
+    combined = ShapeCollection(shapes=[board]).combined_mesh
+
+    assert (
+        combined.visual.material.baseColorTexture
+        is board.mesh.visual.material.baseColorTexture
+    )
 
 
 # %% the units a mesh file declares
@@ -775,7 +823,8 @@ def test_a_package_mesh_turned_within_its_file_keeps_its_vertices_through_serial
     installed_mesh_file,
 ):
     """
-    A JSON round trip by package URI keeps the vertices of a mesh turned within its file.
+    A JSON round trip by package URI keeps the vertices of a mesh turned within its
+    file.
     """
     mesh = Mesh(
         filename=str(installed_mesh_file),

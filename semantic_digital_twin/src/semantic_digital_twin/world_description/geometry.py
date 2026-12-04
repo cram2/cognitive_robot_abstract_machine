@@ -26,7 +26,7 @@ import trimesh
 import trimesh.exchange.stl
 from PIL import Image
 from plyfile import PlyData
-from trimesh.visual.material import PBRMaterial
+from trimesh.visual.material import Material, PBRMaterial
 from trimesh.visual.texture import TextureVisuals, SimpleMaterial
 from typing_extensions import Any, ClassVar, Self, TYPE_CHECKING, TypeVar, Sequence
 
@@ -723,16 +723,20 @@ class DecodedTextureImages:
         default_factory=weakref.WeakValueDictionary
     )
     """
-    Each image in use, keyed by a digest of its mode, size and pixels.
+    Each image in use, keyed by a digest of its mode, size, palette, transparent colour
+    and pixels.
     """
 
-    def share_textures(self, *, material: SimpleMaterial | PBRMaterial) -> None:
+    def share_textures(self, *, material: Material) -> None:
         """
         Replaces every texture image of the material with the image in use that has the
-        same content, so meshes painted with one texture hold it once.
+        same content, so meshes painted with one texture hold it once. A material that
+        is neither a :class:`SimpleMaterial` nor a :class:`PBRMaterial` stays as it is.
         """
         if isinstance(material, SimpleMaterial):
             material.image = self.image_in_use(image=material.image)
+            return
+        if not isinstance(material, PBRMaterial):
             return
         material.baseColorTexture = self.image_in_use(image=material.baseColorTexture)
         material.metallicRoughnessTexture = self.image_in_use(
@@ -750,7 +754,11 @@ class DecodedTextureImages:
         if image is None:
             return None
         content = hashlib.sha1(image.tobytes())
-        content.update(f"{image.mode}{image.size}".encode())
+        # a palette image's pixels are palette indices, so equal pixels can differ in colour
+        content.update(
+            f"{image.mode}{image.size}{image.getpalette()}"
+            f"{image.info.get('transparency')}".encode()
+        )
         return self.images_by_content.setdefault(content.digest(), image)
 
 
@@ -1011,9 +1019,7 @@ class Mesh(Shape):
         painted with the same images.
         """
         mesh = self._load_in_meters(str(self.local_file), process=False)
-        if isinstance(mesh.visual, TextureVisuals) and isinstance(
-            mesh.visual.material, (SimpleMaterial, PBRMaterial)
-        ):
+        if isinstance(mesh.visual, TextureVisuals):
             self.decoded_texture_images.share_textures(material=mesh.visual.material)
         return mesh
 
