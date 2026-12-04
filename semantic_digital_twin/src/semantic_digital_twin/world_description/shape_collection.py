@@ -184,6 +184,7 @@ class ShapeCollection(SubclassJSONSerializer):
     @staticmethod
     def _combinable_visual(*, visual: Visuals) -> Visuals:
         """
+        :param visual: The visual of one shape's mesh, left unchanged.
         :return: A visual of the same look that trimesh combines correctly with
             others, sharing the texture images of ``visual`` unless its base colour
             factor tints them.
@@ -221,6 +222,8 @@ class ShapeCollection(SubclassJSONSerializer):
     @staticmethod
     def _tinted_base_colour_texture(*, material: PBRMaterial) -> Image.Image:
         """
+        :param material: A material with both a base colour texture and a base colour
+            factor, left unchanged.
         :return: The base colour texture of ``material`` tinted by its base colour
             factor as glTF defines it: the factor scales the texture's linear light and
             its alpha. A white factor returns the texture itself.

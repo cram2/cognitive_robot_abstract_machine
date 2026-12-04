@@ -600,6 +600,9 @@ def tinted_textured_triangle(
     *, texture_file_path: Path, base_colour_factor: list[int]
 ) -> Mesh:
     """
+    :param texture_file_path: The image the triangle is painted with.
+    :param base_colour_factor: The RGBA tint the material multiplies the texture by,
+        in 0-255 as trimesh stores it.
     :return: A triangle painted with the texture tinted by the base colour factor,
         written to a file of its own.
     """
