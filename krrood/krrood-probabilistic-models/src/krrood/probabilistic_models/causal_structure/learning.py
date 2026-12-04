@@ -42,7 +42,9 @@ from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.parametrization.feature_extraction.part_class_counts import PartClassCount
+from krrood.parametrization.feature_extraction.exchangeable_relation import (
+    ExchangeableRelation,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
@@ -850,13 +852,13 @@ class RelationalCausalStructureLearner:
         )
         endpoints = self.create_endpoints(
             extractor=circuit.feature_extractor,
-            part_class_counts=circuit.part_class_counts,
+            relations=circuit.exchangeable_relations,
             collection=None,
         )
         for part, template in circuit.exchangeable_distribution_templates.items():
             endpoints += self.create_endpoints(
                 extractor=template.template_distribution.feature_extractor,
-                part_class_counts=template.template_distribution.part_class_counts,
+                relations=template.template_distribution.exchangeable_relations,
                 collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
@@ -881,22 +883,25 @@ class RelationalCausalStructureLearner:
         self,
         *,
         extractor: FeatureExtractor,
-        part_class_counts: list[PartClassCount],
+        relations: list[ExchangeableRelation],
         collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
-        :param part_class_counts: The counts of the parts of the circuit's class, or of
-            the parts in that collection.
+        :param relations: The exchangeable relations of the circuit's class, or of the
+            parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
         :return: The variable of the class each feature and each count is.
         """
         prefix = () if collection is None else (collection,)
         count_endpoints: list[CausalEndpoint] = [
-            PartClassCountEndpoint(part_class_count=count, collection=collection)
-            for count in part_class_counts
+            PartClassCountEndpoint(
+                relation=relation, part_class=part_class, collection=collection
+            )
+            for relation in relations
+            for part_class in relation.counted_part_classes
         ]
         return count_endpoints + [
             (

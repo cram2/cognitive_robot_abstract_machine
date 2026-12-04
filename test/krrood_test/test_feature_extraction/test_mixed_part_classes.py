@@ -9,17 +9,18 @@ import json
 
 import numpy as np
 import pytest
+from sqlalchemy import select
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
+from krrood.ormatic.data_access_objects.helper import to_dao
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     SeveralPartClassesError,
     UnknownPartClassError,
 )
-from krrood.parametrization.feature_extraction.part_class_counts import (
+from krrood.parametrization.feature_extraction.exchangeable_relation import (
     ExchangeableRelation,
-    PartClassCount,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
@@ -59,15 +60,8 @@ def toolbox_circuit(toolboxes: list[Toolbox]) -> RelationalProbabilisticCircuit:
 
 
 @pytest.fixture
-def hammer_count() -> PartClassCount:
-    return PartClassCount(owner_class=Toolbox, relation_name="tools", part_class=Hammer)
-
-
-@pytest.fixture
-def screwdriver_count() -> PartClassCount:
-    return PartClassCount(
-        owner_class=Toolbox, relation_name="tools", part_class=Screwdriver
-    )
+def tools_relation(toolbox_circuit) -> ExchangeableRelation:
+    return toolbox_circuit.exchangeable_distribution_templates["tools"].relation
 
 
 @pytest.fixture
@@ -115,34 +109,37 @@ def test_a_template_models_the_attributes_of_its_own_part_class(toolbox_circuit)
 
 
 def test_the_class_circuit_models_the_count_of_every_part_class(
-    toolbox_circuit, hammer_count, screwdriver_count
+    toolbox_circuit, tools_relation
 ):
     names = {
         variable.name
         for variable in toolbox_circuit.class_probabilistic_circuit.variables
     }
-    assert {hammer_count.name, screwdriver_count.name} <= names
+    assert tools_relation.counted_part_classes == (Hammer, Screwdriver)
+    assert set(tools_relation.count_names) <= names
 
 
 def test_the_counts_are_the_latent_variables_of_a_relation_without_declared_statistics(
-    toolbox_circuit, hammer_count, screwdriver_count
+    toolbox_circuit, tools_relation
 ):
     template = toolbox_circuit.exchangeable_distribution_templates["tools"]
-    assert {variable.name for variable in template.latent_variables} == {
-        hammer_count.name,
-        screwdriver_count.name,
-    }
+    assert {variable.name for variable in template.latent_variables} == set(
+        tools_relation.count_names
+    )
 
 
-def test_a_count_counts_the_parts_of_its_class(toolbox_packing, hammer_count):
+def test_a_count_counts_the_parts_of_its_class(toolbox_packing, tools_relation):
     toolbox = toolbox_packing.toolbox(
         hammer_count=2, screwdriver_count=1, generator=np.random.default_rng(0)
     )
-    assert hammer_count.value_in(instance=toolbox) == 2
+    assert tools_relation.counts_in(instance=toolbox) == {
+        tools_relation.count_name(part_class=Hammer): 2,
+        tools_relation.count_name(part_class=Screwdriver): 1,
+    }
 
 
 def test_a_relation_of_one_part_class_without_declared_statistics_is_counted(
-    toolbox_packing, hammer_count
+    toolbox_packing,
 ):
     toolbox = toolbox_packing.toolbox(
         hammer_count=2, screwdriver_count=0, generator=np.random.default_rng(0)
@@ -150,7 +147,7 @@ def test_a_relation_of_one_part_class_without_declared_statistics_is_counted(
     (relation,) = ExchangeableRelation.relations_holding_parts(
         owner_class=Toolbox, instances=[toolbox]
     )
-    assert relation.part_class_counts == [hammer_count]
+    assert relation.counted_part_classes == (Hammer,)
 
 
 def test_declared_statistics_of_a_relation_of_one_part_class_replace_its_count():
@@ -162,7 +159,7 @@ def test_declared_statistics_of_a_relation_of_one_part_class_replace_its_count()
     (relation,) = ExchangeableRelation.relations_holding_parts(
         owner_class=SceneRoom, instances=[room]
     )
-    assert relation.part_class_counts == []
+    assert relation.counted_part_classes == ()
 
 
 def test_a_relation_that_is_none_in_every_instance_is_not_modelled(toolbox_circuit):
@@ -227,6 +224,55 @@ def test_a_deserialized_circuit_keeps_the_template_of_every_part_class(
     assert {
         variable.name
         for variable in restored.ground(two_hammers_and_a_screwdriver).variables
+    } == {
+        variable.name
+        for variable in toolbox_circuit.ground(two_hammers_and_a_screwdriver).variables
+    }
+
+
+# %% storage
+
+
+@pytest.mark.xfail(
+    raises=ValueError,
+    strict=True,
+    reason="Loading a joint probability tree's circuit reads its variables before its "
+    "graph has a root.",
+)
+def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
+    toolbox_circuit, session, database, two_hammers_and_a_screwdriver
+):
+    from krrood.probabilistic_models.orm.ormatic_interface import (
+        RelationalProbabilisticCircuitDAO,
+    )
+
+    session.add(to_dao(toolbox_circuit))
+    session.commit()
+    session.expire_all()
+    loaded = (
+        session.scalars(
+            select(RelationalProbabilisticCircuitDAO).where(
+                RelationalProbabilisticCircuitDAO.class_ == Toolbox
+            )
+        )
+        .one()
+        .from_dao()
+    )
+
+    template = loaded.exchangeable_distribution_templates["tools"]
+    original = toolbox_circuit.exchangeable_distribution_templates["tools"]
+    assert template.relation == original.relation
+    assert [
+        part_class_template.class_
+        for part_class_template in template.part_class_templates
+    ] == [
+        part_class_template.class_
+        for part_class_template in original.part_class_templates
+    ]
+    np.random.seed(0)
+    assert {
+        variable.name
+        for variable in loaded.ground(two_hammers_and_a_screwdriver).variables
     } == {
         variable.name
         for variable in toolbox_circuit.ground(two_hammers_and_a_screwdriver).variables
