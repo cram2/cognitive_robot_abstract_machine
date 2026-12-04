@@ -17,6 +17,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from krrood.class_diagrams.wrapped_field import WrappedField
+
 # %% standard library values with a native SQL type
 
 
@@ -236,6 +238,18 @@ class StoredPattern:
     value: re.Pattern
     """
     The stored regular expression.
+    """
+
+
+@dataclass(kw_only=True)
+class StoredWrappedField:
+    """
+    Holds a field of a class.
+    """
+
+    value: WrappedField
+    """
+    The stored field.
     """
 
 

@@ -1,3 +1,9 @@
+"""
+Column types that store values of Python types SQLAlchemy has no column type for.
+"""
+
+from __future__ import annotations
+
 import datetime
 import enum
 import fractions
@@ -13,7 +19,8 @@ from typing_extensions import Any, TypeVar, Generic
 import numpy as np
 from sqlalchemy import Dialect, TypeDecorator, types
 
-from krrood.adapters.json_serializer import JSONData
+from krrood.adapters.json_serializer import JSONData, from_json, to_json
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.ormatic.exceptions import ZoneInfoWithoutKey
 from krrood.utils import (
     get_generic_type_parameters,
@@ -117,6 +124,36 @@ class TypeType(ValueType[type]):
         if value is None:
             return None
         return resolve_class_from_full_name(str(value))
+
+
+class WrappedFieldType(ValueType[WrappedField]):
+    """
+    Column type for a field of a class, stored as the class and the field name, and
+    loaded back as that field of the class wrapped on its own.
+    """
+
+    impl = types.String
+    cache_ok = True
+
+    def process_bind_param(
+        self, value: WrappedField | None, dialect: Dialect
+    ) -> str | None:
+        """
+        :return: The JSON text of the field, or ``None`` for no field.
+        """
+        if value is None:
+            return None
+        return json.dumps(to_json(value))
+
+    def process_result_value(
+        self, value: str | None, dialect: Dialect
+    ) -> WrappedField | None:
+        """
+        :return: The field the JSON text names, or ``None`` for no text.
+        """
+        if value is None:
+            return None
+        return from_json(json.loads(value))
 
 
 class PolymorphicEnumType(ValueType[enum.Enum]):

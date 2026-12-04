@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from sqlalchemy import select
 
-from krrood.class_diagrams.class_diagram import ClassDiagram
+from krrood.class_diagrams.class_diagram import ClassDiagram, WrappedClass
 from krrood.ormatic.custom_types import NumpyType, ZoneInfoType
 from krrood.ormatic.default_type_mappings import DefaultTypeMapping
 from krrood.ormatic.data_access_objects.helper import (
@@ -74,6 +74,7 @@ ROUND_TRIP_CASES = [
     StoredRange(value=range(1, 10, 2)),
     StoredSlice(value=slice(1, None, -1)),
     StoredPattern(value=re.compile("a+b", re.IGNORECASE)),
+    StoredWrappedField(value=WrappedClass(clazz=StoredPattern).get_field(name="value")),
     StoredFloat16(value=np.float16(1.5)),
     StoredFloat32(value=np.float32(0.1)),
     StoredFloat64(value=np.float64(0.1)),
