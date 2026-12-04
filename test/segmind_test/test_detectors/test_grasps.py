@@ -143,7 +143,7 @@ def _executor_for(
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(detectors=detectors).build(
-            executor.context
+            context=executor.context
         )
     )
     return executor

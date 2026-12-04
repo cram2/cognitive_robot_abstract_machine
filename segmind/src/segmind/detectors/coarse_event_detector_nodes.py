@@ -46,7 +46,7 @@ class AbstractInteractionDetector(EventCombiningDetector):
     interaction.
     """
 
-    def runs_beside(self, detector_type: type[AbstractDetector]) -> bool:
+    def runs_beside(self, *, detector_type: type[AbstractDetector]) -> bool:
         """
         Whether a detector of ``detector_type`` runs in the same statechart as this one.
 
@@ -63,7 +63,7 @@ class AbstractInteractionDetector(EventCombiningDetector):
 
     @abstractmethod
     def interaction_key(
-        self, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
+        self, *, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
     ) -> Hashable:
         """
         What an interaction concluded from ``primary`` and ``secondary`` shares with any
@@ -88,7 +88,7 @@ class AbstractInteractionDetector(EventCombiningDetector):
 
     @abstractmethod
     def make_event(
-        self, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
+        self, *, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
     ) -> DetectionEvent:
         """
         The interaction concluded from ``primary`` and ``secondary``.
@@ -96,6 +96,7 @@ class AbstractInteractionDetector(EventCombiningDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -107,10 +108,10 @@ class AbstractInteractionDetector(EventCombiningDetector):
         :param tracked_objects: The bodies checked this tick.
         :return: The interactions not concluded before.
         """
-        return self._find_interaction_events(segmind_context)
+        return self._find_interaction_events(segmind_context=segmind_context)
 
     def _find_interaction_events(
-        self, segmind_context: SegmindContext
+        self, *, segmind_context: SegmindContext
     ) -> list[DetectionEvent]:
         """
         Scans logged events for correlated pairs of primary and secondary events and
@@ -151,13 +152,13 @@ class AbstractInteractionDetector(EventCombiningDetector):
                 if abs(secondary.timestamp - primary.timestamp) >= self.shift_threshold:
                     continue
 
-                key = self.interaction_key(primary, secondary)
+                key = self.interaction_key(primary=primary, secondary=secondary)
                 if key in segmind_context.placing_pairs:
                     continue
 
                 segmind_context.placing_pairs.add(key)
                 spent.add((type(self), secondary))
-                events.append(self.make_event(primary, secondary))
+                events.append(self.make_event(primary=primary, secondary=secondary))
                 break
 
         return events
@@ -183,7 +184,7 @@ class PlacingDetector(AbstractInteractionDetector):
         return (SupportDetector, TranslationDetector)
 
     def interaction_key(
-        self, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
+        self, *, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
     ) -> Hashable:
         """
         A placing is the object coming to rest on a surface, concluded once per surface.
@@ -198,7 +199,7 @@ class PlacingDetector(AbstractInteractionDetector):
         """
         return (
             LossOfGraspEvent
-            if self.runs_beside(GraspDetector)
+            if self.runs_beside(detector_type=GraspDetector)
             else StopTranslationEvent
         )
 
@@ -207,7 +208,7 @@ class PlacingDetector(AbstractInteractionDetector):
         return SupportEvent
 
     def make_event(
-        self, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
+        self, *, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
     ) -> DetectionEvent:
         return PlacingEvent(
             tracked_object=primary.tracked_object, with_object=secondary.with_object
@@ -236,7 +237,7 @@ class PickUpDetector(AbstractInteractionDetector):
         return (SupportDetector, TranslationDetector)
 
     def interaction_key(
-        self, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
+        self, *, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
     ) -> Hashable:
         """
         A pick-up is one lift of the object, however many supports it loses at once.
@@ -249,13 +250,17 @@ class PickUpDetector(AbstractInteractionDetector):
         The agent taking hold of the object where an agent is watched for, otherwise the
         object moving.
         """
-        return GraspEvent if self.runs_beside(GraspDetector) else TranslationEvent
+        return (
+            GraspEvent
+            if self.runs_beside(detector_type=GraspDetector)
+            else TranslationEvent
+        )
 
     @property
     def secondary_event_type(self) -> type[EventWithTrackedObjects]:
         return LossOfSupportEvent
 
     def make_event(
-        self, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
+        self, *, primary: EventWithTrackedObjects, secondary: EventWithTrackedObjects
     ) -> DetectionEvent:
         return PickUpEvent(tracked_object=primary.tracked_object)

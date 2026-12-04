@@ -51,6 +51,7 @@ class OpeningDetector(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:

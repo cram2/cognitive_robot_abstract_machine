@@ -68,12 +68,15 @@ class DetectorSelection:
         """
         chosen: list[type[AbstractDetector]] = []
         for detector_type in asked_for:
-            cls._choose(detector_type, chosen)
+            cls._choose(detector_type=detector_type, chosen=chosen)
         return cls(detector_types=tuple(chosen))
 
     @classmethod
     def _choose(
-        cls, detector_type: type[AbstractDetector], chosen: list[type[AbstractDetector]]
+        cls,
+        *,
+        detector_type: type[AbstractDetector],
+        chosen: list[type[AbstractDetector]],
     ) -> None:
         """
         Add ``detector_type`` to ``chosen`` after what it is read from.
@@ -81,5 +84,5 @@ class DetectorSelection:
         if detector_type in chosen:
             return
         for required in detector_type.get_required_detector_types():
-            cls._choose(required, chosen)
+            cls._choose(detector_type=required, chosen=chosen)
         chosen.append(detector_type)

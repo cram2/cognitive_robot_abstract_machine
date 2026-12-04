@@ -128,8 +128,8 @@ class BoxAndTrays:
                     world=self.world, parent=root, child=self.box
                 )
             )
-            self.tray = self._add_tray("tray", 0.0)
-            self.tray_hole = self._add_tray("tray_hole", self.hole_x)
+            self.tray = self._add_tray(name="tray", x=0.0)
+            self.tray_hole = self._add_tray(name="tray_hole", x=self.hole_x)
         self.box.parent_connection.origin = self.set_aside
 
     @property
@@ -144,14 +144,16 @@ class BoxAndTrays:
         """
         Where the box stands when the trays are built, clear of both.
         """
-        return self._box_at(-1.0, 0.0, self.box_size / 2)
+        return self._box_at(x=-1.0, y=0.0, z=self.box_size / 2)
 
     @property
     def set_down_in_the_tray(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box stands on the tray's floor.
         """
-        return self._box_at(0.0, 0.0, self.tray_wall_thickness + self.box_size / 2)
+        return self._box_at(
+            x=0.0, y=0.0, z=self.tray_wall_thickness + self.box_size / 2
+        )
 
     @property
     def set_down_in_the_hole(self) -> HomogeneousTransformationMatrix3Dimensional:
@@ -159,7 +161,7 @@ class BoxAndTrays:
         Where the box stands on the floor of the tray named as a hole.
         """
         return self._box_at(
-            self.hole_x, 0.0, self.tray_wall_thickness + self.box_size / 2
+            x=self.hole_x, y=0.0, z=self.tray_wall_thickness + self.box_size / 2
         )
 
     @property
@@ -167,17 +169,19 @@ class BoxAndTrays:
         """
         Where the box hangs inside the tray's walls, a box's height clear of its floor.
         """
-        return self._box_at(0.0, 0.0, self.tray_wall_thickness + 1.5 * self.box_size)
+        return self._box_at(
+            x=0.0, y=0.0, z=self.tray_wall_thickness + 1.5 * self.box_size
+        )
 
     @property
     def lifted_out_of_the_tray(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Where the box hangs high above the tray, clear of its walls.
         """
-        return self._box_at(0.0, 0.0, 2 * self.tray_wall_height)
+        return self._box_at(x=0.0, y=0.0, z=2 * self.tray_wall_height)
 
     def _box_at(
-        self, x: float, y: float, z: float
+        self, *, x: float, y: float, z: float
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         :return: The origin that puts the box's centre at the given point.
@@ -186,7 +190,7 @@ class BoxAndTrays:
             x, y, z, reference_frame=self.box.parent_connection.parent
         )
 
-    def _add_tray(self, name: str, x: float) -> Body:
+    def _add_tray(self, *, name: str, x: float) -> Body:
         """
         Stand a tray on the ground, centred at ``x`` along the x axis.
 

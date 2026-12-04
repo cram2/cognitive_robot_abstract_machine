@@ -111,7 +111,7 @@ class DataPlayer(EpisodePlayer, ABC):
             if is_first_frame:
                 start_time = current_time
             dt = current_time - start_time
-            self.process_objects_data(frame_data)
+            self.process_objects_data(frame_data=frame_data)
 
             self.ready = True
 
@@ -120,12 +120,14 @@ class DataPlayer(EpisodePlayer, ABC):
 
             if self.use_realtime:
                 wait_time = timedelta(seconds=dt)
-                self._wait_to_maintain_frame_rate(last_processing_time, wait_time)
+                self._wait_to_maintain_frame_rate(
+                    last_processing_time=last_processing_time, delta_time=wait_time
+                )
 
             is_first_frame = False
         self._status = PlayerStatus.STOPPED
 
-    def process_objects_data(self, frame_data: FrameData):
+    def process_objects_data(self, *, frame_data: FrameData):
         """
         Process the objects data, by extracting and setting the poses of objects.
 

@@ -74,7 +74,7 @@ class EventWithTrackedObjects(DetectionEvent, ABC):
         """
         :return: the event tracker for :attr:`tracked_object`.
         """
-        return ObjectTrackerFactory.get_tracker(self.tracked_object)
+        return ObjectTrackerFactory.get_tracker(obj=self.tracked_object)
 
     @cached_property
     def with_object_tracker(self) -> ObjectEventTracker | None:
@@ -82,19 +82,21 @@ class EventWithTrackedObjects(DetectionEvent, ABC):
         :return: the event tracker for :attr:`with_object`, or ``None`` if absent.
         """
         return (
-            ObjectTrackerFactory.get_tracker(self.with_object)
+            ObjectTrackerFactory.get_tracker(obj=self.with_object)
             if self.with_object is not None
             else None
         )
 
-    def update_object_trackers_with_event(self, factory: ObjectTrackerFactory) -> None:
+    def update_object_trackers_with_event(
+        self, *, factory: ObjectTrackerFactory
+    ) -> None:
         """
         Register this event with the tracker of every involved object.
 
         :param factory: factory used to look up per-object trackers.
         """
         for obj in self.tracked_objects:
-            factory.get_tracker(obj).add_event(self)
+            factory.get_tracker(obj=obj).add_event(event=self)
 
     def __str__(self) -> str:
         names = " - ".join(str(obj.name) for obj in self.tracked_objects)

@@ -46,19 +46,21 @@ class ObjectEventTracker:
     """
 
     def get_all_events_of_type(
-        self, type_: type[DetectionEvent], latest_first: bool = True
+        self, *, type_: type[DetectionEvent], latest_first: bool = True
     ):
         """
         :param type_: Type of event to retrieve.
         :param latest_first: If True, returns events in chronological order (latest first). Otherwise, returns events in reverse chronological order (oldest first).
         :return: List of events of the specified type in chronological order.
         """
-        filtered_events = self.get_event_where(lambda e: isinstance(e, type_))
+        filtered_events = self.get_event_where(
+            conditions=lambda e: isinstance(e, type_)
+        )
         if latest_first:
             return list(reversed(filtered_events))
         return filtered_events
 
-    def add_event(self, event: DetectionEvent):
+    def add_event(self, *, event: DetectionEvent):
         """
         Adds an event to the event history.
 
@@ -99,7 +101,7 @@ class ObjectEventTracker:
             return None
 
     def get_latest_event_of_type(
-        self, event_type: type[DetectionEvent]
+        self, *, event_type: type[DetectionEvent]
     ) -> DetectionEvent | None:
         """
         Retrieves the latest event of the specified type from the event history.
@@ -119,7 +121,7 @@ class ObjectEventTracker:
             None,
         )
 
-    def get_first_event_before(self, timestamp: float) -> DetectionEvent | None:
+    def get_first_event_before(self, *, timestamp: float) -> DetectionEvent | None:
         """
         Retrieves the first event that occurred before the specified timestamp.
 
@@ -131,14 +133,14 @@ class ObjectEventTracker:
         :return: The first event occurring before the given timestamp, or None if no
             such event exists.
         """
-        first_event_index = self.get_index_of_first_event_before(timestamp)
+        first_event_index = self.get_index_of_first_event_before(timestamp=timestamp)
         return (
             self._event_history[first_event_index]
             if first_event_index is not None
             else None
         )
 
-    def get_first_event_after(self, timestamp: float) -> DetectionEvent | None:
+    def get_first_event_after(self, *, timestamp: float) -> DetectionEvent | None:
         """
         Gets the first event that occurs after the given timestamp.
 
@@ -150,7 +152,7 @@ class ObjectEventTracker:
         :return: The first event occurring after the given timestamp, or None if no such
             event exists.
         """
-        first_event_index = self.get_index_of_first_event_after(timestamp)
+        first_event_index = self.get_index_of_first_event_after(timestamp=timestamp)
         return (
             self._event_history[first_event_index]
             if first_event_index is not None
@@ -159,6 +161,7 @@ class ObjectEventTracker:
 
     def get_nearest_event_of_type_to_event(
         self,
+        *,
         event: DetectionEvent,
         event_type: type[DetectionEvent],
         tolerance: timedelta | None = None,
@@ -172,11 +175,12 @@ class ObjectEventTracker:
         :return: The nearest matching event or None.
         """
         return self.get_nearest_event_of_type_to_timestamp(
-            event.timestamp, event_type, tolerance
+            timestamp=event.timestamp, event_type=event_type, tolerance=tolerance
         )
 
     def get_nearest_event_of_type_to_timestamp(
         self,
+        *,
         timestamp: float,
         event_type: type[DetectionEvent],
         tolerance: timedelta | None = None,
@@ -197,13 +201,13 @@ class ObjectEventTracker:
         if len(valid_indices) > 0:
             time_stamps = time_stamps[valid_indices]
             nearest_event_index = self._get_nearest_index(
-                time_stamps, timestamp, tolerance
+                time_stamps=time_stamps, timestamp=timestamp, tolerance=tolerance
             )
             if nearest_event_index is not None:
                 return self._event_history[valid_indices[nearest_event_index]]
 
     def get_nearest_event_to(
-        self, timestamp: float, tolerance: timedelta | None = None
+        self, *, timestamp: float, tolerance: timedelta | None = None
     ) -> DetectionEvent | None:
         """
         Finds the nearest event to a timestamp.
@@ -213,12 +217,15 @@ class ObjectEventTracker:
         :return: Nearest event or None.
         """
         time_stamps = self.time_stamps_array
-        nearest_event_index = self._get_nearest_index(time_stamps, timestamp, tolerance)
+        nearest_event_index = self._get_nearest_index(
+            time_stamps=time_stamps, timestamp=timestamp, tolerance=tolerance
+        )
         if nearest_event_index is not None:
             return self._event_history[nearest_event_index]
 
     def _get_nearest_index(
         self,
+        *,
         time_stamps: list[float],
         timestamp: float,
         tolerance: timedelta | None = None,
@@ -241,7 +248,7 @@ class ObjectEventTracker:
         return nearest_event_index
 
     def get_nearest_event_to_event_with_conditions(
-        self, event: DetectionEvent, conditions: Callable[[DetectionEvent], bool]
+        self, *, event: DetectionEvent, conditions: Callable[[DetectionEvent], bool]
     ) -> DetectionEvent | None:
         """
         Finds nearest event to another event matching conditions.
@@ -250,12 +257,14 @@ class ObjectEventTracker:
         :param conditions: Filtering function.
         :return: Matching event or None.
         """
-        events = self.get_events_sorted_by_nearest_to_event(event)
-        found_events = self.get_event_where(conditions, events=[e[0] for e in events])
+        events = self.get_events_sorted_by_nearest_to_event(event=event)
+        found_events = self.get_event_where(
+            conditions=conditions, events=[e[0] for e in events]
+        )
         return found_events[0] if found_events else None
 
     def get_events_sorted_by_nearest_to_event(
-        self, event: DetectionEvent
+        self, *, event: DetectionEvent
     ) -> list[tuple[DetectionEvent, float]]:
         """
         Sorts events by proximity to an event.
@@ -263,10 +272,10 @@ class ObjectEventTracker:
         :param event: Reference event.
         :return: Sorted events.
         """
-        return self.get_events_sorted_by_nearest_to_timestamp(event.timestamp)
+        return self.get_events_sorted_by_nearest_to_timestamp(timestamp=event.timestamp)
 
     def get_events_sorted_by_nearest_to_timestamp(
-        self, timestamp: float
+        self, *, timestamp: float
     ) -> list[tuple[DetectionEvent, float]]:
         """
         Sorts events by proximity to a timestamp.
@@ -283,7 +292,7 @@ class ObjectEventTracker:
         return events_with_time_diff
 
     def get_first_event_of_type_after_event(
-        self, event_type: type[DetectionEvent], event: DetectionEvent
+        self, *, event_type: type[DetectionEvent], event: DetectionEvent
     ) -> DetectionEvent | None:
         """
         Gets the first event of a type after an event.
@@ -292,10 +301,12 @@ class ObjectEventTracker:
         :param event: Reference event.
         :return: Matching event or None.
         """
-        return self.get_first_event_of_type_after_timestamp(event_type, event.timestamp)
+        return self.get_first_event_of_type_after_timestamp(
+            event_type=event_type, timestamp=event.timestamp
+        )
 
     def get_first_event_of_type_after_timestamp(
-        self, event_type: type[DetectionEvent], timestamp: float
+        self, *, event_type: type[DetectionEvent], timestamp: float
     ) -> DetectionEvent | None:
         """
         Gets first event of a type after a timestamp.
@@ -304,14 +315,14 @@ class ObjectEventTracker:
         :param timestamp: Reference timestamp.
         :return: Matching event or None.
         """
-        start_index = self.get_index_of_first_event_after(timestamp)
+        start_index = self.get_index_of_first_event_after(timestamp=timestamp)
         if start_index is not None:
             for event in self._event_history[start_index:]:
                 if isinstance(event, event_type):
                     return event
 
     def get_first_event_of_type_before_event(
-        self, event_type: type[DetectionEvent], event: DetectionEvent
+        self, *, event_type: type[DetectionEvent], event: DetectionEvent
     ) -> DetectionEvent | None:
         """
         Gets first event of a type before an event.
@@ -321,11 +332,11 @@ class ObjectEventTracker:
         :return: Matching event or None.
         """
         return self.get_first_event_of_type_before_timestamp(
-            event_type, event.timestamp
+            event_type=event_type, timestamp=event.timestamp
         )
 
     def get_first_event_of_type_before_timestamp(
-        self, event_type: type[DetectionEvent], timestamp: float
+        self, *, event_type: type[DetectionEvent], timestamp: float
     ) -> DetectionEvent | None:
         """
         Gets first event of a type before a timestamp.
@@ -334,7 +345,7 @@ class ObjectEventTracker:
         :param timestamp: Reference timestamp.
         :return: Matching event or None.
         """
-        start_index = self.get_index_of_first_event_before(timestamp)
+        start_index = self.get_index_of_first_event_before(timestamp=timestamp)
         if start_index is not None:
             for event in reversed(
                 self._event_history[: min(start_index + 1, len(self._event_history))]
@@ -342,7 +353,7 @@ class ObjectEventTracker:
                 if isinstance(event, event_type):
                     return event
 
-    def get_index_of_first_event_after(self, timestamp: float) -> int | None:
+    def get_index_of_first_event_after(self, *, timestamp: float) -> int | None:
         """
         Gets index of first event after timestamp.
 
@@ -355,7 +366,7 @@ class ObjectEventTracker:
         except IndexError:
             return None
 
-    def get_index_of_first_event_before(self, timestamp: float) -> int | None:
+    def get_index_of_first_event_before(self, *, timestamp: float) -> int | None:
         """
         Gets index of first event before timestamp.
 
@@ -369,7 +380,7 @@ class ObjectEventTracker:
             return None
 
     def get_events_between_two_events(
-        self, event1: DetectionEvent, event2: DetectionEvent
+        self, *, event1: DetectionEvent, event2: DetectionEvent
     ) -> list[DetectionEvent]:
         """
         Gets events between two events.
@@ -381,13 +392,13 @@ class ObjectEventTracker:
         return [
             e
             for e in self.get_events_between_timestamps(
-                event1.timestamp, event2.timestamp
+                timestamp1=event1.timestamp, timestamp2=event2.timestamp
             )
             if e not in [event1, event2]
         ]
 
     def get_events_between_timestamps(
-        self, timestamp1: float, timestamp2: float
+        self, *, timestamp1: float, timestamp2: float
     ) -> list[DetectionEvent]:
         """
         Gets events between timestamps.
@@ -411,6 +422,7 @@ class ObjectEventTracker:
 
     def get_event_where(
         self,
+        *,
         conditions: Callable[[DetectionEvent], bool],
         events: list[DetectionEvent] | None = None,
     ) -> list[DetectionEvent]:
@@ -460,7 +472,7 @@ class ObjectTrackerFactory:
     The dictionary mapping Body objects to their associated ObjectTracker instances.
     """
 
-    def get_tracker(self, obj: Body) -> ObjectEventTracker:
+    def get_tracker(self, *, obj: Body) -> ObjectEventTracker:
         """
         Gets the ObjectTracker instance for a given Body object.
 

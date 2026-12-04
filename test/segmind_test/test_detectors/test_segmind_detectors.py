@@ -79,7 +79,7 @@ def test_contact_detector(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(detectors=[ContactDetector()]).build(
-        segmind_executor.context
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -137,7 +137,7 @@ def test_support_detector(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(detectors=[SupportDetector()]).build(
-        segmind_executor.context
+        context=segmind_executor.context
     )
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -205,7 +205,7 @@ def test_containment_detector(box_and_trays):
     )
     statechart = DetectorStatechartBuilder(
         detectors=[SupportDetector(), ContainmentDetector()]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
@@ -241,7 +241,7 @@ def test_containment_detector_ignores_an_object_held_up_inside_a_container(
     )
     statechart = DetectorStatechartBuilder(
         detectors=[SupportDetector(), ContainmentDetector()]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
 
     box.parent_connection.origin = box_and_trays.held_up_in_the_tray
@@ -267,7 +267,7 @@ def test_containment_is_not_looked_for_without_the_supports_it_is_read_from(
     )
     segmind_executor.compile(
         statechart=DetectorStatechartBuilder(detectors=[ContainmentDetector()]).build(
-            segmind_executor.context
+            context=segmind_executor.context
         )
     )
 
@@ -284,8 +284,12 @@ def test_asking_which_bodies_came_to_rest_twice_gives_the_same_answer(box_and_tr
     segmind_context = SegmindContext()
     segmind_context.latest_support[box] = {tray}
 
-    first_answer = detector.bodies_come_to_rest(segmind_context, [box])
-    second_answer = detector.bodies_come_to_rest(segmind_context, [box])
+    first_answer = detector.bodies_come_to_rest(
+        segmind_context=segmind_context, tracked_objects=[box]
+    )
+    second_answer = detector.bodies_come_to_rest(
+        segmind_context=segmind_context, tracked_objects=[box]
+    )
 
     assert first_answer == second_answer == [box]
 
@@ -300,7 +304,7 @@ def test_pickup(_simple_apartment_setup):
             SupportDetector(),
             TranslationDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             -1.7, 0, 0.93, reference_frame=milk.parent_connection.parent
@@ -343,7 +347,7 @@ def test_placing(_simple_apartment_setup):
             TranslationDetector(),
             PlacingDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
@@ -392,7 +396,7 @@ def test_pickup_then_place_back_on_same_surface(_simple_apartment_setup):
             SupportDetector(),
             TranslationDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     milk.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=box2.global_pose.x,
@@ -462,7 +466,7 @@ def test_translation(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(detectors=[TranslationDetector()]).build(
-        segmind_executor.context
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -493,7 +497,7 @@ def test_a_motion_event_states_its_poses_in_the_world_frame(_simple_apartment_se
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(world)
     segmind_executor.compile(
         statechart=DetectorStatechartBuilder(detectors=[TranslationDetector()]).build(
-            segmind_executor.context
+            context=segmind_executor.context
         )
     )
     segmind_executor.tick()
@@ -526,7 +530,7 @@ def test_a_contact_event_states_the_poses_of_both_objects_in_the_world_frame(
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(world)
     segmind_executor.compile(
         statechart=DetectorStatechartBuilder(detectors=[ContactDetector()]).build(
-            segmind_executor.context
+            context=segmind_executor.context
         )
     )
     segmind_executor.tick()
@@ -560,7 +564,7 @@ def test_stop_translation(_simple_apartment_setup):
             TranslationDetector(),
             PlacingDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
@@ -604,7 +608,7 @@ def test_insertion(box_and_trays):
             InsertionDetector(),
             ContainmentDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
@@ -624,7 +628,7 @@ def test_rotation(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(detectors=[RotationDetector()]).build(
-        segmind_executor.context
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -665,7 +669,7 @@ def test_stop_rotation(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(detectors=[RotationDetector()]).build(
-        segmind_executor.context
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -732,7 +736,7 @@ def test_slow_motion_with_all_motion_detectors(_simple_apartment_setup):
             TranslationDetector(),
             RotationDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
 
     # Move the object to its start pose and let the pose windows settle, so that the events
@@ -841,6 +845,6 @@ def test_a_relation_relates_only_the_bodies_it_holds_between(
     detector = SupportDetector()
     Statechart(context=StatechartContext(world=world)).add_node(node=detector)
 
-    related = detector.get_relation([top], relation)
+    related = detector.get_relation(tracked_objects=[top], relation=relation)
 
     assert related == {top: {bottom}}

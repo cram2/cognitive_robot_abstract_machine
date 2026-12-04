@@ -141,10 +141,10 @@ class JSONPlayer(FilePlayer):
 
         return objects_poses
 
-    def get_joint_states(self, frame_data: FrameData) -> dict[str, float]:
+    def get_joint_states(self, *, frame_data: FrameData) -> dict[str, float]:
         pass
 
-    def transform_to_stl(self, path: str):
+    def transform_to_stl(self, *, path: str):
         """
         Transform ply files to stl files.
 

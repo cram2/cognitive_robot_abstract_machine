@@ -62,7 +62,7 @@ class DrawerOnRails:
     Ticks the detector.
     """
 
-    def slide_to(self, position: float) -> None:
+    def slide_to(self, *, position: float) -> None:
         """
         Put the drawer at ``position`` along its rails and tick the detector.
         """
@@ -89,7 +89,7 @@ def segmenting_executor(world: World, detector: OpeningDetector) -> StatechartEx
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(detectors=[detector]).build(
-            executor.context
+            context=executor.context
         )
     )
     return executor
@@ -149,7 +149,7 @@ def test_a_drawer_pulled_out_past_its_open_ratio_is_reported_opened():
     drawer = drawer_on_rails(starting_position=0.0)
     full_travel = drawer.rails.dof.limits.upper.position
 
-    drawer.slide_to(drawer.detector.open_ratio * full_travel + 0.01)
+    drawer.slide_to(position=drawer.detector.open_ratio * full_travel + 0.01)
 
     [opened] = drawer.events()
     assert type(opened) is OpenedEvent
@@ -160,7 +160,7 @@ def test_a_drawer_pushed_in_past_its_closed_ratio_is_reported_closed():
     drawer = drawer_on_rails(starting_position=0.2)
     full_travel = drawer.rails.dof.limits.upper.position
 
-    drawer.slide_to(drawer.detector.closed_ratio * full_travel - 0.01)
+    drawer.slide_to(position=drawer.detector.closed_ratio * full_travel - 0.01)
 
     [closed] = drawer.events()
     assert type(closed) is ClosedEvent
@@ -174,7 +174,7 @@ def test_a_drawer_that_starts_open_is_reported_only_once_it_changes():
     """
     drawer = drawer_on_rails(starting_position=0.4)
 
-    drawer.slide_to(0.39)
+    drawer.slide_to(position=0.39)
 
     assert drawer.events() == []
 
@@ -186,7 +186,7 @@ def test_a_closed_drawer_pulled_partly_out_is_not_reported():
     """
     drawer = drawer_on_rails(starting_position=0.0)
 
-    drawer.slide_to(0.2)
+    drawer.slide_to(position=0.2)
 
     assert drawer.events() == []
 
@@ -197,8 +197,8 @@ def test_an_open_drawer_pushed_partly_in_and_out_again_is_reported_opened_again(
     """
     drawer = drawer_on_rails(starting_position=0.4)
 
-    drawer.slide_to(0.2)
-    drawer.slide_to(0.4)
+    drawer.slide_to(position=0.2)
+    drawer.slide_to(position=0.4)
 
     [opened] = drawer.events()
     assert type(opened) is OpenedEvent
@@ -211,7 +211,7 @@ def test_an_event_carries_the_opening_ratio_of_the_drawer():
     """
     drawer = drawer_on_rails(starting_position=0.0)
 
-    drawer.slide_to(0.39)
+    drawer.slide_to(position=0.39)
 
     [opened] = drawer.events()
     assert opened.opening_ratio == drawer.drawer.opening_ratio
@@ -223,7 +223,7 @@ def test_a_drawer_moved_between_closed_and_open_is_not_reported():
     """
     drawer = drawer_on_rails(starting_position=0.2)
 
-    drawer.slide_to(0.25)
+    drawer.slide_to(position=0.25)
 
     assert drawer.events() == []
 

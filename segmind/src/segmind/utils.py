@@ -44,5 +44,5 @@ class PropagatingThread(threading.Thread, ABC):
         self._join()
 
     @abstractmethod
-    def _join(self, timeout=None):
+    def _join(self, *, timeout=None):
         pass

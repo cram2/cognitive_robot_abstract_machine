@@ -24,6 +24,7 @@ class EventPlotter:
 
     def plot(
         self,
+        *,
         events: list[DetectionEvent],
         show: bool = True,
         save_path: str | None = None,
@@ -39,16 +40,16 @@ class EventPlotter:
             logger.debug("No events to plot.")
             return
 
-        data_dict = self._prepare_data(events)
-        df = self._create_dataframe(data_dict)
-        fig = self._create_figure(df)
+        data_dict = self._prepare_data(events=events)
+        df = self._create_dataframe(data_dict=data_dict)
+        fig = self._create_figure(df=df)
 
         if show:
             fig.show()
         if save_path:
-            self._save_plot(fig, save_path)
+            self._save_plot(fig=fig, save_path=save_path)
 
-    def _prepare_data(self, events: list[DetectionEvent]) -> dict:
+    def _prepare_data(self, *, events: list[DetectionEvent]) -> dict:
         """
         Prepare the data for the plot from the list of events.
         """
@@ -75,7 +76,7 @@ class EventPlotter:
 
         return data_dict
 
-    def _create_dataframe(self, data_dict: dict) -> pd.DataFrame:
+    def _create_dataframe(self, *, data_dict: dict) -> pd.DataFrame:
         """
         Create a pandas DataFrame and normalize timestamps.
         """
@@ -84,7 +85,7 @@ class EventPlotter:
         data_dict["end"] = [x - min_start for x in data_dict["end"]]
         return pd.DataFrame(data_dict)
 
-    def _create_figure(self, df: pd.DataFrame) -> px.timeline:
+    def _create_figure(self, *, df: pd.DataFrame) -> px.timeline:
         """
         Create the plotly timeline figure.
         """
@@ -112,7 +113,7 @@ class EventPlotter:
         )
         return fig
 
-    def _save_plot(self, fig: px.timeline, save_path: str) -> None:
+    def _save_plot(self, *, fig: px.timeline, save_path: str) -> None:
         """
         Save the plot to an HTML file.
         """

@@ -90,13 +90,14 @@ class Segmind:
         )
         self.executor.compile(
             statechart=DetectorStatechartBuilder(detectors=self.detectors).build(
-                self.executor.context
+                context=self.executor.context
             )
         )
 
     @classmethod
     def create_for_bodies(
         cls,
+        *,
         world: World,
         bodies: Sequence[Body],
         detector_types: Sequence[type[AbstractDetector]] = (),
@@ -120,7 +121,7 @@ class Segmind:
             detector
             for detector_type in selection.detector_types
             for detector in detector_type.create_for_run(
-                bodies, selection.detector_types
+                watched_bodies=bodies, detector_types=selection.detector_types
             )
         ]
         return cls(world=world, detectors=detectors)
@@ -128,6 +129,7 @@ class Segmind:
     @classmethod
     def create_for_semantic_annotation_types(
         cls,
+        *,
         world: World,
         semantic_annotation_types: Sequence[type[SemanticAnnotation]],
         detector_types: Sequence[type[AbstractDetector]] = (),
@@ -155,7 +157,11 @@ class Segmind:
             bodies.extend(
                 body for annotation in annotations for body in annotation.bodies
             )
-        return cls.create_for_bodies(world, list(dict.fromkeys(bodies)), detector_types)
+        return cls.create_for_bodies(
+            world=world,
+            bodies=list(dict.fromkeys(bodies)),
+            detector_types=detector_types,
+        )
 
     @property
     def watched_bodies(self) -> list[Body]:

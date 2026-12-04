@@ -38,8 +38,9 @@ class SupportDetector(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
-        objects_to_check: list[Body],
+        tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
         """
         Detects newly established and newly lost support relationships.
@@ -51,13 +52,13 @@ class SupportDetector(AbstractDetector):
 
         :param segmind_context: The shared SegmindContext containing the information
             required to track events.
-        :param objects_to_check: Bodies that should be evaluated for supports.
+        :param tracked_objects: Bodies that should be evaluated for supports.
         :return: The supports established, then the supports lost.
         """
         supports_now = self.get_relation(
-            objects_to_check,
-            SupportedBy,
-            candidates=self.bodies_outside_end_effectors(self.context.world),
+            tracked_objects=tracked_objects,
+            relation=SupportedBy,
+            candidates=self.bodies_outside_end_effectors(world=self.context.world),
         )
         latest_supports = segmind_context.latest_support
         not_held = {
@@ -65,9 +66,11 @@ class SupportDetector(AbstractDetector):
             for body, supporters in supports_now.items()
             if not segmind_context.latest_grasps.get(body)
         }
-        new_supports = self.remember_new_relations(latest_supports, not_held)
+        new_supports = self.remember_new_relations(
+            remembered=latest_supports, holding=not_held
+        )
         lost_supports = self.forget_lost_relations(
-            latest_supports, supports_now, objects_to_check
+            remembered=latest_supports, holding=supports_now, bodies=tracked_objects
         )
         return [
             SupportEvent(tracked_object=body, with_object=supporter)
@@ -109,7 +112,7 @@ class ContainmentDetector(AbstractDetector):
         return (SupportDetector,)
 
     def bodies_come_to_rest(
-        self, segmind_context: SegmindContext, tracked_objects: list[Body]
+        self, *, segmind_context: SegmindContext, tracked_objects: list[Body]
     ) -> list[Body]:
         """
         The tracked objects resting on something they did not rest on when their
@@ -127,7 +130,7 @@ class ContainmentDetector(AbstractDetector):
         ]
 
     def remember_supports(
-        self, segmind_context: SegmindContext, tracked_objects: list[Body]
+        self, *, segmind_context: SegmindContext, tracked_objects: list[Body]
     ) -> None:
         """
         Remember what each tracked object rests on now, for :meth:`bodies_come_to_rest`
@@ -143,7 +146,7 @@ class ContainmentDetector(AbstractDetector):
             )
 
     def containers_still_holding(
-        self, tracked_object: Body, containers: set[Body]
+        self, *, tracked_object: Body, containers: set[Body]
     ) -> set[Body]:
         """
         :param tracked_object: The body found inside ``containers``.
@@ -160,7 +163,7 @@ class ContainmentDetector(AbstractDetector):
         }
 
     def get_containment_pairs(
-        self, tracked_objects: list[Body]
+        self, *, tracked_objects: list[Body]
     ) -> dict[Body, set[Body]]:
         """
         Computes containment relationships.
@@ -174,10 +177,10 @@ class ContainmentDetector(AbstractDetector):
         containment_pairs: dict[Body, set[Body]] = {}
         if not tracked_objects:
             return containment_pairs
-        left_out = self.bodies_left_out(self.context.world)
+        left_out = self.bodies_left_out(world=self.context.world)
         candidates = [
             body
-            for body in self.bodies_outside_end_effectors(self.context.world)
+            for body in self.bodies_outside_end_effectors(world=self.context.world)
             if body not in left_out
         ]
 
@@ -198,8 +201,9 @@ class ContainmentDetector(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
-        objects_to_check: list[Body],
+        tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
         """
         Detects newly established and newly lost containments and updates the stored
@@ -207,28 +211,32 @@ class ContainmentDetector(AbstractDetector):
 
         :param segmind_context: The shared SegmindContext containing the information
             required to track events.
-        :param objects_to_check: List of Body objects to check for containment changes.
+        :param tracked_objects: List of Body objects to check for containment changes.
         :return: The containments established, then the containments lost.
         """
         latest_containments = segmind_context.latest_containments
-        come_to_rest = self.bodies_come_to_rest(segmind_context, objects_to_check)
-        self.remember_supports(segmind_context, objects_to_check)
-        containments_now = self.get_containment_pairs(come_to_rest)
+        come_to_rest = self.bodies_come_to_rest(
+            segmind_context=segmind_context, tracked_objects=tracked_objects
+        )
+        self.remember_supports(
+            segmind_context=segmind_context, tracked_objects=tracked_objects
+        )
+        containments_now = self.get_containment_pairs(tracked_objects=come_to_rest)
         inside_something = [
             body
-            for body in objects_to_check
+            for body in tracked_objects
             if body not in come_to_rest and latest_containments.get(body)
         ]
         for body in inside_something:
             containments_now[body] = self.containers_still_holding(
-                body, latest_containments[body]
+                tracked_object=body, containers=latest_containments[body]
             )
         checked = come_to_rest + inside_something
         new_containments = self.remember_new_relations(
-            latest_containments, containments_now
+            remembered=latest_containments, holding=containments_now
         )
         lost_containments = self.forget_lost_relations(
-            latest_containments, containments_now, checked
+            remembered=latest_containments, holding=containments_now, bodies=checked
         )
         return [
             ContainmentEvent(tracked_object=body, with_object=container)
@@ -264,6 +272,7 @@ class InsertionDetector(EventCombiningDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:

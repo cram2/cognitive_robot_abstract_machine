@@ -89,7 +89,9 @@ def test_a_run_watches_the_bodies_of_every_annotation_of_a_type_it_names(
 ):
     world, milk, _ = milk_annotated_in_the_apartment
 
-    segmentation = Segmind.create_for_semantic_annotation_types(world, [Milk])
+    segmentation = Segmind.create_for_semantic_annotation_types(
+        world=world, semantic_annotation_types=[Milk]
+    )
 
     assert segmentation.watched_bodies == milk.bodies
 
@@ -99,7 +101,9 @@ def test_a_body_annotated_by_two_of_the_types_named_is_watched_once(
 ):
     world, milk, _ = milk_annotated_in_the_apartment
 
-    segmentation = Segmind.create_for_semantic_annotation_types(world, [Milk, Food])
+    segmentation = Segmind.create_for_semantic_annotation_types(
+        world=world, semantic_annotation_types=[Milk, Food]
+    )
 
     assert segmentation.watched_bodies == milk.bodies
 
@@ -110,7 +114,9 @@ def test_a_run_cannot_watch_a_type_the_world_holds_no_annotation_of(
     world, _, _ = milk_in_the_apartment
 
     with pytest.raises(NoSemanticAnnotationToWatch) as raised:
-        Segmind.create_for_semantic_annotation_types(world, [Milk])
+        Segmind.create_for_semantic_annotation_types(
+            world=world, semantic_annotation_types=[Milk]
+        )
 
     assert raised.value.semantic_annotation_type is Milk
 
@@ -121,7 +127,9 @@ def test_a_type_the_world_holds_no_annotation_of_is_reported_like_any_cram_error
     world, _, _ = milk_in_the_apartment
 
     with pytest.raises(DataclassException):
-        Segmind.create_for_semantic_annotation_types(world, [Milk])
+        Segmind.create_for_semantic_annotation_types(
+            world=world, semantic_annotation_types=[Milk]
+        )
 
 
 def test_a_run_is_given_every_detector_what_it_asks_for_is_read_from(
@@ -134,7 +142,7 @@ def test_a_run_is_given_every_detector_what_it_asks_for_is_read_from(
     world, milk, _ = milk_in_the_apartment
 
     segmentation = Segmind.create_for_bodies(
-        world, [milk], detector_types=[PickUpDetector]
+        world=world, bodies=[milk], detector_types=[PickUpDetector]
     )
 
     assert Counter(segmentation.detector_names) == Counter(
@@ -146,10 +154,10 @@ def test_a_run_is_given_every_detector_what_it_asks_for_is_read_from(
 def test_what_happens_while_a_run_is_watched_is_detected(milk_in_the_apartment):
     world, milk, _ = milk_in_the_apartment
     _stand_the_milk_on_the_table(milk)
-    segmentation = Segmind.create_for_bodies(world, [milk])
+    segmentation = Segmind.create_for_bodies(world=world, bodies=[milk])
     translated = threading.Event()
     segmentation.event_logger.add_callback(
-        TranslationEvent, lambda event: translated.set()
+        event_type=TranslationEvent, callback=lambda event: translated.set()
     )
 
     with segmentation:
@@ -199,6 +207,7 @@ class DetectorCountingItsTicks(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -221,6 +230,7 @@ class DetectorTakingItsTime(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -255,7 +265,7 @@ def test_a_body_moved_while_watched_is_seen_translating(milk_in_the_apartment):
         world=world, detectors=[TranslationDetector(tracked_object=milk)]
     )
     segmentation.event_logger.add_callback(
-        TranslationEvent, lambda event: translated.set()
+        event_type=TranslationEvent, callback=lambda event: translated.set()
     )
 
     with segmentation:
@@ -416,7 +426,7 @@ def test_a_body_that_stopped_as_watching_ends_is_seen_at_rest(milk_in_the_apartm
         detectors=[TranslationDetector(tracked_object=milk)],
     )
     segmentation.event_logger.add_callback(
-        TranslationEvent, lambda event: translated.set()
+        event_type=TranslationEvent, callback=lambda event: translated.set()
     )
 
     with segmentation:
@@ -459,7 +469,7 @@ def test_watching_bodies_ticks_every_object_detector_for_each_body(
         if not issubclass(detector_type, EventCombiningDetector)
     ]
 
-    segmentation = Segmind.create_for_bodies(world, [milk, box])
+    segmentation = Segmind.create_for_bodies(world=world, bodies=[milk, box])
 
     tracked = Counter(
         (type(detector), detector.tracked_object)
@@ -485,7 +495,7 @@ def test_watching_bodies_combines_their_events_once_for_all_of_them(
         if issubclass(detector_type, EventCombiningDetector)
     ]
 
-    segmentation = Segmind.create_for_bodies(world, [milk, box])
+    segmentation = Segmind.create_for_bodies(world=world, bodies=[milk, box])
 
     assert Counter(
         type(detector)
@@ -505,7 +515,7 @@ def test_watching_for_what_is_asked_watches_each_body_with_what_that_is_read_fro
     world, milk, box = milk_in_the_apartment
 
     segmentation = Segmind.create_for_bodies(
-        world, [milk, box], detector_types=[PickUpDetector]
+        world=world, bodies=[milk, box], detector_types=[PickUpDetector]
     )
 
     chosen = DetectorSelection.of(PickUpDetector).detector_types

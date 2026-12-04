@@ -35,7 +35,7 @@ class DetectorDefinedOutsideSegMind(AbstractDetector):
     A kind of detector some other package defines.
     """
 
-    def update_context_and_events(self, segmind_context, tracked_objects):
+    def update_context_and_events(self, *, segmind_context, tracked_objects):
         return []
 
 
@@ -166,7 +166,7 @@ class DetectorWatchingABodyBesideAnother(AbstractDetector):
     def get_required_detector_types(cls):
         return (ContactDetector,)
 
-    def update_context_and_events(self, segmind_context, tracked_objects):
+    def update_context_and_events(self, *, segmind_context, tracked_objects):
         return []
 
 
@@ -176,7 +176,7 @@ def test_a_detector_read_from_another_kind_still_watches_a_body_of_its_own(
     _, milk, box = milk_in_the_apartment
 
     detectors = DetectorWatchingABodyBesideAnother.create_for_run(
-        [milk, box], [ContactDetector]
+        watched_bodies=[milk, box], detector_types=[ContactDetector]
     )
 
     assert [detector.tracked_object for detector in detectors] == [milk, box]
@@ -187,7 +187,9 @@ def test_a_detector_combining_events_is_one_for_all_watched_bodies(
 ):
     _, milk, box = milk_in_the_apartment
 
-    detectors = PickUpDetector.create_for_run([milk, box], [PickUpDetector])
+    detectors = PickUpDetector.create_for_run(
+        watched_bodies=[milk, box], detector_types=[PickUpDetector]
+    )
 
     assert [type(detector) for detector in detectors] == [PickUpDetector]
     assert detectors[0].tracked_object is None

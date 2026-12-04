@@ -43,7 +43,7 @@ class DetectorStatechartBuilder:
     detectors.
     """
 
-    def build(self, context: StatechartContext) -> Statechart:
+    def build(self, *, context: StatechartContext) -> Statechart:
         """
         :param context: The context of the executor that runs the statechart.
         :return: A statechart holding :attr:`detectors` as its nodes.
