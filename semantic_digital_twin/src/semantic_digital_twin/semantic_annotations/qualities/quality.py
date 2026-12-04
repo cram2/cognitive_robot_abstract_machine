@@ -177,6 +177,12 @@ class MassDensity(PhysicsQuality):
         """
         self._reject_value_outside_scale(value=self.value, scale=self.scale)
 
+    def __str__(self) -> str:
+        """
+        :return: The mass density in kilograms per cubic metre.
+        """
+        return self.value.verbalize(unit="kg/m³")
+
     @classproperty
     def scale(cls) -> SimpleInterval:
         """
@@ -282,6 +288,16 @@ class MaterialElasticity(PhysicsQuality):
             value=self.poissons_ratio, scale=self.poissons_ratio_scale
         )
 
+    def __str__(self) -> str:
+        """
+        :return: The Young's modulus in pascals, and the Poisson's ratio if it was
+            measured.
+        """
+        stiffness = f"Young's modulus {self.youngs_modulus.verbalize(unit='Pa')}"
+        if self.poissons_ratio is None:
+            return stiffness
+        return f"{stiffness}, Poisson's ratio {self.poissons_ratio.verbalize()}"
+
     @classproperty
     def youngs_modulus_scale(cls) -> SimpleInterval:
         """
@@ -347,6 +363,12 @@ class PhysicalThickness(PhysicsQuality):
         :raises QualityOutsideScale: If the value reaches beyond :attr:`scale`.
         """
         self._reject_value_outside_scale(value=self.value, scale=self.scale)
+
+    def __str__(self) -> str:
+        """
+        :return: The thickness in metres.
+        """
+        return self.value.verbalize(unit="m")
 
     @classproperty
     def scale(cls) -> SimpleInterval:

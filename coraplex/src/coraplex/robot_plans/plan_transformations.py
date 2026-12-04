@@ -52,8 +52,12 @@ from coraplex.robot_plans.mixins import ReattachesBranches
 from cramph.composites import Sequence, StatementNode
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.tasks.drive_tasks import HolonomicBaseGoal
+from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
 from giskardpy.motion_statechart.monitors.overwrite_state_monitors import SetOdometry
-from giskardpy.motion_statechart.tasks.gripper import MoveFingers
+from giskardpy.motion_statechart.tasks.gripper import (
+    MoveFingers,
+    MovesGripperToConfiguration,
+)
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianTask
 from krrood.entity_query_language.core.variable import (
     ExpressionDomain,
@@ -516,14 +520,61 @@ class CloseFingersToObjectWidth(PlanTransformation[GraspingAction]):
     def closing_step(*, plan_node: GraspingAction) -> StatechartNode:
         """
         :param plan_node: The grasp.
-        :raises GraspHasNoClosingGoal: If no goal moving the fingers lies below the
-            grasp, which it has none of before it is expanded.
-        :return: The last step of the grasp that moves its fingers, which shuts them.
+        :raises GraspHasNoClosingGoal: If no goal bringing the gripper into a
+            configuration lies below the grasp, which it has none of before it is
+            expanded.
+        :return: The last step of the grasp that brings its gripper into a
+            configuration, which shuts it.
         """
         for step in reversed(plan_node.nodes):
-            if any(isinstance(node, MoveFingers) for node in [step, *step.descendants]):
+            if any(
+                isinstance(node, MovesGripperToConfiguration)
+                for node in [step, *step.descendants]
+            ):
                 return step
         raise GraspHasNoClosingGoal(plan_node=plan_node)
+
+
+# %% watching that a grasp holds its object
+
+
+@dataclass(kw_only=True)
+class WatchThatTheGraspHoldsItsObject(PlanTransformation[GraspingAction]):
+    """
+    Cancels the plan once a grasp of a two-finger gripper does not hold its object,
+    watched by :meth:`StillGrasping.from_closing_step` and its
+    :meth:`~StillGrasping.holding` monitor next to the plan.
+
+    It belongs only where a grasped object stops the fingers, so that fingers closing
+    past it mean they do not hold it, and not where the fingers follow their commands
+    through objects, as in a kinematic simulation.
+
+    .. note::
+        Only a grasp of an object with a width to measure is watched, and only where
+        its fingers close past it with nothing between them.
+    """
+
+    def is_applicable(self, *, plan_node: GraspingAction) -> bool:
+        return (
+            isinstance(plan_node.arm.end_effector, HasTwoFingers)
+            and plan_node.grasp_candidate.graspable.root.has_collision()
+        )
+
+    def apply(self, *, plan_node: GraspingAction) -> None:
+        still_grasping = StillGrasping.from_closing_step(
+            two_finger_gripper=plan_node.arm.end_effector,
+            object_width=plan_node.grasp_candidate.width_along_closing_axis,
+            closing_step=CloseFingersToObjectWidth.closing_step(plan_node=plan_node),
+        )
+        if not still_grasping.tells_holding_from_missing:
+            return
+        plan_node.statechart.add_nodes(
+            nodes=[
+                still_grasping,
+                still_grasping.holding(),
+                still_grasping.cancel_motion(),
+            ]
+        )
 
 
 # %% putting the base at a pose where nothing has to drive it there

@@ -30,6 +30,7 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
     ScrewAxis,
 )
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -750,6 +751,36 @@ def test_a_simulated_body_weighs_what_its_inertial_says_not_what_its_shapes_woul
     assert simulated_mass == pytest.approx(link.inertial.mass)
 
 
+def test_a_simulated_body_without_an_inertial_weighs_what_its_annotations_density_says():
+    """
+    A body that states no inertial weighs the middle of its annotation's measured mass
+    density times its volume, here milk's.
+    """
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName(name="root"))
+        world.add_body(body=root)
+        carton = Body(
+            name=PrefixedName(name="carton"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.07, y=0.07, z=0.2))]),
+        )
+        world.add_kinematic_structure_entity(kinematic_structure_entity=carton)
+        world.add_connection(connection=FixedConnection(parent=root, child=carton))
+        milk = Milk(root=carton)
+        world.add_semantic_annotation(semantic_annotation=milk)
+
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    try:
+        simulated_mass = simulation.simulator._mj_model.body("carton").mass[0]
+    finally:
+        simulation.stop_simulation()
+
+    assert simulated_mass == pytest.approx(
+        milk.mass_density.value.center() * carton.collision[0].volume
+    )
+
+
 def test_builder_keeps_a_visual_only_geom_contactless_despite_its_bitmasks(tmp_path):
     """
     A shape that is visual only never collides, whatever ``MujocoGeom`` bitmasks it
@@ -1220,9 +1251,9 @@ def test_world_sim_state_sync():
         falling_box, box_connection = spawn_state_sync_scene(world)
 
         body_names = multi_sim.simulator.get_all_body_names().result
-        assert {"ground_plane", "falling_box"}.issubset(body_names), (
-            f"scene bodies were not spawned in the simulator; bodies={body_names}"
-        )
+        assert {"ground_plane", "falling_box"}.issubset(
+            body_names
+        ), f"scene bodies were not spawned in the simulator; bodies={body_names}"
 
         box_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -1668,9 +1699,9 @@ def test_pose_written_during_sim_to_world_pull_reaches_the_simulator():
 
     def blocking_read(*, connection, qpos_address):
         pull_is_inside.set()
-        assert let_pull_finish.wait(timeout=10), (
-            "test did not release the sim → world pull"
-        )
+        assert let_pull_finish.wait(
+            timeout=10
+        ), "test did not release the sim → world pull"
         return original_read(connection=connection, qpos_address=qpos_address)
 
     write_failed = []

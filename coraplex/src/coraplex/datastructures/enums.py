@@ -61,6 +61,18 @@ class ActionTrialVisualization(StrEnum):
     """
 
 
+class GraspOutcome(StrEnum):
+    """
+    The outcomes of a grasp that its causal relations name.
+    """
+
+    OBJECT_HELD = "object_held"
+    """
+    The fingers held the object between them from closing on it until the gripper let
+    it go.
+    """
+
+
 class PouringSide(StrEnum):
     """
     The side of a target container, as the robot sees it, that is poured from.

@@ -25,6 +25,7 @@ from coraplex.plans.failures import (
     MotionMadeNoProgress,
     MotionViolatedCollisionAvoidance,
     MotionWasInfeasible,
+    ObjectNotHeld,
     PlanFailure,
 )
 from coraplex.plans.plan_transformation import PlanRewriting, PlanTransformation
@@ -34,6 +35,7 @@ from coraplex.robot_plans.plan_transformations import (
     CloseFingersToObjectWidth,
     DetectWithRoboKudo,
     LetContactCarryTheBodies,
+    WatchThatTheGraspHoldsItsObject,
     WriteTheOdometryInsteadOfCommandingAPose,
 )
 from coraplex.robot_plans.robot_specific_plan_transformations import (
@@ -61,6 +63,7 @@ from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import (
     CollisionViolatedError,
     NoProgressError,
+    ObjectNotHeldError,
 )
 from giskardpy.motion_statechart.tasks.collision_avoidance import (
     ExternalCollisionAvoidance,
@@ -258,8 +261,14 @@ class PlanExecutor(Executor, ABC):
         rewriting = self.context.require_extension(extension_type=PlanRewriting)
         for plan_node in plan_nodes:
             rewriting.rewrite(root=plan_node)
-        # a transformation may have put a plan node below a node holding it
-        self.plan_nodes = list(statechart.top_level_nodes)
+        # a transformation may have put a plan node below a node holding it, or added
+        # nodes next to the plan
+        self.plan_nodes = list(
+            dict.fromkeys(
+                plan_node.path[-1] if plan_node.path else plan_node
+                for plan_node in plan_nodes
+            )
+        )
         if self.collision_avoidance:
             robot = self.context.require_extension(extension_type=RobotAccess).robot
             statechart.add_node(node=ExternalCollisionAvoidance(robot=robot))
@@ -352,6 +361,10 @@ class PlanExecutor(Executor, ABC):
                     violation=violation, world=self.context.world
                 ),
                 cause=violation,
+            )
+        except ObjectNotHeldError as not_held:
+            return PlanOutcome.failed_by(
+                failure=ObjectNotHeld(not_held=not_held), cause=not_held
             )
         except InfeasibleException as infeasibility:
             return PlanOutcome.failed_by(
@@ -585,7 +598,10 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     """
 
     plan_adaptations: list[PlanTransformation] = field(
-        default_factory=lambda: [LetContactCarryTheBodies()],
+        default_factory=lambda: [
+            LetContactCarryTheBodies(),
+            WatchThatTheGraspHoldsItsObject(),
+        ],
         kw_only=True,
     )
     """
@@ -646,9 +662,13 @@ class RealRobotPlanExecutor(PlanExecutor):
             DriveRobotiqGrippersThroughTheirActionServers(),
             CloseFingersToObjectWidth(),
             DetectWithRoboKudo(),
+            WatchThatTheGraspHoldsItsObject(),
         ],
         kw_only=True,
     )
+    """
+    The plan transformations adapting every plan to being performed by the real robot.
+    """
 
     def compile(self, *, statechart: Statechart) -> None:
         """

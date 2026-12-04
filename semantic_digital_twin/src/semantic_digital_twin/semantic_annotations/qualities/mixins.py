@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from krrood.patterns.mixin import Mixin
+from typing_extensions import TYPE_CHECKING
 from semantic_digital_twin.semantic_annotations.qualities.relationship_marker import (
     IsQualityRelationship,
 )
@@ -22,6 +23,12 @@ from semantic_digital_twin.semantic_annotations.qualities.quality import (
 from semantic_digital_twin.semantic_annotations.qualities.relationship import (
     HasQualities,
 )
+from semantic_digital_twin.world_description.inertial_properties import Inertial
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.shape_collection import (
+        ShapeCollection,
+    )
 
 # %% Qualities of food
 
@@ -59,6 +66,29 @@ class HasMassDensity(HasQualities, Mixin):
     """
     The mass density of the semantic annotation's material, or ``None`` when that is unknown.
     """
+
+    def inertial_when_filling(self, *, shapes: ShapeCollection) -> Inertial | None:
+        """
+        :param shapes: Shapes in the frame of a body.
+        :return: The inertial of the shapes filled with this annotation's material at the
+            middle of its :attr:`mass_density`; ``None`` if that is unknown.
+        """
+        if self.mass_density is None:
+            return None
+        return Inertial.from_uniform_density(
+            density=self.mass_density.value.center(), shapes=shapes
+        )
+
+    def mass_when_filling(self, *, shapes: ShapeCollection) -> float | None:
+        """
+        :param shapes: Shapes in the frame of a body.
+        :return: The mass of the shapes filled with this annotation's material at the
+            middle of its :attr:`mass_density`, from their volume alone; ``None`` if
+            that is unknown.
+        """
+        if self.mass_density is None:
+            return None
+        return self.mass_density.value.center() * sum(shape.volume for shape in shapes)
 
 
 @dataclass(eq=False, kw_only=True)
