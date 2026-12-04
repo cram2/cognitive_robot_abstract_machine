@@ -772,6 +772,8 @@ class DecodedTextureImages:
         Replaces every texture image of the material with the image in use that has the
         same content, so meshes painted with one texture hold it once. A material that
         is neither a :class:`SimpleMaterial` nor a :class:`PBRMaterial` stays as it is.
+
+        :param material: The material of a loaded mesh, changed in place.
         """
         if isinstance(material, SimpleMaterial):
             material.image = self.image_in_use(image=material.image)
@@ -788,8 +790,10 @@ class DecodedTextureImages:
 
     def image_in_use(self, *, image: Image.Image | None) -> Image.Image | None:
         """
+        :param image: A decoded texture image, or ``None`` for a texture slot the
+            material leaves empty.
         :return: The image in use with the content of ``image``, which becomes that
-            image if none is in use yet.
+            image if none is in use yet; ``None`` if ``image`` is ``None``.
         """
         if image is None:
             return None
