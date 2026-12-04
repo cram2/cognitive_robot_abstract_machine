@@ -233,3 +233,14 @@
 - Before review is requested on an `api-break` pull request:
   - its description states what breaks and how users migrate
   - tell the user to discuss the break with the code owners of the affected frameworks, listed in `.github/CODEOWNERS`, or in the Cramgineers channel
+
+# Semantic annotations
+<!-- from SemanticAnnotationsRules in agent_rules.py -->
+- Before adding or changing a semantic annotation, read `semantic_digital_twin/doc/semantic_annotation.md`
+- A semantic annotation is a typed claim about entities of the world that gives them a meaning without owning them: its fields are the kinematic structure entities it gives meaning to, the annotations it is made of, and qualities of what it describes that no entity holds - never state some caller needs alongside it
+- Not every annotation has a root; one that inherits `HasRootKinematicStructureEntity` does. Its root is the smallest part without which nothing is left to call by its name: a door's root is its door plane, never its handle. Such an annotation built on its root alone is valid, and every other part may be missing and added later
+- An annotation holds only behaviour that follows from what it means. Sampling, planning, collision geometry or simulation helpers are classes of their own that take the annotation, even when only one annotation needs them
+- A method that needs one optional part belongs on that part's annotation, not on the whole
+- Add an annotation only for a meaning no existing annotation or mixin expresses - never as a new name for an existing one, nor as a place for one caller's code
+- A capability of an annotation, such as having a handle, is a `Has...` or `Is...` mixin from the first annotation that has it, never a field declared on that annotation alone. Each mixin stands for one capability
+- The identity of an annotation is its type and its root, or its type and its entities where it has no root; no annotation type overrides the `__hash__` or `__eq__` it inherits
