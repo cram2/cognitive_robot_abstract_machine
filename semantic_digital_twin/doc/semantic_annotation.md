@@ -21,25 +21,17 @@ door. This page explains what belongs in an annotation and what does not. Read i
 or change one; the tutorials [](semantic_annotations), [](semantic_annotation_part_whole) and
 [](semantic_annotation_factories) show how to *use* them.
 
-## An annotation is a view
+## What an annotation is
 
-A semantic annotation works like a view in a relational database. A view is a named query: its
-rows are derived from existing tables, and one row of a view can combine columns of several tables
-into a new kind of row. The view holds no source data of its own. Dropping it deletes no rows of
-the tables, several views can draw on the same rows, and nobody puts business logic into a view
-because some report happens to read it.
-
-An annotation relates to the world the same way:
+An annotation is a claim about entities that already exist in the world: it gives them a meaning,
+such as "this plane and that handle together are a door", without owning them.
 
 - It owns no geometry. Its fields are the
   {py:class}`~semantic_digital_twin.world_description.world_entity.KinematicStructureEntity`
-  objects it gives meaning to and the annotations it is made of.
+  objects it gives meaning to, the annotations it is made of, and qualities of what it describes:
+  facts about the thing that no body holds, such as the ripeness of a fruit.
 - Removing it from the world leaves every body in place.
 - The same body may appear in several annotations.
-
-Qualities are where the analogy ends. A quality, such as the ripeness of a fruit, is a fact about
-what the annotation describes that no body holds, so the annotation does carry it as a field. It
-is still a fact about the thing itself.
 
 State that a caller needs *next to* the annotation, such as a planner's cache or the result of
 some computation, is not something the annotation claims about the world, so it is not a field.

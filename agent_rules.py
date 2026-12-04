@@ -136,13 +136,14 @@ class SemanticAnnotationsRules(Section):
     The rules on designing a semantic annotation of the semantic digital twin.
     """
 
-    FOLLOW_THE_GUIDE = (
-        "Follow the guide on designing semantic annotations, "
-        f"@{RepositoryFile.SEMANTIC_ANNOTATION_GUIDE}"
+    READ_THE_GUIDE_FIRST = (
+        "Before adding or changing a semantic annotation, read "
+        f"`{RepositoryFile.SEMANTIC_ANNOTATION_GUIDE}`"
     )
 
-    AN_ANNOTATION_IS_A_VIEW = (
-        "A semantic annotation is a typed view on entities of the world: its fields "
+    AN_ANNOTATION_GIVES_ENTITIES_MEANING = (
+        "A semantic annotation is a typed claim about entities of the world that gives "
+        "them a meaning without owning them: its fields "
         "are the kinematic structure entities it gives meaning to, the annotations it "
         "is made of, and qualities of what it describes that no entity holds - never "
         "state some caller needs alongside it"
