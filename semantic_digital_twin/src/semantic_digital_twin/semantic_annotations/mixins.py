@@ -1,6 +1,12 @@
 """
 Mixins that give semantic annotations a shared trait, such as having a handle or moving
 on a joint of their own.
+
+.. seealso::
+
+    Read :ref:`semantic-annotation-design`
+    (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+    changing a semantic annotation.
 """
 
 from __future__ import annotations
@@ -173,7 +179,8 @@ class HasRootKinematicStructureEntity(
 
     root: TKinematicStructureEntity = field(kw_only=True)
     """
-    The root kinematic structure entity of the semantic annotation.
+    The smallest part without which nothing is left that this annotation could describe;
+    every other part of the annotation may be missing.
     """
 
     @property
@@ -373,11 +380,14 @@ class HasRootKinematicStructureEntity(
 @dataclass(eq=False, kw_only=True)
 class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, Mixin):
     """
-    Abstract base class for all objects which have a unambiguous root reference frame.
+    A semantic annotation whose root is a body: the smallest part without which nothing
+    is left that this annotation could describe.
 
-    Each semantic annotation refers to a single Body. Each subclass automatically
-    derives a MatchRule from its own class name and the names of its ancestors.
-     This makes specialized subclasses naturally more specific than their bases.
+    .. seealso::
+
+        Read :ref:`semantic-annotation-design`
+        (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+        changing a semantic annotation.
     """
 
     @classmethod

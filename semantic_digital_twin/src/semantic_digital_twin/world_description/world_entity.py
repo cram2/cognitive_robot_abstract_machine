@@ -1,6 +1,6 @@
 """
-The entities a world is made of: bodies, regions and the connections between them,
-semantic annotations, and actuators.
+The entities a world is made of: its bodies and regions, the connections and actuators
+between them, and the semantic annotations that give them meaning.
 """
 
 from __future__ import annotations
@@ -803,6 +803,12 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
     Represents a semantic annotation on a set of bodies in the world.
 
     This class can hold references to certain bodies that gain meaning in this context.
+
+    .. seealso::
+
+        Read :ref:`semantic-annotation-design`
+        (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+        changing a semantic annotation.
 
     .. warning::
 
