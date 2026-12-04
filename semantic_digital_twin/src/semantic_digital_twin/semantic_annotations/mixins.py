@@ -219,8 +219,12 @@ class HasRootKinematicStructureEntity(
         upper = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[1])
         return lower, upper
 
-    def __hash__(self):
-        return hash((self.__class__, self.root))
+    def identifying_entities(self) -> tuple[TKinematicStructureEntity]:
+        """
+        Unlike :meth:`SemanticAnnotation.identifying_entities`, only the root identifies
+        this annotation, so it stays the same annotation while its parts change.
+        """
+        return (self.root,)
 
     @classmethod
     @abstractmethod
