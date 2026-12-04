@@ -344,3 +344,42 @@ def test_waiting_covers_the_servos_moving_a_robots_base() -> None:
 
     assert waited_until == pytest.approx(0.15, abs=0.02)
     assert a_second_later == pytest.approx(waited_until, abs=1e-3)
+
+
+# %% degrees of freedom whose position is measured
+
+
+@dataclass(kw_only=True)
+class SimulationOfAWorld:
+    """
+    Stands in for a stepped simulation by the world it moves, without any physics being
+    computed.
+    """
+
+    world: World
+    """
+    The world the simulation moves.
+    """
+
+
+def test_a_pacer_without_physics_measures_no_degree_of_freedom() -> None:
+    assert NoPacing().measured_degrees_of_freedom == []
+
+
+def test_a_stepped_simulation_measures_the_environment_but_not_the_robot(
+    hsr_apartment_world, _apartment_world_setup
+) -> None:
+    """
+    In the HSRB's apartment, every joint of the apartment, such as a door hinge, is
+    measured, and no joint of the robot is.
+    """
+    world, _, _ = hsr_apartment_world
+    pacer = SteppedSimulationPacer(simulation=SimulationOfAWorld(world=world))
+
+    measured = pacer.measured_degrees_of_freedom
+
+    assert {degree_of_freedom.name for degree_of_freedom in measured} == {
+        degree_of_freedom.name
+        for connection in _apartment_world_setup.connections
+        for degree_of_freedom in connection.active_dofs
+    }
