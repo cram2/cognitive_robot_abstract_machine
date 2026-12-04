@@ -13,10 +13,12 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from sortedcontainers import SortedSet
+from sqlalchemy import select
 from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
+from krrood.ormatic.data_access_objects.helper import to_dao
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -455,6 +457,96 @@ def test_deserialized_circuit_preserves_likelihoods(
             events=samples
         ),
     )
+
+
+# %% database round trip
+
+
+@pytest.fixture(
+    params=[
+        pytest.param(
+            "relational_probabilistic_circuit",
+            marks=pytest.mark.xfail(
+                raises=ValueError,
+                strict=True,
+                reason="ORMatic restores the annotated variables property of a "
+                "circuit before its graph is loaded, and the graph of a circuit of "
+                "rustworkx is not stored.",
+            ),
+        ),
+        pytest.param(
+            "layered_relational_probabilistic_circuit",
+            marks=pytest.mark.xfail(
+                raises=ValueError,
+                strict=True,
+                reason="ORMatic restores the annotated variables property of a "
+                "circuit before its graph is loaded.",
+            ),
+        ),
+    ]
+)
+def stored_circuit(request) -> RelationalProbabilisticCircuit:
+    """
+    A fitted circuit of each kind of class circuit, to store in the database.
+    """
+    return request.getfixturevalue(request.param)
+
+
+@pytest.fixture
+def relational_probabilistic_circuit_from_database(
+    stored_circuit, session, database
+) -> RelationalProbabilisticCircuit:
+    """
+    The stored circuit after it was loaded back from the database, without the session's
+    cache.
+    """
+    from krrood.probabilistic_models.orm.ormatic_interface import (
+        RelationalProbabilisticCircuitDAO,
+    )
+
+    session.add(to_dao(stored_circuit))
+    session.commit()
+    session.expunge_all()
+    query = select(RelationalProbabilisticCircuitDAO).where(
+        RelationalProbabilisticCircuitDAO.class_ == stored_circuit.class_
+    )
+    return session.scalars(query).one().from_dao()
+
+
+def test_a_circuit_from_the_database_has_the_same_templates(
+    stored_circuit, relational_probabilistic_circuit_from_database
+):
+    original = stored_circuit.exchangeable_distribution_templates
+    loaded = relational_probabilistic_circuit_from_database.exchangeable_distribution_templates
+    assert loaded.keys() == original.keys()
+    assert [template.relation for template in loaded.values()] == [
+        template.relation for template in original.values()
+    ]
+
+
+def test_a_circuit_from_the_database_has_the_same_likelihoods(
+    stored_circuit, relational_probabilistic_circuit_from_database
+):
+    original = stored_circuit.class_probabilistic_circuit
+    loaded = relational_probabilistic_circuit_from_database.class_probabilistic_circuit
+    samples = original.sample(10)
+    assert np.allclose(
+        loaded.log_likelihood(events=samples), original.log_likelihood(events=samples)
+    )
+
+
+def test_a_circuit_from_the_database_grounds_to_the_same_variables(
+    stored_circuit,
+    relational_probabilistic_circuit_from_database,
+    room_query_4,
+):
+    np.random.seed(0)
+    original = stored_circuit.ground(room_query_4)
+    np.random.seed(0)
+    loaded = relational_probabilistic_circuit_from_database.ground(room_query_4)
+    assert {variable.name for variable in loaded.variables} == {
+        variable.name for variable in original.variables
+    }
 
 
 def test_ground_variable_count_scales_with_query_size(relational_probabilistic_circuit):
