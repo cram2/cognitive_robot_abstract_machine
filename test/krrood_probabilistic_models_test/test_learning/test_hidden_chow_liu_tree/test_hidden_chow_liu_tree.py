@@ -6,6 +6,7 @@ from __future__ import annotations
 
 # %% imports
 import numpy as np
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 from krrood.random_events.variable import Continuous, Integer
 from scipy.special import logsumexp
@@ -164,7 +165,11 @@ def test_same_seed_gives_the_same_circuit_and_another_seed_another(bits):
 
     def log_likelihoods(seed: int) -> np.ndarray:
         return (
-            HiddenChowLiuTree(variables=bits.variables, hidden_states=3, seed=seed)
+            HiddenChowLiuTree(
+                variables=bits.variables,
+                hidden_states=3,
+                seed_sequence=ComparableSeedSequence(entropy=(seed,)),
+            )
             .build_circuit(data=rows)
             .log_likelihood(events=rows)
         )

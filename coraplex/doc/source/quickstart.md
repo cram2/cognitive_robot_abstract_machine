@@ -39,9 +39,9 @@ Now to set up the environment, we will use URDF files for the robot and the envi
 from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.adapters.urdf import URDFParser
 
-apartment_world = URDFParser.from_file("package://iai_apartment/urdf/apartment.urdf").create_world()
-milk_world = STLParser("package://iai_objects/objects/milk.stl").create_world()
-pr2_world = URDFParser.from_file("package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro").create_world()
+apartment_world = URDFParser.from_file(file_path="package://iai_apartment/urdf/apartment.urdf").create_world()
+milk_world = STLParser(file_path="package://iai_objects/objects/milk.stl").create_world()
+pr2_world = URDFParser.from_file(file_path="package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro").create_world()
 ```
 
 ```{note}
@@ -69,10 +69,10 @@ need to use the modify_world context manager.
 from semantic_digital_twin.world_description.connections import OmniDrive
 
 with world.modify_world():
-    pr2_root = pr2_world.get_body_by_name("base_footprint")
+    pr2_root = pr2_world.get_body_by_name(name="base_footprint")
     world_root = world.root
     drive_connection = OmniDrive.create_with_dofs(parent=world_root, child=pr2_root, world=world)
-    world.merge_world(pr2_world, drive_connection)
+    world.merge_world(other=pr2_world, root_connection=drive_connection)
 ```
 
 Now we have a semantic digital twin that contains the apartment, the milk bottle and the PR2 robot. You can visualize it
@@ -108,7 +108,8 @@ The plan will consist of the following steps:
 ```python
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
-from krrood_spatial_math.spatial_types import Pose, Pose2D
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from coraplex.plans.context_extensions import RobotAccess
 from cramph.context import StatechartContext
@@ -120,35 +121,35 @@ from coraplex.robot_plans.actions.core.placing import PlaceAction
 from cramph.composites import Sequence
 from cramph.statechart import Statechart
 
-pr2 = PR2.from_world(world)
+pr2 = PR2.from_world(world=world)
 executor = KinematicallySimulatedPlanExecutor(
     context=StatechartContext.with_extensions(world=world, extensions=[RobotAccess(robot=pr2)])
 )
-milk_body = world.get_body_by_name("milk.stl")
+milk_body = world.get_body_by_name(name="milk.stl")
 
 # The pick-up is told what it is grasping, so annotate the parsed mesh as milk.
 with world.modify_world():
     milk = Milk(root=milk_body)
-    world.add_semantic_annotation(milk)
+    world.add_semantic_annotation(semantic_annotation=milk)
 
 plan = Sequence(
     nodes=[
         ParkArmsAction(arms=pr2.all_arms),
         MoveTorsoAction(torso_state=TorsoState.HIGH),
         NavigateAction(
-            planar_goal_pose=Pose2D.from_xy_yaw(x=2.0, y=2.0, reference_frame=world.root)
+            planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=2.0, y=2.0, reference_frame=world.root)
         ),
         PickUpAction(
             grasp_candidate=milk.grasp_candidates()[0],
             arm=pr2.right_arm,
         ),
         NavigateAction(
-            planar_goal_pose=Pose2D.from_xy_yaw(x=4.0, y=4.0, reference_frame=world.root)
+            planar_goal_pose=Pose2Dimensional.from_xy_yaw(x=4.0, y=4.0, reference_frame=world.root)
         ),
         PlaceAction(
             arm=pr2.right_arm,
             graspable=milk,
-            goal_pose=Pose.from_xyz_rpy(
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
                 4.2, 4.0, 1.0, reference_frame=world.root
             ),
         ),

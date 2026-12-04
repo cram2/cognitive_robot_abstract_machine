@@ -24,7 +24,10 @@ PYBIND11_MODULE(random_events_lib, handle) {
 
     py::class_<AbstractCompositeSet, std::shared_ptr<AbstractCompositeSet>>(handle, "AbstractCompositeSet")
         .def_property("simple_sets",
-            [](const AbstractCompositeSet &x){return *x.simple_sets;},
+            // a list keeps the order of the simple sets, which a Python set would lose
+            [](const AbstractCompositeSet &x){
+                return std::vector<AbstractSimpleSetPtr_t>(x.simple_sets->begin(), x.simple_sets->end());
+            },
             [](AbstractCompositeSet &x, SimpleSetSet_t const &v){x.simple_sets = make_shared_simple_set_set(v);})
         .def("is_empty", &AbstractCompositeSet::is_empty)
         .def("is_disjoint", &AbstractCompositeSet::is_disjoint)

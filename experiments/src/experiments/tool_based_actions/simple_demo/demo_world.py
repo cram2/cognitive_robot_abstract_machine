@@ -8,7 +8,9 @@ import math
 from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Arm
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Color, Scale
@@ -74,10 +76,10 @@ def parse_object(stl_file_name: str, color: Color | None = None) -> World:
     :return: A world containing the mesh.
     """
     object_world = STLParser(
-        f"package://iai_objects/objects/{stl_file_name}"
+        file_path=f"package://iai_objects/objects/{stl_file_name}"
     ).create_world()
     if color is not None:
-        object_world.root.visual.dye_shapes(color)
+        object_world.root.visual.dye_shapes(color=color)
     return object_world
 
 
@@ -88,21 +90,21 @@ def attach_sponge(world: World, arm: Arm) -> Body:
     :return: The sponge body inside ``world``.
     """
     sponge_body = Body(
-        name=PrefixedName("sponge"),
-        collision=ShapeCollection([Box(scale=Scale(0.05, 0.05, 0.05))]),
+        name=PrefixedName(name="sponge"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.05, y=0.05, z=0.05))]),
         visual=ShapeCollection(
-            [Box(scale=Scale(0.05, 0.05, 0.05), color=SPONGE_COLOR)]
+            shapes=[Box(scale=Scale(x=0.05, y=0.05, z=0.05), color=SPONGE_COLOR)]
         ),
     )
     tool_frame = arm.end_effector.tool_frame
     connection = FixedConnection(
         parent=tool_frame,
         child=sponge_body,
-        parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             reference_frame=tool_frame, **WIPE_MOUNT
         ),
     )
     with world.modify_world():
-        world.add_kinematic_structure_entity(sponge_body)
-        world.add_connection(connection)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=sponge_body)
+        world.add_connection(connection=connection)
     return sponge_body

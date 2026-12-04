@@ -12,7 +12,7 @@ from typing_extensions import TypeVar, Any, Sequence
 from krrood.patterns.classproperty import classproperty
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
-from cramph.data_types import ObservationStateValue
+from cramph.data_types import Framework, ObservationStateValue
 from cramph.node import StatechartNode
 from krrood.entity_query_language.predicate import Triple
 from segmind.datastructures.events import MotionEvent, DetectionEvent, RotationEvent
@@ -111,6 +111,17 @@ class SegmindContext(ContextExtension):
 class AbstractDetector(EndedByOwner, StatechartNode, ABC):
     """
     Abstract base class for all detectors.
+
+    .. warning::
+        A subclass lists this class before every other base that derives from
+        :class:`~cramph.node.StatechartNode`, since a dataclass takes a field's default
+        from the first such base.
+    """
+
+    ticking_framework: Framework | None = Framework.SEGMIND
+    """
+    segmind, which ticks every detector, see
+    :attr:`~cramph.node.StatechartNode.ticking_framework`.
     """
 
     tracked_object: Body | None = None
@@ -245,7 +256,9 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
         """
         return {
             body
-            for end_effector in world.get_semantic_annotations_by_type(EndEffector)
+            for end_effector in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=EndEffector
+            )
             for body in end_effector.bodies
         }
 

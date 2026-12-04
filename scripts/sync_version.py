@@ -31,9 +31,26 @@ class RepositoryFile(StrEnum):
     The repository's one version, at its root.
     """
 
+
+class MetadataFile(StrEnum):
+    """
+    The files at the root of a package's directory whose change makes uv rebuild the
+    package's metadata unless the package declares other cache keys.
+    """
+
     PYPROJECT = "pyproject.toml"
     """
-    A package's metadata, at the root of the package's directory.
+    A package's metadata.
+    """
+
+    SETUP_SCRIPT = "setup.py"
+    """
+    A setuptools package's build script.
+    """
+
+    SETUP_CONFIGURATION = "setup.cfg"
+    """
+    A setuptools package's declarative configuration.
     """
 
 
@@ -185,7 +202,16 @@ class VersionedPackage:
         """
         :return: The package's ``pyproject.toml``.
         """
-        return self.directory / RepositoryFile.PYPROJECT
+        return self.directory / MetadataFile.PYPROJECT
+
+    @property
+    def cache_keys(self) -> list[str]:
+        """
+        :return: The files, relative to the package's directory, whose change makes uv
+            rebuild the package's metadata: those of :class:`MetadataFile` and the
+            version module, so uv sees a new version.
+        """
+        return [*MetadataFile, self.version_file.relative_to(self.directory).as_posix()]
 
     def version_module_text(self, *, version: str) -> str:
         """
@@ -207,9 +233,12 @@ class VersionedPackage:
             optional dependency on a sibling bounded to ``==version`` if it is released together
             with this package and to ``>=version`` otherwise, and the declared version, if
             any, set to ``version``. A bound already there is replaced; extras and markers
-            stay, and so does everything else in the file.
+            stay, and so does everything else in the file. A package with a version
+            module declares :attr:`cache_keys`.
         """
         text = self.pyproject_file.read_text()
+        if self.has_version_module:
+            text = self.declare_cache_keys(text=text)
         if self.pyproject.declared_version is not None:
             text = self.replace_declared_version(text=text, version=version)
         for declaration in DependencyDeclaration:
@@ -231,6 +260,31 @@ class VersionedPackage:
                     ),
                 )
         return text
+
+    def declare_cache_keys(self, *, text: str) -> str:
+        """
+        :param text: The content of the package's ``pyproject.toml``.
+        :return: ``text`` whose ``[tool.uv]`` table declares :attr:`cache_keys` instead
+            of any cache keys declared before; the table is added if it is missing.
+        """
+        entries = "".join(f'    {{ file = "{key}" }},\n' for key in self.cache_keys)
+        declaration = f"{PyprojectKey.CACHE_KEYS} = [\n{entries}]"
+        declared = re.compile(
+            rf"^{PyprojectKey.CACHE_KEYS}\s*=\s*\[[^\]]*\]", re.MULTILINE
+        )
+        if declared.search(text):
+            return declared.sub(lambda _: declaration, text, count=1)
+        table = f"[{PyprojectKey.TOOL}.{PyprojectKey.UV}]"
+        header = re.search(rf"^{re.escape(table)}[^\n]*\n", text, re.MULTILINE)
+        if header is not None:
+            return f"{text[: header.end()]}{declaration}\n{text[header.end() :]}"
+        subtable = re.search(rf"^{re.escape(table[:-1])}\.", text, re.MULTILINE)
+        if subtable is not None:
+            return (
+                f"{text[: subtable.start()]}{table}\n{declaration}\n\n"
+                f"{text[subtable.start() :]}"
+            )
+        return f"{text.rstrip()}\n\n{table}\n{declaration}\n"
 
     @staticmethod
     def replace_declared_version(*, text: str, version: str) -> str:

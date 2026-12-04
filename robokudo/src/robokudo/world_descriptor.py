@@ -15,7 +15,9 @@ from pathlib import Path
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import (
@@ -46,7 +48,11 @@ class ObjectSpec:
     """
 
     name: str
-    pose: HomogeneousTransformationMatrix
+    pose: HomogeneousTransformationMatrix3Dimensional
+    """
+    The pose of the object in its parent's frame.
+    """
+
     mesh_path: Path | None = None
     box_scale: Scale | None = None
     cylinder_width: float | None = None
@@ -69,7 +75,11 @@ class RegionSpec:
     """
 
     name: str
-    pose: HomogeneousTransformationMatrix
+    pose: HomogeneousTransformationMatrix3Dimensional
+    """
+    The pose of the object in its parent's frame.
+    """
+
     box_scale: Scale
     parent_name: str | None = None
     color: Color = field(default_factory=Color)
@@ -86,7 +96,7 @@ class CameraPlacement:
     Camera annotation whose optical root will be attached to the parent.
     """
 
-    parent_T_camera: HomogeneousTransformationMatrix
+    parent_T_camera: HomogeneousTransformationMatrix3Dimensional
     """
     Optical-frame pose relative to the selected parent body.
     """
@@ -136,7 +146,7 @@ class BaseWorldDescriptor:
         center_x = (bb.min_x + bb.max_x) / 2
         center_y = (bb.min_y + bb.max_y) / 2
         center_z = (bb.min_z + bb.max_z) / 2
-        mesh.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             -center_x, -center_y, -center_z, 0, 0, 0
         )
 
@@ -155,19 +165,19 @@ class BaseWorldDescriptor:
 
                 if spec.mesh_path is not None:
                     mesh = Mesh(
-                        origin=HomogeneousTransformationMatrix(),
+                        origin=HomogeneousTransformationMatrix3Dimensional(),
                         filename=str(spec.mesh_path),
                     )
                     if spec.center_mesh:
                         self._center_mesh_origin(mesh=mesh)
-                    box = mesh.local_frame_bounding_box.as_shape()
+                    box = mesh.local_frame_bounding_box.to_box()
                     shapes = [box, mesh]
-                    collision = ShapeCollection([box])
+                    collision = ShapeCollection(shapes=[box])
                 else:
                     if spec.box_scale is not None:
                         box = Box(scale=spec.box_scale, color=spec.color)
                         shapes = [box]
-                        collision = ShapeCollection([box])
+                        collision = ShapeCollection(shapes=[box])
                     elif (
                         spec.cylinder_width is not None
                         and spec.cylinder_height is not None
@@ -178,20 +188,22 @@ class BaseWorldDescriptor:
                             color=spec.color,
                         )
                         shapes = [cylinder]
-                        collision = ShapeCollection([cylinder])
+                        collision = ShapeCollection(shapes=[cylinder])
                     else:
                         raise ObjectGeometryMissing(object_name=spec.name)
 
                 body = Body(
                     name=PrefixedName(name=spec.name),
-                    visual=ShapeCollection(shapes),
+                    visual=ShapeCollection(shapes=shapes),
                     collision=collision,
                 )
                 connection = Connection6DoF.create_with_dofs(
                     parent=root, child=body, world=self.world
                 )
-                self.world.add_connection(connection)
-                self.world.add_semantic_annotation(PredefinedObject(body=body))
+                self.world.add_connection(connection=connection)
+                self.world.add_semantic_annotation(
+                    semantic_annotation=PredefinedObject(body=body)
+                )
                 connections[spec.name] = connection
 
         # Set origins in a separate modification block so FK is compiled first
@@ -215,12 +227,14 @@ class BaseWorldDescriptor:
                 region = Region(name=PrefixedName(name=spec.name))
                 area = ShapeCollection()
                 area.reference_frame = region
-                area.append(box)
+                area.append(shape=box)
                 region.area = area
 
                 parent = root
                 if spec.parent_name is not None:
-                    parent_candidates = self.world.get_bodies_by_name(spec.parent_name)
+                    parent_candidates = self.world.get_bodies_by_name(
+                        name=spec.parent_name
+                    )
                     if len(parent_candidates) == 0:
                         raise RegionParentMissing(
                             region_name=spec.name, parent_name=spec.parent_name
@@ -230,7 +244,7 @@ class BaseWorldDescriptor:
                 connection = Connection6DoF.create_with_dofs(
                     parent=parent, child=region, world=self.world
                 )
-                self.world.add_connection(connection)
+                self.world.add_connection(connection=connection)
                 connections[spec.name] = connection
 
         # Set origins in a separate modification block so FK is compiled first
@@ -255,11 +269,11 @@ class BaseWorldDescriptor:
                 child=camera.root,
                 world=self.world,
             )
-            self.world.add_connection(connection)
-            self.world.add_semantic_annotation(camera)
+            self.world.add_connection(connection=connection)
+            self.world.add_semantic_annotation(semantic_annotation=camera)
 
         with self.world.modify_world():
-            connection.origin = HomogeneousTransformationMatrix(
+            connection.origin = HomogeneousTransformationMatrix3Dimensional(
                 data=placement.parent_T_camera,
                 reference_frame=parent,
                 child_frame=camera.root,
@@ -271,7 +285,7 @@ class BaseWorldDescriptor:
         Get list of pre-defined objects.
         """
         predefined_object_annotations = self.world.get_semantic_annotations_by_type(
-            PredefinedObject
+            semantic_annotation_type=PredefinedObject
         )
         return list(
             [

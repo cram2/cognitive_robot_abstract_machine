@@ -62,6 +62,8 @@ jobs:
 
       - name: Install dependencies
         uses: ./cognitive_robot_abstract_machine/.github/actions/install-workspace
+        with:
+          optional-packages: ${{ format('{0},{1}', contains(fromJSON(inputs.libraries), 'robokudo') && 'robokudo' || '', contains(fromJSON(inputs.libraries), 'semantic_digital_twin') && 'semantic_digital_twin' || '') }}
 
       - name: Check the changed code against the rules that have a checker
         # The check pre-commit runs, over the lines the pull request changes, so it holds
@@ -75,15 +77,6 @@ jobs:
           git fetch --quiet --deepen=1 origin "$GITHUB_REF"
           krrood check --since HEAD^1
 
-      - name: Install drake
-        if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
-        env:
-          UV_CACHE_DIR: /opt/ros/.uv_cache
-        run: |
-          cd cognitive_robot_abstract_machine
-          source /opt/ros/cram-env/bin/activate
-          uv pip install drake
-
       - name: Install usd-core
         if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
         env:
@@ -93,16 +86,6 @@ jobs:
           source /opt/ros/cram-env/bin/activate
           # Optional for semantic_digital_twin, so its USD tests only run where it is installed
           uv pip install usd-core
-
-      - name: Install robokudo optional requirements
-        if: ${{ contains(fromJSON(inputs.libraries), 'robokudo') }}
-        env:
-          UV_CACHE_DIR: /opt/ros/.uv_cache
-        run: |
-          cd cognitive_robot_abstract_machine
-          source /opt/ros/cram-env/bin/activate
-          # --no-sources keeps the editable workspace packages from being reinstalled from their paths.
-          uv pip install -r robokudo/pyproject.toml --extra dev --no-sources
 
       - name: Restore cache
         uses: actions/cache/restore@v4

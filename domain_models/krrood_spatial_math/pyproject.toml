@@ -7,7 +7,7 @@ name = "krrood_spatial_math"
 authors = [
     { name = "Simon Stelter", email = "stelter@uni-bremen.de" },
 ]
-description = "Points, vectors, rotations and transformations in Cartesian frames."
+description = "Spaces, the coordinate systems and frames on them, the points given in those, and the changes between coordinate systems; with casadi, vectors, rotations and transformations in Cartesian frames."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 classifiers = [
@@ -15,7 +15,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 keywords = ["robotics", "geometry", "spatial"]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
     "krrood-core>=26.11.0",
@@ -44,3 +44,11 @@ include = ["krrood_spatial_math*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "krrood_spatial_math._version.__version__" }
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood_spatial_math/_version.py" },
+]
