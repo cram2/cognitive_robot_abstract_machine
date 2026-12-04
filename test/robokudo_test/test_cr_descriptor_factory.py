@@ -5,7 +5,15 @@ Verify camera reader descriptors select registered interfaces and configurations
 from __future__ import annotations
 
 # %% Imports
+from unittest.mock import Mock
+
+import cv2
 import pytest
+from robokudo.annotators.collection_reader import CollectionReaderAnnotator
+from robokudo.descriptors.analysis_engines.demo_usb_camera import AnalysisEngine
+from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
+    OpenCVCameraConfig,
+)
 from robokudo.descriptors.camera_configs.config_mongodb_playback import (
     MongoCameraConfig,
 )
@@ -67,3 +75,27 @@ class TestCrDescriptorFactory(object):
             CollectionReaderDescriptorFactory.create_descriptor(
                 camera="mongo", invalid_config_key="any_value"
             )
+
+
+# %% USB camera demo
+
+
+def test_usb_camera_demo_builds_with_real_opencv_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The demo creates its camera reader using the registered OpenCV configuration.
+    """
+    capture = Mock(spec=cv2.VideoCapture)
+    capture.isOpened.return_value = True
+    capture.get.return_value = -1.0
+    monkeypatch.setattr(cv2, "VideoCapture", Mock(return_value=capture))
+
+    pipeline = AnalysisEngine().implementation()
+
+    reader = next(
+        child
+        for child in pipeline.children
+        if isinstance(child, CollectionReaderAnnotator)
+    )
+    assert type(reader.descriptor.parameters.camera_configuration) is OpenCVCameraConfig
