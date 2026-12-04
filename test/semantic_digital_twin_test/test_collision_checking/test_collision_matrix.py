@@ -1557,7 +1557,9 @@ class TestDefaultStateOfRobot:
     def test_every_degree_of_freedom_is_centred_in_its_position_limits(
         self, pr2_world_state_reset
     ):
-        robot = pr2_world_state_reset.get_semantic_annotations_by_type(PR2)[0]
+        robot = pr2_world_state_reset.get_semantic_annotations_by_type(
+            semantic_annotation_type=PR2
+        )[0]
         rule = AllowDefaultInCollision(
             robot=robot, bodies=pr2_world_state_reset.bodies_with_collision
         )
