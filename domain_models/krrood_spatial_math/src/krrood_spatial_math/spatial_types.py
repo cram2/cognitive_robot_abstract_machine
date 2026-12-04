@@ -89,7 +89,7 @@ class SpatialFrameKey(StrEnum):
     """The entity a transformation points at."""
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
     """
     A symbolic matrix of spatial mathematics, given relative to a
@@ -1014,7 +1014,7 @@ class HomogeneousTransformationMatrix3Dimensional(
         return super().__hash__()
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class RotationMatrix(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Orientation,
@@ -2197,7 +2197,7 @@ class LineSegment3Dimensional(LineSegment[Line3Dimensional]):
         return direction
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class Quaternion(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Orientation,
@@ -2539,7 +2539,7 @@ class Quaternion(
         )
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class AxisAngle(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Orientation,
@@ -3336,7 +3336,7 @@ class ScrewAxis(RigidMotionRate):
         return self._integrate(parameter_change=position)
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class Pose3Dimensional(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Pose,

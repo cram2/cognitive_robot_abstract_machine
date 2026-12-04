@@ -48,7 +48,7 @@ class GraspCandidate:
 
     def __post_init__(self):
         if self.grasp_pose.reference_frame is None:
-            raise MissingReferenceFrameError(self.grasp_pose)
+            raise MissingReferenceFrameError(spatial_type=self.grasp_pose)
         if self.grasp_pose.reference_frame is not self.graspable.root:
             raise ReferenceFrameMismatchError(
                 expected_frame=self.graspable.root,

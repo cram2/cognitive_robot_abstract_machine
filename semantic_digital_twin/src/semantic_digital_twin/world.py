@@ -2972,7 +2972,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
         :return: The spatial object, of the same type, expressed in the target frame.
         """
         if spatial_object.reference_frame is None:
-            raise MissingReferenceFrameError(spatial_object)
+            raise MissingReferenceFrameError(spatial_type=spatial_object)
         if spatial_object.reference_frame == target_frame:
             return spatial_object
         target_frame_T_reference_frame = self.compute_forward_kinematics(
