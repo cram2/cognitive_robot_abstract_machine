@@ -586,7 +586,7 @@ assert np.allclose(b_T_a.position.vector3, -(a_T_b.rotation_matrix.T.to_coordina
 
 # for a plain 4x4 array of numbers, without building an expression:
 numeric = HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-    np.asarray(a_T_b)
+    f1_T_f2=np.asarray(a_T_b)
 )
 assert np.allclose(numeric, b_T_a)
 ```
@@ -677,7 +677,9 @@ angle_colors = dict(roll="#d62728", pitch="#2ca02c", yaw="#1f77b4")
 
 def oriented(angles):
     return RotationMatrix.from_rpy(
-        *(math.radians(angles[name]) for name in ("roll", "pitch", "yaw"))
+        roll=math.radians(angles["roll"]),
+        pitch=math.radians(angles["pitch"]),
+        yaw=math.radians(angles["yaw"]),
     )
 
 
@@ -947,7 +949,7 @@ q = Quaternion.from_rpy(roll=0.3, pitch=0.4, yaw=0.5)
 print("q: ", [round(value, 3) for value in q.to_list()])
 print("-q:", [round(value, 3) for value in (-q).to_list()])
 assert np.allclose(q.to_coordinate_change(), (-q).to_coordinate_change())
-assert abs(float(q.rotational_distance(-q))) < 1e-6
+assert abs(float(q.rotational_distance(other=-q))) < 1e-6
 ```
 
 ## From a displacement to a transformation
@@ -974,8 +976,11 @@ screw = ScrewAxis(
 position = 2.0
 displacement = screw.to_displacement(position=position)
 rotation_vector = displacement.rotation_vector
+translation = displacement.translation
 end_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle(
-    *displacement.translation[:3],
+    x=translation[0],
+    y=translation[1],
+    z=translation[2],
     axis=rotation_vector / rotation_vector.norm(),
     angle=rotation_vector.norm(),
 )
