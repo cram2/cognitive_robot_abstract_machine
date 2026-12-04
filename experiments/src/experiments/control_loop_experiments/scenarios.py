@@ -305,7 +305,7 @@ class BenchmarkScenarioName(StrEnum):
     DEEPLY_NESTED_CASCADE = "deeply_nested_cascade"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BenchmarkScenario(ABC):
     """
     One motion whose control loop is measured.
@@ -344,7 +344,7 @@ class BenchmarkScenario(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CartesianGoalScenario(BenchmarkScenario):
     """
     Moves one gripper backwards, with nothing else active.
@@ -382,7 +382,7 @@ class CartesianGoalScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CollisionAvoidanceScenario(BenchmarkScenario):
     """
     Reaches around a table sized box, so collisions are checked in every cycle.
@@ -445,7 +445,7 @@ class CollisionAvoidanceScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ApartmentDrivingScenario(BenchmarkScenario):
     """
     Drives the base two meters through a fully loaded apartment.
@@ -486,7 +486,7 @@ class ApartmentDrivingScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KitchenPointingScenario(BenchmarkScenario):
     """
     Drives through a kitchen while keeping the camera on a fridge handle and folding the
@@ -572,7 +572,7 @@ class KitchenPointingScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LongSequenceScenario(BenchmarkScenario):
     """
     Reaches a chain of waypoints with both grippers while avoiding self collisions.
@@ -618,7 +618,7 @@ class LongSequenceScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DeeplyNestedCascadeScenario(BenchmarkScenario):
     """
     Reaches a chain of waypoints, each buried under many nested sequences behind steps
@@ -708,7 +708,7 @@ Every scenario the control loop can be measured on, by name.
 # %% running a scenario
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IsolatedBenchmarkSession(AbstractContextManager):
     """
     Gives one measurement a ros node and a symbol graph of its own.

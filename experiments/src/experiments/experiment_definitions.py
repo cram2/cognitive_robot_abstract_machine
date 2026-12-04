@@ -79,7 +79,7 @@ class RunStatus(StrEnum):
     REFUSED = "refused"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IncompatibleUnitConversionError(DataclassException):
     """
     Raised when a :class:`MeanAndStandardDeviation` is converted to or from a unit that
@@ -106,7 +106,7 @@ class IncompatibleUnitConversionError(DataclassException):
         return "Only convert between units that are both durations, with Unit.seconds."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeanAndStandardDeviation:
     """
     Class that represents a mean and standard deviation for tables that will be directly
@@ -165,7 +165,7 @@ class MeanAndStandardDeviation:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class VolumeBound(Bounds[float]):
     """
     A :class:`Bounds` interval known to contain some volume, for tables that report a
@@ -179,7 +179,7 @@ class VolumeBound(Bounds[float]):
         return f"[{round(self.lower, 4)}, {round(self.upper, 4)}]"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PercentageBound(Bounds[float]):
     """
     A :class:`Bounds` interval, in percent, bounding the ratio of two
@@ -212,7 +212,7 @@ class PercentageBound(Bounds[float]):
         return cls(lower=lower, upper=upper)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExperimentResult:
     """
     Class for results from experiments.
@@ -293,7 +293,7 @@ class RowIsNotAnExperimentResult(Exception):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExperimentsTable:
     """
     A collection of experiments ready to be presented as a table in a scientific
@@ -377,7 +377,7 @@ class ExperimentsTable:
         return value
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TypstRenderer:
     """
     Represents a renderer for converting an ExperimentsTable into Typst markup.

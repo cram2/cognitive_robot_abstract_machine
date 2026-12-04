@@ -78,7 +78,7 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AnnotatedBody:
     """
     One semantic annotation the loader attached to the kitchen, described for display.
@@ -98,7 +98,7 @@ class AnnotatedBody:
         return f"{self.annotation_type:<28} -> {self.body_name}"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KitchenSceneSummary:
     """
     A human-readable summary of a loaded kitchen world.
@@ -215,7 +215,7 @@ def _start_rviz_publisher(
     return spinner
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CounterSurface:
     """
     The horizontal top surface of a kitchen counter, expressed in the world frame, that

@@ -29,7 +29,7 @@ from experiments.random_events_experiments.task_condition_survey.task_conditions
 # %% what ManiSkill calls its predicates
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ManiSkillPredicateVocabulary(PredicateVocabulary):
     """
     Classifies the predicates ManiSkill's success conditions apply.
@@ -60,19 +60,19 @@ class ManiSkillPredicateVocabulary(PredicateVocabulary):
     """
 
     name_rules: tuple[PredicateNameRule, ...] = (
-        PredicateNameRule("norm", PredicateKind.CONTINUOUS),
-        PredicateNameRule("dist", PredicateKind.CONTINUOUS),
-        PredicateNameRule("angle", PredicateKind.CONTINUOUS),
-        PredicateNameRule("contact_forces", PredicateKind.CONTINUOUS),
-        PredicateNameRule("_thresh", PredicateKind.CONTINUOUS),
-        PredicateNameRule("pose.p", PredicateKind.CONTINUOUS),
-        PredicateNameRule("qpos", PredicateKind.CONTINUOUS),
-        PredicateNameRule("qvel", PredicateKind.CONTINUOUS),
-        PredicateNameRule("is_grasp", PredicateKind.DISCRETE),
-        PredicateNameRule("is_static", PredicateKind.CONTINUOUS),
-        PredicateNameRule("contact", PredicateKind.DISCRETE),
-        PredicateNameRule("is_", PredicateKind.DISCRETE),
-        PredicateNameRule("has_", PredicateKind.DISCRETE),
+        PredicateNameRule(marker="norm", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="dist", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="angle", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="contact_forces", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="_thresh", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="pose.p", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="qpos", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="qvel", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="is_grasp", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="is_static", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="contact", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="is_", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="has_", kind=PredicateKind.DISCRETE),
     )
     """
     Rules recognising the long tail of per-task predicates by naming convention,
@@ -83,7 +83,7 @@ class ManiSkillPredicateVocabulary(PredicateVocabulary):
 # %% reading the suite
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ManiSkillConditionSurvey(ComputedConditionReader):
     """
     Reads every ManiSkill task's success condition.

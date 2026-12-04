@@ -79,7 +79,7 @@ class StatedOutcome(ABC):
         """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ReturnedValue(StatedOutcome):
     """
     The outcome is the returned expression itself.
@@ -89,7 +89,7 @@ class ReturnedValue(StatedOutcome):
         return returned
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ReturnedEntry(StatedOutcome):
     """
     The outcome is one named entry of a returned mapping, which also carries
@@ -126,7 +126,7 @@ class ReturnedEntry(StatedOutcome):
 # %% quantifying a condition over the objects a scene provides
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class QuantifiedCondition:
     """
     A condition together with the object of a scene it is quantified over.
@@ -163,7 +163,7 @@ class QuantifiedCondition:
 # %% reading a success condition
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionExtractor:
     """
     Recovers the EQL condition a task's condition method states, from its syntax tree.
@@ -929,7 +929,7 @@ class ConditionExtractor:
 # %% reading a task suite
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SuiteSourceNotFound(DataclassException):
     """
     Raised when a suite's task definitions cannot be located, since a survey of a suite
@@ -951,7 +951,7 @@ class SuiteSourceNotFound(DataclassException):
         return f"Install {self.package_name} and run the survey again."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TaskConditionReader(ABC):
     """
     Reads the success condition every task of one suite states.
@@ -1025,7 +1025,7 @@ class TaskConditionReader(ABC):
         return pathlib.Path(specification.origin).parent / tasks_within
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ComputedConditionReader(TaskConditionReader):
     """
     Reads the conditions of a suite whose tasks compute and return their outcome.

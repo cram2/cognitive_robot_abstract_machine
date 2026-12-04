@@ -95,7 +95,7 @@ the gripper away from.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AttachedPlacementRegion(ExperimentResult):
     """
     One placement region attached to a task's world as a Region, with the summary
@@ -138,7 +138,7 @@ class AttachedPlacementRegion(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementRegionAttacher:
     """
     Reads the placement regions a set of RoboCasa tasks resolve and attaches each as a
@@ -201,7 +201,7 @@ class PlacementRegionAttacher:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementRegionFidelity(ExperimentResult):
     """
     How closely a placement region's axis-aligned random_events representation matches
@@ -245,7 +245,7 @@ class PlacementRegionFidelity(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementRegionFidelityMeasurer:
     """
     Measures how faithfully an axis-aligned random_events representation captures the
@@ -356,7 +356,7 @@ class PlacementRegionFidelityMeasurer:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AttachedForbiddenZone(ExperimentResult):
     """
     One gripper exclusion zone attached to a task's world as a Region, with the summary
@@ -394,7 +394,7 @@ class AttachedForbiddenZone(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ForbiddenZoneAttacher:
     """
     Reads the gripper exclusion zones a set of RoboCasa tasks' success conditions
@@ -468,7 +468,7 @@ class ForbiddenZoneAttacher:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class JointOpennessInterval(ExperimentResult):
     """
     The physical range of a fixture's door joint, with the sub intervals of it RoboCasa
@@ -533,7 +533,7 @@ class JointOpennessInterval(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ScalarStateExporter:
     """
     Exports the physical open and closed intervals of the door joints a set of RoboCasa
@@ -627,7 +627,7 @@ class StateValueKind(enum.Enum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiscreteFixtureState(ExperimentResult):
     """
     One entry of a fixture's device state, as returned by its own ``get_state``.
@@ -659,7 +659,7 @@ class DiscreteFixtureState(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SymbolicStateExporter:
     """
     Exports the discrete device state a set of RoboCasa tasks' fixtures resolve.
@@ -807,7 +807,9 @@ def main() -> None:
     write_manifest(placements, output_directory, "placement_regions.json")
     print(f"attached {len(placements)} placement regions")
     print(
-        TypstRenderer(ExperimentsTable(placements)).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=placements)
+        ).render_figure(
             "Placement regions RoboCasa resolved for the surveyed tasks, attached to "
             "each task's world as semantic_digital_twin Regions."
         )
@@ -821,7 +823,9 @@ def main() -> None:
     )
     print(f"measured {len(placement_fidelity)} placement region fidelities")
     print(
-        TypstRenderer(ExperimentsTable(placement_fidelity)).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=placement_fidelity)
+        ).render_figure(
             "Intersection over union between each placement region's oriented "
             "footprint and its axis-aligned random_events representation, for the "
             "surveyed tasks."
@@ -832,7 +836,9 @@ def main() -> None:
     write_manifest(forbidden_zones, output_directory, "forbidden_zones.json")
     print(f"attached {len(forbidden_zones)} forbidden zones")
     print(
-        TypstRenderer(ExperimentsTable(forbidden_zones)).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=forbidden_zones)
+        ).render_figure(
             "Gripper exclusion zones RoboCasa's success conditions resolved for the "
             "surveyed tasks, attached to each task's world as semantic_digital_twin "
             "Regions."
@@ -843,7 +849,9 @@ def main() -> None:
     write_manifest(joint_intervals, output_directory, "joint_openness.json")
     print(f"wrote {len(joint_intervals)} joint openness intervals")
     print(
-        TypstRenderer(ExperimentsTable(joint_intervals)).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=joint_intervals)
+        ).render_figure(
             "Physical open and closed intervals of the door joints RoboCasa resolved "
             "for the surveyed tasks."
         )
@@ -855,7 +863,9 @@ def main() -> None:
     write_manifest(device_states, output_directory, "discrete_state.json")
     print(f"wrote {len(device_states)} discrete device state entries")
     print(
-        TypstRenderer(ExperimentsTable(device_states)).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=device_states)
+        ).render_figure(
             "Discrete device state RoboCasa resolved for the surveyed tasks."
         )
     )

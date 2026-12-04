@@ -54,7 +54,7 @@ def _default_mesh_decomposer() -> VHACDMeshDecomposer:
 # %% obstacle containment
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObstacleContainmentChecker:
     """
     Checks whether world-frame points fall inside a single obstacle shape.
@@ -106,14 +106,14 @@ class ObstacleContainmentChecker:
         )
         world_mesh = shape.mesh_in_frame(target_frame=target_frame)
         if world_mesh.is_watertight:
-            return cls([world_mesh], world_bounding_box)
+            return cls(world_meshes=[world_mesh], world_bounding_box=world_bounding_box)
 
         decomposer = mesh_decomposer or _default_mesh_decomposer()
         world_meshes = [
             piece.mesh_in_frame(target_frame=target_frame)
             for piece in decomposer.apply_to_shape(shape=shape)
         ]
-        return cls(world_meshes, world_bounding_box)
+        return cls(world_meshes=world_meshes, world_bounding_box=world_bounding_box)
 
     def contains(self, points: np.ndarray) -> np.ndarray:
         """
@@ -134,7 +134,7 @@ class ObstacleContainmentChecker:
 # %% Monte Carlo sampling
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MonteCarloFreeSpaceSampler:
     """
     Estimates free-space volume by uniformly sampling points inside a search-space

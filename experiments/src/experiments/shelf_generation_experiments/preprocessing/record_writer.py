@@ -10,7 +10,7 @@ from krrood.ormatic.data_access_objects.helper import to_dao
 
 
 # %% batched record writing
-@dataclass
+@dataclass(kw_only=True)
 class BatchedRecordWriter:
     """
     Stores records one at a time, committing and detaching them periodically.

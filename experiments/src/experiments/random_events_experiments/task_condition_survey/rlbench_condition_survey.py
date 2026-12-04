@@ -39,7 +39,7 @@ from experiments.random_events_experiments.task_condition_survey.task_conditions
 # %% what RLBench calls its predicates
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RLBenchPredicateVocabulary(PredicateVocabulary):
     """
     Classifies the conditions RLBench's tasks register.
@@ -80,7 +80,7 @@ class RLBenchPredicateVocabulary(PredicateVocabulary):
 # %% reading the suite
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RLBenchConditionSurvey(TaskConditionReader):
     """
     Reads every RLBench task's success condition from the conditions it registers.

@@ -457,7 +457,7 @@ def question_catalogue() -> list[MutagenesisQuestion]:
 # %% asking one question of a fitted circuit
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisDoQuery:
     """
     Fits a relational circuit on molecules, grounds it against one question, and reads

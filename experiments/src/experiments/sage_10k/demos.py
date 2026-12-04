@@ -53,7 +53,7 @@ from cramph.composites import Sequence
 from cramph.node import StatechartNode
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kAbstractDemoHSRB:
     """
     Base class for all Sage10k demos with the HSRB robot.
@@ -175,7 +175,7 @@ class Sage10kAbstractDemoHSRB:
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kGymDemo(Sage10kAbstractDemoHSRB):
     """
     Collect a bottle from the bench and put it in the bin.
@@ -290,7 +290,7 @@ class Sage10kGymDemo(Sage10kAbstractDemoHSRB):
         return plan
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kTVStudioDemo(Sage10kAbstractDemoHSRB):
     """
     Get the book from the table and present it to the audience.
@@ -372,7 +372,7 @@ class Sage10kTVStudioDemo(Sage10kAbstractDemoHSRB):
         return Sequence(nodes=[open_door, mpa, present_book])
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kCraftsmanLobbyDemo(Sage10kAbstractDemoHSRB):
     """
     Put something to read next to the clean couch.
@@ -468,7 +468,7 @@ class Sage10kCraftsmanLobbyDemo(Sage10kAbstractDemoHSRB):
         return Sequence(nodes=[open_door, mpu, mpp])
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kTropicalWarehouse(Sage10kAbstractDemoHSRB):
     """
     Fetch me a cup from the warehouse.
@@ -557,7 +557,7 @@ class Sage10kTropicalWarehouse(Sage10kAbstractDemoHSRB):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kVaporwave(Sage10kAbstractDemoHSRB):
     """
     Fetch me a cup from the warehouse.
@@ -643,7 +643,7 @@ class Sage10kVaporwave(Sage10kAbstractDemoHSRB):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kEclecticResidence(Sage10kAbstractDemoHSRB):
     """
     Fetch me a cup from the warehouse.
@@ -740,7 +740,7 @@ class Sage10kEclecticResidence(Sage10kAbstractDemoHSRB):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
     """
     Moves an object from one place to another in the southwestern store scene.
@@ -884,7 +884,7 @@ class Sage10kSouthwesternStoreDemo(Sage10kAbstractDemoHSRB):
         self.remove_rooted_annotations(benches.evaluate())
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
     """
     Moves an object from one place to another in the brutalist store scene.
@@ -1006,7 +1006,7 @@ class Sage10kBrutalistStoreDemo(Sage10kAbstractDemoHSRB):
         return main_entrance
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kAmericanBuffetDemo(Sage10kAbstractDemoHSRB):
     """
     Moves an object from one place to another in the American buffet restaurant scene.

@@ -75,7 +75,7 @@ class ProductAlgebraOperation(enum.Enum):
         return len(inspect.signature(self.value).parameters) == 2
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RandomEventFactory:
     """
     Generates random events over a mix of symbolic and continuous variables for the
@@ -180,7 +180,7 @@ class RandomEventFactory:
         return closed(lower, upper)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProductAlgebraScalabilityExperimentResult(ExperimentResult):
     """
     Raw measurements from a single pass over all product algebra operations.
@@ -283,7 +283,7 @@ class ProductAlgebraScalabilityExperimentResult(ExperimentResult):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProductAlgebraScalabilityAggregateResult(ExperimentResult):
     """
     Aggregated statistics over multiple product algebra measurement runs at a fixed
@@ -390,7 +390,7 @@ class ProductAlgebraScalabilityAggregateResult(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CompositeSetOperationMeasurement:
     """
     Wall-clock duration and resulting simple set count of a single algebraic operation.
@@ -419,7 +419,9 @@ def time_composite_set_operation(
     begin = time.perf_counter()
     result = operation()
     duration = time.perf_counter() - begin
-    return CompositeSetOperationMeasurement(round(duration, 6), len(result.simple_sets))
+    return CompositeSetOperationMeasurement(
+        duration=round(duration, 6), resulting_simple_sets=len(result.simple_sets)
+    )
 
 
 def product_algebra_scalability_experiment(
@@ -436,7 +438,9 @@ def product_algebra_scalability_experiment(
     :return: Timing and structural measurements for this single run.
     """
     factory = RandomEventFactory(
-        number_of_variables, domain_size, number_of_simple_sets
+        number_of_variables=number_of_variables,
+        domain_size=domain_size,
+        number_of_simple_sets=number_of_simple_sets,
     )
     variables = factory.make_variables()
     event_a = factory.make_event(variables)
@@ -552,7 +556,7 @@ class ScalabilityFactor(enum.Enum):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ScalabilitySweep:
     """
     Aggregate results produced by varying a single factor, ready to be summarized
@@ -591,7 +595,7 @@ class ScalabilitySweep:
         return [row.total_resulting_simple_sets for row in self.rows]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ScalabilitySummaryPlot:
     """
     Renders every scalability sweep into a single summary figure.
@@ -684,7 +688,7 @@ def main():
     simple_set_counts = [1, 2, 5, 10, 20, 30, 40, 50, 65, 80, 100]
 
     variable_table = ExperimentsTable(
-        [
+        experiments=[
             run_scalability_experiment(
                 number_of_variables,
                 baseline_domain_size,
@@ -696,7 +700,7 @@ def main():
         ]
     )
     domain_size_table = ExperimentsTable(
-        [
+        experiments=[
             run_scalability_experiment(
                 baseline_number_of_variables,
                 domain_size,
@@ -706,7 +710,7 @@ def main():
         ]
     )
     simple_set_table = ExperimentsTable(
-        [
+        experiments=[
             run_scalability_experiment(
                 baseline_number_of_variables,
                 baseline_domain_size,
@@ -719,7 +723,7 @@ def main():
     )
 
     print(
-        TypstRenderer(variable_table).render_figure(
+        TypstRenderer(experiments_table=variable_table).render_figure(
             "Product algebra operation timings and resulting simple set counts as "
             "the number of variables varies, with domain size and simple sets per "
             "event held fixed at their baseline values. Each row aggregates several "
@@ -729,7 +733,7 @@ def main():
     )
     print()
     print(
-        TypstRenderer(domain_size_table).render_figure(
+        TypstRenderer(experiments_table=domain_size_table).render_figure(
             "Product algebra operation timings and resulting simple set counts as "
             "the symbolic domain size varies, with the number of variables and "
             "simple sets per event held fixed at their baseline values. Each row "
@@ -739,7 +743,7 @@ def main():
     )
     print()
     print(
-        TypstRenderer(simple_set_table).render_figure(
+        TypstRenderer(experiments_table=simple_set_table).render_figure(
             "Product algebra operation timings and resulting simple set counts as "
             "the number of simple sets per event varies, with the number of "
             "variables and domain size held fixed at their baseline values. Each "
@@ -749,9 +753,13 @@ def main():
     )
 
     sweeps = [
-        ScalabilitySweep(ScalabilityFactor.NUMBER_OF_VARIABLES, variable_table),
-        ScalabilitySweep(ScalabilityFactor.DOMAIN_SIZE, domain_size_table),
-        ScalabilitySweep(ScalabilityFactor.NUMBER_OF_SIMPLE_SETS, simple_set_table),
+        ScalabilitySweep(
+            factor=ScalabilityFactor.NUMBER_OF_VARIABLES, table=variable_table
+        ),
+        ScalabilitySweep(factor=ScalabilityFactor.DOMAIN_SIZE, table=domain_size_table),
+        ScalabilitySweep(
+            factor=ScalabilityFactor.NUMBER_OF_SIMPLE_SETS, table=simple_set_table
+        ),
     ]
     ScalabilitySummaryPlot().render(sweeps).show()
 

@@ -36,7 +36,7 @@ Name of the outermost phase; a measurement is only taken inside of it.
 # %% what is measured
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PhaseDefinition:
     """
     One method whose runtime is attributed to a phase of the control cycle.
@@ -59,21 +59,61 @@ class PhaseDefinition:
 
 
 CONTROL_CYCLE_PHASES: tuple[PhaseDefinition, ...] = (
-    PhaseDefinition(ControlLoop, "run_cycle", CONTROL_CYCLE_PHASE),
-    PhaseDefinition(ControlLoop, "apply_world_updates", "apply_world_updates"),
-    PhaseDefinition(WorldStateInputs, "synchronize", "synchronize_inputs"),
-    PhaseDefinition(ControlLoop, "raise_if_canceled", "check_cancel"),
-    PhaseDefinition(StatechartExecutor, "tick", "executor_tick"),
-    PhaseDefinition(CollisionManager, "compute_collisions", "compute_collisions"),
-    PhaseDefinition(Statechart, "tick", "statechart_tick"),
-    PhaseDefinition(CompiledTick, "settle", "settle"),
-    PhaseDefinition(CompiledTick, "_take_over_latest_pass", "settle_pass"),
-    PhaseDefinition(QPController, "compute_command", "qp_solve"),
-    PhaseDefinition(World, "apply_control_commands", "apply_control_commands"),
-    PhaseDefinition(World, "notify_state_change", "notify_state_change"),
-    PhaseDefinition(ForwardKinematicsManager, "recompute", "forward_kinematics"),
-    PhaseDefinition(ControlLoop, "publish_commands", "publish_commands"),
-    PhaseDefinition(ActionFeedbackPublisher, "publish_if_changed", "publish_feedback"),
+    PhaseDefinition(
+        owner=ControlLoop, method_name="run_cycle", phase_name=CONTROL_CYCLE_PHASE
+    ),
+    PhaseDefinition(
+        owner=ControlLoop,
+        method_name="apply_world_updates",
+        phase_name="apply_world_updates",
+    ),
+    PhaseDefinition(
+        owner=WorldStateInputs,
+        method_name="synchronize",
+        phase_name="synchronize_inputs",
+    ),
+    PhaseDefinition(
+        owner=ControlLoop, method_name="raise_if_canceled", phase_name="check_cancel"
+    ),
+    PhaseDefinition(
+        owner=StatechartExecutor, method_name="tick", phase_name="executor_tick"
+    ),
+    PhaseDefinition(
+        owner=CollisionManager,
+        method_name="compute_collisions",
+        phase_name="compute_collisions",
+    ),
+    PhaseDefinition(owner=Statechart, method_name="tick", phase_name="statechart_tick"),
+    PhaseDefinition(owner=CompiledTick, method_name="settle", phase_name="settle"),
+    PhaseDefinition(
+        owner=CompiledTick,
+        method_name="_take_over_latest_pass",
+        phase_name="settle_pass",
+    ),
+    PhaseDefinition(
+        owner=QPController, method_name="compute_command", phase_name="qp_solve"
+    ),
+    PhaseDefinition(
+        owner=World,
+        method_name="apply_control_commands",
+        phase_name="apply_control_commands",
+    ),
+    PhaseDefinition(
+        owner=World, method_name="notify_state_change", phase_name="notify_state_change"
+    ),
+    PhaseDefinition(
+        owner=ForwardKinematicsManager,
+        method_name="recompute",
+        phase_name="forward_kinematics",
+    ),
+    PhaseDefinition(
+        owner=ControlLoop, method_name="publish_commands", phase_name="publish_commands"
+    ),
+    PhaseDefinition(
+        owner=ActionFeedbackPublisher,
+        method_name="publish_if_changed",
+        phase_name="publish_feedback",
+    ),
 )
 """
 The phases of one control cycle, in the order they are entered.
@@ -82,7 +122,7 @@ The phases of one control cycle, in the order they are entered.
 # %% samples
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _OpenPhase:
     """
     A phase that has been entered and not yet left.
@@ -104,7 +144,7 @@ class _OpenPhase:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _ThreadLocalPhaseStack(threading.local):
     """
     Gives every thread its own stack of entered phases.
@@ -116,7 +156,7 @@ class _ThreadLocalPhaseStack(threading.local):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PhaseSamples(SubclassJSONSerializer):
     """
     Every measurement taken for one phase at one position in the call tree.
@@ -215,7 +255,7 @@ class PhaseSamples(SubclassJSONSerializer):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CallTreeProfile(SubclassJSONSerializer):
     """
     What one profiled motion spent its time on.
@@ -257,7 +297,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         """
         path = (CONTROL_CYCLE_PHASE,)
         if path not in self.phases:
-            raise NoControlCycleMeasuredError(self.scenario_name)
+            raise NoControlCycleMeasuredError(scenario_name=self.scenario_name)
         return self.phases[path]
 
     @property
@@ -333,7 +373,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoControlCycleMeasuredError(DataclassException):
     """
     Raised when a profile is read that never saw a control cycle.
@@ -351,7 +391,7 @@ class NoControlCycleMeasuredError(DataclassException):
 # %% profiler
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ControlLoopProfiler(AbstractContextManager):
     """
     Measures where the control loop spends its time, without changing it.

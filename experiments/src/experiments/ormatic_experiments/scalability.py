@@ -73,7 +73,7 @@ def build_cram_class_sets() -> tuple[set[type], list[type], dict]:
     return classes, alternative_mappings, type_mappings
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ORMaticScalabilityExperimentResult(ExperimentResult):
     """
     Raw measurements from a single ORMatic generation run.
@@ -118,7 +118,7 @@ class ORMaticScalabilityExperimentResult(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ORMaticScalabilityAggregateResult(ExperimentResult):
     """
     Aggregated statistics over multiple ORMatic generation runs at a fixed drop
@@ -410,8 +410,8 @@ def main():
             )
         )
 
-    table = ExperimentsTable(results)
-    print(TypstRenderer(table).render_table())
+    table = ExperimentsTable(experiments=results)
+    print(TypstRenderer(experiments_table=table).render_table())
     plot_scalability(table).show()
 
 

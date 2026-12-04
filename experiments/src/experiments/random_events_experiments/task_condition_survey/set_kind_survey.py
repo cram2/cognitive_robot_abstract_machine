@@ -108,7 +108,7 @@ class PredicateGeometry(enum.Enum):
         }[self]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class GeometryMarker:
     """
     Source text a suite writes, and the shape a predicate written with it describes.
@@ -133,7 +133,7 @@ class GeometryMarker:
         return self.source_text in written_as
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PredicateGeometryVocabulary:
     """
     Establishes the shape each predicate describes, from what it is applied under.
@@ -178,7 +178,7 @@ class PredicateGeometryVocabulary:
         return PredicateGeometry.UNCLASSIFIED
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RoboCasaPredicateGeometry(PredicateGeometryVocabulary):
     """
     Establishes the shape each predicate RoboCasa applies describes.
@@ -188,20 +188,26 @@ class RoboCasaPredicateGeometry(PredicateGeometryVocabulary):
     """
 
     shapes_by_measure: tuple[GeometryMarker, ...] = (
-        GeometryMarker("gripper_obj_far", PredicateGeometry.EUCLIDEAN_BALL),
-        GeometryMarker("gripper_fxtr_far", PredicateGeometry.EUCLIDEAN_BALL),
-        GeometryMarker("norm", PredicateGeometry.EUCLIDEAN_DISC),
-        GeometryMarker("bbox_min_dist", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("abs", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("min", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("max", PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(
+            source_text="gripper_obj_far", geometry=PredicateGeometry.EUCLIDEAN_BALL
+        ),
+        GeometryMarker(
+            source_text="gripper_fxtr_far", geometry=PredicateGeometry.EUCLIDEAN_BALL
+        ),
+        GeometryMarker(source_text="norm", geometry=PredicateGeometry.EUCLIDEAN_DISC),
+        GeometryMarker(
+            source_text="bbox_min_dist", geometry=PredicateGeometry.AXIS_ALIGNED
+        ),
+        GeometryMarker(source_text="abs", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="min", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="max", geometry=PredicateGeometry.AXIS_ALIGNED),
     )
     """
     Shape assigned by the name a measure is taken under, consulted in order.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ManiSkillPredicateGeometry(PredicateGeometryVocabulary):
     """
     Establishes the shape each predicate ManiSkill applies describes.
@@ -212,8 +218,8 @@ class ManiSkillPredicateGeometry(PredicateGeometryVocabulary):
     """
 
     shapes_by_application: tuple[GeometryMarker, ...] = (
-        GeometryMarker(":2]", PredicateGeometry.EUCLIDEAN_DISC),
-        GeometryMarker(":1]", PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text=":2]", geometry=PredicateGeometry.EUCLIDEAN_DISC),
+        GeometryMarker(source_text=":1]", geometry=PredicateGeometry.AXIS_ALIGNED),
     )
     """
     A distance taken over a position sliced to two axes is a distance in a plane, and
@@ -221,21 +227,23 @@ class ManiSkillPredicateGeometry(PredicateGeometryVocabulary):
     """
 
     shapes_by_measure: tuple[GeometryMarker, ...] = (
-        GeometryMarker("is_static", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("norm", PredicateGeometry.EUCLIDEAN_BALL),
-        GeometryMarker("abs", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("max", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("min", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("qpos", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("qvel", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("pose.p", PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(
+            source_text="is_static", geometry=PredicateGeometry.AXIS_ALIGNED
+        ),
+        GeometryMarker(source_text="norm", geometry=PredicateGeometry.EUCLIDEAN_BALL),
+        GeometryMarker(source_text="abs", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="max", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="min", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="qpos", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="qvel", geometry=PredicateGeometry.AXIS_ALIGNED),
+        GeometryMarker(source_text="pose.p", geometry=PredicateGeometry.AXIS_ALIGNED),
     )
     """
     Shape assigned by the name a measure is taken under, consulted in order.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RLBenchPredicateGeometry(PredicateGeometryVocabulary):
     """
     Establishes the shape each condition RLBench registers describes.
@@ -245,8 +253,12 @@ class RLBenchPredicateGeometry(PredicateGeometryVocabulary):
     """
 
     shapes_by_measure: tuple[GeometryMarker, ...] = (
-        GeometryMarker("JointCondition", PredicateGeometry.AXIS_ALIGNED),
-        GeometryMarker("FollowCondition", PredicateGeometry.EUCLIDEAN_BALL),
+        GeometryMarker(
+            source_text="JointCondition", geometry=PredicateGeometry.AXIS_ALIGNED
+        ),
+        GeometryMarker(
+            source_text="FollowCondition", geometry=PredicateGeometry.EUCLIDEAN_BALL
+        ),
     )
     """
     Shape assigned to each of the suite's continuous conditions.
@@ -256,7 +268,7 @@ class RLBenchPredicateGeometry(PredicateGeometryVocabulary):
 # %% set kind frequencies
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SetKindFrequency(ExperimentResult):
     """
     How often one kind of set occurs in one dataset, and what representing it costs.
@@ -300,7 +312,7 @@ class SetKindFrequency(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SurveyedDataset:
     """
     One dataset's conditions, together with what its own predicates describe.
@@ -333,7 +345,7 @@ class SurveyedDataset:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SetKindSurvey:
     """
     Counts the kinds of set occurring in each of a number of datasets, and measures what
@@ -487,10 +499,10 @@ def main() -> None:
         ),
     ]
 
-    table = ExperimentsTable(SetKindSurvey(datasets=datasets).run())
+    table = ExperimentsTable(experiments=SetKindSurvey(datasets=datasets).run())
     table.write_manifest(output_directory, "set_kind_frequencies.json")
     print(
-        TypstRenderer(table).render_figure(
+        TypstRenderer(experiments_table=table).render_figure(
             "Kinds of set occurring in the task conditions of each dataset, the "
             "percentage of that dataset's conditions describing each kind, how many of "
             "them quantify over the objects a scene provides and so are first order, "

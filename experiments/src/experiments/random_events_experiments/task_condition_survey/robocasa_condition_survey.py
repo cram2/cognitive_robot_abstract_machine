@@ -27,7 +27,7 @@ from experiments.random_events_experiments.task_condition_survey.task_conditions
 # %% what RoboCasa calls its predicates
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RoboCasaPredicateVocabulary(PredicateVocabulary):
     """
     Classifies the predicates RoboCasa's success conditions apply.
@@ -61,17 +61,17 @@ class RoboCasaPredicateVocabulary(PredicateVocabulary):
     """
 
     name_rules: tuple[PredicateNameRule, ...] = (
-        PredicateNameRule("_far", PredicateKind.CONTINUOUS),
-        PredicateNameRule("_dist", PredicateKind.CONTINUOUS),
-        PredicateNameRule("norm", PredicateKind.CONTINUOUS),
-        PredicateNameRule("close_to", PredicateKind.CONTINUOUS),
-        PredicateNameRule("check_", PredicateKind.DISCRETE),
-        PredicateNameRule("is_", PredicateKind.DISCRETE),
-        PredicateNameRule("has_", PredicateKind.DISCRETE),
-        PredicateNameRule("get_state", PredicateKind.DISCRETE),
-        PredicateNameRule("_state", PredicateKind.DISCRETE),
-        PredicateNameRule("inside_of", PredicateKind.DISCRETE),
-        PredicateNameRule("_on_", PredicateKind.DISCRETE),
+        PredicateNameRule(marker="_far", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="_dist", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="norm", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="close_to", kind=PredicateKind.CONTINUOUS),
+        PredicateNameRule(marker="check_", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="is_", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="has_", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="get_state", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="_state", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="inside_of", kind=PredicateKind.DISCRETE),
+        PredicateNameRule(marker="_on_", kind=PredicateKind.DISCRETE),
     )
     """
     Rules recognising the long tail of per-fixture predicates by naming convention,
@@ -82,7 +82,7 @@ class RoboCasaPredicateVocabulary(PredicateVocabulary):
 # %% reading the suite
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RoboCasaConditionSurvey(ComputedConditionReader):
     """
     Reads every RoboCasa task's success condition.

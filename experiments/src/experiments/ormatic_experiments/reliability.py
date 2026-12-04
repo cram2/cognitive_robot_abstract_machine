@@ -120,7 +120,7 @@ def create_plan(world: World, n_actions: int) -> Sequence:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ORMaticReliabilityExperimentResult(ExperimentResult):
     """
     Raw timings from a single plan-creation, execution and DB-write cycle.
@@ -162,7 +162,7 @@ class ORMaticReliabilityExperimentResult(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ORMaticReliabilityAggregateResult(ExperimentResult):
     """
     Aggregated timings across multiple reliability experiment runs.
@@ -378,8 +378,8 @@ def main():
         aggregate_results.append(aggregate)
         all_raw.extend(raw)
 
-    table = ExperimentsTable(aggregate_results)
-    print(TypstRenderer(table).render_table())
+    table = ExperimentsTable(experiments=aggregate_results)
+    print(TypstRenderer(experiments_table=table).render_table())
     plot_reliability(all_raw).show()
 
 

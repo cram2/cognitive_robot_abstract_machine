@@ -21,14 +21,16 @@ from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import Any
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MassDistribution:
     """
     The familiar mass distribution to sample one class' objects from.
     """
 
     object_class: type
-    """The semantic-annotation class to generate, e.g. ``Cup`` or ``Pot``."""
+    """
+    The semantic-annotation class to generate, e.g. ``Cup`` or ``Pot``.
+    """
 
     mean: float
     """
@@ -36,7 +38,9 @@ class MassDistribution:
     """
 
     standard_deviation: float
-    """The standard deviation of the mass, in kilograms, familiar objects are sampled with."""
+    """
+    The standard deviation of the mass, in kilograms, familiar objects are sampled with.
+    """
 
     number_of_samples: int
     """

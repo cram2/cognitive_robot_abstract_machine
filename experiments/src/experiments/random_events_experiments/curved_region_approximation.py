@@ -29,7 +29,7 @@ from experiments.experiment_definitions import (
 # %% the regions a distance threshold describes
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CurvedRegion(ABC):
     """
     A region a threshold on a Euclidean distance describes, which no single box
@@ -142,7 +142,7 @@ class EuclideanBall(CurvedRegion, Sphere):
 # %% how much of a region its representation captures
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CoveringApproximation:
     """
     A covering union of boxes representing one curved region, and how much of it that
@@ -200,7 +200,7 @@ class CoveringApproximation:
 # %% experiment results
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RegionApproximationFidelity(ExperimentResult):
     """
     How much of one curved region a covering union captures, and what it costs.
@@ -227,7 +227,7 @@ class RegionApproximationFidelity(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RegionApproximationExperiment:
     """
     Measures, for each region and each number of subdivisions, how much of the region
@@ -293,7 +293,9 @@ def main() -> None:
         subdivision_counts=(1, 2, 4, 8, 16),
     )
     print(
-        TypstRenderer(ExperimentsTable(experiment.run())).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=experiment.run())
+        ).render_figure(
             "How much of the region a distance threshold describes its axis-aligned "
             "representation captures, against the number of simple sets that "
             "representation needs."

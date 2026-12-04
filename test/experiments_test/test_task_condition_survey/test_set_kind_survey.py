@@ -65,7 +65,9 @@ def test_marker_marks_the_text_it_occurs_in():
     A suite writes its measure as part of a longer name, so a marker marks whatever text
     it occurs in rather than only the text it equals.
     """
-    marker = GeometryMarker("norm", PredicateGeometry.EUCLIDEAN_DISC)
+    marker = GeometryMarker(
+        source_text="norm", geometry=PredicateGeometry.EUCLIDEAN_DISC
+    )
 
     assert marker.marks("np.linalg.norm")
     assert not marker.marks("np.linalg.det")

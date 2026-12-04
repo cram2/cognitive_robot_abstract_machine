@@ -113,7 +113,7 @@ class BenchmarkedUrdfEnvironment(StrEnum):
     TABLE = "package://iai_objects/urdf/table.urdf"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphOfConvexSetsFreespaceExperimentResult(ExperimentResult):
     """
     Performance measurements for the Graph of Convex Sets free-space pipeline.
@@ -257,7 +257,7 @@ class GraphOfConvexSetsFreespaceExperimentResult(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphOfConvexSetsFreespaceBenchmark:
     """
     Runs all GCS free-space benchmark phases for a single environment and produces a
@@ -791,8 +791,8 @@ def main():
                 # scene is expected occasionally and should not sink the whole run.
                 logger.warning(f"Skipping {environment_name}: {error}")
 
-    table = ExperimentsTable(results)
-    print(TypstRenderer(table).render_table())
+    table = ExperimentsTable(experiments=results)
+    print(TypstRenderer(experiments_table=table).render_table())
 
 
 if __name__ == "__main__":

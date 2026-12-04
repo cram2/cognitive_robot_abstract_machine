@@ -44,7 +44,7 @@ from experiments.random_events_experiments.task_condition_survey.task_conditions
 # %% conditions outside the propositional algebra
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionNotFullyRead(DataclassException):
     """
     Raised when a condition containing a part the survey could not read is asked to be
@@ -71,7 +71,7 @@ class ConditionNotFullyRead(DataclassException):
 # %% representing a condition as a random event
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionEventTranslator:
     """
     Represents an EQL condition as a random event over one boolean variable per

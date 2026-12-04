@@ -49,7 +49,7 @@ class KernelSetting(StrEnum):
     DEVICE_BACKLOG = "net.core.netdev_max_backlog"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class SettingValue:
     """
     A kernel setting at one value.
@@ -69,7 +69,7 @@ class SettingValue:
 # %% reading a machine
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class MachineSettings:
     """
     Where a machine reports its own settings, so a test can stand somewhere else in.
@@ -104,7 +104,10 @@ class MachineSettings:
         """
         :return: The current value of every setting a large message depends on.
         """
-        return [SettingValue(setting, self.read(setting)) for setting in KernelSetting]
+        return [
+            SettingValue(setting=setting, value=self.read(setting))
+            for setting in KernelSetting
+        ]
 
     def default_route_interface(self) -> str | None:
         """
@@ -129,7 +132,7 @@ class MachineSettings:
 # %% the check
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LargeMessagesCannotArrive(DataclassException):
     """
     Raised when a wireless machine's limits are too low to receive a large message,
@@ -162,7 +165,7 @@ class LargeMessagesCannotArrive(DataclassException):
         return f"Raise them with: {self.raise_limits_command}"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LargeMessageReceiver:
     """
     A machine that has to receive the large messages the robot sends it, with the kernel
@@ -175,12 +178,12 @@ class LargeMessageReceiver:
     """
 
     requirements: tuple[SettingValue, ...] = (
-        SettingValue(KernelSetting.FRAGMENT_CACHE_CEILING, 268435456),
-        SettingValue(KernelSetting.FRAGMENT_CACHE_FLOOR, 201326592),
-        SettingValue(KernelSetting.FRAGMENT_LIFETIME, 3),
-        SettingValue(KernelSetting.RECEIVE_BUFFER_CEILING, 67108864),
-        SettingValue(KernelSetting.RECEIVE_BUFFER_DEFAULT, 67108864),
-        SettingValue(KernelSetting.DEVICE_BACKLOG, 30000),
+        SettingValue(setting=KernelSetting.FRAGMENT_CACHE_CEILING, value=268435456),
+        SettingValue(setting=KernelSetting.FRAGMENT_CACHE_FLOOR, value=201326592),
+        SettingValue(setting=KernelSetting.FRAGMENT_LIFETIME, value=3),
+        SettingValue(setting=KernelSetting.RECEIVE_BUFFER_CEILING, value=67108864),
+        SettingValue(setting=KernelSetting.RECEIVE_BUFFER_DEFAULT, value=67108864),
+        SettingValue(setting=KernelSetting.DEVICE_BACKLOG, value=30000),
     )
     """
     The configuration measured to carry the world snapshot over this setup's wireless
@@ -240,4 +243,8 @@ class LargeMessageReceiver:
         unmet = self.unmet_requirements().tolist()
         if not unmet:
             return
-        raise LargeMessagesCannotArrive(interface, unmet, self.raise_limits_command())
+        raise LargeMessagesCannotArrive(
+            interface=interface,
+            unmet=unmet,
+            raise_limits_command=self.raise_limits_command(),
+        )

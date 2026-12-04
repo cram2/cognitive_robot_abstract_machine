@@ -130,7 +130,7 @@ class ObjectType(StrEnum):
 
 
 # %% mesh candidate pool
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class MeshCandidate:
     """
     A mesh asset available for rendering a sampled object, together with the generalized
@@ -164,7 +164,7 @@ class MeshCandidate:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeshTypeMatcher:
     """
     Selects, from a pool of candidate meshes, a random one captured from an object of

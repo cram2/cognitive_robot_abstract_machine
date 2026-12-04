@@ -41,7 +41,7 @@ from krrood.exceptions import DataclassException
 # %% conditions that are stated but never checked
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionIsNotObservable(DataclassException):
     """
     Raised when a condition read from a suite's source is asked for its truth.
@@ -71,7 +71,7 @@ class ConditionIsNotObservable(DataclassException):
 # %% the objects a condition is stated about
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class SceneObject:
     """
     An object a scene provides, identified by the source text a task names it with.
@@ -177,7 +177,7 @@ class PredicateKind(enum.Enum):
 # %% the relations a task states
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class StatedRelation(Predicate, ABC):
     """
     A relation a task's success condition states of the objects a scene provides.
@@ -221,7 +221,7 @@ class StatedRelation(Predicate, ABC):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DiscreteRelation(StatedRelation):
     """
     A relation over a finite domain of states, such as a containment or a contact.
@@ -233,7 +233,7 @@ class DiscreteRelation(StatedRelation):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ContinuousRelation(StatedRelation):
     """
     A relation defined by a threshold on a continuous quantity, which the task states by
@@ -247,7 +247,7 @@ class ContinuousRelation(StatedRelation):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnclassifiedRelation(StatedRelation):
     """
     A relation whose kind the suite's vocabulary does not establish.
@@ -262,7 +262,7 @@ class UnclassifiedRelation(StatedRelation):
 # %% the values a task measures and compares
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MeasuredValue(SymbolicFunction, ABC):
     """
     A value a task's condition measures over the objects a scene provides, in order to
@@ -305,7 +305,7 @@ class MeasuredValue(SymbolicFunction, ABC):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DiscreteValue(MeasuredValue):
     """
     A value drawn from a finite domain, such as a mode or a state a task compares by
@@ -318,7 +318,7 @@ class DiscreteValue(MeasuredValue):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ContinuousValue(MeasuredValue):
     """
     A real quantity, such as a distance or a displacement a task bounds.
@@ -331,7 +331,7 @@ class ContinuousValue(MeasuredValue):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnclassifiedValue(MeasuredValue):
     """
     A value whose kind the suite's vocabulary does not establish.
@@ -346,7 +346,7 @@ class UnclassifiedValue(MeasuredValue):
 # %% a condition the survey did not read
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnreadCondition(Predicate):
     """
     A part of a success condition the survey did not read.
@@ -427,7 +427,7 @@ class ConstantCondition(enum.Enum):
 # %% the propositions a condition states
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class StatedProposition(ABC):
     """
     One indivisible statement a task's condition makes about a scene.
@@ -507,7 +507,7 @@ class StatedProposition(ABC):
         """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class AssertedRelation(StatedProposition):
     """
     A relation the condition states of named objects.
@@ -534,7 +534,7 @@ class AssertedRelation(StatedProposition):
         return f"{self.stated_under}{self.stated_of}"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class MeasuredComparison(StatedProposition):
     """
     A value the condition measures over named objects and compares against a bound.
@@ -642,7 +642,7 @@ class ConditionKind(enum.Enum):
         return cls.UNDETERMINED
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class StatedTaskCondition:
     """
     The success condition one task states, as an EQL expression.
@@ -709,7 +709,7 @@ class StatedTaskCondition:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PredicateNameRule:
     """
     Assigns a kind to every name carrying a given marker.
@@ -736,7 +736,7 @@ class PredicateNameRule:
         return self.marker in name
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PredicateVocabulary:
     """
     Classifies the names a suite's success conditions are stated under.

@@ -163,7 +163,7 @@ class NoProfilesMeasuredError(DataclassException):
 # %% where one measurement spent its time
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PhaseBreakdownResult(ExperimentResult):
     """
     What one phase of the control cycle cost, as one row of the call tree.
@@ -209,7 +209,9 @@ class PhaseBreakdownResult(ExperimentResult):
         """
         Break one measurement down into its phases, slowest branch first at every level.
         """
-        return ExperimentsTable(cls._rows_for(profile, (CONTROL_CYCLE_PHASE,)))
+        return ExperimentsTable(
+            experiments=cls._rows_for(profile, (CONTROL_CYCLE_PHASE,))
+        )
 
     @classmethod
     def _rows_for(
@@ -338,13 +340,15 @@ class BenchmarkMultiRun:
         """
         Render every configuration as one row, so the spread between them is visible.
         """
-        return TypstRenderer(ExperimentsTable(self.results)).render_figure(
+        return TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=self.results)
+        ).render_figure(
             "Control cycle time per scenario, as mean and standard deviation over "
             f"{self.repeats} repetitions."
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeasurementProcessFailedError(DataclassException):
     """
     Raised when the subprocess measuring a scenario did not finish successfully.
@@ -394,7 +398,9 @@ def measure_one_scenario(arguments: argparse.Namespace) -> None:
             statistics.dump_stats(arguments.profile_to)
             statistics.sort_stats("tottime").print_stats(40)
     print(
-        TypstRenderer(PhaseBreakdownResult.table_for(profile)).render_figure(
+        TypstRenderer(
+            experiments_table=PhaseBreakdownResult.table_for(profile)
+        ).render_figure(
             f"Where one control cycle of {profile.scenario_name} spent its time."
         )
     )

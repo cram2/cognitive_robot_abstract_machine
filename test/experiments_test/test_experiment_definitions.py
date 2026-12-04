@@ -41,7 +41,7 @@ class MeasuredQuality(enum.Enum):
     NOT_ESTABLISHED = "left open by the experiment"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NestedMeasurement(ExperimentResult):
     """
     A result reported as part of another result rather than as a row of its own.
@@ -53,7 +53,7 @@ class NestedMeasurement(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeasurementRow(ExperimentResult):
     """
     A row reporting a named quality, a quantity, and a quantity that may not have been
@@ -81,7 +81,9 @@ def rendered(*rows: ExperimentResult) -> str:
     :param rows: The results to present.
     :return: The Typst markup presenting them as a table.
     """
-    return TypstRenderer(ExperimentsTable(list(rows))).render_table()
+    return TypstRenderer(
+        experiments_table=ExperimentsTable(experiments=list(rows))
+    ).render_table()
 
 
 def row(
@@ -202,7 +204,7 @@ def test_result_reported_within_another_contributes_its_own_columns():
     however the results are composed.
     """
 
-    @dataclass
+    @dataclass(kw_only=True)
     class ComposedRow(ExperimentResult):
         """
         A row holding another result.
@@ -256,7 +258,7 @@ def test_table_presented_to_a_reader_carries_its_caption():
     Every table a reader sees explains what it shows, so the figure holds the caption
     around the same table the renderer produces.
     """
-    renderer = TypstRenderer(ExperimentsTable([row()]))
+    renderer = TypstRenderer(experiments_table=ExperimentsTable(experiments=[row()]))
 
     figure = renderer.render_figure("What the experiment measured.")
 
@@ -280,7 +282,7 @@ def test_manifest_records_every_row_in_a_readable_form(tmp_path: pathlib.Path):
     survives being read back rather than in the notation the experiment held them in.
     """
     table = ExperimentsTable(
-        [row(score=0.5), row(quality=MeasuredQuality.NOT_ESTABLISHED)]
+        experiments=[row(score=0.5), row(quality=MeasuredQuality.NOT_ESTABLISHED)]
     )
 
     manifest_path = table.write_manifest(tmp_path, "results.json")
@@ -299,7 +301,7 @@ def test_manifest_records_a_nested_result_flat(tmp_path: pathlib.Path):
     appears under its own columns rather than nested inside the field holding it.
     """
 
-    @dataclass
+    @dataclass(kw_only=True)
     class ComposedRow(ExperimentResult):
         """
         A row holding another result.
@@ -316,7 +318,7 @@ def test_manifest_records_a_nested_result_flat(tmp_path: pathlib.Path):
         """
 
     manifest_path = ExperimentsTable(
-        [ComposedRow(nested=NestedMeasurement(trials=7), score=0.5)]
+        experiments=[ComposedRow(nested=NestedMeasurement(trials=7), score=0.5)]
     ).write_manifest(tmp_path, "results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
@@ -330,9 +332,9 @@ def test_manifest_keeps_an_unestablished_measurement_distinguishable(
     A measurement the experiment did not establish is recorded as absent, so reading the
     manifest back never turns it into a value that was measured.
     """
-    manifest_path = ExperimentsTable([row(unestablished_score=None)]).write_manifest(
-        tmp_path, "results.json"
-    )
+    manifest_path = ExperimentsTable(
+        experiments=[row(unestablished_score=None)]
+    ).write_manifest(tmp_path, "results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
     assert recorded["unestablished_score"] is None
@@ -344,7 +346,7 @@ def test_manifest_records_a_measurement_reported_as_a_spread(tmp_path: pathlib.P
     manifest holds what was measured rather than the notation it was held in.
     """
 
-    @dataclass
+    @dataclass(kw_only=True)
     class SpreadRow(ExperimentResult):
         """
         A row reporting a measurement as a mean and a spread around it.
@@ -356,7 +358,7 @@ def test_manifest_records_a_measurement_reported_as_a_spread(tmp_path: pathlib.P
         """
 
     manifest_path = ExperimentsTable(
-        [
+        experiments=[
             SpreadRow(
                 duration=MeanAndStandardDeviation(
                     mean=1.5, standard_deviation=0.25, unit=Unit.SECONDS
@@ -379,7 +381,7 @@ def test_manifest_records_several_measurements_of_one_column(tmp_path: pathlib.P
     series is read back as that series.
     """
 
-    @dataclass
+    @dataclass(kw_only=True)
     class SeriesRow(ExperimentResult):
         """
         A row reporting the measurements a trial produced.
@@ -390,9 +392,9 @@ def test_manifest_records_several_measurements_of_one_column(tmp_path: pathlib.P
         Every measurement taken.
         """
 
-    manifest_path = ExperimentsTable([SeriesRow(durations=[0.5, 1.5])]).write_manifest(
-        tmp_path, "results.json"
-    )
+    manifest_path = ExperimentsTable(
+        experiments=[SeriesRow(durations=[0.5, 1.5])]
+    ).write_manifest(tmp_path, "results.json")
 
     [recorded] = json.loads(manifest_path.read_text())
     assert recorded["durations"] == [0.5, 1.5]
@@ -407,7 +409,7 @@ def test_rows_of_differing_types_are_refused():
     set of columns and are refused rather than presented under the first row's headers.
     """
     with pytest.raises(RowsOfDifferingTypes):
-        ExperimentsTable([row(), NestedMeasurement(trials=1)])
+        ExperimentsTable(experiments=[row(), NestedMeasurement(trials=1)])
 
 
 def test_rows_that_are_not_results_are_refused():
@@ -416,4 +418,4 @@ def test_rows_that_are_not_results_are_refused():
     the table is being written.
     """
     with pytest.raises(RowIsNotAnExperimentResult):
-        ExperimentsTable([MeasuredQuality.FULLY_ESTABLISHED])
+        ExperimentsTable(experiments=[MeasuredQuality.FULLY_ESTABLISHED])

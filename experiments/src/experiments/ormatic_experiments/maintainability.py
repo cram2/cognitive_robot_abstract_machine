@@ -72,7 +72,7 @@ def _count_mapped_classes(interface_path: pathlib.Path) -> int:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MaintainabilityResult(ExperimentResult):
     """
     Single-row summary of ORMatic's maintainability impact on CRAM.
@@ -173,7 +173,11 @@ def measure_maintainability(
 
 def main():
     result = measure_maintainability()
-    print(TypstRenderer(ExperimentsTable([result])).render_table())
+    print(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=[result])
+        ).render_table()
+    )
     print()
     ratio = round(result.generated_lines_of_code / result.maintained_lines_of_code, 1)
     print(

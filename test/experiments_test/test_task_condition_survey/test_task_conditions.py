@@ -293,7 +293,7 @@ def test_naming_convention_recognises_the_names_stated_outright():
     """
     vocabulary = PredicateVocabulary(
         exact_kinds={"OU.gripper_obj_far": PredicateKind.CONTINUOUS},
-        name_rules=(PredicateNameRule("check_", PredicateKind.DISCRETE),),
+        name_rules=(PredicateNameRule(marker="check_", kind=PredicateKind.DISCRETE),),
     )
 
     assert vocabulary.classify("OU.gripper_obj_far") is PredicateKind.CONTINUOUS

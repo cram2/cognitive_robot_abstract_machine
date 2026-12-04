@@ -17,7 +17,7 @@ from krrood.parametrization.feature_extraction.aggregations import (
 )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RelationalCircuitExperimentShelfLayerAggregations(
     AggregationStatistic[RelationalCircuitExperimentShelfLayer]
 ):
@@ -41,7 +41,7 @@ class RelationalCircuitExperimentShelfLayerAggregations(
         return object_count
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RelationalCircuitExperimentShelfAggregations(
     AggregationStatistic[RelationalCircuitExperimentShelf]
 ):

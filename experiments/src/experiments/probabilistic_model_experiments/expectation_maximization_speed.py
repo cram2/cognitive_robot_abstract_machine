@@ -39,7 +39,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
 
 
 # %% starting parameters
-@dataclass
+@dataclass(kw_only=True)
 class StartingParameters:
     """
     The parameters both mixtures start from: equal weights, the means of randomly chosen
@@ -80,7 +80,7 @@ class StartingParameters:
 
 
 # %% results
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationDurationResult(ExperimentResult):
     """
     Duration and quality of both fits on one dataset.
@@ -129,7 +129,7 @@ class ExpectationMaximizationDurationResult(ExperimentResult):
 
 
 # %% comparison
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationSpeedComparison:
     """
     Fits both mixtures repeatedly on a dataset and measures their durations and average
@@ -249,7 +249,9 @@ def main():
         for dataset in (Dataset.IRIS, Dataset.WINE, Dataset.BREAST_CANCER)
     ]
     print(
-        TypstRenderer(ExperimentsTable(results)).render_figure(
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=results)
+        ).render_figure(
             f"Durations of {comparison.iterations} expectation maximization iterations "
             f"on a mixture of factorized Gaussians with one component per class, "
             f"the rustworkx circuit vs scikit-learn's diagonal Gaussian mixture, both "

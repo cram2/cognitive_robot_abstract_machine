@@ -18,7 +18,7 @@ from semantic_digital_twin.world_description.geometry import VolumetricBoundingB
 
 
 # %% mesh measurement
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class CorrectedPosition:
     """
     An object's horizontal position after the mesh-centring correction, with the
@@ -37,7 +37,7 @@ class CorrectedPosition:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeshMeasurements:
     """
     Measures cached meshes, so an object's recorded position can be corrected onto its

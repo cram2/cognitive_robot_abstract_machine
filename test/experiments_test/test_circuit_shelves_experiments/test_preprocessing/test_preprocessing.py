@@ -217,7 +217,7 @@ def test_classify_falls_back_to_other_for_unrecognized_type(
 
 
 def test_an_object_type_classifier_classifies_by_the_rules_it_is_given() -> None:
-    rule = ClassificationRule(ObjectType.BOOK, ("tome",))
+    rule = ClassificationRule(object_type=ObjectType.BOOK, keywords=("tome",))
 
     assert ObjectTypeClassifier(rules=(rule,)).classify("tome3") is rule.object_type
 
@@ -931,7 +931,7 @@ def test_a_shelf_like_object_is_not_counted_as_another_shelfs_content() -> None:
     assert content_source_ids == {"book_1_src"}
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class _ObjectSnapshot:
     """
     The comparable content of an :class:`RelationalCircuitExperimentObject2D`, standing
@@ -949,7 +949,7 @@ class _ObjectSnapshot:
     source_id: str
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class _LayerSnapshot:
     """
     The comparable content of an :class:`RelationalCircuitExperimentShelfLayer`.
@@ -962,7 +962,7 @@ class _LayerSnapshot:
     objects: tuple[_ObjectSnapshot, ...]
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class _ShelfSnapshot:
     """
     The comparable content of an :class:`RelationalCircuitExperimentShelf`.

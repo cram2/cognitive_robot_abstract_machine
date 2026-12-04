@@ -49,8 +49,12 @@ def mass_distributions():
     Familiar mass distributions for twenty cups and twenty pots.
     """
     return [
-        MassDistribution(Cup, mean=0.25, standard_deviation=0.03, number_of_samples=20),
-        MassDistribution(Pot, mean=2.50, standard_deviation=0.20, number_of_samples=20),
+        MassDistribution(
+            object_class=Cup, mean=0.25, standard_deviation=0.03, number_of_samples=20
+        ),
+        MassDistribution(
+            object_class=Pot, mean=2.50, standard_deviation=0.20, number_of_samples=20
+        ),
     ]
 
 
