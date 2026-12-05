@@ -27,7 +27,9 @@ from krrood.probabilistic_models.constants import (
     SAMPLES_TRACE_NAME,
 )
 from krrood.random_events.interval import closed, SimpleInterval, Interval
-from abc import abstractmethod, ABC
+from abc import abstractmethod
+
+from krrood.patterns.interface import Interface
 
 from krrood.probabilistic_models.exceptions import (
     IntractableError,
@@ -65,21 +67,12 @@ else:
     MomentType = VariableMap
 
 
-class ProbabilisticModel(ABC):
+class ProbabilisticModel(Interface):
     """
-    Abstract base class for probabilistic models.
+    Interface of any probabilistic model, tractable or not.
 
-    The definition of events follows the definition of events in the random_events
-    package. The definition of functions is motivated by the background knowledge
-    provided in the probabilistic circuits.
-
-    This class can be used as an interface to any kind of probabilistic model, tractable
-    or not.
-
-    .. note::
-        ``variables`` is a type-annotated contract, which leaves each subclass free to
-        store it as a plain field or compute it as a property. A subclass that provides
-        neither raises ``AttributeError`` on first access.
+    Its events are the events of the random_events package, and its queries follow the
+    probabilistic circuits.
     """
 
     variables: tuple[Variable, ...]
