@@ -1,6 +1,6 @@
 """
-Errors raised when a robot or one of its parts is set up inconsistently, or asked
-for something it cannot do.
+Errors raised when a robot or one of its parts is set up inconsistently, or asked for
+something it cannot do.
 """
 
 from __future__ import annotations
