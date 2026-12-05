@@ -39,7 +39,7 @@ jobs:
       # The host's root, so free_runner_disk.sh can delete what the runner image installs and
       # show_runner_resources.sh can measure the disk the job shares with it. Writable, since
       # the runner's machine is discarded after the job.
-      options: --volume /:/host --cap-add=SYS_PTRACE
+      options: --volume /:/host
     env:
       # The tests never run on a GPU, so torch (pulled in through robokudo -> ultralytics) is
       # installed from the CPU only PyTorch index. The CUDA build from PyPI adds several GB of
@@ -86,8 +86,6 @@ jobs:
           source /opt/ros/cram-env/bin/activate
           # Optional for semantic_digital_twin, so its USD tests only run where it is installed
           uv pip install usd-core
-          # TEMPORARY: native stack dumps of the semantic_digital_twin hang
-          uv pip install py-spy
 
       - name: Restore cache
         uses: actions/cache/restore@v4
@@ -140,22 +138,8 @@ jobs:
           source /opt/ros/cram-env/bin/activate
           source /opt/ros/overlay_ws/install/setup.bash
           echo "PYTHONPATH: $PYTHONPATH"
-          # TEMPORARY: dump the native stack of every Python process 22, 26 and 30 minutes in
-          if command -v py-spy >/dev/null; then
-            (for minute in 22 26 30; do
-              sleep $(( (minute - ${previous:-0}) * 60 )); previous=$minute
-              for pid in $(pgrep python); do
-                echo "=== py-spy native dump at minute $minute of pid $pid"
-                py-spy dump --native --pid "$pid" 2>&1
-              done
-            done) &
-            watcher=$!
-          fi
           # Every library runs in a pytest process of its own, even after another one failed.
-          status=0
-          python cognitive_robot_abstract_machine/scripts/run_library_tests.py --test-paths "$TEST_PATHS" || status=$?
-          [ -n "${watcher:-}" ] && pkill -P "$watcher"; [ -n "${watcher:-}" ] && kill "$watcher" 2>/dev/null
-          exit $status
+          python cognitive_robot_abstract_machine/scripts/run_library_tests.py --test-paths "$TEST_PATHS"
 
       - name: Show runner resources after the job
         # Runs after a failure too, so a job that ran out of disk shows what filled it.
