@@ -654,7 +654,7 @@ class GazeboParser(WorldModelParser):
             self.parse_geometry(
                 element.find("geometry"),
                 self.parse_pose(element.find("pose"), reference_frame=body),
-                self.parse_color(element.find("material")),
+                self.parse_color(element=element.find("material")),
             )
             for element in elements
             if element.find("geometry") is not None
@@ -713,12 +713,13 @@ class GazeboParser(WorldModelParser):
             supported_types=["box", "cylinder", "mesh", "sphere"],
         )
 
-    def parse_color(self, element: ElementTree.Element | None) -> Color:
+    def parse_color(self, *, element: ElementTree.Element | None) -> Color:
         """
         Parses the diffuse color of a ``material`` element.
 
         :param element: The ``material`` element to parse.
-        :return: The color of the material, white if it declares none.
+        :return: The color of the material, white if it declares none, and opaque if its
+            diffuse color gives no opacity.
         """
         if element is None:
             return Color()
@@ -727,9 +728,11 @@ class GazeboParser(WorldModelParser):
         if diffuse is None:
             return Color()
 
-        red, green, blue, opacity = (float(value) for value in diffuse.split())
+        red, green, blue, *opacity = (float(value) for value in diffuse.split())
+        if not opacity:
+            return Color.from_red_green_blue(red=red, green=green, blue=blue)
         return Color.from_red_green_blue(
-            red=red, green=green, blue=blue, opacity=opacity
+            red=red, green=green, blue=blue, opacity=opacity[0]
         )
 
     # %% joints
