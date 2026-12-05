@@ -8,7 +8,6 @@ thread of its own without holding up the ticks.
 from __future__ import annotations
 
 # %% Imports
-
 import threading
 
 import pytest
@@ -18,9 +17,8 @@ from cramph.exceptions import NodesMissingContextExtensionsError
 from cramph.executor import StatechartExecutor
 from cramph.node import StatechartNode
 from cramph.statechart import Statechart
-from semantic_digital_twin.world import World
-
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
+from semantic_digital_twin.world import World
 
 from ._annotator_mimics import (
     AnnotationError,

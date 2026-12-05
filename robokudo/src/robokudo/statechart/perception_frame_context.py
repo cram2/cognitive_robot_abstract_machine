@@ -6,7 +6,6 @@ work on: the CAS of the latest capture.
 from __future__ import annotations
 
 # %% Imports
-
 from dataclasses import dataclass, field
 
 from cramph.context import ContextExtension

@@ -9,19 +9,18 @@ This module provides utilities to:
 
 from __future__ import annotations
 
-from typing_extensions import Iterable
-
 import numpy as np
 import open3d as o3d
-
-import robokudo.types.annotation
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Box
 from semantic_digital_twin.world_description.world_entity import Region
+from typing_extensions import Iterable
+
+import robokudo.types.annotation
 
 
 def _box_obb_from_shape(

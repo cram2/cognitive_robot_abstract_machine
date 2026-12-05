@@ -7,7 +7,6 @@ statechart nodes.
 from __future__ import annotations
 
 # %% Imports
-
 import threading
 import time
 from dataclasses import dataclass, field
@@ -16,14 +15,13 @@ from datetime import timedelta
 from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
-from typing_extensions import Callable
-
 from robokudo.cas import CAS
 from robokudo.statechart.nodes import (
     AnnotatorNode,
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
 )
+from typing_extensions import Callable
 
 # %% errors the annotators raise
 

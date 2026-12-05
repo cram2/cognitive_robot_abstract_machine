@@ -1,60 +1,59 @@
 """
-Construct collection readers for registered camera sources.
+Build declarative camera-reader configurations without acquiring resources.
 """
 
 from __future__ import annotations
 
-# %% Imports
-
 from dataclasses import dataclass
 
-from typing_extensions import Any
+# %% Imports
 from krrood.patterns.classproperty import classproperty
-from krrood.patterns.called_positionally import called_positionally
+from typing_extensions import Any
 
-from robokudo.annotators.collection_reader import CollectionReaderAnnotator
-from robokudo.descriptors.camera_configs.config_mongodb_playback import (
-    MongoCameraConfig,
+from robokudo.annotators.collection_reader import (
+    CollectionReaderDescriptor,
+    CollectionReaderParameters,
 )
+from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
+    OpenCVCameraConfig,
+)
+from robokudo.descriptors.camera_configs.config_filereader_playback import (
+    FileReaderCameraConfig,
+)
+from robokudo.descriptors.camera_configs.config_foundation_stereo import (
+    FoundationStereoCameraConfig,
+)
+from robokudo.descriptors.camera_configs.config_hsr_ros2 import HsrRos2CameraConfig
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
 from robokudo.descriptors.camera_configs.config_kinect_robot_wo_transform import (
     KinectWoTfCameraConfig,
 )
-from robokudo.descriptors.camera_configs.config_realsense import RealsenseCameraConfig
-from robokudo.descriptors.camera_configs.config_tiago import TiagoCameraConfig
-from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
-    OpenCVCameraConfig,
+from robokudo.descriptors.camera_configs.config_mongodb_playback import (
+    MongoCameraConfig,
 )
 from robokudo.descriptors.camera_configs.config_orbbec import OrbbecCameraConfig
 from robokudo.descriptors.camera_configs.config_orbbec_wo_transform import (
     OrbbecCameraConfig as OrbbecWithoutTransformCameraConfig,
 )
-from robokudo.descriptors.camera_configs.config_filereader_playback import (
-    FileReaderCameraConfig,
-)
-from robokudo.descriptors.camera_configs.config_hsr_ros2 import HsrRos2CameraConfig
-from robokudo.descriptors.camera_configs.registry import CameraConfigRegistry
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
 )
+from robokudo.descriptors.camera_configs.config_realsense import RealsenseCameraConfig
+from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
+from robokudo.descriptors.camera_configs.config_tiago import TiagoCameraConfig
+from robokudo.descriptors.camera_configs.config_zed import ZedCameraConfig
+from robokudo.descriptors.camera_configs.registry import CameraConfigRegistry
 from robokudo.io.camera_interface import CameraInterface, KinectCameraInterface
 from robokudo.io.camera_without_depth_interface import OpenCVCameraWithoutDepthInterface
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
 from robokudo.io.ray_tracing_camera_interface import (
     RayTracingCameraInterface,
 )
-from robokudo.io.storage_reader_interface import StorageReaderInterface
-from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
-from robokudo.descriptors.camera_configs.config_foundation_stereo import (
-    FoundationStereoCameraConfig,
-)
-from robokudo.descriptors.camera_configs.config_zed import ZedCameraConfig
 from robokudo.io.rectified_depth_camera_interface import RectifiedDepthCameraInterface
+from robokudo.io.storage_reader_interface import StorageReaderInterface
 
 
-# %% Reader construction
-
-
+# %% Camera descriptor construction
 @dataclass(kw_only=True)
 class CollectionReaderDescriptorFactory:
     """
@@ -64,7 +63,7 @@ class CollectionReaderDescriptorFactory:
     @classproperty
     def _camera_interface_types(cls) -> dict[str, type[CameraInterface]]:
         """
-        Map registered sources to their acquisition implementations.
+        Acquisition implementations selected by registered camera names.
         """
         return {
             MongoCameraConfig.registry_name: StorageReaderInterface,
@@ -83,11 +82,10 @@ class CollectionReaderDescriptorFactory:
             ZedCameraConfig.registry_name: RectifiedDepthCameraInterface,
         }
 
-    @staticmethod
-    @called_positionally
+    @classmethod
     def create_descriptor(
-        *, camera: str, **kwargs: Any
-    ) -> CollectionReaderAnnotator.Descriptor:
+        cls, *, camera: str, **kwargs: Any
+    ) -> CollectionReaderDescriptor:
         """
         Create a CollectionReader descriptor for the specified camera.
 
@@ -99,10 +97,12 @@ class CollectionReaderDescriptorFactory:
         :raises TypeError: If the keyword arguments are invalid for the camera config
             class.
         """
-        camera_config = CameraConfigRegistry.create_config(config_type=camera, **kwargs)
-        return CollectionReaderAnnotator.Descriptor(
-            camera_config=camera_config,
-            camera_interface=CollectionReaderDescriptorFactory._camera_interface_types[
-                camera
-            ](camera_config=camera_config),
+        camera_configuration = CameraConfigRegistry.create_config(
+            config_type=camera, **kwargs
+        )
+        return CollectionReaderDescriptor(
+            parameters=CollectionReaderParameters.from_defaults(
+                camera_configuration=camera_configuration,
+                camera_interface_type=cls._camera_interface_types[camera],
+            ),
         )

@@ -7,12 +7,10 @@ along a statechart.
 from __future__ import annotations
 
 # %% Imports
-
 from cramph.composites import Sequence
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.statechart import Statechart
-
 from robokudo.cas import CAS
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 

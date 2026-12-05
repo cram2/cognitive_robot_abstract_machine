@@ -10,9 +10,6 @@ import numpy
 import pytest
 import torch
 from py_trees.common import Status
-from semantic_digital_twin.world_description.geometry import Color
-
-from robokudo.types.cv import ColorToDepthRatio
 from robokudo.annotators.open_vocabulary_object_detection_annotator import (
     DetectionResultField,
     OpenVocabularyObjectDetectionAnnotator,
@@ -22,8 +19,10 @@ from robokudo.annotators.open_vocabulary_object_detection_annotator import (
 from robokudo.cas import CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import Classification
+from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.cv_helper import crop_image_roi
+from semantic_digital_twin.world_description.geometry import Color
 
 # %% NumPy image inputs
 
@@ -49,8 +48,8 @@ def numpy_image_annotator(
     monkeypatch.setattr(
         Owlv2ForObjectDetection, "from_pretrained", MagicMock(return_value=MagicMock())
     )
-    descriptor = OpenVocabularyObjectDetectionAnnotator.Descriptor()
-    descriptor.parameters = descriptor.Parameters()
+    descriptor = OpenVocabularyObjectDetectionAnnotator.descriptor_type()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.global_with_depth = False
     annotator = OpenVocabularyObjectDetectionAnnotator(descriptor=descriptor)
     monkeypatch.setattr(annotator, "get_annotator_output_struct", MagicMock())
@@ -391,7 +390,7 @@ def test_precision_mode_loads_segmentation_model(
         "robokudo.annotators.open_vocabulary_object_detection_annotator.SegmentAnythingModel",
         constructor,
     )
-    descriptor = OpenVocabularyObjectDetectionAnnotator.Descriptor()
+    descriptor = OpenVocabularyObjectDetectionAnnotator.descriptor_type()
     descriptor.parameters.precision_mode = True
     annotator = OpenVocabularyObjectDetectionAnnotator(
         name=numpy_image_annotator.name, descriptor=descriptor

@@ -4,38 +4,36 @@ Codec registry and serializers for CAS view persistence.
 
 from __future__ import annotations
 
-from robokudo.io.exceptions import CASViewCodecMissing, UnknownViewSerializer
-
 import array
 import base64
 import importlib
 import io
 from dataclasses import dataclass, field
-from enum import StrEnum
 from uuid import UUID
 
+import numpy as np
 from krrood.adapters.json_serializer import DataclassJSONSerializer
 from krrood.patterns.classproperty import classproperty
-
-import numpy as np
-from typing_extensions import Any, Iterable
-from robokudo.exceptions import InvalidCameraObservation
-from robokudo.io.cas_annotation_codecs import krrood_to_json, krrood_from_json
-from robokudo.types.camera import CameraObservation
-from robokudo.io.open3d_codec_utils import (
-    is_open3d_point_cloud,
-    encode_open3d_point_cloud_to_base64_pcd,
-    decode_open3d_point_cloud_from_base64_pcd,
-)
-from robokudo.types.tf import StampedTransform
-from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
-from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
-    WorldEntityWithIDKwargsTracker,
-)
-from semantic_digital_twin.robots.robot_parts import Camera
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
+    WorldEntityWithIDKwargsTracker,
+)
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.robots.robot_parts import Camera
+from typing_extensions import Any, Iterable
+
+from robokudo.exceptions import InvalidCameraObservation
+from robokudo.io.cas_annotation_codecs import krrood_from_json, krrood_to_json
+from robokudo.io.exceptions import CASViewCodecMissing, UnknownViewSerializer
+from robokudo.io.open3d_codec_utils import (
+    decode_open3d_point_cloud_from_base64_pcd,
+    encode_open3d_point_cloud_to_base64_pcd,
+    is_open3d_point_cloud,
+)
+from robokudo.types.camera import CameraObservation
+from robokudo.types.tf import StampedTransform
 
 
 def _recursive_convert(value: Any) -> Any:

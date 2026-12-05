@@ -6,13 +6,11 @@ nodes and the perception frame context its context holds.
 from __future__ import annotations
 
 # %% Imports
-
 import pytest
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
-from semantic_digital_twin.world import World
-
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
+from semantic_digital_twin.world import World
 
 # %% executor and perception frame context
 

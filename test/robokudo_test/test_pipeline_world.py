@@ -6,10 +6,9 @@ from __future__ import annotations
 
 from py_trees.common import Status
 from py_trees.composites import Sequence
-from semantic_digital_twin.world import World
-
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.pipeline import Pipeline
+from semantic_digital_twin.world import World
 
 
 class ReadsItsWorld(BaseAnnotator):
