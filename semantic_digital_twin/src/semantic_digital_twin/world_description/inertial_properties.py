@@ -4,6 +4,7 @@ are built from.
 """
 
 from __future__ import annotations
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing_extensions import Self, TypeVar, Any, TYPE_CHECKING
 
@@ -292,6 +293,16 @@ class Inertial:
     The inertia tensor of the body about its center of mass, expressed in the body's
     local coordinate frame.
     """
+
+    def copy_without_reference_frame(self) -> Inertial:
+        """
+        :return: A copy of these inertial properties whose center of mass states no frame.
+        """
+        return Inertial(
+            mass=self.mass,
+            center_of_mass=Point3Dimensional(*self.center_of_mass.to_np()[:3]),
+            inertia=deepcopy(self.inertia),
+        )
 
     @classmethod
     def from_mesh(

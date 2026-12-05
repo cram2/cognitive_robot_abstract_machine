@@ -320,7 +320,7 @@ class WorldEntityWithID(WorldEntity, SubclassJSONSerializer, HasID):
                 return world.get_world_entity_with_id_by_id(entity_id=item.id)
             elif isinstance(item, JointState):
                 return item.copy_for_world(world=world)
-            elif isinstance(item, ShapeCollection):
+            elif isinstance(item, ShapeCollection | Inertial):
                 return item.copy_without_reference_frame()
             elif isinstance(item, SymbolicSpatialType):
                 copied = deepcopy(item)
@@ -655,7 +655,7 @@ class Body(KinematicStructureEntity):
         """
         Name the body after its id when it has no name, and make it the reference frame of
         its visual and collision shapes and its collision spheres, each expressed in the
-        body's own frame.
+        body's own frame, and of a center of mass that states no frame.
         """
         if not self.name:
             self.name = PrefixedName(name=f"body_{self.id}")
@@ -663,6 +663,11 @@ class Body(KinematicStructureEntity):
         for shapes in (self.visual, self.collision, self.collision_spheres):
             shapes.reference_frame = self
             shapes.transform_all_shapes_to_own_frame()
+        if (
+            self.inertial is not None
+            and self.inertial.center_of_mass.reference_frame is None
+        ):
+            self.inertial.center_of_mass.reference_frame = self
 
     @classmethod
     def from_shape_collection(
