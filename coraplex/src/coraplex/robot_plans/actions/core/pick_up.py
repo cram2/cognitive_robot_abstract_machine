@@ -43,7 +43,11 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
-from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 logger = logging.getLogger(__name__)
@@ -191,19 +195,40 @@ class PickUpAction(
         return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
 
     def create_steps(self) -> list[StatechartNode]:
-        lift_to_pose = self.grasp_pose_sequence(
-            reference_T_grasp=self.grasp_candidate.grasp_pose,
-            end_effector=self.arm.end_effector,
-            grasp_candidate=self.grasp_candidate,
-        ).retreat
         return [
             *self._grasp_steps(),
             self.tool_center_point_goal(
-                target=lift_to_pose,
+                target=self._lift_goal(),
                 arm=self.arm,
                 cruise_linear_velocity=self.lift_cruise_linear_velocity,
             ),
         ]
+
+    def _lift_goal(self) -> Pose3Dimensional:
+        """
+        :return: The tool frame goal :attr:`retreat_distance` straight up from where the
+            tool frame stands once the fingers closed, keeping its orientation, so an
+            object that turned between the fingers as they closed does not turn the
+            hand.
+        """
+        world = self.world
+        tool_goal_at_grasp = self.arm.end_effector.tool_frame_goal_for_grasp(
+            grasp_pose=self.grasp_candidate.grasp_pose
+        )
+        tool_T_root = (
+            world.transform(spatial_object=tool_goal_at_grasp, target_frame=world.root)
+            .to_coordinate_change()
+            .inverse()
+        )
+        tool_V_lift = tool_T_root @ Vector3Dimensional(
+            z=self.retreat_distance, reference_frame=world.root
+        )
+        return Pose3Dimensional(
+            position=Point3Dimensional(
+                x=tool_V_lift.x, y=tool_V_lift.y, z=tool_V_lift.z
+            ),
+            reference_frame=self.arm.end_effector.tool_frame,
+        )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
