@@ -21,6 +21,7 @@ from typing_extensions import Any, overload, Self, Callable, Generic, TypeVar
 
 import krrood.symbolic_math.symbolic_math as sm
 from krrood.adapters.json_serializer import SubclassJSONSerializer
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import DerivedGenericParameter
 from krrood.symbolic_math.exceptions import (
@@ -89,7 +90,7 @@ class SpatialFrameKey(StrEnum):
     """The entity a transformation points at."""
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
     """
     A symbolic matrix of spatial mathematics, given relative to a
@@ -116,6 +117,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
 
     def transform(
         self,
+        *,
         target_frame_T_reference_frame: HomogeneousTransformationMatrix3Dimensional,
     ) -> Self:
         """
@@ -214,7 +216,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
         :param kwargs: The kwargs of the ``_from_json`` that is reading it.
         """
         self.reference_frame = self._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
 
     @classmethod
@@ -228,7 +230,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
 
     @classmethod
     def _parse_optional_frame_from_json(
-        cls, data: dict[str, Any], frame: SpatialFrameKey, **kwargs
+        cls, *, data: dict[str, Any], frame: SpatialFrameKey, **kwargs: Any
     ) -> CartesianFrame3Dimensional | None:
         """
         Resolve a kinematic structure entity a serialized spatial type refers to.
@@ -245,6 +247,7 @@ class SymbolicSpatialType(sm.SymbolicMathType, SubclassJSONSerializer, ABC):
 
     @staticmethod
     def _ensure_consistent_frame(
+        *,
         spatial_objects: list[SymbolicSpatialType | None],
     ) -> CartesianFrame3Dimensional | None:
         """
@@ -369,7 +372,7 @@ class SymbolicSpatialChange(
         """
         super()._frames_from_json(data=data, **kwargs)
         self.child_frame = self._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.CHILD, **kwargs
+            data=data, frame=SpatialFrameKey.CHILD, **kwargs
         )
 
     def _copy_with_data(self, *, data: ca.SX) -> Self:
@@ -635,23 +638,28 @@ class HomogeneousTransformationMatrix3Dimensional(
         self[3, :] = _ConstantMatrixParts.HOMOGENEOUS_BOTTOM_ROW
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         child_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.CHILD, **kwargs
+            data=data, frame=SpatialFrameKey.CHILD, **kwargs
         )
         return cls.from_xyz_quaternion(
-            *data["position"][:3],
-            *data["rotation"],
+            pos_x=data["position"][0],
+            pos_y=data["position"][1],
+            pos_z=data["position"][2],
+            quat_x=data["rotation"][0],
+            quat_y=data["rotation"][1],
+            quat_z=data["rotation"][2],
+            quat_w=data["rotation"][3],
             reference_frame=reference_frame,
             child_frame=child_frame,
         )
 
     @classmethod
     def create_with_variables(
-        cls, name: str, resolver: Callable[[], np.ndarray] | None = None
+        cls, *, name: str, resolver: Callable[[], np.ndarray] | None = None
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Creates a TransformationMatrix object with float variables variables in all
@@ -685,6 +693,7 @@ class HomogeneousTransformationMatrix3Dimensional(
     @classmethod
     def from_point_rotation_matrix(
         cls,
+        *,
         point: Point3Dimensional | None = None,
         rotation_matrix: RotationMatrix | None = None,
         reference_frame: CartesianFrame3Dimensional | None = None,
@@ -706,7 +715,9 @@ class HomogeneousTransformationMatrix3Dimensional(
             parameters or default values.
         """
         if reference_frame is None:
-            reference_frame = cls._ensure_consistent_frame([point, rotation_matrix])
+            reference_frame = cls._ensure_consistent_frame(
+                spatial_objects=[point, rotation_matrix]
+            )
 
         if rotation_matrix is None:
             a_T_b = HomogeneousTransformationMatrix3Dimensional(
@@ -727,6 +738,7 @@ class HomogeneousTransformationMatrix3Dimensional(
     @classmethod
     def from_xyz_rpy(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         z: sm.ScalarData = 0,
@@ -753,14 +765,18 @@ class HomogeneousTransformationMatrix3Dimensional(
             orientation values
         """
         p = Point3Dimensional(x=x, y=y, z=z)
-        r = RotationMatrix.from_rpy(roll, pitch, yaw)
+        r = RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
         return cls.from_point_rotation_matrix(
-            p, r, reference_frame=reference_frame, child_frame=child_frame
+            point=p,
+            rotation_matrix=r,
+            reference_frame=reference_frame,
+            child_frame=child_frame,
         )
 
     @classmethod
     def from_xyz_quaternion(
         cls,
+        *,
         pos_x: sm.ScalarData = 0,
         pos_y: sm.ScalarData = 0,
         pos_z: sm.ScalarData = 0,
@@ -794,12 +810,16 @@ class HomogeneousTransformationMatrix3Dimensional(
             quaternion=Quaternion(w=quat_w, x=quat_x, y=quat_y, z=quat_z)
         )
         return cls.from_point_rotation_matrix(
-            p, r, reference_frame=reference_frame, child_frame=child_frame
+            point=p,
+            rotation_matrix=r,
+            reference_frame=reference_frame,
+            child_frame=child_frame,
         )
 
     @classmethod
     def from_xyz_axis_angle(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         z: sm.ScalarData = 0,
@@ -830,7 +850,7 @@ class HomogeneousTransformationMatrix3Dimensional(
         elif not isinstance(axis, Vector3Dimensional):
             axis = Vector3Dimensional.from_iterable(data=axis)
         rotation_matrix = RotationMatrix.from_axis_angle(
-            AxisAngle(axis=axis, angle=angle)
+            axis_angle=AxisAngle(axis=axis, angle=angle)
         )
         point = Point3Dimensional(x=x, y=y, z=z)
         return cls.from_point_rotation_matrix(
@@ -894,7 +914,7 @@ class HomogeneousTransformationMatrix3Dimensional(
         return inv
 
     @staticmethod
-    def invert_numeric_matrix(f1_T_f2: np.ndarray) -> np.ndarray:
+    def invert_numeric_matrix(*, f1_T_f2: np.ndarray) -> np.ndarray:
         """
         Invert a numeric rigid homogeneous transformation without building a symbolic
         expression.
@@ -990,6 +1010,7 @@ class HomogeneousTransformationMatrix3Dimensional(
 
     def copy_with_new_reference_frames(
         self,
+        *,
         new_reference_frame: CartesianFrame3Dimensional,
         new_child_frame: CartesianFrame3Dimensional | None,
     ) -> HomogeneousTransformationMatrix3Dimensional:
@@ -1014,7 +1035,7 @@ class HomogeneousTransformationMatrix3Dimensional(
         return super().__hash__()
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class RotationMatrix(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Orientation,
@@ -1052,15 +1073,15 @@ class RotationMatrix(
         self[3, :] = _ConstantMatrixParts.HOMOGENEOUS_BOTTOM_ROW
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         """
         A rotation matrix is stored as its quaternion alone.
         """
         return cls.from_quaternion(
-            Quaternion.from_iterable(
+            quaternion=Quaternion.from_iterable(
                 data=data["quaternion"],
                 reference_frame=cls._parse_optional_frame_from_json(
-                    data, frame=SpatialFrameKey.REFERENCE, **kwargs
+                    data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
                 ),
             )
         )
@@ -1071,7 +1092,7 @@ class RotationMatrix(
         }
 
     @classmethod
-    def from_axis_angle(cls, axis_angle: AxisAngle) -> RotationMatrix:
+    def from_axis_angle(cls, *, axis_angle: AxisAngle) -> RotationMatrix:
         """
         Conversion of unit axis and angle to 4x4 rotation matrix according to:
         https://www.euclideanspace.com/maths/geometry/rotations/conversions/angleToMatrix/index.htm
@@ -1103,7 +1124,7 @@ class RotationMatrix(
         return cls(s, reference_frame=axis_angle.reference_frame)
 
     @classmethod
-    def _from_constant_quaternion(cls, quaternion: Quaternion) -> RotationMatrix:
+    def _from_constant_quaternion(cls, *, quaternion: Quaternion) -> RotationMatrix:
         """
         Build a rotation matrix from a constant (fully numeric) quaternion.
 
@@ -1129,13 +1150,13 @@ class RotationMatrix(
         return cls(data=data, reference_frame=quaternion.reference_frame)
 
     @classmethod
-    def from_quaternion(cls, quaternion: Quaternion) -> RotationMatrix:
+    def from_quaternion(cls, *, quaternion: Quaternion) -> RotationMatrix:
         """
         Unit quaternion to 4x4 rotation matrix according to:
         https://github.com/orocos/orocos_kinematics_dynamics/blob/master/orocos_kdl/src/frames.cpp#L167
         """
         if quaternion.is_constant():
-            return cls._from_constant_quaternion(quaternion)
+            return cls._from_constant_quaternion(quaternion=quaternion)
         x = quaternion[0]
         y = quaternion[1]
         z = quaternion[2]
@@ -1221,7 +1242,7 @@ class RotationMatrix(
         """
         :return: The rotation this matrix describes.
         """
-        return AxisAngle.from_rotation_matrix(self)
+        return AxisAngle.from_rotation_matrix(rotation_matrix=self)
 
     @property
     def angle(self) -> sm.Scalar:
@@ -1240,6 +1261,7 @@ class RotationMatrix(
     @classmethod
     def from_vectors(
         cls,
+        *,
         x: Vector3Dimensional | None = None,
         y: Vector3Dimensional | None = None,
         z: Vector3Dimensional | None = None,
@@ -1281,6 +1303,7 @@ class RotationMatrix(
     @classmethod
     def from_x_axis(
         cls,
+        *,
         x_vector: Vector3Dimensional,
         reference_frame: CartesianFrame3Dimensional | None = None,
     ) -> RotationMatrix:
@@ -1314,6 +1337,7 @@ class RotationMatrix(
     @classmethod
     def from_rpy(
         cls,
+        *,
         roll: sm.ScalarData | None = None,
         pitch: sm.ScalarData | None = None,
         yaw: sm.ScalarData | None = None,
@@ -1387,7 +1411,7 @@ class RotationMatrix(
         """
         :return: The rotation this matrix describes.
         """
-        return Quaternion.from_rotation_matrix(self)
+        return Quaternion.from_rotation_matrix(r=self)
 
     def normalize(self) -> RotationMatrix:
         """
@@ -1402,7 +1426,7 @@ class RotationMatrix(
     def T(self) -> RotationMatrix:
         return RotationMatrix(self.casadi_sx.T, reference_frame=self.reference_frame)
 
-    def rotational_distance(self, other: RotationMatrix) -> sm.Scalar:
+    def rotational_distance(self, *, other: RotationMatrix) -> sm.Scalar:
         """
         Calculate the rotational error between two rotation matrices.
 
@@ -1467,7 +1491,7 @@ class Vector3Dimensional(
     @classmethod
     def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_iterable(
             data=data["data"][:3],
@@ -1475,6 +1499,7 @@ class Vector3Dimensional(
         )
 
     @classmethod
+    @called_positionally
     def from_iterable(
         cls,
         data: sm.VectorData,
@@ -1572,7 +1597,10 @@ class Vector3Dimensional(
 
     @classmethod
     def create_with_variables(
-        cls, name: str, resolver: Callable[[], list[float] | np.ndarray] | None = None
+        cls,
+        *,
+        name: str,
+        resolver: Callable[[], list[float] | np.ndarray] | None = None,
     ) -> Self:
         """
         Creates a Vector3Dimensional object with float variables in all relevant entries.
@@ -1914,7 +1942,7 @@ class Point3Dimensional(
     @classmethod
     def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_iterable(
             data=data["data"][:3],
@@ -2197,7 +2225,7 @@ class LineSegment3Dimensional(LineSegment[Line3Dimensional]):
         return direction
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class Quaternion(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Orientation,
@@ -2249,9 +2277,9 @@ class Quaternion(
         return Quaternion.from_iterable(data=self.casadi_sx.__neg__())
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_iterable(
             data=data["data"],
@@ -2261,6 +2289,7 @@ class Quaternion(
     @classmethod
     def from_iterable(
         cls,
+        *,
         data: sm.VectorData,
         reference_frame: CartesianFrame3Dimensional | None = None,
     ) -> Quaternion:
@@ -2315,7 +2344,7 @@ class Quaternion(
         self[3] = value
 
     @classmethod
-    def from_axis_angle(cls, axis_angle: AxisAngle) -> Quaternion:
+    def from_axis_angle(cls, *, axis_angle: AxisAngle) -> Quaternion:
         """
         Creates a quaternion from an axis-angle representation.
 
@@ -2336,6 +2365,7 @@ class Quaternion(
     @classmethod
     def from_rpy(
         cls,
+        *,
         roll: sm.ScalarData,
         pitch: sm.ScalarData,
         yaw: sm.ScalarData,
@@ -2384,7 +2414,7 @@ class Quaternion(
 
     @classmethod
     def from_rotation_matrix(
-        cls, r: RotationMatrix | HomogeneousTransformationMatrix3Dimensional
+        cls, *, r: RotationMatrix | HomogeneousTransformationMatrix3Dimensional
     ) -> Quaternion:
         """
         Creates a Quaternion object initialized from a given rotation matrix.
@@ -2414,15 +2444,18 @@ class Quaternion(
         )
 
     def to_coordinate_change(self) -> HomogeneousTransformationMatrix3Dimensional:
-        return RotationMatrix.from_quaternion(self).to_coordinate_change()
+        return RotationMatrix.from_quaternion(quaternion=self).to_coordinate_change()
 
     @classmethod
     def from_coordinate_change(
         cls, *, change: HomogeneousTransformationMatrix3Dimensional
     ) -> Quaternion:
-        return cls.from_rotation_matrix(change.rotation_matrix)
+        return cls.from_rotation_matrix(r=change.rotation_matrix)
 
-    def multiply(self, q: Quaternion) -> Quaternion:
+    def multiply(self, *, q: Quaternion) -> Quaternion:
+        """
+        Hamilton product of this quaternion with *q*.
+        """
         return Quaternion(
             x=self.x * q.w + self.y * q.z - self.z * q.y + self.w * q.x,
             y=-self.x * q.z + self.y * q.w + self.z * q.x + self.w * q.y,
@@ -2431,11 +2464,11 @@ class Quaternion(
             reference_frame=self.reference_frame,
         )
 
-    def diff(self, q: Quaternion) -> Quaternion:
+    def diff(self, *, q: Quaternion) -> Quaternion:
         """
         :return: quaternion p, such that self*p=q
         """
-        return self.conjugate().multiply(q)
+        return self.conjugate().multiply(q=q)
 
     def _normalize_numerically(self) -> None:
         """
@@ -2463,7 +2496,7 @@ class Quaternion(
         """
         :return: The rotation this quaternion describes.
         """
-        return AxisAngle.from_quaternion(self)
+        return AxisAngle.from_quaternion(quaternion=self)
 
     @property
     def generic_vector(self) -> sm.Vector:
@@ -2479,12 +2512,15 @@ class Quaternion(
         """
         return self.to_coordinate_change().rpy
 
-    def dot(self, other: Quaternion) -> sm.Scalar:
+    def dot(self, *, other: Quaternion) -> sm.Scalar:
+        """
+        Inner product of this quaternion with *other*; not implemented for other types.
+        """
         if isinstance(other, Quaternion):
             return sm.Scalar(ca.mtimes(self.casadi_sx.T, other.casadi_sx))
         return NotImplemented
 
-    def rotational_distance(self, other: Quaternion) -> sm.Scalar:
+    def rotational_distance(self, *, other: Quaternion) -> sm.Scalar:
         """
         Calculate the rotational error between two orientations.
 
@@ -2497,7 +2533,7 @@ class Quaternion(
         """
         return 2 * sm.safe_acos(abs(self.dot(other=other)))
 
-    def slerp(self, other: Quaternion, t: sm.ScalarData) -> Quaternion:
+    def slerp(self, *, other: Quaternion, t: sm.ScalarData) -> Quaternion:
         """
         Spherical linear interpolation that takes into account that q == -q t=0 will
         return self and t=1 will return other.
@@ -2539,7 +2575,7 @@ class Quaternion(
         )
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class AxisAngle(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Orientation,
@@ -2572,9 +2608,9 @@ class AxisAngle(
             )
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls(
             axis=Vector3Dimensional(*data["axis"]),
@@ -2589,7 +2625,7 @@ class AxisAngle(
         }
 
     @classmethod
-    def from_quaternion(cls, quaternion: Quaternion) -> AxisAngle:
+    def from_quaternion(cls, *, quaternion: Quaternion) -> AxisAngle:
         """
         The identity rotation has no axis of its own and is read as a rotation by zero
         around the z-axis.
@@ -2615,7 +2651,7 @@ class AxisAngle(
         )
 
     @classmethod
-    def from_rotation_matrix(cls, rotation_matrix: RotationMatrix) -> AxisAngle:
+    def from_rotation_matrix(cls, *, rotation_matrix: RotationMatrix) -> AxisAngle:
         """
         The identity rotation has no axis of its own and is read as a rotation by zero
         around the z-axis.
@@ -2694,16 +2730,16 @@ class AxisAngle(
         """
         :return: The rotation this axis angle describes.
         """
-        return Quaternion.from_axis_angle(self)
+        return Quaternion.from_axis_angle(axis_angle=self)
 
     def to_coordinate_change(self) -> HomogeneousTransformationMatrix3Dimensional:
-        return RotationMatrix.from_axis_angle(self).to_coordinate_change()
+        return RotationMatrix.from_axis_angle(axis_angle=self).to_coordinate_change()
 
     @classmethod
     def from_coordinate_change(
         cls, *, change: HomogeneousTransformationMatrix3Dimensional
     ) -> AxisAngle:
-        return cls.from_rotation_matrix(change.rotation_matrix)
+        return cls.from_rotation_matrix(rotation_matrix=change.rotation_matrix)
 
 
 @dataclass(eq=False, init=False, repr=False, kw_only=True)
@@ -2773,7 +2809,7 @@ class VectorPair(
     @classmethod
     def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls(
             **{
@@ -3336,7 +3372,7 @@ class ScrewAxis(RigidMotionRate):
         return self._integrate(parameter_change=position)
 
 
-@dataclass(eq=False, init=False, repr=False)
+@dataclass(eq=False, init=False, repr=False, kw_only=True)
 class Pose3Dimensional(
     SymbolicSpatialValue[HomogeneousTransformationMatrix3Dimensional],
     Pose,
@@ -3384,13 +3420,18 @@ class Pose3Dimensional(
         self[3, :] = _ConstantMatrixParts.HOMOGENEOUS_BOTTOM_ROW
 
     @classmethod
-    def _from_constant_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         return cls.from_xyz_quaternion(
-            *data["position"][:3],
-            *data["rotation"],
+            pos_x=data["position"][0],
+            pos_y=data["position"][1],
+            pos_z=data["position"][2],
+            quat_x=data["rotation"][0],
+            quat_y=data["rotation"][1],
+            quat_z=data["rotation"][2],
+            quat_w=data["rotation"][3],
             reference_frame=reference_frame,
         )
 
@@ -3403,6 +3444,7 @@ class Pose3Dimensional(
     @classmethod
     def from_xyz_rpy(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         z: sm.ScalarData = 0,
@@ -3427,12 +3469,13 @@ class Pose3Dimensional(
             values
         """
         p = Point3Dimensional(x=x, y=y, z=z)
-        r = Quaternion.from_rpy(roll, pitch, yaw)
+        r = Quaternion.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
         return cls(p, r, reference_frame=reference_frame)
 
     @classmethod
     def from_xyz_quaternion(
         cls,
+        *,
         pos_x: sm.ScalarData = 0,
         pos_y: sm.ScalarData = 0,
         pos_z: sm.ScalarData = 0,
@@ -3462,6 +3505,7 @@ class Pose3Dimensional(
     @classmethod
     def from_xyz_axis_angle(
         cls,
+        *,
         x: sm.ScalarData = 0,
         y: sm.ScalarData = 0,
         z: sm.ScalarData = 0,
@@ -3489,7 +3533,9 @@ class Pose3Dimensional(
             axis = Vector3Dimensional(0, 0, 1)
         elif not isinstance(axis, Vector3Dimensional):
             axis = Vector3Dimensional.from_iterable(data=axis)
-        rotation_matrix = Quaternion.from_axis_angle(AxisAngle(axis=axis, angle=angle))
+        rotation_matrix = Quaternion.from_axis_angle(
+            axis_angle=AxisAngle(axis=axis, angle=angle)
+        )
         point = Point3Dimensional(x=x, y=y, z=z)
         return cls(
             position=point,

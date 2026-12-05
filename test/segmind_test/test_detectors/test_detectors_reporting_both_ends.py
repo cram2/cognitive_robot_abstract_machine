@@ -74,7 +74,7 @@ def _events_of(segmind_context: SegmindContext, event_type):
 def _place(body: Body, x: float, y: float, z: float, **orientation) -> None:
     body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, reference_frame=body.parent_connection.parent, **orientation
+            x=x, y=y, z=z, reference_frame=body.parent_connection.parent, **orientation
         )
     )
 

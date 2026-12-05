@@ -10,7 +10,7 @@ import inspect
 import pathlib
 import re
 import uuid
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields, is_dataclass
 from dataclasses import field
@@ -610,6 +610,49 @@ class TimedeltaJSONSerializer(ExternalClassJSONSerializer[timedelta]):
             seconds=data[TimedeltaJSONKey.SECONDS],
             microseconds=data[TimedeltaJSONKey.MICROSECONDS],
         )
+
+
+class DatetimeJSONKey(enum.StrEnum):
+    """
+    The keys of the JSON a point in time is serialized to.
+    """
+
+    ISO_FORMAT = "iso_format"
+    """
+    The point in time in ISO 8601, with its offset from UTC where it has one.
+    """
+
+
+@dataclass(kw_only=True)
+class DatetimeJSONSerializer(ExternalClassJSONSerializer[datetime]):
+    """
+    External JSON serializer for points in time, naive or aware, to the microsecond.
+
+    .. note:: An aware point in time comes back with a fixed offset from UTC, so the name
+        of its timezone, such as a :class:`zoneinfo.ZoneInfo` key, is not kept.
+    """
+
+    @classmethod
+    def to_json(cls, *, instance: datetime, **kwargs: Any) -> dict[str, Any]:
+        """
+        :param instance: The point in time.
+        :return: Its type and its ISO 8601 form.
+        """
+        return {
+            JSONField.TYPE: get_full_class_name(type(instance)),
+            DatetimeJSONKey.ISO_FORMAT: instance.isoformat(),
+        }
+
+    @classmethod
+    def from_json(
+        cls, *, data: dict[str, Any], clazz: type[datetime], **kwargs: Any
+    ) -> datetime:
+        """
+        :param data: The JSON :meth:`to_json` wrote.
+        :param clazz: The class of the point in time.
+        :return: The point in time read from its ISO 8601 form.
+        """
+        return clazz.fromisoformat(data[DatetimeJSONKey.ISO_FORMAT])
 
 
 class TimezoneJSONKey(enum.StrEnum):

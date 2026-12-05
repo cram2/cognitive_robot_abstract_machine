@@ -94,6 +94,12 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.to
 from krrood.probabilistic_models.learning.parameters.gradient_descent.torch_gradient_descent import (
     TorchGradientDescent,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.data_softening import (
+    DataSoftening,
+)
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
+    EntropyRegularization,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
     ConvergenceHistory,
@@ -130,6 +136,7 @@ class LearningMethod(StrEnum):
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
     PRUNING_AND_GROWING = "pruning and growing"
+    REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
 
 
 # %% learners
@@ -291,6 +298,16 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
     The regularization of the maximizing parameters.
     """
 
+    data_softening: DataSoftening | None = None
+    """
+    The softening of the training rows, none if ``None``.
+    """
+
+    entropy_regularization: EntropyRegularization | None = None
+    """
+    The regularization of the weights by the entropy of the circuit, none if ``None``.
+    """
+
     @classmethod
     def mini_batch(cls) -> Self:
         """
@@ -308,6 +325,8 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
                 batches_per_update=self.batches_per_update,
                 step_size=self.step_size,
                 regularization=self.regularization,
+                data_softening=self.data_softening,
+                entropy_regularization=self.entropy_regularization,
                 records_cuda_graphs=True,
             )
         return JaxExpectationMaximization(
@@ -315,6 +334,8 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
             batches_per_update=self.batches_per_update,
             step_size=self.step_size,
             regularization=self.regularization,
+            data_softening=self.data_softening,
+            entropy_regularization=self.entropy_regularization,
         )
 
 
@@ -811,6 +832,52 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
 
 
 @dataclass(kw_only=True)
+class RegularizedHiddenChowLiuTree(HiddenChowLiuTreeByExpectationMaximization):
+    """
+    The hidden Chow-Liu tree of :class:`HiddenChowLiuTreeByExpectationMaximization`,
+    every phase trained on softened rows with entropy-regularized weights
+    :cite:`liu2021tractable`.
+    """
+
+    data_softening: DataSoftening = field(
+        default_factory=lambda: DataSoftening(keep_probability=0.999)
+    )
+    """
+    The softening of the training rows in every phase, by default a value of the paper's
+    search grid.
+    """
+
+    entropy_regularization: EntropyRegularization = field(
+        default_factory=lambda: EntropyRegularization(strength=0.01)
+    )
+    """
+    The entropy regularization of every phase, by default a value of the paper's search
+    grid.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Soften the rows and regularize the entropy in every phase.
+        """
+        self.phases = [
+            dataclasses.replace(
+                phase,
+                data_softening=self.data_softening,
+                entropy_regularization=self.entropy_regularization,
+            )
+            for phase in self.phases
+        ]
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :attr:`HiddenChowLiuTreeByExpectationMaximization.name` of the regularized
+        method.
+        """
+        return LearningMethod.REGULARIZED_HIDDEN_CHOW_LIU_TREE
+
+
+@dataclass(kw_only=True)
 class LatentVariableDistillationByExpectationMaximization(
     HiddenChowLiuTreeByExpectationMaximization
 ):
@@ -1131,6 +1198,7 @@ class BenchmarkMethods:
             LatentVariableDistillationByExpectationMaximization(),
             LearnSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
+            RegularizedHiddenChowLiuTree(),
         ]
     )
     """

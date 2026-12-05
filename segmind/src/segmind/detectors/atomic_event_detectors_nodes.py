@@ -193,7 +193,9 @@ class MotionDetector(AbstractDetector):
         """
         return (
             float(
-                poses[0].rotation_matrix.rotational_distance(poses[-1].rotation_matrix)
+                poses[0].rotation_matrix.rotational_distance(
+                    other=poses[-1].rotation_matrix
+                )
             )
             > self.rotation_threshold
         )
