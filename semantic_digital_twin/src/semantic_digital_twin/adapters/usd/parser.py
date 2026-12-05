@@ -83,21 +83,21 @@ logger = logging.getLogger(__name__)
 # krrood.class_diagrams.mocking.MockedClass.
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedUSDPrim(MockedClass):
     """
     Mocked class for Usd.Prim in pxr.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedUSDStage(MockedClass):
     """
     Mocked class for Usd.Stage in pxr.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedUSDModule(MockedModule):
     """
     Mocked module for pxr.Usd.
@@ -107,14 +107,14 @@ class _MockedUSDModule(MockedModule):
     Stage: type[_MockedUSDStage] = _MockedUSDStage
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedGfMatrix4d(MockedClass):
     """
     Mocked class for Gf.Matrix4d in pxr.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedGfModule(MockedModule):
     """
     Mocked module for pxr.Gf.
@@ -200,13 +200,15 @@ class USDGeomPrimType(StrEnum):
     SPHERE = "Sphere"
     CYLINDER = "Cylinder"
 
-    def create_shape(self, prim: Usd.Prim, link_to_world: Gf.Matrix4d) -> Shape:
+    def create_shapes(
+        self, *, prim: Usd.Prim, link_to_world: Gf.Matrix4d
+    ) -> list[Shape]:
         """
-        Creates the Shape a prim of this type describes.
+        Creates the Shapes a prim of this type describes.
 
-        :param prim: The prim to create a shape for.
+        :param prim: The prim to create shapes for.
         :param link_to_world: The enclosing link's local-to-world transform.
-        :return: The created shape.
+        :return: The created shapes, none if the prim describes no surface.
         """
         builders: dict[USDGeomPrimType, type[USDShapeBuilder]] = {
             USDGeomPrimType.MESH: USDMeshShapeBuilder,
@@ -214,7 +216,7 @@ class USDGeomPrimType(StrEnum):
             USDGeomPrimType.SPHERE: USDSphereShapeBuilder,
             USDGeomPrimType.CYLINDER: USDCylinderShapeBuilder,
         }
-        return builders[self](prim, link_to_world).build()
+        return builders[self](prim=prim, link_to_world=link_to_world).build()
 
 
 class USDPhysicsJointType(StrEnum):
@@ -270,7 +272,7 @@ class USDAxis(StrEnum):
         return Vector3Dimensional(*unit_vectors[self], reference_frame=reference_frame)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class USDShapeBuilder(ABC):
     """
     Builds the :class:`~semantic_digital_twin.world_description.geometry.Shape` one USD
@@ -288,28 +290,30 @@ class USDShapeBuilder(ABC):
     """
 
     @abstractmethod
-    def build(self) -> Shape:
+    def build(self) -> list[Shape]:
         """
-        :return: The shape :attr:`prim` describes.
+        :return: The shapes :attr:`prim` describes, none if it describes no surface.
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class USDCubeShapeBuilder(USDShapeBuilder):
     """
     Builds the Box shape a ``UsdGeom.Cube`` prim describes.
     """
 
-    def build(self) -> Box:
+    def build(self) -> list[Box]:
         origin, scale = _decompose_local_transform(self.prim, self.link_to_world)
         side = UsdGeom.Cube(self.prim).GetSizeAttr().Get()
-        return Box(
-            origin=origin,
-            scale=Scale(side * scale[0], side * scale[1], side * scale[2]),
-        )
+        return [
+            Box(
+                origin=origin,
+                scale=Scale(x=side * scale[0], y=side * scale[1], z=side * scale[2]),
+            )
+        ]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class USDSphereShapeBuilder(USDShapeBuilder):
     """
     Builds the Sphere shape a ``UsdGeom.Sphere`` prim describes.
@@ -318,14 +322,14 @@ class USDSphereShapeBuilder(USDShapeBuilder):
     factor across the three axes.
     """
 
-    def build(self) -> Sphere:
+    def build(self) -> list[Sphere]:
         origin, scale = _decompose_local_transform(self.prim, self.link_to_world)
         radius = UsdGeom.Sphere(self.prim).GetRadiusAttr().Get()
         average_scale = (scale[0] + scale[1] + scale[2]) / 3.0
-        return Sphere(origin=origin, radius=radius * average_scale)
+        return [Sphere(origin=origin, radius=radius * average_scale)]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class USDCylinderShapeBuilder(USDShapeBuilder):
     """
     Builds the Cylinder shape a ``UsdGeom.Cylinder`` prim describes.
@@ -335,7 +339,7 @@ class USDCylinderShapeBuilder(USDShapeBuilder):
     rotation folded into its origin to align it.
     """
 
-    def build(self) -> Cylinder:
+    def build(self) -> list[Cylinder]:
         origin, scale = _decompose_local_transform(self.prim, self.link_to_world)
         usd_cylinder = UsdGeom.Cylinder(self.prim)
         axis = usd_cylinder.GetAxisAttr().Get()
@@ -356,27 +360,28 @@ class USDCylinderShapeBuilder(USDShapeBuilder):
             alignment = HomogeneousTransformationMatrix3Dimensional()
             height_scale, radial_scale = scale[2], (scale[0] + scale[1]) / 2.0
         origin = origin @ alignment
-        return Cylinder(
-            origin=origin,
-            width=usd_cylinder.GetRadiusAttr().Get() * 2 * radial_scale,
-            height=usd_cylinder.GetHeightAttr().Get() * height_scale,
-        )
+        return [
+            Cylinder(
+                origin=origin,
+                width=usd_cylinder.GetRadiusAttr().Get() * 2 * radial_scale,
+                height=usd_cylinder.GetHeightAttr().Get() * height_scale,
+            )
+        ]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class USDMeshShapeBuilder(USDShapeBuilder):
     """
-    Builds the Mesh shape one USD mesh prim describes, positioned relative to its link.
-
-    Applied directly to the raw vertex positions rather than split into a rotation,
-    translation, and :class:`~semantic_digital_twin.world_description.geometry.Scale`
-    for the shape's origin, since a mesh's local-to-link transform can carry a non-
-    uniform scale or shear: decomposing a general affine transform into
-    translation/rotation/scale is ill-posed in the presence of shear, while applying the
-    matrix to the points themselves is exact regardless.
+    Builds the Mesh shapes one USD mesh prim describes, one per diffuse texture its
+    faces show, positioned relative to its link. The mesh's local-to-link transform is
+    applied to the points themselves, so a non-uniform scale or shear is kept exactly.
     """
 
-    def build(self) -> Mesh:
+    def build(self) -> list[Mesh]:
+        """
+        :meth:`USDShapeBuilder.build`, where faces that enclose no area describe no
+        surface.
+        """
         mesh_to_world = UsdGeom.Xformable(self.prim).ComputeLocalToWorldTransform(
             Usd.TimeCode.Default()
         )
@@ -384,30 +389,81 @@ class USDMeshShapeBuilder(USDShapeBuilder):
 
         mesh_geometry = UsdGeom.Mesh(self.prim)
         local_vertices = np.array(mesh_geometry.GetPointsAttr().Get())
-        vertices = self._transform_points(local_vertices, mesh_to_link)
-        faces = self._triangulate(
-            mesh_geometry.GetFaceVertexCountsAttr().Get(),
-            mesh_geometry.GetFaceVertexIndicesAttr().Get(),
+        vertices = self._transform_points(points=local_vertices, matrix=mesh_to_link)
+        face_vertex_counts = np.array(
+            mesh_geometry.GetFaceVertexCountsAttr().Get(), dtype=np.int64
         )
-        trimesh_mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
-
-        texture_file_path = self._diffuse_texture_path(self.prim)
-        uv_per_point = self._uv_coordinates(self.prim)
-        if texture_file_path is None or uv_per_point is None:
-            uv = None
-        else:
-            uv = uv_per_point[faces.reshape(-1)]
-
-        return Mesh.from_trimesh(
-            mesh=trimesh_mesh,
-            origin=HomogeneousTransformationMatrix3Dimensional(),
-            uv=uv,
-            texture_file_path=texture_file_path if uv is not None else None,
+        face_vertex_indices = np.array(
+            mesh_geometry.GetFaceVertexIndicesAttr().Get(), dtype=np.int64
         )
+        triangle_corners = self._triangulate(
+            face_vertex_counts=face_vertex_counts,
+            face_vertex_indices=np.arange(len(face_vertex_indices)),
+        )
+        triangle_faces = np.repeat(
+            np.arange(len(face_vertex_counts)), np.maximum(face_vertex_counts - 2, 0)
+        )
+        uv_per_corner = self._uv_coordinates(mesh_prim=self.prim)
+
+        shapes = []
+        faces_by_texture = self._faces_by_diffuse_texture(
+            face_count=len(face_vertex_counts)
+        )
+        for texture_file_path, face_mask in faces_by_texture.items():
+            corners = triangle_corners[face_mask[triangle_faces]]
+            part = trimesh.Trimesh(
+                vertices=vertices, faces=face_vertex_indices[corners], process=False
+            )
+            if part.area == 0.0:
+                continue
+            part.remove_unreferenced_vertices()
+            is_textured = texture_file_path is not None and uv_per_corner is not None
+            shapes.append(
+                Mesh.from_trimesh(
+                    mesh=part,
+                    origin=HomogeneousTransformationMatrix3Dimensional(),
+                    uv=uv_per_corner[corners.reshape(-1)] if is_textured else None,
+                    texture_file_path=texture_file_path if is_textured else None,
+                )
+            )
+        return shapes
+
+    def _faces_by_diffuse_texture(
+        self, *, face_count: int
+    ) -> dict[str | None, NDArray[np.bool_]]:
+        """
+        Groups the mesh's faces by the diffuse texture of their material: a face in a
+        ``materialBind`` subset shows the subset's material, any other face the mesh's.
+
+        :param face_count: The number of faces of the mesh.
+        :return: For every diffuse texture the faces show, ``None`` standing for no
+            texture, a mask of the faces that show it.
+        """
+        faces_by_texture: dict[str | None, NDArray[np.bool_]] = {}
+        in_a_subset = np.zeros(face_count, dtype=bool)
+        subsets = UsdShade.MaterialBindingAPI(self.prim).GetMaterialBindSubsets()
+        for subset in subsets:
+            face_indices = np.array(subset.GetIndicesAttr().Get(), dtype=np.int64)
+            texture_file_path = self._diffuse_texture_path(mesh_prim=subset.GetPrim())
+            face_mask = faces_by_texture.setdefault(
+                texture_file_path, np.zeros(face_count, dtype=bool)
+            )
+            face_mask[face_indices] = True
+            in_a_subset[face_indices] = True
+        mesh_face_mask = faces_by_texture.setdefault(
+            self._diffuse_texture_path(mesh_prim=self.prim),
+            np.zeros(face_count, dtype=bool),
+        )
+        mesh_face_mask[~in_a_subset] = True
+        return {
+            texture_file_path: face_mask
+            for texture_file_path, face_mask in faces_by_texture.items()
+            if face_mask.any()
+        }
 
     @staticmethod
     def _transform_points(
-        points: NDArray[np.float64], matrix: Gf.Matrix4d
+        *, points: NDArray[np.float64], matrix: Gf.Matrix4d
     ) -> NDArray[np.float64]:
         """
         Applies a USD transform to an array of points.
@@ -420,11 +476,11 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         return (points_homogeneous @ np.array(matrix))[:, :3]
 
     @staticmethod
-    def _diffuse_texture_path(mesh_prim: Usd.Prim) -> str | None:
+    def _diffuse_texture_path(*, mesh_prim: Usd.Prim) -> str | None:
         """
         Resolves the file path of the diffuse texture bound to a mesh prim's material.
 
-        :param mesh_prim: The mesh prim to look up.
+        :param mesh_prim: The mesh prim, or one of its face subsets, to look up.
         :return: The resolved path to the diffuse texture image, or ``None`` if the prim
             has no bound material, its surface shader has no ``diffuseColor`` input, or
             that input is not connected to a texture (e.g. a flat colour).
@@ -451,31 +507,33 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         return asset_path.resolvedPath
 
     @staticmethod
-    def _uv_coordinates(mesh_prim: Usd.Prim) -> NDArray[np.float64] | None:
+    def _uv_coordinates(*, mesh_prim: Usd.Prim) -> NDArray[np.float64] | None:
         """
-        Reads a mesh prim's per-point UV coordinates from its ``st`` primvar.
+        Reads the UV coordinates of a mesh prim's face corners from its ``st`` primvar.
 
         :param mesh_prim: The mesh prim to look up.
-        :return: An ``(n_points, 2)`` array of UV coordinates, or ``None`` if the prim
-            has no ``st`` primvar, or its interpolation is not per-point
-            (``vertex``/``varying``).
+        :return: An ``(n_corners, 2)`` array of UV coordinates in face-vertex order, or
+            ``None`` if the prim has no ``st`` primvar, or its interpolation gives no UV
+            per corner (``constant``/``uniform``).
         """
         primvar = UsdGeom.PrimvarsAPI(mesh_prim).GetPrimvar("st")
         if not primvar.IsDefined():
             return None
-        if primvar.GetInterpolation() not in (
-            UsdGeom.Tokens.vertex,
-            UsdGeom.Tokens.varying,
-        ):
-            return None
-        values = primvar.Get()
+        values = primvar.ComputeFlattened()
         if not values:
             return None
-        return np.array(values, dtype=np.float64)
+        uv = np.array(values, dtype=np.float64)
+        interpolation = primvar.GetInterpolation()
+        if interpolation == UsdGeom.Tokens.faceVarying:
+            return uv
+        if interpolation not in (UsdGeom.Tokens.vertex, UsdGeom.Tokens.varying):
+            return None
+        face_vertex_indices = UsdGeom.Mesh(mesh_prim).GetFaceVertexIndicesAttr().Get()
+        return uv[np.array(face_vertex_indices, dtype=np.int64)]
 
     @staticmethod
     def _triangulate(
-        face_vertex_counts: Sequence[int], face_vertex_indices: Sequence[int]
+        *, face_vertex_counts: Sequence[int], face_vertex_indices: Sequence[int]
     ) -> NDArray[np.int64]:
         """
         Fan-triangulates a USD mesh's polygonal faces.
@@ -551,6 +609,7 @@ class USDStageParser(WorldModelParser, ABC):
     @classmethod
     def from_file(
         cls,
+        *,
         file_path: str,
         prefix: str | None = None,
         path_resolver: PathResolver | None = None,
@@ -564,7 +623,7 @@ class USDStageParser(WorldModelParser, ABC):
         :return: A parser for the described world.
         """
         path_resolver = path_resolver or CompositePathResolver()
-        resolved_path = path_resolver.resolve(file_path)
+        resolved_path = path_resolver.resolve(uri=file_path)
         parser = cls(stage=Usd.Stage.Open(resolved_path), prefix=prefix)
         parser.path_resolver = path_resolver
         return parser
@@ -604,7 +663,9 @@ class USDStageParser(WorldModelParser, ABC):
         """
         root_prim = self._root_prim()
         root_body_name = root_prim.GetName() if root_prim is not None else self.prefix
-        return World.create_with_root_body(root_body_name, self.prefix)
+        return World.create_with_root_body(
+            root_body_name=root_body_name, prefix=self.prefix
+        )
 
     def _top_level_prims(self) -> list[Usd.Prim]:
         """
@@ -674,9 +735,9 @@ class USDStageParser(WorldModelParser, ABC):
             link_to_world=link_to_world,
             excluded_prim_paths=excluded_prim_paths,
         )
-        shape_collection = ShapeCollection(shapes)
+        shape_collection = ShapeCollection(shapes=shapes)
         body = Body(
-            name=PrefixedName(name, self.prefix),
+            name=PrefixedName(name=name, prefix=self.prefix),
             visual=shape_collection,
             collision=shape_collection,
         )
@@ -717,12 +778,12 @@ class USDStageParser(WorldModelParser, ABC):
         :param prim: The prim ``body`` was created from.
         :param body: The body to add.
         """
-        world.add_body(body)
+        world.add_body(body=body)
         self._attach_semantic_labels(world=world, prim=prim, body=body)
         connection = Connection6DoF.create_with_dofs(
             world=world, parent=world.root, child=body
         )
-        world.add_connection(connection)
+        world.add_connection(connection=connection)
         connection.origin = self._world_root_T_prim(world=world, prim=prim)
 
     def _world_root_T_prim(
@@ -762,37 +823,37 @@ class USDStageParser(WorldModelParser, ABC):
             if prim.GetPath() in excluded_prim_paths:
                 prim_range.PruneChildren()
                 continue
-            shape = self._create_shape(prim=prim, link_to_world=link_to_world)
-            if shape is not None:
-                shapes.append(shape)
+            shapes.extend(self._create_shapes(prim=prim, link_to_world=link_to_world))
         return shapes
 
-    def _create_shape(
+    def _create_shapes(
         self, *, prim: Usd.Prim, link_to_world: Gf.Matrix4d
-    ) -> Shape | None:
+    ) -> list[Shape]:
         """
-        Creates the Shape a mesh/primitive prim describes. A prim that is no renderable
+        Creates the Shapes a mesh/primitive prim describes. A prim that is no renderable
         geometric primitive (an ``Xform``, a camera, a shader, ...) is skipped.
 
-        :param prim: The prim to create a shape for.
+        :param prim: The prim to create shapes for.
         :param link_to_world: The enclosing link's local-to-world transform.
-        :return: The created shape, or ``None`` if ``prim`` is not shape geometry.
+        :return: The created shapes, none if ``prim`` is not shape geometry or
+            describes no surface.
         :raises UnsupportedUSDGeometryTypeError: If ``prim`` is a renderable geometric
             primitive of a type this parser does not build a Shape for.
         """
         type_name = prim.GetTypeName()
-        try:
-            geom_type = USDGeomPrimType(type_name)
-        except ValueError as error:
-            if prim.IsA(UsdGeom.Gprim):
-                raise UnsupportedUSDGeometryTypeError(
-                    file_path=self.source_description,
-                    prim_path=str(prim.GetPath()),
-                    geometry_type=type_name,
-                    supported_types=list(USDGeomPrimType),
-                ) from error
-            return None
-        return geom_type.create_shape(prim, link_to_world)
+        is_supported = type_name in USDGeomPrimType
+        if not is_supported and prim.IsA(UsdGeom.Gprim):
+            raise UnsupportedUSDGeometryTypeError(
+                file_path=self.source_description,
+                prim_path=str(prim.GetPath()),
+                geometry_type=type_name,
+                supported_types=list(USDGeomPrimType),
+            )
+        if not is_supported:
+            return []
+        return USDGeomPrimType(type_name).create_shapes(
+            prim=prim, link_to_world=link_to_world
+        )
 
     # %% joints
 
@@ -946,12 +1007,12 @@ class USDStageParser(WorldModelParser, ABC):
         :param jointed_links: The links and connections to add.
         """
         for path_string, link_body in jointed_links.link_bodies.items():
-            world.add_body(link_body)
+            world.add_body(body=link_body)
             self._attach_semantic_labels(
                 world=world, prim=self.stage.GetPrimAtPath(path_string), body=link_body
             )
         for connection in jointed_links.connections:
-            connection.connect(world)
+            connection.connect(world=world)
 
     @abstractmethod
     def _create_joint_link_body(self, *, prim: Usd.Prim) -> Body:
@@ -994,7 +1055,7 @@ class USDStageParser(WorldModelParser, ABC):
         inertia_tensor = InertiaTensor.from_principal_moments_and_axes(
             moments=principal_moments,
             axes=PrincipalAxes.from_rotation_matrix(
-                RotationMatrix(data=axes_rotation.to_np()[:3, :3])
+                rotation_matrix=RotationMatrix(data=axes_rotation.to_np()[:3, :3])
             ),
         )
 
@@ -1033,7 +1094,9 @@ class USDStageParser(WorldModelParser, ABC):
         """
         for taxonomy, labels in USDStageParser._read_semantic_labels(prim=prim).items():
             world.add_semantic_annotation(
-                USDSemanticLabels(root=body, taxonomy=taxonomy, labels=labels)
+                semantic_annotation=USDSemanticLabels(
+                    root=body, taxonomy=taxonomy, labels=labels
+                )
             )
 
     @staticmethod
@@ -1085,9 +1148,9 @@ class USDParser(USDStageParser):
         joint_prims = self._physics_joint_prims()
         if not joint_prims:
             return self._parse_jointless_stage()
-        return self._parse_joint_graph(joint_prims)
+        return self._parse_joint_graph(joint_prims=joint_prims)
 
-    def _parse_joint_graph(self, joint_prims: list[Usd.Prim]) -> World:
+    def _parse_joint_graph(self, *, joint_prims: list[Usd.Prim]) -> World:
         """
         Builds the world for a stage with physics joints.
 
@@ -1130,7 +1193,9 @@ class USDParser(USDStageParser):
             shapes = self._shapes_in_subtree(
                 link_prim=root_prim, link_to_world=self._local_to_world(prim=root_prim)
             )
-            shape_collection = ShapeCollection(shapes, reference_frame=world.root)
+            shape_collection = ShapeCollection(
+                shapes=shapes, reference_frame=world.root
+            )
             shape_collection.transform_all_shapes_to_own_frame()
             world.root.visual = shape_collection
             world.root.collision = shape_collection
@@ -1230,7 +1295,9 @@ class USDComponentParser(USDStageParser):
         # Every shape and joint is built before the world is modified: a World left
         # partway through a failed modification is unusable.
         content = self._scene_content(scene_root=self._scene_root())
-        root_shapes = ShapeCollection(content.root_shapes, reference_frame=world.root)
+        root_shapes = ShapeCollection(
+            shapes=content.root_shapes, reference_frame=world.root
+        )
         world.root.visual = root_shapes
         world.root.collision = root_shapes
         components = self._create_components(component_prims=content.component_prims)
@@ -1442,7 +1509,7 @@ class USDComponentParser(USDStageParser):
                 content.component_prims.append(prim)
                 prim_range.PruneChildren()
                 continue
-            shape = self._create_shape(prim=prim, link_to_world=world_frame)
-            if shape is not None:
-                content.root_shapes.append(shape)
+            content.root_shapes.extend(
+                self._create_shapes(prim=prim, link_to_world=world_frame)
+            )
         return content

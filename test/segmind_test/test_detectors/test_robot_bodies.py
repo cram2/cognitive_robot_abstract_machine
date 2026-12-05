@@ -92,20 +92,24 @@ def _box_resting_on(
         rather than only their bounding boxes meeting.
     """
     box = Body(
-        name=PrefixedName("resting_box"),
-        collision=ShapeCollection([Box(scale=Scale(BOX_SIZE, BOX_SIZE, BOX_SIZE))]),
+        name=PrefixedName(name="resting_box"),
+        collision=ShapeCollection(
+            shapes=[Box(scale=Scale(x=BOX_SIZE, y=BOX_SIZE, z=BOX_SIZE))]
+        ),
     )
     with world.modify_world():
         world.add_connection(
-            Connection6DoF.create_with_dofs(world=world, parent=world.root, child=box)
+            connection=Connection6DoF.create_with_dofs(
+                world=world, parent=world.root, child=box
+            )
         )
     x, y, _ = supporter.global_pose.position.to_np()[:3]
     top = _top_of(supporter)
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x,
-            y,
-            top + BOX_SIZE / 2 - sunk_by,
+            x=x,
+            y=y,
+            z=top + BOX_SIZE / 2 - sunk_by,
             reference_frame=world.root,
         )
     )
@@ -133,7 +137,7 @@ def _supporters_detected_for(
 
 
 def test_an_object_resting_on_the_environment_is_supported_by_it(cylinder_bot_world):
-    environment = cylinder_bot_world.get_body_by_name("environment")
+    environment = cylinder_bot_world.get_body_by_name(name="environment")
     box = _box_resting_on(cylinder_bot_world, environment)
 
     assert _supporters_detected_for(cylinder_bot_world, box) == [environment]
@@ -146,12 +150,14 @@ def test_an_object_on_a_gripper_is_not_supported_by_the_gripper(pr2_world_copy):
     disregarded for want of contact instead. With the robot left out there would be
     nothing to disregard, so the run is the one that reads the robot too.
     """
-    palm = pr2_world_copy.get_body_by_name("l_gripper_palm_link")
+    palm = pr2_world_copy.get_body_by_name(name="l_gripper_palm_link")
     box = _box_resting_on(pr2_world_copy, palm, sunk_by=SUNK_INTO_A_GRIPPER)
     assert InContactWith(body1=box, body2=palm)()
     gripper_bodies = {
         body
-        for end_effector in pr2_world_copy.get_semantic_annotations_by_type(EndEffector)
+        for end_effector in pr2_world_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=EndEffector
+        )
         for body in end_effector.bodies
     }
 
@@ -188,7 +194,7 @@ def test_nothing_of_the_robot_is_checked_against_an_object(pr2_world_copy):
     With the robot left out, a hand around an object is not read as the scene touching
     it.
     """
-    palm = pr2_world_copy.get_body_by_name("l_gripper_palm_link")
+    palm = pr2_world_copy.get_body_by_name(name="l_gripper_palm_link")
     box = _box_resting_on(pr2_world_copy, palm, sunk_by=SUNK_INTO_A_GRIPPER)
 
     assert _contacts_detected_for(pr2_world_copy, box) == []
@@ -199,7 +205,7 @@ def test_the_robot_is_checked_against_an_object_when_it_is_not_left_out(pr2_worl
     The robot is left out because a run is asked to read the scene, not the robot; a run
     that wants it back says so.
     """
-    palm = pr2_world_copy.get_body_by_name("l_gripper_palm_link")
+    palm = pr2_world_copy.get_body_by_name(name="l_gripper_palm_link")
     box = _box_resting_on(pr2_world_copy, palm, sunk_by=SUNK_INTO_A_GRIPPER)
 
     assert palm in _contacts_detected_for(pr2_world_copy, box, exclude_robot=False)
@@ -217,34 +223,38 @@ def _box_inside(world: World, container: Body) -> Body:
     middle_y = (bounds.min_y + bounds.max_y) / 2
     middle_z = (bounds.min_z + bounds.max_z) / 2
     shelf = Body(
-        name=PrefixedName("shelf"),
+        name=PrefixedName(name="shelf"),
         collision=ShapeCollection(
-            [Box(scale=Scale(SHELF_WIDTH, SHELF_WIDTH, SHELF_THICKNESS))]
+            shapes=[Box(scale=Scale(x=SHELF_WIDTH, y=SHELF_WIDTH, z=SHELF_THICKNESS))]
         ),
     )
     box = Body(
-        name=PrefixedName("contained_box"),
-        collision=ShapeCollection([Box(scale=Scale(BOX_SIZE, BOX_SIZE, BOX_SIZE))]),
+        name=PrefixedName(name="contained_box"),
+        collision=ShapeCollection(
+            shapes=[Box(scale=Scale(x=BOX_SIZE, y=BOX_SIZE, z=BOX_SIZE))]
+        ),
     )
     with world.modify_world():
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=world.root,
                 child=shelf,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    middle_x,
-                    middle_y,
-                    middle_z - BOX_SIZE / 2 - SHELF_THICKNESS / 2,
+                    x=middle_x,
+                    y=middle_y,
+                    z=middle_z - BOX_SIZE / 2 - SHELF_THICKNESS / 2,
                     reference_frame=world.root,
                 ),
             )
         )
         world.add_connection(
-            Connection6DoF.create_with_dofs(world=world, parent=world.root, child=box)
+            connection=Connection6DoF.create_with_dofs(
+                world=world, parent=world.root, child=box
+            )
         )
     box.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            middle_x, middle_y, middle_z, reference_frame=world.root
+            x=middle_x, y=middle_y, z=middle_z, reference_frame=world.root
         )
     )
     return box
@@ -278,7 +288,7 @@ def test_an_object_is_not_contained_in_the_robot(pr2_world_copy):
     With the robot left out, an object the robot's body happens to enclose is not read
     as put into something.
     """
-    base = pr2_world_copy.get_body_by_name("base_link")
+    base = pr2_world_copy.get_body_by_name(name="base_link")
     box = _box_inside(pr2_world_copy, base)
 
     assert set(_containers_detected_for(pr2_world_copy, box)).isdisjoint(
@@ -291,7 +301,7 @@ def test_an_object_is_contained_in_the_robot_when_it_is_not_left_out(pr2_world_c
     A run that wants the robot read again says so, and then the body around the object
     is what contains it.
     """
-    base = pr2_world_copy.get_body_by_name("base_link")
+    base = pr2_world_copy.get_body_by_name(name="base_link")
     box = _box_inside(pr2_world_copy, base)
 
     assert base in _containers_detected_for(pr2_world_copy, box, exclude_robot=False)

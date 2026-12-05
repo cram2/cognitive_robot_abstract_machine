@@ -35,19 +35,19 @@ def main() -> None:
     Build the demo world and run the plan on the simulated robot.
     """
     world = setup_world()
-    pr2 = PR2.from_world(world)
+    pr2 = PR2.from_world(world=world)
 
     sponge_body = attach_sponge(world, pr2.right_arm)
 
     sponge = Sponge(root=sponge_body)
     with world.modify_world():
-        world.add_semantic_annotations([sponge])
+        world.add_semantic_annotations(semantic_annotations=[sponge])
 
     plan = Sequence(
         nodes=[
             SetGripperAction(
                 gripper_configuration=pr2.right_arm.end_effector.default_configuration(
-                    GripperState.CLOSE
+                    state_type=GripperState.CLOSE
                 )
             ),
             ParkArmsAction(arms=pr2.all_arms),
@@ -63,7 +63,10 @@ def main() -> None:
                 arm=pr2.right_arm,
                 tool=sponge,
                 target_pose=Pose3Dimensional.from_xyz_rpy(
-                    *TARGET_POSITION_XYZ, reference_frame=world.root
+                    x=TARGET_POSITION_XYZ[0],
+                    y=TARGET_POSITION_XYZ[1],
+                    z=TARGET_POSITION_XYZ[2],
+                    reference_frame=world.root,
                 ),
             ),
         ]
