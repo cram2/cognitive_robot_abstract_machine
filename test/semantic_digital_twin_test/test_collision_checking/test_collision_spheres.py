@@ -546,6 +546,31 @@ def test_every_link_with_saved_spheres_is_checked_against_obstacles(
     } <= bodies_checked_against_obstacle
 
 
+def test_the_front_casters_keep_obstacles_as_far_away_as_the_base(
+    pr2_world_copy: World,
+):
+    """
+    The front casters reach as far forward as the base, so they keep obstacles out of
+    the same buffer zone, but stop the motion only on contact: on a solid floor they are
+    closer to it than the base's stop distance.
+    """
+    add_obstacle(pr2_world_copy, shape=Box(scale=Scale(x=0.1, y=0.1, z=0.1)), x=2)
+    obstacle = pr2_world_copy.get_body_by_name(name="obstacle")
+    base = pr2_world_copy.get_body_by_name(name="base_link")
+    collision_manager = pr2_world_copy.collision_manager
+    collision_manager.update_collision_matrix()
+
+    for caster_name in ["fl_caster_rotation_link", "fr_caster_rotation_link"]:
+        caster = pr2_world_copy.get_body_by_name(name=caster_name)
+        assert collision_manager.get_buffer_zone_distance(
+            body_a=caster, body_b=obstacle
+        ) == collision_manager.get_buffer_zone_distance(body_a=base, body_b=obstacle)
+        assert (
+            collision_manager.get_violated_distance(body_a=caster, body_b=obstacle)
+            == 0.0
+        )
+
+
 def test_substituting_spheres_raises_the_number_of_avoided_collisions(
     pr2_world_copy: World,
 ):

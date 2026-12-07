@@ -2643,6 +2643,45 @@ def test_avoid_collision_box_between_3_boxes(
     )
 
 
+def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) -> None:
+    """
+    Driving the PR2 with collision spheres at a low wall that stands between it and its
+    goal ends in a local minimum, instead of the base rocking from side to side.
+    """
+    robot = pr2_world_copy.get_semantic_annotations_by_type(
+        semantic_annotation_type=PR2
+    )[0]
+    base = pr2_world_copy.get_body_by_name(name="base_link")
+    wall_height = 0.45
+    attach_box(
+        pr2_world_copy,
+        name="wall",
+        size=(0.1, 6.0, wall_height),
+        parent=pr2_world_copy.root,
+        pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=1.0, z=wall_height / 2, reference_frame=pr2_world_copy.root
+        ),
+    )
+    with pr2_world_copy.modify_world():
+        robot.substitute_spheres_in_external_checks()
+    local_min = LocalMinimumReached()
+
+    run_to_end(
+        pr2_world_copy,
+        [
+            CartesianPose(
+                kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=base),
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=1.5, reference_frame=pr2_world_copy.root
+                ),
+            ),
+            ExternalCollisionAvoidance(robot=robot),
+            local_min,
+        ],
+        end_when=local_min,
+    )
+
+
 # %% HSR self collision
 
 
