@@ -83,7 +83,7 @@ class PoseReached(
         position_reached = distance_to_goal < self.position_threshold
 
         rotation_error = root_T_current.rotation_matrix.rotational_distance(
-            root_T_goal.rotation_matrix
+            other=root_T_goal.rotation_matrix
         )
         orientation_reached = sm.abs(rotation_error) < self.orientation_threshold
 
@@ -140,7 +140,7 @@ class OrientationReached(
         root_R_current = self.context.world.compose_forward_kinematics_expression(
             root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).rotation_matrix
-        rotation_error = root_R_current.rotational_distance(root_R_goal)
+        rotation_error = root_R_current.rotational_distance(other=root_R_goal)
         return NodeArtifacts(observation=sm.abs(rotation_error) < self.threshold)
 
 

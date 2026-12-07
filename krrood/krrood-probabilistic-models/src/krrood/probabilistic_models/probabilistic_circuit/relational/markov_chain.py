@@ -32,13 +32,18 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
     """
     A fitted distribution template for one sequential relation: one grounded circuit per
     position, chained into a hidden Markov model. The children of the root
     :class:`~krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit.SumUnit` of each copy are the hidden states at that
     position, and ``root.subcircuits[s]`` is ``P(observation | state = s)``.
+    """
+
+    template_distribution: RelationalProbabilisticCircuit
+    """
+    The fitted :class:`RelationalProbabilisticCircuit` shared by every grounded part.
     """
 
     starting_distribution: SymbolicDistribution

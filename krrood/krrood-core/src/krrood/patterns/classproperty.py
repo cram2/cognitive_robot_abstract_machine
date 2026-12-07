@@ -26,6 +26,7 @@ class classproperty(Generic[T]):
         The underlying accessor; receives the owning class and returns the property
         value.
         """
+        self.__doc__ = fget.__doc__
 
     @property
     def __isabstractmethod__(self) -> bool:
@@ -37,6 +38,10 @@ class classproperty(Generic[T]):
 
     def __get__(self, instance: Any, owner: type[Any] | None = None) -> T:
         """
-        Returns the property value by invoking the accessor with the owning class.
+        Returns the property value by invoking the accessor with the owning class, or
+        this classproperty while its accessor is abstract, so that a subclass supplying
+        no value stays abstract.
         """
+        if self.__isabstractmethod__:
+            return self
         return self.fget(owner)

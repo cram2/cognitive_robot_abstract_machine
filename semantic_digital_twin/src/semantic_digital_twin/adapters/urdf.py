@@ -426,7 +426,9 @@ class URDFParser(WorldModelParser):
             ixz=urdf_inertia.ixz,
             iyz=urdf_inertia.iyz,
         )
-        link_R_inertial = RotationMatrix.from_rpy(*roll_pitch_yaw).to_np()[:3, :3]
+        link_R_inertial = RotationMatrix.from_rpy(
+            roll=roll_pitch_yaw[0], pitch=roll_pitch_yaw[1], yaw=roll_pitch_yaw[2]
+        ).to_np()[:3, :3]
         inertia = link_R_inertial @ inertia_in_inertial_frame.data @ link_R_inertial.T
         inertia_in_link_frame = InertiaTensor(data=inertia)
 
@@ -451,9 +453,19 @@ class URDFParser(WorldModelParser):
         """
         res = []
         for i, geom in enumerate(geometry):
-            params = (*(geom.origin.xyz + geom.origin.rpy),) if geom.origin else ()
+            origin_xyz_rpy = (
+                (*(geom.origin.xyz + geom.origin.rpy),)
+                if geom.origin
+                else (0, 0, 0, 0, 0, 0)
+            )
             origin_transform = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                *params, reference_frame=body
+                x=origin_xyz_rpy[0],
+                y=origin_xyz_rpy[1],
+                z=origin_xyz_rpy[2],
+                roll=origin_xyz_rpy[3],
+                pitch=origin_xyz_rpy[4],
+                yaw=origin_xyz_rpy[5],
+                reference_frame=body,
             )
             if isinstance(geom.geometry, urdfpy.Box):
                 x, y, z = geom.geometry.size

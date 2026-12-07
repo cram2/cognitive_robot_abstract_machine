@@ -53,7 +53,10 @@ def main() -> None:
         world.merge_world_at_pose(
             other=bread_world,
             pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
-                *TARGET_POSITION_XYZ, reference_frame=world.root
+                pos_x=TARGET_POSITION_XYZ[0],
+                pos_y=TARGET_POSITION_XYZ[1],
+                pos_z=TARGET_POSITION_XYZ[2],
+                reference_frame=world.root,
             ),
         )
     logger.debug("World root: %s", world.root)

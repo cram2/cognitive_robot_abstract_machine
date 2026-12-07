@@ -894,7 +894,7 @@ def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
                                 root=base_footprint, tip=r_tip
                             ),
                             goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                                0.2, reference_frame=r_tip
+                                x=0.2, reference_frame=r_tip
                             ),
                             weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
                         ),
@@ -1548,7 +1548,7 @@ def _build_arms_crossing_statechart(
                     CartesianPose(
                         kinematic_chain=KinematicChain(root=base_footprint, tip=r_tip),
                         goal_pose=Pose3Dimensional.from_xyz_rpy(
-                            0.2, reference_frame=r_tip
+                            x=0.2, reference_frame=r_tip
                         ),
                         weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
                     ),
@@ -1637,7 +1637,7 @@ def executor_driving_into_obstacles(
             parent=root,
             child=env2,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                0.75
+                x=0.75
             ),
         )
         cylinder_bot_world.add_connection(connection=env_connection)
@@ -1650,7 +1650,7 @@ def executor_driving_into_obstacles(
             parent=root,
             child=env3,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1.25
+                x=1.25
             ),
         )
         cylinder_bot_world.add_connection(connection=env_connection)
@@ -1808,7 +1808,7 @@ def test_collision_for_robot_with_static_base(
                 child=obstacle,
                 name=PrefixedName(name="obstacle_conn"),
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.5, 0.5, 1, reference_frame=world.root
+                    x=0.5, y=0.5, z=1, reference_frame=world.root
                 ),
             )
         )
@@ -2285,7 +2285,7 @@ def test_avoid_self_collision_specific_link(
             ),
             tip=right_tip,
         ),
-        goal_pose=Pose3Dimensional.from_xyz_rpy(0.2, reference_frame=right_tip),
+        goal_pose=Pose3Dimensional.from_xyz_rpy(x=0.2, reference_frame=right_tip),
     )
 
     run_to_end(
@@ -2348,7 +2348,7 @@ def test_get_out_of_self_collision(
             tip=left_tip,
         ),
         goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            0.15, reference_frame=left_tip
+            x=0.15, reference_frame=left_tip
         ),
     )
     run_to_end(pr2_world_copy, [into_collision], end_when=into_collision)

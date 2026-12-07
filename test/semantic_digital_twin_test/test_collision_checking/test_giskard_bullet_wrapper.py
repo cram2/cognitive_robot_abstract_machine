@@ -220,7 +220,7 @@ def test_create_shape_from_geometry_shared_shape_does_not_leak_pose_between_worl
 
     box_a.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            5, 5, 5, reference_frame=box_a.parent_kinematic_structure_entity
+            x=5, y=5, z=5, reference_frame=box_a.parent_kinematic_structure_entity
         )
     )
     world_a.notify_state_change()

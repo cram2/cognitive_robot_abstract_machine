@@ -445,7 +445,9 @@ class ShapeSortingBoard:
         return Box(
             scale=Scale(x=x, y=y, z=z),
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                *(minimum + maximum) / 2
+                x=((minimum + maximum) / 2)[0],
+                y=((minimum + maximum) / 2)[1],
+                z=((minimum + maximum) / 2)[2],
             ),
             color=self.color,
         )
@@ -488,7 +490,7 @@ class ShapeSortingBoard:
             Box(
                 scale=Scale(x=cell.depth, y=cell.width, z=top - bottom),
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    cell.center.x, cell.center.y, (top + bottom) / 2
+                    x=cell.center.x, y=cell.center.y, z=(top + bottom) / 2
                 ),
                 color=self.color,
             )
@@ -514,9 +516,9 @@ class ShapeSortingBoard:
                     z=self.geometry.lid_bottom - base_top,
                 ),
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    self.geometry.front + self.drawer_front_thickness / 2,
-                    compartment.center(),
-                    (self.geometry.lid_bottom + base_top) / 2,
+                    x=self.geometry.front + self.drawer_front_thickness / 2,
+                    y=compartment.center(),
+                    z=(self.geometry.lid_bottom + base_top) / 2,
                 ),
                 color=self.drawer_color,
             )
@@ -536,9 +538,9 @@ class ShapeSortingBoard:
             Box(
                 scale=self.handle_scale,
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    self.geometry.front - self.handle_scale.x / 2,
-                    compartment.center(),
-                    (self.geometry.lid_bottom + self.geometry.bottom) / 2,
+                    x=self.geometry.front - self.handle_scale.x / 2,
+                    y=compartment.center(),
+                    z=(self.geometry.lid_bottom + self.geometry.bottom) / 2,
                 ),
                 color=self.handle_color,
             )

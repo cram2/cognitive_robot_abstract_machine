@@ -356,7 +356,7 @@ class FailureHandlingDemonstration(RobotDemonstration):
 
     robot_start: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=lambda: (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.1, 2.5, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.1, y=2.5, z=0)
         )
     )
     """
@@ -365,7 +365,9 @@ class FailureHandlingDemonstration(RobotDemonstration):
 
     milk_start: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=lambda: (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2.37, 2, 1.0345)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=2.37, y=2, z=1.0345
+            )
         )
     )
     """

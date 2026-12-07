@@ -130,7 +130,10 @@ def test_detection_moves_the_annotated_body_to_the_perceived_pose(
     world, view, extensions = pr2_apartment_context
     milk_body = world.get_body_by_name(name="milk.stl")
     perceived_pose = Pose3Dimensional.from_xyz_rpy(
-        *PERCEIVED_MILK_POSITION, reference_frame=world.root
+        x=PERCEIVED_MILK_POSITION[0],
+        y=PERCEIVED_MILK_POSITION[1],
+        z=PERCEIVED_MILK_POSITION[2],
+        reference_frame=world.root,
     )
 
     annotations = Detection(semantic_annotation=Milk, pose=perceived_pose).apply_to(
@@ -190,7 +193,10 @@ def test_several_annotations_on_one_body_are_not_ambiguous(pr2_apartment_context
     with world.modify_world():
         world.add_semantic_annotation(semantic_annotation=Milk(root=milk_body))
     perceived_pose = Pose3Dimensional.from_xyz_rpy(
-        *PERCEIVED_MILK_POSITION, reference_frame=world.root
+        x=PERCEIVED_MILK_POSITION[0],
+        y=PERCEIVED_MILK_POSITION[1],
+        z=PERCEIVED_MILK_POSITION[2],
+        reference_frame=world.root,
     )
 
     annotations = Detection(semantic_annotation=Milk, pose=perceived_pose).apply_to(
@@ -217,7 +223,11 @@ def test_an_upside_down_detection_is_flipped_without_moving_the_body(
     world, view, extensions = pr2_apartment_context
     milk_body = world.get_body_by_name(name="milk.stl")
     upside_down_pose = Pose3Dimensional.from_xyz_rpy(
-        *PERCEIVED_MILK_POSITION, roll=np.pi, reference_frame=world.root
+        x=PERCEIVED_MILK_POSITION[0],
+        y=PERCEIVED_MILK_POSITION[1],
+        z=PERCEIVED_MILK_POSITION[2],
+        roll=np.pi,
+        reference_frame=world.root,
     )
 
     Detection(semantic_annotation=Milk, pose=upside_down_pose).apply_to(world=world)
@@ -243,7 +253,11 @@ def test_untrusted_orientation_still_moves_the_body_to_the_perceived_position(
     world, view, extensions = pr2_apartment_context
     milk_body = world.get_body_by_name(name="milk.stl")
     perceived_pose = Pose3Dimensional.from_xyz_rpy(
-        *PERCEIVED_MILK_POSITION, yaw=np.pi / 2, reference_frame=world.root
+        x=PERCEIVED_MILK_POSITION[0],
+        y=PERCEIVED_MILK_POSITION[1],
+        z=PERCEIVED_MILK_POSITION[2],
+        yaw=np.pi / 2,
+        reference_frame=world.root,
     )
 
     Detection(semantic_annotation=Milk, pose=perceived_pose).apply_to(
@@ -270,7 +284,11 @@ def test_untrusted_orientation_keeps_the_bodys_existing_orientation(
         milk_body.parent_connection.origin.rotation_matrix.to_np()
     )
     perceived_pose = Pose3Dimensional.from_xyz_rpy(
-        *PERCEIVED_MILK_POSITION, yaw=np.pi / 2, reference_frame=world.root
+        x=PERCEIVED_MILK_POSITION[0],
+        y=PERCEIVED_MILK_POSITION[1],
+        z=PERCEIVED_MILK_POSITION[2],
+        yaw=np.pi / 2,
+        reference_frame=world.root,
     )
 
     Detection(semantic_annotation=Milk, pose=perceived_pose).apply_to(
@@ -309,7 +327,10 @@ def test_world_perception_reports_the_pose_the_world_holds(
     milk_body = world.get_body_by_name(name="milk.stl")
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *PERCEIVED_MILK_POSITION, reference_frame=world.root
+            x=PERCEIVED_MILK_POSITION[0],
+            y=PERCEIVED_MILK_POSITION[1],
+            z=PERCEIVED_MILK_POSITION[2],
+            reference_frame=world.root,
         )
     )
     query = PerceptionQuery(
@@ -468,7 +489,10 @@ def test_detection_corrects_a_grasp_planned_before_it(pr2_apartment_context):
     wrong_prior = (1.0, 1.0, 1.0)
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *wrong_prior, reference_frame=world.root
+            x=wrong_prior[0],
+            y=wrong_prior[1],
+            z=wrong_prior[2],
+            reference_frame=world.root,
         )
     )
 
@@ -507,7 +531,10 @@ def test_detection_corrects_a_grasp_planned_before_it(pr2_apartment_context):
     Detection(
         semantic_annotation=Milk,
         pose=Pose3Dimensional.from_xyz_rpy(
-            *PERCEIVED_MILK_POSITION, reference_frame=world.root
+            x=PERCEIVED_MILK_POSITION[0],
+            y=PERCEIVED_MILK_POSITION[1],
+            z=PERCEIVED_MILK_POSITION[2],
+            reference_frame=world.root,
         ),
     ).apply_to(world=world)
 

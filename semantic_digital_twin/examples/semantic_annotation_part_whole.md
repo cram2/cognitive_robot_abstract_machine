@@ -107,20 +107,25 @@ exactly one part-whole relationship field of its target.
 Part kinds the library already models come with ready-made mixins — `HasHandle`, `HasDrawers`,
 `HasDoors`, `HasApertures`, `HasLegs`, `HasSink`. Inheriting the mixin
 gives your annotation the field, its metadata, and the `add` routing for free; do not re-declare
-such a field yourself. Only a part kind that no mixin covers needs its own field, declared with
-`field(metadata=IsPartWholeRelationship().as_dict())`. That marker in the field's metadata — not
+such a field yourself. A part kind that no mixin covers gets a mixin of its own, even while only one
+annotation has that part: a `Has...` class deriving from `HasParts` and `Mixin` that declares the
+field with `field(metadata=IsPartWholeRelationship().as_dict())`. The mixin makes the part kind
+an explicit class that the next annotation needing it finds and reuses (see
+[](semantic-annotation-design)). The marker in the field's metadata — not
 where the field sits in the class hierarchy — is what makes it a part-whole relationship field,
 so a plain `field(...)` on the same class is simply *not* one and is ignored by `add`.
 
 The `ControlPanel` below combines both: its handle field comes from `HasHandle` (the same mixin
-`Drawer` inherits it from), and only the emergency button — a part kind no mixin models — gets a
-field of its own.
+`Drawer` inherits it from), and the emergency button, a part kind no built-in mixin models, comes
+from a new `HasEmergencyButton` mixin.
 
 ```{code-cell} ipython3
 from dataclasses import dataclass, field
 from typing import Optional
 
+from krrood.patterns.mixin import Mixin
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import HasParts
 from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import IsPartWholeRelationship
 from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import HasHandle
 
@@ -128,9 +133,9 @@ from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts impor
 class EmergencyButton(HasRootBody):
     """A part kind none of the built-in mixins cover."""
 
-@dataclass(eq=False)
-class ControlPanel(HasHandle):
-    """A custom annotation with a handle and an emergency button as structural parts."""
+@dataclass(eq=False, kw_only=True)
+class HasEmergencyButton(HasParts, Mixin):
+    """A mixin for annotations that have an emergency button."""
 
     emergency_button: Optional[EmergencyButton] = field(
         default=None,
@@ -138,12 +143,17 @@ class ControlPanel(HasHandle):
     )
     """A part-whole relationship field: parts of type ``EmergencyButton`` are routed here by ``add``."""
 
+@dataclass(eq=False)
+class ControlPanel(HasHandle, HasEmergencyButton):
+    """A custom annotation with a handle and an emergency button as structural parts."""
+
     label: Optional[str] = field(default=None)
     """A plain field — *not* a part-whole relationship field, so ``add`` never touches it."""
 ```
 
 Now we can build a `ControlPanel` and add its parts exactly like the built-in annotations —
-`add` routes the handle into the inherited mixin field and the button into the declared one:
+`add` routes the handle into the field of `HasHandle` and the button into the field of
+`HasEmergencyButton`:
 
 ```{code-cell} ipython3
 with world.modify_world():

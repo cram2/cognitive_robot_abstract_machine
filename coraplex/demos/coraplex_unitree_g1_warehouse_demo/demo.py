@@ -59,7 +59,9 @@ The pelvis is the robot's root, so its ``odom`` has to be lifted by this much fo
 robot's feet to rest on the floor rather than sink through it.
 """
 
-ROBOT_START_POSE = Pose3Dimensional.from_xyz_rpy(1.9, 9.1, PELVIS_HEIGHT_ABOVE_FLOOR)
+ROBOT_START_POSE = Pose3Dimensional.from_xyz_rpy(
+    x=1.9, y=9.1, z=PELVIS_HEIGHT_ABOVE_FLOOR
+)
 """
 Where the robot starts, in the aisle south of the two pallet stacks.
 """
@@ -69,14 +71,14 @@ PARCEL_SCALE = Scale(x=0.08, y=0.08, z=0.14)
 The extents of the transported parcel.
 """
 
-PICK_POSE = Pose3Dimensional.from_xyz_rpy(2.75, 9.3, 0.793)
+PICK_POSE = Pose3Dimensional.from_xyz_rpy(x=2.75, y=9.3, z=0.793)
 """
 Where the parcel starts.
 
 Rotated 90 degrees so a FRONT grasp approach can reach it.
 """
 
-PLACE_POSE = Pose3Dimensional.from_xyz_rpy(2.6, 7.7, 0.8)
+PLACE_POSE = Pose3Dimensional.from_xyz_rpy(x=2.6, y=7.7, z=0.8)
 """
 Where the parcel ends up.
 """

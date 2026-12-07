@@ -403,8 +403,12 @@ class AbstractRobotPart(HasRootBody, HasRobotParts, ABC):
     @property
     def _robot(self) -> AbstractRobot | None:
         """
-        Computes backreference to the robot this robot part belongs to.
+        :return: The robot this robot part belongs to, or ``None`` if no robot in this
+            part's world holds it, or the part is in no world at all.
+        :raises DuplicateRobotAssignmentsError: If several robots hold this part.
         """
+        if self._world is None:
+            return None
         robot_variable = variable(AbstractRobot, self._world.semantic_annotations)
         robot = (
             a(entity(robot_variable))
@@ -413,7 +417,7 @@ class AbstractRobotPart(HasRootBody, HasRobotParts, ABC):
         )
         if len(robot) == 0:
             return None
-        elif len(robot) > 1:
+        if len(robot) > 1:
             raise DuplicateRobotAssignmentsError(robot_part=self, robots=robot)
         return robot[0]
 
@@ -1245,8 +1249,8 @@ class MobileBase(
         )
         reference_T_heading = heading_3_dimensional.to_coordinate_change()
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            reference_T_heading.position,
-            reference_T_heading.rotation @ self.base_R_front.inverse(),
+            point=reference_T_heading.position,
+            rotation_matrix=reference_T_heading.rotation @ self.base_R_front.inverse(),
             reference_frame=heading.reference_frame,
         ).pose
 

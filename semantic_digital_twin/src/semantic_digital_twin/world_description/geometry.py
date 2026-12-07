@@ -4,6 +4,7 @@ The shapes of bodies, with their colors, textures, meshes and scales.
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 from colorsys import hsv_to_rgb, rgb_to_hsv
 import logging
@@ -11,6 +12,7 @@ import math
 import os
 import re
 import shutil
+import weakref
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, Field
@@ -24,8 +26,9 @@ import trimesh
 import trimesh.exchange.stl
 from PIL import Image
 from plyfile import PlyData
+from trimesh.visual.material import Material, PBRMaterial
 from trimesh.visual.texture import TextureVisuals, SimpleMaterial
-from typing_extensions import Any, Self, TYPE_CHECKING, TypeVar, Sequence
+from typing_extensions import Any, ClassVar, Self, TYPE_CHECKING, TypeVar, Sequence
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.bounds import Bounds, BoundsInterface
@@ -35,6 +38,7 @@ from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from semantic_digital_twin.exceptions import MalformedHexColor
 from semantic_digital_twin.mixin import HasSimulatorProperties
+from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
 from krrood_spatial_math.point import Point
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -45,6 +49,7 @@ from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world_description.exceptions import (
     InvalidColorChannelCount,
     MeshFileNotPlaceableByAPose,
+    TooFewRegionPointsError,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import (
     MeshFileSources,
@@ -481,6 +486,13 @@ class Scale:
         self.y = float(self.y)
         self.z = float(self.z)
 
+    @property
+    def volume(self) -> float:
+        """
+        Volume of the box these extents span.
+        """
+        return self.x * self.y * self.z
+
     def to_simple_event(
         self,
         *,
@@ -737,12 +749,77 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         )
 
 
+# %% texture images shared between meshes
+
+
+@dataclass(kw_only=True)
+class DecodedTextureImages:
+    """
+    The decoded texture images of loaded meshes, one per distinct image content, kept
+    only while a mesh uses it.
+    """
+
+    images_by_content: weakref.WeakValueDictionary[bytes, Image.Image] = field(
+        default_factory=weakref.WeakValueDictionary
+    )
+    """
+    Each image in use, keyed by a digest of its mode, size, palette, transparent colour
+    and pixels.
+    """
+
+    def share_textures(self, *, material: Material) -> None:
+        """
+        Replaces every texture image of the material with the image in use that has the
+        same content, so meshes painted with one texture hold it once. A material that
+        is neither a :class:`SimpleMaterial` nor a :class:`PBRMaterial` stays as it is.
+
+        :param material: The material of a loaded mesh, changed in place.
+        """
+        if isinstance(material, SimpleMaterial):
+            material.image = self.image_in_use(image=material.image)
+            return
+        if not isinstance(material, PBRMaterial):
+            return
+        material.baseColorTexture = self.image_in_use(image=material.baseColorTexture)
+        material.metallicRoughnessTexture = self.image_in_use(
+            image=material.metallicRoughnessTexture
+        )
+        material.normalTexture = self.image_in_use(image=material.normalTexture)
+        material.emissiveTexture = self.image_in_use(image=material.emissiveTexture)
+        material.occlusionTexture = self.image_in_use(image=material.occlusionTexture)
+
+    def image_in_use(self, *, image: Image.Image | None) -> Image.Image | None:
+        """
+        :param image: A decoded texture image, or ``None`` for a texture slot the
+            material leaves empty.
+        :return: The image in use with the content of ``image``, which becomes that
+            image if none is in use yet; ``None`` if ``image`` is ``None``.
+        """
+        if image is None:
+            return None
+        content = hashlib.sha1(image.tobytes())
+        # a palette image's pixels are palette indices, so equal pixels can differ in colour
+        content.update(
+            f"{image.mode}{image.size}{image.getpalette()}"
+            f"{image.info.get('transparency')}".encode()
+        )
+        return self.images_by_content.setdefault(content.digest(), image)
+
+
+# %% meshes
+
+
 @dataclass(eq=False, kw_only=True)
 class Mesh(Shape):
     """
     Abstract mesh class.
 
     Subclasses must provide a `mesh` property returning a trimesh.Trimesh.
+    """
+
+    decoded_texture_images: ClassVar[DecodedTextureImages] = DecodedTextureImages()
+    """
+    The texture images every mesh loaded in this process shares.
     """
 
     scale: Scale = field(default_factory=Scale)
@@ -932,11 +1009,18 @@ class Mesh(Shape):
         cls, *, mesh: trimesh.Trimesh, texture_file_path: str
     ) -> trimesh.Trimesh:
         """
-        :return: ``mesh``, textured with the image at ``texture_file_path``.
+        Paints a UV-mapped mesh with a texture, showing the texture's colours as they
+        are.
+
+        :param mesh: The mesh to paint; it carries UV coordinates.
+        :param texture_file_path: The texture image.
+        :return: ``mesh``, painted.
         """
         image = Image.open(texture_file_path)
         material_name = os.path.splitext(os.path.basename(texture_file_path))[0]
-        mesh.visual.material = SimpleMaterial(name=material_name, image=image)
+        mesh.visual.material = SimpleMaterial(
+            name=material_name, image=image, diffuse=Color().to_rgba()
+        )
         return mesh
 
     def scale_mesh(self, *, scale: Scale) -> trimesh.Trimesh:
@@ -979,9 +1063,13 @@ class Mesh(Shape):
     def stored_mesh(self) -> trimesh.Trimesh:
         """
         The mesh with exactly the vertices and faces its file stores, before this
-        shape's scale is applied.
+        shape's scale is applied. Its texture images are shared with every loaded mesh
+        painted with the same images.
         """
-        return self._load_in_meters(filename=str(self.local_file), process=False)
+        mesh = self._load_in_meters(filename=str(self.local_file), process=False)
+        if isinstance(mesh.visual, TextureVisuals):
+            self.decoded_texture_images.share_textures(material=mesh.visual.material)
+        return mesh
 
     @property
     def unscaled_mesh(self) -> trimesh.Trimesh:
@@ -1274,9 +1362,11 @@ class Mesh(Shape):
         """
         points = np.asarray([point.to_np()[:3] for point in points_3d], dtype=float)
         points = np.unique(points, axis=0)
-        assert len(points) >= 3, (
-            "At least 4 unique points are required to define a 3D region."
-        )
+        minimum_point_count = 3
+        if len(points) < minimum_point_count:
+            raise TooFewRegionPointsError(
+                unique_point_count=len(points), minimum_point_count=minimum_point_count
+            )
 
         centered_points = points - points.mean(axis=0, keepdims=True)
         assert np.any(centered_points), "Points must not be all identical."
@@ -1751,7 +1841,7 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
         list_self_T_corner = [
             HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                corner.to_point_3_dimensional()
+                point=corner.to_point_3_dimensional()
                 if isinstance(corner, Point2Dimensional)
                 else corner
             ).to_np()
@@ -2083,9 +2173,12 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         :param min_point: The minimum point
         :param max_point: The maximum point
         """
-        assert min_point.reference_frame == max_point.reference_frame, (
-            "The reference frames of the minimum and maximum points must be the same."
-        )
+        if min_point.reference_frame != max_point.reference_frame:
+            raise ReferenceFrameMismatchError(
+                expected_frame=min_point.reference_frame,
+                actual_frame=max_point.reference_frame,
+                context="the maximum corner",
+            )
         min_x, min_y, min_z = min_point.to_np()[:3]
         max_x, max_y, max_z = max_point.to_np()[:3]
         return cls(
@@ -2111,7 +2204,13 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         y = (self.max_y + self.min_y) / 2 + float(self.origin.y)
         z = (self.max_z + self.min_z) / 2 + float(self.origin.z)
         origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, 0, 0, 0, self.origin.reference_frame
+            x=x,
+            y=y,
+            z=z,
+            roll=0,
+            pitch=0,
+            yaw=0,
+            reference_frame=self.origin.reference_frame,
         )
         return Box(origin=origin, scale=scale)
 

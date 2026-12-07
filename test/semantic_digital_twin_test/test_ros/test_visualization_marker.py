@@ -82,7 +82,7 @@ def test_visualization_marker(rclpy_node, cylinder_bot_world):
     callback.last_msg = None
 
     drive = cylinder_bot_world.get_connections_by_type(connection_type=OmniDrive)[0]
-    new_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1, 1)
+    new_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1, y=1)
     drive.origin = new_pose
 
     for i in range(30):

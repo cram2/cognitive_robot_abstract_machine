@@ -719,7 +719,7 @@ def test_a_place_lets_the_gripper_holding_its_object_touch(
         arm=robot.left_arm,
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            0.8, -1.9, 0.7, reference_frame=world.root
+            x=0.8, y=-1.9, z=0.7, reference_frame=world.root
         ),
     )
 
@@ -869,7 +869,7 @@ def test_a_place_reattaches_and_retracts_as_its_own_steps(
         arm=robot.left_arm,
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            0.8, -1.9, 0.7, reference_frame=world.root
+            x=0.8, y=-1.9, z=0.7, reference_frame=world.root
         ),
     )
 

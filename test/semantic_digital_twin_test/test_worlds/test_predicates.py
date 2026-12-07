@@ -143,12 +143,12 @@ def test_in_contact() -> None:
     collision1 = Box(
         scale=Scale(x=1.0, y=1.0, z=1.0),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            0,
-            0,
-            0.0,
-            0,
-            0,
-            0,
+            x=0,
+            y=0,
+            z=0.0,
+            roll=0,
+            pitch=0,
+            yaw=0,
             reference_frame=b1,
         ),
         color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
@@ -159,7 +159,7 @@ def test_in_contact() -> None:
     collision2 = Box(
         scale=Scale(x=1.0, y=1.0, z=1.0),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            0.9, 0, 0.0, 0, 0, 0, reference_frame=b2
+            x=0.9, y=0, z=0.0, roll=0, pitch=0, yaw=0, reference_frame=b2
         ),
         color=Color.from_rgba(red=0.0, green=1.0, blue=0.0),
     )
@@ -169,7 +169,7 @@ def test_in_contact() -> None:
     collision3 = Box(
         scale=Scale(x=1.0, y=1.0, z=1.0),
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1.8, 0, 0.0, 0, 0, 0, reference_frame=b3
+            x=1.8, y=0, z=0.0, roll=0, pitch=0, yaw=0, reference_frame=b3
         ),
         color=Color.from_rgba(red=0.0, green=0.0, blue=1.0),
     )
@@ -219,7 +219,7 @@ def test_robot_in_contact(pr2_world_copy: World) -> None:
 
     body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            4, 0, 0.5, 0, 0, 0, pr2_world_copy.root
+            x=4, y=0, z=0.5, roll=0, pitch=0, yaw=0, reference_frame=pr2_world_copy.root
         )
     )
     assert not robot_in_collision(pr2)
@@ -314,7 +314,7 @@ def test_occluding_bodies(pr2_world_state_reset: World):
     world.get_body_by_name(
         name="base_footprint"
     ).parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, 0, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0, y=0, z=0)
     )
 
     def make_body(name: str) -> Body:
@@ -367,7 +367,7 @@ def test_occluding_bodies_follows_camera_orientation(pr2_world_state_reset: Worl
     world.get_body_by_name(
         name="base_footprint"
     ).parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(0, 0, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=0, y=0, z=0)
     )
 
     def make_body(name: str) -> Body:
@@ -600,13 +600,13 @@ def test_region_is_occupied(pr2_world_state_reset) -> None:
     assert not PlaceIsOccupied(
         box=target_box,
         pose=Pose3Dimensional.from_xyz_rpy(
-            2.5, 2, 0, reference_frame=pr2_world_state_reset.root
+            x=2.5, y=2, z=0, reference_frame=pr2_world_state_reset.root
         ),
         world=pr2_world_state_reset,
     )()
 
     view.root.parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(3.5, 2.5, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=3.5, y=2.5, z=0)
     )
     pr2_world_state_reset.notify_state_change()
 
@@ -617,7 +617,7 @@ def test_region_is_occupied(pr2_world_state_reset) -> None:
     assert not PlaceIsOccupied(
         box=target_box,
         pose=Pose3Dimensional.from_xyz_rpy(
-            3.5, 2.5, 1, 0, reference_frame=pr2_world_state_reset.root
+            x=3.5, y=2.5, z=1, roll=0, reference_frame=pr2_world_state_reset.root
         ),
         world=pr2_world_state_reset,
         allowed_bodies=view.bodies_with_collision,
@@ -631,32 +631,32 @@ def test_is_pose_free_for_robot(pr2_apartment_state_reset) -> None:
     assert is_pose_free_for_robot(
         view,
         Pose3Dimensional.from_xyz_rpy(
-            2, -2, 0, reference_frame=pr2_apartment_state_reset.root
+            x=2, y=-2, z=0, reference_frame=pr2_apartment_state_reset.root
         ),
     )
 
     assert not is_pose_free_for_robot(
         view,
         Pose3Dimensional.from_xyz_rpy(
-            3, 2, 0, reference_frame=pr2_apartment_state_reset.root
+            x=3, y=2, z=0, reference_frame=pr2_apartment_state_reset.root
         ),
     )
 
     view.root.parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2, -2, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=2, y=-2, z=0)
     )
 
     assert is_pose_free_for_robot(
         view,
         Pose3Dimensional.from_xyz_rpy(
-            2, -2, 0, reference_frame=pr2_apartment_state_reset.root
+            x=2, y=-2, z=0, reference_frame=pr2_apartment_state_reset.root
         ),
     )
 
     assert is_pose_free_for_robot(
         view,
         Pose3Dimensional.from_xyz_rpy(
-            2.1, -2.1, 0, reference_frame=pr2_apartment_state_reset.root
+            x=2.1, y=-2.1, z=0, reference_frame=pr2_apartment_state_reset.root
         ),
     )
 
@@ -668,7 +668,7 @@ def test_is_pose_free_for_robot_with_robot_pose(pr2_apartment_state_reset) -> No
     assert is_pose_free_for_robot(
         view,
         Pose3Dimensional.from_xyz_rpy(
-            2, -2, 0, reference_frame=pr2_apartment_state_reset.root
+            x=2, y=-2, z=0, reference_frame=pr2_apartment_state_reset.root
         ),
     )
 
@@ -693,7 +693,7 @@ def test_bodies_in_gripper(pr2_apartment_world) -> None:
         world.add_connection(connection=connection)
 
     pr2.root.parent_connection.origin = (
-        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(2, -2, 0)
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=2, y=-2, z=0)
     )
 
     bodies = bodies_in_gripper(pr2.left_arm.end_effector)
@@ -903,7 +903,7 @@ def test_a_body_inside_another_s_bounding_box_but_not_touching_it_is_not_support
                 parent=ball,
                 child=beside_the_ball,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    corner, corner, corner, reference_frame=ball
+                    x=corner, y=corner, z=corner, reference_frame=ball
                 ),
             )
         )
@@ -930,9 +930,9 @@ def test_a_body_standing_in_a_container_is_supported_by_it() -> None:
                 Box(
                     scale=Scale(x=0.05, y=1.0, z=CONTAINER_WALL_HEIGHT),
                     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        side * 0.5,
-                        0.0,
-                        CONTAINER_WALL_HEIGHT / 2,
+                        x=side * 0.5,
+                        y=0.0,
+                        z=CONTAINER_WALL_HEIGHT / 2,
                         reference_frame=container,
                     ),
                 )
@@ -1182,9 +1182,9 @@ def test_a_body_taller_than_the_deepest_allowed_clipping_is_supported_by_the_flo
                 Box(
                     scale=Scale(x=0.05, y=1.0, z=CONTAINER_WALL_HEIGHT),
                     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        side * 0.5,
-                        0.0,
-                        CONTAINER_WALL_HEIGHT / 2,
+                        x=side * 0.5,
+                        y=0.0,
+                        z=CONTAINER_WALL_HEIGHT / 2,
                         reference_frame=container,
                     ),
                 )

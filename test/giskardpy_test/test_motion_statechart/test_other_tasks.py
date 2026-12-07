@@ -716,7 +716,7 @@ def test_pointing_follows_a_goal_point_given_as_an_expression_of_a_moving_frame(
             parent=world.root,
             child=region,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                2, 0, 1, reference_frame=world.root
+                x=2, y=0, z=1, reference_frame=world.root
             ),
             dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=-1.0, upper_position=1.0, maximum_speed=0.5

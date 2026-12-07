@@ -18,7 +18,7 @@ from krrood.entity_query_language.exceptions import (
 from krrood.entity_query_language.factories import entity, set_of, variable
 
 from ...dataset.department_and_employee import Employee
-from ...dataset.number_like_field_types import Measurement
+from ...dataset.number_like_field_types import NumberLikeFields
 
 
 def test_number_like_field_resolves_a_numeric_field():
@@ -71,7 +71,7 @@ def test_number_like_field_accepts_an_integer_or_floating_point_field(
     A field typed as an integer, a floating-point number or a subclass of either is
     number-like.
     """
-    attribute = accessed_field(variable(Measurement, domain=[]))
+    attribute = accessed_field(variable(NumberLikeFields, domain=[]))
     assert attribute.number_like_field() is attribute
 
 
@@ -92,4 +92,4 @@ def test_number_like_field_rejects_a_boolean_or_enumeration_field(
     integer.
     """
     with pytest.raises(NotNumberLikeFieldError):
-        accessed_field(variable(Measurement, domain=[])).number_like_field()
+        accessed_field(variable(NumberLikeFields, domain=[])).number_like_field()
