@@ -1,3 +1,10 @@
+"""
+Sets up the CI image's ROS 2 workspace: installs the system packages and clones and
+builds the ROS packages the workspace's tests need.
+"""
+
+from __future__ import annotations
+
 import subprocess
 import os
 import shutil
