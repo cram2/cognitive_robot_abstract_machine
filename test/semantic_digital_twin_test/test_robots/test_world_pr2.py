@@ -966,7 +966,7 @@ def test_the_gap_grows_with_the_finger_angle(pr2_grippers):
     for gripper in pr2_grippers:
         finger_angle = 0.2
         joint_state = JointState.from_mapping(
-            {gripper.thumb.root.parent_connection: finger_angle}
+            mapping={gripper.thumb.root.parent_connection: finger_angle}
         )
         assert gripper.target_gap(joint_state=joint_state) == pytest.approx(
             finger_angle * PR2Gripper.gap_per_finger_angle
@@ -975,12 +975,13 @@ def test_the_gap_grows_with_the_finger_angle(pr2_grippers):
 
 def test_a_state_setting_no_finger_has_no_gap(pr2_grippers):
     for gripper in pr2_grippers:
-        joint_state = JointState.from_mapping({gripper.gap_connection: 0.05})
+        joint_state = JointState.from_mapping(mapping={gripper.gap_connection: 0.05})
         with pytest.raises(ConnectionNotInJointStateError):
             gripper.target_gap(joint_state=joint_state)
 
 
 def test_each_gripper_is_driven_through_an_action_of_its_own(pr2_grippers):
     assert {
-        gripper.action_topic_serving(GripperState.OPEN) for gripper in pr2_grippers
+        gripper.action_topic_serving(state_type=GripperState.OPEN)
+        for gripper in pr2_grippers
     } == set(PR2GripperAction)

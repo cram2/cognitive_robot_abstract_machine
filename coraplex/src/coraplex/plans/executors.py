@@ -651,6 +651,10 @@ class RealRobotPlanExecutor(PlanExecutor):
         ],
         kw_only=True,
     )
+    """
+    The plan transformations adapting every plan to the real robot's drivers: grippers
+    driven through their action servers and objects perceived by RoboKudo.
+    """
 
     def compile(self, *, statechart: Statechart) -> None:
         """

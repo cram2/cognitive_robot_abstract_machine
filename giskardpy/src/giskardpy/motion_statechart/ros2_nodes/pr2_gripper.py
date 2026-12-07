@@ -99,7 +99,7 @@ class PR2GripperActionServerTask(
             )
         return cls(
             action_topic=end_effector.action_topic_serving(
-                configuration.joint_state.state_type
+                state_type=configuration.joint_state.state_type
             ),
             target_gap=end_effector.target_gap(joint_state=configuration.joint_state),
         )

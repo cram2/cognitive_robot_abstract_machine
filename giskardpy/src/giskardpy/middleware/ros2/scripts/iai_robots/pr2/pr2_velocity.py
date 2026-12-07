@@ -34,7 +34,7 @@ def create_giskard(node: Node) -> Giskard:
             robots=[
                 RobotSpecification.specify_real_robot(
                     semantic_annotation_type=PR2,
-                    urdf=RosGraph(node).robot_description(),
+                    urdf=RosGraph(node=node).robot_description(),
                 )
             ]
         ),

@@ -392,7 +392,7 @@ class PR2Gripper(
             joint_state=joint_state, connection=thumb_connection
         )
 
-    def action_topic_serving(self, state_type: JointStateType | None) -> str:
+    def action_topic_serving(self, *, state_type: JointStateType | None) -> str:
         return self.gripper_action_name
 
     @property
