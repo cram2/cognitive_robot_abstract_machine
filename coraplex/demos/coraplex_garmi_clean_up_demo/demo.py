@@ -68,8 +68,11 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Drawer,
     Milk,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Point3, Pose, Pose2D
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Point3Dimensional, Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.specifications.connections import (
     Connection6DoFSpecification,
 )
@@ -178,23 +181,23 @@ class ScenePlacement:
     """
 
     @property
-    def transform(self) -> HomogeneousTransformationMatrix:
+    def transform(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         :return: The placement as a transform.
         """
-        return HomogeneousTransformationMatrix.from_xyz_rpy(
-            self.x, self.y, self.z, pitch=self.pitch, yaw=self.yaw
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=self.x, y=self.y, z=self.z, pitch=self.pitch, yaw=self.yaw
         )
 
-    def pose(self, *, reference_frame: KinematicStructureEntity) -> Pose:
+    def pose(self, *, reference_frame: KinematicStructureEntity) -> Pose3Dimensional:
         """
         :param reference_frame: The frame the placement is given in.
         :return: The placement as a pose in `reference_frame`.
         """
-        return Pose.from_xyz_rpy(
-            self.x,
-            self.y,
-            self.z,
+        return Pose3Dimensional.from_xyz_rpy(
+            x=self.x,
+            y=self.y,
+            z=self.z,
             pitch=self.pitch,
             yaw=self.yaw,
             reference_frame=reference_frame,
@@ -286,7 +289,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         geom has to stand in for it.
         """
         return WorldSpecification.from_mjcf(
-            SceneFile.APARTMENT, use_visual_as_collision_backup=True
+            file_path=SceneFile.APARTMENT, use_visual_as_collision_backup=True
         )
 
     def robot_specification(self) -> RobotSpecification:
@@ -300,7 +303,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
 
     def is_scene_populated(self, *, world: World) -> bool:
         return world.is_kinematic_structure_entity_in_world_by_name(
-            SceneBody.APARTMENT.value
+            name=SceneBody.APARTMENT.value
         )
 
     def populate_scene(self, *, world: World) -> None:
@@ -310,28 +313,30 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         The furniture is annotated first, so the reasoner describes the apartment the
         plan navigates rather than the objects the plan already knows.
         """
-        world_reasoner = WorldReasoner(world)
+        world_reasoner = WorldReasoner(world=world)
         inferred = world_reasoner.infer_semantic_annotations()
         with world.modify_world():
-            world.add_semantic_annotations(inferred)
+            world.add_semantic_annotations(semantic_annotations=inferred)
 
         # The milk is picked up and carried, and a pose can only be written to a
         # connection that has the degrees of freedom to carry it, so it hangs off a 6DoF
         # connection rather than the default fixed one.
         Milk.get_annotation_specification(
-            SceneBody.MILK.value,
-            BodySpecification.mesh(
-                SceneBody.MILK.value,
-                SceneFile.MILK,
+            name=SceneBody.MILK.value,
+            root_specification=BodySpecification.mesh(
+                name=SceneBody.MILK.value,
+                filename=SceneFile.MILK,
                 parent_T_self=ScenePose.MILK_START.value.transform,
             ),
             parent_connection_specification=Connection6DoFSpecification(),
-        ).spawn(world, parent=world.root)
+        ).spawn(world=world, parent=world.root)
 
     def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         return [
             RobotAccess(
-                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+                robot=world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=self.used_robot
+                )[0]
             ),
         ]
 
@@ -346,26 +351,28 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         left_arm = robot.get_left_arm_if_specified()
         right_arm = robot.get_right_arm_if_specified()
         left_hand = left_arm.end_effector
-        storage_drawer = world.get_body_by_name(SceneBody.STORAGE_DRAWER.value)
-        apartment = world.get_body_by_name(SceneBody.APARTMENT.value)
+        storage_drawer = world.get_body_by_name(name=SceneBody.STORAGE_DRAWER.value)
+        apartment = world.get_body_by_name(name=SceneBody.APARTMENT.value)
         [drawer] = [
             drawer
-            for drawer in world.get_semantic_annotations_by_type(Drawer)
+            for drawer in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Drawer
+            )
             if drawer.root is storage_drawer
         ]
         drawer_mechanism = drawer.handle.root.get_first_parent_connection_of_type(
-            ActiveConnection1DOF
+            connection_type=ActiveConnection1DOF
         )
-        [milk] = world.get_semantic_annotations_by_type(Milk)
+        [milk] = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)
         milk_grasp = GraspCandidate(
             graspable=milk,
-            grasp_pose=Pose.from_xyz_quaternion(
+            grasp_pose=Pose3Dimensional.from_xyz_quaternion(
                 quat_z=1, quat_w=0, reference_frame=milk.root
             ),
         )
         handle_grasp = GraspCandidate(
             graspable=drawer.handle,
-            grasp_pose=Pose.from_xyz_quaternion(
+            grasp_pose=Pose3Dimensional.from_xyz_quaternion(
                 quat_y=0.707107,
                 quat_z=0.707107,
                 quat_w=0,
@@ -382,8 +389,8 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                     # reaching out, and a simulated drive arrives at once.
                     ParkArmsAction(arms=robot.all_arms),
                     NavigateAction(
-                        planar_goal_pose=Pose2D.from_pose(
-                            ScenePose.GARMI_AT_DRAWER.value.pose(
+                        planar_goal_pose=Pose2Dimensional.from_pose(
+                            pose=ScenePose.GARMI_AT_DRAWER.value.pose(
                                 reference_frame=world.root
                             )
                         )
@@ -408,7 +415,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                                     ),
                                     SetGripperAction(
                                         gripper_configuration=left_hand.default_configuration(
-                                            GripperState.OPEN
+                                            state_type=GripperState.OPEN
                                         )
                                     ),
                                 ]
@@ -466,8 +473,8 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                         nodes=[
                             ParkArmsAction(arms=robot.all_arms),
                             NavigateAction(
-                                planar_goal_pose=Pose2D.from_pose(
-                                    ScenePose.GARMI_AT_COUNTER.value.pose(
+                                planar_goal_pose=Pose2Dimensional.from_pose(
+                                    pose=ScenePose.GARMI_AT_COUNTER.value.pose(
                                         reference_frame=world.root
                                     )
                                 )
@@ -507,8 +514,10 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                 kinematic_chain=KinematicChain(
                     root=handle_grasp.graspable.root, tip=left_hand.tool_frame
                 ),
-                reference_point=Point3(reference_frame=handle_grasp.graspable.root),
-                tip_point=Point3(reference_frame=left_hand.tool_frame),
+                reference_point=Point3Dimensional(
+                    reference_frame=handle_grasp.graspable.root
+                ),
+                tip_point=Point3Dimensional(reference_frame=left_hand.tool_frame),
                 lower_limit=0.0,
                 upper_limit=HandDistance.HANDLE_CONTACT.value,
             ),
@@ -563,7 +572,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         # A variable, so the grasps are ranked when the statement is grounded, from
         # where the robot stands then.
         where_the_robot_stands = variable(
-            Pose2D, domain=[Pose2D(reference_frame=arm._robot.root)]
+            Pose2Dimensional, domain=[Pose2Dimensional(reference_frame=arm._robot.root)]
         )
         return variable_from(
             GraspsByCloseness(
@@ -578,7 +587,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         *,
         milk: Milk,
         milk_grasp: GraspCandidate,
-        milk_in_drawer: Pose,
+        milk_in_drawer: Pose3Dimensional,
         storage_drawer: KinematicStructureEntity,
         right_arm: Arm,
     ) -> list[StatechartNode]:
@@ -606,14 +615,14 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
             return laying_down
         right_hand = right_arm.end_effector
         tool_at_place = right_hand.tool_frame_goal_for_grasp(
-            milk_grasp.moved_to(milk_in_drawer)
+            grasp_pose=milk_grasp.moved_to(reference_T_object=milk_in_drawer)
         )
         tool_above_place = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=HandDistance.RETRACT_ABOVE_PLACE.value,
                 reference_frame=milk_in_drawer.reference_frame,
             )
-            @ tool_at_place.homogeneous_matrix
+            @ tool_at_place.to_coordinate_change()
         ).pose
         return [
             *laying_down,

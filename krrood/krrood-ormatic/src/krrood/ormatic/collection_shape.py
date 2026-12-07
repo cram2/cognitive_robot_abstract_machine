@@ -8,11 +8,12 @@ from __future__ import annotations
 import collections.abc
 import operator
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from enum import StrEnum
 from functools import lru_cache, reduce
 from types import NoneType, UnionType
 
+from sortedcontainers import SortedSet
 from typing_extensions import (
     Any,
     Iterable,
@@ -392,10 +393,19 @@ class CollectionShape:
         """
         :param clazz: A domain class.
         :return: Every field of the class annotated with a collection that holds a
-            container read back as another class, such as a set or a tuple.
+            container read back as another class, such as a set or a tuple. Of a
+            dataclass, only its fields, never an attribute its base classes merely
+            annotate.
         """
+        hints = _get_type_hints_cached(clazz)
+        if is_dataclass(clazz):
+            hints = {
+                dataclass_field.name: hints[dataclass_field.name]
+                for dataclass_field in fields(clazz)
+                if dataclass_field.name in hints
+            }
         result = []
-        for attribute_name, hint in _get_type_hints_cached(clazz).items():
+        for attribute_name, hint in hints.items():
             shape = cls.from_annotation(annotation=hint)
             if shape is not None and shape.has_containers_to_restore:
                 result.append(
@@ -419,6 +429,24 @@ class CollectionShape:
         """
         return tuple(
             level.key_type for level in self.levels if isinstance(level, MappingLevel)
+        )
+
+    @classproperty
+    def containers_that_sort_their_elements(cls) -> tuple[type, ...]:
+        """
+        :return: The container classes that compare their elements, so that a container
+            of them is restored only once the objects it holds are initialised.
+        """
+        return (SortedSet,)
+
+    @property
+    def sorts_its_elements(self) -> bool:
+        """
+        :return: Whether a container of the collection compares its elements.
+        """
+        return any(
+            level.container_type in self.containers_that_sort_their_elements
+            for level in self.levels
         )
 
     @property

@@ -1,7 +1,8 @@
 name: Find API breaks in pull requests
 
-# Runs the pull request's code, so it only gets a read-only token. pr_api_break_label.yml
-# sets the label when this workflow uploads the api-break artifact.
+# Runs the pull request's code, so it only gets a read-only token. pr_label.yml labels the
+# pull request after every run, and adds api-break when this workflow uploads the api-break
+# artifact.
 on:
   pull_request:
     types: [opened, synchronize, reopened]

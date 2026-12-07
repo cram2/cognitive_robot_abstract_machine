@@ -129,7 +129,7 @@ class PR2VelocityInterface(ClosedLoopRobotInterfaceConfig):
 
     def setup(self) -> None:
         self.sync_6dof_joint_with_tf_frame(
-            joint=self.world.get_connections_by_type(Connection6DoF)[0],
+            joint=self.world.get_connections_by_type(connection_type=Connection6DoF)[0],
             tf_parent_frame=PR2LocalizationFrame.MAP,
             tf_child_frame=self.robot.mobile_base.odometry_body_name,
         )
@@ -138,7 +138,7 @@ class PR2VelocityInterface(ClosedLoopRobotInterfaceConfig):
 
         self.add_drive_velocity_command_topic(
             command_topic=PR2CommandTopic.BASE,
-            drive=self.world.get_connections_by_type(OmniDrive)[0],
+            drive=self.world.get_connections_by_type(connection_type=OmniDrive)[0],
         )
 
         for command_topic, joint_names in (

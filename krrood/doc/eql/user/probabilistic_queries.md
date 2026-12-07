@@ -46,12 +46,12 @@ get answered from it, via
 that knows how to reach it:
 
 ```python
-from probabilistic_model.distributions.uniform import UniformDistribution
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit, ProductUnit, leaf,
 )
-from random_events.interval import closed
-from random_events.variable import Continuous
+from krrood.random_events.interval import closed
+from krrood.random_events.variable import Continuous
 
 # Stand-in for the fleet's already-fitted model: over a shift, in isolation, each
 # reading varies uniformly across its own range. (Named "Robot.<field>" so
@@ -182,7 +182,7 @@ The result is an ordinary distribution object, queryable like the fleet's origin
 model:
 
 ```python
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.product_algebra import SimpleEvent
 
 speed_range = SimpleEvent.from_data({var_speed: closed(0.2, 2)}).as_composite_set()
 print(result.probability(speed_range))

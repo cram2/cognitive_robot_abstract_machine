@@ -129,10 +129,12 @@ def run_statechart_until_observed(
 def test_a_configuration_is_reached_through_the_action_of_its_gripper(
     pr2_world_state_reset: World, state: GripperState
 ) -> None:
-    [pr2] = pr2_world_state_reset.get_semantic_annotations_by_type(PR2)
+    [pr2] = pr2_world_state_reset.get_semantic_annotations_by_type(
+        semantic_annotation_type=PR2
+    )
     for arm in pr2.all_arms:
         gripper = arm.end_effector
-        configuration = gripper.default_configuration(state)
+        configuration = gripper.default_configuration(state_type=state)
 
         task = PR2GripperActionServerTask.create_gripper_goal(
             configuration=configuration
@@ -148,9 +150,9 @@ def test_a_configuration_is_reached_through_the_action_of_its_gripper(
 def test_a_gripper_of_another_robot_is_reached_with_a_finger_goal(
     tracy_world: World,
 ) -> None:
-    configuration = tracy_world.get_semantic_annotations_by_type(Tracy)[
-        0
-    ].left_arm.end_effector.default_configuration(GripperState.CLOSE)
+    configuration = tracy_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Tracy
+    )[0].left_arm.end_effector.default_configuration(state_type=GripperState.CLOSE)
 
     goal = PR2GripperActionServerTask.create_gripper_goal(configuration=configuration)
 

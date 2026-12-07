@@ -1,0 +1,189 @@
+[build-system]
+requires = ["setuptools>=77", "Cython>=3.0", "numpy"]
+build-backend = "setuptools.build_meta"
+
+[tool.pyrefly]
+project-includes = ["**/*"]
+project-excludes = ["**/*venv/**/*"]
+
+[project]
+name = "krrood-probabilistic-models"
+authors = [
+    { name="Tom Schierenbeck", email="tom_sch@uni-bremen.de" },
+
+]
+description = "Models for probabilistic reasoning"
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+keywords=["probabilistic models", "probabilistic machine learning", "probability theory", "variables",
+    "reasoning under uncertainty"]
+license = "BSD-3-Clause"
+dynamic = ["version"]
+dependencies = [
+    "krrood-random-events==26.11.0",
+    "krrood_compute_resources>=26.11.0",
+    "networkx",
+    "plotly",
+    "scipy>=1.10",
+    "typing_extensions",
+    "numpy",
+    "sortedcontainers",
+    "anytree>=2.8.0",
+    "tqdm",
+    "tabulate",
+    "N2G",
+    "python-igraph",
+    "rustworkx>=0.16.0",
+    "scikit-learn>=1.7",
+    "stepmix>=3.0.0",
+    "mlflow>=2.22.0",
+    "mlflow-skinny>=2.22.0",
+    "dnutils",
+    "arff",
+    "deprecated",
+    "krrood-core==26.11.0",
+    "krrood-serialization==26.11.0",
+    "krrood-eql==26.11.0",
+    "krrood-ormatic==26.11.0",
+    "krrood-probabilistic==26.11.0",
+    "causal-learn",
+    "array-api-compat>=1.15",
+    "array-api-extra>=0.11",
+]
+
+[project.urls]
+"Source" = 'https://github.com/cram2/cognitive_robot_abstract_machine'
+"Bug Tracker" = 'https://github.com/cram2/cognitive_robot_abstract_machine/issues'
+"Changelog" = "https://github.com/cram2/cognitive_robot_abstract_machine/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["src"]  # list of folders that contain the packages (["."] by default)
+include = ["krrood*"]
+
+[tool.setuptools.exclude-package-data]
+# the impurity's Cython source and the C++ generated from it are compiled into the extension
+"*" = ["*.pyx", "*.cpp"]
+
+[tool.setuptools.dynamic]
+version = {attr = "krrood.probabilistic_models._version.__version__"}
+
+[project.optional-dependencies]
+jax = [
+    "jax>=0.6.0",
+    "optax>=0.2.4",
+    "krrood_compute_resources[jax]>=26.11.0",
+]
+torch = [
+    "torch>=2.4",
+]
+gui = [
+    "PySide6",
+    "qt-material",
+    "superqt",
+]
+dev = [
+    "pytest",
+    "pandas>=2.2.3",
+    "graphviz",
+    "matplotlib>=3.10.1",
+    "krrood-random-events==26.11.0",
+    "typing_extensions>=4.13.2",
+    "pytest-qt",
+    "pytest-xvfb",
+    "krrood-probabilistic-models[gui]",
+]
+
+[tool.krrood.core-boundary]
+# The modules a plain `pip install krrood-probabilistic-models` must be able to load; training
+# with jax and with torch and the GUI need the extras jax, torch and gui.
+core = [
+    "krrood.probabilistic_models._version",
+    "krrood.probabilistic_models.adapters",
+    "krrood.probabilistic_models.bayesian_network",
+    "krrood.probabilistic_models.causal_structure",
+    "krrood.probabilistic_models.constants",
+        "krrood.probabilistic_models.distributions",
+    "krrood.probabilistic_models.exceptions",
+    "krrood.probabilistic_models.graph",
+    "krrood.probabilistic_models.interfaces",
+    "krrood.probabilistic_models.learning.learning_method",
+    "krrood.probabilistic_models.learning.parameters.circuit_parameter_learning",
+    "krrood.probabilistic_models.learning.parameters.exceptions",
+    "krrood.probabilistic_models.learning.parameters.expectation_maximization.exceptions",
+    "krrood.probabilistic_models.learning.parameters.expectation_maximization.expectation_maximization",
+    "krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization",
+    "krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization",
+    "krrood.probabilistic_models.learning.parameters.gradient_descent.exceptions",
+    "krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent",
+    "krrood.probabilistic_models.learning.parameters.layer_rule",
+    "krrood.probabilistic_models.learning.parameters.step_memory",
+    "krrood.probabilistic_models.learning.parameters.training_schedule",
+    "krrood.probabilistic_models.learning.parameters.tractable_regularization",
+    "krrood.probabilistic_models.learning.structure.exceptions",
+    "krrood.probabilistic_models.learning.structure.gaussian_mixture",
+    "krrood.probabilistic_models.learning.structure.jpt.impurity",
+    "krrood.probabilistic_models.learning.structure.jpt.jpt",
+    "krrood.probabilistic_models.learning.structure.jpt.variables",
+    "krrood.probabilistic_models.learning.structure.nyga_induction",
+    "krrood.probabilistic_models.learning.structure.progressive",
+    "krrood.probabilistic_models.learning.structure.region_graph",
+    "krrood.probabilistic_models.monte_carlo_estimator",
+    "krrood.probabilistic_models.probabilistic_circuit",
+    "krrood.probabilistic_models.probabilistic_model",
+    "krrood.probabilistic_models.query_results",
+    "krrood.probabilistic_models.seed_sequence",
+    "krrood.probabilistic_models.utils",
+]
+dependencies = [
+    "krrood-random-events",
+    "krrood-compute-resources",
+    "networkx",
+    "plotly",
+    "scipy",
+    "typing-extensions",
+    "numpy",
+    "sortedcontainers",
+    "anytree",
+    "tqdm",
+    "tabulate",
+    "n2g",
+    "python-igraph",
+    "rustworkx",
+    "scikit-learn",
+    "stepmix",
+    "mlflow",
+    "mlflow-skinny",
+    "dnutils",
+    "arff",
+    "deprecated",
+    "krrood-core",
+    "krrood-serialization",
+    "krrood-eql",
+    "krrood-ormatic",
+    "krrood-probabilistic",
+    "causal-learn",
+    "array-api-compat",
+    "array-api-extra",
+]
+
+[dependency-groups]
+workspace = [
+    "krrood-core",
+    "krrood-serialization",
+    "krrood-eql",
+    "krrood-ormatic",
+    "krrood-probabilistic",
+    "krrood_compute_resources",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/krrood/probabilistic_models/_version.py" },
+]

@@ -11,7 +11,7 @@ import pytest
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 from ..dataset.example_classes import (
@@ -47,7 +47,7 @@ def stationed_robot_circuit() -> RelationalProbabilisticCircuit:
         random_state, RobotStation.FACTORY, 20
     )
     model = RelationalProbabilisticCircuit()
-    model.fit(robots)
+    model.fit(instances=robots)
     return model
 
 

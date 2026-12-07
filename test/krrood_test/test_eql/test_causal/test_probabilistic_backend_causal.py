@@ -7,22 +7,22 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 import pytest
-from probabilistic_model.distributions.distributions import SymbolicDistribution
-from probabilistic_model.distributions.uniform import UniformDistribution
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.distributions.distributions import SymbolicDistribution
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
 )
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
     leaf,
 )
-from probabilistic_model.utils import MissingDict
-from random_events.interval import closed
-from random_events.set import Set
-from random_events.variable import Continuous, Symbolic
+from krrood.probabilistic_models.utils import MissingDict
+from krrood.random_events.interval import closed
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Continuous, Symbolic
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.exceptions import (
@@ -242,7 +242,7 @@ def test_results_land_in_the_intervention_region_that_causes_the_effect():
     cause/effect *correlation* backdoor_adjustment's per-branch ProductUnit structure
     is supposed to preserve; it regressed to marginal-only correctness when its region
     extraction collapsed disjoint branches into one, and is covered directly against
-    `CausalCircuit` in `probabilistic_model_test/test_causal/test_causal_circuit.py`
+    `CausalCircuit` in `krrood_probabilistic_models_test/test_causal/test_causal_circuit.py`
     (`test_the_best_region_differs_for_different_effect_conditions`).
     """
     causal_circuit, _, _ = _build_two_region_causal_circuit()
@@ -587,7 +587,7 @@ class Trial:
 def _build_confounded_trial_circuit() -> CausalCircuit:
     """
     Season confounds both treatment and outcome; treatment has no causal effect of
-    its own. Mirrors `probabilistic_model_test`'s
+    its own. Mirrors `krrood_probabilistic_models_test`'s
     `discrete_confounded_circuit`, through EQL's own domain classes.
 
         Warm stratum (p=0.6): P(treatment=HIGH)=0.8, outcome=SUCCESS (deterministic)

@@ -21,7 +21,9 @@ from robokudo.io.exceptions import (
 )
 from robokudo.utils.module_loader import ModuleLoader
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Camera
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 
@@ -102,7 +104,7 @@ class RayTracingContextResolver:
         *,
         world: World,
         camera: Camera,
-        camera_pose: HomogeneousTransformationMatrix,
+        camera_pose: HomogeneousTransformationMatrix3Dimensional,
     ) -> None:
         """
         Apply the configured initial camera pose.
@@ -124,7 +126,7 @@ class RayTracingContextResolver:
             )
 
         reference_frame = camera_pose.reference_frame or parent_connection.parent
-        reference_T_camera = HomogeneousTransformationMatrix(
+        reference_T_camera = HomogeneousTransformationMatrix3Dimensional(
             data=camera_pose,
             reference_frame=reference_frame,
             child_frame=camera.root,
@@ -147,7 +149,9 @@ class RayTracingContextResolver:
         :raises CameraAnnotationMissing: If a configured camera does not exist.
         :raises CameraAnnotationAmbiguous: If automatic selection is ambiguous.
         """
-        cameras = world.get_semantic_annotations_by_type(Camera)
+        cameras = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Camera
+        )
         camera_name = source.camera_name
         if camera_name is not None:
             named_cameras = [camera for camera in cameras if camera.name == camera_name]
@@ -193,7 +197,9 @@ class RayTracingContextResolver:
         :param source: Runtime source carrying the optional exact robot name.
         :return: Default camera selected through the robot's Coraplex-compatible API.
         """
-        robots = world.get_semantic_annotations_by_type(AbstractRobot)
+        robots = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )
         robot_name = source.robot_name
         if robot_name is not None:
             robots = [robot for robot in robots if robot.name == robot_name]

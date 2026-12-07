@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from geometry_msgs.msg import WrenchStamped
+from rclpy.node import Node
 
 from cramph.data_types import ObservationStateValue
 from cramph.composites import Sequence, Parallel
@@ -23,7 +24,7 @@ from semantic_digital_twin.world import World
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.ros_context import RosNodeAccess
 from cramph.context import StatechartContext
-from cramph.executor import StatechartExecutor
+from cramph.executor import RealTimePacer, StatechartExecutor
 
 
 def test_a_force_impact_monitor_names_its_threshold_as_a_force():
@@ -35,7 +36,7 @@ def test_a_force_impact_monitor_names_its_threshold_as_a_force():
     assert "threshold" not in field_names
 
 
-def test_force_impact_node(rclpy_node):
+def test_force_impact_node(rclpy_node: Node) -> None:
     """
     A force impact monitor observes false while the measured force stays below its
     threshold, and true once a larger force arrives.
@@ -74,13 +75,14 @@ def test_force_impact_node(rclpy_node):
     executor = StatechartExecutor(
         context=StatechartContext(world=World()),
         extensions=[RosNodeAccess(ros_node=rclpy_node), MotionControl()],
+        pacer=RealTimePacer(),
     )
     statechart_copy = Statechart.from_json(data=new_json_data, context=executor.context)
     executor.compile(statechart=statechart_copy)
 
     ft_node = statechart_copy.nodes[0].nodes[0]
 
-    executor.tick_until_end(timeout=5_000)
+    executor.tick_until_end()
     statechart_copy.draw(file_name=Path("muh.pdf"))
     assert (
         statechart_copy.state_history.get_observation_history_of_node(node=ft_node)[0]

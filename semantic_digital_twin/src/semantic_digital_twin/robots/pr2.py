@@ -63,7 +63,7 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
     HasGripperActionServers,
 )
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world_description.connection_properties import (
     DriveServos,
     JointDrive,
@@ -158,7 +158,7 @@ class PR2GripperAction(StrEnum):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
     """
     Kinect V1 camera attached to its RGB optical frame.
@@ -172,7 +172,7 @@ class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         """
         Attach the camera to the Kinect RGB optical frame below the robot root.
@@ -182,7 +182,7 @@ class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
         """
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "head_mount_kinect_rgb_optical_frame"
+                branch_root=robot_root, name="head_mount_kinect_rgb_optical_frame"
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
@@ -195,19 +195,19 @@ class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2BaseLidar(Lidar):
     """
     The Hokuyo scanner sweeping the floor in front of the PR2's base.
     """
 
     @classmethod
-    def with_source(
-        cls, robot_root: KinematicStructureEntity, source: LidarSource
+    def from_source(
+        cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "base_laser_link"
+                branch_root=robot_root, name="base_laser_link"
             ),
             scan_pattern=ScanPattern(
                 minimum_angle=-2.2689,
@@ -220,8 +220,12 @@ class PR2BaseLidar(Lidar):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2RightGripperLeftFinger(Finger):
+    """
+    The left finger of the PR2's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -230,20 +234,24 @@ class PR2RightGripperLeftFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_l_finger_link"
+                branch_root=robot_root, name="r_gripper_l_finger_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_l_finger_tip_link"
+                branch_root=robot_root, name="r_gripper_l_finger_tip_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2RightGripperRightFinger(Finger):
+    """
+    The right finger of the PR2's right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -252,20 +260,24 @@ class PR2RightGripperRightFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_r_finger_link"
+                branch_root=robot_root, name="r_gripper_r_finger_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_r_finger_tip_link"
+                branch_root=robot_root, name="r_gripper_r_finger_tip_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2LeftGripperLeftFinger(Finger):
+    """
+    The left finger of the PR2's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         pass
 
@@ -274,20 +286,24 @@ class PR2LeftGripperLeftFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_l_finger_link"
+                branch_root=robot_root, name="l_gripper_l_finger_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_l_finger_tip_link"
+                branch_root=robot_root, name="l_gripper_l_finger_tip_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2LeftGripperRightFinger(Finger):
+    """
+    The right finger of the PR2's left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         return
 
@@ -296,19 +312,19 @@ class PR2LeftGripperRightFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_r_finger_link"
+                branch_root=robot_root, name="l_gripper_r_finger_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_r_finger_tip_link"
+                branch_root=robot_root, name="l_gripper_r_finger_tip_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2Gripper(
     EndEffector,
     HasTwoFingers[TGenericLeftFinger, TGenericRightFinger],
@@ -351,7 +367,7 @@ class PR2Gripper(
         """
         The connection whose position is the gap between the fingertips, in metres.
         """
-        return self._world.get_connection_by_name(self.gap_joint_name)
+        return self._world.get_connection_by_name(name=self.gap_joint_name)
 
     def target_gap(self, *, joint_state: JointState) -> float:
         """
@@ -396,10 +412,14 @@ class PR2Gripper(
         }
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2RightGripper(
     PR2Gripper[PR2RightGripperLeftFinger, PR2RightGripperRightFinger]
 ):
+    """
+    The gripper of the PR2's right arm.
+    """
+
     @classproperty
     def gap_joint_name(cls) -> PR2Joint:
         return PR2Joint.RIGHT_GRIPPER_GAP
@@ -412,13 +432,13 @@ class PR2RightGripper(
         right_gripper_joints = self.active_connections
 
         right_gripper_open = JointState.from_mapping(
-            name=PrefixedName("right_gripper_open", prefix=self.name.name),
+            name=PrefixedName(name="right_gripper_open", prefix=self.name.name),
             mapping=dict(zip(right_gripper_joints, [0.548, 0.548])),
             state_type=GripperState.OPEN,
         )
 
         right_gripper_close = JointState.from_mapping(
-            name=PrefixedName("right_gripper_close", prefix=self.name.name),
+            name=PrefixedName(name="right_gripper_close", prefix=self.name.name),
             mapping=dict(zip(right_gripper_joints, [0.0, 0.0])),
             state_type=GripperState.CLOSE,
         )
@@ -429,29 +449,33 @@ class PR2RightGripper(
         return
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_palm_link"
+                branch_root=robot_root, name="r_gripper_palm_link"
             ),
             tool_frame=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_tool_frame"
+                branch_root=robot_root, name="r_gripper_tool_frame"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFinger]):
+    """
+    The gripper of the PR2's left arm.
+    """
+
     @classproperty
     def gap_joint_name(cls) -> PR2Joint:
         return PR2Joint.LEFT_GRIPPER_GAP
@@ -463,13 +487,13 @@ class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFin
     def setup_joint_states(self) -> list[JointState]:
         left_gripper_joints = self.active_connections
         left_gripper_open = JointState.from_mapping(
-            name=PrefixedName("left_gripper_open", prefix=self.name.name),
+            name=PrefixedName(name="left_gripper_open", prefix=self.name.name),
             mapping=dict(zip(left_gripper_joints, [0.548, 0.548])),
             state_type=GripperState.OPEN,
         )
 
         left_gripper_close = JointState.from_mapping(
-            name=PrefixedName("left_gripper_close", prefix=self.name.name),
+            name=PrefixedName(name="left_gripper_close", prefix=self.name.name),
             mapping=dict(zip(left_gripper_joints, [0.0, 0.0])),
             state_type=GripperState.CLOSE,
         )
@@ -477,23 +501,23 @@ class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFin
         return [left_gripper_open, left_gripper_close]
 
     @property
-    def approach_axis(self) -> Vector3:
-        return Vector3.X(reference_frame=self.tool_frame)
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
 
     @property
-    def closing_axis(self) -> Vector3:
-        return Vector3.Y(reference_frame=self.tool_frame)
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Y(reference_frame=self.tool_frame)
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_palm_link"
+                branch_root=robot_root, name="l_gripper_palm_link"
             ),
             tool_frame=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_tool_frame"
+                branch_root=robot_root, name="l_gripper_tool_frame"
             ),
         )
 
@@ -501,8 +525,12 @@ class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFin
         return
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2Neck(Neck[PR2KinectV1], ServoedRobotPart):
+    """
+    The neck of the PR2, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self):
 
         controlled_joints = [
@@ -511,9 +539,11 @@ class PR2Neck(Neck[PR2KinectV1], ServoedRobotPart):
         ]
         for joint_name in controlled_joints:
             connection: ActiveConnection = self._world.get_connection_by_name(
-                joint_name
+                name=joint_name
             )
-            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
+            self._world.set_dofs_has_hardware_interface(
+                dofs=connection.active_dofs, value=True
+            )
 
     def setup_joint_states(self) -> list[JointState]:
         return []
@@ -533,19 +563,19 @@ class PR2Neck(Neck[PR2KinectV1], ServoedRobotPart):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "torso_lift_link"
+                branch_root=robot_root, name="torso_lift_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "head_tilt_link"
+                branch_root=robot_root, name="head_tilt_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2Arm(
     Arm[TGenericEndEffector], ServoedRobotPart, Generic[TGenericEndEffector], ABC
 ):
@@ -584,8 +614,12 @@ class PR2Arm(
         }
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2LeftArm(PR2Arm[PR2LeftGripper]):
+    """
+    The left arm of the PR2, ending in its left gripper.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             PR2Joint.LEFT_SHOULDER_PAN,
@@ -598,13 +632,15 @@ class PR2LeftArm(PR2Arm[PR2LeftGripper]):
         ]
         for joint_name in controlled_joints:
             connection: ActiveConnection = self._world.get_connection_by_name(
-                joint_name
+                name=joint_name
             )
-            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
+            self._world.set_dofs_has_hardware_interface(
+                dofs=connection.active_dofs, value=True
+            )
 
     def setup_joint_states(self) -> list[JointState]:
         left_arm_park = JointState.from_mapping(
-            name=PrefixedName("left_park", prefix=self.name.name),
+            name=PrefixedName(name="left_park", prefix=self.name.name),
             mapping=dict(
                 zip(
                     [c for c in self.active_connections],
@@ -626,20 +662,24 @@ class PR2LeftArm(PR2Arm[PR2LeftGripper]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "torso_lift_link"
+                branch_root=robot_root, name="torso_lift_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_force_torque_link"
+                branch_root=robot_root, name="l_force_torque_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2RightArm(PR2Arm[PR2RightGripper]):
+    """
+    The right arm of the PR2, ending in its right gripper.
+    """
+
     def setup_hardware_interfaces(self):
         controlled_joints = [
             PR2Joint.RIGHT_SHOULDER_PAN,
@@ -652,13 +692,15 @@ class PR2RightArm(PR2Arm[PR2RightGripper]):
         ]
         for joint_name in controlled_joints:
             connection: ActiveConnection = self._world.get_connection_by_name(
-                joint_name
+                name=joint_name
             )
-            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
+            self._world.set_dofs_has_hardware_interface(
+                dofs=connection.active_dofs, value=True
+            )
 
     def setup_joint_states(self) -> list[JointState]:
         right_arm_park = JointState.from_mapping(
-            name=PrefixedName("right_park", prefix=self.name.name),
+            name=PrefixedName(name="right_park", prefix=self.name.name),
             mapping=dict(
                 zip(
                     [c for c in self.active_connections],
@@ -672,33 +714,39 @@ class PR2RightArm(PR2Arm[PR2RightGripper]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "torso_lift_link"
+                branch_root=robot_root, name="torso_lift_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_wrist_roll_link"
+                branch_root=robot_root, name="r_wrist_roll_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2Torso(
     Torso,
     HasLeftRightArm[PR2LeftArm, PR2RightArm],
     HasNeck[PR2Neck],
     ServoedRobotPart,
 ):
+    """
+    The torso of the PR2, carrying its arms and its neck.
+    """
+
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "base_link"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="base_link"
+            ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "torso_lift_link"
+                branch_root=robot_root, name="torso_lift_link"
             ),
         )
 
@@ -708,26 +756,28 @@ class PR2Torso(
         ]
         for joint_name in controlled_joints:
             connection: ActiveConnection = self._world.get_connection_by_name(
-                joint_name
+                name=joint_name
             )
-            self._world.set_dofs_has_hardware_interface(connection.active_dofs, True)
+            self._world.set_dofs_has_hardware_interface(
+                dofs=connection.active_dofs, value=True
+            )
 
     def setup_joint_states(self) -> list[JointState]:
         torso_joint = self.active_connections
         torso_low = JointState.from_mapping(
-            name=PrefixedName("torso_low", prefix=self.name.name),
+            name=PrefixedName(name="torso_low", prefix=self.name.name),
             mapping=dict(zip(torso_joint, [0.0115])),
             state_type=TorsoState.LOW,
         )
 
         torso_mid = JointState.from_mapping(
-            name=PrefixedName("torso_mid", prefix=self.name.name),
+            name=PrefixedName(name="torso_mid", prefix=self.name.name),
             mapping=dict(zip(torso_joint, [0.15])),
             state_type=TorsoState.MID,
         )
 
         torso_high = JointState.from_mapping(
-            name=PrefixedName("torso_high", prefix=self.name.name),
+            name=PrefixedName(name="torso_high", prefix=self.name.name),
             mapping=dict(zip(torso_joint, [0.3])),
             state_type=TorsoState.HIGH,
         )
@@ -749,8 +799,12 @@ class PR2Torso(
         }
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2MobileBase(MobileBase[OmniDrive], HasTorso[PR2Torso], HasLidar[PR2BaseLidar]):
+    """
+    The omnidirectional base of the PR2, with its torso and base laser.
+    """
+
     @classproperty
     def odometry_body_name(cls) -> str:
         """
@@ -767,8 +821,8 @@ class PR2MobileBase(MobileBase[OmniDrive], HasTorso[PR2Torso], HasLidar[PR2BaseL
         return PR2Topic.ODOMETRY
 
     @classproperty
-    def forward_axis(cls) -> Vector3:
-        return Vector3.X()
+    def forward_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.X()
 
     def setup_hardware_interfaces(self):
         pass
@@ -797,14 +851,16 @@ class PR2MobileBase(MobileBase[OmniDrive], HasTorso[PR2Torso], HasLidar[PR2BaseL
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "base_link"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="base_link"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
     """
     The PR2 robot built by Willow Garage.
@@ -823,15 +879,28 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
     def _get_root_body_name(cls) -> str:
         return "base_footprint"
 
-    def _setup_velocity_limits(self):
+    def _setup_velocity_limits(self) -> None:
+        """
+        Tighten the velocity limit of every 1-DOF connection to 1, and those of the head
+        tilt and of the shoulder pan and lift joints to the PR2's own values; replaces
+        :meth:`AbstractRobot._setup_velocity_limits`.
+        """
         vel_limits = defaultdict(
             lambda: 1.0,
             {
-                self._world.get_connection_by_name(PR2Joint.HEAD_TILT): 3.5,
-                self._world.get_connection_by_name(PR2Joint.RIGHT_SHOULDER_PAN): 0.15,
-                self._world.get_connection_by_name(PR2Joint.LEFT_SHOULDER_PAN): 0.15,
-                self._world.get_connection_by_name(PR2Joint.LEFT_SHOULDER_LIFT): 0.2,
-                self._world.get_connection_by_name(PR2Joint.RIGHT_SHOULDER_LIFT): 0.2,
+                self._world.get_connection_by_name(name=PR2Joint.HEAD_TILT): 3.5,
+                self._world.get_connection_by_name(
+                    name=PR2Joint.RIGHT_SHOULDER_PAN
+                ): 0.15,
+                self._world.get_connection_by_name(
+                    name=PR2Joint.LEFT_SHOULDER_PAN
+                ): 0.15,
+                self._world.get_connection_by_name(
+                    name=PR2Joint.LEFT_SHOULDER_LIFT
+                ): 0.2,
+                self._world.get_connection_by_name(
+                    name=PR2Joint.RIGHT_SHOULDER_LIFT
+                ): 0.2,
             },
         )
         self.tighten_dof_velocity_limits_of_1dof_connections(new_limits=vel_limits)
@@ -847,11 +916,13 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
             "pr2.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            SelfCollisionMatrixRule.from_collision_srdf(srdf_path, self._world)
+            rule=SelfCollisionMatrixRule.from_collision_srdf(
+                file_path=srdf_path, world=self._world
+            )
         )
 
         self._world.collision_manager.extend_default_rules(
-            [
+            rules=[
                 AvoidExternalCollisions(
                     buffer_zone_distance=0.1, violated_distance=0.0, robot=self
                 ),
@@ -877,7 +948,9 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                     violated_distance=0.05,
                     robot=self,
                     body_subset={
-                        self._world.get_body_in_branch_by_name(self.root, "base_link")
+                        self._world.get_body_in_branch_by_name(
+                            branch_root=self.root, name="base_link"
+                        )
                     },
                 ),
                 AvoidSelfCollisions(
@@ -887,26 +960,28 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         )
 
         self._world.collision_manager.extend_max_avoided_bodies_rules(
-            [
+            rules=[
                 MaxAvoidedCollisionsOverride(
-                    2,
+                    value=2,
                     bodies={
-                        self._world.get_body_in_branch_by_name(self.root, "base_link")
+                        self._world.get_body_in_branch_by_name(
+                            branch_root=self.root, name="base_link"
+                        )
                     },
                 ),
                 MaxAvoidedCollisionsOverride(
-                    4,
+                    value=4,
                     bodies=set(
                         self._world.get_direct_child_bodies_with_collision(
-                            self._world.get_body_in_branch_by_name(
-                                self.root, "r_wrist_roll_link"
+                            start_body=self._world.get_body_in_branch_by_name(
+                                branch_root=self.root, name="r_wrist_roll_link"
                             )
                         )
                     )
                     | set(
                         self._world.get_direct_child_bodies_with_collision(
-                            self._world.get_body_in_branch_by_name(
-                                self.root, "l_wrist_roll_link"
+                            start_body=self._world.get_body_in_branch_by_name(
+                                branch_root=self.root, name="l_wrist_roll_link"
                             )
                         )
                     ),

@@ -38,7 +38,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 try:
-    from random_events.interval import Bound, SimpleInterval
+    from krrood.random_events.interval import Bound, SimpleInterval
     from krrood.parametrization.feature_extraction.aggregations import (
         AggregationStatistic,
         aggregation_statistic,
@@ -158,8 +158,8 @@ class KRROODPosition5D(KRROODPosition4D):
 
 
 @dataclass(kw_only=True)
-class Node(Symbol):
-    parent: Optional[Node] = None
+class TreeNode(Symbol):
+    parent: Optional[TreeNode] = None
 
 
 @dataclass(kw_only=True)
@@ -709,7 +709,7 @@ class GenericJSONWrapper:
 @dataclass(kw_only=True)
 class HolderOfSimpleInterval:
     """
-    Its sole field's type, :class:`random_events.interval.SimpleInterval`, lives in a
+    Its sole field's type, :class:`krrood.random_events.interval.SimpleInterval`, lives in a
     package nothing else in this module references, which is exactly what is needed to
     reproduce a bug where ``WrappedTable.create_custom_type`` mapped a
     ``SubclassJSONSerializer`` field to JSON without importing that field type's own

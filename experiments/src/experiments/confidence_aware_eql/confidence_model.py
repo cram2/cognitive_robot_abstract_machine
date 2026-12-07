@@ -19,7 +19,7 @@ from krrood.entity_query_language.query.match import Match
 from krrood.exceptions import DataclassException
 from krrood.ormatic.data_access_objects.schema import get_dao_schema
 from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 from typing_extensions import Any
@@ -138,7 +138,7 @@ class PerClassConfidenceModel:
         :return: A fitted per-class confidence model.
         """
         circuit = RelationalProbabilisticCircuit()
-        circuit.fit(instances)
+        circuit.fit(instances=instances)
         model = cls(circuit, threshold=-np.inf)
         training_log_likelihoods = [
             model.log_likelihood_of(instance) for instance in instances

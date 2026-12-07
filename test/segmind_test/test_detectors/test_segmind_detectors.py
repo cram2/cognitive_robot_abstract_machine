@@ -37,7 +37,9 @@ from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.reasoning.predicates import InContactWith, SupportedBy
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
@@ -51,9 +53,9 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 def _build_executor(world):
     context = StatechartContext(world=world)
-    milk = world.get_body_by_name("milk.stl")
-    box1 = world.get_body_by_name("box")
-    box2 = world.get_body_by_name("box_2")
+    milk = world.get_body_by_name(name="milk.stl")
+    box1 = world.get_body_by_name(name="box")
+    box2 = world.get_body_by_name(name="box_2")
     segmind_executor = StatechartExecutor(
         context=context, extensions=[EpisodeSegmentation()]
     )
@@ -76,47 +78,61 @@ def test_contact_detector(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([ContactDetector()]).build(
-        segmind_executor.context
+    statechart = DetectorStatechartBuilder(detectors=[ContactDetector()]).build(
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
     assert len(events_of(segmind_context, ContactEvent)) == 0
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        z=1, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=1, reference_frame=milk.parent_connection.parent
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, LossOfContactEvent)) == 0
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        box1.global_pose.x,
-        box1.global_pose.y,
-        box1.global_pose.z,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box1.global_pose.x,
+            y=box1.global_pose.y,
+            z=box1.global_pose.z,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, ContactEvent)) == 1
     assert len(events_of(segmind_context, LossOfContactEvent)) == 0
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        box2.global_pose.x,
-        box2.global_pose.y,
-        box2.global_pose.z,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, ContactEvent)) == 2
     assert len(events_of(segmind_context, LossOfContactEvent)) == 1
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        z=1, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=1, reference_frame=milk.parent_connection.parent
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, LossOfContactEvent)) == 2
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -124,49 +140,65 @@ def test_support_detector(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([SupportDetector()]).build(
-        segmind_executor.context
+    statechart = DetectorStatechartBuilder(detectors=[SupportDetector()]).build(
+        context=segmind_executor.context
     )
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 0.93, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7, y=0, z=0.93, reference_frame=milk.parent_connection.parent
+        )
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
     assert len(events_of(segmind_context, SupportEvent)) == 1
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        z=1, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=1, reference_frame=milk.parent_connection.parent
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, LossOfSupportEvent)) == 1
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        box1.global_pose.x,
-        box1.global_pose.y,
-        box1.global_pose.z + 0.56,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box1.global_pose.x,
+            y=box1.global_pose.y,
+            z=box1.global_pose.z + 0.56,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, SupportEvent)) == 2
     assert len(events_of(segmind_context, LossOfSupportEvent)) == 1
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        box2.global_pose.x,
-        box2.global_pose.y,
-        box2.global_pose.z + 0.56,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z + 0.56,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, SupportEvent)) == 3
     assert len(events_of(segmind_context, LossOfSupportEvent)) == 2
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        z=1, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=1, reference_frame=milk.parent_connection.parent
+        )
     )
     segmind_executor.tick()
     assert len(events_of(segmind_context, LossOfSupportEvent)) == 3
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -180,8 +212,8 @@ def test_containment_detector(box_and_trays):
         extension_type=SegmindContext
     )
     statechart = DetectorStatechartBuilder(
-        [SupportDetector(), ContainmentDetector()]
-    ).build(segmind_executor.context)
+        detectors=[SupportDetector(), ContainmentDetector()]
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
@@ -216,8 +248,8 @@ def test_containment_detector_ignores_an_object_held_up_inside_a_container(
         extension_type=SegmindContext
     )
     statechart = DetectorStatechartBuilder(
-        [SupportDetector(), ContainmentDetector()]
-    ).build(segmind_executor.context)
+        detectors=[SupportDetector(), ContainmentDetector()]
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
 
     box.parent_connection.origin = box_and_trays.held_up_in_the_tray
@@ -242,8 +274,8 @@ def test_containment_is_not_looked_for_without_the_supports_it_is_read_from(
         extension_type=SegmindContext
     )
     segmind_executor.compile(
-        statechart=DetectorStatechartBuilder([ContainmentDetector()]).build(
-            segmind_executor.context
+        statechart=DetectorStatechartBuilder(detectors=[ContainmentDetector()]).build(
+            context=segmind_executor.context
         )
     )
 
@@ -260,8 +292,12 @@ def test_asking_which_bodies_came_to_rest_twice_gives_the_same_answer(box_and_tr
     segmind_context = SegmindContext()
     segmind_context.latest_support[box] = {tray}
 
-    first_answer = detector.bodies_come_to_rest(segmind_context, [box])
-    second_answer = detector.bodies_come_to_rest(segmind_context, [box])
+    first_answer = detector.bodies_come_to_rest(
+        segmind_context=segmind_context, tracked_objects=[box]
+    )
+    second_answer = detector.bodies_come_to_rest(
+        segmind_context=segmind_context, tracked_objects=[box]
+    )
 
     assert first_answer == second_answer == [box]
 
@@ -271,14 +307,16 @@ def test_pickup(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             PickUpDetector(),
             SupportDetector(),
             TranslationDetector(),
         ]
-    ).build(segmind_executor.context)
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 0.93, reference_frame=milk.parent_connection.parent
+    ).build(context=segmind_executor.context)
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7, y=0, z=0.93, reference_frame=milk.parent_connection.parent
+        )
     )
 
     segmind_executor.compile(statechart=statechart)
@@ -287,19 +325,27 @@ def test_pickup(_simple_apartment_setup):
     assert len(events_of(segmind_context, SupportEvent)) == 1
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=box2.global_pose.x,
-            y=box2.global_pose.y,
-            z=box2.global_pose.z + 0.56 + i * 0.1,
-            reference_frame=milk.parent_connection.parent,
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=box2.global_pose.x,
+                y=box2.global_pose.y,
+                z=box2.global_pose.z + 0.56 + i * 0.1,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
     assert len(events_of(segmind_context, TranslationEvent)) >= 1
     assert len(events_of(segmind_context, LossOfSupportEvent)) == 1
     assert len(events_of(segmind_context, PickUpEvent)) == 1
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -308,31 +354,35 @@ def test_placing(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             SupportDetector(),
             TranslationDetector(),
             PlacingDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=box2.global_pose.x,
-            y=box2.global_pose.y,
-            z=box2.global_pose.z + 0.97 - i * 0.1,
-            reference_frame=milk.parent_connection.parent,
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=box2.global_pose.x,
+                y=box2.global_pose.y,
+                z=box2.global_pose.z + 0.97 - i * 0.1,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
     assert len(events_of(segmind_context, TranslationEvent)) >= 1
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=box2.global_pose.x,
-        y=box2.global_pose.y,
-        z=box2.global_pose.z + 0.56,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z + 0.56,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     for _ in range(5):
         segmind_executor.tick()
@@ -340,8 +390,14 @@ def test_placing(_simple_apartment_setup):
     assert len(events_of(segmind_context, SupportEvent)) == 1
     assert len(events_of(segmind_context, StopTranslationEvent)) == 1
     assert len(events_of(segmind_context, PlacingEvent)) == 1
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -350,18 +406,20 @@ def test_pickup_then_place_back_on_same_surface(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             PickUpDetector(),
             PlacingDetector(),
             SupportDetector(),
             TranslationDetector(),
         ]
-    ).build(segmind_executor.context)
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=box2.global_pose.x,
-        y=box2.global_pose.y,
-        z=box2.global_pose.z + 0.56,
-        reference_frame=milk.parent_connection.parent,
+    ).build(context=segmind_executor.context)
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z + 0.56,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
     segmind_executor.compile(statechart=statechart)
@@ -371,11 +429,13 @@ def test_pickup_then_place_back_on_same_surface(_simple_apartment_setup):
 
     # Pick the milk up off box2.
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=box2.global_pose.x,
-            y=box2.global_pose.y,
-            z=box2.global_pose.z + 0.56 + i * 0.1,
-            reference_frame=milk.parent_connection.parent,
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=box2.global_pose.x,
+                y=box2.global_pose.y,
+                z=box2.global_pose.z + 0.56 + i * 0.1,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
@@ -387,27 +447,37 @@ def test_pickup_then_place_back_on_same_surface(_simple_apartment_setup):
 
     # Place the milk back down onto the very same surface (box2) it was picked up from.
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=box2.global_pose.x,
-            y=box2.global_pose.y,
-            z=box2.global_pose.z + 0.97 - i * 0.1,
-            reference_frame=milk.parent_connection.parent,
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=box2.global_pose.x,
+                y=box2.global_pose.y,
+                z=box2.global_pose.z + 0.97 - i * 0.1,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=box2.global_pose.x,
-        y=box2.global_pose.y,
-        z=box2.global_pose.z + 0.56,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box2.global_pose.x,
+            y=box2.global_pose.y,
+            z=box2.global_pose.z + 0.56,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     for _ in range(5):
         segmind_executor.tick()
 
     assert len(events_of(segmind_context, SupportEvent)) == 2
     assert len(events_of(segmind_context, PlacingEvent)) == 1
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -415,8 +485,8 @@ def test_translation(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([TranslationDetector()]).build(
-        segmind_executor.context
+    statechart = DetectorStatechartBuilder(detectors=[TranslationDetector()]).build(
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -424,14 +494,25 @@ def test_translation(_simple_apartment_setup):
     assert len(events_of(segmind_context, TranslationEvent)) == 0
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=1 + i * 0.1, y=-3, z=0.25, reference_frame=milk.parent_connection.parent
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1 + i * 0.1,
+                y=-3,
+                z=0.25,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
     assert len(events_of(segmind_context, TranslationEvent)) == 1
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -439,23 +520,34 @@ def test_a_motion_event_states_its_poses_in_the_world_frame(_simple_apartment_se
     world = _simple_apartment_setup
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(world)
     segmind_executor.compile(
-        statechart=DetectorStatechartBuilder([TranslationDetector()]).build(
-            segmind_executor.context
+        statechart=DetectorStatechartBuilder(detectors=[TranslationDetector()]).build(
+            context=segmind_executor.context
         )
     )
     segmind_executor.tick()
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=1 + i * 0.1, y=-3, z=0.25, reference_frame=milk.parent_connection.parent
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1 + i * 0.1,
+                y=-3,
+                z=0.25,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
     [translation] = events_of(segmind_context, TranslationEvent)
     assert translation.world_T_start_pose.reference_frame is world.root
     assert translation.world_T_current_pose.reference_frame is world.root
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -465,24 +557,32 @@ def test_a_contact_event_states_the_poses_of_both_objects_in_the_world_frame(
     world = _simple_apartment_setup
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(world)
     segmind_executor.compile(
-        statechart=DetectorStatechartBuilder([ContactDetector()]).build(
-            segmind_executor.context
+        statechart=DetectorStatechartBuilder(detectors=[ContactDetector()]).build(
+            context=segmind_executor.context
         )
     )
     segmind_executor.tick()
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        box1.global_pose.x,
-        box1.global_pose.y,
-        box1.global_pose.z,
-        reference_frame=milk.parent_connection.parent,
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=box1.global_pose.x,
+            y=box1.global_pose.y,
+            z=box1.global_pose.z,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
     segmind_executor.tick()
 
     [contact_event] = events_of(segmind_context, ContactEvent)
     assert contact_event.world_T_tracked_object.reference_frame is world.root
     assert contact_event.world_T_with_object.reference_frame is world.root
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -491,18 +591,23 @@ def test_stop_translation(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             SupportDetector(),
             TranslationDetector(),
             PlacingDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=1 + i * 0.1, y=-3, z=0.25, reference_frame=milk.parent_connection.parent
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1 + i * 0.1,
+                y=-3,
+                z=0.25,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
@@ -512,8 +617,14 @@ def test_stop_translation(_simple_apartment_setup):
         segmind_executor.tick()
 
     assert len(events_of(segmind_context, StopTranslationEvent)) == 1
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -527,13 +638,13 @@ def test_insertion(box_and_trays):
         extension_type=SegmindContext
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             ContactDetector(),
             SupportDetector(),
             InsertionDetector(),
             ContainmentDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
 
@@ -552,8 +663,8 @@ def test_rotation(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([RotationDetector()]).build(
-        segmind_executor.context
+    statechart = DetectorStatechartBuilder(detectors=[RotationDetector()]).build(
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -570,8 +681,10 @@ def test_rotation(_simple_apartment_setup):
     )
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            roll=i * 0.1, reference_frame=milk.parent_connection.parent
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                roll=i * 0.1, reference_frame=milk.parent_connection.parent
+            )
         )
         segmind_executor.tick()
 
@@ -591,8 +704,8 @@ def test_stop_rotation(_simple_apartment_setup):
     segmind_executor, segmind_context, milk, box1, box2 = _build_executor(
         _simple_apartment_setup
     )
-    statechart = DetectorStatechartBuilder([RotationDetector()]).build(
-        segmind_executor.context
+    statechart = DetectorStatechartBuilder(detectors=[RotationDetector()]).build(
+        context=segmind_executor.context
     )
     segmind_executor.compile(statechart=statechart)
     segmind_executor.tick()
@@ -609,8 +722,10 @@ def test_stop_rotation(_simple_apartment_setup):
     )
 
     for i in range(5):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            roll=i * 0.1, reference_frame=milk.parent_connection.parent
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                roll=i * 0.1, reference_frame=milk.parent_connection.parent
+            )
         )
         segmind_executor.tick()
     assert (
@@ -653,17 +768,19 @@ def test_slow_motion_with_all_motion_detectors(_simple_apartment_setup):
         _simple_apartment_setup
     )
     statechart = DetectorStatechartBuilder(
-        [
+        detectors=[
             TranslationDetector(),
             RotationDetector(),
         ]
-    ).build(segmind_executor.context)
+    ).build(context=segmind_executor.context)
     segmind_executor.compile(statechart=statechart)
 
     # Move the object to its start pose and let the pose windows settle, so that the events
     # triggered by that jump are not mistaken for the slow drift below.
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x=1, y=-3, z=0.25, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=1, y=-3, z=0.25, reference_frame=milk.parent_connection.parent
+        )
     )
     for _ in range(8):
         segmind_executor.tick()
@@ -674,12 +791,14 @@ def test_slow_motion_with_all_motion_detectors(_simple_apartment_setup):
     # Per tick this is 0.002m and 0.04rad, both below their detection thresholds. Across the
     # window it accumulates to more than 0.005m and 0.1rad, so it has to be reported.
     for i in range(1, 9):
-        milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-            x=1 + i * 0.002,
-            y=-3,
-            z=0.25,
-            roll=i * 0.04,
-            reference_frame=milk.parent_connection.parent,
+        milk.parent_connection.origin = (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1 + i * 0.002,
+                y=-3,
+                z=0.25,
+                roll=i * 0.04,
+                reference_frame=milk.parent_connection.parent,
+            )
         )
         segmind_executor.tick()
 
@@ -692,8 +811,14 @@ def test_slow_motion_with_all_motion_detectors(_simple_apartment_setup):
     assert len(events_of(segmind_context, StopTranslationEvent)) >= 1
     assert len(events_of(segmind_context, StopRotationEvent)) >= 1
 
-    milk.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        -1.7, 0, 1.07, yaw=np.pi, reference_frame=milk.parent_connection.parent
+    milk.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=-1.7,
+            y=0,
+            z=1.07,
+            yaw=np.pi,
+            reference_frame=milk.parent_connection.parent,
+        )
     )
 
 
@@ -704,12 +829,14 @@ def _unit_box(name: str) -> Body:
     """
     A body whose collision is a one-metre cube centred on its own frame.
     """
-    body = Body(name=PrefixedName(name))
+    body = Body(name=PrefixedName(name=name))
     collision = Box(
-        scale=Scale(1.0, 1.0, 1.0),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=body),
+        scale=Scale(x=1.0, y=1.0, z=1.0),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            reference_frame=body
+        ),
     )
-    body.collision = ShapeCollection([collision], reference_frame=body)
+    body.collision = ShapeCollection(shapes=[collision], reference_frame=body)
     return body
 
 
@@ -726,19 +853,19 @@ def box_resting_on_another_beside_a_distant_one():
     distant = _unit_box("distant")
     with world.modify_world():
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=bottom,
                 child=top,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=1.0, reference_frame=bottom
                 ),
             )
         )
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=bottom,
                 child=distant,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=5.0, reference_frame=bottom
                 ),
             )
@@ -758,6 +885,6 @@ def test_a_relation_relates_only_the_bodies_it_holds_between(
     detector = SupportDetector()
     Statechart(context=StatechartContext(world=world)).add_node(node=detector)
 
-    related = detector.get_relation([top], relation)
+    related = detector.get_relation(tracked_objects=[top], relation=relation)
 
     assert related == {top: {bottom}}

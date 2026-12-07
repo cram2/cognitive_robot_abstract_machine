@@ -1,6 +1,6 @@
 import unittest
 
-from random_events.variable import Continuous
+from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
 
 from semantic_digital_twin.datastructures.variables import SpatialVariables

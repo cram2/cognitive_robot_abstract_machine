@@ -49,13 +49,13 @@ from giskardpy.qp.constraint_collection import ConstraintCollection
 from giskardpy.qp.enforcement_strategy import IntegralStrategy
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
     Quaternion,
     RotationMatrix,
-    Vector3,
-    Point3,
+    Vector3Dimensional,
+    Point3Dimensional,
 )
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Color, Scale
@@ -105,9 +105,9 @@ def test_converging_task_without_error_signal_is_rejected():
 
 
 def test_two_goals(pr2_world_state_reset: World):
-    torso_joint = pr2_world_state_reset.get_connection_by_name(PR2Joint.TORSO_LIFT)
+    torso_joint = pr2_world_state_reset.get_connection_by_name(name=PR2Joint.TORSO_LIFT)
     r_wrist_roll_joint = pr2_world_state_reset.get_connection_by_name(
-        PR2Joint.RIGHT_WRIST_ROLL
+        name=PR2Joint.RIGHT_WRIST_ROLL
     )
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
@@ -116,7 +116,9 @@ def test_two_goals(pr2_world_state_reset: World):
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
         nodes=[
-            JointPositionList(goal_state=JointState.from_mapping({torso_joint: 0.1})),
+            JointPositionList(
+                goal_state=JointState.from_mapping(mapping={torso_joint: 0.1})
+            ),
             local_min := LocalMinimumReached(),
         ]
     )
@@ -135,7 +137,7 @@ def test_two_goals(pr2_world_state_reset: World):
     statechart.add_node(
         node=(
             joint_goal := JointPositionList(
-                goal_state=JointState.from_mapping({r_wrist_roll_joint: 1})
+                goal_state=JointState.from_mapping(mapping={r_wrist_roll_joint: 1})
             )
         )
     )
@@ -165,7 +167,7 @@ def test_parallel_local_minimum_reached_tolerates_stall(pr2_world_state_reset: W
     observation: the goal's observation still means "goal reached", nothing else, and
     the ``Parallel`` node is what tolerates the stall.
     """
-    torso_joint = pr2_world_state_reset.get_connection_by_name(PR2Joint.TORSO_LIFT)
+    torso_joint = pr2_world_state_reset.get_connection_by_name(name=PR2Joint.TORSO_LIFT)
     torso_joint.raw_dof.limits.lower.velocity = -1e-3
     torso_joint.raw_dof.limits.upper.velocity = 1e-3
 
@@ -179,7 +181,7 @@ def test_parallel_local_minimum_reached_tolerates_stall(pr2_world_state_reset: W
             combined := Parallel(
                 nodes=[
                     joint_goal := JointPositionList(
-                        goal_state=JointState.from_mapping({torso_joint: 1.0}),
+                        goal_state=JointState.from_mapping(mapping={torso_joint: 1.0}),
                     ),
                     LocalMinimumReached(
                         degrees_of_freedom=[torso_joint.raw_dof],
@@ -216,7 +218,7 @@ def test_joint_position_list_alone_times_out_on_stall(
     :class:`LocalMinimumReached`, must never reach EndMotion in the same stalled
     scenario -- proving the monitor is what unblocks it, not some unrelated change.
     """
-    torso_joint = pr2_world_state_reset.get_connection_by_name(PR2Joint.TORSO_LIFT)
+    torso_joint = pr2_world_state_reset.get_connection_by_name(name=PR2Joint.TORSO_LIFT)
     torso_joint.raw_dof.limits.lower.velocity = -1e-3
     torso_joint.raw_dof.limits.upper.velocity = 1e-3
 
@@ -228,7 +230,7 @@ def test_joint_position_list_alone_times_out_on_stall(
     statechart.add_node(
         node=(
             joint_goal := JointPositionList(
-                goal_state=JointState.from_mapping({torso_joint: 1.0}),
+                goal_state=JointState.from_mapping(mapping={torso_joint: 1.0}),
             )
         )
     )
@@ -249,9 +251,9 @@ def test_local_minimum_reached_only_depends_on_given_degrees_of_freedom(
     subset to tolerate a stall on one joint could be defeated by unrelated motion
     elsewhere in the robot.
     """
-    torso_joint = pr2_world_state_reset.get_connection_by_name(PR2Joint.TORSO_LIFT)
+    torso_joint = pr2_world_state_reset.get_connection_by_name(name=PR2Joint.TORSO_LIFT)
     moving_joint = pr2_world_state_reset.get_connection_by_name(
-        PR2Joint.RIGHT_WRIST_ROLL
+        name=PR2Joint.RIGHT_WRIST_ROLL
     )
 
     executor = StatechartExecutor(
@@ -261,7 +263,9 @@ def test_local_minimum_reached_only_depends_on_given_degrees_of_freedom(
     statechart = Statechart(context=executor.context)
     statechart.add_nodes(
         nodes=[
-            JointPositionList(goal_state=JointState.from_mapping({moving_joint: 2.0})),
+            JointPositionList(
+                goal_state=JointState.from_mapping(mapping={moving_joint: 2.0})
+            ),
             local_min := LocalMinimumReached(
                 degrees_of_freedom=[torso_joint.raw_dof], minimum_time=0.1
             ),
@@ -330,16 +334,16 @@ def test_long_goal(pr2_world_state_reset: World):
                 kinematic_chain=KinematicChain(
                     root=pr2_world_state_reset.root,
                     tip=pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-                        "base_footprint"
+                        name="base_footprint"
                     ),
                 ),
-                goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=50, reference_frame=pr2_world_state_reset.root
                 ),
             ),
             JointPositionList(
                 goal_state=JointState.from_str_dict(
-                    {
+                    mapping={
                         PR2Joint.TORSO_LIFT: 0.2999225173357618,
                         PR2Joint.HEAD_PAN: 0.042,
                         PR2Joint.HEAD_TILT: -0.37,
@@ -384,44 +388,44 @@ class TestTemplates:
         until five seconds have passed and paused while a human is close.
         """
         map_link = hsr_world_state_reset.root
-        gripper = hsr_world_state_reset.get_body_by_name("hand_gripper_tool_frame")
+        gripper = hsr_world_state_reset.get_body_by_name(name="hand_gripper_tool_frame")
         with hsr_world_state_reset.modify_world():
             knife = Body(
-                name=PrefixedName("knife"),
+                name=PrefixedName(name="knife"),
                 visual=ShapeCollection(
-                    [
+                    shapes=[
                         Box(
-                            scale=Scale(0.05, 0.01, 0.15),
+                            scale=Scale(x=0.05, y=0.01, z=0.15),
                             color=Color.from_rgba(red=0.0, green=0.588, blue=0.784),
                         )
                     ]
                 ),
             )
             hsr_world_state_reset.add_connection(
-                FixedConnection(
+                connection=FixedConnection(
                     parent=gripper,
                     child=knife,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         z=0.06, reference_frame=gripper
                     ),
                 )
             )
             loaf = Body(
-                name=PrefixedName("loaf"),
+                name=PrefixedName(name="loaf"),
                 visual=ShapeCollection(
-                    [
+                    shapes=[
                         Box(
-                            scale=Scale(0.1, 0.2, 0.06),
+                            scale=Scale(x=0.1, y=0.2, z=0.06),
                             color=Color.from_rgba(red=0.784, green=0.588, blue=0.0),
                         )
                     ]
                 ),
             )
             hsr_world_state_reset.add_connection(
-                FixedConnection(
+                connection=FixedConnection(
                     parent=map_link,
                     child=loaf,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=0.91, y=0.25, z=0.62, reference_frame=map_link
                     ),
                 )
@@ -430,12 +434,12 @@ class TestTemplates:
         depth = 0.1
         right_shift = -0.1
         # The knife's x axis points up in map, so its -x stroke cuts downwards.
-        pre_cut_pose = Pose(
-            position=Point3(x=0.85, y=0.2, z=0.75, reference_frame=map_link),
+        pre_cut_pose = Pose3Dimensional(
+            position=Point3Dimensional(x=0.85, y=0.2, z=0.75, reference_frame=map_link),
             orientation=Quaternion.from_rotation_matrix(
-                RotationMatrix.from_vectors(
-                    x=Vector3(z=1, reference_frame=map_link),
-                    y=Vector3(y=-1, reference_frame=map_link),
+                r=RotationMatrix.from_vectors(
+                    x=Vector3Dimensional(z=1, reference_frame=map_link),
+                    y=Vector3Dimensional(y=-1, reference_frame=map_link),
                 )
             ),
             reference_frame=map_link,
@@ -456,24 +460,26 @@ class TestTemplates:
                 CartesianPose(
                     name="Down",
                     kinematic_chain=KinematicChain(root=map_link, tip=knife),
-                    goal_pose=Pose(
-                        position=Point3(x=-depth, reference_frame=knife),
+                    goal_pose=Pose3Dimensional(
+                        position=Point3Dimensional(x=-depth, reference_frame=knife),
                         reference_frame=knife,
                     ),
                 ),
                 CartesianPose(
                     name="Up",
                     kinematic_chain=KinematicChain(root=map_link, tip=knife),
-                    goal_pose=Pose(
-                        position=Point3(x=depth, reference_frame=knife),
+                    goal_pose=Pose3Dimensional(
+                        position=Point3Dimensional(x=depth, reference_frame=knife),
                         reference_frame=knife,
                     ),
                 ),
                 CartesianPose(
                     name="Move Right",
                     kinematic_chain=KinematicChain(root=map_link, tip=knife),
-                    goal_pose=Pose(
-                        position=Point3(y=right_shift, reference_frame=knife),
+                    goal_pose=Pose3Dimensional(
+                        position=Point3Dimensional(
+                            y=right_shift, reference_frame=knife
+                        ),
                         reference_frame=knife,
                     ),
                 ),
@@ -526,7 +532,7 @@ class TestTemplates:
         """
         map = pr2_world_state_reset.root
         r_tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         executor = StatechartExecutor(
             context=StatechartContext(world=pr2_world_state_reset),
@@ -539,13 +545,13 @@ class TestTemplates:
                     nodes=[
                         AlignPlanes(
                             kinematic_chain=KinematicChain(root=map, tip=r_tip),
-                            tip_normal=Vector3.X(reference_frame=r_tip),
-                            reference_normal=Vector3.X(reference_frame=map),
+                            tip_normal=Vector3Dimensional.X(reference_frame=r_tip),
+                            reference_normal=Vector3Dimensional.X(reference_frame=map),
                         ),
                         AlignPlanes(
                             kinematic_chain=KinematicChain(root=map, tip=r_tip),
-                            tip_normal=Vector3.Y(reference_frame=r_tip),
-                            reference_normal=Vector3.Z(reference_frame=map),
+                            tip_normal=Vector3Dimensional.Y(reference_frame=r_tip),
+                            reference_normal=Vector3Dimensional.Z(reference_frame=map),
                         ),
                     ]
                 )
@@ -568,15 +574,19 @@ def test_constraint_collection(pr2_world_state_reset: World):
     """
     col = ConstraintCollection()
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
-    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
+    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
+        name="odom_combined"
+    )
 
-    expr = Vector3.X(tip).angle_between(Vector3.Y(root))
+    expr = Vector3Dimensional.X(reference_frame=tip).angle_between(
+        other=tip.express_in_own_frame(value=Vector3Dimensional.Y(reference_frame=root))
+    )
 
     GeometricConstraintBuilder(collection=col).add_point_goal_constraints(
-        frame_P_current=Point3(0, 0, 0, reference_frame=tip),
-        frame_P_goal=Point3(0, 0, 0, reference_frame=tip),
+        frame_P_current=Point3Dimensional(0, 0, 0, reference_frame=tip),
+        frame_P_goal=Point3Dimensional(0, 0, 0, reference_frame=tip),
         cruise_velocity=0.1,
         quadratic_weight=DefaultWeights.WEIGHT_BELOW_COLLISION_AVOIDANCE,
     )
@@ -667,10 +677,10 @@ class TestMaxManipulability:
         Maximizing manipulability until a pose goal of the PR2's right gripper is
         reached still brings the gripper to that pose.
         """
-        root = pr2_world_state_reset.get_body_by_name("base_footprint")
-        tip = pr2_world_state_reset.get_body_by_name("r_gripper_tool_frame")
+        root = pr2_world_state_reset.get_body_by_name(name="base_footprint")
+        tip = pr2_world_state_reset.get_body_by_name(name="r_gripper_tool_frame")
 
-        goal_pose = Pose.from_xyz_rpy(
+        goal_pose = Pose3Dimensional.from_xyz_rpy(
             x=0.8, y=-0.3, z=1.0, reference_frame=pr2_world_state_reset.root
         )
         executor = StatechartExecutor(
@@ -697,6 +707,6 @@ class TestMaxManipulability:
         executor.tick_until_end()
 
         fk = pr2_world_state_reset.compute_forward_kinematics_np(
-            pr2_world_state_reset.root, tip
+            root=pr2_world_state_reset.root, tip=tip
         )
         assert np.allclose(fk, goal_pose.to_np(), atol=cart_goal.position_threshold)

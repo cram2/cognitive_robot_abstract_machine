@@ -14,6 +14,7 @@ import numpy as np
 import krrood.symbolic_math.symbolic_math as sm
 from cramph.composites import Parallel
 from cramph.data_types import ObservationStateValue
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import StatechartNode
 from cramph.world_access import WorldAccess
 from giskardpy.motion_statechart.forward_kinematics_binding import (
@@ -56,11 +57,11 @@ from krrood.symbolic_math.symbolic_math import (
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
-    Vector3,
-    SpatialType,
+    Vector3Dimensional,
+    SymbolicSpatialType,
 )
 from semantic_digital_twin.world_description.geometry import Color
 from semantic_digital_twin.world_description.world_entity import (
@@ -107,8 +108,8 @@ class CartesianTask(
         self,
         *,
         artifacts: MotionNodeArtifacts,
-        goal: SpatialType,
-        current: SpatialType,
+        goal: SymbolicSpatialType,
+        current: SymbolicSpatialType,
     ) -> None:
         """
         Register a goal and a current spatial expression for visualization.
@@ -162,7 +163,7 @@ class CartesianPosition(
 
         # Get current tip position in root frame
         root_P_current = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).position
 
         # Add constraints to move tip towards goal
@@ -177,7 +178,7 @@ class CartesianPosition(
             artifacts=artifacts, goal=root_P_goal, current=root_P_current
         )
 
-        artifacts.error = root_P_goal.euclidean_distance(root_P_current)
+        artifacts.error = root_P_goal.euclidean_distance(other=root_P_current)
         return artifacts
 
 
@@ -196,7 +197,7 @@ class DistanceAlongAxis(
     Both links may move. The axis is fixed in :attr:`root_link`.
     """
 
-    axis: Vector3
+    axis: Vector3Dimensional
     """
     The unit direction the distance is measured along, in :attr:`root_link`.
     """
@@ -215,7 +216,7 @@ class DistanceAlongAxis(
         artifacts = MotionNodeArtifacts()
         root_P_reference, root_P_tip = (
             self.context.world.compose_forward_kinematics_expression(
-                self.root_link, point.reference_frame
+                root=self.root_link, tip=point.reference_frame
             )
             @ point
             for point in (self.reference_point, self.tip_point)
@@ -262,7 +263,9 @@ class CartesianPositionTrajectory(
     accuracy.
     """
 
-    goal_reference_frame_P_current_target_point: Point3 = field(init=False, repr=False)
+    goal_reference_frame_P_current_target_point: Point3Dimensional = field(
+        init=False, repr=False
+    )
     """
     Symbolic expression representing the current target point in the goal reference
     frame.
@@ -331,7 +334,7 @@ class CartesianPositionTrajectory(
 
         # Get current tip position in root frame
         root_P_current = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).position
 
         # Add constraints to move tip towards goal
@@ -360,7 +363,7 @@ class CartesianPositionTrajectory(
         :param float_variable_data: The data the variable is registered with.
         """
         self.remaining_distance = FloatVariable(
-            str(PrefixedName("remaining_distance", str(self.name)))
+            str(PrefixedName(name="remaining_distance", prefix=str(self.name)))
         )
         float_variable_data.register_expression(expression=self.remaining_distance)
         float_variable_data.set_value(
@@ -401,7 +404,7 @@ class CartesianPositionTrajectory(
             after a change of the world structure therefore keeps one stale compiled function per rebuild.
         """
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         )
         goal_reference_frame_T_tip = (
             self.root_T_goal_reference_frame.inverse() @ root_T_tip
@@ -518,8 +521,10 @@ class CartesianPositionTrajectory(
         :param float_variable_data: The FloatVariableData instance to register the
             expression with.
         """
-        self.goal_reference_frame_P_current_target_point = Point3.create_with_variables(
-            "goal_reference_frame_P_current_target_point"
+        self.goal_reference_frame_P_current_target_point = (
+            Point3Dimensional.create_with_variables(
+                name="goal_reference_frame_P_current_target_point"
+            )
         )
         self.goal_reference_frame_P_current_target_point.reference_frame = (
             self.goal_reference_frame
@@ -568,7 +573,7 @@ class CartesianPositionStraight(
         """
         super().set_up()
         self._line_start_binding = ForwardKinematicsBinding(
-            name=PrefixedName("root_T_line_start", str(self.name)),
+            name=PrefixedName(name="root_T_line_start", prefix=str(self.name)),
             kinematic_chain=self.kinematic_chain,
             float_variable_data=self.context.float_variable_data,
         )
@@ -599,15 +604,17 @@ class CartesianPositionStraight(
         root_P_goal = self.root_T_goal_reference_frame @ self.goal_point
         root_P_line_start = self._line_start_binding.root_T_tip.position
         root_P_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).position
 
         root_V_line = root_P_goal - root_P_line_start
         # scale normalizes in place, so the length has to be read before it
         line_length = root_V_line.norm()
-        root_V_line.scale(1)
-        root_R_line = RotationMatrix.from_x_axis(root_V_line)
-        line_V_travelled = root_R_line.inverse() @ (root_P_tip - root_P_line_start)
+        root_V_line.scale(a=1)
+        root_R_line = RotationMatrix.from_x_axis(x_vector=root_V_line)
+        line_V_travelled = root_R_line.inverse().to_coordinate_change() @ (
+            root_P_tip - root_P_line_start
+        )
 
         lateral_weight = self.weight * self.lateral_weight_factor
         artifacts.geometry.add_position_constraint(
@@ -639,7 +646,7 @@ class CartesianPositionStraight(
             artifacts=artifacts, goal=root_P_goal, current=root_P_tip
         )
 
-        artifacts.error = root_P_goal.euclidean_distance(root_P_tip)
+        artifacts.error = root_P_goal.euclidean_distance(other=root_P_tip)
         return artifacts
 
 
@@ -668,11 +675,11 @@ class CartesianOrientation(
             orientation and the goal orientation.
         """
         artifacts = MotionNodeArtifacts()
-        root_R_goal = self.root_T_goal_reference_frame @ self.goal_orientation
+        root_R_goal = self.root_T_goal_reference_frame.rotation @ self.goal_orientation
 
         # Get current tip orientation in root frame
         root_T_current = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         )
         root_R_current = root_T_current.rotation_matrix
 
@@ -687,18 +694,19 @@ class CartesianOrientation(
         # the goal axes are drawn at the tip, next to the current ones
         self.add_goal_and_current_debug_expressions(
             artifacts=artifacts,
-            goal=HomogeneousTransformationMatrix.from_point_rotation_matrix(
+            goal=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                 point=root_T_current.position, rotation_matrix=root_R_goal
             ),
             current=root_T_current,
         )
 
-        artifacts.error = sm.abs(root_R_current.rotational_distance(root_R_goal))
+        artifacts.error = sm.abs(root_R_current.rotational_distance(other=root_R_goal))
         return artifacts
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class CartesianPose(
+    GiskardTickedNode,
     Parallel,
     HasKinematicChainParameter,
     HasGoalPoseParameter,
@@ -794,7 +802,7 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
         """
         super().set_up()
         self._pose_to_keep = ForwardKinematicsBinding(
-            name=PrefixedName("pose_to_keep", str(self.name)),
+            name=PrefixedName(name="pose_to_keep", prefix=str(self.name)),
             kinematic_chain=self.kinematic_chain,
             float_variable_data=self.context.float_variable_data,
         )
@@ -819,7 +827,7 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
         :return: Whether the link is within `threshold` of that orientation.
         """
         root_R_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).rotation_matrix
         root_R_tip_when_started = self._pose_to_keep.root_T_tip.rotation_matrix
         artifacts.geometry.add_rotation_goal_constraints(
@@ -830,7 +838,8 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
             name="orientation",
         )
         return (
-            sm.abs(root_R_tip.rotational_distance(root_R_tip_when_started)) <= threshold
+            sm.abs(root_R_tip.rotational_distance(other=root_R_tip_when_started))
+            <= threshold
         )
 
     def _hold_position(
@@ -849,7 +858,7 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
         :return: Whether the link is within `threshold` of that position.
         """
         root_P_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).position
         root_P_tip_when_started = self._pose_to_keep.root_T_tip.position
         artifacts.geometry.add_point_goal_constraints(
@@ -859,7 +868,7 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
             quadratic_weight=self.weight,
             name="position",
         )
-        return root_P_tip_when_started.euclidean_distance(root_P_tip) <= threshold
+        return root_P_tip_when_started.euclidean_distance(other=root_P_tip) <= threshold
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -948,7 +957,7 @@ class RigidCoupling(
         """
         artifacts = MotionNodeArtifacts()
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         )
         root_R_tip = root_T_tip.rotation_matrix
         self._keep_at_rest(
@@ -976,7 +985,7 @@ class RigidCoupling(
         self,
         *,
         artifacts: MotionNodeArtifacts,
-        vector: Point3 | Vector3,
+        vector: Point3Dimensional | Vector3Dimensional,
         velocity_scale: float,
         name: str,
     ) -> None:

@@ -24,45 +24,47 @@ from krrood.parametrization.causal_relation import (
 from krrood.parametrization.model_registries import CausalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
-from probabilistic_model.causal_structure.ancestral_graph import AncestralGraph
-from probabilistic_model.causal_structure.domain_causal_knowledge import (
+from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
+from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
-from probabilistic_model.causal_structure.exceptions import (
+from krrood.probabilistic_models.causal_structure.exceptions import (
     InvalidAdjustmentSet,
     QuerySpansSeveralParts,
     UnsupportedKnowledgeUnderLatentConfounding,
 )
-from probabilistic_model.causal_structure.graph import (
+from krrood.probabilistic_models.causal_structure.graph import (
     GraphNode,
     NodeLevel,
 )
-from probabilistic_model.causal_structure.identification import (
+from krrood.probabilistic_models.causal_structure.identification import (
     InvalidAdjustmentReason,
     InvalidDeclaredAdjustmentRepair,
     UnidentifiedReason,
 )
-from probabilistic_model.causal_structure.learning import (
+from krrood.probabilistic_models.causal_structure.learning import (
     FastCausalInferenceStructureLearner,
     KnowledgeKind,
     LearnedCausalStructure,
     RelationalCausalStructureLearner,
 )
-from probabilistic_model.causal_structure.relational_checks import ExampleToPartCheck
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.structure.jpt.variables import (
+from krrood.probabilistic_models.causal_structure.relational_checks import (
+    ExampleToPartCheck,
+)
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from probabilistic_model.learning.learning_method import StratifiedLearning
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.learning.learning_method import StratifiedLearning
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     PartTrainingTable,
     RelationalProbabilisticCircuit,
 )
-from random_events.variable import Integer
+from krrood.random_events.variable import Integer
 
 from ...dataset.example_classes import ConfoundedPour, PouredDrop
 
@@ -492,7 +494,7 @@ def structure_of_pours(
     :return: The relational circuit fitted on them, and the structure fast causal
         inference learns from its tables.
     """
-    circuit = RelationalProbabilisticCircuit().fit(pours)
+    circuit = RelationalProbabilisticCircuit().fit(instances=pours)
     structure = RelationalCausalStructureLearner(
         class_diagram=ClassDiagram(classes=[ConfoundedPour, PouredDrop]),
         learner=FastCausalInferenceStructureLearner(),
@@ -650,7 +652,7 @@ def test_an_example_to_part_check_is_refused_with_a_learner_per_scope():
     An example to part check is refused with a learner per scope.
     """
     pours = confounded_pours(pour_count=200)
-    circuit = RelationalProbabilisticCircuit().fit(pours)
+    circuit = RelationalProbabilisticCircuit().fit(instances=pours)
 
     with pytest.raises(UnsupportedKnowledgeUnderLatentConfounding) as refusal:
         RelationalCausalStructureLearner(

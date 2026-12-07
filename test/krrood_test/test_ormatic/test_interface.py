@@ -251,18 +251,18 @@ def test_node(session, database):
     Storing a node stores the parent it refers to, but not the siblings that only refer
     to the same parent.
     """
-    from ..dataset.ormatic_interface import NodeDAO
+    from ..dataset.ormatic_interface import TreeNodeDAO
 
-    n1 = Node()
-    n2 = Node(parent=n1)
-    n3 = Node(parent=n1)
+    n1 = TreeNode()
+    n2 = TreeNode(parent=n1)
+    n3 = TreeNode(parent=n1)
 
     n2dao = to_dao(n2)
 
     session.add(n2dao)
     session.commit()
 
-    results = session.scalars(select(NodeDAO)).all()
+    results = session.scalars(select(TreeNodeDAO)).all()
     assert len(results) == 2
 
 
@@ -855,8 +855,8 @@ def test_json_integration(session, database):
 def test_custom_type_from_foreign_package(session, database):
     """
     Regression test for a bug where a JSON-mapped field whose type lives in a package
-    nothing else in the generated interface imports (here, ``random_events``) tripped a
-    ``MappedAnnotationError`` at class-definition time, because
+    nothing else in the generated interface imports (here, ``krrood.random_events``)
+    tripped a ``MappedAnnotationError`` at class-definition time, because
     ``WrappedTable.create_custom_type`` never registered that module as an import.
     """
     from ..dataset.ormatic_interface import HolderOfSimpleIntervalDAO

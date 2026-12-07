@@ -86,7 +86,7 @@ def test_velocity_controlled_joints_exist_in_the_world(
         pr2_velocity_interface.head_velocity_joint_names(),
     ):
         for joint_name in joint_names:
-            connection = pr2_world_copy.get_connection_by_name(joint_name)
+            connection = pr2_world_copy.get_connection_by_name(name=joint_name)
             assert isinstance(connection, ActiveConnection1DOF)
 
 
@@ -109,7 +109,7 @@ def test_velocity_interface_commands_every_controller_of_the_pr2(
     assert drive_publisher.command_topic == PR2CommandTopic.BASE
     assert (
         drive_publisher.connection
-        == interface.world.get_connections_by_type(OmniDrive)[0]
+        == interface.world.get_connections_by_type(connection_type=OmniDrive)[0]
     )
 
     expected_joint_names = {

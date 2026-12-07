@@ -31,7 +31,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Floor,
     Door,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.world_description.world_entity import Region, Body
@@ -51,14 +53,16 @@ class ProcTHORTestCase(unittest.TestCase):
             cls.house_json = json.load(f)
 
         cls.world = World(name="TestWorld")
-        world_root = Body(name=PrefixedName("TestWorldRoot"))
+        world_root = Body(name=PrefixedName(name="TestWorldRoot"))
         with cls.world.modify_world():
-            cls.world.add_kinematic_structure_entity(world_root)
+            cls.world.add_kinematic_structure_entity(
+                kinematic_structure_entity=world_root
+            )
 
     def test_unity_to_semantic_digital_twin_transform_identity_matrix(self):
         m = np.eye(4)
         result = unity_to_semantic_digital_twin_transform(
-            HomogeneousTransformationMatrix(data=m)
+            HomogeneousTransformationMatrix3Dimensional(data=m)
         )
         np.testing.assert_allclose(result.to_np(), np.eye(4), rtol=1e-6, atol=1e-6)
 
@@ -69,7 +73,7 @@ class ProcTHORTestCase(unittest.TestCase):
         m = np.eye(4)
         m[0, 3] = 1.0
         result = unity_to_semantic_digital_twin_transform(
-            HomogeneousTransformationMatrix(data=m)
+            HomogeneousTransformationMatrix3Dimensional(data=m)
         )
         self.assertAlmostEqual(result.position.to_np()[1], -1.0)
         np.testing.assert_allclose(result.rotation_matrix.to_np()[:3, :3], np.eye(3))
@@ -81,7 +85,7 @@ class ProcTHORTestCase(unittest.TestCase):
         m = np.eye(4)
         m[2, 3] = 2.0
         result = unity_to_semantic_digital_twin_transform(
-            HomogeneousTransformationMatrix(data=m)
+            HomogeneousTransformationMatrix3Dimensional(data=m)
         )
         self.assertAlmostEqual(float(result.position.x), 2.0, places=6)
         np.testing.assert_allclose(result.rotation_matrix.to_np()[:3, :3], np.eye(3))
@@ -100,7 +104,7 @@ class ProcTHORTestCase(unittest.TestCase):
             ]
         )
         result = unity_to_semantic_digital_twin_transform(
-            HomogeneousTransformationMatrix(data=m)
+            HomogeneousTransformationMatrix3Dimensional(data=m)
         )
 
         expected = np.eye(4)
@@ -122,7 +126,7 @@ class ProcTHORTestCase(unittest.TestCase):
             procthor_room.world_T_room.rotation_matrix.to_np(), np.eye(4)
         )
         np.testing.assert_array_equal(
-            procthor_room.world_T_room.translation_matrix.to_np()[:3, 3],
+            procthor_room.world_T_room.position.to_np()[:3],
             np.array([1.5, -1.5, 0]),
         )
 
@@ -136,12 +140,12 @@ class ProcTHORTestCase(unittest.TestCase):
         )
 
         with self.world.modify_world():
-            supporting_surface = self.world.get_semantic_annotations_by_type(Floor)[
-                0
-            ].calculate_supporting_surface()
+            supporting_surface = self.world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Floor
+            )[0].calculate_supporting_surface()
 
         queried_supporting_surface = self.world.get_kinematic_structure_entity_by_name(
-            "Kitchen_4_floor_supporting_surface_region"
+            name="Kitchen_4_floor_supporting_surface_region"
         )
         self.assertEqual(supporting_surface, queried_supporting_surface)
         self.assertIsInstance(queried_supporting_surface, Region)
@@ -154,7 +158,7 @@ class ProcTHORTestCase(unittest.TestCase):
             door_dict=door,
             parent_wall_width=0.05,
             thickness=0.03,
-            world_T_parent_wall=HomogeneousTransformationMatrix(),
+            world_T_parent_wall=HomogeneousTransformationMatrix3Dimensional(),
         )
 
         bounds = (
@@ -172,11 +176,11 @@ class ProcTHORTestCase(unittest.TestCase):
             door_dict=door,
             parent_wall_width=0.05,
             thickness=0.03,
-            world_T_parent_wall=HomogeneousTransformationMatrix(),
+            world_T_parent_wall=HomogeneousTransformationMatrix3Dimensional(),
         )
 
         scale = procthor_door.scale
-        expected_scale = Scale(0.03, 2.0, 2.1)
+        expected_scale = Scale(x=0.03, y=2.0, z=2.1)
         self.assertEqual(expected_scale, scale)
 
     def test_wall_T_door(self):
@@ -185,7 +189,7 @@ class ProcTHORTestCase(unittest.TestCase):
             door_dict=door,
             parent_wall_width=0.05,
             thickness=0.03,
-            world_T_parent_wall=HomogeneousTransformationMatrix(),
+            world_T_parent_wall=HomogeneousTransformationMatrix3Dimensional(),
         )
 
         expected_rotation = np.array(
@@ -209,29 +213,33 @@ class ProcTHORTestCase(unittest.TestCase):
             door_dict=door,
             parent_wall_width=0.05,
             thickness=0.03,
-            world_T_parent_wall=HomogeneousTransformationMatrix(),
+            world_T_parent_wall=HomogeneousTransformationMatrix3Dimensional(),
         )
 
         double_door = procthor_door.add_to_world(world=self.world)
-        doors = self.world.get_semantic_annotations_by_type(Door)
+        doors = self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Door
+        )
 
         self.assertEqual(double_door.name.name, "Doorway_Double_7_room1_room4")
         self.assertEqual(len(doors), 2)
 
     def test_wall_creation(self):
-        parser = ProcTHORParser.from_file(self.file_path, None)
+        parser = ProcTHORParser.from_file(file_path=self.file_path, session=None)
         doors = self.house_json["doors"]
         walls = self.house_json["walls"]
 
         procthor_wall = ProcthorWall(wall_dicts=walls, door_dicts=doors)
 
         procthor_walls_from_door, used_wall_ids = parser._build_procthor_wall_from_door(
-            walls, doors
+            walls=walls, doors=doors
         )
 
         self.assertEqual(procthor_walls_from_door, [procthor_wall])
 
-        procthor_walls_from_polygon = parser._build_procthor_wall_from_polygon(walls)[0]
+        procthor_walls_from_polygon = parser._build_procthor_wall_from_polygon(
+            walls=walls
+        )[0]
 
         self.assertFalse(procthor_walls_from_polygon.door_dicts)
 
@@ -269,7 +277,7 @@ class ProcTHORTestCase(unittest.TestCase):
             wall_dicts=walls, door_dicts=doors, wall_thickness=0.05
         )
 
-        self.assertEqual(procthor_wall.scale, Scale(0.05, 3.6, 4.2))
+        self.assertEqual(procthor_wall.scale, Scale(x=0.05, y=3.6, z=4.2))
 
     def test_world_T_wall(self):
         doors = self.house_json["doors"]
@@ -356,16 +364,16 @@ class ProcTHORTestCase(unittest.TestCase):
         obj_world = procthor_object.get_world()
 
         world = ProcTHORParser(
-            "test_house", house=self.house_json, session=session
+            name="test_house", house=self.house_json, session=session
         ).create_world()
 
-        world.merge_world(obj_world)
+        world.merge_world(other=obj_world)
 
         ...
 
     def test_parse_full_world(self):
         world = ProcTHORParser.from_file(
-            os.path.join(
+            file_path=os.path.join(
                 Path(files("semantic_digital_twin")).parent.parent,
                 "resources",
                 "procthor_json",
@@ -383,13 +391,13 @@ class ProcTHORTestCase(unittest.TestCase):
         resolver = ProcthorResolver()
         resolver.classes = [Bread]
 
-        resolved_string = resolver.resolve("whitebread_a_slice_8_mesh")
+        resolved_string = resolver.resolve(name="whitebread_a_slice_8_mesh")
         self.assertEqual(Bread, resolved_string)
 
 
 def test_odd_number_of_walls_without_door_is_rejected():
     with pytest.raises(UnpairedProcthorWalls) as error:
-        ProcTHORParser._build_procthor_wall_from_polygon([{"id": "wall|0"}])
+        ProcTHORParser._build_procthor_wall_from_polygon(walls=[{"id": "wall|0"}])
     assert error.value.wall_count == 1
 
 

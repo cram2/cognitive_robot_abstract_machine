@@ -42,7 +42,9 @@ def extensions(pr2_world_state_reset) -> list[ContextExtension]:
     The context extensions of the plans of the PR2.
     """
     world = deepcopy(pr2_world_state_reset)
-    return robot_extensions(world.get_semantic_annotations_by_type(PR2)[0])
+    return robot_extensions(
+        world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
+    )
 
 
 def real_pr2_executor(extensions: list[ContextExtension]) -> RealRobotPlanExecutor:
@@ -69,7 +71,7 @@ def test_the_real_pr2_moves_its_gripper_through_the_gripper_action(
     """
     for arm in robot_of(extensions).all_arms:
         gripper = arm.end_effector
-        configuration = gripper.default_configuration(state)
+        configuration = gripper.default_configuration(state_type=state)
 
         action = prepared(
             SetGripperAction(gripper_configuration=configuration),
@@ -87,7 +89,7 @@ def test_a_simulated_pr2_moves_its_fingers_with_a_giskard_goal(extensions) -> No
     configuration = (
         robot_of(extensions)
         .all_arms[0]
-        .end_effector.default_configuration(GripperState.CLOSE)
+        .end_effector.default_configuration(state_type=GripperState.CLOSE)
     )
 
     action = prepared(
@@ -128,7 +130,7 @@ def test_the_real_pr2_opens_and_shuts_its_gripper_on_a_grasp_through_the_gripper
         if isinstance(node, PR2GripperActionServerTask)
     ] == [
         arm.end_effector.target_gap(
-            joint_state=arm.end_effector.get_joint_state_by_type(state)
+            joint_state=arm.end_effector.get_joint_state_by_type(state_type=state)
         )
         for state in (GripperState.OPEN, GripperState.CLOSE)
     ]

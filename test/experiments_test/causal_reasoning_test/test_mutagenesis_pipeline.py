@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.product_algebra import SimpleEvent
 
 from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisMolecule,
@@ -26,10 +26,10 @@ from experiments.causal_reasoning.mutagenesis.dataset import (
     is_mutagenesis_dataset_reachable,
     synthetic_mutagenesis_molecules,
 )
-from probabilistic_model.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
     ExchangeablePartGrounder,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 
@@ -47,7 +47,7 @@ def synthetic_molecules():
 @pytest.fixture
 def synthetic_rpc(synthetic_molecules) -> RelationalProbabilisticCircuit:
     model = RelationalProbabilisticCircuit()
-    model.fit(synthetic_molecules)
+    model.fit(instances=synthetic_molecules)
     return model
 
 
@@ -89,7 +89,7 @@ def mutagenesis_split(mutagenesis_molecules):
 def mutagenesis_rpc(mutagenesis_split) -> RelationalProbabilisticCircuit:
     train_molecules, _ = mutagenesis_split
     model = RelationalProbabilisticCircuit()
-    model.fit(train_molecules)
+    model.fit(instances=train_molecules)
     return model
 
 

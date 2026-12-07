@@ -34,14 +34,18 @@ from IPython.display import HTML
 from scipy.linalg import expm
 from scipy.spatial.transform import Rotation
 
-from krrood_spatial_math.cartesian_frame_3d import CartesianFrame3D
+from krrood_spatial_math.cartesian_frame_3_dimensional import (
+    CartesianFrame3Dimensional,
+)
+from krrood_spatial_math.embedded_plane import EmbeddedPlane
+from krrood_spatial_math.space import EuclideanSpace
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     Quaternion,
     RotationMatrix,
     ScrewAxis,
-    Vector3,
+    Vector3Dimensional,
 )
 
 
@@ -174,7 +178,7 @@ def planar_figure(height, x_range, y_range):
 
 
 def turning(angle, x=0.0, y=0.0, **frames):
-    return HomogeneousTransformationMatrix.from_xyz_rpy(
+    return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=x, y=y, yaw=angle, **frames
     )
 ```
@@ -183,17 +187,26 @@ def turning(angle, x=0.0, y=0.0, **frames):
 
 A frame is an origin and three axes of unit length, perpendicular to each other and
 right-handed, with lengths in metres. Anything that implements
-{py:class}`~krrood_spatial_math.cartesian_frame_3d.CartesianFrame3D` is one. In
+{py:class}`~krrood_spatial_math.cartesian_frame_3_dimensional.CartesianFrame3Dimensional` is one. In
 semantic_digital_twin, every body is a frame. On this page, a frame is just a name:
 
 ```{code-cell} ipython3
 @dataclass(eq=False)
-class Frame(CartesianFrame3D[str]):
+class Frame(CartesianFrame3Dimensional[str]):
     name: str
+    space: EuclideanSpace | None = None
     id: UUID = field(default_factory=uuid4)
 
-    def express_in_own_frame(self, value):
+    def transform_into_own_frame(self, *, value):
         return value
+
+    @property
+    def z_axis(self):
+        return Vector3Dimensional.Z(reference_frame=self)
+
+    @property
+    def embedded_plane(self):
+        return EmbeddedPlane(frame_3_dimensional=self)
 
 
 a, b, c = Frame("a"), Frame("b"), Frame("c")
@@ -251,7 +264,7 @@ def matrix_lines(matrix):
 def frame_state(index):
     angle = math.radians(frame_angles[index])
     a_T_b = turning(angle, *b_origin)
-    a_q = a_T_b @ Point3(*b_q)
+    a_q = a_T_b @ Point3Dimensional(*b_q)
     traces = [
         *frame_axes(a_T_b, "b", width=4),
         go.Scatter(
@@ -307,15 +320,15 @@ In code, the frames travel with the matrix. Transforming a point given in $b$ gi
 same point, given in $a$:
 
 ```{code-cell} ipython3
-a_T_b = HomogeneousTransformationMatrix.from_xyz_rpy(
+a_T_b = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
     x=1.3, y=0.3, yaw=math.radians(30), reference_frame=a, child_frame=b
 )
-b_P_q = Point3(0.6, 0.3, 0, reference_frame=b)
+b_P_q = Point3Dimensional(0.6, 0.3, 0, reference_frame=b)
 a_P_q = a_T_b @ b_P_q
 print("q in a:", a_P_q[:3].to_list(), "given in", a_P_q.reference_frame.name)
 
-R, p = a_T_b.rotation_matrix, a_T_b.position
-assert np.allclose(a_P_q, p + R @ Vector3(0.6, 0.3, 0))
+R, p = a_T_b.rotation, a_T_b.position
+assert np.allclose(a_P_q, p + R @ Vector3Dimensional(0.6, 0.3, 0))
 assert np.allclose(a_T_b.pose.position, p)
 ```
 
@@ -328,11 +341,11 @@ matrix drops out of the product: $_aV = R\;{}_bV$. Two points subtract to a vect
 because $1 - 1 = 0$, and a point plus a vector is a point again.
 
 ```{code-cell} ipython3
-b_V_step = Vector3(0.6, 0.3, 0, reference_frame=b)
+b_V_step = Vector3Dimensional(0.6, 0.3, 0, reference_frame=b)
 a_V_step = a_T_b @ b_V_step
-assert np.allclose(a_V_step, R @ Vector3(0.6, 0.3, 0))
+assert np.allclose(a_V_step, R @ Vector3Dimensional(0.6, 0.3, 0))
 
-b_P_origin = Point3(0, 0, 0, reference_frame=b)
+b_P_origin = Point3Dimensional(0, 0, 0, reference_frame=b)
 step = a_P_q - a_T_b @ b_P_origin
 print(type(step).__name__, step[:3].to_list())
 assert np.allclose(step, a_V_step)
@@ -437,7 +450,7 @@ The product of two transformations takes its reference frame from the left facto
 its child frame from the right one:
 
 ```{code-cell} ipython3
-b_T_c = HomogeneousTransformationMatrix.from_xyz_rpy(
+b_T_c = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
     x=0.8, yaw=math.radians(60), reference_frame=b, child_frame=c
 )
 a_T_c = a_T_b @ b_T_c
@@ -569,11 +582,11 @@ print(
     "b_T_a goes from", b_T_a.child_frame.name, "to", b_T_a.reference_frame.name
 )
 assert np.allclose(b_T_a @ a_T_b, np.eye(4))
-assert np.allclose(b_T_a.position.vector3, -(R.T @ p.vector3))
+assert np.allclose(b_T_a.position.vector3, -(a_T_b.rotation_matrix.T.to_coordinate_change() @ p.vector3))
 
 # for a plain 4x4 array of numbers, without building an expression:
-numeric = HomogeneousTransformationMatrix.invert_numeric_matrix(
-    np.asarray(a_T_b)
+numeric = HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
+    f1_T_f2=np.asarray(a_T_b)
 )
 assert np.allclose(numeric, b_T_a)
 ```
@@ -594,7 +607,7 @@ three numbers (see [Rates of motion](rates_of_motion.md)).
 
 ### Roll, pitch and yaw
 
-`RotationMatrix.from_rpy(roll, pitch, yaw)` rotates first by `roll` about the x axis,
+`RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)` rotates first by `roll` about the x axis,
 then by `pitch` about the y axis, then by `yaw` about the z axis, all three axes of the
 fixed reference frame:
 
@@ -609,7 +622,7 @@ turned y axis, then about its twice-turned x axis: the ZYX Euler angles
 
 ```{code-cell} ipython3
 roll, pitch, yaw = 0.3, 0.4, 0.5
-matrix = RotationMatrix.from_rpy(roll, pitch, yaw)
+matrix = RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
 assert np.allclose(
     matrix[:3, :3], Rotation.from_euler("xyz", [roll, pitch, yaw]).as_matrix()
 )
@@ -664,7 +677,9 @@ angle_colors = dict(roll="#d62728", pitch="#2ca02c", yaw="#1f77b4")
 
 def oriented(angles):
     return RotationMatrix.from_rpy(
-        *(math.radians(angles[name]) for name in ("roll", "pitch", "yaw"))
+        roll=math.radians(angles["roll"]),
+        pitch=math.radians(angles["pitch"]),
+        yaw=math.radians(angles["yaw"]),
     )
 
 
@@ -687,8 +702,8 @@ def line_3d(direction, color, name, width=6):
 def circle(angles, name):
     points = [
         np.asarray(
-            oriented(dict(angles, **{name: angles[name] + change}))
-            @ Vector3(*corner)
+            oriented(dict(angles, **{name: angles[name] + change})).to_coordinate_change()
+            @ Vector3Dimensional(*corner)
         )[:3]
         for change in circle_changes
     ]
@@ -724,7 +739,8 @@ def lock_traces(angles):
     matrix = oriented(angles)
     rotation = np.asarray(matrix)[:3, :3]
     pitch_axis = np.asarray(
-        oriented(dict(roll=0, pitch=0, yaw=angles["yaw"])) @ Vector3(0, 1, 0)
+        oriented(dict(roll=0, pitch=0, yaw=angles["yaw"])).to_coordinate_change()
+        @ Vector3Dimensional(0, 1, 0)
     )[:3]
     x, y, z = columns([rotation @ point for point in box_corners])
     marked = columns([rotation @ corner])
@@ -903,10 +919,10 @@ show(lock_figure, lock_script)
 In code, at a pitch of exactly 90°:
 
 ```{code-cell} ipython3
-locked = RotationMatrix.from_rpy(0.3, math.pi / 2, 0.5)
+locked = RotationMatrix.from_rpy(roll=0.3, pitch=math.pi / 2, yaw=0.5)
 print("read back:", [round(float(angle), 3) for angle in locked.rpy])
 assert np.allclose(
-    locked, RotationMatrix.from_rpy(0.3 + 1, math.pi / 2, 0.5 + 1)
+    locked, RotationMatrix.from_rpy(roll=0.3 + 1, pitch=math.pi / 2, yaw=0.5 + 1)
 )
 ```
 
@@ -929,11 +945,11 @@ therefore call two equal rotations different. `rotational_distance` compares the
 rotations instead:
 
 ```{code-cell} ipython3
-q = Quaternion.from_rpy(0.3, 0.4, 0.5)
+q = Quaternion.from_rpy(roll=0.3, pitch=0.4, yaw=0.5)
 print("q: ", [round(value, 3) for value in q.to_list()])
 print("-q:", [round(value, 3) for value in (-q).to_list()])
-assert np.allclose(q.rotation_matrix, (-q).rotation_matrix)
-assert abs(float(q.rotational_distance(-q))) < 1e-6
+assert np.allclose(q.to_coordinate_change(), (-q).to_coordinate_change())
+assert abs(float(q.rotational_distance(other=-q))) < 1e-6
 ```
 
 ## From a displacement to a transformation
@@ -954,14 +970,17 @@ the cell compares against for the screw axis of the first figure on that page.
 
 ```{code-cell} ipython3
 screw = ScrewAxis(
-    rotation_per_unit_position=Vector3(0, 0, 1),
-    translation_per_unit_position=Vector3(0, -0.3, 0.05),
+    rotation_per_unit_position=Vector3Dimensional(0, 0, 1),
+    translation_per_unit_position=Vector3Dimensional(0, -0.3, 0.05),
 )
 position = 2.0
 displacement = screw.to_displacement(position=position)
 rotation_vector = displacement.rotation_vector
-end_pose = HomogeneousTransformationMatrix.from_xyz_axis_angle(
-    *displacement.translation[:3],
+translation = displacement.translation
+end_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle(
+    x=translation[0],
+    y=translation[1],
+    z=translation[2],
     axis=rotation_vector / rotation_vector.norm(),
     angle=rotation_vector.norm(),
 )

@@ -32,7 +32,9 @@ from segmind.detectors.spatial_relation_detector_nodes import (
 )
 from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -57,12 +59,12 @@ def _ticked_while_nothing_moves(
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(
-            [
+            detectors=[
                 detector_type(tracked_object=body)
                 for body in watched
                 for detector_type in detector_types
             ]
-        ).build(executor.context)
+        ).build(context=executor.context)
     )
     for _ in range(TICKS_WITHOUT_ANYTHING_MOVING):
         executor.tick()
@@ -80,8 +82,10 @@ def _events_of(
 
 
 def _place(body: Body, x: float, y: float, z: float) -> None:
-    body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z, reference_frame=body.parent_connection.parent
+    body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=x, y=y, z=z, reference_frame=body.parent_connection.parent
+        )
     )
 
 

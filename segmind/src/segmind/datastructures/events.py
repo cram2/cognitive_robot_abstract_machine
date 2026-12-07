@@ -15,13 +15,17 @@ from segmind.datastructures.object_tracker import (
     ObjectTrackerFactory,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Aperture
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import Body
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DetectionEvent(ABC):
+    """
+    Something detected to have happened at a point in time.
+    """
+
     timestamp: datetime = field(default_factory=datetime.now)
     """
     The time at which the event occurred, defaults to current time.
@@ -74,27 +78,29 @@ class EventWithTrackedObjects(DetectionEvent, ABC):
         """
         :return: the event tracker for :attr:`tracked_object`.
         """
-        return ObjectTrackerFactory.get_tracker(self.tracked_object)
+        return ObjectTrackerFactory.get_tracker(obj=self.tracked_object)
 
     @cached_property
-    def with_object_tracker(self) -> ObjectEventTracker | None:
+    def other_object_tracker(self) -> ObjectEventTracker | None:
         """
         :return: the event tracker for :attr:`with_object`, or ``None`` if absent.
         """
         return (
-            ObjectTrackerFactory.get_tracker(self.with_object)
+            ObjectTrackerFactory.get_tracker(obj=self.with_object)
             if self.with_object is not None
             else None
         )
 
-    def update_object_trackers_with_event(self, factory: ObjectTrackerFactory) -> None:
+    def update_object_trackers_with_event(
+        self, *, factory: ObjectTrackerFactory
+    ) -> None:
         """
         Register this event with the tracker of every involved object.
 
         :param factory: factory used to look up per-object trackers.
         """
         for obj in self.tracked_objects:
-            factory.get_tracker(obj).add_event(self)
+            factory.get_tracker(obj=obj).add_event(event=self)
 
     def __str__(self) -> str:
         names = " - ".join(str(obj.name) for obj in self.tracked_objects)
@@ -111,14 +117,14 @@ class EventWithTrackedObjects(DetectionEvent, ABC):
         return hash((self.__class__, tuple(self.tracked_objects), self.timestamp))
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class SupportEvent(EventWithTrackedObjects):
     """
     The SupportEvent class is used to represent an event that involves an object that is supported by another object.
     """
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class LossOfSupportEvent(EventWithTrackedObjects):
     """
     The LossOfSupportEvent class is used to represent an event that involves an object that was supported by another
@@ -126,25 +132,25 @@ class LossOfSupportEvent(EventWithTrackedObjects):
     """
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class MotionEvent(EventWithTrackedObjects, ABC):
     """
     Used to represent an event that involves an object that was stationary and then moved or
     vice versa.
     """
 
-    world_T_start_pose: Pose = field(kw_only=True)
+    world_T_start_pose: Pose3Dimensional = field(kw_only=True)
     """
     The pose of the object at the start of the event, in the world frame.
     """
 
-    world_T_current_pose: Pose = field(kw_only=True)
+    world_T_current_pose: Pose3Dimensional = field(kw_only=True)
     """
     The pose of the object at the end of the event, in the world frame.
     """
 
 
-@dataclass(init=False, unsafe_hash=True)
+@dataclass(init=False, unsafe_hash=True, kw_only=True)
 class TranslationEvent(MotionEvent):
     """
     Represents an event where an object moves from one location to another.
@@ -153,7 +159,7 @@ class TranslationEvent(MotionEvent):
     ...
 
 
-@dataclass(init=False, unsafe_hash=True)
+@dataclass(init=False, unsafe_hash=True, kw_only=True)
 class RotationEvent(MotionEvent):
     """
     Represents an event where an object rotates around a center point.
@@ -162,7 +168,7 @@ class RotationEvent(MotionEvent):
     ...
 
 
-@dataclass(init=False, unsafe_hash=True)
+@dataclass(init=False, unsafe_hash=True, kw_only=True)
 class StopTranslationEvent(MotionEvent):
     """
     Represents an event where an object stops moving.
@@ -171,7 +177,7 @@ class StopTranslationEvent(MotionEvent):
     ...
 
 
-@dataclass(init=False, unsafe_hash=True)
+@dataclass(init=False, unsafe_hash=True, kw_only=True)
 class StopRotationEvent(MotionEvent):
     """
     Represents an event where an object stops rotating.
@@ -180,7 +186,7 @@ class StopRotationEvent(MotionEvent):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class AbstractContactEvent(EventWithTrackedObjects, ABC):
     """
     Represents an event where two objects are in contact with each other.
@@ -201,7 +207,7 @@ class AbstractContactEvent(EventWithTrackedObjects, ABC):
     Bounding box of the object.
     """
 
-    world_T_tracked_object: Pose = field(init=False)
+    world_T_tracked_object: Pose3Dimensional = field(init=False)
     """
     Pose of the object, in the world frame.
     """
@@ -213,27 +219,31 @@ class AbstractContactEvent(EventWithTrackedObjects, ABC):
     Bounding box of the second object in contact.
     """
 
-    world_T_with_object: Pose | None = field(init=False, default=None)
+    world_T_with_object: Pose3Dimensional | None = field(init=False, default=None)
     """
     Pose of the second object in contact, in the world frame.
     """
 
     def __post_init__(self):
+        """
+        Records the bounding boxes and poses of the tracked object and the object it is in
+        contact with, as they are when the event happens.
+        """
         self.bounding_box = VolumetricBoundingBox.from_mesh(
-            self.tracked_object.collision.combined_mesh,
-            origin=self.tracked_object.global_pose.homogeneous_matrix,
+            mesh=self.tracked_object.collision.combined_mesh,
+            origin=self.tracked_object.global_pose.to_coordinate_change(),
         )
         self.world_T_tracked_object = self.tracked_object.global_pose
 
         if self.with_object is not None:
             self.with_object_bounding_box = VolumetricBoundingBox.from_mesh(
-                self.with_object.collision.combined_mesh,
-                origin=self.with_object.global_pose.homogeneous_matrix,
+                mesh=self.with_object.collision.combined_mesh,
+                origin=self.with_object.global_pose.to_coordinate_change(),
             )
             self.world_T_with_object = self.with_object.global_pose
 
 
-@dataclass(init=False, unsafe_hash=True)
+@dataclass(init=False, unsafe_hash=True, kw_only=True)
 class ContactEvent(AbstractContactEvent):
     """
     Represents an event where two objects are in contact with each other.
@@ -242,7 +252,7 @@ class ContactEvent(AbstractContactEvent):
     ...
 
 
-@dataclass(init=False, unsafe_hash=True)
+@dataclass(init=False, unsafe_hash=True, kw_only=True)
 class LossOfContactEvent(AbstractContactEvent):
     """
     Represents an event where two objects are no longer in contact with each other.
@@ -251,7 +261,7 @@ class LossOfContactEvent(AbstractContactEvent):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class GraspEvent(EventWithTrackedObjects):
     """
     An agent has taken hold of an object.
@@ -261,14 +271,14 @@ class GraspEvent(EventWithTrackedObjects):
     """
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class LossOfGraspEvent(EventWithTrackedObjects):
     """
     An agent that had hold of an object has let go of it.
     """
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class PickUpEvent(EventWithTrackedObjects):
     """
     Represents an event where an object is picked up by another object.
@@ -277,7 +287,7 @@ class PickUpEvent(EventWithTrackedObjects):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class PlacingEvent(EventWithTrackedObjects):
     """
     Represents an event where an object is placed on another object.
@@ -286,7 +296,7 @@ class PlacingEvent(EventWithTrackedObjects):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class InsertionEvent(EventWithTrackedObjects):
     """
     Represents an event where an object is inserted into another object.
@@ -308,7 +318,7 @@ class InsertionEvent(EventWithTrackedObjects):
         return f"{self.__class__.__name__}: {self.tracked_object.name}{with_object_name} - {self.timestamp}"
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class ContainmentEvent(EventWithTrackedObjects):
     """
     Represents an event where an object is contained in another object.
@@ -317,7 +327,7 @@ class ContainmentEvent(EventWithTrackedObjects):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class LossOfContainmentEvent(EventWithTrackedObjects):
     """
     Represents an event where an object is no longer contained in another object.
@@ -326,7 +336,7 @@ class LossOfContainmentEvent(EventWithTrackedObjects):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class OpeningEvent(EventWithTrackedObjects, ABC):
     """
     Represents an event where a moving part, such as a drawer or a door, came to stand
@@ -341,7 +351,7 @@ class OpeningEvent(EventWithTrackedObjects, ABC):
     """
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class OpenedEvent(OpeningEvent):
     """
     Represents an event where a moving part came to stand open.
@@ -350,7 +360,7 @@ class OpenedEvent(OpeningEvent):
     ...
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class ClosedEvent(OpeningEvent):
     """
     Represents an event where a moving part came to stand closed.

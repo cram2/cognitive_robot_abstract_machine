@@ -18,19 +18,23 @@ from experiments.circuit_learning.methods import (
     TrainingContext,
 )
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     EdgeRepresentation,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
     FloatingPointType,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.learning.structure.exceptions import (
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedMutualInformationVariableError,
 )
-from probabilistic_model.learning.structure.mutual_information import (
+from krrood.probabilistic_models.learning.structure.mutual_information import (
     GaussianMutualInformation,
 )
-from probabilistic_model.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     HiddenChowLiuTree,
 )
 
@@ -99,7 +103,7 @@ def test_every_phase_trains_and_raises_the_training_log_likelihood(
     untrained = HiddenChowLiuTree(
         variables=dataset.variables,
         hidden_states=method.hidden_states,
-        seed=method.seed,
+        seed_sequence=method.structure_seed_sequence,
     ).build_circuit(data=rows)
 
     with jax.enable_x64(True):

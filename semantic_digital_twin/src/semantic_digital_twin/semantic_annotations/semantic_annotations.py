@@ -1,6 +1,12 @@
 """
 Semantic annotations of the furniture, appliances, doors, handles and other things a
 world contains.
+
+.. seealso::
+
+    Read :ref:`semantic-annotation-design`
+    (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+    changing a semantic annotation.
 """
 
 from __future__ import annotations
@@ -12,10 +18,11 @@ from typing_extensions import Iterable, Iterator, Self, TYPE_CHECKING
 
 import numpy as np
 
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
 from krrood.symbolic_math import symbolic_math
-from random_events.interval import closed
-from random_events.product_algebra import SimpleEvent
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.variables import SpatialVariables
@@ -57,6 +64,9 @@ from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts impor
     HasShelfLayers,
     HasRim,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
+    HasParts,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.fruit_parts import (
     HasCore,
     HasFlesh,
@@ -67,7 +77,24 @@ from semantic_digital_twin.semantic_annotations.part_whole.fruit_parts import (
     HasSeeds,
     HasStem,
 )
-from semantic_digital_twin.semantic_annotations.qualities.mixins import HasRipeness
+from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
+    HasAlbumen,
+    HasShell,
+    HasYolk,
+)
+from semantic_digital_twin.semantic_annotations.qualities.quality import (
+    MassDensity,
+    MaterialElasticity,
+    Quality,
+    PhysicalThickness,
+)
+from semantic_digital_twin.semantic_annotations.qualities.relationship_marker import (
+    IsQualityRelationship,
+)
+from semantic_digital_twin.semantic_annotations.qualities.mixins import (
+    HasRipeness,
+    HasPhysicalThickness,
+)
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.grasping.grasp_strategies import (
     GraspABar,
@@ -76,11 +103,11 @@ from semantic_digital_twin.grasping.grasp_strategies import (
     PinchARim,
 )
 from krrood_spatial_math.spatial_types import (
-    Point3,
-    HomogeneousTransformationMatrix,
-    Vector3,
+    Point3Dimensional,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
-from krrood_spatial_math.spatial_types import Pose, RotationMatrix
+from krrood_spatial_math.spatial_types import Pose3Dimensional, RotationMatrix
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
 )
@@ -114,14 +141,14 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Furniture(SemanticAnnotation, ABC):
     """
     A semantic annotation that represents a piece of furniture.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Handle(IsGraspable):
     """
     A handle is a physical entity that can be grasped by a hand or a robotic gripper to
@@ -134,7 +161,7 @@ class Handle(IsGraspable):
 
     @classmethod
     def _create_handle_geometry(
-        cls, scale: Scale, thickness: float = 0.0
+        cls, *, scale: Scale, thickness: float = 0.0
     ) -> SimpleEvent:
         """
         Create a box event representing the handle.
@@ -160,10 +187,10 @@ class Handle(IsGraspable):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
-        *,
         thickness: float = 0.005,
     ) -> BodySpecification:
         """
@@ -179,7 +206,7 @@ class Handle(IsGraspable):
         :return: A body specification with the handle geometry.
         :raises HandleWiderThanLong: If the width of ``scale`` exceeds its length.
         """
-        scale = scale or Scale(0.05, 0.02, 0.1)
+        scale = scale or Scale(x=0.05, y=0.02, z=0.1)
         if scale.y > scale.z:
             raise HandleWiderThanLong(scale=scale)
         handle_event = cls._create_handle_geometry(scale=scale).as_composite_set()
@@ -189,7 +216,9 @@ class Handle(IsGraspable):
         handle_event -= inner_box
 
         return BodySpecification.from_event(
-            name, handle_event, connection_specification=connection_specification
+            name=name,
+            event=handle_event,
+            connection_specification=connection_specification,
         )
 
     def default_grasp_candidates(self) -> list[GraspCandidate]:
@@ -203,27 +232,31 @@ class Handle(IsGraspable):
             which way the bar runs.
         """
         if not self.root.has_collision():
-            raise NoGraspGeometry(self)
+            raise NoGraspGeometry(graspable=self)
         mesh = self.root.combined_mesh
         bar_axis = np.argmax(mesh.extents)
-        bar_direction = Vector3.from_iterable(np.eye(3)[bar_axis])
+        bar_direction = Vector3Dimensional.from_iterable(data=np.eye(3)[bar_axis])
         across_bar = np.delete(np.eye(3), bar_axis, axis=0)
         return [
             GraspCandidate(
-                self,
-                Pose(
-                    position=Point3.from_iterable(mesh.bounds.mean(axis=0)),
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
+                    position=Point3Dimensional.from_iterable(
+                        data=mesh.bounds.mean(axis=0)
+                    ),
                     orientation=RotationMatrix.from_vectors(
-                        x=approach, y=bar_direction.cross(approach)
+                        x=approach, y=bar_direction.cross(other=approach)
                     ).quaternion,
                     reference_frame=self.root,
                 ),
             )
-            for approach in map(Vector3.from_iterable, [*across_bar, *-across_bar])
+            for approach in map(
+                Vector3Dimensional.from_iterable, [*across_bar, *-across_bar]
+            )
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Dishwasher(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A dishwasher is a kitchen appliance used for cleaning dishes, utensils, and
@@ -234,11 +267,11 @@ class Dishwasher(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WashingMachine(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A washing machine is a household appliance that washes laundry in a drum.
@@ -247,11 +280,11 @@ class WashingMachine(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Aperture(HasRootRegion):
     """
     An opening in a physical entity.
@@ -262,23 +295,30 @@ class Aperture(HasRootRegion):
     @classmethod
     def create_with_new_region_in_world_from_body(
         cls,
+        *,
         name: str,
         world: World,
         body: Body,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Self:
+        """
+        Creates the aperture with a new region as large as the bounding box of ``body``.
+
+        :return: The aperture.
+        """
         world.update_forward_kinematics()
         body_scale = (
-            body.collision.as_bounding_box_collection_in_frame(body)
+            body.collision.bounding_box_collection_in_frame(reference_frame=body)
             .bounding_box()
             .scale
         )
         return cls.create_with_new_region_in_world(
-            name, world, parent_T_self, scale=body_scale
+            name=name, world=world, world_root_T_self=parent_T_self, scale=body_scale
         )
 
     def _mount_strategy(
         self,
+        *,
         main_has_root_body_annotation: HasRootBody,
         relationship: IsPartWholeRelationship,
     ) -> None:
@@ -290,10 +330,15 @@ class Aperture(HasRootRegion):
         rather than a hole, so the whole keeps its material.
         """
         if relationship.removes_part_geometry_from_whole:
-            self._remove_aperture_geometry_from_parent(main_has_root_body_annotation)
-        super()._mount_strategy(main_has_root_body_annotation, relationship)
+            self._remove_aperture_geometry_from_parent(
+                parent=main_has_root_body_annotation
+            )
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
 
-    def _remove_aperture_geometry_from_parent(self, parent: HasRootBody):
+    def _remove_aperture_geometry_from_parent(self, *, parent: HasRootBody) -> None:
         """
         Remove the geometry of the aperture from the parent body's collision and visual
         geometry.
@@ -302,16 +347,18 @@ class Aperture(HasRootRegion):
         """
         world = parent._world
         world.update_forward_kinematics()
-        hole_event = self.root.area.as_bounding_box_collection_in_frame(
-            parent.root
+        hole_event = self.root.area.bounding_box_collection_in_frame(
+            reference_frame=parent.root
         ).event
-        wall_event = parent.root.collision.as_bounding_box_collection_in_frame(
-            parent.root
+        wall_event = parent.root.collision.bounding_box_collection_in_frame(
+            reference_frame=parent.root
         ).event
         new_wall_event = wall_event - hole_event
         new_bounding_box_collection = BoundingBoxCollection.from_event(
-            VolumetricBoundingBox, parent.root, new_wall_event
-        ).as_shapes()
+            box_type=VolumetricBoundingBox,
+            reference_frame=parent.root,
+            event=new_wall_event,
+        ).to_shape_collection()
 
         parent.root.collision = new_bounding_box_collection
         parent.root.visual = new_bounding_box_collection
@@ -319,6 +366,7 @@ class Aperture(HasRootRegion):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -336,28 +384,28 @@ class Aperture(HasRootRegion):
         """
         scale = scale or Scale()
         return RegionSpecification.from_event(
-            name,
-            scale.to_simple_event().as_composite_set(),
+            name=name,
+            event=scale.to_simple_event().as_composite_set(),
             connection_specification=connection_specification,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EntryWay(Aperture):
     """
     The passage a door covers.
 
-    It is coextensive with the door leaf, so mounting it on its door leaves the door's
-    geometry intact; mounting it on a :class:`Wall` cuts the doorway out of the wall.
+    It is coextensive with the closed door leaf and stays in place while the door
+    swings; mounting it on a :class:`Wall` cuts the doorway out of the wall.
     """
 
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
-        *,
         color: Color | None = None,
     ) -> RegionSpecification:
         """
@@ -372,14 +420,14 @@ class EntryWay(Aperture):
         :return: A region specification with the passage geometry.
         """
         return RegionSpecification.box(
-            name,
-            scale or Scale(),
+            name=name,
+            scale=scale or Scale(),
             color=color or Color.from_rgba(red=1.0, green=1.0, blue=1.0, opacity=0.2),
             connection_specification=connection_specification,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Door(HasHandle, HasMovableJoint):
     """
     A door is a physical entity that has covers an opening, has a movable body and a
@@ -387,14 +435,42 @@ class Door(HasHandle, HasMovableJoint):
     """
 
     entry_way: EntryWay | None = field(
-        default=None, metadata=IsPartWholeRelationship().as_dict()
+        default=None,
+        metadata=IsPartWholeRelationship(mounts_part_on_parent_of_whole=True).as_dict(),
     )
     """
     The entry way of the door: the passage the door covers.
 
-    It is coextensive with the door leaf, so mounting it leaves the door's geometry
+    It hangs from what the door hangs from, where it covers the leaf as it stands when
+    mounted, so it stays in place while the door swings and leaves the door's geometry
     intact; mounting the same entry way on a :class:`Wall` cuts the doorway out of it.
     """
+
+    def _mount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Extends :meth:`HasRootBody._mount_strategy`: an :attr:`entry_way` that still
+        hangs from the door's previous parent moves with the door, while one already
+        mounted elsewhere, such as in a :class:`Wall`, stays.
+        """
+        previous_parent = self.root.parent_kinematic_structure_entity
+        super()._mount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
+        if self.entry_way is None:
+            return
+        if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
+            return
+        self._world.move_branch(
+            branch_root=self.entry_way.root,
+            new_parent=self.root.parent_kinematic_structure_entity,
+            enable_unsafe_inside_world_block=True,
+        )
 
     @classproperty
     def default_scale(cls) -> Scale:
@@ -402,14 +478,14 @@ class Door(HasHandle, HasMovableJoint):
         The scale the door's geometry and its entry way are built from when the caller
         supplies none.
         """
-        return Scale(0.03, 1, 2)
+        return Scale(x=0.03, y=1, z=2)
 
     @classmethod
     def get_annotation_specification(
         cls,
+        *,
         name: str,
         root_specification: KinematicStructureEntitySpecification,
-        *,
         parent_connection_specification: ConnectionSpecification | None = None,
         annotation_kwargs: dict | None = None,
         part_specifications: dict | None = None,
@@ -433,14 +509,14 @@ class Door(HasHandle, HasMovableJoint):
         :return: The annotation specification.
         """
         entry_way_specification = EntryWay.get_annotation_specification(
-            f"{name}_entry_way",
-            EntryWay.get_default_root_kinematic_structure_entity_specification(
+            name=f"{name}_entry_way",
+            root_specification=EntryWay.get_default_root_kinematic_structure_entity_specification(
                 scale=root_specification.scale
             ),
         )
         return super().get_annotation_specification(
-            name,
-            root_specification,
+            name=name,
+            root_specification=root_specification,
             parent_connection_specification=parent_connection_specification,
             annotation_kwargs=annotation_kwargs,
             part_specifications={
@@ -452,6 +528,7 @@ class Door(HasHandle, HasMovableJoint):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -471,14 +548,14 @@ class Door(HasHandle, HasMovableJoint):
         """
         scale = scale or cls.default_scale
         if not (scale.x < scale.y and scale.x < scale.z):
-            raise InvalidPlaneDimensions(scale, clazz=Door)
+            raise InvalidPlaneDimensions(scale=scale, clazz=Door)
         return super().get_default_root_kinematic_structure_entity_specification(
-            name, scale, connection_specification
+            name=name, scale=scale, connection_specification=connection_specification
         )
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, *, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Calculate where the door's hinge sits: on the edge opposite its handle.
 
@@ -487,7 +564,10 @@ class Door(HasHandle, HasMovableJoint):
         :return: The pose of the hinge in the door frame.
         """
         if self.handle is None:
-            raise MissingSemanticAnnotationError(self.__class__, Handle)
+            raise MissingSemanticAnnotationError(
+                semantic_annotation_class=self.__class__,
+                missing_semantic_annotation_class=Handle,
+            )
 
         connection = self.handle.root.parent_connection
         door_P_handle = connection.origin_expression.position
@@ -503,7 +583,9 @@ class Door(HasHandle, HasMovableJoint):
                     else 1
                 )
                 offset = sign * (scale.z / 2)
-                door_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(z=offset)
+                door_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    z=offset
+                )
 
             case [0, 0, 1, 0]:
                 sign = (
@@ -512,7 +594,9 @@ class Door(HasHandle, HasMovableJoint):
                     else 1
                 )
                 offset = sign * (scale.y / 2)
-                door_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(y=offset)
+                door_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    y=offset
+                )
             case [1, 0, 0, 0]:
                 sign = (
                     symbolic_math.sign(-1 * door_P_handle.x)
@@ -520,7 +604,9 @@ class Door(HasHandle, HasMovableJoint):
                     else 1
                 )
                 offset = sign * (scale.x / 2)
-                door_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(x=offset)
+                door_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=offset
+                )
 
             case _:
                 raise InvalidHingeActiveAxis(axis=axis)
@@ -528,7 +614,7 @@ class Door(HasHandle, HasMovableJoint):
         return door_T_hinge
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DoubleDoor(SemanticAnnotation):
     """
     A semantic annotation that represents a double door with left and right doors.
@@ -538,7 +624,7 @@ class DoubleDoor(SemanticAnnotation):
     door_1: Door = field(kw_only=True)
 
     def calculate_left_right_door_from_view_point(
-        self, world_T_view_point: HomogeneousTransformationMatrix
+        self, *, world_T_view_point: HomogeneousTransformationMatrix3Dimensional
     ) -> tuple[Door, Door]:
         """
         Calculate which door is the left and which is the right door based on a given
@@ -558,15 +644,19 @@ class DoubleDoor(SemanticAnnotation):
             return self.door_1, self.door_0
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
+    """
+    A drawer of a piece of furniture, sliding out of its case.
+    """
+
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.Z()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.Z()
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, *, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         A drawer slides, which moves it the same wherever its rails sit, so they sit at
         its origin.
@@ -574,10 +664,10 @@ class Drawer(Furniture, HasCaseAsRootBody, HasHandle, HasMovableJoint):
         :param axis: The axis the drawer slides along, in the drawer frame.
         :return: The identity: the rails' frame is the drawer's frame.
         """
-        return HomogeneousTransformationMatrix()
+        return HomogeneousTransformationMatrix3Dimensional()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
     """
     An elevator in the world, consists of three walls a floor, double doors for entering and a prismatic drive that moves
@@ -585,12 +675,12 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, *, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         An elevator's drive slides it, which moves it the same wherever the drive sits,
         so it sits at the cabin's origin.
@@ -598,7 +688,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         :param axis: The axis the cabin travels along, in the cabin frame.
         :return: The identity: the drive's frame is the cabin's frame.
         """
-        return HomogeneousTransformationMatrix()
+        return HomogeneousTransformationMatrix3Dimensional()
 
     def open(self):
         """
@@ -606,7 +696,7 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         for door in self.doors:
             if door.movable_joint is None:
-                raise MissingMovableJointError(door)
+                raise MissingMovableJointError(semantic_annotation=door)
             door.movable_joint.position = door.movable_joint.dof.limits.upper.position
 
     def close(self):
@@ -615,10 +705,10 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         for door in self.doors:
             if door.movable_joint is None:
-                raise MissingMovableJointError(door)
+                raise MissingMovableJointError(semantic_annotation=door)
             door.movable_joint.position = door.movable_joint.dof.limits.lower.position
 
-    def drive_position_for_floor(self, floor: Level) -> float:
+    def drive_position_for_floor(self, *, floor: Level) -> float:
         """
         The drive position at which the elevator serves the given floor.
 
@@ -630,19 +720,19 @@ class Elevator(HasCaseAsRootBody, HasDoors, HasMovableJoint):
         """
         return float(floor.floor_plane[0].z)
 
-    def drive_to_floor(self, floor: Level):
+    def drive_to_floor(self, *, floor: Level) -> None:
         """
         Drives the elevator to the floor given
         """
         if self.movable_joint is None:
-            raise MissingMovableJointError(self)
-        self.movable_joint.position = self.drive_position_for_floor(floor)
+            raise MissingMovableJointError(semantic_annotation=self)
+        self.movable_joint.position = self.drive_position_for_floor(floor=floor)
 
 
 ############################### subclasses to Furniture
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ShelfLayer(HasSupportingSurface):
     """
     A horizontal surface used for storing objects, typically found inside cabinets or on
@@ -652,14 +742,14 @@ class ShelfLayer(HasSupportingSurface):
     _synonyms = {"level", "board"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Table(Furniture, HasSupportingSurface):
     """
     A semantic annotation that represents a table.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CounterTop(Furniture, HasSupportingSurface, HasSink):
     """
     A semantic annotation that represents a counter top.
@@ -668,7 +758,7 @@ class CounterTop(Furniture, HasSupportingSurface, HasSink):
     _synonyms = {"countertop"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class KitchenIsland(Furniture, HasRootBody, HasCabinets, HasCounterTop, HasDoors):
     """
     A run of kitchen cabinets standing free of the walls, under one counter top.
@@ -677,18 +767,25 @@ class KitchenIsland(Furniture, HasRootBody, HasCabinets, HasCounterTop, HasDoors
     _synonyms = {"kitchen_island", "island"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cabinet(Furniture, HasCaseAsRootBody, HasDoors, HasDrawers):
+    """
+    A cabinet holding doors and drawers.
+    """
+
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
-class Fridge(Cabinet): ...
+@dataclass(eq=False, kw_only=True)
+class Fridge(Cabinet):
+    """
+    A cabinet that keeps its contents cool.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TumbleDryer(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
     A tumble dryer is a household appliance that dries laundry in a rotating drum.
@@ -697,27 +794,39 @@ class TumbleDryer(HasCaseAsRootBody, HasDoors, HasDrawers):
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.NEGATIVE_X()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.NEGATIVE_X()
 
 
-@dataclass(eq=False)
-class Oven(HasRootBody, HasDoors): ...
+@dataclass(eq=False, kw_only=True)
+class Oven(HasRootBody, HasDoors):
+    """
+    An appliance that cooks food by heating it behind its doors.
+    """
 
 
-@dataclass(eq=False)
-class Dresser(Cabinet): ...
+@dataclass(eq=False, kw_only=True)
+class Dresser(Cabinet):
+    """
+    A cabinet whose drawers hold clothes.
+    """
 
 
-@dataclass(eq=False)
-class Cupboard(Cabinet): ...
+@dataclass(eq=False, kw_only=True)
+class Cupboard(Cabinet):
+    """
+    A cabinet for dishes or food.
+    """
 
 
-@dataclass(eq=False)
-class Wardrobe(Cabinet): ...
+@dataclass(eq=False, kw_only=True)
+class Wardrobe(Cabinet):
+    """
+    A cabinet for hanging clothes.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Floor(HasSupportingSurface):
     """
     A floor that robots and furniture stand on.
@@ -737,7 +846,9 @@ class Floor(HasSupportingSurface):
         if not isinstance(robot, HasMobileBase):
             raise MissingMobileBaseError(robot_part=robot)
         return self.planar_free_space(
-            max_height=robot.as_bounding_box_collection_in_frame(robot.root)
+            max_height=robot.bounding_box_collection_in_frame(
+                reference_frame=robot.root
+            )
             .bounding_box()
             .scale.z,
             bloat_obstacles=robot.mobile_base.base_radius + margin,
@@ -746,26 +857,30 @@ class Floor(HasSupportingSurface):
     @classmethod
     def create_with_new_body_from_polytope_in_world(
         cls,
+        *,
         name: str,
         world: World,
-        floor_polytope: list[Point3],
-        world_root_T_self: HomogeneousTransformationMatrix | None = None,
+        floor_polytope: list[Point3Dimensional],
+        world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Self:
         """
         Create a Floor semantic annotation with a new body defined by the given list of
-        Point3.
+        Point3Dimensional.
 
         :param name: The name of the floor body.
         :param floor_polytope: A list of 3D points defining the floor poly
         """
         return cls.get_annotation_specification(
-            name,
-            BodySpecification.from_3d_points(name, floor_polytope),
-        ).spawn(world, parent_T_self=world_root_T_self)
+            name=name,
+            root_specification=BodySpecification.from_3d_points(
+                name=name, points_3d=floor_polytope
+            ),
+        ).spawn(world=world, parent_T_self=world_root_T_self)
 
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -783,13 +898,13 @@ class Floor(HasSupportingSurface):
         """
         scale = scale or Scale()
         return BodySpecification.from_3d_points(
-            name,
-            scale.to_bounding_box().get_points(),
+            name=name,
+            points_3d=scale.to_bounding_box().get_points(),
             connection_specification=connection_specification,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Room(SemanticAnnotation):
     """
     A closed area with a specific purpose.
@@ -801,43 +916,57 @@ class Room(SemanticAnnotation):
     """
 
 
-@dataclass(eq=False)
-class Kitchen(Room): ...
+@dataclass(eq=False, kw_only=True)
+class Kitchen(Room):
+    """
+    A room for cooking.
+    """
 
 
-@dataclass(eq=False)
-class Bedroom(Room): ...
+@dataclass(eq=False, kw_only=True)
+class Bedroom(Room):
+    """
+    A room for sleeping.
+    """
 
 
-@dataclass(eq=False)
-class Bathroom(Room): ...
+@dataclass(eq=False, kw_only=True)
+class Bathroom(Room):
+    """
+    A room for washing, with a bath or a shower.
+    """
 
 
-@dataclass(eq=False)
-class LivingRoom(Room): ...
+@dataclass(eq=False, kw_only=True)
+class LivingRoom(Room):
+    """
+    A room for sitting and relaxing.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Level(HasRootRegion):
     """
     A level of a building
     """
 
     @property
-    def floor_plane(self) -> tuple[Point3, Point3]:
+    def floor_plane(
+        self,
+    ) -> tuple[Point3Dimensional, Point3Dimensional]:
         """
         The floor plane of a level, expressed as two points
 
         :return: The floor plane of the level
         """
         min_point_global = self._world.transform(
-            self.root.area.min_point, self._world.root
+            spatial_object=self.root.area.min_point, target_frame=self._world.root
         )
         max_point_global = self._world.transform(
-            self.root.area.max_point, self._world.root
+            spatial_object=self.root.area.max_point, target_frame=self._world.root
         )
         min_z = min_point_global.z
-        return min_point_global, Point3(
+        return min_point_global, Point3Dimensional(
             max_point_global.x,
             max_point_global.y,
             min_z,
@@ -845,19 +974,28 @@ class Level(HasRootRegion):
         )
 
 
-@dataclass(eq=False)
-class GroundFloor(Level): ...
+@dataclass(eq=False, kw_only=True)
+class GroundFloor(Level):
+    """
+    The level of a building at the height of the ground outside.
+    """
 
 
-@dataclass(eq=False)
-class FirstFloor(Level): ...
+@dataclass(eq=False, kw_only=True)
+class FirstFloor(Level):
+    """
+    The level of a building directly above its ground floor.
+    """
 
 
-@dataclass(eq=False)
-class SecondFloor(Level): ...
+@dataclass(eq=False, kw_only=True)
+class SecondFloor(Level):
+    """
+    The level of a building directly above its first floor.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Wall(HasApertures):
     """
     A wall is a physical entity that separates two spaces and can contain apertures.
@@ -869,9 +1007,14 @@ class Wall(HasApertures):
 
     @property
     def doors(self) -> Iterable[Door]:
+        """
+        :return: Every door whose entry way lies, at least by a tenth, inside this wall.
+        """
         return [
             door
-            for door in self._world.get_semantic_annotations_by_type(Door)
+            for door in self._world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Door
+            )
             if door.entry_way
             and InsideOf(
                 body=door.entry_way.root, other=self.root, minimum_containment_ratio=0.1
@@ -879,7 +1022,7 @@ class Wall(HasApertures):
         ]
 
     @classmethod
-    def _create_wall_event(cls, scale: Scale) -> SimpleEvent:
+    def _create_wall_event(cls, *, scale: Scale) -> SimpleEvent:
         """
         Return the collision shapes for the wall.
 
@@ -902,6 +1045,7 @@ class Wall(HasApertures):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -919,19 +1063,20 @@ class Wall(HasApertures):
         """
         scale = scale or Scale()
         if not (scale.x < scale.y and scale.x < scale.z):
-            raise InvalidPlaneDimensions(scale, clazz=Wall)
+            raise InvalidPlaneDimensions(scale=scale, clazz=Wall)
         return BodySpecification.from_event(
-            name,
-            cls._create_wall_event(scale).as_composite_set(),
+            name=name,
+            event=cls._create_wall_event(scale=scale).as_composite_set(),
             connection_specification=connection_specification,
         )
 
     def bloated_bounding_box_collection(
         self,
-        origin: HomogeneousTransformationMatrix,
+        *,
+        origin: HomogeneousTransformationMatrix3Dimensional,
         bloat_amount: float,
         obstacle_height_clearance: float = 0.01,
-    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3]:
+    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional]:
         """
         Bloat this wall's bounding boxes along their thinner dimension only -- the
         side that faces the room -- rather than symmetrically in x and y.
@@ -943,136 +1088,178 @@ class Wall(HasApertures):
         :return: The bloated bounding boxes.
         """
         return BoundingBoxCollection(
-            [
+            shapes=[
                 (
-                    bounding_box.bloat(bloat_amount, 0, obstacle_height_clearance)
+                    bounding_box.bloat(
+                        x_amount=bloat_amount,
+                        y_amount=0,
+                        z_amount=obstacle_height_clearance,
+                    )
                     if bounding_box.width > bounding_box.depth
-                    else bounding_box.bloat(0, bloat_amount, obstacle_height_clearance)
+                    else bounding_box.bloat(
+                        x_amount=0,
+                        y_amount=bloat_amount,
+                        z_amount=obstacle_height_clearance,
+                    )
                 )
-                for bounding_box in self.as_bounding_box_collection_at_origin(origin)
+                for bounding_box in self.bounding_box_collection_at_origin(
+                    origin=origin
+                )
+                for bounding_box in self.bounding_box_collection_at_origin(
+                    origin=origin
+                )
             ],
-            origin.reference_frame,
+            reference_frame=origin.reference_frame,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Container(IsGraspable):
     """
     An object that holds contents and has an opening they go in and out through.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cookware(IsGraspable):
     """
     An object used to cook with.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Tableware(IsGraspable):
     """
     An object a table is set with for a meal.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bottle(Container):
     """
     Abstract class for bottles.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Statue(IsGraspable):
     """
     A sculpture small enough to be picked up.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SoapBottle(Bottle):
     """
     A soap bottle.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WineBottle(Bottle):
     """
     A wine bottle.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.glass,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the glass the bottle is made of.
+    """
 
-@dataclass(eq=False)
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.glass,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the glass the bottle is made of.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class MustardBottle(Bottle):
     """
     A mustard bottle.
     """
 
 
-@dataclass(eq=False)
-class DrinkingContainer(Container, Tableware): ...
+@dataclass(eq=False, kw_only=True)
+class DrinkingContainer(Container, Tableware):
+    """
+    A container to drink from, such as a cup or a glass.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cup(HasHandle, HasRim, DrinkingContainer, IsPerceivable):
     """
     A cup.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Mug(HasHandle, HasRim, DrinkingContainer):
     """
     A mug, held by its handle.
     """
 
 
-@dataclass(eq=False)
-class CookingContainer(Container, Cookware): ...
+@dataclass(eq=False, kw_only=True)
+class CookingContainer(Container, Cookware):
+    """
+    A container to cook food in, such as a pot.
+    """
 
 
-@dataclass(eq=False)
-class Lid(Cookware): ...
+@dataclass(eq=False, kw_only=True)
+class Lid(Cookware):
+    """
+    A cover for a piece of cookware.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pan(CookingContainer):
     """
     A pan.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PanLid(Lid):
     """
     A pan lid.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pot(CookingContainer, HasHandles):
     """
     A pot.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PotLid(Lid):
     """
     A pot lid.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Plate(HasSupportingSurface, Tableware):
     """
     A plate.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Rim(HasDrawnGraspsByDefault):
     """
     The upper edge of an open container's wall, which a gripper pinches from above.
@@ -1083,7 +1270,7 @@ class Rim(HasDrawnGraspsByDefault):
         return PinchARim()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bowl(HasRim, HasSupportingSurface, Container, Tableware, IsPerceivable):
     """
     A bowl, grasped by pinching the wall of its rim: it offers nothing to grip at its
@@ -1092,24 +1279,34 @@ class Bowl(HasRim, HasSupportingSurface, Container, Tableware, IsPerceivable):
 
 
 # Food Items
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Food(IsGraspable):
     """
     A Group class for Food.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TunaCan(Food):
     """
     A tuna can.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bread(Food):
     """
     Bread.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.bread_crumb,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of the bread's crumb.
     """
 
     _synonyms = {
@@ -1121,35 +1318,35 @@ class Bread(Food):
     }
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CheezeIt(Food, IsPerceivable):
     """
     Some type of cracker.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pringles(Food):
     """
     Pringles chips.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class GelatinBox(Food):
     """
     Gelatin box.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TomatoSoup(Food):
     """
     Tomato soup.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Candy(Food, IsPerceivable):
     """
     A candy.
@@ -1158,7 +1355,7 @@ class Candy(Food, IsPerceivable):
     ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Noodles(Food, IsPerceivable):
     """
     A container of noodles.
@@ -1167,7 +1364,7 @@ class Noodles(Food, IsPerceivable):
     ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cereal(Food, IsPerceivable):
     """
     A container of cereal.
@@ -1176,14 +1373,25 @@ class Cereal(Food, IsPerceivable):
     ...
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Milk(Food, IsPerceivable):
     """
     A container of milk.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.milk,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of the milk, which dominates a full container of it; being liquid, it
+    has no elasticity.
+    """
 
-@dataclass(eq=False)
+
+@dataclass(eq=False, kw_only=True)
 class SaltContainer(Container, IsPerceivable):
     """
     A container of salt.
@@ -1197,7 +1405,7 @@ class UnknownObject(HasRootBody, IsPerceivable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Produce(Food):
     """
     In American English, produce generally refers to fresh fruits and vegetables
@@ -1222,7 +1430,7 @@ class FruitPart(HasRootBody):
 
 
 @dataclass(eq=False, kw_only=True)
-class Peel(FruitPart):
+class Peel(FruitPart, HasPhysicalThickness):
     """
     The outer layer of a fruit, its skin or rind (botanically the exocarp, Plant
     Ontology PO:0009085).
@@ -1292,31 +1500,169 @@ class Pith(FruitPart):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Vegetable(Produce):
     """
     Vegetable.
     """
 
 
-@dataclass(eq=False)
-class Tomato(Fruit):
+@dataclass(eq=False, kw_only=True)
+class TomatoPeel(Peel):
     """
-    A tomato.
+    The peel of a tomato, its exocarp.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.297e6, upper=9.59e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of tomato skin :cite:`li2012tomato,kunabroniowska2011tomato`; its
+    measured Poisson's ratio of 0.38 to 0.73 lies beyond the scale and is left out.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
+class TomatoFlesh(Flesh):
+    """
+    The flesh of a tomato, its mesocarp.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.726e6, upper=0.846e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tomato mesocarp in compression :cite:`li2012tomato`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class TomatoSeedChamber(SeedChamber):
+    """
+    The seed chamber of a tomato, its locular gel.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.048e6, upper=0.124e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The locular gel around tomato seeds in compression :cite:`li2012tomato`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Tomato(Fruit, HasPeel, HasFlesh, HasSeedChamber):
+    """
+    A tomato, whose seeds sit in a locular gel, its seed chamber.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Lettuce(Vegetable):
     """
     Lettuce.
     """
 
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.23e6, upper=5.08e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of leaves of var. Crispa lettuce :cite:`xavier2022lettuce`.
+    """
 
-@dataclass(eq=False)
+
+@dataclass(eq=False, kw_only=True)
 class Carrot(Vegetable):
     """
     A carrot.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=3.0e6, upper=8.31e6),
+            poissons_ratio=Quality.closed_range(lower=0.35, upper=0.40),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Raw carrot root in compression: a Japanese carrot before boiling
+    :cite:`ogawa2015carrot`, and Chantenay and Nairobi along the root
+    :cite:`morrell2019carrot`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class ApplePeel(Peel):
+    """
+    The peel of an apple.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=17.79e6, upper=24.00e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of Fuji and Starkrimson apple peel in both directions
+    :cite:`wang2015apple`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=33.3e-6, upper=73.1e-6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The histological skin thickness of apples across cultivars
+    :cite:`homutova2006apple`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AppleFlesh(Flesh):
+    """
+    The flesh of an apple.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.7e6, upper=4.6e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Apple flesh in quasi-static compression; under impact it measures about 9 MPa
+    :cite:`stropek2022apple`.
     """
 
 
@@ -1324,6 +1670,73 @@ class Carrot(Vegetable):
 class Apple(Fruit, HasPeel, HasFlesh, HasCore, HasSeeds, HasStem):
     """
     An apple.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=929.0, upper=946.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of whole fruits of three early apple cultivars
+    :cite:`ozturk2011apple`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.63e6, upper=3.94e6),
+            poissons_ratio=Quality.closed_range(lower=0.173, upper=0.221),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elastic constants of whole Golden Delicious apples from acoustic and
+    puncture tests :cite:`grotte2002golden`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AvocadoPeel(Peel):
+    """
+    The peel of an avocado.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=1.6e-3, upper=1.6e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The skin of Hass avocados, from a plant-patent comparison of cultivars
+    :cite:`uspp14239avocado`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AvocadoFlesh(Flesh):
+    """
+    The flesh of an avocado.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.16e6, upper=2.29e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Slices of Hass avocado flesh, from 2.29 MPa unripe down to 0.16 MPa after five
+    days of ripening :cite:`farinas2021avocado`.
     """
 
 
@@ -1335,6 +1748,46 @@ class Avocado(Fruit, HasPeel, HasFlesh, HasPit):
 
 
 @dataclass(eq=False, kw_only=True)
+class BananaPeel(Peel):
+    """
+    The peel of a banana.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=2.95e-3, upper=3.65e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The peel of green Nendran and Dwarf Cavendish bananas, measured with calipers
+    :cite:`kachru1995banana`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class BananaFlesh(Flesh):
+    """
+    The flesh of a banana.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.09e6, upper=1.75e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Cylinders of banana pulp in compression, from day 1 to day 12 after harvest
+    :cite:`ciro2005banana`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Banana(Fruit, HasPeel, HasFlesh):
     """
     A banana.
@@ -1342,9 +1795,41 @@ class Banana(Fruit, HasPeel, HasFlesh):
 
 
 @dataclass(eq=False, kw_only=True)
+class CucumberFlesh(Flesh):
+    """
+    The flesh of a cucumber.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.844e6, upper=2.844e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Cucumber flesh in compression with skin and seeds removed, 29 kgf/cm²
+    :cite:`kojima1975cucumber`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Cucumber(Fruit, HasPeel, HasFlesh, HasSeedChamber):
     """
     A cucumber, a fruit in the botanical sense.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=980.0, upper=980.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The specific gravity of whole Kurume-H cucumbers :cite:`kojima1975cucumber`.
     """
 
 
@@ -1366,9 +1851,103 @@ class CitrusFruit(Fruit, HasPeel):
 
 
 @dataclass(eq=False, kw_only=True)
+class OrangePeel(Peel):
+    """
+    The peel of an orange.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=746.0, upper=746.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Orange peel, from its quasi-static compression study :cite:`jentzsch2022citrus`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.985e4, upper=1.985e4),
+            poissons_ratio=Quality.closed_range(lower=-0.09, upper=-0.03),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Orange peel in quasi-static compression with digital image correlation; the
+    Poisson's ratio is the median from 10 to 50 % axial strain
+    :cite:`jentzsch2022citrus`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=5.4e-3, upper=7.0e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mean thickness of orange peel, 6.2 mm, within one standard deviation
+    :cite:`jentzsch2022citrus`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Orange(CitrusFruit):
     """
     An orange.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=999.0, upper=1046.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of whole oranges, from large to small grades
+    :cite:`sharifi2007orange`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.584e6, upper=0.584e6),
+            poissons_ratio=Quality.closed_range(lower=0.24, upper=0.24),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elastic constants of whole oranges in compression, for a drop simulation
+    :cite:`namdari2018orange`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class PeachPeel(Peel):
+    """
+    The peel of a peach.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=1.08e6, upper=1.08e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Tensile strips of Red Haven peach skin; the strips include flesh, so their
+    thickness is no peel thickness :cite:`cermak2011peach`.
     """
 
 
@@ -1376,6 +1955,60 @@ class Orange(CitrusFruit):
 class Peach(Fruit, HasPeel, HasFlesh, HasPit, HasStem):
     """
     A peach.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.89e6, upper=0.89e6),
+            poissons_ratio=Quality.closed_range(lower=0.29, upper=0.29),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elastic constants of halved peaches in compression, for a drop simulation
+    :cite:`kabas2015peach`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class StrawberryFlesh(Flesh):
+    """
+    The flesh of a strawberry, its cortex.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.274e6, upper=0.614e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The cortex of strawberries in uniaxial compression from 35 °C down to 1 °C
+    :cite:`an2022strawberry`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class StrawberryPith(Pith):
+    """
+    The pith of a strawberry.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.333e6, upper=0.695e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The pith of strawberries in uniaxial compression from 35 °C down to 1 °C
+    :cite:`an2022strawberry`.
     """
 
 
@@ -1387,34 +2020,177 @@ class Strawberry(Fruit, HasPeel, HasFlesh, HasPith):
 
 
 @dataclass(eq=False, kw_only=True)
+class WatermelonPeel(Peel):
+    """
+    The rind of a watermelon.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=4.937e6, upper=5.357e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The green outer rind of Crimson Sweet and Charleston Gray watermelons
+    :cite:`sadrnia2008watermelon`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=12.11e-3, upper=20.28e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The thickness of the whole watermelon rind :cite:`khater2016watermelon`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class WatermelonFlesh(Flesh):
+    """
+    The flesh of a watermelon.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=0.396e6, upper=0.536e6)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Red watermelon flesh in compression :cite:`sadrnia2008watermelon`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Watermelon(Fruit, HasPeel, HasFlesh, HasSeeds):
     """
     A watermelon.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=927.84, upper=973.57)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of whole watermelons across storage conditions
+    :cite:`khater2016watermelon`.
+    """
 
-@dataclass(eq=False)
+
+@dataclass(eq=False, kw_only=True)
+class EggPart(HasRootBody):
+    """
+    A part of an egg, such as its shell or its yolk.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Shell(HasRootBody, HasPhysicalThickness):
+    """
+    The hard outer covering of an object such as an egg or a nut.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Albumen(EggPart):
+    """
+    The white of an egg, the liquid around its yolk.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Yolk(EggPart):
+    """
+    The yellow centre of an egg.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class EggShell(Shell):
+    """
+    The shell of a hen's egg.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=19.0e9, upper=19.0e9)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Full rings of eggshell in compression, around the egg :cite:`lin1995eggshell`.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=0.403e-3, upper=0.444e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The shell thickness of eggs of four hen genotypes :cite:`hammershoj2021egg`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Egg(Food, HasShell, HasAlbumen, HasYolk):
+    """
+    A hen's egg.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=1085.0, upper=1085.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Whole fresh hen's eggs, weighed in air and in water; the density falls as an egg
+    ages and loses mass :cite:`tsarenko2017egg`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Salt(Food):
     """
     A pack or container of salt (e.g., salt shaker or salt can).
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CoffeeTable(Table):
     """
     A coffee table.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DiningTable(Table, HasLegs):
     """
     A dining table.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SideTable(Table):
     """
     A side table.
@@ -1423,46 +2199,46 @@ class SideTable(Table):
     _synonyms = {"bedside"}
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Desk(Table, HasLegs):
     """
     A desk.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Chair(Furniture, HasRootBody):
     """
     Abstract class for chairs.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class OfficeChair(Chair):
     """
     An office chair.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Armchair(Chair):
     """
     An armchair.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class TrashCan(HasCaseAsRootBody, Furniture):
     """
     Abstract class for Trash Can.
     """
 
     @classproperty
-    def _hole_direction_axis(cls) -> Vector3:
-        return Vector3.Z()
+    def _hole_direction_axis(cls) -> Vector3Dimensional:
+        return Vector3Dimensional.Z()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Shelf(Cabinet, HasShelfLayers):
     """
     A shelving unit whose storage surfaces are modelled as explicit shelf layers.
@@ -1472,127 +2248,206 @@ class Shelf(Cabinet, HasShelfLayers):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Bed(Furniture):
     """
     A bed.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sofa(Furniture, HasSupportingSurface):
     """
     A sofa.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sink(HasRootBody):
     """
     A sink.
     """
 
 
-@dataclass(eq=False)
-class Kettle(CookingContainer): ...
+@dataclass(eq=False, kw_only=True)
+class Kettle(CookingContainer):
+    """
+    A cooking container for boiling water.
+    """
 
 
-@dataclass(eq=False)
-class Decor(HasRootBody): ...
+@dataclass(eq=False, kw_only=True)
+class Decor(HasRootBody):
+    """
+    An object that is there for decoration.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WallDecor(Decor):
     """
     Wall decorations.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cloth(IsGraspable):
     """
     A piece of fabric, such as a towel or a rag.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Poster(WallDecor):
     """
     A poster.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class WallPanel(HasRootBody):
     """
     A wall panel.
     """
 
 
-@dataclass(eq=False)
-class Potato(Vegetable): ...
+@dataclass(eq=False, kw_only=True)
+class Potato(Vegetable):
+    """
+    A potato.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity(
+            value=Quality.closed_range(lower=1080.0, upper=1095.0)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The specific gravity targeted for processing potato cultivars, so table potatoes
+    can be lighter :cite:`wang2017potato`.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity(
+            youngs_modulus=Quality.closed_range(lower=2.17e6, upper=5.18e6),
+            poissons_ratio=Quality.closed_range(lower=0.406, upper=0.441),
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    Cylinders of potato flesh in axial compression :cite:`solomon2006potato`, and a
+    Poisson's ratio back-calculated with a finite element model
+    :cite:`celik2026potato`.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class GarbageBin(HasRootBody):
     """
     A garbage bin.
     """
 
 
-@dataclass(eq=False)
-class Drone(HasRootBody): ...
+@dataclass(eq=False, kw_only=True)
+class Drone(HasRootBody):
+    """
+    An unmanned flying robot.
+    """
 
 
-@dataclass(eq=False)
-class ProcthorBox(HasRootBody): ...
+@dataclass(eq=False, kw_only=True)
+class ProcthorBox(HasRootBody):
+    """
+    A box of a ProcTHOR scene.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Houseplant(HasRootBody):
     """
     A houseplant.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SprayBottle(Bottle):
     """
     A spray bottle.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Vase(Container):
     """
     A vase.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Book(IsGraspable):
     """
     A book.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.paper,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the paper the book is made of.
+    """
+
     book_front: BookFront | None = None
+    """
+    The front cover of the book.
+    """
 
 
-@dataclass(eq=False)
-class BookFront(HasRootBody): ...
+@dataclass(eq=False, kw_only=True)
+class BookFront(HasRootBody):
+    """
+    The front cover of a :class:`Book`.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SaltPepperShaker(SaltContainer):
     """
     A salt and pepper shaker.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cutlery(HasHandle, Tableware):
     """
     A piece of cutlery, lying flat, grasped from above and across its length.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the steel the cutlery is made of.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the steel the cutlery is made of.
     """
 
     def default_grasp_candidates(self) -> list[GraspCandidate]:
@@ -1602,19 +2457,23 @@ class Cutlery(HasHandle, Tableware):
             which way the piece lies.
         """
         if not self.root.has_collision():
-            raise NoGraspGeometry(self)
-        bounding_box = self.root.collision.as_bounding_box_collection_in_frame(
-            self.root
+            raise NoGraspGeometry(graspable=self)
+        bounding_box = self.root.collision.bounding_box_collection_in_frame(
+            reference_frame=self.root
         ).bounding_box()
         along_x = bounding_box.x_interval.upper - bounding_box.x_interval.lower
         along_y = bounding_box.y_interval.upper - bounding_box.y_interval.lower
-        finger_axis = Vector3.NEGATIVE_Y() if along_x >= along_y else Vector3.X()
+        finger_axis = (
+            Vector3Dimensional.NEGATIVE_Y()
+            if along_x >= along_y
+            else Vector3Dimensional.X()
+        )
         return [
             GraspCandidate(
-                self,
-                Pose(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
                     orientation=RotationMatrix.from_vectors(
-                        x=Vector3.NEGATIVE_Z(), y=finger_axis
+                        x=Vector3Dimensional.NEGATIVE_Z(), y=finger_axis
                     ).quaternion,
                     reference_frame=self.root,
                 ),
@@ -1626,39 +2485,42 @@ class Cutlery(HasHandle, Tableware):
         return GraspAcrossTheLength()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Fork(Cutlery):
     """
     A fork.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Knife(Cutlery):
     """
     A butter knife.
     """
 
 
-@dataclass(eq=False)
-class Spoon(Cutlery, IsPerceivable): ...
+@dataclass(eq=False, kw_only=True)
+class Spoon(Cutlery, IsPerceivable):
+    """
+    A spoon.
+    """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pencil(IsGraspable):
     """
     A pencil.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Pen(IsGraspable):
     """
     A pen.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ShapeSortingPiece(IsGraspable):
     """
     A loose piece of a shape-sorting toy, which drops through the hole of its
@@ -1682,24 +2544,26 @@ class ShapeSortingPiece(IsGraspable):
             bottom face in.
         """
         if not self.root.has_collision():
-            raise NoGraspGeometry(self)
+            raise NoGraspGeometry(graspable=self)
         bottom_face = (
-            self.root.collision.as_bounding_box_collection_in_frame(self.root)
+            self.root.collision.bounding_box_collection_in_frame(
+                reference_frame=self.root
+            )
             .bounding_box()
             .min_z
         )
         return [
             GraspCandidate(
-                self,
-                Pose(
-                    position=Point3(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
+                    position=Point3Dimensional(
                         0.0,
                         0.0,
                         bottom_face + self.grasp_height,
                         reference_frame=self.root,
                     ),
                     orientation=RotationMatrix.from_vectors(
-                        x=Vector3.NEGATIVE_Z(), y=Vector3.X()
+                        x=Vector3Dimensional.NEGATIVE_Z(), y=Vector3Dimensional.X()
                     ).quaternion,
                     reference_frame=self.root,
                 ),
@@ -1707,32 +2571,131 @@ class ShapeSortingPiece(IsGraspable):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Baseball(IsGraspable):
     """
     A baseball.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class BottleCap(HasMovableJoint):
     """
     A cap that closes a bottle, typically mounted on a screw joint.
     """
 
     def calculate_self_T_movable_joint(
-        self, axis: Vector3
-    ) -> HomogeneousTransformationMatrix:
+        self, *, axis: Vector3Dimensional
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         A cap screws about its own centre line, so its thread sits at its origin.
 
         :param axis: The thread axis, in the cap frame.
         :return: The identity: the thread's frame is the cap's frame.
         """
-        return HomogeneousTransformationMatrix()
+        return HomogeneousTransformationMatrix3Dimensional()
 
 
-@dataclass(eq=False)
+def _axial_top_down_grasp_candidates(
+    graspable: IsGraspable,
+) -> list[GraspCandidate]:
+    """
+    Generate evenly rotated top-down grasps along local ``-X`` at ``graspable.root``'s
+    origin.
+
+    :param graspable: The annotation offering the grasp candidates.
+    :return: The generated grasp candidates in ``graspable.root``'s frame.
+    """
+    return [
+        GraspCandidate(
+            graspable=graspable,
+            grasp_pose=Pose3Dimensional(
+                position=Point3Dimensional(
+                    0.0, 0.0, 0.0, reference_frame=graspable.root
+                ),
+                orientation=RotationMatrix.from_vectors(
+                    x=Vector3Dimensional(-1, 0, 0),
+                    y=Vector3Dimensional(
+                        0.0, float(np.cos(angle)), float(np.sin(angle))
+                    ),
+                ).quaternion,
+                reference_frame=graspable.root,
+            ),
+        )
+        for angle in np.linspace(
+            0.0, 2.0 * np.pi, graspable.grasp_candidate_count, endpoint=False
+        )
+    ]
+
+
+@dataclass(eq=False, kw_only=True)
+class BoltHead(IsGraspable):
+    """
+    The head of a threaded bolt, offering top-down grasps along its axis.
+    """
+
+    def default_grasp_candidates(self) -> list[GraspCandidate]:
+        """
+        Differs from
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.default_grasp_candidates`
+        by returning top-down grasps at the head's origin, evenly rotated about local
+        ``+X``.
+        """
+        return _axial_top_down_grasp_candidates(self)
+
+
+@dataclass(eq=False, kw_only=True)
+class BoltShaft(HasRootBody):
+    """
+    The threaded shaft of a bolt.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Bolt(IsGraspable, HasParts):
+    """
+    A threaded bolt composed of a :class:`BoltHead` and a :class:`BoltShaft`, grasped at
+    its head when present.
+    """
+
+    head: BoltHead | None = field(
+        default=None,
+        kw_only=True,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The head of the bolt.
+    """
+
+    shaft: BoltShaft | None = field(
+        default=None,
+        kw_only=True,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The threaded shaft of the bolt.
+    """
+
+    def grasped_part(self) -> IsGraspable:
+        """
+        :return: The bolt head; without a head, the part the bolt is grasped at
+            otherwise.
+        """
+        if self.head is None:
+            return super().grasped_part()
+        return self.head
+
+    def default_grasp_candidates(self) -> list[GraspCandidate]:
+        """
+        Differs from
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.default_grasp_candidates`
+        by returning top-down grasps at the bolt's origin when no :attr:`head` is set,
+        evenly rotated about local ``+X``.
+        """
+        return _axial_top_down_grasp_candidates(self)
+
+
+@dataclass(eq=False, kw_only=True)
 class Agent(HasRootBody):
     """
     Represents an entity in the world that can act, move, or be controlled.
@@ -1743,7 +2706,7 @@ class Agent(HasRootBody):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Human(Agent, IsPerceivable):
     """
     Represents a human agent in the environment.
@@ -1756,14 +2719,24 @@ class Human(Agent, IsPerceivable):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Parcel(IsGraspable):
     """
     A parcel, as handled in a warehouse.
     """
 
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.cardboard,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the cardboard the parcel is made of.
+    """
 
-@dataclass(eq=False)
+
+@dataclass(eq=False, kw_only=True)
 class SemanticEnvironmentAnnotation(HasRootBody):
     """
     Represents a semantic annotation of the environment.
@@ -1772,7 +2745,7 @@ class SemanticEnvironmentAnnotation(HasRootBody):
     def obstacle_entities(
         self,
         *,
-        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         excluded_bodies: Iterable[Body] = (),
     ) -> list[Body]:
         """
@@ -1794,13 +2767,13 @@ class SemanticEnvironmentAnnotation(HasRootBody):
     def build_bloated_obstacle_collection(
         self,
         *,
-        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3],
+        search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         semantic_wall_annotation: Wall | None = None,
         bloat_obstacles: float = 0.0,
         bloat_walls: float = 0.0,
         obstacle_height_clearance: float = 0.01,
         excluded_bodies: Iterable[Body] = (),
-    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3]:
+    ) -> BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional]:
         """
         Collect and bloat this annotation's obstacle bounding boxes.
 
@@ -1821,41 +2794,45 @@ class SemanticEnvironmentAnnotation(HasRootBody):
         :return: A collection of the bloated obstacle and wall bounding boxes.
         """
         world_root = search_space.reference_frame
-        origin = HomogeneousTransformationMatrix(reference_frame=world_root)
+        origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=world_root)
 
         entities_to_consider = self.obstacle_entities(
             search_space=search_space, excluded_bodies=excluded_bodies
         )
 
         collections = (
-            entity.collision.as_bounding_box_collection_at_origin(origin)
+            entity.collision.bounding_box_collection_at_origin(origin=origin)
             for entity in entities_to_consider
         )
         obstacle_bounding_boxes = BoundingBoxCollection.merge_all(
-            collections, world_root
+            collections=collections, reference_frame=world_root
         )
 
         bloated_obstacles = BoundingBoxCollection(
-            [
+            shapes=[
                 bounding_box.bloat(
-                    bloat_obstacles, bloat_obstacles, obstacle_height_clearance
+                    x_amount=bloat_obstacles,
+                    y_amount=bloat_obstacles,
+                    z_amount=obstacle_height_clearance,
                 )
                 for bounding_box in obstacle_bounding_boxes
             ],
-            world_root,
+            reference_frame=world_root,
         )
 
         if semantic_wall_annotation is not None:
             bloated_obstacles = bloated_obstacles.merge(
-                semantic_wall_annotation.bloated_bounding_box_collection(
-                    origin, bloat_walls, obstacle_height_clearance
+                other=semantic_wall_annotation.bloated_bounding_box_collection(
+                    origin=origin,
+                    bloat_amount=bloat_walls,
+                    obstacle_height_clearance=obstacle_height_clearance,
                 )
             )
 
         return bloated_obstacles
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RoomWithWallsAndDoors(Room):
     """
     A room with a type description (e.g., Ktichen) and walls and doors.
@@ -1877,7 +2854,7 @@ class RoomWithWallsAndDoors(Room):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DoorWithType(Door):
     """
     A Door that has a type description, e.g. "main entrance".
@@ -1886,21 +2863,21 @@ class DoorWithType(Door):
     type_description: str | None = field(kw_only=True, default=None)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Leg(HasRootBody):
     """
     A leg that supports a piece of furniture.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Cooktop(HasRootBody):
     """
     A cooktop surface for cooking.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Tool(IsGraspable, ABC):
     """
     A tool that is held by a robot's end effector to act on other bodies.
@@ -1912,7 +2889,9 @@ class Tool(IsGraspable, ABC):
             tool's root name.
         """
         root_name = self.root.name
-        return PrefixedName(f"{root_name.name}_end_effector", root_name.prefix)
+        return PrefixedName(
+            name=f"{root_name.name}_end_effector", prefix=root_name.prefix
+        )
 
     def _find_end_effector_body(self) -> Body | None:
         if self.root._world is None:
@@ -1938,7 +2917,7 @@ class Tool(IsGraspable, ABC):
         return end_effector
 
     @abstractmethod
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         """
         :param target: The body or pose the tool acts on.
         :return: The normal pairs that must stay aligned while the tool acts on the
@@ -1946,7 +2925,7 @@ class Tool(IsGraspable, ABC):
         """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ToolWithHandle(Tool, HasHandle, ABC):
     """
     A tool held by its handle, acting through a tip body located ahead of its root.
@@ -1964,15 +2943,18 @@ class ToolWithHandle(Tool, HasHandle, ABC):
         self._create_end_effector_body()
 
     def _create_end_effector_body(self):
+        """
+        Adds the tool's end effector as a body fixed to its root at the tool's tip.
+        """
         world = self.root._world
         tip_body = Body(name=self._end_effector_name())
         with world.modify_world():
-            world.add_kinematic_structure_entity(tip_body)
+            world.add_kinematic_structure_entity(kinematic_structure_entity=tip_body)
             world.add_connection(
-                FixedConnection(
+                connection=FixedConnection(
                     parent=self.root,
                     child=tip_body,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=0.1,
                         y=0.0,
                         z=0.0,
@@ -1982,56 +2964,76 @@ class ToolWithHandle(Tool, HasHandle, ABC):
             )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Whisk(ToolWithHandle):
     """
     A whisk for mixing the contents of containers.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
-                tip_normal=Vector3(-1, 0, 0, reference_frame=self.root),
-                reference_normal=Vector3(0, 0, 1, reference_frame=target),
+                tip_normal=Vector3Dimensional(-1, 0, 0, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target),
             )
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CuttingKnife(ToolWithHandle):
     """
     A knife for cutting food objects.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the steel the knife is made of.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.steel,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the steel the knife is made of.
+    """
+
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
-                tip_normal=Vector3(1, 0, 0, reference_frame=self.root),
-                reference_normal=Vector3(0, 1, 0, reference_frame=target),
+                tip_normal=Vector3Dimensional(1, 0, 0, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 1, 0, reference_frame=target),
             ),
             AlignmentPair(
-                tip_normal=Vector3(0, 0, 1, reference_frame=self.root),
-                reference_normal=Vector3(0, 0, 1, reference_frame=target),
+                tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target),
             ),
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PouringCup(Tool, Container):
     """
     A cup for pouring liquids into containers.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         return [
             AlignmentPair(
-                tip_normal=Vector3(0, 0, 1, reference_frame=self.root),
-                reference_normal=Vector3(0, 0, 1, reference_frame=target),
+                tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
+                reference_normal=Vector3Dimensional(0, 0, 1, reference_frame=target),
             )
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Sponge(Tool):
     """
     A sponge for wiping surfaces.
@@ -2040,22 +3042,34 @@ class Sponge(Tool):
         which is why its alignments use negative Z normals unlike the other tools.
     """
 
-    def tool_alignment(self, target: Body | Pose) -> list[AlignmentPair]:
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.polyurethane_foam,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The mass density of the polyurethane foam the sponge is made of.
+    """
+
+    def tool_alignment(self, *, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
         if isinstance(target, Body):
             return [
                 AlignmentPair(
-                    tip_normal=Vector3(0, 0, 1, reference_frame=self.root),
-                    reference_normal=Vector3(0, 0, -1, reference_frame=target),
+                    tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=self.root),
+                    reference_normal=Vector3Dimensional(
+                        0, 0, -1, reference_frame=target
+                    ),
                 )
             ]
         return [
             AlignmentPair(
-                tip_normal=Vector3(0, 0, -1, reference_frame=self.root),
-                reference_normal=self._pose_surface_normal(target),
+                tip_normal=Vector3Dimensional(0, 0, -1, reference_frame=self.root),
+                reference_normal=self._pose_surface_normal(pose=target),
             )
         ]
 
-    def _pose_surface_normal(self, pose: Pose) -> Vector3:
+    def _pose_surface_normal(self, *, pose: Pose3Dimensional) -> Vector3Dimensional:
         """
         :param pose: The pose whose surface normal is computed.
         :return: The pose's local Z axis expressed in the pose's reference frame.
@@ -2064,13 +3078,63 @@ class Sponge(Tool):
             pose.reference_frame if pose.reference_frame is not None else self.root
         )
         rotation = pose.rotation_matrix.to_np()[:3, :3]
-        return Vector3.from_iterable(
-            rotation @ np.array([0.0, 0.0, 1.0]),
+        return Vector3Dimensional.from_iterable(
+            data=rotation @ np.array([0.0, 0.0, 1.0]),
             reference_frame=reference_frame,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
+class Screwdriver(Tool):
+    """
+    A handheld screwdriver tool for driving threaded fasteners.
+    """
+
+    grasp_height: float = 0.025
+    """
+    Height in metres along local +Z where a gripper grasps the handle.
+    """
+
+    @called_positionally
+    def tool_alignment(self, target: Body | Pose3Dimensional) -> list[AlignmentPair]:
+        tip_body = self.get_tool_frame()
+        target_frame = target if isinstance(target, Body) else target.reference_frame
+        return [
+            AlignmentPair(
+                tip_normal=Vector3Dimensional(0, 0, 1, reference_frame=tip_body),
+                reference_normal=Vector3Dimensional(
+                    0, 0, 1, reference_frame=target_frame
+                ),
+            )
+        ]
+
+    def default_grasp_candidates(self) -> list[GraspCandidate]:
+        """
+        Differs from
+        :meth:`~semantic_digital_twin.semantic_annotations.mixins.IsGraspable.default_grasp_candidates`
+        by returning top-down handle grasps at :attr:`grasp_height` along local +Z,
+        evenly rotated about the handle axis.
+        """
+        return [
+            GraspCandidate(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
+                    position=Point3Dimensional(
+                        0.0, 0.0, self.grasp_height, reference_frame=self.root
+                    ),
+                    orientation=RotationMatrix.from_rpy(
+                        yaw=float(yaw), pitch=np.pi / 2
+                    ).quaternion,
+                    reference_frame=self.root,
+                ),
+            )
+            for yaw in np.linspace(
+                0.0, 2.0 * np.pi, self.grasp_candidate_count, endpoint=False
+            )
+        ]
+
+
+@dataclass(eq=False, kw_only=True)
 class Microwave(IsStorageSpace, HasDoors):
     """
     A microwave oven, a kitchen appliance with a door that heats food placed inside it
@@ -2078,21 +3142,21 @@ class Microwave(IsStorageSpace, HasDoors):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Hood(HasRootBody):
     """
     A range hood mounted above a cooktop that vents cooking fumes.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Toaster(HasRootBody):
     """
     A countertop appliance for toasting slices of bread.
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CoffeeMachine(HasRootBody):
     """
     A countertop appliance that brews coffee.
