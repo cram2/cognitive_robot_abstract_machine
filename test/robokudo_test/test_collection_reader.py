@@ -208,6 +208,21 @@ def test_collection_reader_reports_wait_threshold(
     ]
 
 
+def test_collection_reader_does_not_count_a_rejected_frame_as_missing_data(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    A frame the camera rejected arrived, so it does not bring the warning about missing
+    sensor data closer.
+    """
+    reader_pipeline.camera_interface.has_new_data.return_value = True
+    reader_pipeline.camera_interface.set_data.return_value = False
+
+    assert reader_pipeline.reader.update() == Status.RUNNING
+
+    assert reader_pipeline.reader.iterations_since_last_data == 0
+
+
 def test_collection_reader_requires_pipeline(reader_pipeline: ReaderPipeline) -> None:
     """
     Acquisition without an owning pipeline fails before writing sensor data.

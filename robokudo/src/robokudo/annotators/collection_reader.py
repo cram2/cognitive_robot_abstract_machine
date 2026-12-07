@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.io.camera_frame_reader import CameraFrameReader
+from robokudo.io.camera_frame_reader import CameraFrameReader, FrameNotRead
 
 if TYPE_CHECKING:
     from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
@@ -114,7 +114,10 @@ class CollectionReaderAnnotator(BaseAnnotator):
         acquired_cas = CameraFrameReader(
             camera_interface=self.descriptor.parameters.camera_interface
         ).read_new_frame(world=pipeline.world)
-        if acquired_cas is None:
+        if acquired_cas is FrameNotRead.REJECTED:
+            self.feedback_message = "Waiting for a valid sensor acquisition ..."
+            return Status.RUNNING
+        if acquired_cas is FrameNotRead.NOTHING_NEW:
             self.iterations_since_last_data += 1
             self.feedback_message = "Waiting for incoming sensor data ..."
             if (

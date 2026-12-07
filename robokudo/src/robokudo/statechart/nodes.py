@@ -21,7 +21,7 @@ from krrood.patterns.classproperty import classproperty
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS
-from robokudo.io.camera_frame_reader import CameraFrameReader
+from robokudo.io.camera_frame_reader import CameraFrameReader, FrameNotRead
 from robokudo.statechart.exceptions import NotInPerceptionPipeline
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
@@ -173,12 +173,12 @@ class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
         pipeline's perception frame once there is one.
         """
         pipeline = self.find_perception_pipeline()
-        cas = CameraFrameReader(
+        read = CameraFrameReader(
             camera_interface=pipeline.find_camera_interface()
         ).read_new_frame(world=self.context.world)
-        if cas is None:
+        if isinstance(read, FrameNotRead):
             return ObservationStateValue.UNKNOWN
-        pipeline.replace_perception_frame(cas=cas)
+        pipeline.replace_perception_frame(cas=read)
         return ObservationStateValue.TRUE
 
 
