@@ -50,7 +50,7 @@ dev = [
 ros = [
     "catkin_pkg",
     "empy==3.3.4",  # ROS 2 needs empy 3.x; empy 4 breaks rosidl (module name: em)
-    "numpy",  # rosidl_generator_py
+    "numpy>2",  # rosidl_generator_py
     "setuptools>=68",  # ament_package / ament_cmake_core
 ]
 
