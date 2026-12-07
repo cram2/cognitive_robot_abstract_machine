@@ -383,8 +383,8 @@ class HSRBHeadCenterCamera(RobotCamera[FieldOfViewCameraModel]):
                 ),
                 image_resolution=CameraResolution(width=640, height=480),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.8155,
+            maximal_height=1.148,
         )
 
 
@@ -415,8 +415,8 @@ class HSRBHeadLeftCamera(RobotCamera[FieldOfViewCameraModel]):
                 ),
                 image_resolution=CameraResolution(width=1280, height=960),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.8155,
+            maximal_height=1.148,
         )
 
 
@@ -447,8 +447,8 @@ class HSRBHeadRightCamera(RobotCamera[FieldOfViewCameraModel]):
                 ),
                 image_resolution=CameraResolution(width=1280, height=960),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.8155,
+            maximal_height=1.148,
         )
 
 
@@ -479,8 +479,8 @@ class HSRBHeadRGBDCamera(RobotCamera[FieldOfViewCameraModel]):
                 ),
                 image_resolution=CameraResolution(width=640, height=480),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.9697,
+            maximal_height=1.3022,
             default_camera=True,
         )
 
