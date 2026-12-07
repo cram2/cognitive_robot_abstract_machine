@@ -98,6 +98,15 @@ jobs:
             ${{ runner.os }}-cache-${{ inputs.name }}-${{ github.ref_name }}-
             ${{ runner.os }}-cache-${{ inputs.name }}-
 
+      - name: "TEMPORARY: upload the restored cache"
+        if: ${{ inputs.name == 'semantic_digital_twin' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: restored-cache-${{ inputs.name }}
+          path: /github/home/.cache/semantic_digital_twin
+          include-hidden-files: true
+          if-no-files-found: warn
+
       - name: Run CPP tests
         if: ${{ contains(fromJSON(inputs.libraries), 'krrood-random-events') }}
         run: |
@@ -132,6 +141,7 @@ jobs:
           krrood skills --check
 
       - name: Run tests
+        timeout-minutes: 30
         env:
           TEST_PATHS: ${{ inputs.test_paths }}
         run: |
@@ -140,6 +150,15 @@ jobs:
           echo "PYTHONPATH: $PYTHONPATH"
           # Every library runs in a pytest process of its own, even after another one failed.
           python cognitive_robot_abstract_machine/scripts/run_library_tests.py --test-paths "$TEST_PATHS"
+
+      - name: "TEMPORARY: upload the cache after the tests"
+        if: ${{ always() && inputs.name == 'semantic_digital_twin' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-cache-${{ inputs.name }}
+          path: /github/home/.cache/semantic_digital_twin
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Show runner resources after the job
         # Runs after a failure too, so a job that ran out of disk shows what filled it.

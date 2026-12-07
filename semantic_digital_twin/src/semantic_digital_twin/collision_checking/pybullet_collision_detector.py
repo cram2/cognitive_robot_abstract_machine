@@ -294,11 +294,30 @@ def load_convex_mesh_shape(
         obj_pkg_filename = str(mesh.local_file)
     else:
         obj_pkg_filename = convert_to_obj_and_save_in_tmp(mesh=mesh)
-    return bullet.load_convex_shape(
+    import sys, time  # TEMPORARY diagnostics of the CI hang
+
+    with open(obj_pkg_filename, "rb") as diagnosed_file:
+        diagnosed_digest = hashlib.md5(diagnosed_file.read()).hexdigest()
+    print(
+        f"TEMPORARY load_convex_shape start {obj_pkg_filename} source={mesh.filename} "
+        f"size={os.path.getsize(obj_pkg_filename)} md5={diagnosed_digest} "
+        f"scale={scale} single_shape={single_shape}",
+        file=sys.stderr,
+        flush=True,
+    )
+    started = time.monotonic()
+    shape = bullet.load_convex_shape(
         obj_pkg_filename,
         single_shape=single_shape,
         scaling=bullet.Vector3(scale.x, scale.y, scale.z),
     )
+    print(
+        f"TEMPORARY load_convex_shape done {obj_pkg_filename} "
+        f"{time.monotonic() - started:.3f}s",
+        file=sys.stderr,
+        flush=True,
+    )
+    return shape
 
 
 def clear_cache(cache_dir: Path = CACHE_DIR):
