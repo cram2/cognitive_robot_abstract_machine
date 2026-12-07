@@ -33,7 +33,7 @@ from ._annotator_mimics import (
 # %% running one annotator
 
 
-def pipeline_capturing_before(*, annotator: StatechartNode) -> PerceptionPipeline:
+def pipeline_annotating_a_new_frame(*, annotator: StatechartNode) -> PerceptionPipeline:
     """
     :return: A pipeline that captures a perception frame, then runs `annotator`.
     """
@@ -46,12 +46,12 @@ def run_annotator_until_ended(
     *, statechart_executor: StatechartExecutor, annotator: StatechartNode
 ) -> PerceptionPipeline:
     """
-    Tick a statechart holding only :func:`pipeline_capturing_before` `annotator` until
-    the pipeline ended.
+    Tick a statechart holding only the :func:`pipeline_annotating_a_new_frame` of
+    `annotator` until the pipeline ended.
 
     :return: The pipeline.
     """
-    pipeline = pipeline_capturing_before(annotator=annotator)
+    pipeline = pipeline_annotating_a_new_frame(annotator=annotator)
     run_until_ended(statechart_executor=statechart_executor, node=pipeline)
     return pipeline
 
@@ -184,7 +184,7 @@ def test_the_ticks_go_on_while_a_threaded_annotator_annotates(
     annotator = ThreadedAnnotatorReleasedByTheTest(annotations=[annotation])
     compile_statechart_holding(
         statechart_executor=statechart_executor,
-        node=pipeline_capturing_before(annotator=annotator),
+        node=pipeline_annotating_a_new_frame(annotator=annotator),
     )
 
     for _ in range(5):
