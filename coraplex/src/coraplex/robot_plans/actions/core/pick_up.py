@@ -212,6 +212,7 @@ class PickUpAction(
             hand.
         """
         world = self.world
+        tool_frame = self.arm.end_effector.tool_frame
         tool_goal_at_grasp = self.arm.end_effector.tool_frame_goal_for_grasp(
             grasp_pose=self.grasp_candidate.grasp_pose
         )
@@ -220,14 +221,12 @@ class PickUpAction(
             .to_coordinate_change()
             .inverse()
         )
-        tool_V_lift = tool_T_root @ Vector3Dimensional(
+        lift = tool_T_root @ Vector3Dimensional(
             z=self.retreat_distance, reference_frame=world.root
         )
         return Pose3Dimensional(
-            position=Point3Dimensional(
-                x=tool_V_lift.x, y=tool_V_lift.y, z=tool_V_lift.z
-            ),
-            reference_frame=self.arm.end_effector.tool_frame,
+            position=Point3Dimensional(reference_frame=tool_frame) + lift,
+            reference_frame=tool_frame,
         )
 
 
