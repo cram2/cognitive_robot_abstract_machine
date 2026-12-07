@@ -10,7 +10,7 @@ from __future__ import annotations
 from semantic_digital_twin.world import World
 
 from robokudo.cas import CAS
-from robokudo.io.camera_interface import FrameNotRead
+from robokudo.io.frame_not_read import FrameNotRead
 
 from .dataset.camera_mimics import CameraDeliveringFramesOfTheTest
 

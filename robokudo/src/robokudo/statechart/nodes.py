@@ -18,11 +18,15 @@ from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS
-from robokudo.io.camera_interface import CameraInterface, FrameNotRead
+from robokudo.io.frame_not_read import FrameNotRead
 from robokudo.statechart.exceptions import NotInPerceptionPipeline
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
+
+if TYPE_CHECKING:
+    from robokudo.io.camera_interface import CameraInterface
 
 # %% perception pipelines
 

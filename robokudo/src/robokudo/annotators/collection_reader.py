@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.io.camera_interface import FrameNotRead
+from robokudo.io.frame_not_read import FrameNotRead
 
 if TYPE_CHECKING:
     from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig

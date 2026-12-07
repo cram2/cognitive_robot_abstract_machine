@@ -27,7 +27,6 @@ import logging
 import math
 import struct
 from dataclasses import dataclass
-from enum import Enum, auto
 from threading import Lock
 
 import builtin_interfaces.msg
@@ -63,6 +62,7 @@ from robokudo.io.exceptions import (
     UnsupportedDepthEncoding,
 )
 from robokudo.io.camera_model_adapters import RosCameraModelAdapter
+from robokudo.io.frame_not_read import FrameNotRead
 from robokudo.types.camera import CameraObservation
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.utils.ros_frames import find_bodies_for_ros_frame, normalize_ros_frame_id
@@ -89,26 +89,6 @@ if TYPE_CHECKING:
     from robokudo.types.cv import ColorToDepthRatio
 
 logger = logging.getLogger(__name__)
-
-
-# %% reasons a read took no frame
-
-
-class FrameNotRead(Enum):
-    """
-    Why a read of a camera took no frame.
-    """
-
-    NOTHING_NEW = auto()
-    """
-    The camera holds no frame that no read has taken yet.
-    """
-
-    REJECTED = auto()
-    """
-    The camera held a new frame but discarded it while filling the CAS, for example
-    because no camera pose is known for the frame's acquisition time.
-    """
 
 
 # %% Camera definitions
