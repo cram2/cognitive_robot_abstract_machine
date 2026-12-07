@@ -1,5 +1,6 @@
 """
-The cameras of the HSR B: their models and which of them is the default camera.
+The camera models of robots whose description gives their cameras, and the default
+camera of the HSR B.
 """
 
 from __future__ import annotations
@@ -19,13 +20,14 @@ from semantic_digital_twin.robots.hsrb import (
     HSRBHeadRGBDCamera,
 )
 from semantic_digital_twin.robots.robot_parts import RobotCamera
+from semantic_digital_twin.robots.tiago import TiagoCamera, TiagoMujocoCamera
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
 
 
 # %% Default camera
-def test_rgbd_camera_is_the_only_default_camera(hsr_world_copy: World) -> None:
+def test_rgbd_camera_is_the_only_default_camera_of_hsrb(hsr_world_copy: World) -> None:
     """
     Of all cameras of the HSR B, only the RGB-D sensor in its head is a default camera.
     """
@@ -50,19 +52,28 @@ def test_rgbd_camera_is_the_only_default_camera(hsr_world_copy: World) -> None:
         HSRBHeadLeftCamera,
         HSRBHeadRightCamera,
         HSRBHeadRGBDCamera,
+        TiagoCamera,
+        TiagoMujocoCamera,
     ],
 )
 def test_viewing_angles_match_square_pixels_of_image(
-    camera_type: type[RobotCamera], hsr_world_copy: World
+    camera_type: type[RobotCamera],
+    mini_world: World,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    The vertical viewing angle of each HSR B camera follows from its horizontal one and
-    the aspect ratio of its image, as for an ideal camera with square pixels.
+    The vertical viewing angle of each camera follows from its horizontal one and the
+    aspect ratio of its image, as for an ideal camera with square pixels.
     """
-    [hsr] = hsr_world_copy.get_semantic_annotations_by_type(
-        semantic_annotation_type=HSRB
+    monkeypatch.setattr(
+        mini_world,
+        "get_body_in_branch_by_name",
+        lambda *, branch_root, name: mini_world.root,
     )
-    [camera] = [sensor for sensor in hsr.all_sensors if type(sensor) is camera_type]
+    with mini_world.modify_world():
+        camera = camera_type.setup_default_configuration_in_world_below_robot_root(
+            robot_root=mini_world.root
+        )
     angular_extent = camera.camera_model.angular_extent
     image_resolution = camera.camera_model.image_resolution
 
