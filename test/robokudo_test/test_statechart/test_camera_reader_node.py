@@ -20,6 +20,7 @@ from ._annotator_mimics import (
     AnnotatorAddingAQuery,
     AnnotatorRecordingItsCAS,
     compile_statechart_holding,
+    pipeline_reading_the_camera_of_the_test,
     run_until_ended,
     tick_until,
 )
@@ -28,35 +29,22 @@ from ._camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 # %% reading the camera of the pipeline
 
 
-def pipeline_reading_the_camera_of_the_test(
-    *, reader: CameraReaderNode
-) -> PerceptionPipeline:
-    """
-    :return: A pipeline on :attr:`.CameraName.CAMERA_OF_THE_TEST` holding only `reader`.
-    """
-    return PerceptionPipeline(camera_name=CameraName.CAMERA_OF_THE_TEST, nodes=[reader])
-
-
 def test_a_camera_reader_makes_the_unread_frame_of_its_pipelines_camera_the_pipelines_frame(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     camera_of_the_test.has_unread_frame = True
     reader = CameraReaderNode()
-    pipeline = pipeline_reading_the_camera_of_the_test(reader=reader)
+    pipeline = pipeline_reading_the_camera_of_the_test(nodes=[reader])
 
     run_until_ended(statechart_executor=statechart_executor, node=pipeline)
 
     assert reader.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert [
-        perception_frame_context.find_cas(pipeline=pipeline)
-    ] == camera_of_the_test.filled_cas_instances
+    assert [pipeline.cas] == camera_of_the_test.filled_cas_instances
 
 
 def test_a_camera_reader_reads_only_the_camera_its_pipeline_names(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
     second_camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
@@ -71,15 +59,14 @@ def test_a_camera_reader_reads_only_the_camera_its_pipeline_names(
     assert [
         camera_of_the_test.filled_cas_instances,
         second_camera_of_the_test.filled_cas_instances,
-    ] == [[], [perception_frame_context.find_cas(pipeline=pipeline)]]
+    ] == [[], [pipeline.cas]]
 
 
 def test_a_camera_reader_waits_while_its_camera_delivered_no_frame(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
 ) -> None:
     reader = CameraReaderNode()
-    pipeline = pipeline_reading_the_camera_of_the_test(reader=reader)
+    pipeline = pipeline_reading_the_camera_of_the_test(nodes=[reader])
     compile_statechart_holding(statechart_executor=statechart_executor, node=pipeline)
 
     for _ in range(3):
@@ -87,16 +74,15 @@ def test_a_camera_reader_waits_while_its_camera_delivered_no_frame(
 
     assert reader.life_cycle_state == LifeCycleValue.RUNNING
     with pytest.raises(NoPerceptionFrameCaptured):
-        perception_frame_context.find_cas(pipeline=pipeline)
+        pipeline.cas
 
 
 def test_a_camera_reader_reads_the_frame_its_camera_delivers_while_it_waits(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     reader = CameraReaderNode()
-    pipeline = pipeline_reading_the_camera_of_the_test(reader=reader)
+    pipeline = pipeline_reading_the_camera_of_the_test(nodes=[reader])
     compile_statechart_holding(statechart_executor=statechart_executor, node=pipeline)
     statechart_executor.tick()
 
@@ -107,20 +93,17 @@ def test_a_camera_reader_reads_the_frame_its_camera_delivers_while_it_waits(
     )
 
     assert reader.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert [
-        perception_frame_context.find_cas(pipeline=pipeline)
-    ] == camera_of_the_test.filled_cas_instances
+    assert [pipeline.cas] == camera_of_the_test.filled_cas_instances
 
 
 def test_a_camera_reader_keeps_waiting_while_its_camera_rejects_its_frames(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     camera_of_the_test.has_unread_frame = True
     camera_of_the_test.accepts_frames = False
     reader = CameraReaderNode()
-    pipeline = pipeline_reading_the_camera_of_the_test(reader=reader)
+    pipeline = pipeline_reading_the_camera_of_the_test(nodes=[reader])
     compile_statechart_holding(statechart_executor=statechart_executor, node=pipeline)
 
     for _ in range(3):
@@ -128,7 +111,7 @@ def test_a_camera_reader_keeps_waiting_while_its_camera_rejects_its_frames(
 
     assert reader.life_cycle_state == LifeCycleValue.RUNNING
     with pytest.raises(NoPerceptionFrameCaptured):
-        perception_frame_context.find_cas(pipeline=pipeline)
+        pipeline.cas
 
 
 def test_a_camera_reader_reads_into_the_world_of_its_statechart(
@@ -139,7 +122,7 @@ def test_a_camera_reader_reads_into_the_world_of_its_statechart(
 
     run_until_ended(
         statechart_executor=statechart_executor,
-        node=pipeline_reading_the_camera_of_the_test(reader=CameraReaderNode()),
+        node=pipeline_reading_the_camera_of_the_test(nodes=[CameraReaderNode()]),
     )
 
     assert camera_of_the_test.worlds_read_into == [statechart_executor.context.world]
@@ -147,15 +130,12 @@ def test_a_camera_reader_reads_into_the_world_of_its_statechart(
 
 def test_a_frame_a_camera_reader_read_carries_no_query_of_the_frame_before(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     camera_of_the_test.has_unread_frame = True
-    first_reader = CameraReaderNode()
     second_reader = CameraReaderNode()
-    pipeline = PerceptionPipeline(
-        camera_name=CameraName.CAMERA_OF_THE_TEST,
-        nodes=[first_reader, AnnotatorAddingAQuery(), second_reader],
+    pipeline = pipeline_reading_the_camera_of_the_test(
+        nodes=[CameraReaderNode(), AnnotatorAddingAQuery(), second_reader]
     )
     compile_statechart_holding(statechart_executor=statechart_executor, node=pipeline)
     tick_until(
@@ -169,7 +149,7 @@ def test_a_frame_a_camera_reader_read_carries_no_query_of_the_frame_before(
         condition=lambda: pipeline.life_cycle_state.is_terminal,
     )
 
-    assert perception_frame_context.find_cas(pipeline=pipeline).query is None
+    assert pipeline.cas.query is None
 
 
 def test_an_annotator_after_a_camera_reader_annotates_the_frame_it_read(
@@ -181,9 +161,8 @@ def test_an_annotator_after_a_camera_reader_annotates_the_frame_it_read(
 
     run_until_ended(
         statechart_executor=statechart_executor,
-        node=PerceptionPipeline(
-            camera_name=CameraName.CAMERA_OF_THE_TEST,
-            nodes=[CameraReaderNode(), annotator],
+        node=pipeline_reading_the_camera_of_the_test(
+            nodes=[CameraReaderNode(), annotator]
         ),
     )
 

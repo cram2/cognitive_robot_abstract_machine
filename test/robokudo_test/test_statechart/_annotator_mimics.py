@@ -1,7 +1,7 @@
 """
 Annotator nodes with fixed, simple behaviour, a node capturing perception frames, a
-pipeline capturing a frame before the nodes of the test, a switch the test sets, and
-compiling and ticking statecharts, for the tests of RoboKudo's statechart nodes.
+pipeline on the camera of the test, a switch the test sets, and compiling and ticking
+statecharts, for the tests of RoboKudo's statechart nodes.
 """
 
 from __future__ import annotations
@@ -183,37 +183,21 @@ class NodeCapturingAPerceptionFrame(SucceedsOnObservingTrue, PerceptionStatechar
         """
         cas = CAS()
         self.captured_cas_instances.append(cas)
-        self.perception_frame_context.replace_perception_frame(
-            pipeline=self.find_perception_pipeline(), cas=cas
-        )
+        self.find_perception_pipeline().replace_perception_frame(cas=cas)
         return ObservationStateValue.TRUE
 
 
-@dataclass(eq=False, repr=False, kw_only=True)
-class PipelineCapturingBeforeItsNodes(PerceptionPipeline):
-    """
-    A pipeline on :attr:`.CameraName.CAMERA_OF_THE_TEST` that captures a perception
-    frame, then runs the nodes of the test.
-    """
+# %% a pipeline on the camera of the test
 
-    camera_name: str = CameraName.CAMERA_OF_THE_TEST
-    """
-    The camera of the test, which this pipeline never reads.
-    """
 
-    capture: NodeCapturingAPerceptionFrame = field(
-        default_factory=NodeCapturingAPerceptionFrame
-    )
+def pipeline_reading_the_camera_of_the_test(
+    *, nodes: list[StatechartNode]
+) -> PerceptionPipeline:
     """
-    The node capturing the perception frame the nodes of the test work on.
+    :param nodes: The nodes the pipeline runs, in order.
+    :return: A pipeline on :attr:`.CameraName.CAMERA_OF_THE_TEST` running `nodes`.
     """
-
-    def __post_init__(self) -> None:
-        """
-        Run :attr:`capture` before the nodes of the test.
-        """
-        self.nodes = [self.capture, *self.nodes]
-        super().__post_init__()
+    return PerceptionPipeline(camera_name=CameraName.CAMERA_OF_THE_TEST, nodes=nodes)
 
 
 # %% a switch the test sets

@@ -12,37 +12,46 @@ from __future__ import annotations
 import threading
 
 import pytest
-from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
-from cramph.exceptions import NodesMissingContextExtensionsError
 from cramph.executor import StatechartExecutor
 from cramph.node import StatechartNode
-from semantic_digital_twin.world import World
+
+from robokudo.statechart.nodes import PerceptionPipeline
 
 from ._annotator_mimics import (
     AnnotationError,
     AnnotationReleasedByTheTest,
     AnnotatorRaising,
     AnnotatorRecordingItsCAS,
-    PipelineCapturingBeforeItsNodes,
+    NodeCapturingAPerceptionFrame,
     ThreadedAnnotatorReleasedByTheTest,
     compile_statechart_holding,
+    pipeline_reading_the_camera_of_the_test,
     run_until_ended,
 )
 
 # %% running one annotator
 
 
+def pipeline_capturing_before(*, annotator: StatechartNode) -> PerceptionPipeline:
+    """
+    :return: A pipeline that captures a perception frame, then runs `annotator`.
+    """
+    return pipeline_reading_the_camera_of_the_test(
+        nodes=[NodeCapturingAPerceptionFrame(), annotator]
+    )
+
+
 def run_annotator_until_ended(
     *, statechart_executor: StatechartExecutor, annotator: StatechartNode
-) -> PipelineCapturingBeforeItsNodes:
+) -> PerceptionPipeline:
     """
-    Tick a statechart holding only a pipeline that captures a perception frame, then
-    runs `annotator`, until the pipeline ended.
+    Tick a statechart holding only :func:`pipeline_capturing_before` `annotator` until
+    the pipeline ended.
 
     :return: The pipeline.
     """
-    pipeline = PipelineCapturingBeforeItsNodes(nodes=[annotator])
+    pipeline = pipeline_capturing_before(annotator=annotator)
     run_until_ended(statechart_executor=statechart_executor, node=pipeline)
     return pipeline
 
@@ -72,7 +81,7 @@ def test_an_annotator_returning_true_succeeds_on_its_pipelines_perception_frame(
     )
 
     assert annotator.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert annotator.annotated_cas_instances == pipeline.capture.captured_cas_instances
+    assert annotator.annotated_cas_instances == [pipeline.cas]
 
 
 def test_an_annotator_returning_false_fails(
@@ -108,18 +117,6 @@ def test_an_error_of_an_annotator_is_raised_out_of_the_tick(
         )
 
 
-def test_an_annotator_is_compiled_only_in_a_context_holding_a_perception_frame_context() -> (
-    None
-):
-    statechart_executor = StatechartExecutor(context=StatechartContext(world=World()))
-
-    with pytest.raises(NodesMissingContextExtensionsError):
-        compile_statechart_holding(
-            statechart_executor=statechart_executor,
-            node=PipelineCapturingBeforeItsNodes(nodes=[AnnotatorRecordingItsCAS()]),
-        )
-
-
 # %% annotating in a thread
 
 
@@ -134,7 +131,7 @@ def test_a_threaded_annotator_returning_true_succeeds_on_its_pipelines_perceptio
     )
 
     assert annotator.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert [annotation.cas] == pipeline.capture.captured_cas_instances
+    assert annotation.cas is pipeline.cas
 
 
 def test_a_threaded_annotator_returning_false_fails(
@@ -187,7 +184,7 @@ def test_the_ticks_go_on_while_a_threaded_annotator_annotates(
     annotator = ThreadedAnnotatorReleasedByTheTest(annotations=[annotation])
     compile_statechart_holding(
         statechart_executor=statechart_executor,
-        node=PipelineCapturingBeforeItsNodes(nodes=[annotator]),
+        node=pipeline_capturing_before(annotator=annotator),
     )
 
     for _ in range(5):

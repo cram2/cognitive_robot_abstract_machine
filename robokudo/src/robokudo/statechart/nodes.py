@@ -1,8 +1,8 @@
 """
-The nodes of a RoboKudo statechart: the base class of every perception node, the
-perception pipeline that reads one camera and holds the perception frame of the nodes in
-it, a camera reader that captures a frame for its pipeline, and annotators that work on
-the CAS of their pipeline's frame on the tick thread or in a thread of their own.
+The nodes of a RoboKudo statechart: the perception pipeline that reads one camera and
+holds the perception frame of the nodes in it, the base class of those nodes, a camera
+reader that captures a frame for its pipeline, and annotators that work on the CAS of
+their pipeline's frame on the tick thread or in a thread of their own.
 """
 
 from __future__ import annotations
@@ -28,16 +28,23 @@ from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 if TYPE_CHECKING:
     from robokudo.io.camera_interface import CameraInterface
 
-# %% perception nodes
+# %% perception pipelines
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class PerceptionStatechartNode(StatechartNode):
+class PerceptionPipeline(Sequence):
     """
-    The base class of every node of a RoboKudo statechart, giving it the CAS of the
-    perception frame of the closest perception pipeline it belongs to.
+    Runs its nodes one after another on the frames of the one camera it names: every run
+    starts without a perception frame, and the nodes in it work on the frame its camera
+    reader captured last.
 
-    A statechart compiles such a node only inside a perception pipeline.
+    A pipeline nested in it has a frame of its own.
+    """
+
+    camera_name: str
+    """
+    The name of the camera this pipeline reads, as :class:`.PerceptionFrameContext`
+    holds it.
     """
 
     @classproperty
@@ -50,6 +57,73 @@ class PerceptionStatechartNode(StatechartNode):
 
     def set_up(self) -> None:
         """
+        Differs from :meth:`~cramph.node.StatechartNode.set_up` in checking that the
+        perception frame context holds the camera this pipeline names.
+
+        :raises UnknownCamera: If it holds no camera named :attr:`camera_name`.
+        """
+        super().set_up()
+        self.find_camera_interface()
+
+    @property
+    def perception_frame_context(self) -> PerceptionFrameContext:
+        """
+        :return: The extension of this pipeline's context that holds the cameras and
+            the perception frame of every pipeline.
+        """
+        return self.context.require_extension(extension_type=PerceptionFrameContext)
+
+    def find_camera_interface(self) -> CameraInterface:
+        """
+        :return: The interface of the camera this pipeline reads.
+        :raises UnknownCamera: If the perception frame context holds no camera named
+            :attr:`camera_name`.
+        """
+        return self.perception_frame_context.find_camera_interface(
+            camera_name=self.camera_name
+        )
+
+    @property
+    def cas(self) -> CAS:
+        """
+        :return: The CAS of this pipeline's perception frame.
+        :raises NoPerceptionFrameCaptured: If this pipeline captured no frame yet in its
+            current run.
+        """
+        return self.perception_frame_context.find_cas(pipeline=self)
+
+    def replace_perception_frame(self, *, cas: CAS) -> None:
+        """
+        Make `cas` this pipeline's perception frame, see
+        :meth:`.PerceptionFrameContext.replace_perception_frame`.
+
+        :param cas: The CAS of the new perception frame, filled by its capture.
+        """
+        self.perception_frame_context.replace_perception_frame(pipeline=self, cas=cas)
+
+    def on_start(self) -> None:
+        """
+        Drop the perception frame of the previous run, see
+        :meth:`~cramph.node.StatechartNode.on_start`.
+        """
+        super().on_start()
+        self.perception_frame_context.drop_perception_frame(pipeline=self)
+
+
+# %% perception nodes
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PerceptionStatechartNode(StatechartNode):
+    """
+    The base class of every node of a RoboKudo statechart that works on a perception
+    frame: the frame of the closest perception pipeline it belongs to.
+
+    A statechart compiles such a node only inside a perception pipeline.
+    """
+
+    def set_up(self) -> None:
+        """
         Differs from :meth:`~cramph.node.StatechartNode.set_up` in checking that this
         node belongs to a perception pipeline.
 
@@ -58,18 +132,9 @@ class PerceptionStatechartNode(StatechartNode):
         super().set_up()
         self.find_perception_pipeline()
 
-    @property
-    def perception_frame_context(self) -> PerceptionFrameContext:
-        """
-        :return: The extension of this node's context that holds the cameras and the
-            perception frame of every pipeline.
-        """
-        return self.context.require_extension(extension_type=PerceptionFrameContext)
-
     def find_perception_pipeline(self) -> PerceptionPipeline:
         """
-        :return: This node if it is a perception pipeline, otherwise the closest
-            perception pipeline above it.
+        :return: The closest perception pipeline above this node.
         :raises NotInPerceptionPipeline: If this node belongs to no perception pipeline.
         """
         pipeline = self.find_upwards(
@@ -86,57 +151,7 @@ class PerceptionStatechartNode(StatechartNode):
         :raises NoPerceptionFrameCaptured: If the pipeline captured no frame yet in its
             current run.
         """
-        return self.perception_frame_context.find_cas(
-            pipeline=self.find_perception_pipeline()
-        )
-
-
-# %% perception pipelines
-
-
-@dataclass(eq=False, repr=False, kw_only=True)
-class PerceptionPipeline(PerceptionStatechartNode, Sequence):
-    """
-    Runs its nodes one after another on the frames of the one camera it names: every run
-    starts without a perception frame, and the nodes in it work on the frame its camera
-    reader captured last.
-
-    A pipeline nested in it has a frame of its own.
-    """
-
-    camera_name: str
-    """
-    The name of the camera this pipeline reads, as :class:`.PerceptionFrameContext`
-    holds it.
-    """
-
-    def set_up(self) -> None:
-        """
-        Differs from :meth:`PerceptionStatechartNode.set_up` in checking that the
-        perception frame context holds the camera this pipeline names.
-
-        :raises UnknownCamera: If it holds no camera named :attr:`camera_name`.
-        """
-        super().set_up()
-        self.find_camera_interface()
-
-    def find_camera_interface(self) -> CameraInterface:
-        """
-        :return: The interface of the camera this pipeline reads.
-        :raises UnknownCamera: If the perception frame context holds no camera named
-            :attr:`camera_name`.
-        """
-        return self.perception_frame_context.find_camera_interface(
-            camera_name=self.camera_name
-        )
-
-    def on_start(self) -> None:
-        """
-        Drop the perception frame of the previous run, see
-        :meth:`~cramph.node.StatechartNode.on_start`.
-        """
-        super().on_start()
-        self.perception_frame_context.drop_perception_frame(pipeline=self)
+        return self.find_perception_pipeline().cas
 
 
 # %% reading cameras
@@ -163,9 +178,7 @@ class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
         ).read_new_frame(world=self.context.world)
         if cas is None:
             return ObservationStateValue.UNKNOWN
-        self.perception_frame_context.replace_perception_frame(
-            pipeline=pipeline, cas=cas
-        )
+        pipeline.replace_perception_frame(cas=cas)
         return ObservationStateValue.TRUE
 
 
