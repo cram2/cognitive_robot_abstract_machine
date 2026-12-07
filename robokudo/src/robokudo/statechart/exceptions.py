@@ -49,14 +49,47 @@ class UnknownCamera(RoboKudoError, LookupError):
 @dataclass(kw_only=True)
 class NoPerceptionFrameCaptured(RoboKudoError, RuntimeError):
     """
-    Raised when the current perception frame is read before any frame was captured.
+    Raised when the perception frame of a pipeline is read before the pipeline captured
+    one in its current run.
+    """
+
+    pipeline_name: str
+    """
+    The name of the pipeline whose perception frame was read.
     """
 
     def error_message(self) -> str:
-        return "No perception frame was captured yet, so there is no CAS to work on."
+        return (
+            f"The pipeline {self.pipeline_name!r} captured no perception frame yet, so "
+            f"there is no CAS to work on."
+        )
 
     def suggest_correction(self) -> str:
         return (
-            "place a camera reader node before the nodes that work on the perception "
-            "frame."
+            "place a camera reader node in the pipeline before the nodes that work on "
+            "its perception frame."
         )
+
+
+# %% perception pipelines
+
+
+@dataclass(kw_only=True)
+class NotInPerceptionPipeline(RoboKudoError, LookupError):
+    """
+    Raised when a perception node belongs to no perception pipeline, so there is no
+    perception frame it could work on.
+    """
+
+    node_name: str
+    """
+    The name of the node that belongs to no pipeline.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The perception node {self.node_name!r} belongs to no perception pipeline."
+        )
+
+    def suggest_correction(self) -> str:
+        return "place the node inside a perception pipeline that names its camera."

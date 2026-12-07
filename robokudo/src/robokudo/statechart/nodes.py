@@ -1,7 +1,8 @@
 """
-The nodes of a RoboKudo statechart: the base class of every perception node, a camera
-reader that makes a new perception frame current, and annotators that work on the CAS of
-the current perception frame on the tick thread or in a thread of their own.
+The nodes of a RoboKudo statechart: the base class of every perception node, the
+perception pipeline that reads one camera and holds the perception frame of the nodes in
+it, a camera reader that captures a frame for its pipeline, and annotators that work on
+the CAS of their pipeline's frame on the tick thread or in a thread of their own.
 """
 
 from __future__ import annotations
@@ -11,15 +12,21 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
+from cramph.composites import Sequence
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS
 from robokudo.io.camera_frame_reader import CameraFrameReader
+from robokudo.statechart.exceptions import NotInPerceptionPipeline
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
+
+if TYPE_CHECKING:
+    from robokudo.io.camera_interface import CameraInterface
 
 # %% perception nodes
 
@@ -28,7 +35,9 @@ from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 class PerceptionStatechartNode(StatechartNode):
     """
     The base class of every node of a RoboKudo statechart, giving it the CAS of the
-    current perception frame.
+    perception frame of the closest perception pipeline it belongs to.
+
+    A statechart compiles such a node only inside a perception pipeline.
     """
 
     @classproperty
@@ -39,21 +48,95 @@ class PerceptionStatechartNode(StatechartNode):
         """
         return super().required_context_extensions + (PerceptionFrameContext,)
 
+    def set_up(self) -> None:
+        """
+        Differs from :meth:`~cramph.node.StatechartNode.set_up` in checking that this
+        node belongs to a perception pipeline.
+
+        :raises NotInPerceptionPipeline: If it belongs to none.
+        """
+        super().set_up()
+        self.find_perception_pipeline()
+
     @property
     def perception_frame_context(self) -> PerceptionFrameContext:
         """
         :return: The extension of this node's context that holds the cameras and the
-            current perception frame.
+            perception frame of every pipeline.
         """
         return self.context.require_extension(extension_type=PerceptionFrameContext)
+
+    def find_perception_pipeline(self) -> PerceptionPipeline:
+        """
+        :return: This node if it is a perception pipeline, otherwise the closest
+            perception pipeline above it.
+        :raises NotInPerceptionPipeline: If this node belongs to no perception pipeline.
+        """
+        pipeline = self.find_upwards(
+            predicate=lambda node: isinstance(node, PerceptionPipeline)
+        )
+        if pipeline is None:
+            raise NotInPerceptionPipeline(node_name=self.name)
+        return pipeline
 
     @property
     def cas(self) -> CAS:
         """
-        :return: The CAS of the perception frame this node's statechart works on now.
-        :raises NoPerceptionFrameCaptured: If no frame was captured yet.
+        :return: The CAS of the perception frame of this node's pipeline.
+        :raises NoPerceptionFrameCaptured: If the pipeline captured no frame yet in its
+            current run.
         """
-        return self.perception_frame_context.cas
+        return self.perception_frame_context.find_cas(
+            pipeline=self.find_perception_pipeline()
+        )
+
+
+# %% perception pipelines
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PerceptionPipeline(PerceptionStatechartNode, Sequence):
+    """
+    Runs its nodes one after another on the frames of the one camera it names: every run
+    starts without a perception frame, and the nodes in it work on the frame its camera
+    reader captured last.
+
+    A pipeline nested in it has a frame of its own.
+    """
+
+    camera_name: str
+    """
+    The name of the camera this pipeline reads, as :class:`.PerceptionFrameContext`
+    holds it.
+    """
+
+    def set_up(self) -> None:
+        """
+        Differs from :meth:`PerceptionStatechartNode.set_up` in checking that the
+        perception frame context holds the camera this pipeline names.
+
+        :raises UnknownCamera: If it holds no camera named :attr:`camera_name`.
+        """
+        super().set_up()
+        self.find_camera_interface()
+
+    def find_camera_interface(self) -> CameraInterface:
+        """
+        :return: The interface of the camera this pipeline reads.
+        :raises UnknownCamera: If the perception frame context holds no camera named
+            :attr:`camera_name`.
+        """
+        return self.perception_frame_context.find_camera_interface(
+            camera_name=self.camera_name
+        )
+
+    def on_start(self) -> None:
+        """
+        Drop the perception frame of the previous run, see
+        :meth:`~cramph.node.StatechartNode.on_start`.
+        """
+        super().on_start()
+        self.perception_frame_context.drop_perception_frame(pipeline=self)
 
 
 # %% reading cameras
@@ -62,35 +145,27 @@ class PerceptionStatechartNode(StatechartNode):
 @dataclass(eq=False, repr=False, kw_only=True)
 class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
     """
-    Reads a frame from the camera it names into a fresh CAS on the tick thread and makes
-    that the current perception frame.
+    Reads a frame from the camera of its pipeline into a fresh CAS on the tick thread
+    and makes that the perception frame of its pipeline.
 
     It observes unknown until it read a frame, and succeeds once it made that frame
     current.
     """
 
-    camera_name: str
-    """
-    The name of the camera to read, as :class:`.PerceptionFrameContext` holds it.
-    """
-
     def on_tick(self) -> ObservationStateValue:
         """
-        Read a new frame from the camera and make it the current perception frame once
-        there is one.
-
-        :raises UnknownCamera: If the perception frame context holds no camera named
-            :attr:`camera_name`.
+        Read a new frame from the camera of this node's pipeline and make it the
+        pipeline's perception frame once there is one.
         """
-        camera_interface = self.perception_frame_context.find_camera_interface(
-            camera_name=self.camera_name
-        )
-        cas = CameraFrameReader(camera_interface=camera_interface).read_new_frame(
-            world=self.context.world
-        )
+        pipeline = self.find_perception_pipeline()
+        cas = CameraFrameReader(
+            camera_interface=pipeline.find_camera_interface()
+        ).read_new_frame(world=self.context.world)
         if cas is None:
             return ObservationStateValue.UNKNOWN
-        self.perception_frame_context.replace_perception_frame(cas=cas)
+        self.perception_frame_context.replace_perception_frame(
+            pipeline=pipeline, cas=cas
+        )
         return ObservationStateValue.TRUE
 
 
@@ -102,7 +177,7 @@ class AnnotatorNode(
     SucceedsOnObservingTrue, FailsOnObservingFalse, PerceptionStatechartNode, ABC
 ):
     """
-    Annotates the CAS of the current perception frame once when it is ticked, on the
+    Annotates the CAS of its pipeline's perception frame once when it is ticked, on the
     tick thread, reading and writing nothing but that CAS.
 
     It succeeds or fails as :meth:`annotate` says; an error it raises is raised out of
@@ -132,8 +207,7 @@ class AnnotatorNode(
 
     def on_tick(self) -> ObservationStateValue:
         """
-        Annotate the CAS of the current perception frame and observe whether that
-        succeeded.
+        Annotate the CAS of this node's pipeline and observe whether that succeeded.
         """
         return self.outcome_observation(succeeded=self.annotate(cas=self.cas))
 
@@ -145,17 +219,17 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
     returned, so a slow annotator does not hold up the ticks.
 
     A restart supersedes a running annotation: it finishes on the CAS of its own start,
-    which a later perception frame replaced, and its outcome is discarded.
+    which a later frame of its pipeline replaced, and its outcome is discarded.
     """
 
     _started_cas: CAS | None = field(default=None, init=False, repr=False)
     """
-    The CAS that was current when this node last started.
+    The CAS of this node's pipeline when this node last started.
     """
 
     def on_start(self) -> None:
         """
-        Take the CAS of the current perception frame, then start :meth:`run`, see
+        Take the CAS of this node's pipeline, then start :meth:`run`, see
         :meth:`~cramph.threaded_nodes.ThreadedNode.on_start`.
         """
         self._started_cas = self.cas

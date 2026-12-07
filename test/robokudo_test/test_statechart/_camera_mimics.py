@@ -28,6 +28,11 @@ class CameraName(StrEnum):
     The camera whose frames the test delivers.
     """
 
+    SECOND_CAMERA_OF_THE_TEST = "second camera of the test"
+    """
+    Another camera whose frames the test delivers.
+    """
+
     CAMERA_NOBODY_ADDED = "camera nobody added"
     """
     A camera no :class:`.PerceptionFrameContext` of the tests holds.
