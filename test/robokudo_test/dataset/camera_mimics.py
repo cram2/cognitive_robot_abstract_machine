@@ -1,5 +1,5 @@
 """
-A camera whose frames the test delivers, for the tests of RoboKudo's camera reader node.
+Cameras whose frames the test delivers, and the names the tests give them.
 """
 
 from __future__ import annotations

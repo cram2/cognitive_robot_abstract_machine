@@ -18,15 +18,11 @@ from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
-from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS
-from robokudo.io.camera_frame_reader import CameraFrameReader, FrameNotRead
+from robokudo.io.camera_interface import CameraInterface, FrameNotRead
 from robokudo.statechart.exceptions import NotInPerceptionPipeline
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
-
-if TYPE_CHECKING:
-    from robokudo.io.camera_interface import CameraInterface
 
 # %% perception pipelines
 
@@ -173,9 +169,7 @@ class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
         pipeline's perception frame once there is one.
         """
         pipeline = self.find_perception_pipeline()
-        read = CameraFrameReader(
-            camera_interface=pipeline.find_camera_interface()
-        ).read_new_frame(world=self.context.world)
+        read = pipeline.find_camera_interface().read_new_frame(world=self.context.world)
         if isinstance(read, FrameNotRead):
             return ObservationStateValue.UNKNOWN
         pipeline.replace_perception_frame(cas=read)

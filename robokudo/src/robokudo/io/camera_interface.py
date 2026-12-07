@@ -27,6 +27,7 @@ import logging
 import math
 import struct
 from dataclasses import dataclass
+from enum import Enum, auto
 from threading import Lock
 
 import builtin_interfaces.msg
@@ -88,6 +89,26 @@ if TYPE_CHECKING:
     from robokudo.types.cv import ColorToDepthRatio
 
 logger = logging.getLogger(__name__)
+
+
+# %% reasons a read took no frame
+
+
+class FrameNotRead(Enum):
+    """
+    Why a read of a camera took no frame.
+    """
+
+    NOTHING_NEW = auto()
+    """
+    The camera holds no frame that no read has taken yet.
+    """
+
+    REJECTED = auto()
+    """
+    The camera held a new frame but discarded it while filling the CAS, for example
+    because no camera pose is known for the frame's acquisition time.
+    """
 
 
 # %% Camera definitions
@@ -440,6 +461,21 @@ class CameraInterface(object):
         :param world: The world perception perceives into
         """
         raise NotImplementedError
+
+    def read_new_frame(self, *, world: World) -> CAS | FrameNotRead:
+        """
+        Read the frame this camera holds that no read has taken yet into a fresh CAS,
+        placing the camera in `world`.
+
+        :param world: The world perception perceives into.
+        :return: The CAS holding the frame, or why no frame was read.
+        """
+        if not self.has_new_data():
+            return FrameNotRead.NOTHING_NEW
+        cas = CAS()
+        if self.set_data(cas=cas, world=world) is False:
+            return FrameNotRead.REJECTED
+        return cas
 
 
 class ROSCameraInterface(CameraInterface):

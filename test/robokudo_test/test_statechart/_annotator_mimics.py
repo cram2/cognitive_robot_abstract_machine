@@ -28,7 +28,7 @@ from robokudo.statechart.nodes import (
 )
 from robokudo.types.core import Query
 
-from ._camera_mimics import CameraName
+from ..dataset.camera_mimics import CameraName
 
 # %% errors the annotators raise
 

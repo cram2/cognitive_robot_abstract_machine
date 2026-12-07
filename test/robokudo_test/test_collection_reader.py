@@ -7,6 +7,7 @@ from __future__ import annotations
 # %% Imports
 import logging
 from dataclasses import dataclass
+from functools import partial
 from unittest.mock import Mock
 
 import numpy as np
@@ -67,6 +68,9 @@ def reader_pipeline() -> ReaderPipeline:
     Construct a single-reader pipeline without external camera services.
     """
     camera_interface = Mock(spec=CameraInterface)
+    camera_interface.read_new_frame.side_effect = partial(
+        CameraInterface.read_new_frame, camera_interface
+    )
     descriptor = CollectionReaderAnnotator.Descriptor(
         camera_config=BaseCameraConfig(interface_type="test"),
         camera_interface=camera_interface,
@@ -225,12 +229,12 @@ def test_collection_reader_does_not_count_a_rejected_frame_as_missing_data(
 
 def test_collection_reader_requires_pipeline(reader_pipeline: ReaderPipeline) -> None:
     """
-    Acquisition without an owning pipeline fails before writing sensor data.
+    Acquisition without an owning pipeline fails without asking the camera for data.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     reader_pipeline.pipeline.remove_child(reader_pipeline.reader)
     assert reader_pipeline.reader.update() == Status.FAILURE
-    reader_pipeline.camera_interface.set_data.assert_not_called()
+    reader_pipeline.camera_interface.read_new_frame.assert_not_called()
 
 
 def test_collection_reader_keeps_the_query_of_its_acquisition(
@@ -247,17 +251,6 @@ def test_collection_reader_keeps_the_query_of_its_acquisition(
     reader_pipeline.pipeline.cas.query = Query()
     assert reader_pipeline.reader.update() == Status.SUCCESS
     assert reader_pipeline.pipeline.cas.query is acquired_query
-
-
-def test_collection_reader_without_pipeline_fails_before_reading(
-    reader_pipeline: ReaderPipeline,
-) -> None:
-    """
-    A reader without an owning pipeline fails without asking the camera for data.
-    """
-    reader_pipeline.pipeline.remove_child(reader_pipeline.reader)
-    assert reader_pipeline.reader.update() == Status.FAILURE
-    reader_pipeline.camera_interface.has_new_data.assert_not_called()
 
 
 # %% Behavior-tree initialization

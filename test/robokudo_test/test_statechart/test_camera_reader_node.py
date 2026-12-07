@@ -24,7 +24,7 @@ from ._annotator_mimics import (
     run_until_ended,
     tick_until,
 )
-from ._camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
+from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 
 # %% reading the camera of the pipeline
 

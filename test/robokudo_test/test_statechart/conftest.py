@@ -15,7 +15,7 @@ from semantic_digital_twin.world import World
 
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
-from ._camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
+from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 
 # %% cameras
 

@@ -14,7 +14,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.io.camera_frame_reader import CameraFrameReader, FrameNotRead
+from robokudo.io.camera_interface import FrameNotRead
 
 if TYPE_CHECKING:
     from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
@@ -111,13 +111,13 @@ class CollectionReaderAnnotator(BaseAnnotator):
             self.feedback_message = "Pipeline is not set!"
             return Status.FAILURE
 
-        acquired_cas = CameraFrameReader(
-            camera_interface=self.descriptor.parameters.camera_interface
-        ).read_new_frame(world=pipeline.world)
-        if acquired_cas is FrameNotRead.REJECTED:
+        read = self.descriptor.parameters.camera_interface.read_new_frame(
+            world=pipeline.world
+        )
+        if read is FrameNotRead.REJECTED:
             self.feedback_message = "Waiting for a valid sensor acquisition ..."
             return Status.RUNNING
-        if acquired_cas is FrameNotRead.NOTHING_NEW:
+        if read is FrameNotRead.NOTHING_NEW:
             self.iterations_since_last_data += 1
             self.feedback_message = "Waiting for incoming sensor data ..."
             if (
@@ -132,9 +132,9 @@ class CollectionReaderAnnotator(BaseAnnotator):
                 self.iterations_since_last_data = 0
             return Status.RUNNING
 
-        if acquired_cas.query is None and pipeline.cas.query is not None:
-            acquired_cas.query = pipeline.cas.query
-        pipeline.create_new_cas(acquired_cas=acquired_cas)
+        if read.query is None and pipeline.cas.query is not None:
+            read.query = pipeline.cas.query
+        pipeline.create_new_cas(acquired_cas=read)
         self.iterations_since_last_data = 0
         time_difference = default_timer() - self.start_timer
         self.start_timer = None
