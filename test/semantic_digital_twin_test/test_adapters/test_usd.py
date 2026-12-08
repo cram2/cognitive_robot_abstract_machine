@@ -1291,6 +1291,163 @@ def test_flat_diffuse_color_gives_every_mesh_its_own_color():
     assert second_mesh.color == Color.from_red_green_blue(red=0.9, green=0.5)
 
 
+# %% inputs connected to the material's interface
+
+
+def connect_to_material_interface(
+    *,
+    stage: Usd.Stage,
+    shader_input: ShaderInputDefinition,
+    value_type: Sdf.ValueTypeName,
+    value: Any,
+) -> Any:
+    """
+    Authors ``value`` on an input of the quad's material and connects the shader's input
+    to it, so the shader's input has no value of its own.
+
+    :return: The value as the stage stores it.
+    """
+    material = UsdShade.Material(stage.GetPrimAtPath("/object/material"))
+    interface_input = material.CreateInput(shader_input.identifier, value_type)
+    interface_input.Set(value)
+    material_shader(stage).CreateInput(
+        shader_input.identifier, value_type
+    ).ConnectToSource(interface_input)
+    return interface_input.Get()
+
+
+def test_create_mesh_shape_reads_an_omni_pbr_colour_from_the_material_interface():
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniPBRShaderReader.shader_identifier
+    )
+    linear_color = connect_to_material_interface(
+        stage=stage,
+        shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Color3f,
+        value=Gf.Vec3f(0.9, 0.5, 0.1),
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    red, green, blue = linear_to_srgb(linear_color)
+    assert shape.color == Color.from_red_green_blue(red=red, green=green, blue=blue)
+
+
+def test_create_mesh_shape_reads_an_omni_pbr_texture_from_the_material_interface(
+    red_texture,
+):
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniPBRShaderReader.shader_identifier
+    )
+    connect_to_material_interface(
+        stage=stage,
+        shader_input=OmniPBRInput.DIFFUSE_TEXTURE,
+        value_type=Sdf.ValueTypeNames.Asset,
+        value=red_texture.file_path,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert texture_color(shape) == red_texture.color
+
+
+def test_create_mesh_shape_reads_a_preview_surface_colour_from_the_material_interface():
+    stage = build_stage_with_a_quad_bound_to_a_preview_surface()
+    linear_color = connect_to_material_interface(
+        stage=stage,
+        shader_input=PreviewSurfaceInput.DIFFUSE_COLOR,
+        value_type=Sdf.ValueTypeNames.Color3f,
+        value=Gf.Vec3f(0.9, 0.5, 0.1),
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    red, green, blue = linear_to_srgb(linear_color)
+    assert shape.color == Color.from_red_green_blue(red=red, green=green, blue=blue)
+
+
+# %% values outside what a screen shows
+
+
+def test_create_mesh_shape_shows_a_colour_brighter_than_white_at_full_brightness():
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniPBRShaderReader.shader_identifier
+    )
+    linear_color = author_value(
+        shader=material_shader(stage),
+        shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Color3f,
+        value=Gf.Vec3f(2.0, 0.5, 0.1),
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    _, green, blue = linear_to_srgb(linear_color)
+    assert shape.color == Color.from_red_green_blue(red=1.0, green=green, blue=blue)
+
+
+def test_create_mesh_shape_shows_an_opacity_above_one_as_fully_opaque():
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniPBRShaderReader.shader_identifier
+    )
+    shader = material_shader(stage)
+    author_value(
+        shader=shader,
+        shader_input=OmniPBRInput.ENABLE_OPACITY,
+        value_type=Sdf.ValueTypeNames.Bool,
+        value=True,
+    )
+    author_value(
+        shader=shader,
+        shader_input=OmniPBRInput.OPACITY_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=1.5,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == 1.0
+
+
+def test_create_mesh_shape_shows_glass_passing_more_light_than_reaches_it_as_clear():
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniGlassShaderReader.shader_identifier
+    )
+    author_value(
+        shader=material_shader(stage),
+        shader_input=OmniGlassInput.GLASS_COLOR,
+        value_type=Sdf.ValueTypeNames.Color3f,
+        value=Gf.Vec3f(2.0, 2.0, 2.0),
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == 0.0
+
+
+def test_create_mesh_shape_shows_glass_of_an_index_of_refraction_below_one_as_reflecting_nothing():
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniGlassShaderReader.shader_identifier
+    )
+    shader = material_shader(stage)
+    linear_color = author_value(
+        shader=shader,
+        shader_input=OmniGlassInput.GLASS_COLOR,
+        value_type=Sdf.ValueTypeNames.Color3f,
+        value=Gf.Vec3f(0.9, 0.5, 0.1),
+    )
+    author_value(
+        shader=shader,
+        shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=-1.0,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == pytest.approx(1.0 - np.mean(linear_color))
+
+
 # %% triangulation
 
 

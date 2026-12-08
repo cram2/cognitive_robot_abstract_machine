@@ -489,9 +489,7 @@ class UnstatedDiffuseColor(DiffuseColor):
     def create_mesh(
         self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
-        return Mesh.from_trimesh(
-            mesh=part, origin=HomogeneousTransformationMatrix3Dimensional()
-        )
+        return Mesh.from_trimesh(mesh=part)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -508,9 +506,7 @@ class FlatDiffuseColor(DiffuseColor):
     def create_mesh(
         self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
-        mesh = Mesh.from_trimesh(
-            mesh=part, origin=HomogeneousTransformationMatrix3Dimensional()
-        )
+        mesh = Mesh.from_trimesh(mesh=part)
         mesh.color = copy(self.color)
         return mesh
 
@@ -544,7 +540,6 @@ class TexturedDiffuseColor(DiffuseColor):
             )
         return Mesh.from_trimesh(
             mesh=part,
-            origin=HomogeneousTransformationMatrix3Dimensional(),
             uv=self.texture_transform.map_to_texture(
                 texture_coordinates=texture_coordinates
             ),
@@ -604,9 +599,27 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
         """
         :return: The value authored on the shader input, or the input's default.
         """
-        authored_input = self.shader.GetInput(shader_input.identifier)
-        value = authored_input.Get() if authored_input else None
+        value = self._input_value(
+            usd_input=self.shader.GetInput(shader_input.identifier)
+        )
         return shader_input.default if value is None else value
+
+    @staticmethod
+    def _input_value(*, usd_input: UsdShade.Input) -> Any:
+        """
+        :return: The value of the input, its own or the one an input of the material
+            it is connected to holds; ``None`` if the input is invalid or has none.
+        """
+        if not usd_input:
+            return None
+        return next(
+            (
+                value
+                for attribute in usd_input.GetValueProducingAttributes()
+                if (value := attribute.Get()) is not None
+            ),
+            None,
+        )
 
     @staticmethod
     def _create_flat_diffuse_color(
@@ -615,12 +628,16 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
         """
         :param linear_color: The red, green and blue light the shader states, linear.
         :param opacity: The opacity the surface is shown with.
-        :return: The colour, encoded as sRGB, shown with the opacity.
+        :return: The colour, encoded as sRGB, shown with the opacity; channels and
+            opacity are limited to zero to one, the range a screen shows.
         """
-        red, green, blue = linear_to_srgb(linear_color)
+        red, green, blue = np.clip(linear_to_srgb(linear_color), 0.0, 1.0)
         return FlatDiffuseColor(
             color=Color.from_red_green_blue(
-                red=red, green=green, blue=blue, opacity=opacity
+                red=red,
+                green=green,
+                blue=blue,
+                opacity=float(np.clip(opacity, 0.0, 1.0)),
             )
         )
 
@@ -636,13 +653,13 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
             return opacity
         return 1.0 if opacity >= threshold else 0.0
 
-    @staticmethod
-    def _resolved_texture_path(*, texture_input: UsdShade.Input) -> str | None:
+    @classmethod
+    def _resolved_texture_path(cls, *, texture_input: UsdShade.Input) -> str | None:
         """
         :return: The resolved path of the image a texture input names, ``None`` if it
             names none or the image cannot be found.
         """
-        asset_path = texture_input.Get() if texture_input else None
+        asset_path = cls._input_value(usd_input=texture_input)
         if asset_path is None or not asset_path.resolvedPath:
             return None
         return asset_path.resolvedPath
@@ -663,8 +680,12 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
         diffuse_input = self.shader.GetInput(
             PreviewSurfaceInput.DIFFUSE_COLOR.identifier
         )
-        texture_source = diffuse_input.GetConnectedSource() if diffuse_input else None
-        if texture_source is None:
+        texture_outputs = (
+            diffuse_input.GetValueProducingAttributes(shaderOutputsOnly=True)
+            if diffuse_input
+            else []
+        )
+        if not texture_outputs:
             return self._create_flat_diffuse_color(
                 linear_color=self._read_value(
                     shader_input=PreviewSurfaceInput.DIFFUSE_COLOR
@@ -676,7 +697,7 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
                     ),
                 ),
             )
-        texture_shader = UsdShade.Shader(texture_source[0])
+        texture_shader = UsdShade.Shader(texture_outputs[0].GetPrim())
         texture_file_path = self._resolved_texture_path(
             texture_input=texture_shader.GetInput(UVTextureInput.FILE.identifier)
         )
@@ -749,8 +770,10 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
 
     def read_diffuse_color(self) -> DiffuseColor:
         linear_glass_color = self._read_value(shader_input=OmniGlassInput.GLASS_COLOR)
-        index_of_refraction = self._read_value(
-            shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION
+        # No glass slows light below its speed in vacuum, index of refraction 1.
+        index_of_refraction = max(
+            self._read_value(shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION),
+            1.0,
         )
         surface_reflectance = (
             (index_of_refraction - 1) / (index_of_refraction + 1)
