@@ -5,6 +5,7 @@ Recording a run, writing it as a bundle, and saving, trimming or discarding it.
 from __future__ import annotations
 
 import importlib
+import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -403,6 +404,10 @@ def test_a_further_run_is_kept_while_a_reader_holds_unsaved_edits(
     assert [run.task for run in saved_runs(bundle)] == ["first", "second"]
 
 
+@pytest.mark.skipif(
+    os.geteuid() == 0,
+    reason="root writes a database file that denies every permission",
+)
 def test_a_refused_further_run_leaves_the_earlier_runs(publisher, kitchen, locations):
     carry_milk(kitchen, publisher)
     publisher.finish_recording()
