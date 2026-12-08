@@ -46,6 +46,7 @@ libraries = [
     "krrood_spatial_math",
     "krrood_compute_resources",
     "krrood_synchronization",
+    "krrood_image",
     "version",
     "cognitive_robot_abstract_machine",
 ]

@@ -347,7 +347,7 @@ def main():
             "https://github.com/pr2-config-iai/pr2_controllers.git",
             "ros-jazzy-main",
             "pr2_controllers",
-            # only pr2_controllers_msgs, the gripper action of the PR2
+            # exclude everything except pr2_controllers_msgs, the gripper action of the PR2
             [
                 "ethercat_trigger_controllers",
                 "joint_trajectory_action",

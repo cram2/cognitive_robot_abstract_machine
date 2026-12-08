@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from krrood.patterns.classproperty import classproperty
+import krrood_image.color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Point3Dimensional,
@@ -187,7 +188,7 @@ class PerceptionBelief:
     @staticmethod
     def _compute_dominant_belief_color(
         *, hypothesis: ObjectHypothesis
-    ) -> geometry.Color | None:
+    ) -> krrood_image.color.Color | None:
         """
         :param hypothesis: The hypothesis.
         :return: The color covering the largest part of ``hypothesis``, or None if no
@@ -204,7 +205,7 @@ class PerceptionBelief:
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[
             Color[dominant_color.color.upper()]
         ]
-        return geometry.Color.from_rgba(
+        return krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 
