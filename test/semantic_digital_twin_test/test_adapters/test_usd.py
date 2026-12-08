@@ -81,7 +81,7 @@ from .usd_stages import (
     build_stage_with_scaled_mesh,
     build_stage_with_a_face_varying_uv_seam,
     build_stage_with_a_quad_bound_to_a_preview_surface,
-    build_stage_with_a_quad_bound_to_an_mdl_shader,
+    build_stage_with_a_quad_bound_to_a_material_definition_language_shader,
     build_stage_with_textured_mesh,
     build_stage_with_two_material_subsets,
 )
@@ -949,7 +949,7 @@ def test_parse_gives_a_body_one_shape_per_texture_of_its_mesh(
 def material_shader(stage) -> UsdShade.Shader:
     """
     The surface shader of the material the quad of
-    :func:`build_stage_with_a_quad_bound_to_an_mdl_shader` and
+    :func:`build_stage_with_a_quad_bound_to_a_material_definition_language_shader` and
     :func:`build_stage_with_a_quad_bound_to_a_preview_surface` is bound to.
     """
     return UsdShade.Shader(stage.GetPrimAtPath("/object/material/Shader"))
@@ -971,7 +971,7 @@ def author_color(
 
 
 def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     color = author_color(
@@ -985,7 +985,7 @@ def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
 
 
 def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
 
@@ -999,7 +999,7 @@ def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored(
 def test_create_mesh_shape_applies_the_diffuse_texture_of_an_omni_pbr_material(
     red_texture,
 ):
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     material_shader(stage).CreateInput(
@@ -1015,10 +1015,11 @@ def test_create_mesh_shape_scales_then_translates_the_uvs_as_omni_pbr_does(
     red_texture,
 ):
     """
-    OmniPBR looks a corner's ``st`` up in its texture at ``st * texture_scale +
-    texture_translate``; the quad's ``st`` equals its corners' x and y.
+    OmniPBR looks a corner up in its texture at its texture coordinates times
+    ``texture_scale`` plus ``texture_translate``; the quad's texture coordinates equal
+    its corners' x and y.
     """
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
@@ -1037,15 +1038,16 @@ def test_create_mesh_shape_scales_then_translates_the_uvs_as_omni_pbr_does(
     [shape] = build_subset_mesh_shapes(stage)
 
     mesh = shape.unscaled_mesh
-    st_per_vertex = mesh.vertices[:, :2]
+    texture_coordinates_per_vertex = mesh.vertices[:, :2]
     np.testing.assert_allclose(
         mesh.visual.uv,
-        st_per_vertex * np.array(scale.Get()) + np.array(translation.Get()),
+        texture_coordinates_per_vertex * np.array(scale.Get())
+        + np.array(translation.Get()),
     )
 
 
 def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniGlassShaderReader.shader_identifier
     )
     color = author_color(
@@ -1058,8 +1060,9 @@ def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
 
 
 def test_create_mesh_shape_reads_a_material_whose_surface_drives_only_mdl():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        OmniPBRShaderReader.shader_identifier, render_context=USDRenderContext.MDL
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniPBRShaderReader.shader_identifier,
+        render_context=USDRenderContext.MATERIAL_DEFINITION_LANGUAGE,
     )
     color = author_color(
         shader=material_shader(stage),
@@ -1083,7 +1086,9 @@ def test_create_mesh_shape_shows_the_flat_diffuse_colour_of_a_preview_surface():
 
 
 def test_create_mesh_shape_leaves_the_colour_of_an_unknown_mdl_shader_unstated():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader("OmniSurface")
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        "OmniSurface"
+    )
 
     [shape] = build_subset_mesh_shapes(stage)
 
@@ -1111,7 +1116,7 @@ def author_value(
 
 
 def test_create_mesh_shape_shows_the_opacity_of_an_omni_pbr_material():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
@@ -1134,7 +1139,7 @@ def test_create_mesh_shape_shows_the_opacity_of_an_omni_pbr_material():
 
 
 def test_create_mesh_shape_keeps_an_omni_pbr_material_opaque_unless_opacity_is_enabled():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     author_value(
@@ -1150,7 +1155,7 @@ def test_create_mesh_shape_keeps_an_omni_pbr_material_opaque_unless_opacity_is_e
 
 
 def test_create_mesh_shape_keeps_an_omni_pbr_material_with_an_opacity_texture_opaque():
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
@@ -1182,7 +1187,7 @@ def test_create_mesh_shape_keeps_an_omni_pbr_material_with_an_opacity_texture_op
 def test_create_mesh_shape_cuts_an_omni_pbr_materials_opacity_at_its_threshold(
     opacity, threshold, shown_opacity
 ):
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
@@ -1229,14 +1234,14 @@ def test_create_mesh_shape_shows_an_omni_glass_pane_as_opaque_as_the_light_it_ho
     A pane of index of refraction 1.5 reflects 4 % of the light at each of its two
     surfaces, and its colour (0.9, 0.5, 0.1) lets half of the rest through.
     """
-    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniGlassShaderReader.shader_identifier
     )
     shader = material_shader(stage)
     author_color(shader=shader, shader_input=OmniGlassInput.GLASS_COLOR)
     author_value(
         shader=shader,
-        shader_input=OmniGlassInput.GLASS_IOR,
+        shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION,
         value_type=Sdf.ValueTypeNames.Float,
         value=1.5,
     )
@@ -1249,7 +1254,7 @@ def test_create_mesh_shape_shows_an_omni_glass_pane_as_opaque_as_the_light_it_ho
 def test_flat_diffuse_color_gives_every_mesh_its_own_color():
     diffuse_color = FlatDiffuseColor(color=Color.from_rgba(red=0.9, green=0.5))
     first_mesh, second_mesh = (
-        diffuse_color.create_mesh(part=trimesh.creation.box(), st=None)
+        diffuse_color.create_mesh(part=trimesh.creation.box(), texture_coordinates=None)
         for _ in range(2)
     )
 

@@ -292,7 +292,7 @@ class USDRenderContext(StrEnum):
     The output every renderer reads unless it has one of its own.
     """
 
-    MDL = "mdl"
+    MATERIAL_DEFINITION_LANGUAGE = "mdl"
     """
     The output of NVIDIA's Material Definition Language, which Omniverse writes.
     """
@@ -374,12 +374,13 @@ class OmniPBRInput(ShaderInputDefinition, Enum):
 
     TEXTURE_SCALE = ("texture_scale", (1.0, 1.0))
     """
-    The factor on a corner's ``st`` before the texture lookup.
+    The factor on a corner's texture coordinates before the texture lookup.
     """
 
     TEXTURE_TRANSLATE = ("texture_translate", (0.0, 0.0))
     """
-    The offset added to a corner's scaled ``st`` before the texture lookup.
+    The offset added to a corner's scaled texture coordinates before the texture
+    lookup.
     """
 
     ENABLE_OPACITY = ("enable_opacity", False)
@@ -414,7 +415,7 @@ class OmniGlassInput(ShaderInputDefinition, Enum):
     The colour of the light the glass lets through.
     """
 
-    GLASS_IOR = ("glass_ior", 1.491)
+    GLASS_INDEX_OF_REFRACTION = ("glass_ior", 1.491)
     """
     The index of refraction of the glass.
     """
@@ -423,7 +424,7 @@ class OmniGlassInput(ShaderInputDefinition, Enum):
 @dataclass(frozen=True, kw_only=True)
 class TextureTransform:
     """
-    The map from a face corner's ``st`` to where the texture is looked up: scaled per
+    The map from a face corner's texture coordinates to where the texture is looked up: scaled per
     axis, then translated.
     """
 
@@ -447,12 +448,15 @@ class TextureTransform:
     The offset added to the scaled ``t``.
     """
 
-    def map_to_texture(self, *, st: NDArray[np.float64]) -> NDArray[np.float64]:
+    def map_to_texture(
+        self, *, texture_coordinates: NDArray[np.float64]
+    ) -> NDArray[np.float64]:
         """
-        :param st: An ``(n, 2)`` array of face corners' ``st``.
+        :param texture_coordinates: An ``(n, 2)`` array of face corners' texture
+            coordinates.
         :return: The ``(n, 2)`` texture coordinates the corners are looked up at.
         """
-        return st * np.array([self.scale_u, self.scale_v]) + np.array(
+        return texture_coordinates * np.array([self.scale_u, self.scale_v]) + np.array(
             [self.translation_u, self.translation_v]
         )
 
@@ -466,11 +470,12 @@ class DiffuseColor(ABC):
 
     @abstractmethod
     def create_mesh(
-        self, *, part: trimesh.Trimesh, st: NDArray[np.float64] | None
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
         """
         :param part: Faces of a USD mesh that show this colour.
-        :param st: The ``st`` of the part's face corners, ``None`` if the mesh has none.
+        :param texture_coordinates: The texture coordinates of the part's face corners,
+            ``None`` if the mesh has none.
         :return: The part as a shape that shows this colour.
         """
 
@@ -482,7 +487,7 @@ class UnstatedDiffuseColor(DiffuseColor):
     """
 
     def create_mesh(
-        self, *, part: trimesh.Trimesh, st: NDArray[np.float64] | None
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
         return Mesh.from_trimesh(
             mesh=part, origin=HomogeneousTransformationMatrix3Dimensional()
@@ -501,7 +506,7 @@ class FlatDiffuseColor(DiffuseColor):
     """
 
     def create_mesh(
-        self, *, part: trimesh.Trimesh, st: NDArray[np.float64] | None
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
         mesh = Mesh.from_trimesh(
             mesh=part, origin=HomogeneousTransformationMatrix3Dimensional()
@@ -513,7 +518,7 @@ class FlatDiffuseColor(DiffuseColor):
 @dataclass(frozen=True, kw_only=True)
 class TexturedDiffuseColor(DiffuseColor):
     """
-    A texture image laid over the surface by the face corners' ``st``.
+    A texture image laid over the surface by the face corners' texture coordinates.
     """
 
     texture_file_path: str
@@ -523,22 +528,26 @@ class TexturedDiffuseColor(DiffuseColor):
 
     texture_transform: TextureTransform = field(default_factory=TextureTransform)
     """
-    Where a corner's ``st`` looks the image up.
+    Where a corner's texture coordinates look the image up.
     """
 
     def create_mesh(
-        self, *, part: trimesh.Trimesh, st: NDArray[np.float64] | None
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
         """
-        :meth:`DiffuseColor.create_mesh`, where a part without ``st`` cannot be laid
+        :meth:`DiffuseColor.create_mesh`, where a part without texture coordinates cannot be laid
         out on the image and keeps the default colour.
         """
-        if st is None:
-            return UnstatedDiffuseColor().create_mesh(part=part, st=st)
+        if texture_coordinates is None:
+            return UnstatedDiffuseColor().create_mesh(
+                part=part, texture_coordinates=texture_coordinates
+            )
         return Mesh.from_trimesh(
             mesh=part,
             origin=HomogeneousTransformationMatrix3Dimensional(),
-            uv=self.texture_transform.map_to_texture(st=st),
+            uv=self.texture_transform.map_to_texture(
+                texture_coordinates=texture_coordinates
+            ),
             texture_file_path=self.texture_file_path,
         )
 
@@ -570,7 +579,7 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
             shader of that kind.
         """
         shader_identifier = shader.GetShaderId() or shader.GetSourceAssetSubIdentifier(
-            USDRenderContext.MDL
+            USDRenderContext.MATERIAL_DEFINITION_LANGUAGE
         )
         reader_type = next(
             (
@@ -726,7 +735,9 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
     def read_diffuse_color(self) -> DiffuseColor:
         color = self._read_color(shader_input=OmniGlassInput.GLASS_COLOR)
         linear_glass_color = self._read_value(shader_input=OmniGlassInput.GLASS_COLOR)
-        index_of_refraction = self._read_value(shader_input=OmniGlassInput.GLASS_IOR)
+        index_of_refraction = self._read_value(
+            shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION
+        )
         surface_reflectance = (
             (index_of_refraction - 1) / (index_of_refraction + 1)
         ) ** 2
@@ -868,7 +879,7 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         triangle_faces = np.repeat(
             np.arange(len(face_vertex_counts)), np.maximum(face_vertex_counts - 2, 0)
         )
-        st_per_corner = self._uv_coordinates(mesh_prim=self.prim)
+        texture_coordinates_per_corner = self._uv_coordinates(mesh_prim=self.prim)
 
         shapes = []
         faces_by_color = self._faces_by_diffuse_color(
@@ -885,10 +896,10 @@ class USDMeshShapeBuilder(USDShapeBuilder):
             shapes.append(
                 diffuse_color.create_mesh(
                     part=part,
-                    st=(
+                    texture_coordinates=(
                         None
-                        if st_per_corner is None
-                        else st_per_corner[corners.reshape(-1)]
+                        if texture_coordinates_per_corner is None
+                        else texture_coordinates_per_corner[corners.reshape(-1)]
                     ),
                 )
             )

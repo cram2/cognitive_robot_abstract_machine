@@ -183,10 +183,10 @@ def build_stage_with_textured_mesh(texture_file_path: str) -> Usd.Stage:
     mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
     mesh.CreateFaceVertexCountsAttr([4])
     mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3])
-    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+    texture_coordinates = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
         "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.varying
     )
-    st.Set([(0, 0), (1, 0), (1, 1), (0, 1)])
+    texture_coordinates.Set([(0, 0), (1, 0), (1, 1), (0, 1)])
     material = _define_textured_material(stage, "/object/material", texture_file_path)
     _bind(mesh.GetPrim(), material)
     return stage
@@ -206,10 +206,10 @@ def build_stage_with_a_face_varying_uv_seam(texture_file_path: str) -> Usd.Stage
     mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
     mesh.CreateFaceVertexCountsAttr([3, 3])
     mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 0, 2, 3])
-    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+    texture_coordinates = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
         "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.faceVarying
     )
-    st.Set([(0, 0), (1, 0), (1, 1), (5, 5), (6, 6), (5, 6)])
+    texture_coordinates.Set([(0, 0), (1, 0), (1, 1), (5, 5), (6, 6), (5, 6)])
     material = _define_textured_material(stage, "/object/material", texture_file_path)
     _bind(mesh.GetPrim(), material)
     return stage
@@ -239,10 +239,10 @@ def build_stage_with_two_material_subsets(
     mesh.CreatePointsAttr(points)
     mesh.CreateFaceVertexCountsAttr([4, 4])
     mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3, 1, 4, 5, 2])
-    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+    texture_coordinates = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
         "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex
     )
-    st.Set([(x, y) for x, y, _ in points])
+    texture_coordinates.Set([(x, y) for x, y, _ in points])
     left_material = _define_textured_material(
         stage, "/object/left_material", left_texture_file_path
     )
@@ -269,14 +269,14 @@ def _define_unit_quad(stage: Usd.Stage) -> UsdGeom.Mesh:
     mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
     mesh.CreateFaceVertexCountsAttr([3, 3])
     mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 0, 2, 3])
-    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+    texture_coordinates = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
         "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.faceVarying
     )
-    st.Set([(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)])
+    texture_coordinates.Set([(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)])
     return mesh
 
 
-def build_stage_with_a_quad_bound_to_an_mdl_shader(
+def build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
     sub_identifier: str, *, render_context: str = ""
 ) -> Usd.Stage:
     """
