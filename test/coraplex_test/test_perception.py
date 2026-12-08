@@ -478,7 +478,8 @@ def test_detection_corrects_a_grasp_planned_before_it(pr2_apartment_context):
     """
     What the whole seam is for: the plan is expanded (and the grasp planned) against
     whatever pose the world happened to hold, and the detection that runs afterwards
-    moves the grasp with the object.
+    moves the grasp with the object. The lift starts from wherever the hand closed, so
+    it is not aimed at the object and is left out.
 
     Without this, a wrong prior in the world silently aims the reach at empty space.
     """
@@ -499,7 +500,7 @@ def test_detection_corrects_a_grasp_planned_before_it(pr2_apartment_context):
         grasp_candidate=milk.grasp_candidates()[0],
         arm=view.right_arm,
     )
-    targets = [
+    *targets, _lift = [
         node.goal_pose
         for node in motion_nodes_of(plan, extensions)
         if isinstance(node, CartesianPose)

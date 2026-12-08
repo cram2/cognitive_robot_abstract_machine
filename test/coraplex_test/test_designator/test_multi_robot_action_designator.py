@@ -2644,7 +2644,8 @@ class CupForEachArm:
         """
         :return: The actions that set each cup down to the side of where it is now, the
             first far away and the second close by, so that one gripper opens while the
-            other arm is still on its way.
+            other arm is still on its way. Far away is as far as Tiago's left arm reaches
+            while the right one moves too.
         """
         return [
             PlaceAction(
@@ -2658,7 +2659,7 @@ class CupForEachArm:
                     target_frame=self.world.root,
                 ),
             )
-            for pick_up, sideways_distance in zip(self.pick_ups, [0.3, -0.02])
+            for pick_up, sideways_distance in zip(self.pick_ups, [0.2, -0.02])
         ]
 
 
