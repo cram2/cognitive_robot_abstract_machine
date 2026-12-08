@@ -22,6 +22,7 @@ from typing_extensions import Any, Generic, Self, Sequence, TypeVar
 from krrood.class_diagrams.mocking import MockedClass, MockedModule
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.random_events.interval import Bound, SimpleInterval
 from krrood.utils import recursive_subclasses
 from krrood_image.color import Color
 
@@ -601,6 +602,15 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
             return None
         return reader_type(shader=shader)
 
+    @classproperty
+    def range_shown_on_screen(cls) -> SimpleInterval:
+        """
+        The values a colour channel or an opacity takes on a screen.
+        """
+        return SimpleInterval.from_data(
+            lower=0.0, upper=1.0, left=Bound.CLOSED, right=Bound.CLOSED
+        )
+
     @abstractmethod
     def read_diffuse_color(self) -> DiffuseColor:
         """
@@ -634,23 +644,28 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
             None,
         )
 
-    @staticmethod
+    @classmethod
     def _create_flat_diffuse_color(
-        *, linear_color: Sequence[float], opacity: float
+        cls, *, linear_color: Sequence[float], opacity: float
     ) -> FlatDiffuseColor:
         """
         :param linear_color: The red, green and blue light the shader states, linear.
         :param opacity: The opacity the surface is shown with.
         :return: The colour, encoded as sRGB, shown with the opacity; channels and
-            opacity are limited to zero to one, the range a screen shows.
+            opacity are limited to :attr:`range_shown_on_screen`.
         """
-        red, green, blue = np.clip(linear_to_srgb(linear_color), 0.0, 1.0)
+        red, green, blue = (
+            cls.range_shown_on_screen.nearest_contained_value(value=float(channel))
+            for channel in linear_to_srgb(linear_color)
+        )
         return FlatDiffuseColor(
             color=Color.from_red_green_blue(
                 red=red,
                 green=green,
                 blue=blue,
-                opacity=float(np.clip(opacity, 0.0, 1.0)),
+                opacity=cls.range_shown_on_screen.nearest_contained_value(
+                    value=float(opacity)
+                ),
             )
         )
 
@@ -781,12 +796,22 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
     def shader_identifier(cls) -> str:
         return "OmniGlass"
 
+    @classproperty
+    def physical_index_of_refraction(cls) -> SimpleInterval:
+        """
+        The indices of refraction a glass can have: none slows light below its speed
+        in vacuum.
+        """
+        return SimpleInterval.from_data(
+            lower=1.0, upper=math.inf, left=Bound.CLOSED, right=Bound.OPEN
+        )
+
     def read_diffuse_color(self) -> DiffuseColor:
         linear_glass_color = self._read_value(shader_input=OmniGlassInput.GLASS_COLOR)
-        # No glass slows light below its speed in vacuum, index of refraction 1.
-        index_of_refraction = max(
-            self._read_value(shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION),
-            1.0,
+        index_of_refraction = self.physical_index_of_refraction.nearest_contained_value(
+            value=float(
+                self._read_value(shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION)
+            )
         )
         surface_reflectance = (
             (index_of_refraction - 1) / (index_of_refraction + 1)
