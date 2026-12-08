@@ -1,6 +1,6 @@
 """
 Fixtures of the tests of RoboKudo's statechart nodes: two cameras whose frames the test
-delivers, and an executor running perception nodes with the perception frame context its
+delivers, and an executor running perception nodes with the perception context its
 context holds.
 """
 
@@ -13,7 +13,7 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from semantic_digital_twin.world import World
 
-from robokudo.statechart.perception_frame_context import PerceptionFrameContext
+from robokudo.statechart.perception_context import PerceptionContext
 
 from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 
@@ -38,7 +38,7 @@ def second_camera_of_the_test() -> CameraDeliveringFramesOfTheTest:
     return CameraDeliveringFramesOfTheTest()
 
 
-# %% executor and perception frame context
+# %% executor and perception context
 
 
 @pytest.fixture()
@@ -48,12 +48,12 @@ def statechart_executor(
 ) -> StatechartExecutor:
     """
     :return: An executor ticking statecharts in a context on an empty world that holds
-        a :class:`.PerceptionFrameContext` with :func:`camera_of_the_test` and
-        :func:`second_camera_of_the_test` and no perception frame.
+        a :class:`.PerceptionContext` with :func:`camera_of_the_test` and
+        :func:`second_camera_of_the_test` and no CAS.
     """
     context = StatechartContext(world=World())
     context.add_extension(
-        extension=PerceptionFrameContext(
+        extension=PerceptionContext(
             camera_interfaces={
                 CameraName.CAMERA_OF_THE_TEST: camera_of_the_test,
                 CameraName.SECOND_CAMERA_OF_THE_TEST: second_camera_of_the_test,
@@ -64,12 +64,12 @@ def statechart_executor(
 
 
 @pytest.fixture()
-def perception_frame_context(
+def perception_context(
     statechart_executor: StatechartExecutor,
-) -> PerceptionFrameContext:
+) -> PerceptionContext:
     """
-    :return: The perception frame context of :func:`statechart_executor`'s context.
+    :return: The perception context of :func:`statechart_executor`'s context.
     """
     return statechart_executor.context.require_extension(
-        extension_type=PerceptionFrameContext
+        extension_type=PerceptionContext
     )

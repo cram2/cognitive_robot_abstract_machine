@@ -1,7 +1,6 @@
 """
-Tests for :class:`.PerceptionFrameContext`, which holds the CAS of the perception frame
-of every perception pipeline, and for :class:`.PerceptionPipeline`, whose nodes work on
-the perception frame captured in it.
+Tests for :class:`.PerceptionContext`, which holds the CAS of every perception pipeline,
+and for :class:`.PerceptionPipeline`, whose nodes work on the CAS it holds.
 """
 
 from __future__ import annotations
@@ -19,15 +18,16 @@ from semantic_digital_twin.world import World
 
 from robokudo.cas import CAS
 from robokudo.statechart.exceptions import (
-    NoPerceptionFrameCaptured,
+    NoCasInPipeline,
     NotInPerceptionPipeline,
 )
-from robokudo.statechart.perception_frame_context import PerceptionFrameContext
+from robokudo.statechart.nodes import PerceptionPipeline
+from robokudo.statechart.perception_context import PerceptionContext
 
 from ._annotator_mimics import (
     AnnotationReleasedByTheTest,
     AnnotatorRecordingItsCAS,
-    NodeCapturingAPerceptionFrame,
+    NodeReplacingItsPipelinesCas,
     SwitchSetByTheTest,
     ThreadedAnnotatorReleasedByTheTest,
     compile_statechart_holding,
@@ -35,76 +35,73 @@ from ._annotator_mimics import (
     run_until_ended,
     tick_until,
 )
+from ..dataset.camera_mimics import CameraName
 
-# %% the perception frames of the perception frame context
+# %% the CAS of every pipeline
 
 
-def test_a_new_perception_frame_becomes_the_frame_of_its_pipeline() -> None:
-    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
+def test_a_replacing_cas_becomes_the_cas_of_its_pipeline() -> None:
+    perception_context = PerceptionContext(camera_interfaces={})
     pipeline = pipeline_reading_the_camera_of_the_test(nodes=[])
     cas = CAS()
 
-    perception_frame_context.replace_perception_frame(pipeline=pipeline, cas=cas)
+    perception_context.replace_cas(pipeline=pipeline, cas=cas)
 
-    assert perception_frame_context.find_cas(pipeline=pipeline) is cas
+    assert perception_context.find_cas(pipeline=pipeline) is cas
 
 
-def test_every_new_perception_frame_takes_the_next_id() -> None:
-    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
+def test_every_replacing_cas_takes_the_next_id() -> None:
+    perception_context = PerceptionContext(camera_interfaces={})
     pipeline = pipeline_reading_the_camera_of_the_test(nodes=[])
     first_cas = CAS()
     second_cas = CAS()
 
-    perception_frame_context.replace_perception_frame(pipeline=pipeline, cas=first_cas)
-    perception_frame_context.replace_perception_frame(pipeline=pipeline, cas=second_cas)
+    perception_context.replace_cas(pipeline=pipeline, cas=first_cas)
+    perception_context.replace_cas(pipeline=pipeline, cas=second_cas)
 
     assert second_cas.cas_id == first_cas.cas_id + 1
 
 
-def test_the_perception_frames_of_two_pipelines_are_kept_apart() -> None:
-    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
+def test_the_cas_of_two_pipelines_are_kept_apart() -> None:
+    perception_context = PerceptionContext(camera_interfaces={})
     first_pipeline = pipeline_reading_the_camera_of_the_test(nodes=[])
     second_pipeline = pipeline_reading_the_camera_of_the_test(nodes=[])
     first_cas = CAS()
     second_cas = CAS()
 
-    perception_frame_context.replace_perception_frame(
-        pipeline=first_pipeline, cas=first_cas
-    )
-    perception_frame_context.replace_perception_frame(
-        pipeline=second_pipeline, cas=second_cas
-    )
+    perception_context.replace_cas(pipeline=first_pipeline, cas=first_cas)
+    perception_context.replace_cas(pipeline=second_pipeline, cas=second_cas)
 
     assert [
-        perception_frame_context.find_cas(pipeline=first_pipeline),
-        perception_frame_context.find_cas(pipeline=second_pipeline),
+        perception_context.find_cas(pipeline=first_pipeline),
+        perception_context.find_cas(pipeline=second_pipeline),
     ] == [first_cas, second_cas]
 
 
-def test_a_pipeline_has_no_perception_frame_before_its_first_capture() -> None:
-    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
+def test_a_pipeline_holds_no_cas_before_its_first_replacement() -> None:
+    perception_context = PerceptionContext(camera_interfaces={})
 
-    with pytest.raises(NoPerceptionFrameCaptured):
-        perception_frame_context.find_cas(
+    with pytest.raises(NoCasInPipeline):
+        perception_context.find_cas(
             pipeline=pipeline_reading_the_camera_of_the_test(nodes=[])
         )
 
 
-def test_a_dropped_perception_frame_is_gone() -> None:
-    perception_frame_context = PerceptionFrameContext(camera_interfaces={})
+def test_a_dropped_cas_is_gone() -> None:
+    perception_context = PerceptionContext(camera_interfaces={})
     pipeline = pipeline_reading_the_camera_of_the_test(nodes=[])
-    perception_frame_context.replace_perception_frame(pipeline=pipeline, cas=CAS())
+    perception_context.replace_cas(pipeline=pipeline, cas=CAS())
 
-    perception_frame_context.drop_perception_frame(pipeline=pipeline)
+    perception_context.drop_cas(pipeline=pipeline)
 
-    with pytest.raises(NoPerceptionFrameCaptured):
-        perception_frame_context.find_cas(pipeline=pipeline)
+    with pytest.raises(NoCasInPipeline):
+        perception_context.find_cas(pipeline=pipeline)
 
 
 # %% compiling perception pipelines and their nodes
 
 
-def test_a_pipeline_is_compiled_only_in_a_context_holding_a_perception_frame_context() -> (
+def test_a_pipeline_is_compiled_only_in_a_context_holding_a_perception_context() -> (
     None
 ):
     statechart_executor = StatechartExecutor(context=StatechartContext(world=World()))
@@ -113,7 +110,7 @@ def test_a_pipeline_is_compiled_only_in_a_context_holding_a_perception_frame_con
         compile_statechart_holding(
             statechart_executor=statechart_executor,
             node=pipeline_reading_the_camera_of_the_test(
-                nodes=[NodeCapturingAPerceptionFrame()]
+                nodes=[NodeReplacingItsPipelinesCas()]
             ),
         )
 
@@ -127,13 +124,13 @@ def test_an_annotator_outside_any_pipeline_is_refused_when_its_statechart_compil
         )
 
 
-# %% annotating the perception frame of the pipeline
+# %% annotating the CAS of the pipeline
 
 
-def test_an_annotator_before_any_capture_of_its_pipeline_raises_that_no_perception_frame_was_captured(
+def test_an_annotator_before_its_pipeline_holds_a_cas_raises_that_there_is_none(
     statechart_executor: StatechartExecutor,
 ) -> None:
-    with pytest.raises(NoPerceptionFrameCaptured):
+    with pytest.raises(NoCasInPipeline):
         run_until_ended(
             statechart_executor=statechart_executor,
             node=pipeline_reading_the_camera_of_the_test(
@@ -142,25 +139,25 @@ def test_an_annotator_before_any_capture_of_its_pipeline_raises_that_no_percepti
         )
 
 
-def test_a_pipeline_starts_without_the_perception_frame_of_its_previous_run(
+def test_a_pipeline_starts_without_the_cas_of_its_previous_run(
     statechart_executor: StatechartExecutor,
-    perception_frame_context: PerceptionFrameContext,
+    perception_context: PerceptionContext,
 ) -> None:
     pipeline = pipeline_reading_the_camera_of_the_test(
         nodes=[AnnotatorRecordingItsCAS()]
     )
-    perception_frame_context.replace_perception_frame(pipeline=pipeline, cas=CAS())
+    perception_context.replace_cas(pipeline=pipeline, cas=CAS())
 
-    with pytest.raises(NoPerceptionFrameCaptured):
+    with pytest.raises(NoCasInPipeline):
         run_until_ended(statechart_executor=statechart_executor, node=pipeline)
 
 
-def test_an_annotator_after_a_capture_annotates_the_captured_perception_frame(
+def test_an_annotator_after_a_replacement_annotates_the_new_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
     annotator = AnnotatorRecordingItsCAS()
     pipeline = pipeline_reading_the_camera_of_the_test(
-        nodes=[NodeCapturingAPerceptionFrame(), annotator]
+        nodes=[NodeReplacingItsPipelinesCas(), annotator]
     )
 
     run_until_ended(statechart_executor=statechart_executor, node=pipeline)
@@ -168,18 +165,18 @@ def test_an_annotator_after_a_capture_annotates_the_captured_perception_frame(
     assert annotator.annotated_cas_instances == [pipeline.cas]
 
 
-def test_a_threaded_annotator_right_after_a_capture_takes_the_captured_perception_frame(
+def test_a_threaded_annotator_right_after_a_replacement_takes_the_new_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
     """
-    A threaded annotator starting in the tick its capture ended takes the CAS that
-    capture made its pipeline's, not the one before it.
+    A threaded annotator starting in the tick the replacement ended takes the new CAS of
+    its pipeline, not the one before it.
     """
     annotation = AnnotationReleasedByTheTest()
     annotation.release.set()
     pipeline = pipeline_reading_the_camera_of_the_test(
         nodes=[
-            NodeCapturingAPerceptionFrame(),
+            NodeReplacingItsPipelinesCas(),
             ThreadedAnnotatorReleasedByTheTest(annotations=[annotation]),
         ]
     )
@@ -189,46 +186,50 @@ def test_a_threaded_annotator_right_after_a_capture_takes_the_captured_perceptio
     assert annotation.cas is pipeline.cas
 
 
-def test_a_capture_midway_gives_only_the_annotators_after_it_a_new_perception_frame(
+def test_a_replacement_midway_gives_only_the_annotators_after_it_the_new_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
-    first_capture = NodeCapturingAPerceptionFrame()
-    annotator_of_the_first_frame = AnnotatorRecordingItsCAS()
-    second_capture = NodeCapturingAPerceptionFrame()
-    annotator_of_the_second_frame = AnnotatorRecordingItsCAS()
+    first_replacement = NodeReplacingItsPipelinesCas()
+    annotator_of_the_first_cas = AnnotatorRecordingItsCAS()
+    second_replacement = NodeReplacingItsPipelinesCas()
+    annotator_of_the_second_cas = AnnotatorRecordingItsCAS()
 
     run_until_ended(
         statechart_executor=statechart_executor,
         node=pipeline_reading_the_camera_of_the_test(
             nodes=[
-                first_capture,
-                annotator_of_the_first_frame,
-                second_capture,
-                annotator_of_the_second_frame,
+                first_replacement,
+                annotator_of_the_first_cas,
+                second_replacement,
+                annotator_of_the_second_cas,
             ]
         ),
     )
 
     assert [
-        annotator_of_the_first_frame.annotated_cas_instances,
-        annotator_of_the_second_frame.annotated_cas_instances,
-    ] == [first_capture.captured_cas_instances, second_capture.captured_cas_instances]
+        annotator_of_the_first_cas.annotated_cas_instances,
+        annotator_of_the_second_cas.annotated_cas_instances,
+    ] == [
+        first_replacement.replacement_cas_instances,
+        second_replacement.replacement_cas_instances,
+    ]
 
 
-def test_annotators_of_pipelines_running_in_parallel_annotate_their_own_pipelines_frame(
+def test_annotators_of_pipelines_running_in_parallel_annotate_their_own_pipelines_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
     """
-    Both pipelines capture in the same tick, so the annotators after the captures run
-    while the other pipeline holds a frame of its own.
+    Both pipelines replace their CAS in the same tick, so the annotators after the
+    replacements run while the other pipeline holds a CAS of its own.
     """
     first_annotator = AnnotatorRecordingItsCAS()
     second_annotator = AnnotatorRecordingItsCAS()
     first_pipeline = pipeline_reading_the_camera_of_the_test(
-        nodes=[NodeCapturingAPerceptionFrame(), first_annotator]
+        nodes=[NodeReplacingItsPipelinesCas(), first_annotator]
     )
-    second_pipeline = pipeline_reading_the_camera_of_the_test(
-        nodes=[NodeCapturingAPerceptionFrame(), second_annotator]
+    second_pipeline = PerceptionPipeline(
+        camera_name=CameraName.SECOND_CAMERA_OF_THE_TEST,
+        nodes=[NodeReplacingItsPipelinesCas(), second_annotator],
     )
 
     run_until_ended(
@@ -242,17 +243,17 @@ def test_annotators_of_pipelines_running_in_parallel_annotate_their_own_pipeline
     ] == [[first_pipeline.cas], [second_pipeline.cas]]
 
 
-def test_a_nested_pipeline_gives_its_annotators_a_frame_of_their_own(
+def test_a_nested_pipeline_gives_its_annotators_a_cas_of_their_own(
     statechart_executor: StatechartExecutor,
 ) -> None:
     annotator_in_the_nested_pipeline = AnnotatorRecordingItsCAS()
     nested_pipeline = pipeline_reading_the_camera_of_the_test(
-        nodes=[NodeCapturingAPerceptionFrame(), annotator_in_the_nested_pipeline]
+        nodes=[NodeReplacingItsPipelinesCas(), annotator_in_the_nested_pipeline]
     )
     annotator_after_the_nested_pipeline = AnnotatorRecordingItsCAS()
     outer_pipeline = pipeline_reading_the_camera_of_the_test(
         nodes=[
-            NodeCapturingAPerceptionFrame(),
+            NodeReplacingItsPipelinesCas(),
             nested_pipeline,
             annotator_after_the_nested_pipeline,
         ]
@@ -269,20 +270,20 @@ def test_a_nested_pipeline_gives_its_annotators_a_frame_of_their_own(
 # %% restarts
 
 
-def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_perception_frame(
+def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
     """
-    The annotation a restart superseded worked on the perception frame captured before
-    the restart, and its outcome does not decide the annotator's, although it ends last.
+    The annotation a restart superseded worked on the CAS its pipeline held before the
+    restart, and its outcome does not decide the annotator's, although it ends last.
     """
-    capture = NodeCapturingAPerceptionFrame()
+    replacement = NodeReplacingItsPipelinesCas()
     superseded_annotation = AnnotationReleasedByTheTest(annotation_succeeds=False)
     latest_annotation = AnnotationReleasedByTheTest()
     annotator = ThreadedAnnotatorReleasedByTheTest(
         annotations=[superseded_annotation, latest_annotation]
     )
-    pipeline = pipeline_reading_the_camera_of_the_test(nodes=[capture, annotator])
+    pipeline = pipeline_reading_the_camera_of_the_test(nodes=[replacement, annotator])
     restart = SwitchSetByTheTest()
     statechart = Statechart(context=statechart_executor.context)
     statechart.add_node(node=restart)
@@ -318,4 +319,4 @@ def test_a_restarted_threaded_annotator_keeps_only_the_outcome_on_the_latest_per
     assert [
         superseded_annotation.cas,
         latest_annotation.cas,
-    ] == capture.captured_cas_instances
+    ] == replacement.replacement_cas_instances

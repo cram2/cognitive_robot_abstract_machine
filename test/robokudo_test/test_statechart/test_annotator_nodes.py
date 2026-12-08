@@ -1,6 +1,6 @@
 """
 Tests for :class:`~robokudo.statechart.nodes.AnnotatorNode`, which annotates the CAS of
-its pipeline's perception frame on the tick thread, and
+its pipeline on the tick thread, and
 :class:`~robokudo.statechart.nodes.ThreadedAnnotatorNode`, which annotates it in a
 thread of its own without holding up the ticks.
 """
@@ -23,7 +23,7 @@ from ._annotator_mimics import (
     AnnotationReleasedByTheTest,
     AnnotatorRaising,
     AnnotatorRecordingItsCAS,
-    NodeCapturingAPerceptionFrame,
+    NodeReplacingItsPipelinesCas,
     ThreadedAnnotatorReleasedByTheTest,
     compile_statechart_holding,
     pipeline_reading_the_camera_of_the_test,
@@ -33,12 +33,12 @@ from ._annotator_mimics import (
 # %% running one annotator
 
 
-def pipeline_annotating_a_new_frame(*, annotator: StatechartNode) -> PerceptionPipeline:
+def pipeline_annotating_a_new_cas(*, annotator: StatechartNode) -> PerceptionPipeline:
     """
-    :return: A pipeline that captures a perception frame, then runs `annotator`.
+    :return: A pipeline that replaces its CAS, then runs `annotator`.
     """
     return pipeline_reading_the_camera_of_the_test(
-        nodes=[NodeCapturingAPerceptionFrame(), annotator]
+        nodes=[NodeReplacingItsPipelinesCas(), annotator]
     )
 
 
@@ -46,12 +46,12 @@ def run_annotator_until_ended(
     *, statechart_executor: StatechartExecutor, annotator: StatechartNode
 ) -> PerceptionPipeline:
     """
-    Tick a statechart holding only the :func:`pipeline_annotating_a_new_frame` of
+    Tick a statechart holding only the :func:`pipeline_annotating_a_new_cas` of
     `annotator` until the pipeline ended.
 
     :return: The pipeline.
     """
-    pipeline = pipeline_annotating_a_new_frame(annotator=annotator)
+    pipeline = pipeline_annotating_a_new_cas(annotator=annotator)
     run_until_ended(statechart_executor=statechart_executor, node=pipeline)
     return pipeline
 
@@ -71,7 +71,7 @@ def released_annotation(
 # %% annotating on the tick thread
 
 
-def test_an_annotator_returning_true_succeeds_on_its_pipelines_perception_frame(
+def test_an_annotator_returning_true_succeeds_on_its_pipelines_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
     annotator = AnnotatorRecordingItsCAS()
@@ -120,7 +120,7 @@ def test_an_error_of_an_annotator_is_raised_out_of_the_tick(
 # %% annotating in a thread
 
 
-def test_a_threaded_annotator_returning_true_succeeds_on_its_pipelines_perception_frame(
+def test_a_threaded_annotator_returning_true_succeeds_on_its_pipelines_cas(
     statechart_executor: StatechartExecutor,
 ) -> None:
     annotation = released_annotation()
@@ -184,7 +184,7 @@ def test_the_ticks_go_on_while_a_threaded_annotator_annotates(
     annotator = ThreadedAnnotatorReleasedByTheTest(annotations=[annotation])
     compile_statechart_holding(
         statechart_executor=statechart_executor,
-        node=pipeline_annotating_a_new_frame(annotator=annotator),
+        node=pipeline_annotating_a_new_cas(annotator=annotator),
     )
 
     for _ in range(5):

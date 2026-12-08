@@ -1,5 +1,5 @@
 """
-Annotator nodes with fixed, simple behaviour, a node capturing perception frames, a
+Annotator nodes with fixed, simple behaviour, a node replacing its pipeline's CAS, a
 pipeline on the camera of the test, a switch the test sets, and compiling and ticking
 statecharts, for the tests of RoboKudo's statechart nodes.
 """
@@ -161,29 +161,29 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
         return annotation.annotation_succeeds
 
 
-# %% capturing perception frames
+# %% replacing the CAS of the pipeline
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NodeCapturingAPerceptionFrame(SucceedsOnObservingTrue, PerceptionStatechartNode):
+class NodeReplacingItsPipelinesCas(SucceedsOnObservingTrue, PerceptionStatechartNode):
     """
-    Replaces the perception frame of its pipeline with one on a fresh CAS whenever it is
-    ticked, as a camera reader does once a capture succeeded.
+    Replaces the CAS of its pipeline with a new one whenever it is ticked, as a camera
+    reader does once it read a frame.
     """
 
-    captured_cas_instances: list[CAS] = field(default_factory=list)
+    replacement_cas_instances: list[CAS] = field(default_factory=list)
     """
-    The CAS of every perception frame this node captured, in order.
+    Every CAS this node gave its pipeline, in order.
     """
 
     def on_tick(self) -> ObservationStateValue:
         """
-        Capture a perception frame, make it the one of this node's pipeline and observe
-        that it was captured.
+        Replace the CAS of this node's pipeline with a new one and observe that it was
+        replaced.
         """
         cas = CAS()
-        self.captured_cas_instances.append(cas)
-        self.find_perception_pipeline().replace_perception_frame(cas=cas)
+        self.replacement_cas_instances.append(cas)
+        self.find_perception_pipeline().replace_cas(cas=cas)
         return ObservationStateValue.TRUE
 
 
