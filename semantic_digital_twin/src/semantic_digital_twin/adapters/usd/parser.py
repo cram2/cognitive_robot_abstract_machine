@@ -81,12 +81,8 @@ logger = logging.getLogger(__name__)
 
 # %% pxr fallbacks
 #
-# Usd.Prim, Usd.Stage, and Gf.Matrix4d are used below as dataclass field types.
-# Leaving Usd/Gf unbound when usd-core is missing crashes any code that resolves
-# this module's type hints (e.g. ORM/class-diagram generation), not just code that
-# actually parses a USD stage. Binding them to these mocks keeps every annotation
-# resolvable; actually parsing a stage still fails loudly, via
-# krrood.class_diagrams.mocking.MockedClass.
+# Without usd-core, the pxr types this module annotates fields with are bound to mocks,
+# so ORM generation can still resolve its type hints; parsing a stage fails loudly.
 
 
 @dataclass(kw_only=True)
@@ -129,6 +125,22 @@ class _MockedGfModule(MockedModule):
     Matrix4d: type[_MockedGfMatrix4d] = _MockedGfMatrix4d
 
 
+@dataclass(kw_only=True)
+class _MockedUsdShadeShader(MockedClass):
+    """
+    Mocked class for UsdShade.Shader in pxr.
+    """
+
+
+@dataclass(kw_only=True)
+class _MockedUsdShadeModule(MockedModule):
+    """
+    Mocked module for pxr.UsdShade.
+    """
+
+    Shader: type[_MockedUsdShadeShader] = _MockedUsdShadeShader
+
+
 try:
     from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 except ImportError:
@@ -138,6 +150,7 @@ except ImportError:
     )
     Usd = _MockedUSDModule()
     Gf = _MockedGfModule()
+    UsdShade = _MockedUsdShadeModule()
 
 try:
     from pxr import UsdSemantics
