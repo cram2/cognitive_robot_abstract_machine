@@ -312,7 +312,7 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
                 update = from_json(
                     received.content,
                     **WorldEntityWithIDKwargsTracker.from_world(
-                        self.statechart.context.world
+                        world=self.statechart.context.world
                     ).create_kwargs(),
                     **DeserializedNodeTracker.from_statechart(
                         statechart=self.statechart
