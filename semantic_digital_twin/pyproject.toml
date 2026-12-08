@@ -69,6 +69,7 @@ dependencies = [
     "krrood-serialization>=26.11.0",
     "krrood-symbolic-math>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
+    "krrood_image>=26.11.0",
     "krrood_synchronization>=26.11.0",
     "physics_simulators>=26.11.0",
 ]
@@ -95,6 +96,7 @@ version = {attr = "semantic_digital_twin._version.__version__"}
 [dependency-groups]
 workspace = [
     "krrood",
+    "krrood_image",
     "krrood_spatial_math",
     "krrood_synchronization",
     "physics_simulators",
