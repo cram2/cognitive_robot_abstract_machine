@@ -78,13 +78,14 @@ jobs:
           krrood check --since HEAD^1
 
       - name: Install usd-core
-        if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
+        if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') || contains(fromJSON(inputs.libraries), 'cramera_bridge') }}
         env:
           UV_CACHE_DIR: /opt/ros/.uv_cache
         run: |
           cd cognitive_robot_abstract_machine
           source /opt/ros/cram-env/bin/activate
-          # Optional for semantic_digital_twin, so its USD tests only run where it is installed
+          # Optional for semantic_digital_twin and cramera-bridge, so their USD tests only
+          # run where it is installed
           uv pip install usd-core
 
       - name: Restore cache

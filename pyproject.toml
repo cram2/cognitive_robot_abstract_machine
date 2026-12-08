@@ -23,6 +23,7 @@ dependencies = [
   "physics_simulators>=26.11.0",
   "experiments>=26.11.0",
   "segmind>=26.11.0",
+  "cramera-bridge>=26.11.0",
   "krrood_spatial_math>=26.11.0",
   "krrood_compute_resources>=26.11.0",
   "krrood_synchronization>=26.11.0",
@@ -46,6 +47,8 @@ dev = [
     "mypy>=1.8",
     "krrood-development-tools>=26.11.0",
     "krrood-probabilistic-models[gui]>=26.11.0",
+    # cramera's laboratory plugin, whose bundle cramera-bridge's laboratory tests read
+    "cramera-laboratory==1.0.0",
 ]
 
 ros = [
@@ -121,6 +124,7 @@ members = [
   "robokudo",
   "experiments",
   "segmind",
+  "cramera_bridge",
   "domain_models/krrood_spatial_math",
   "domain_models/krrood_compute_resources",
   "domain_models/krrood_synchronization",
@@ -150,10 +154,16 @@ krrood-probabilistic-models = { workspace = true }
 robokudo              = { workspace = true }
 physics_simulators    = { workspace = true }
 segmind               = { workspace = true }
+cramera-bridge        = { workspace = true }
 experiments           = { workspace = true }
 krrood_spatial_math   = { workspace = true }
 krrood_compute_resources = { workspace = true }
 krrood_synchronization = { workspace = true }
+# The cramera viewer and its protocol, which cramera-bridge builds on, are not published
+# to an index: they are installed from the cramera repository at the commit named here.
+cramera          = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/viewer", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
+cramera-protocol = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/protocol", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
+cramera-laboratory = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/plugins/laboratory", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
 krrood_image          = { workspace = true }
 
 [tool.poetry]
@@ -183,6 +193,7 @@ robokudo = { path = "robokudo", develop = true }
 physics_simulators = { path = "physics_simulators", develop = true }
 experiments = { path = "experiments", develop = true }
 segmind = { path = "segmind", develop = true }
+cramera_bridge = { path = "cramera_bridge", develop = true }
 krrood_spatial_math = { path = "domain_models/krrood_spatial_math", develop = true }
 krrood_compute_resources = { path = "domain_models/krrood_compute_resources", develop = true }
 krrood_synchronization = { path = "domain_models/krrood_synchronization", develop = true }
@@ -210,4 +221,7 @@ exclude = [
     '^test/krrood_test/test_ripple_down_rules/test_expert_answers/',
     # the tests, left unchecked
     '^test/',
+    # cramera-bridge, brought in from the cramera repository as it is; its fields and
+    # parameters still go positionally, which its callers in cramera's plugins rely on
+    '^cramera_bridge/',
 ]

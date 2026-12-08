@@ -37,7 +37,7 @@ Probabilistic_model:
 
 cramera:
   - changed-files:
-      - any-glob-to-any-file: ['cramera/**', 'test/cramera_test/**']
+      - any-glob-to-any-file: ['cramera_bridge/**', 'test/cramera_bridge_test/**']
 
 Cramph:
   - changed-files:

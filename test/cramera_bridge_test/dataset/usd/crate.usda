@@ -1,0 +1,14 @@
+#usda 1.0
+(
+    defaultPrim = "crate"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "crate"
+{
+    def Cube "body"
+    {
+        double size = 0.4
+    }
+}
