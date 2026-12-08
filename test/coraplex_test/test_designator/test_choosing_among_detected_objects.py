@@ -53,11 +53,13 @@ class MilkDetection:
         with self.world.modify_world():
             for name in self.milk_names:
                 body = Body(name=name)
-                self.world.add_kinematic_structure_entity(body)
-                self.world.add_connection(
-                    FixedConnection(parent=self.world.root, child=body)
+                self.world.add_kinematic_structure_entity(
+                    kinematic_structure_entity=body
                 )
-                self.world.add_semantic_annotation(Milk(root=body))
+                self.world.add_connection(
+                    connection=FixedConnection(parent=self.world.root, child=body)
+                )
+                self.world.add_semantic_annotation(semantic_annotation=Milk(root=body))
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -160,7 +162,7 @@ def detected_milks(
         of them the one that can be put down.
     """
     world, robot, extensions = apartment_world_pr2_copy_with_context
-    milk_names = [PrefixedName("first_milk"), PrefixedName("second_milk")]
+    milk_names = [PrefixedName(name="first_milk"), PrefixedName(name="second_milk")]
     return DetectedMilks(
         detection=MilkDetection(world=world, milk_names=milk_names),
         placeable_milk_name=milk_names[request.param],
