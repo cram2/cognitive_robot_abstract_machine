@@ -32,6 +32,7 @@ from semantic_digital_twin.datastructures.definitions import (
     TorsoState,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -127,7 +128,8 @@ class PR2Joint(JointName):
 @dataclass(eq=False, kw_only=True)
 class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
     """
-    Kinect V1 camera attached to its RGB optical frame.
+    Kinect V1 camera attached to its RGB optical frame, taking 640 by 480 color images
+    57 by 43 degrees across, as its datasheet gives them.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -153,7 +155,8 @@ class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
                     horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=1.27,
             maximal_height=1.60,

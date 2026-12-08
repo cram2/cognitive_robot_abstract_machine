@@ -285,7 +285,7 @@ def learned_carton_model(carton) -> RelationalCircuitRegistry:
     return RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
             learning_method=JointProbabilityTree(minimum_samples_per_leaf=20)
-        ).fit(grasps, SurfaceGrasp)
+        ).fit(instances=grasps, class_=SurfaceGrasp)
     )
 
 

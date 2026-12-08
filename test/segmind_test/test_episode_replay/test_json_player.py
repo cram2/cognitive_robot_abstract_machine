@@ -36,7 +36,7 @@ def test_json_player_context():
     print("MRO:", type(json_file_player).mro())
     context = StatechartContext(world=world)
     json_file_player.transform_to_stl(
-        f"{Path(segmind.__file__).parent.parent.parent}/resources/fame_episodes/alessandro_sliding_bueno/models"
+        path=f"{Path(segmind.__file__).parent.parent.parent}/resources/fame_episodes/alessandro_sliding_bueno/models"
     )
     EpisodeSceneLoader(world=world).spawn_scene(
         models_dir=f"{Path(segmind.__file__).parent.parent.parent}/resources/fame_episodes/alessandro_sliding_bueno/models/"
