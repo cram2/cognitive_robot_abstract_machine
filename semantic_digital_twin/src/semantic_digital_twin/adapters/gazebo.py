@@ -54,13 +54,13 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Scale,
     Shape,
     Sphere,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.inertial_properties import (
     Inertial,
     InertiaTensor,
@@ -759,7 +759,8 @@ class GazeboParser(WorldModelParser):
         Parses the diffuse color of a ``material`` element.
 
         :param element: The ``material`` element to parse.
-        :return: The color of the material, white if it declares none.
+        :return: The color of the material, white if it declares none, and opaque if its
+            diffuse color gives no opacity.
         """
         if element is None:
             return Color()
@@ -768,7 +769,12 @@ class GazeboParser(WorldModelParser):
         if diffuse is None:
             return Color()
 
-        return Color.from_list(color=[float(value) for value in diffuse.split()])
+        red, green, blue, *opacity = (float(value) for value in diffuse.split())
+        if not opacity:
+            return Color.from_red_green_blue(red=red, green=green, blue=blue)
+        return Color.from_red_green_blue(
+            red=red, green=green, blue=blue, opacity=opacity[0]
+        )
 
     # %% joints
 

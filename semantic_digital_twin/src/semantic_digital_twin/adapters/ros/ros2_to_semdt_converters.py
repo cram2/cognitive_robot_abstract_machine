@@ -31,13 +31,13 @@ from krrood_spatial_math.spatial_types import (
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
-    Color,
     Box,
     Scale,
     Cylinder,
     Sphere,
     Mesh,
 )
+from krrood_image.color import Color
 
 
 @dataclass(kw_only=True)
@@ -243,7 +243,7 @@ class QuaternionToSemDTConverter(
 @dataclass(kw_only=True)
 class ColorToSemDTConverter(Ros2ToSemDTConverter[ColorRGBA, Color]):
     """
-    Converts a ROS color into a color.
+    Converts a ROS color into a color with the same channels and opacity.
     """
 
     @classmethod
@@ -251,7 +251,9 @@ class ColorToSemDTConverter(Ros2ToSemDTConverter[ColorRGBA, Color]):
         """
         Like :meth:`Ros2ToSemDTConverter.convert`; ``world`` is not used.
         """
-        return Color.from_rgba(red=data.r, green=data.g, blue=data.b, opacity=data.a)
+        return Color.from_red_green_blue(
+            red=data.r, green=data.g, blue=data.b, opacity=data.a
+        )
 
 
 @dataclass(kw_only=True)

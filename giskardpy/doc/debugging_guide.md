@@ -26,14 +26,14 @@ A node registers a debug expression by appending it to `artifacts.debug_expressi
 `build_artifacts()` method:
 
 ```python
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from giskardpy.motion_statechart.graph_node import DebugExpression
 
 artifacts.debug_expressions.append(
     DebugExpression(
         name=f"{self.name}/current_normal",
         expression=root_V_tip_normal,
-        color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+        color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
     )
 )
 ```

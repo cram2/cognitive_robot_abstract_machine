@@ -24,7 +24,7 @@ from cognitive_robot_abstract_machine.exceptions import (
 )
 from cognitive_robot_abstract_machine.orm_interfaces import (
     WORKSPACE_ORM_INTERFACES,
-    WorkspaceOrmInterfaces,
+    WorkspaceObjectRelationalMappingInterfaces,
 )
 
 from .pytest_environment import PytestEnvironmentVariable
@@ -142,7 +142,7 @@ class OrmBuild(StrEnum):
             return cls.AUTO
         return cls.named(stated_in_environment, PytestEnvironmentVariable.ORM_BUILD)
 
-    def builds(self, interfaces: WorkspaceOrmInterfaces) -> bool:
+    def builds(self, interfaces: WorkspaceObjectRelationalMappingInterfaces) -> bool:
         """
         Whether this choice has the given interfaces built.
 
@@ -170,7 +170,7 @@ def regenerate_orm_interfaces(package_name: str) -> bool:
     if os.environ.get(PytestEnvironmentVariable.XDIST_WORKER):
         return False
     needed_interfaces = WORKSPACE_ORM_INTERFACES.interfaces_needed_by_package(
-        package_name
+        package_name=package_name
     )
     if not OrmBuild.requested().builds(needed_interfaces):
         return False

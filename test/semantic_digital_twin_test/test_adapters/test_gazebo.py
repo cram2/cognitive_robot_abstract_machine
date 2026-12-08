@@ -46,6 +46,7 @@ class GazeboFixturePaths:
     named_pose_relative_to: str
     model_frame_axis: str
     expressed_in_axis: str
+    diffuse_without_opacity: str
 
 
 @pytest.fixture
@@ -77,6 +78,7 @@ def gazebo_paths():
         named_pose_frame=os.path.join(directory, "named_pose_frame.sdf"),
         named_pose_relative_to=os.path.join(directory, "named_pose_relative_to.sdf"),
         model_frame_axis=os.path.join(directory, "model_frame_axis.sdf"),
+        diffuse_without_opacity=os.path.join(directory, "diffuse_without_opacity.sdf"),
         expressed_in_axis=os.path.join(directory, "expressed_in_axis.sdf"),
     )
 
@@ -227,7 +229,19 @@ class TestSingleModelParsing:
             file_path=gazebo_paths.simple_shapes
         ).create_world()
         box = body_named(world, "link").visual.shapes[0]
-        assert (box.color.R, box.color.G, box.color.B, box.color.A) == (
+        assert (box.color.red, box.color.green, box.color.blue, box.color.opacity) == (
+            0.25,
+            0.5,
+            0.75,
+            1.0,
+        )
+
+    def test_a_material_color_without_opacity_is_opaque(self, gazebo_paths):
+        world = GazeboParser.from_file(
+            file_path=gazebo_paths.diffuse_without_opacity
+        ).create_world()
+        box = body_named(world, "link").visual.shapes[0]
+        assert (box.color.red, box.color.green, box.color.blue, box.color.opacity) == (
             0.25,
             0.5,
             0.75,
