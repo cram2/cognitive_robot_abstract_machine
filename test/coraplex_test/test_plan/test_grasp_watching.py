@@ -41,6 +41,7 @@ from cramph.node import StatechartNode
 from cramph.nodes_for_testing import ConstTrueNode
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.monitors.grasp_monitors import (
+    CancelBecauseObjectNotHeld,
     HoldingObject,
     StillGrasping,
 )
@@ -290,6 +291,25 @@ def test_the_watch_of_a_grasp_is_not_part_of_the_plan(grasp_of_a_carton) -> None
     executor.prepare(statechart=statechart)
 
     assert executor.plan_nodes == [grasp]
+
+
+def test_the_watch_of_a_grasp_runs_at_the_top_level_to_outlive_the_grasp(
+    grasp_of_a_carton,
+) -> None:
+    """
+    The monitors watching a grasp belong to no node of the plan, so ending the grasp
+    does not end them: they still watch while the object is lifted and carried.
+    """
+    grasp, extensions = grasp_of_a_carton
+
+    statechart = prepared_statechart(ExecutorWatchingGrasps, grasp, extensions)
+
+    watch = [
+        node
+        for node in statechart.nodes
+        if isinstance(node, (StillGrasping, HoldingObject, CancelBecauseObjectNotHeld))
+    ]
+    assert [node.parent_node for node in watch] == [None, None, None]
 
 
 # %% what decides whether a grasp holds its object

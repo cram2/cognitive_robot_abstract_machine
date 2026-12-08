@@ -543,7 +543,11 @@ class WatchThatTheGraspHoldsItsObject(PlanTransformation[GraspingAction]):
     """
     Cancels the plan once a grasp of a two-finger gripper does not hold its object,
     watched by :meth:`StillGrasping.from_closing_step` and its
-    :meth:`~StillGrasping.holding` monitor next to the plan.
+    :meth:`~StillGrasping.holding` monitor.
+
+    The monitors run at the top level of the statechart, next to the plan rather than
+    inside the grasp, so they keep watching after the grasp ended, while the object is
+    lifted and carried, until the gripper opens.
 
     It belongs only where a grasped object stops the fingers, so that fingers closing
     past it mean they do not hold it, and not where the fingers follow their commands

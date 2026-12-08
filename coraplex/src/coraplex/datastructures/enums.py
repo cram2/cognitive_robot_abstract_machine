@@ -69,7 +69,7 @@ class GraspOutcome(StrEnum):
     OBJECT_HELD = "object_held"
     """
     The fingers held the object between them from closing on it until the gripper let
-    it go.
+    it go: not held both when they missed it and when it slipped out before then.
     """
 
 
