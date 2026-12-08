@@ -1,0 +1,112 @@
+"""
+Mixins for the parts of an airplane, such as its wings, its rear wing and the two shells
+of its hull.
+"""
+
+from __future__ import annotations
+
+# %% Imports
+
+from dataclasses import dataclass, field
+
+from typing_extensions import TYPE_CHECKING
+
+from krrood.patterns.mixin import Mixin
+from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import (
+    IsPartWholeRelationship,
+)
+from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
+    HasParts,
+)
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+        MotorGrill,
+        RearWing,
+        UnderBody,
+        UpperBody,
+        Wing,
+    )
+
+# %% Parts of airplanes
+
+
+@dataclass(eq=False, kw_only=True)
+class HasWings(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations that are lifted by wings.
+    """
+
+    wings: list[Wing] = field(
+        default_factory=list,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The wings attached to the semantic annotation, at whichever height each of them
+    sits; its rear wings are never among them.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasRearWings(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations that are kept stable by rear wings.
+    """
+
+    rear_wings: list[RearWing] = field(
+        default_factory=list,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The tail pieces attached to the semantic annotation.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasMotorGrills(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations that have grills in front of their motor.
+    """
+
+    motor_grills: list[MotorGrill] = field(
+        default_factory=list,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The motor grills attached to the semantic annotation.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasUpperBody(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations whose hull has an upper shell.
+    """
+
+    upper_body: UpperBody | None = field(
+        default=None,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The upper shell of the hull, once it is attached.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasUnderBody(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations whose hull has an under shell.
+    """
+
+    under_body: UnderBody | None = field(
+        default=None,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The under shell of the hull, once it is attached.
+    """

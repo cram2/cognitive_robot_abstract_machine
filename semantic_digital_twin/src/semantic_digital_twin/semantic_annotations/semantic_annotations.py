@@ -82,6 +82,18 @@ from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasShell,
     HasYolk,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import (
+    HasMotorGrills,
+    HasRearWings,
+    HasUnderBody,
+    HasUpperBody,
+    HasWings,
+)
+from semantic_digital_twin.semantic_annotations.part_whole.vehicle_parts import (
+    HasPropellers,
+    HasWheels,
+    HasWindows,
+)
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
     MaterialElasticity,
@@ -3164,3 +3176,89 @@ class CoffeeMachine(HasRootBody):
     """
 
     _synonyms = {"coffe"}
+
+
+# %% Airplanes
+
+
+@dataclass(eq=False, kw_only=True)
+class Airplane(
+    IsGraspable,
+    HasWings,
+    HasRearWings,
+    HasMotorGrills,
+    HasUpperBody,
+    HasUnderBody,
+    HasWheels,
+    HasPropellers,
+    HasWindows,
+):
+    """
+    An aircraft with fixed wings, built from parts that are attached to its chassis.
+
+    Its root is the chassis body, which on its own already is an airplane; a piece
+    becomes one of its parts only once it is attached.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wing(IsGraspable):
+    """
+    A surface of an airplane that lifts it, whether it sits at the top or at the bottom.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class RearWing(IsGraspable):
+    """
+    The tail piece of an airplane as one part: its flat tail surface, its upright fin and
+    the sleeve it is mounted by. It keeps the airplane stable instead of lifting it.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class MotorGrill(IsGraspable):
+    """
+    The grill in front of the motor of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class UpperBody(IsGraspable):
+    """
+    The upper shell of the hull of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class UnderBody(IsGraspable):
+    """
+    The under shell of the hull of an airplane.
+    """
+
+
+# %% Vehicle parts
+
+
+@dataclass(eq=False, kw_only=True)
+class Wheel(IsGraspable):
+    """
+    A round part that turns about its axle so that what it belongs to can roll, wherever
+    it sits.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Propeller(IsGraspable):
+    """
+    A part with blades that turns about its hub to push air or water, and so drives what
+    it belongs to.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Window(IsGraspable):
+    """
+    A pane set into the outer wall of something to look through; not the opening it
+    fills, which is an :class:`Aperture`.
+    """

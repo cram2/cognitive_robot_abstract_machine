@@ -1,6 +1,6 @@
 """
-Fixtures shared by the semantic_digital_twin tests: worlds, a mesh and database
-sessions.
+Fixtures shared by the semantic_digital_twin tests: worlds, an assembled airplane, a
+mesh and database sessions.
 """
 
 from __future__ import annotations
@@ -39,8 +39,20 @@ from semantic_digital_twin.adapters.package_resolver import (  # noqa: E402
     PackageUriResolver,
 )
 from semantic_digital_twin.adapters.urdf import URDFParser
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Airplane,
+    MotorGrill,
+    Propeller,
+    RearWing,
+    UnderBody,
+    UpperBody,
+    Wheel,
+    Window,
+    Wing,
+)
 
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.geometry import Scale
 
 
 def pytest_configure(config):
@@ -159,3 +171,40 @@ def installed_mesh_file(mesh_package_installer, tmp_path) -> Path:
         is registered in an ament prefix.
     """
     return mesh_package_installer(tmp_path)
+
+
+# %% airplanes
+
+
+@pytest.fixture
+def assembled_airplane_world() -> World:
+    """
+    :return: A world holding an :class:`Airplane` with two wings, two wheels and one of
+        every other kind of part attached to its chassis, each part a small box.
+    """
+    world = World.create_with_root_body(root_body_name="root")
+    part_scale = Scale(x=0.05, y=0.05, z=0.05)
+    with world.modify_world():
+        airplane = Airplane.create_with_new_body_in_world(
+            name="chassis", world=world, scale=Scale(x=0.2, y=0.06, z=0.06)
+        )
+        for index, part_type in enumerate(
+            [
+                Wing,
+                Wing,
+                RearWing,
+                MotorGrill,
+                UpperBody,
+                UnderBody,
+                Wheel,
+                Wheel,
+                Propeller,
+                Window,
+            ]
+        ):
+            airplane.add(
+                part=part_type.create_with_new_body_in_world(
+                    name=f"{part_type.__name__}_{index}", world=world, scale=part_scale
+                )
+            )
+    return world
