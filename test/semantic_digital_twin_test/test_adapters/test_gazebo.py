@@ -238,7 +238,7 @@ class TestSingleModelParsing:
 
     def test_a_material_color_without_opacity_is_opaque(self, gazebo_paths):
         world = GazeboParser.from_file(
-            gazebo_paths.diffuse_without_opacity
+            file_path=gazebo_paths.diffuse_without_opacity
         ).create_world()
         box = body_named(world, "link").visual.shapes[0]
         assert (box.color.red, box.color.green, box.color.blue, box.color.opacity) == (

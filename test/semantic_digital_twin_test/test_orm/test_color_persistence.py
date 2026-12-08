@@ -50,7 +50,9 @@ def test_a_shape_with_a_named_color_is_read_back_with_an_equal_color(
     A shape colored by a named color is stored with that color's channels and read back
     with an equal color.
     """
-    stored_box = to_dao(Box(scale=Scale(1.0, 1.0, 1.0), color=NamedColor.BEIGE.color))
+    stored_box = to_dao(
+        Box(scale=Scale(x=1.0, y=1.0, z=1.0), color=NamedColor.BEIGE.color)
+    )
     with in_memory_session_maker() as session:
         session.add(stored_box)
         session.commit()
