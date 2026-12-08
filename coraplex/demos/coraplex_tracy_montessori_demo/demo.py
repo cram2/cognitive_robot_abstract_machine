@@ -34,7 +34,10 @@ from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     ShapeSortingPiece,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -48,19 +51,19 @@ from semantic_digital_twin.world_description.contact import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Scale,
     Shape,
 )
+from krrood_image.color import NamedColor
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% the pieces
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeSortingPieceSet:
     """
     The loose pieces of the set, with the sizes and colours measured off the real set.
@@ -105,25 +108,27 @@ class ShapeSortingPieceSet:
         return {
             HoleShape.SQUARE: Box(
                 scale=Scale(
-                    self.cube_edge_length, self.cube_edge_length, self.piece_height
+                    x=self.cube_edge_length,
+                    y=self.cube_edge_length,
+                    z=self.piece_height,
                 ),
-                color=Color.CYAN(),
+                color=NamedColor.CYAN.color,
             ),
             HoleShape.CIRCLE: Cylinder(
                 width=self.cylinder_diameter,
                 height=self.piece_height,
-                color=Color.CYAN(),
+                color=NamedColor.CYAN.color,
             ),
             HoleShape.RECTANGLE: Box(
                 scale=Scale(
-                    self.rectangular_prism_width,
-                    self.rectangular_prism_length,
-                    self.piece_height,
+                    x=self.rectangular_prism_width,
+                    y=self.rectangular_prism_length,
+                    z=self.piece_height,
                 ),
-                color=Color.YELLOW(),
+                color=NamedColor.YELLOW.color,
             ),
             HoleShape.TRIANGLE: Mesh.triangular_prism(
-                self.triangular_prism_side, self.piece_height
+                side=self.triangular_prism_side, height=self.piece_height
             ),
         }
 
@@ -131,7 +136,7 @@ class ShapeSortingPieceSet:
 # %% solid bodies
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SolidContact:
     """
     How the solid bodies of the scene push back once something touches them.
@@ -160,7 +165,7 @@ class SolidContact:
     How little the solid bodies give way under load: nearly not at all.
     """
 
-    def with_friction(self, friction: ContactFriction) -> ContactParameters:
+    def contact_parameters(self, *, friction: ContactFriction) -> ContactParameters:
         """
         :param friction: The friction the surface offers.
         :return: The contact of a solid surface offering ``friction``.
@@ -173,7 +178,7 @@ class SolidContact:
 # %% gripping a piece
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PieceGrip:
     """
     How low on a piece the sorting gripper takes hold of it.
@@ -184,7 +189,7 @@ class PieceGrip:
     How far the closed finger pads stay above what a gripped piece stands on.
     """
 
-    def grasp_height(self, gripper: HasTwoFingers) -> float:
+    def grasp_height(self, *, gripper: HasTwoFingers) -> float:
         """
         A grasp is aimed at where the closed fingers meet.
 
@@ -200,7 +205,7 @@ class PieceGrip:
             closed fingers meet.
         """
         tool_frame_above_the_meeting_point = -float(
-            gripper.tool_P_grasp_when_closed.vector3.dot(gripper.approach_axis)
+            gripper.tool_P_grasp_when_closed.vector3.dot(other=gripper.approach_axis)
         )
         return (
             self.closed_pad_clearance
@@ -212,7 +217,7 @@ class PieceGrip:
 # %% the scene
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MontessoriScene:
     """
     Tracy's table, with the shape-sorting board standing on it and a row of loose pieces
@@ -295,7 +300,7 @@ class MontessoriScene:
     """
 
     @staticmethod
-    def sorting_arm(tracy: Tracy) -> Arm:
+    def sorting_arm(*, tracy: Tracy) -> Arm:
         """
         :param tracy: The robot.
         :return: The arm that sorts the pieces: the left one, as in every Tracy demo in
@@ -315,17 +320,19 @@ class MontessoriScene:
 
         :return: The world.
         """
-        world = URDFParser.from_file(Tracy.get_ros_file_path()).create_world()
-        tracy = Tracy.from_world(world)
-        self.solid_contact.with_friction(ContactFriction()).apply_to(
-            world.bodies_with_collision
+        world = URDFParser.from_file(file_path=Tracy.get_ros_file_path()).create_world()
+        tracy = Tracy.from_world(world=world)
+        self.solid_contact.contact_parameters(friction=ContactFriction()).apply_to(
+            bodies=world.bodies_with_collision
         )
         for arm in tracy.all_arms:
-            arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
-        self.populate(world)
+            arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+                world=world
+            )
+        self.populate(world=world)
         return world
 
-    def populate(self, world: World) -> None:
+    def populate(self, *, world: World) -> None:
         """
         Stand the shape-sorting board and the loose pieces on Tracy's table.
 
@@ -334,45 +341,52 @@ class MontessoriScene:
 
         :param world: The world holding Tracy.
         """
-        [tracy] = world.get_semantic_annotations_by_type(Tracy)
-        grasp_height = self.grip.grasp_height(self.sorting_arm(tracy).end_effector)
+        [tracy] = world.get_semantic_annotations_by_type(semantic_annotation_type=Tracy)
+        grasp_height = self.grip.grasp_height(
+            gripper=self.sorting_arm(tracy=tracy).end_effector
+        )
         with world.modify_world():
-            self._stand_the_board(world)
+            self._stand_the_board(world=world)
             for index, (hole, shape) in enumerate(self.pieces.shapes().items()):
                 piece = self._stand_piece(
-                    world,
-                    PrefixedName(f"{hole}_piece"),
-                    shape,
-                    self.piece_row_start_y + index * self.piece_row_spacing,
-                    grasp_height,
+                    world=world,
+                    name=PrefixedName(name=f"{hole}_piece"),
+                    shape=shape,
+                    row_y=self.piece_row_start_y + index * self.piece_row_spacing,
+                    grasp_height=grasp_height,
                 )
                 self.holes_of_pieces[piece] = hole
 
-    def _stand_the_board(self, world: World) -> None:
+    def _stand_the_board(self, *, world: World) -> None:
         """
         Bolt the board to the table straight in front of Tracy.
 
         :param world: The world being built, already open for modification.
         """
-        self.board = self.shape_sorting_board.body(PrefixedName("shape_sorting_board"))
-        self.solid_contact.with_friction(ContactFriction()).apply_to([self.board])
-        world.add_kinematic_structure_entity(self.board)
+        self.board = self.shape_sorting_board.body(
+            name=PrefixedName(name="shape_sorting_board")
+        )
+        self.solid_contact.contact_parameters(friction=ContactFriction()).apply_to(
+            bodies=[self.board]
+        )
+        world.add_kinematic_structure_entity(kinematic_structure_entity=self.board)
         world.add_connection(
-            FixedConnection.create_with_dofs(
+            connection=FixedConnection.create_with_dofs(
                 world=world,
                 parent=world.root,
                 child=self.board,
-                name=PrefixedName("shape_sorting_board_connection"),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    self.board_x,
-                    self.board_y,
-                    self.table_top_z - self.shape_sorting_board.geometry.bottom,
+                name=PrefixedName(name="shape_sorting_board_connection"),
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=self.board_x,
+                    y=self.board_y,
+                    z=self.table_top_z - self.shape_sorting_board.geometry.bottom,
                 ),
             )
         )
 
     def _stand_piece(
         self,
+        *,
         world: World,
         name: PrefixedName,
         shape: Shape,
@@ -390,37 +404,39 @@ class MontessoriScene:
         :return: The piece.
         """
         body = Body(name=name)
-        shape.origin = HomogeneousTransformationMatrix(reference_frame=body)
-        body.collision = ShapeCollection([shape], reference_frame=body)
-        body.visual = ShapeCollection([copy.deepcopy(shape)], reference_frame=body)
-        world.add_kinematic_structure_entity(body)
+        shape.origin = HomogeneousTransformationMatrix3Dimensional(reference_frame=body)
+        body.collision = ShapeCollection(shapes=[shape], reference_frame=body)
+        body.visual = ShapeCollection(
+            shapes=[copy.deepcopy(shape)], reference_frame=body
+        )
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
         world.add_connection(
-            Connection6DoF.create_with_dofs(
+            connection=Connection6DoF.create_with_dofs(
                 world=world,
                 parent=world.root,
                 child=body,
-                name=PrefixedName(f"{name.name}_connection"),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    self.piece_row_x,
-                    row_y,
-                    self.table_top_z
+                name=PrefixedName(name=f"{name.name}_connection"),
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=self.piece_row_x,
+                    y=row_y,
+                    z=self.table_top_z
                     + self.resting_clearance
                     + self.pieces.piece_height / 2,
                 ),
             )
         )
-        self.solid_contact.with_friction(
-            ContactParameters.create_for_grasped_object().friction
-        ).apply_to([body])
+        self.solid_contact.contact_parameters(
+            friction=ContactParameters.create_for_grasped_object().friction
+        ).apply_to(bodies=[body])
         piece = ShapeSortingPiece(root=body, grasp_height=grasp_height)
-        world.add_semantic_annotations([piece])
+        world.add_semantic_annotations(semantic_annotations=[piece])
         return piece
 
 
 # %% the plan
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeSortingPlan:
     """
     The plan that picks every piece of a scene up in turn and lets it go over the hole
@@ -438,7 +454,7 @@ class ShapeSortingPlan:
     than being pushed against the lid.
     """
 
-    def build(self, context: StatechartContext) -> Statechart:
+    def build(self, *, context: StatechartContext) -> Statechart:
         """
         The plan begins by parking the arms: a simulated Tracy starts parked already,
         the real one wherever it was left.
@@ -447,7 +463,7 @@ class ShapeSortingPlan:
         :return: The statechart that sorts the pieces.
         """
         robot = context.require_extension(extension_type=RobotAccess).robot
-        sorting_arm = self.scene.sorting_arm(robot)
+        sorting_arm = self.scene.sorting_arm(tracy=robot)
         actions = [ParkArmsAction(arms=robot.all_arms)]
         for piece, hole in self.scene.holes_of_pieces.items():
             [grasp] = piece.grasp_candidates()
@@ -456,7 +472,7 @@ class ShapeSortingPlan:
                 PlaceAction(
                     arm=sorting_arm,
                     graspable=piece,
-                    goal_pose=self.release_pose_over(hole, context.world),
+                    goal_pose=self.release_pose_over(hole=hole, world=context.world),
                 )
             )
         actions.append(ParkArmsAction(arms=robot.all_arms))
@@ -464,7 +480,7 @@ class ShapeSortingPlan:
         statechart.add_node(node=Sequence(nodes=actions))
         return statechart
 
-    def release_pose_over(self, hole: HoleShape, world: World) -> Pose:
+    def release_pose_over(self, *, hole: HoleShape, world: World) -> Pose3Dimensional:
         """
         :param hole: The hole a piece is sorted into.
         :param world: The world the board stands in.
@@ -473,23 +489,23 @@ class ShapeSortingPlan:
             stood in, which is the hole's.
         """
         center = self.scene.shape_sorting_board.geometry.hole_of_shape(
-            hole
+            shape=hole
         ).bounds.center
-        board_T_release = Pose.from_xyz_rpy(
-            center.x,
-            center.y,
-            self.scene.shape_sorting_board.geometry.lid_top
+        board_T_release = Pose3Dimensional.from_xyz_rpy(
+            x=center.x,
+            y=center.y,
+            z=self.scene.shape_sorting_board.geometry.lid_top
             + self.release_height
             + self.scene.pieces.piece_height / 2,
             reference_frame=self.scene.board,
         )
-        return world.transform(board_T_release, world.root)
+        return world.transform(spatial_object=board_T_release, target_frame=world.root)
 
 
 # %% running it
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DemoRunner(ABC):
     """
     Carries the sorting plan out in one way: physically simulated, kinematically

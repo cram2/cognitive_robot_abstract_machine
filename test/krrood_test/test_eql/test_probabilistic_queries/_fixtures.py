@@ -1,13 +1,13 @@
 from dataclasses import dataclass
 
-from probabilistic_model.distributions.uniform import UniformDistribution
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     leaf,
 )
-from random_events.interval import closed
-from random_events.variable import Continuous
+from krrood.random_events.interval import closed
+from krrood.random_events.variable import Continuous
 
 
 @dataclass(kw_only=True)
@@ -34,9 +34,9 @@ def build_three_independent_variables_circuit() -> tuple:
     on `c`, and vice versa -- used throughout test_probabilistic_queries/ to check EQL
     results against the same operation called directly on the circuit.
     """
-    var_a = Continuous("Coin.a")
-    var_b = Continuous("Coin.b")
-    var_c = Continuous("Coin.c")
+    var_a = Continuous(name="Coin.a")
+    var_b = Continuous(name="Coin.b")
+    var_c = Continuous(name="Coin.c")
 
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)

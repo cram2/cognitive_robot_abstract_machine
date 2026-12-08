@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cognitive-robot-abstract-machine"
 description = "Meta-package that wires local subprojects together"
 requires-python = ">=3.12,<3.13"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 readme = "README.md"
 authors = [{ name = "AICOR Institute", email = "you@example.com" }]
@@ -14,20 +14,19 @@ authors = [{ name = "AICOR Institute", email = "you@example.com" }]
 # Add dependencies on all workspace members by their distribution names
 # uv will resolve these to editable installs via [tool.uv.sources]
 dependencies = [
-  "coraplex>=26.10.0",
-  "giskardpy>=26.10.0",
-  "cramph>=26.10.0",
-  "semantic_digital_twin>=26.10.0",
-  "krrood>=26.10.0",
-  "random-events>=26.10.0",
-  "probabilistic_model>=26.10.0",
-  "robokudo>=26.10.0",
-  "physics_simulators>=26.10.0",
-  "experiments>=26.10.0",
-  "segmind>=26.10.0",
-  "krrood_spatial_math>=26.10.0",
-  "krrood_compute_resources>=26.10.0",
-  "krrood_synchronization>=26.10.0",
+  "coraplex>=26.11.0",
+  "giskardpy>=26.11.0",
+  "cramph>=26.11.0",
+  "semantic_digital_twin>=26.11.0",
+  "krrood>=26.11.0",
+  "robokudo>=26.11.0",
+  "physics_simulators>=26.11.0",
+  "experiments>=26.11.0",
+  "segmind>=26.11.0",
+  "krrood_spatial_math>=26.11.0",
+  "krrood_compute_resources>=26.11.0",
+  "krrood_synchronization>=26.11.0",
+  "krrood_image>=26.11.0",
   "ipykernel>=7.2.0",
   "lark-parser>=0.12.0",
   "tqdm"
@@ -45,7 +44,15 @@ dev = [
     "treon",
     "bokeh",
     "mypy>=1.8",
-    "krrood-development-tools",
+    "krrood-development-tools>=26.11.0",
+    "krrood-probabilistic-models[gui]>=26.11.0",
+]
+
+ros = [
+    "catkin_pkg",
+    "empy==3.3.4",  # ROS 2 needs empy 3.x; empy 4 breaks rosidl (module name: em)
+    "numpy>2",  # rosidl_generator_py
+    "setuptools>=68",  # ament_package / ament_cmake_core
 ]
 
 doc = [
@@ -74,6 +81,12 @@ doc = [
 ]
 
 [tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "cognitive_robot_abstract_machine/_version.py" },
+]
 # make treon require docopt-ng instead of the unmaintained docopt
 override-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt-ng"] },
@@ -102,15 +115,16 @@ members = [
   "krrood/krrood-rdr",
   "krrood/krrood-ontomatic",
   "krrood/krrood-development-tools",
-  "random_events",
-  "probabilistic_model",
+  "krrood/krrood-random-events",
+  "krrood/krrood-probabilistic-models",
   "physics_simulators",
   "robokudo",
   "experiments",
   "segmind",
   "domain_models/krrood_spatial_math",
   "domain_models/krrood_compute_resources",
-  "domain_models/krrood_synchronization"
+  "domain_models/krrood_synchronization",
+  "domain_models/krrood_image"
 ]
 
 [tool.uv.sources]
@@ -131,8 +145,8 @@ krrood-probabilistic = { workspace = true }
 krrood-rdr = { workspace = true }
 krrood-ontomatic = { workspace = true }
 krrood-development-tools = { workspace = true }
-probabilistic_model   = { workspace = true }
-random_events         = { workspace = true }
+krrood-random-events = { workspace = true }
+krrood-probabilistic-models = { workspace = true }
 robokudo              = { workspace = true }
 physics_simulators    = { workspace = true }
 segmind               = { workspace = true }
@@ -140,6 +154,7 @@ experiments           = { workspace = true }
 krrood_spatial_math   = { workspace = true }
 krrood_compute_resources = { workspace = true }
 krrood_synchronization = { workspace = true }
+krrood_image          = { workspace = true }
 
 [tool.poetry]
 package-mode = false
@@ -162,8 +177,8 @@ krrood-probabilistic = { path = "krrood/krrood-probabilistic", develop = true }
 krrood-rdr = { path = "krrood/krrood-rdr", develop = true }
 krrood-ontomatic = { path = "krrood/krrood-ontomatic", develop = true }
 krrood-development-tools = { path = "krrood/krrood-development-tools", develop = true }
-random_events = { path = "random_events", develop = true }
-probabilistic_model = { path = "probabilistic_model", develop = true }
+krrood-random-events = { path = "krrood/krrood-random-events", develop = true }
+krrood-probabilistic-models = { path = "krrood/krrood-probabilistic-models", develop = true }
 robokudo = { path = "robokudo", develop = true }
 physics_simulators = { path = "physics_simulators", develop = true }
 experiments = { path = "experiments", develop = true }
@@ -171,6 +186,7 @@ segmind = { path = "segmind", develop = true }
 krrood_spatial_math = { path = "domain_models/krrood_spatial_math", develop = true }
 krrood_compute_resources = { path = "domain_models/krrood_compute_resources", develop = true }
 krrood_synchronization = { path = "domain_models/krrood_synchronization", develop = true }
+krrood_image = { path = "domain_models/krrood_image", develop = true }
 
 [tool.setuptools]
 packages = ["cognitive_robot_abstract_machine"]

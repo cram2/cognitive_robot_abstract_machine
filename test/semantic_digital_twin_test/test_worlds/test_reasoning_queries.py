@@ -1,3 +1,9 @@
+"""
+Tests of the reasoning queries over worlds and of the world reasoner.
+"""
+
+from __future__ import annotations
+
 import os
 
 from semantic_digital_twin.adapters.urdf import URDFParser
@@ -16,7 +22,7 @@ from semantic_digital_twin.reasoning.reasoner import CaseReasoner
 from semantic_digital_twin.reasoning.world_reasoner import WorldReasoner
 from semantic_digital_twin.semantic_annotations.semantic_annotations import *
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import NamedColor
 
 
 def test_load_environment_returns_world():
@@ -26,7 +32,7 @@ def test_load_environment_returns_world():
     """
     world = KitchenEnvironment().create_world()
     assert isinstance(world, World)
-    assert world.root.name == PrefixedName("root")
+    assert world.root.name == PrefixedName(name="root")
 
 
 def test_load_environment_names_are_stringifiable():
@@ -44,19 +50,13 @@ def test_load_environment_names_are_stringifiable():
 
 
 def test_world_reasoner_reason_returns_dicts():
-    urdf_dir = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "..",
-        "..",
-        "..",
-        "semantic_digital_twin",
-        "resources",
-        "urdf",
-    )
+    """
+    Reasoning over the kitchen returns a dictionary.
+    """
     world = URDFParser.from_file(
-        file_path=os.path.join(urdf_dir, "kitchen-small.urdf")
+        file_path="package://iai_kitchen/urdf_obj/kitchen-small.urdf"
     ).create_world()
-    reasoner = WorldReasoner(world)
+    reasoner = WorldReasoner(world=world)
 
     result = reasoner.reason()
 
@@ -70,23 +70,31 @@ def test_each_reasoner_applies_rules_of_its_own():
     """
     world = World()
 
-    assert CaseReasoner(world).rdr is not CaseReasoner(world).rdr
+    assert CaseReasoner(case=world).rdr is not CaseReasoner(case=world).rdr
 
 
 def test_semantic_annotations_on_surfaces(kitchen_environment_fixture):
     """
     Tests that giving Table annotations gives a list of the correct annotation on top.
     """
-    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name("fruit_table")
-    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
-        "vegetable_table"
+    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="fruit_table"
     )
-    table3 = kitchen_environment_fixture.get_semantic_annotation_by_name("empty_table")
-    apple = kitchen_environment_fixture.get_semantic_annotation_by_name("apple")
-    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name("carrot")
-    orange = kitchen_environment_fixture.get_semantic_annotation_by_name("orange")
-    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name("lettuce")
-    banana1 = kitchen_environment_fixture.get_semantic_annotation_by_name("banana1")
+    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="vegetable_table"
+    )
+    table3 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="empty_table"
+    )
+    apple = kitchen_environment_fixture.get_semantic_annotation_by_name(name="apple")
+    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name(name="carrot")
+    orange = kitchen_environment_fixture.get_semantic_annotation_by_name(name="orange")
+    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="lettuce"
+    )
+    banana1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="banana1"
+    )
 
     assert semantic_annotations_on_surfaces(
         [table1, table2, table3], kitchen_environment_fixture
@@ -104,36 +112,47 @@ def test_get_next_object_using_planar_distance(kitchen_environment_fixture):
 
     :raises AssertionError: If any of the function assertions fail during testing.
     """
-    toya = kitchen_environment_fixture.get_body_by_name("base_link_body")
-    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name("fruit_table")
-    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
-        "vegetable_table"
+    toya = kitchen_environment_fixture.get_body_by_name(name="base_link_body")
+    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="fruit_table"
     )
-    table3 = kitchen_environment_fixture.get_semantic_annotation_by_name("empty_table")
-    apple = kitchen_environment_fixture.get_semantic_annotation_by_name("apple")
-    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name("carrot")
-    orange = kitchen_environment_fixture.get_semantic_annotation_by_name("orange")
-    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name("lettuce")
-    banana1 = kitchen_environment_fixture.get_semantic_annotation_by_name("banana1")
+    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="vegetable_table"
+    )
+    table3 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="empty_table"
+    )
+    apple = kitchen_environment_fixture.get_semantic_annotation_by_name(name="apple")
+    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name(name="carrot")
+    orange = kitchen_environment_fixture.get_semantic_annotation_by_name(name="orange")
+    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="lettuce"
+    )
+    banana1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="banana1"
+    )
 
     assert get_next_object_using_planar_distance(
-        toya, table1, Vector3.Z()
+        toya, table1, Vector3Dimensional.Z()
     ).tolist() == [orange, banana1, apple]
     assert get_next_object_using_planar_distance(
-        toya, table2, Vector3.Z()
+        toya, table2, Vector3Dimensional.Z()
     ).tolist() == [
         carrot,
         lettuce,
     ]
     assert get_next_object_using_planar_distance(
-        apple.bodies[0], table1, Vector3.Z()
+        apple.bodies[0], table1, Vector3Dimensional.Z()
     ).tolist() == [apple, banana1, orange]
     assert get_next_object_using_planar_distance(
-        apple.bodies[0], table1, Vector3.Y()
+        apple.bodies[0], table1, Vector3Dimensional.Y()
     ).tolist() == [apple, orange, banana1]
 
     assert (
-        get_next_object_using_planar_distance(toya, table3, Vector3.Z()).tolist() == []
+        get_next_object_using_planar_distance(
+            toya, table3, Vector3Dimensional.Z()
+        ).tolist()
+        == []
     )
 
 
@@ -146,18 +165,26 @@ def test_goal_surface_of_object(kitchen_environment_fixture):
     The function is evaluated under multiple scenarios to verify its logic in choosing
     the correct table, handling empty tables, and cases with no valid candidates.
     """
-    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name("fruit_table")
-    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
-        "vegetable_table"
+    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="fruit_table"
     )
-    table3 = kitchen_environment_fixture.get_semantic_annotation_by_name("empty_table")
-    table4 = kitchen_environment_fixture.get_semantic_annotation_by_name("empty_table2")
+    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="vegetable_table"
+    )
+    table3 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="empty_table"
+    )
+    table4 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="empty_table2"
+    )
 
-    banana = kitchen_environment_fixture.get_semantic_annotation_by_name("banana")
-    apple = kitchen_environment_fixture.get_semantic_annotation_by_name("apple")
-    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name("carrot")
-    orange = kitchen_environment_fixture.get_semantic_annotation_by_name("orange")
-    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name("lettuce")
+    banana = kitchen_environment_fixture.get_semantic_annotation_by_name(name="banana")
+    apple = kitchen_environment_fixture.get_semantic_annotation_by_name(name="apple")
+    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name(name="carrot")
+    orange = kitchen_environment_fixture.get_semantic_annotation_by_name(name="orange")
+    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="lettuce"
+    )
 
     # choosing the correct table
     assert goal_surface_of_object(banana, [table1, table2, table3]) == table1
@@ -166,7 +193,7 @@ def test_goal_surface_of_object(kitchen_environment_fixture):
     assert goal_surface_of_object(lettuce, [table1, table3]) == table3
     assert goal_surface_of_object(table1, [table1, table2, table3]) == table3
     # trying with a new threshold
-    assert goal_surface_of_object(orange, [table2, table3], 2) == table2
+    assert goal_surface_of_object(orange, [table2, table3], 3) == table2
     # returning None if there is no empty table or no tables
     assert goal_surface_of_object(apple, [table2]) == None
     assert goal_surface_of_object(orange, []) == None
@@ -184,31 +211,37 @@ def test_filter_annotations_by_color(kitchen_environment_fixture):
     parameters returns the expected list of annotations corresponding to that color
     within the given list of objects.
     """
-    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name("fruit_table")
-    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
-        "vegetable_table"
+    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="fruit_table"
     )
-    apple = kitchen_environment_fixture.get_semantic_annotation_by_name("apple")
-    orange = kitchen_environment_fixture.get_semantic_annotation_by_name("orange")
-    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name("carrot")
+    table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="vegetable_table"
+    )
+    apple = kitchen_environment_fixture.get_semantic_annotation_by_name(name="apple")
+    orange = kitchen_environment_fixture.get_semantic_annotation_by_name(name="orange")
+    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name(name="carrot")
 
-    assert filter_annotations_by_color(Color.RED(), [apple, orange]).tolist() == [apple]
-    assert filter_annotations_by_color(Color.ORANGE(), [apple, orange]).tolist() == [
-        orange
-    ]
+    assert filter_annotations_by_color(
+        NamedColor.RED.color, [apple, orange]
+    ).tolist() == [apple]
+    assert filter_annotations_by_color(
+        NamedColor.ORANGE.color, [apple, orange]
+    ).tolist() == [orange]
     assert (
-        filter_annotations_by_color(Color.BLUE(), [apple, orange, carrot]).tolist()
+        filter_annotations_by_color(
+            NamedColor.BLUE.color, [apple, orange, carrot]
+        ).tolist()
         == []
     )
     assert filter_annotations_by_color(
-        Color.ORANGE(),
+        NamedColor.ORANGE.color,
         (
             semantic_annotations_on_surfaces(
                 [table1, table2], kitchen_environment_fixture
             )
         ),
     ).tolist() == [orange, carrot]
-    assert filter_annotations_by_color(Color.YELLOW(), []).tolist() == []
+    assert filter_annotations_by_color(NamedColor.YELLOW.color, []).tolist() == []
 
 
 def test_annotation_class_by_label():
@@ -228,14 +261,18 @@ def test_sort_annotations_by_volume(kitchen_environment_fixture):
     Tests the sort_annotations_by_volume function by verifying the order of the returned
     annotations.
     """
-    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name("fruit_table")
+    table1 = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="fruit_table"
+    )
     table2 = kitchen_environment_fixture.get_semantic_annotation_by_name(
-        "vegetable_table"
+        name="vegetable_table"
     )
 
-    apple = kitchen_environment_fixture.get_semantic_annotation_by_name("apple")
-    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name("carrot")
-    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name("lettuce")
+    apple = kitchen_environment_fixture.get_semantic_annotation_by_name(name="apple")
+    carrot = kitchen_environment_fixture.get_semantic_annotation_by_name(name="carrot")
+    lettuce = kitchen_environment_fixture.get_semantic_annotation_by_name(
+        name="lettuce"
+    )
 
     assert sort_annotations_by_volume([]) == []
     assert sort_annotations_by_volume([apple, carrot]) == [apple, carrot]
@@ -257,35 +294,26 @@ def test_sort_annotations_by_volume(kitchen_environment_fixture):
 def test_world_reasoner_leaves_urdf_doors_and_drawers_on_their_own_joints():
     """
     Doors and drawers loaded from a URDF hang straight from their cabinet on an active
-    connection, e.g. ``iai_fridge_main`` -> (revolute) -> ``iai_fridge_door`` in
-    ``coraplex``'s ``kitchen-small.urdf``.
+    connection, e.g. ``iai_fridge_main`` -> ``iai_fridge_door`` in ``kitchen-
+    small.urdf``.
 
-    Recognising them must not change the
-    kinematic structure: each one's joint is that connection.
+    Recognising them must not change the kinematic structure: each one's joint is that
+    connection.
     """
-    coraplex_worlds_directory = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "..",
-        "..",
-        "..",
-        "coraplex",
-        "resources",
-        "worlds",
-    )
     world = URDFParser.from_file(
-        file_path=os.path.join(coraplex_worlds_directory, "kitchen-small.urdf")
+        file_path="package://iai_kitchen/urdf_obj/kitchen-small.urdf"
     ).create_world()
     connections_before_reasoning = set(world.connections)
-    reasoner = WorldReasoner(world)
+    reasoner = WorldReasoner(world=world)
 
     reasoner.infer_semantic_annotations()
 
     assert set(world.connections) == connections_before_reasoning
-    doors = world.get_semantic_annotations_by_type(Door)
+    doors = world.get_semantic_annotations_by_type(semantic_annotation_type=Door)
     assert doors
     for door in doors:
         assert door.movable_joint.behaves_like_a_revolute_connection
-    drawers = world.get_semantic_annotations_by_type(Drawer)
+    drawers = world.get_semantic_annotations_by_type(semantic_annotation_type=Drawer)
     assert drawers
     for drawer in drawers:
         assert drawer.movable_joint.behaves_like_a_prismatic_connection

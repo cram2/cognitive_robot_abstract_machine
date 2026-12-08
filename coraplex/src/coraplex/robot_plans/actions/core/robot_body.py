@@ -5,16 +5,14 @@ Actions that move the robot's own body: its torso, grippers, fingers and arms.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
 
-from typing_extensions import Any
 
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
 )
 from semantic_digital_twin.robots.robot_parts import Arm
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 
 from coraplex.datastructures.trajectory import PoseTrajectory
 from coraplex.robot_plans.actions.base import (
@@ -61,7 +59,9 @@ class MoveTorsoAction(SequentialAction, HasTorsoStateParameter):
     """
 
     def create_steps(self) -> list[StatechartNode]:
-        joint_state = self.robot.get_torso().get_joint_state_by_type(self.torso_state)
+        joint_state = self.robot.get_torso().get_joint_state_by_type(
+            state_type=self.torso_state
+        )
         return [JointPositionList(goal_state=joint_state)]
 
 
@@ -159,7 +159,7 @@ class ParkArmsAction(ParallelAction, HasMaxJointVelocityParameter):
         connections = []
         target_values = []
         for arm in self.arms:
-            joint_state = arm.get_joint_state_by_type(StaticJointState.PARK)
+            joint_state = arm.get_joint_state_by_type(state_type=StaticJointState.PARK)
             connections.extend(joint_state.connections)
             target_values.extend(joint_state.target_values)
         return JointState(connections=connections, target_values=target_values)
@@ -191,11 +191,13 @@ class FollowToolCenterPointPathAction(
 
     def create_steps(self) -> list[StatechartNode]:
         waypoints = Sequence(
-            nodes=[self._waypoint_goal(pose) for pose in self.target_locations.poses]
+            nodes=[
+                self._waypoint_goal(target=pose) for pose in self.target_locations.poses
+            ]
         )
         return [waypoints, *self.keep_base_still()]
 
-    def _waypoint_goal(self, target: Pose) -> CartesianPose:
+    def _waypoint_goal(self, *, target: Pose3Dimensional) -> CartesianPose:
         """
         :param target: The waypoint the tool center point passes through.
         :return: The task reaching that waypoint.
@@ -208,13 +210,6 @@ class FollowToolCenterPointPathAction(
             position_threshold=self.position_threshold,
             orientation_threshold=self.orientation_threshold,
         )
-
-    def validate(
-        self,
-        result: Any | None = None,
-        max_wait_time: timedelta = timedelta(seconds=2),
-    ):
-        pass
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

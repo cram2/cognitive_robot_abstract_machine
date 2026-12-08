@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, fields
 
 from typing_extensions import TYPE_CHECKING, Any, Self
 
+from coraplex.ticked_node import CoraplexTickedNode
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.plan_transformation import PlanRewriting
 from krrood.patterns.classproperty import classproperty
@@ -43,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class Action(CompositeNode, ABC):
+class Action(CoraplexTickedNode, CompositeNode, ABC):
     """
     Something a robot does, described by the parameters it is given and run as a node of
     a statechart.
@@ -93,7 +94,7 @@ class Action(CompositeNode, ABC):
             if discovered.field.init and discovered.field.name not in statechart_fields
         }
 
-    def rebound_to(self, world: World) -> Self:
+    def rebound_to(self, *, world: World) -> Self:
         """
         :param world: The world the new action refers to, such as a copy of the one this
             action refers to.
@@ -104,9 +105,9 @@ class Action(CompositeNode, ABC):
         return type(self)(
             **{
                 name: (
-                    value.rebound_to(world)
+                    value.rebound_to(world=world)
                     if isinstance(value, Action)
-                    else world.rebind_world_entities(value)
+                    else world.rebind_world_entities(obj=value)
                 )
                 for name, value in self.designator_parameter.items()
             }
@@ -171,7 +172,7 @@ class Action(CompositeNode, ABC):
         """
         rewriting = self.context.get_extension(extension_type=PlanRewriting)
         if rewriting is not None:
-            rewriting.configure(self)
+            rewriting.configure(node=self)
         self.temporary_collision_rules = self.create_temporary_collision_rules()
         self._create_children()
 
@@ -185,10 +186,14 @@ class Action(CompositeNode, ABC):
         return []
 
     def on_start(self) -> None:
+        """
+        Like :meth:`~cramph.node.StatechartNode.on_start`; also puts
+        :attr:`temporary_collision_rules` in force.
+        """
         super().on_start()
         if self.temporary_collision_rules:
             self.context.world.collision_manager.put_temporary_rules_in_force(
-                self.temporary_collision_rules
+                rules=self.temporary_collision_rules
             )
 
     def on_end(self) -> None:
@@ -214,7 +219,7 @@ class Action(CompositeNode, ABC):
         """
         if self.temporary_collision_rules:
             self.context.world.collision_manager.take_temporary_rules_out_of_force(
-                self.temporary_collision_rules
+                rules=self.temporary_collision_rules
             )
 
     @abstractmethod

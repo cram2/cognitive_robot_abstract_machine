@@ -259,8 +259,8 @@ def test_one_visualization_shows_every_repetition_of_a_demonstration(
     shown: list[VisualizationRecordingItsRuns] = []
     create_executor = RecordingDemonstration.create_executor
 
-    def recording_executor(demonstration, world):
-        executor = create_executor(demonstration, world)
+    def recording_executor(demonstration, *, world):
+        executor = create_executor(demonstration, world=world)
         shown.extend(
             extension
             for extension in executor.extensions
@@ -293,7 +293,9 @@ def test_one_visualization_shows_every_repetition_of_a_demonstration(
 def test_a_debugging_action_trial_is_shown_apart_from_the_world_it_copies(
     cylinder_bot_world, rclpy_node
 ) -> None:
-    robot = cylinder_bot_world.get_semantic_annotations_by_type(MinimalRobot)[0]
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=MinimalRobot
+    )[0]
     executor = KinematicallySimulatedPlanExecutor(
         context=StatechartContext.with_extensions(
             world=cylinder_bot_world, extensions=robot_extensions(robot)
@@ -303,7 +305,7 @@ def test_a_debugging_action_trial_is_shown_apart_from_the_world_it_copies(
     )
     trials = executor.child_chooser.trial
 
-    trial_executor = trials._trial_executor(trials._copy())
+    trial_executor = trials._trial_executor(world=trials._copy())
 
     [shown] = [
         extension

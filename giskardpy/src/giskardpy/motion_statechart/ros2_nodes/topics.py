@@ -24,7 +24,7 @@ from krrood.patterns.called_positionally import called_positionally
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class TopicNode(EndedByOwner, MotionStatechartNode, Generic[MsgType]):
+class TopicNode(MotionStatechartNode, EndedByOwner, Generic[MsgType]):
     """
     Superclass for nodes that use ROS topics.
     """

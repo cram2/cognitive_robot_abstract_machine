@@ -72,7 +72,7 @@ class PlanChildChooser(ChildChooser[GenericChoosingNode], ABC):
         """
         rewriting = node.context.get_extension(extension_type=PlanRewriting)
         if rewriting is not None:
-            rewriting.rewrite(child)
+            rewriting.rewrite(root=child)
 
     def failure_monitors_for(
         self,
@@ -124,7 +124,7 @@ class CandidateHandOver(PlanChildChooser[StatementNode]):
         super().prepare_chosen_child(node=node, child=child)
         rewriting = node.context.get_extension(extension_type=PlanRewriting)
         if rewriting is not None:
-            rewriting.treat_as_offered(node)
+            rewriting.treat_as_offered(node=node)
 
 
 # %% what a trial tries
@@ -234,7 +234,7 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
     """
 
     @staticmethod
-    def root_around(node: StatechartNode) -> StatechartNode:
+    def root_around(*, node: StatechartNode) -> StatechartNode:
         """
         :param node: A node of a running plan.
         :return: The node holding everything that runs beside `node`: the outermost
@@ -337,9 +337,9 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
         if isinstance(node, StatementNode):
             return self._rebuild_statement(statement=node)
         if isinstance(node, CompositeNodeChoosingItsChild):
-            return self._rebuild_running_child(node)
+            return self._rebuild_running_child(node=node)
         if isinstance(node, Action):
-            return node.rebound_to(self._world)
+            return node.rebound_to(world=self._world)
         return node.rebuilt_by(rebuild=self)
 
     def _rebuild_statement(self, *, statement: StatementNode) -> StatechartNode | None:
@@ -354,7 +354,7 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
         return self.rebuilt(node=candidate)
 
     def _rebuild_running_child(
-        self, node: CompositeNodeChoosingItsChild
+        self, *, node: CompositeNodeChoosingItsChild
     ) -> StatechartNode | None:
         """
         :return: The child `node` runs now, rebuilt, or None if it runs none, which cuts
@@ -397,14 +397,14 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
         """
         :return: `value` referring to :attr:`_world`.
         """
-        return self._world.rebind_world_entities(value)
+        return self._world.rebind_world_entities(obj=value)
 
     def __str__(self) -> str:
         candidates = " beside ".join(map(str, self.candidates.values()))
         return f"{candidates} in {self.root.name}"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ActionTrial:
     """
     Tries grounded actions against a copy of the world, to check that a candidate can
@@ -510,7 +510,7 @@ class ActionTrial:
         version = world.get_world_model_manager().version
 
         with world.reset_state_context():
-            executor = self._trial_executor(world)
+            executor = self._trial_executor(world=world)
             statechart = Statechart(context=executor.context)
             try:
                 # A parallel is ended by what holds it.
@@ -537,9 +537,9 @@ class ActionTrial:
             finally:
                 # Undo the model changes before leaving the reset context restores the
                 # state, which needs the degrees of freedom it was snapshotted with.
-                world.rollback_to_version(version)
+                world.rollback_to_version(version=version)
 
-    def _trial_executor(self, world: World) -> PlanExecutor:
+    def _trial_executor(self, *, world: World) -> PlanExecutor:
         """
         :param world: The copy a candidate is tried in.
         :return: An executor running a candidate in `world`, configured like
@@ -551,7 +551,7 @@ class ActionTrial:
             context=StatechartContext.with_extensions(
                 world=world,
                 extensions=[
-                    world.rebind_world_entities(extension)
+                    world.rebind_world_entities(obj=extension)
                     for extension in self.executor.supplied_context_extensions
                 ],
             ),
@@ -619,7 +619,7 @@ class ActionTrial:
         with self._copied_world.modify_world():
             for block in modification_blocks[self._replayed_modification_blocks :]:
                 block.update_references_for_world_and_apply(world=self._copied_world)
-            self._copied_world.state.merge_state(self.world.state)
+            self._copied_world.state.merge_state(other=self.world.state)
         self._replayed_modification_blocks = len(modification_blocks)
 
     def discard(self) -> None:
@@ -680,14 +680,17 @@ class UnderspecifiedChildChooser(PlanChildChooser[StatementNode]):
             or no combination of them, is left that succeeds its trial.
         """
         grounding = node.context.require_extension(extension_type=StatementGrounding)
-        root = SubtreeRebuild.root_around(node)
-        statements = self.statements_grounded_with(node)
+        root = SubtreeRebuild.root_around(node=node)
+        statements = self.statements_grounded_with(node=node)
         if len(statements) == 1:
-            return self._candidate_alone(node, root, grounding)
-        return self._candidate_together(node, statements, root, grounding)
+            return self._candidate_alone(node=node, root=root, grounding=grounding)
+        return self._candidate_together(
+            node=node, statements=statements, root=root, grounding=grounding
+        )
 
     def _candidate_alone(
         self,
+        *,
         node: StatementNode,
         root: StatechartNode,
         grounding: StatementGrounding,
@@ -717,6 +720,7 @@ class UnderspecifiedChildChooser(PlanChildChooser[StatementNode]):
 
     def _candidate_together(
         self,
+        *,
         node: StatementNode,
         statements: list[StatementNode],
         root: StatechartNode,
@@ -760,7 +764,7 @@ class UnderspecifiedChildChooser(PlanChildChooser[StatementNode]):
         return None
 
     @classmethod
-    def statements_grounded_with(cls, node: StatementNode) -> list[StatementNode]:
+    def statements_grounded_with(cls, *, node: StatementNode) -> list[StatementNode]:
         """
         :param node: A statement asking for its next child.
         :return: The statements that start with the outermost parallel `node` starts
@@ -773,16 +777,16 @@ class UnderspecifiedChildChooser(PlanChildChooser[StatementNode]):
                 ancestor
                 for ancestor in reversed(node.path)
                 if isinstance(ancestor, Parallel)
-                and node in cls.statements_starting_with(ancestor)
+                and node in cls.statements_starting_with(node=ancestor)
             ),
             None,
         )
         if parallel is None:
             return [node]
-        return cls.statements_starting_with(parallel)
+        return cls.statements_starting_with(node=parallel)
 
     @classmethod
-    def statements_starting_with(cls, node: StatechartNode) -> list[StatementNode]:
+    def statements_starting_with(cls, *, node: StatechartNode) -> list[StatementNode]:
         """
         :return: The statements that start when `node` starts and have chosen no child
             since their latest reset: `node` itself, or those of every child of a
@@ -802,7 +806,7 @@ class UnderspecifiedChildChooser(PlanChildChooser[StatementNode]):
         return [
             statement
             for child in children
-            for statement in cls.statements_starting_with(child)
+            for statement in cls.statements_starting_with(node=child)
         ]
 
     def cleanup(self) -> None:

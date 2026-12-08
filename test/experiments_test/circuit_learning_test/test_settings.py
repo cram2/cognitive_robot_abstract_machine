@@ -9,50 +9,22 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from experiments.circuit_learning.datasets import BenchmarkDataset
-from experiments.circuit_learning.methods import (
-    JointProbabilityTreeBaseline,
-    TrainingContext,
-)
 from experiments.circuit_learning.settings import (
     ComputationSetting,
     EdgeRepresentation,
 )
-from probabilistic_model.learning.parameters.training_schedule import Convergence
-from probabilistic_model.probabilistic_circuit.tensorized.folding import LayerFolding
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.base import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.folding import (
+    LayerFolding,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
 )
-from probabilistic_model.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
-    LayeredProbabilisticCircuit,
-)
-from probabilistic_model.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
-
-# %% fixtures
-
-
-@pytest.fixture
-def tree_circuit(dataset: BenchmarkDataset) -> LayeredProbabilisticCircuit:
-    """
-    :return: The layered circuit of a joint probability tree learned on the dataset.
-    """
-    return (
-        JointProbabilityTreeBaseline(minimum_samples_per_leaf=0.2)
-        .learn(
-            dataset=dataset,
-            setting=ComputationSetting.host(),
-            context=TrainingContext(
-                convergence=Convergence(maximum_epochs=1), memory_budget_bytes=2**30
-            ),
-        )
-        .circuit
-    )
-
 
 # %% placing
 

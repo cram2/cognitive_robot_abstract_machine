@@ -37,6 +37,7 @@ from cramph.exceptions import (
     PrerequisiteNotExpandedError,
     StatechartAlreadyCompiledError,
     NotHeldByControlStructureNodeError,
+    NodeWithIdNotFoundError,
     NotInStatechartError,
     RemovedNodeStillReferencedError,
     StatechartBrokenByFailedModificationError,
@@ -58,6 +59,7 @@ from cramph.plotters.interactive_graph import StatechartGraphVisualizer
 from cramph.state import LastObservationState, LifeCycleState, ObservationState
 from cramph.state_history import StateHistory, StateHistoryItem
 from cramph.statechart_changes import (
+    ChosenChildrenChange,
     NodeAddition,
     NodeRemoval,
     RebuildRequest,
@@ -290,6 +292,13 @@ class Statechart(SubclassJSONSerializer):
     keeps :meth:`tick` cheap.
     """
 
+    _nodes_by_id: dict[str, StatechartNode] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """
+    The nodes of :attr:`_nodes` by their :attr:`~cramph.node.StatechartNode._node_id`.
+    """
+
     _choosing_nodes: list[CompositeNodeChoosingItsChild] = field(
         default_factory=list, init=False, repr=False
     )
@@ -431,13 +440,20 @@ class Statechart(SubclassJSONSerializer):
             statechart=self, rewrites_compiled_nodes=rewrites_compiled_nodes
         )
 
+    @property
+    def is_broken(self) -> bool:
+        """
+        :return: Whether a :meth:`modify` block raised after it changed the structure,
+            so the statechart stays as that block left it, half changed.
+        """
+        return self._modification_error is not None
+
     def check_not_broken(self) -> None:
         """
-        :raises StatechartBrokenByFailedModificationError: If a :meth:`modify` block
-            raised after it changed the structure, so the statechart stays as that
-            block left it, half changed.
+        :raises StatechartBrokenByFailedModificationError: If the statechart
+            :attr:`is_broken`.
         """
-        if self._modification_error is None:
+        if not self.is_broken:
             return
         raise StatechartBrokenByFailedModificationError(
             modification_error=self._modification_error
@@ -568,6 +584,7 @@ class Statechart(SubclassJSONSerializer):
         self.observation_state.append_default_value()
         self.last_observation_state.append_default_value()
         self._nodes.append(node)
+        self._nodes_by_id[node._node_id] = node
         self.compiler.changed_since_compile = True
         if isinstance(node, CancelStatechart):
             self._cancel_nodes.append(node)
@@ -611,6 +628,19 @@ class Statechart(SubclassJSONSerializer):
         :raises StatechartAlreadyCompiledError: If the latest compile covers `node`.
         :raises RemovedNodeStillReferencedError: If a node that stays refers to a
             removed node through a condition or as a prerequisite.
+        :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
+            running this statechart owns the children of the parent of `node`, see
+            :meth:`~cramph.node.CompositeNode.check_may_change_children`.
+        """
+        parent_node = node.parent_node
+        if parent_node is not None and node in parent_node.nodes:
+            parent_node.check_may_change_children()
+        self._remove_node(node=node)
+
+    def _remove_node(self, *, node: StatechartNode) -> None:
+        """
+        Does what :meth:`remove_node` does, without checking who owns the children of
+        the parent of `node`, for a removal the owner made.
         """
         if node._statechart is not self:
             raise NotInStatechartError(name=node.name)
@@ -623,7 +653,7 @@ class Statechart(SubclassJSONSerializer):
             self.structure_change_recorder.record_change(change=NodeRemoval(node=node))
             parent_node = node.parent_node
             if parent_node is not None and node in parent_node.nodes:
-                parent_node.remove_child(child=node)
+                parent_node._stop_listing_child(child=node)
             self._renumber(kept_nodes=kept_nodes)
             self.compiler.nodes_to_rebuild = [
                 rebuilt
@@ -652,6 +682,9 @@ class Statechart(SubclassJSONSerializer):
         :raises NotHeldByControlStructureNodeError: If a node other than a control structure node
             holds `node`.
         :raises StatechartAlreadyCompiledError: If the latest compile covers `node`.
+        :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
+            running this statechart owns the children of the node holding `node`, see
+            :meth:`~cramph.node.CompositeNode.check_may_change_children`.
         """
         if node._statechart is not self:
             raise NotInStatechartError(name=node.name)
@@ -662,6 +695,7 @@ class Statechart(SubclassJSONSerializer):
             raise StatechartAlreadyCompiledError()
         replacement = ControlStructureNode._as_node(node=replacement)
         if holder is not None:
+            holder.check_may_change_children()
             holder._check_is_not_a_child(node=replacement)
             holder._check_can_be_a_child(node=replacement)
         holds_node = isinstance(replacement, CompositeNode) and any(
@@ -742,6 +776,7 @@ class Statechart(SubclassJSONSerializer):
         for node in nodes:
             node.index = self.rx_graph.add_node(node)
         self._nodes = nodes
+        self._nodes_by_id = {node._node_id: node for node in nodes}
         self._cancel_nodes = [
             cancel_node
             for cancel_node in nodes
@@ -773,6 +808,24 @@ class Statechart(SubclassJSONSerializer):
         :return: The node with the given index.
         """
         return self.rx_graph.get_node_data(index)
+
+    def get_node_by_id(self, *, node_id: str) -> StatechartNode:
+        """
+        :param node_id: The :attr:`~StatechartNode._node_id` of the node to look up.
+        :return: The node with the given id.
+        :raises NodeWithIdNotFoundError: If this statechart holds no node with that id.
+        """
+        node = self.find_node_by_id(node_id=node_id)
+        if node is None:
+            raise NodeWithIdNotFoundError(node_id=node_id)
+        return node
+
+    def find_node_by_id(self, *, node_id: str) -> StatechartNode | None:
+        """
+        :param node_id: The :attr:`~StatechartNode._node_id` of the node to look up.
+        :return: The node with the given id, or None if this statechart holds none.
+        """
+        return self._nodes_by_id.get(node_id)
 
     def check_context_holds(
         self,
@@ -1166,7 +1219,7 @@ class Statechart(SubclassJSONSerializer):
             transition.owner._set_transition(transition=transition)
         for parent_index, child_indices in data[StatechartJSONKey.CHILDREN].items():
             # JSON writes the integer keys as strings
-            self.get_node_by_index(index=int(parent_index)).set_children(
+            self.get_node_by_index(index=int(parent_index))._hold_children_of_owner(
                 children=[
                     self.get_node_by_index(index=child_index)
                     for child_index in child_indices
@@ -1175,12 +1228,13 @@ class Statechart(SubclassJSONSerializer):
         for node_index, child_indices in data[
             StatechartJSONKey.CHOSEN_CHILDREN
         ].items():
-            self.get_node_by_index(index=int(node_index)).restore_chosen_children(
+            ChosenChildrenChange(
+                node=self.get_node_by_index(index=int(node_index)),
                 children=[
                     self.get_node_by_index(index=child_index)
                     for child_index in child_indices
-                ]
-            )
+                ],
+            ).apply(statechart=self)
 
     def sanity_check(self) -> None:
         """

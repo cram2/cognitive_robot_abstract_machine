@@ -20,8 +20,11 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 from semantic_digital_twin.datastructures.alignment import AlignmentPair
 from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Tool
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     KinematicStructureEntity,
@@ -123,31 +126,33 @@ class ToolMotionAction(
         """
 
     @abstractmethod
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
         :return: The frame the tool path is expressed in.
         """
 
     @property
     @abstractmethod
-    def _alignment_target(self) -> Body | Pose | None:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         """
         :return: The target the tool is aligned with during the motion.
         """
 
     @cached_property
-    def _waypoints(self) -> list[Point3]:
+    def _waypoints(self) -> list[Point3Dimensional]:
         """
         :return: The sampled waypoints of the tool path in the world frame.
         """
         _, points, _ = self._build_tool_path().sample(frame=self._path_frame())
         stride = max(1, int(self.pointer_stride))
         waypoints = [
-            Point3(x=point[0], y=point[1], z=point[2], reference_frame=self.world.root)
+            Point3Dimensional(
+                x=point[0], y=point[1], z=point[2], reference_frame=self.world.root
+            )
             for point in points
         ][::stride]
         if not waypoints:
-            raise MissingWaypoints(self)
+            raise MissingWaypoints(instance=self)
         return waypoints
 
     @property
@@ -159,7 +164,7 @@ class ToolMotionAction(
         target = self._alignment_target
         if target is None:
             return []
-        return self.tool.tool_alignment(target)
+        return self.tool.tool_alignment(target=target)
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
@@ -229,11 +234,11 @@ class MixingAction(ToolMotionAction, ParallelAction):
             )
         return build_container_path(self.container, pattern=MixingPattern.SPIRAL)
 
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
-        return self.container.global_pose.homogeneous_matrix
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
+        return self.container.global_pose.to_coordinate_change()
 
     @property
-    def _alignment_target(self) -> Body | Pose | None:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         return self.container
 
 
@@ -282,11 +287,11 @@ class CuttingAction(ToolMotionAction, ParallelAction):
             slicing_priority=self.slicing_priority,
         )
 
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
-        return self.object_to_cut.global_pose.homogeneous_matrix
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
+        return self.object_to_cut.global_pose.to_coordinate_change()
 
     @property
-    def _alignment_target(self) -> Body | Pose | None:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         return self.object_to_cut
 
 
@@ -303,7 +308,7 @@ class WipingAction(ToolMotionAction, TryAllAction):
     If None, ``target_pose`` is used instead.
     """
 
-    target_pose: Pose | None = None
+    target_pose: Pose3Dimensional | None = None
     """
     Center pose of the wiping patch.
 
@@ -346,14 +351,14 @@ class WipingAction(ToolMotionAction, TryAllAction):
         """
         super().__post_init__()
         if self.surface is None and self.target_pose is None:
-            raise WipingTargetMissing(self)
+            raise WipingTargetMissing(instance=self)
 
     def _build_tool_path(self) -> ToolPath:
         if self.surface is not None:
             return build_surface_path(self.surface, technique=self.technique)
         if self.technique is WipingTechnique.SPREAD:
             return ToolPath(
-                [
+                segments=[
                     ToolPathSegment(
                         kind=ToolPathSegmentKind.SWEEP,
                         duration=2.0,
@@ -366,7 +371,7 @@ class WipingAction(ToolMotionAction, TryAllAction):
                 ]
             )
         return ToolPath(
-            [
+            segments=[
                 ToolPathSegment(
                     kind=ToolPathSegmentKind.SPIRAL,
                     duration=2.0,
@@ -377,15 +382,15 @@ class WipingAction(ToolMotionAction, TryAllAction):
             ]
         )
 
-    def _path_frame(self) -> HomogeneousTransformationMatrix:
+    def _path_frame(self) -> HomogeneousTransformationMatrix3Dimensional:
         if self.surface is not None:
-            return self.surface.global_pose.homogeneous_matrix
+            return self.surface.global_pose.to_coordinate_change()
         if self.target_pose.reference_frame is None:
             self.target_pose.reference_frame = self.world.root
-        return self.target_pose.homogeneous_matrix
+        return self.target_pose.to_coordinate_change()
 
     @property
-    def _alignment_target(self) -> Body | Pose | None:
+    def _alignment_target(self) -> Body | Pose3Dimensional | None:
         if self.surface is not None:
             return self.surface
         return self.target_pose
@@ -479,11 +484,11 @@ class PouringAction(
         """
         tool_frame = self.arm.end_effector.tool_frame
         tool_frame_T_source = self.world.compute_forward_kinematics_np(
-            tool_frame, self.source_container.root
+            root=tool_frame, tip=self.source_container.root
         )
         bounding_box = (
-            self.source_container.root.visual.as_bounding_box_collection_in_frame(
-                self.source_container.root
+            self.source_container.root.visual.bounding_box_collection_in_frame(
+                reference_frame=self.source_container.root
             ).bounding_box()
         )
         mouth_in_source = np.array(
@@ -497,7 +502,7 @@ class PouringAction(
         return float((tool_frame_T_source @ mouth_in_source)[2])
 
     def _approach_direction(
-        self, target_pose: Pose, robot_pose: Pose
+        self, *, target_pose: Pose3Dimensional, robot_pose: Pose3Dimensional
     ) -> tuple[float, float]:
         """
         :return: The XY unit vector from the robot toward the target container,
@@ -527,7 +532,7 @@ class PouringAction(
             return approach_x, approach_y
         return float(best[0]) / snapped_norm, float(best[1]) / snapped_norm
 
-    def _pour_poses(self) -> tuple[Pose, Pose]:
+    def _pour_poses(self) -> tuple[Pose3Dimensional, Pose3Dimensional]:
         """
         :return: The pre-pour pose next to the target container's rim and the tilted
             pouring pose.
@@ -536,7 +541,9 @@ class PouringAction(
         target_pose = self.target_container.global_pose
         robot_pose = self.robot.root.global_pose
 
-        approach_x, approach_y = self._approach_direction(target_pose, robot_pose)
+        approach_x, approach_y = self._approach_direction(
+            target_pose=target_pose, robot_pose=robot_pose
+        )
         robot_right_x = approach_y
         robot_right_y = -approach_x
         side_sign = 1.0 if pour_side == PouringSide.RIGHT else -1.0
@@ -570,13 +577,17 @@ class PouringAction(
         )
         tilted_rotation = base_rotation * Rotation.from_euler("y", signed_tilt_angle)
 
-        pre_pour_pose = self._pose_from_rotation(pour_x, pour_y, pour_z, base_rotation)
-        pour_pose = self._pose_from_rotation(pour_x, pour_y, pour_z, tilted_rotation)
+        pre_pour_pose = self._pose_from_rotation(
+            x=pour_x, y=pour_y, z=pour_z, rotation=base_rotation
+        )
+        pour_pose = self._pose_from_rotation(
+            x=pour_x, y=pour_y, z=pour_z, rotation=tilted_rotation
+        )
         return pre_pour_pose, pour_pose
 
     def _pose_from_rotation(
-        self, x: float, y: float, z: float, rotation: Rotation
-    ) -> Pose:
+        self, *, x: float, y: float, z: float, rotation: Rotation
+    ) -> Pose3Dimensional:
         """
         :param x: X position of the pose in the world frame.
         :param y: Y position of the pose in the world frame.
@@ -585,7 +596,7 @@ class PouringAction(
         :return: The pose in the world frame.
         """
         quat_x, quat_y, quat_z, quat_w = rotation.as_quat()
-        return Pose.from_xyz_quaternion(
+        return Pose3Dimensional.from_xyz_quaternion(
             pos_x=x,
             pos_y=y,
             pos_z=z,

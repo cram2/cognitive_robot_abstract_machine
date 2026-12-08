@@ -64,9 +64,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 )
 from semantic_digital_twin.world_description.geometry import Scale
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+    Point3Dimensional,
 )
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.world import World
@@ -122,14 +122,14 @@ class TestFeatureFunctions:
         and reference points within specified bounds.
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
-        reference_point = Point3(0, 0, 0, reference_frame=root)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
+        reference_point = Point3Dimensional(0, 0, 0, reference_frame=root)
 
         lower_limit = 0.3
         upper_limit = 0.5
@@ -172,14 +172,14 @@ class TestFeatureFunctions:
         Test HeightGoal with negative height bounds (tip below reference).
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
-        reference_point = Point3(0, 0, 1.0, reference_frame=root)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
+        reference_point = Point3Dimensional(0, 0, 1.0, reference_frame=root)
 
         lower_limit = -0.5
         upper_limit = -0.2
@@ -224,17 +224,17 @@ class TestFeatureFunctions:
         Test that ReachPoint drives a controlled tip point onto a reference point.
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0.0, 0.0, 0.1, reference_frame=tip)
+        tip_point = Point3Dimensional(0.0, 0.0, 0.1, reference_frame=tip)
         root_P_tip_start = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=tip_point
         )
-        reference_point = root_P_tip_start + Vector3(
+        reference_point = root_P_tip_start + Vector3Dimensional(
             -0.1, 0.05, -0.05, reference_frame=root
         )
 
@@ -270,14 +270,14 @@ class TestFeatureFunctions:
         plane) between tip and reference points within specified bounds.
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
-        reference_point = Point3(0, 0, 0, reference_frame=root)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
+        reference_point = Point3Dimensional(0, 0, 0, reference_frame=root)
 
         lower_limit = 0.5
         upper_limit = 0.7
@@ -323,15 +323,15 @@ class TestFeatureFunctions:
         position).
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
         # Reference point at same x-y but different z
-        reference_point = Point3(0, 0, 0.5, reference_frame=root)
+        reference_point = Point3Dimensional(0, 0, 0.5, reference_frame=root)
 
         lower_limit = 0.0
         upper_limit = 0.1
@@ -377,15 +377,15 @@ class TestFeatureFunctions:
         Even with large z difference, if x-y distance is within bounds, goal succeeds.
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
         # Reference point at specific x-y position but very different z
-        reference_point = Point3(0.3, 0.4, 2.0, reference_frame=root)
+        reference_point = Point3Dimensional(0.3, 0.4, 2.0, reference_frame=root)
 
         lower_limit = 0.45
         upper_limit = 0.55
@@ -431,14 +431,14 @@ class TestFeatureFunctions:
         vertical and horizontal distances simultaneously.
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
-        reference_point = Point3(0, 0, 0, reference_frame=root)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
+        reference_point = Point3Dimensional(0, 0, 0, reference_frame=root)
 
         height_lower = 0.3
         height_upper = 0.5
@@ -505,17 +505,17 @@ class TestFeatureFunctions:
         simultaneously.
         """
         tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "r_gripper_tool_frame"
+            name="r_gripper_tool_frame"
         )
         root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-            "base_footprint"
+            name="base_footprint"
         )
 
-        tip_point = Point3(0, 0, 0, reference_frame=tip)
-        reference_point = Point3(0, 0, 0, reference_frame=root)
+        tip_point = Point3Dimensional(0, 0, 0, reference_frame=tip)
+        reference_point = Point3Dimensional(0, 0, 0, reference_frame=root)
 
-        tip_normal = Vector3(1, 0, 0, reference_frame=tip)
-        reference_normal = Vector3(1, 0, 0, reference_frame=root)
+        tip_normal = Vector3Dimensional(1, 0, 0, reference_frame=tip)
+        reference_normal = Vector3Dimensional(1, 0, 0, reference_frame=root)
 
         height_lower = 0.3
         height_upper = 0.5
@@ -586,11 +586,11 @@ class TestFeatureFunctions:
         root_V_tip_normal = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=tip_normal
         )
-        root_V_tip_normal.scale(1)
+        root_V_tip_normal.scale(a=1)
         root_V_ref_normal = pr2_world_state_reset.transform(
             target_frame=root, spatial_object=reference_normal
         )
-        root_V_ref_normal.scale(1)
+        root_V_ref_normal.scale(a=1)
 
         v_tip_normal = root_V_tip_normal.to_np()[:3]
         v_ref_normal = root_V_ref_normal.to_np()[:3]
@@ -613,9 +613,11 @@ def test_pointing(pr2_world_state_reset: World):
     A pointing task ends once the gripper's pointing axis points at the goal point.
     """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
-    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
+    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
+        name="odom_combined"
+    )
 
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
@@ -623,8 +625,8 @@ def test_pointing(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    goal_point = Point3(2, 0, 0, reference_frame=root)
-    pointing_axis = Vector3.X(reference_frame=tip)
+    goal_point = Point3Dimensional(2, 0, 0, reference_frame=root)
+    pointing_axis = Vector3Dimensional.X(reference_frame=tip)
 
     pointing = Pointing(
         kinematic_chain=KinematicChain(root=root, tip=tip),
@@ -652,10 +654,10 @@ def test_pointing_lowers_the_torso_when_the_head_cannot_tilt_far_enough(
     head is, not just which way it faces, for the torso to help.
     """
     world = pr2_world_state_reset
-    base = world.get_kinematic_structure_entity_by_name("base_link")
-    head = world.get_kinematic_structure_entity_by_name("head_tilt_link")
-    torso = world.get_connection_by_name("torso_lift_joint")
-    head_tilt = world.get_connection_by_name("head_tilt_joint")
+    base = world.get_kinematic_structure_entity_by_name(name="base_link")
+    head = world.get_kinematic_structure_entity_by_name(name="head_tilt_link")
+    torso = world.get_connection_by_name(name="torso_lift_joint")
+    head_tilt = world.get_connection_by_name(name="head_tilt_joint")
     torso.position = torso.dof.limits.upper.position
     world.notify_state_change()
 
@@ -664,7 +666,7 @@ def test_pointing_lowers_the_torso_when_the_head_cannot_tilt_far_enough(
     world_P_head = head.global_pose.to_np()[:3, 3]
     steepest_tilt_at_full_height = head_tilt.dof.limits.upper.position + 0.03
     distance = world_P_head[2] / np.tan(steepest_tilt_at_full_height)
-    goal_point = Point3(
+    goal_point = Point3Dimensional(
         world_P_head[0] + distance, world_P_head[1], 0.0, reference_frame=world.root
     )
 
@@ -676,7 +678,7 @@ def test_pointing_lowers_the_torso_when_the_head_cannot_tilt_far_enough(
     pointing = Pointing(
         kinematic_chain=KinematicChain(root=base, tip=head),
         goal_point=goal_point,
-        pointing_axis=Vector3.X(reference_frame=head),
+        pointing_axis=Vector3Dimensional.X(reference_frame=head),
     )
     statechart.add_node(node=pointing)
     statechart.add_node(
@@ -701,41 +703,43 @@ def test_pointing_follows_a_goal_point_given_as_an_expression_of_a_moving_frame(
     pointing runs, and the joint moving the frame still reaches its own goal.
     """
     world = pr2_world_copy
-    base = world.get_kinematic_structure_entity_by_name("base_link")
-    head = world.get_kinematic_structure_entity_by_name("head_tilt_link")
+    base = world.get_kinematic_structure_entity_by_name(name="base_link")
+    head = world.get_kinematic_structure_entity_by_name(name="head_tilt_link")
     with world.modify_world():
-        region = Body(name=PrefixedName("region"))
-        world.add_kinematic_structure_entity(region)
+        region = Body(name=PrefixedName(name="region"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=region)
         region_joint = ScrewAxisConnection.create_with_dofs(
             screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                axis=Vector3.Y()
+                axis=Vector3Dimensional.Y()
             ),
             world=world,
             parent=world.root,
             child=region,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                2, 0, 1, reference_frame=world.root
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=2, y=0, z=1, reference_frame=world.root
             ),
             dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=-1.0, upper_position=1.0, maximum_speed=0.5
             ),
         )
-        world.add_connection(region_joint)
+        world.add_connection(connection=region_joint)
 
     executor = StatechartExecutor(
         context=StatechartContext(world=world),
         extensions=[MotionControl()],
     )
     statechart = Statechart(context=executor.context)
-    world_T_region = world.compose_forward_kinematics_expression(world.root, region)
+    world_T_region = world.compose_forward_kinematics_expression(
+        root=world.root, tip=region
+    )
     world_T_region.reference_frame = world.root
     pointing = Pointing(
         kinematic_chain=KinematicChain(root=base, tip=head),
         goal_point=world_T_region.position,
-        pointing_axis=Vector3.X(reference_frame=head),
+        pointing_axis=Vector3Dimensional.X(reference_frame=head),
     )
     region_goal = JointPositionList(
-        goal_state=JointState.from_mapping({region_joint: 0.8})
+        goal_state=JointState.from_mapping(mapping={region_joint: 0.8})
     )
     statechart.add_node(node=(both := Parallel(nodes=[pointing, region_goal])))
     end = EndMotion()
@@ -760,9 +764,11 @@ def test_pointing_cone(pr2_world_state_reset: World):
     direction from the gripper to the goal.
     """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
-    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
+    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
+        name="odom_combined"
+    )
 
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
@@ -770,8 +776,8 @@ def test_pointing_cone(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    goal_point = Point3(-1, 0, 5, reference_frame=root)
-    pointing_axis = Vector3.X(tip)
+    goal_point = Point3Dimensional(-1, 0, 5, reference_frame=root)
+    pointing_axis = Vector3Dimensional.X(reference_frame=tip)
     cone_theta = radians(20)
     pointing_cone = PointingCone(
         kinematic_chain=KinematicChain(root=root, tip=tip),
@@ -791,17 +797,18 @@ def test_pointing_cone(pr2_world_state_reset: World):
     root_V_pointing_axis = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=pointing_axis
     )
-    root_V_pointing_axis.scale(1)
+    root_V_pointing_axis.scale(a=1)
     v_pointing = root_V_pointing_axis.to_np()[:3]
 
     root_P_goal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=goal_point
     )
     tip_origin_in_root = pr2_world_state_reset.transform(
-        target_frame=root, spatial_object=Point3(0, 0, 0, reference_frame=tip)
+        target_frame=root,
+        spatial_object=Point3Dimensional(0, 0, 0, reference_frame=tip),
     )
     root_V_goal_axis = root_P_goal - tip_origin_in_root
-    root_V_goal_axis.scale(1)
+    root_V_goal_axis.scale(a=1)
     v_goal = root_V_goal_axis.to_np()[:3]
 
     eps = 1e-9
@@ -821,9 +828,11 @@ def test_align_planes(pr2_world_state_reset: World):
     reference normal.
     """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
-    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
+    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
+        name="odom_combined"
+    )
 
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
@@ -831,8 +840,8 @@ def test_align_planes(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    reference_normal = Vector3.X(reference_frame=root)
-    tip_normal = Vector3.Y(reference_frame=tip)
+    reference_normal = Vector3Dimensional.X(reference_frame=root)
+    tip_normal = Vector3Dimensional.Y(reference_frame=tip)
 
     align_planes = AlignPlanes(
         kinematic_chain=KinematicChain(root=root, tip=tip),
@@ -852,11 +861,11 @@ def test_align_planes(pr2_world_state_reset: World):
     root_V_reference_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=reference_normal
     )
-    root_V_reference_normal.scale(1)
+    root_V_reference_normal.scale(a=1)
     root_V_tip_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_normal
     )
-    root_V_tip_normal.scale(1)
+    root_V_tip_normal.scale(a=1)
     v_tip = root_V_tip_normal.to_np()[:3]
     v_goal = root_V_reference_normal.to_np()[:3]
 
@@ -882,7 +891,9 @@ def _run_keep_held_body_upright(world: World) -> KeepHeldBodyUpright:
     statechart = Statechart(context=executor.context)
     keep_upright = KeepHeldBodyUpright(
         root_link=world.root,
-        end_effector=world.get_semantic_annotations_by_type(EndEffector)[0],
+        end_effector=world.get_semantic_annotations_by_type(
+            semantic_annotation_type=EndEffector
+        )[0],
     )
     statechart.add_node(node=keep_upright)
     end = EndMotion()
@@ -907,15 +918,17 @@ def test_keep_held_body_upright_turns_the_body_upright(pr2_world_state_reset: Wo
     A body tilted against the tool frame ends upright, not the tool frame itself.
     """
     world = pr2_world_state_reset
-    tool_frame = world.get_semantic_annotations_by_type(EndEffector)[0].tool_frame
-    held_body = Body(name=PrefixedName("held_body"))
+    tool_frame = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=EndEffector
+    )[0].tool_frame
+    held_body = Body(name=PrefixedName(name="held_body"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(held_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=held_body)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=tool_frame,
                 child=held_body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     roll=0.4, pitch=0.3, reference_frame=tool_frame
                 ),
             )
@@ -936,7 +949,9 @@ def test_keep_held_body_upright_holding_nothing_keeps_the_tool_frame_as_it_is(
     With no body below the tool frame, the direction up in it at the start stays up.
     """
     world = pr2_world_state_reset
-    tool_frame = world.get_semantic_annotations_by_type(EndEffector)[0].tool_frame
+    tool_frame = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=EndEffector
+    )[0].tool_frame
     up_in_tool_frame = tool_frame.global_pose.to_np()[:3, :3].T @ np.array(
         [0.0, 0.0, 1.0]
     )
@@ -960,7 +975,7 @@ def test_keep_held_body_upright_holds_the_axis_it_keeps_upright_as_a_number(
 
     np.testing.assert_array_equal(
         keep_upright.tip_normal.to_np(),
-        Vector3.Z(reference_frame=keep_upright.kinematic_chain.tip).to_np(),
+        Vector3Dimensional.Z(reference_frame=keep_upright.kinematic_chain.tip).to_np(),
     )
 
 
@@ -970,9 +985,11 @@ def test_align_perpendicular(pr2_world_state_reset: World):
     normal, within the task's threshold.
     """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
-    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
+    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
+        name="odom_combined"
+    )
 
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
@@ -980,8 +997,8 @@ def test_align_perpendicular(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    reference_normal = Vector3.X(reference_frame=root)
-    tip_normal = Vector3.X(reference_frame=tip)
+    reference_normal = Vector3Dimensional.X(reference_frame=root)
+    tip_normal = Vector3Dimensional.X(reference_frame=tip)
 
     align_perp = AlignPerpendicular(
         kinematic_chain=KinematicChain(root=root, tip=tip),
@@ -1001,11 +1018,11 @@ def test_align_perpendicular(pr2_world_state_reset: World):
     root_V_reference_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=reference_normal
     )
-    root_V_reference_normal.scale(1)
+    root_V_reference_normal.scale(a=1)
     root_V_tip_normal = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_normal
     )
-    root_V_tip_normal.scale(1)
+    root_V_tip_normal.scale(a=1)
 
     v_tip = root_V_tip_normal.to_np()[:3]
     v_goal = root_V_reference_normal.to_np()[:3]
@@ -1029,9 +1046,11 @@ def test_angle_goal(pr2_world_state_reset: World):
     interval [lower_angle, upper_angle].
     """
     tip = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
-        "r_gripper_tool_frame"
+        name="r_gripper_tool_frame"
     )
-    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name("odom_combined")
+    root = pr2_world_state_reset.get_kinematic_structure_entity_by_name(
+        name="odom_combined"
+    )
 
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
@@ -1039,8 +1058,8 @@ def test_angle_goal(pr2_world_state_reset: World):
     )
     statechart = Statechart(context=executor.context)
 
-    tip_vector = Vector3.Y(reference_frame=tip)
-    reference_vector = Vector3.X(reference_frame=root)
+    tip_vector = Vector3Dimensional.Y(reference_frame=tip)
+    reference_vector = Vector3Dimensional.X(reference_frame=root)
 
     lower_angle = radians(30)
     upper_angle = radians(32)
@@ -1062,11 +1081,11 @@ def test_angle_goal(pr2_world_state_reset: World):
     root_V_tip = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=tip_vector
     )
-    root_V_tip.scale(1)
+    root_V_tip.scale(a=1)
     root_V_ref = pr2_world_state_reset.transform(
         target_frame=root, spatial_object=reference_vector
     )
-    root_V_ref.scale(1)
+    root_V_ref.scale(a=1)
 
     v_tip = root_V_tip.to_np()[:3]
     v_ref = root_V_ref.to_np()[:3]
@@ -1102,8 +1121,8 @@ class TestArticulateGraspedMechanism:
         motion_statechart.add_node(
             node=(
                 open_goal := ArticulateGraspedMechanism(
-                    environment_link=prismatic_bot2.get_body_by_name("robot"),
-                    tip_link=prismatic_bot2.get_body_by_name("robot2"),
+                    environment_link=prismatic_bot2.get_body_by_name(name="robot"),
+                    tip_link=prismatic_bot2.get_body_by_name(name="robot2"),
                     goal_position=0.0,
                 )
             )
@@ -1118,10 +1137,10 @@ class TestArticulateGraspedMechanism:
         """
         The PR2 opens a door by its handle and then closes it again.
         """
-        world_T_door = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_T_door = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1.5, z=1, yaw=np.pi, reference_frame=pr2_world_copy.root
         )
-        world_T_hinge = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_T_hinge = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1.5, y=-0.5, z=1, yaw=np.pi, reference_frame=pr2_world_copy.root
         )
         limits = DegreeOfFreedomLimits.from_position_range_and_speed(
@@ -1134,7 +1153,7 @@ class TestArticulateGraspedMechanism:
                 world_root_T_self=world_T_door,
                 parent_connection_specification=ScrewAxisConnectionSpecification(
                     screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                        axis=Vector3.Z()
+                        axis=Vector3Dimensional.Z()
                     ),
                     dof_limits=limits,
                     connection_T_child=world_T_hinge.inverse() @ world_T_door,
@@ -1144,7 +1163,7 @@ class TestArticulateGraspedMechanism:
             handle = Handle.create_with_new_body_in_world(
                 name="handle",
                 world=pr2_world_copy,
-                world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+                world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=1.5,
                     y=0.45,
                     z=1,
@@ -1153,12 +1172,14 @@ class TestArticulateGraspedMechanism:
                 ),
             )
 
-            door.add(handle)
+            door.add(part=handle)
 
         root_C_hinge = door.movable_joint
 
-        r_tip = pr2_world_copy.get_body_by_name("r_gripper_tool_frame")
-        handle = pr2_world_copy.get_semantic_annotations_by_type(Handle)[0].root
+        r_tip = pr2_world_copy.get_body_by_name(name="r_gripper_tool_frame")
+        handle = pr2_world_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=Handle
+        )[0].root
         open_goal = 1
         close_goal = -1
 
@@ -1175,7 +1196,7 @@ class TestArticulateGraspedMechanism:
                             kinematic_chain=KinematicChain(
                                 root=pr2_world_copy.root, tip=r_tip
                             ),
-                            goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                            goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                                 yaw=np.pi, reference_frame=handle
                             ),
                         ),
@@ -1229,7 +1250,7 @@ class TestArticulateGraspedMechanism:
         """
         world = pr2_world_copy
         open_position = 0.4
-        world_T_drawer = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world_T_drawer = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1.5, z=1, yaw=np.pi, reference_frame=world.root
         )
         with world.modify_world():
@@ -1239,7 +1260,7 @@ class TestArticulateGraspedMechanism:
                 world_root_T_self=world_T_drawer,
                 parent_connection_specification=ScrewAxisConnectionSpecification(
                     screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                        axis=Vector3.X()
+                        axis=Vector3Dimensional.X()
                     ),
                     dof_limits=DegreeOfFreedomLimits(
                         lower=DerivativeMap(position=0.0, velocity=-10.0),
@@ -1250,8 +1271,8 @@ class TestArticulateGraspedMechanism:
             handle = Handle.create_with_new_body_in_world(
                 name="handle", world=world, world_root_T_self=world_T_drawer
             )
-            drawer.add(handle)
-        tip = world.get_body_by_name("r_gripper_tool_frame")
+            drawer.add(part=handle)
+        tip = world.get_body_by_name(name="r_gripper_tool_frame")
 
         executor = StatechartExecutor(
             context=StatechartContext(world=world),
@@ -1263,7 +1284,7 @@ class TestArticulateGraspedMechanism:
                 nodes=[
                     CartesianPose(
                         kinematic_chain=KinematicChain(root=world.root, tip=tip),
-                        goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                        goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                             yaw=np.pi, reference_frame=handle.root
                         ),
                     ),
@@ -1286,7 +1307,9 @@ class TestArticulateGraspedMechanism:
                 break
             if opening.life_cycle_state != LifeCycleValue.RUNNING:
                 continue
-            handle_P_tip = world.compute_forward_kinematics_np(handle.root, tip)[:3, 3]
+            handle_P_tip = world.compute_forward_kinematics_np(
+                root=handle.root, tip=tip
+            )[:3, 3]
             if handle_P_tip_when_grasped is None:
                 handle_P_tip_when_grasped = handle_P_tip
             largest_drift = max(
@@ -1313,35 +1336,35 @@ class TestArticulateGraspedMechanism:
             Bottle.create_with_new_body_in_world(
                 name="bottle",
                 world=pr2_world_copy,
-                world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+                world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.77, y=-0.2, z=0.9, reference_frame=pr2_world_copy.root
                 ),
-                scale=Scale(0.2, 0.06, 0.06),
+                scale=Scale(x=0.2, y=0.06, z=0.06),
             )
 
             bottle_cap = BottleCap.create_with_new_body_in_world(
                 name="bottle_cap",
                 world=pr2_world_copy,
-                world_root_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+                world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.65, y=-0.2, z=0.9, reference_frame=pr2_world_copy.root
                 ),
-                scale=Scale(0.02, 0.04, 0.04),
+                scale=Scale(x=0.02, y=0.04, z=0.04),
                 # The thread axis points from the bottle out through the cap, here
                 # towards the robot, so unscrewing moves the cap away from the bottle.
                 parent_connection_specification=ScrewAxisConnectionSpecification(
                     dof_limits=limits,
                     screw_axis=ScrewAxisConnection.create_helical_screw_axis(
-                        axis=Vector3(-1, 0, 0), pitch=screw_pitch
+                        axis=Vector3Dimensional(-1, 0, 0), pitch=screw_pitch
                     ),
                 ),
             )
 
         root_C_screw = bottle_cap.movable_joint
         cap_body = bottle_cap.root
-        r_tip = pr2_world_copy.get_body_by_name("r_gripper_tool_frame")
+        r_tip = pr2_world_copy.get_body_by_name(name="r_gripper_tool_frame")
 
         world_T_cap_before = pr2_world_copy.compute_forward_kinematics_np(
-            pr2_world_copy.root, cap_body
+            root=pr2_world_copy.root, tip=cap_body
         )
 
         executor = StatechartExecutor(
@@ -1359,7 +1382,7 @@ class TestArticulateGraspedMechanism:
                             kinematic_chain=KinematicChain(
                                 root=pr2_world_copy.root, tip=r_tip
                             ),
-                            goal_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+                            goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                                 reference_frame=cap_body
                             ),
                         ),
@@ -1382,7 +1405,7 @@ class TestArticulateGraspedMechanism:
         # One full turn must have moved the cap one screw pitch along the screw axis,
         # away from the bottle (towards the robot, -x).
         world_T_cap_unscrewed = pr2_world_copy.compute_forward_kinematics_np(
-            pr2_world_copy.root, cap_body
+            root=pr2_world_copy.root, tip=cap_body
         )
         cap_translation = world_T_cap_unscrewed[:3, 3] - world_T_cap_before[:3, 3]
         np.testing.assert_allclose(cap_translation, [-screw_pitch, 0.0, 0.0], atol=1e-3)
@@ -1418,7 +1441,7 @@ class TestArticulateGraspedMechanism:
 
         # The tightened cap must be back at its initial pose.
         world_T_cap_tightened = pr2_world_copy.compute_forward_kinematics_np(
-            pr2_world_copy.root, cap_body
+            root=pr2_world_copy.root, tip=cap_body
         )
         np.testing.assert_allclose(
             world_T_cap_tightened[:3, 3], world_T_cap_before[:3, 3], atol=1e-3
@@ -1441,7 +1464,7 @@ class TestArticulateGraspedMechanism:
         following the mechanism gives way to collision avoidance, holding the grasped
         part does not.
         """
-        grasped_part = prismatic_bot.get_body_by_name("robot")
+        grasped_part = prismatic_bot.get_body_by_name(name="robot")
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
@@ -1463,7 +1486,7 @@ class TestArticulateGraspedMechanism:
         caller can let the mechanism yield to collision avoidance while the grasp keeps
         outranking it.
         """
-        grasped_part = prismatic_bot.get_body_by_name("robot")
+        grasped_part = prismatic_bot.get_body_by_name(name="robot")
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
@@ -1488,12 +1511,12 @@ class TestArticulateGraspedMechanism:
         Holding on to the grasped part means touching it and what it is mounted on, so
         the end effector holding it is let off collision avoidance while the goal runs.
         """
-        end_effector = pr2_world_copy.get_semantic_annotations_by_type(PR2)[
-            0
-        ].right_arm.end_effector
+        end_effector = pr2_world_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=PR2
+        )[0].right_arm.end_effector
         goal = ArticulateGraspedMechanism(
             tip_link=end_effector.tool_frame,
-            environment_link=pr2_world_copy.get_body_by_name("torso_lift_link"),
+            environment_link=pr2_world_copy.get_body_by_name(name="torso_lift_link"),
             goal_position=0.0,
             holding_end_effector=end_effector,
         )
@@ -1520,7 +1543,7 @@ class TestArticulateGraspedMechanism:
         """
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
-            environment_link=prismatic_bot.get_body_by_name("robot"),
+            environment_link=prismatic_bot.get_body_by_name(name="robot"),
             goal_position=0.0,
         )
 
@@ -1540,9 +1563,9 @@ class TestArticulateGraspedMechanism:
         """
         A goal position within the joint limits is kept as it was given.
         """
-        grasped_part = prismatic_bot.get_body_by_name("robot")
+        grasped_part = prismatic_bot.get_body_by_name(name="robot")
         connection = grasped_part.get_first_parent_connection_of_type(
-            ActiveConnection1DOF
+            connection_type=ActiveConnection1DOF
         )
         limits = connection.dof.limits
         within_limits = (limits.lower.position + limits.upper.position) / 2
@@ -1561,7 +1584,7 @@ class TestArticulateGraspedMechanism:
         A commanded state the mechanism cannot reach is cut down to its upper limit,
         rather than left as a goal the solver can never observe as reached.
         """
-        grasped_part = prismatic_bot.get_body_by_name("robot")
+        grasped_part = prismatic_bot.get_body_by_name(name="robot")
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,
@@ -1576,7 +1599,7 @@ class TestArticulateGraspedMechanism:
         """
         A goal position below the lower joint limit is clamped to that limit.
         """
-        grasped_part = prismatic_bot.get_body_by_name("robot")
+        grasped_part = prismatic_bot.get_body_by_name(name="robot")
         goal = ArticulateGraspedMechanism(
             tip_link=prismatic_bot.root,
             environment_link=grasped_part,

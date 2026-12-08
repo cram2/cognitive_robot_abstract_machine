@@ -23,15 +23,22 @@ from krrood.ormatic.helper import (
 from sortedcontainers import SortedSet
 from typing_extensions import Optional, TextIO
 
+from krrood.adapters.json_serializer import (
+    ExternalClassJSONSerializer,
+    SubclassJSONSerializer,
+)
 from krrood.ormatic.default_type_mappings import DefaultTypeMapping
 from krrood.ormatic.field_storage import FieldClassifier
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
 from krrood.ormatic.data_access_objects.dao import (
     DataAccessObject,
     PartDataAccessObject,
+)
+from krrood.ormatic.data_access_objects.relationships import (
     RelationshipInformationKey,
 )
 from krrood.ormatic.stored_object import StoredObjectDAO
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.interface import Interface
 
 from krrood.ormatic.sqlalchemy_generator import SQLAlchemyGenerator
@@ -236,25 +243,37 @@ class ORMatic:
     def _add_field_typed_interfaces_to_class_diagram(self) -> None:
         """
         Add the interfaces stored fields are typed with to the class diagram, inherited
-        by the classes of the diagram that name them among their bases.
+        by the classes of the diagram that derive from them through a base of their own,
+        unless a class of the diagram lies between the two.
         """
-        implementers = list(self.class_dependency_graph.wrapped_classes)
-        classes_in_diagram = {implementer.clazz for implementer in implementers}
-        for interface in self.field_typed_interfaces - classes_in_diagram:
+        classes_in_diagram = {
+            wrapped_class.clazz
+            for wrapped_class in self.class_dependency_graph.wrapped_classes
+        }
+        added_interfaces = self.field_typed_interfaces - classes_in_diagram
+        for interface in added_interfaces:
             self.class_dependency_graph.add_node(clazz=interface)
-            wrapped_interface = self.class_dependency_graph.get_wrapped_class(
-                clazz=interface
-            )
-            for implementer in implementers:
-                if (
-                    isclass(implementer.clazz)
-                    and interface in implementer.clazz.__bases__
-                ):
-                    self.class_dependency_graph.add_relation(
-                        relation=Inheritance(
-                            source=wrapped_interface, target=implementer
-                        )
+        classes_in_diagram |= added_interfaces
+        for implementer in list(self.class_dependency_graph.wrapped_classes):
+            if not isclass(implementer.clazz):
+                continue
+            inherited_interfaces = {
+                next(
+                    ancestor
+                    for ancestor in base.__mro__
+                    if ancestor in classes_in_diagram or ancestor is object
+                )
+                for base in implementer.clazz.__bases__
+            } & added_interfaces
+            for interface in inherited_interfaces:
+                self.class_dependency_graph.add_relation(
+                    relation=Inheritance(
+                        source=self.class_dependency_graph.get_wrapped_class(
+                            clazz=interface
+                        ),
+                        target=implementer,
                     )
+                )
 
     @cached_property
     def stored_object_table(self) -> ExternalTable:
@@ -434,16 +453,16 @@ class ORMatic:
     @cached_property
     def tables_by_class(self) -> dict[type, TableLike]:
         """
-        :return: The table of every mapped class, generated here or by a dependency.
+        :return: The table of every mapped class, specialized generics included,
+            generated here or by a dependency.
         """
-        result = {}
-        for wrapped_class, table in [
-            *self.external_tables.items(),
-            *self.wrapped_tables.items(),
-        ]:
-            if isclass(wrapped_class.clazz):
-                result[wrapped_class.clazz] = table
-        return result
+        return {
+            wrapped_class.clazz: table
+            for wrapped_class, table in [
+                *self.external_tables.items(),
+                *self.wrapped_tables.items(),
+            ]
+        }
 
     @staticmethod
     def part_class_of_external_table(
@@ -535,6 +554,46 @@ class ORMatic:
         sqlalchemy_generator = SQLAlchemyGenerator(ormatic=self)
         sqlalchemy_generator.to_sqlalchemy_file(file=file)
 
+    @classproperty
+    def default_ignored_classes(cls) -> set[type]:
+        """
+        :return: The classes :meth:`from_package` never maps, whatever it is told to
+            ignore: classes that give behaviour but describe nothing to store, such as
+            the serializer mixin and every serializer of a class outside our control.
+        """
+        return {
+            SubclassJSONSerializer,
+            ExternalClassJSONSerializer,
+            *recursive_subclasses(ExternalClassJSONSerializer),
+        }
+
+    @classmethod
+    def read_dependencies(
+        cls, *, ormatic_interface_dependencies: list[ModuleType]
+    ) -> OrmaticInterfaceInformation:
+        """
+        :param ormatic_interface_dependencies: The interfaces a new interface builds on.
+        :return: What they and every interface they build on map: the classes, which a
+            new interface keeps in its class diagram without mapping them again, their
+            alternative and type mappings, and the data access object of every class.
+        """
+        information = OrmaticInterfaceInformation()
+        dependency_chain = OrmaticInterfaceChain(
+            interfaces=list(ormatic_interface_dependencies)
+        )
+        for dao_class in dependency_chain.data_access_objects:
+            cls.register_externally_mapped_class(
+                dao_class=dao_class,
+                externally_mapped_classes=information.externally_mapped_classes,
+            )
+        for ormatic_interface in ormatic_interface_dependencies:
+            interface_information = get_classes_of_ormatic_interface(ormatic_interface)
+            information.classes.extend(interface_information.classes)
+            information.type_mappings.update(interface_information.type_mappings)
+        information.alternative_mappings.extend(dependency_chain.alternative_mappings)
+        information.classes.extend(information.externally_mapped_classes)
+        return information
+
     @classmethod
     def from_package(
         cls,
@@ -554,39 +613,25 @@ class ORMatic:
 
         :param packages: The packages that should be scanned for dataclasses.
         :param ormatic_interface_dependencies: The dependent ormatic_interfaces.
-        :param ignored_classes: The classes that should be ignored.
+        :param ignored_classes: The classes that should be ignored, besides the
+            :attr:`default_ignored_classes`.
         :param type_mappings: The type mappings that should be used.
         :param ignore_krrood_test_classes: Rather to ignore classes from the krrood test
             package.
         :return: The ORMatic instance.
         """
-        all_classes, all_alternative_mappings, all_type_mappings = set(), set(), {}
-        all_externally_mapped_classes: dict[type, type] = {}
-
-        dependency_chain = OrmaticInterfaceChain(
-            interfaces=list(ormatic_interface_dependencies)
+        dependencies = cls.read_dependencies(
+            ormatic_interface_dependencies=ormatic_interface_dependencies
         )
-        for dao_class in dependency_chain.data_access_objects:
-            cls.register_externally_mapped_class(
-                dao_class=dao_class,
-                externally_mapped_classes=all_externally_mapped_classes,
-            )
-
-        # classes already mapped by a dependency are kept in the class diagram but not
-        # remapped, so inheritance/association edges to them still resolve
-        for ormatic_interface in ormatic_interface_dependencies:
-            interface_information = get_classes_of_ormatic_interface(ormatic_interface)
-            all_classes |= set(interface_information.classes)
-            all_type_mappings.update(interface_information.type_mappings)
-        all_alternative_mappings |= set(dependency_chain.alternative_mappings)
-
-        # externally_mapped_classes is transitive across the whole chain, unlike classes above
-        all_classes |= set(all_externally_mapped_classes.keys())
+        all_classes = set(dependencies.classes)
+        all_alternative_mappings = set(dependencies.alternative_mappings)
+        all_type_mappings = dict(dependencies.type_mappings)
+        all_externally_mapped_classes = dependencies.externally_mapped_classes
 
         for package in packages:
             all_classes |= set(classes_of_package(package))
 
-        all_classes -= ignored_classes
+        all_classes -= ignored_classes | cls.default_ignored_classes
 
         mapping_module_names = [package.__name__ for package in [*packages, krrood]]
         all_alternative_mappings |= set(

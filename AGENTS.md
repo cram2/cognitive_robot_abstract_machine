@@ -62,6 +62,7 @@
 - Keep every statement in a method on the same level of abstraction: a method either strings together named steps or carries out one step's detail, never both
 - Never write a method that only forwards to or renames another call. A one-line method is allowed only when it implements an abstract method or a `classproperty`, caches its result, or removes duplication - and in the last case, first try to abstract the duplicated code itself
 - A method with a single caller must earn its place under these rules; otherwise inline it
+- Never make a caller, a test included, reach a value through a chain of steps - reading another object's internals, then feeding them back into it to rebuild what it already knows. Give the class that owns the value one direct accessor for it, and where the steps cannot be shortened, take them there once
 - Reduce nesting and complexity with guard clauses: handle alternative outputs first by inverting conditions and returning early, so the main branch holds the main output and the biggest compute. A single level of abstraction never justifies deep nesting; split the method instead
 - Never put an `else` after a branch that returns or raises, nest an `if` whose condition could join its parent's, or nest blocks more than five deep (checked by `krrood check`)
 
@@ -112,7 +113,7 @@
   - the current callers or consumers ("used by X and Y") - that goes stale and reads as exhaustive
   - justification of design decisions, comparison with rejected or hypothetical designs, or review and implementation history
   - type information - the type hints carry it
-- A docstring holds at most 4 lines of prose, field lists and literal blocks aside, and a comment block at most 3 lines (checked by `krrood check`)
+- A docstring holds at most 4 lines of prose, field lists, literal blocks and doctest examples aside, and a comment block at most 3 lines (checked by `krrood check`)
 - Comments are meaningful and DRY; remove comments that restate the code
 - Never leave code commented out; delete it (checked by `krrood check`)
 - Reference code with Sphinx roles (`:func:`, `:class:`, `:attr:`, `:meth:`), never with plain backticks, and use directives such as `.. note::` and `.. warning::` for notes and warnings
@@ -182,6 +183,7 @@
 - Use `from __future__ import annotations` instead of wrapping types in strings (checked by `krrood check`)
 - When each class in a family declares the type it handles, carry that type as a bound generic parameter, not a `ClassVar`, so it is part of the signature and cannot disagree with a separate attribute: bind it in each member (`class MemberOfFamily(Family[ConcreteType])`)
 - Generic classes inherit `Generic` and then `krrood.patterns.subclass_safe_generic.SubClassSafeGeneric`, which narrows field types when a subclass binds a parameter. Read a bound type with `get_type_of_generic_parameter`, never via `__orig_bases__`. Such classes cannot be frozen dataclasses
+- Bind only the most specific type a generic class depends on, and derive the parameters that type already fixes as `DerivedGenericParameter`s: a point type binds its vector type and reads the frame and the coordinate type from it, so no class names one fact twice
 
 # Version control
 <!-- from VersionControlRules in krrood/development_tools/agents/shipped_rules/version_control.py -->
@@ -193,7 +195,7 @@
 
 # Cramph isolation
 <!-- from CramphIsolationRules in agent_rules.py -->
-- `cramph`, including its tests under `test/cramph_test`, imports only `krrood` and `semantic_digital_twin` among the workspace packages - in particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, `robokudo` or `experiments`
+- `cramph`, including its tests under `test/cramph_test`, imports only `krrood`, the domain models under `domain_models` and `semantic_digital_twin` among the workspace packages - in particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, `robokudo` or `experiments`
 - ROS is a soft dependency of `cramph`: only a tool that needs it, such as the statechart inspector, imports ROS packages, and nothing else in `cramph` imports that tool
 - Generic statechart behaviour (life cycles, transition conditions, ticking, composite nodes, generic monitors, plotting) belongs in `cramph`; motion-specific behaviour (QP constraints, tasks, world and robot monitors) belongs in `giskardpy`, built on top of `cramph`
 
@@ -212,9 +214,9 @@
 
 # Krrood isolation
 <!-- from KrroodIsolationRules in agent_rules.py -->
-- `krrood`, including its tests under `test/krrood_test`, never imports another workspace package - in particular not `coraplex`, `semantic_digital_twin`, `giskardpy`, `physics_simulators`, `robokudo` or `experiments`. The only exceptions are `random_events`, `probabilistic_model` and `krrood_compute_resources`, which `krrood`'s source already depends on
+- `krrood`, including its tests under `test/krrood_test`, never imports another workspace package - in particular not `coraplex`, `semantic_digital_twin`, `giskardpy`, `physics_simulators`, `robokudo` or `experiments`. The only exception is `krrood_compute_resources`, which `krrood`'s source already depends on
 - When a `krrood` test needs behaviour another package triggers, mimic the relevant classes and patterns in `test/krrood_test/dataset` and test against the mimics. Keep the test in `krrood` and do not depend on another package to reproduce the scenario
-- Those mimic classes import only `krrood`, `random_events`, `probabilistic_model` and `krrood_compute_resources`
+- Those mimic classes import only `krrood` and `krrood_compute_resources`
 
 # Pull request labels
 <!-- from PullRequestLabelsRules in agent_rules.py -->
@@ -231,3 +233,14 @@
 - Before review is requested on an `api-break` pull request:
   - its description states what breaks and how users migrate
   - tell the user to discuss the break with the code owners of the affected frameworks, listed in `.github/CODEOWNERS`, or in the Cramgineers channel
+
+# Semantic annotations
+<!-- from SemanticAnnotationsRules in agent_rules.py -->
+- Before adding or changing a semantic annotation, read `semantic_digital_twin/doc/semantic_annotation.md`
+- A semantic annotation is a typed claim about entities of the world that gives them a meaning without owning them: its fields are the kinematic structure entities it gives meaning to, the annotations it is made of, and qualities of what it describes that no entity holds - never state some caller needs alongside it
+- Not every annotation has a root; one that inherits `HasRootKinematicStructureEntity` does. Its root is the smallest part without which nothing is left to call by its name: a door's root is its door plane, never its handle. Such an annotation built on its root alone is valid, and every other part may be missing and added later
+- An annotation holds only behaviour that follows from what it means. Sampling, planning, collision geometry or simulation helpers are classes of their own that take the annotation, even when only one annotation needs them
+- A method that needs one optional part belongs on that part's annotation, not on the whole
+- Add an annotation only for a meaning no existing annotation or mixin expresses - never as a new name for an existing one, nor as a place for one caller's code
+- A capability of an annotation, such as having a handle, is a `Has...` or `Is...` mixin from the first annotation that has it, never a field declared on that annotation alone. Each mixin stands for one capability
+- The identity of an annotation is its type and its root, or its type and its entities where it has no root; no annotation type overrides the `__hash__` or `__eq__` it inherits

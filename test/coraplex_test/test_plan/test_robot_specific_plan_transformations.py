@@ -61,8 +61,11 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Handle,
     Milk,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
-from krrood_spatial_math.spatial_types import Pose, Pose2D
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
@@ -119,7 +122,7 @@ def tiago_context(_tiago_world_setup):
     A world holding a Tiago, the robot and the context extensions of its plans.
     """
     world = deepcopy(_tiago_world_setup)
-    robot = world.get_semantic_annotations_by_type(Tiago)[0]
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=Tiago)[0]
     return world, robot, robot_extensions(robot)
 
 
@@ -132,7 +135,7 @@ def prepared(
 
     :return: The plan, rewritten.
     """
-    executor.prepare(statechart_of(executor, plan))
+    executor.prepare(statechart=statechart_of(executor, plan))
     return plan
 
 
@@ -143,24 +146,25 @@ def top_down_grasp_of_a_box(extensions: list[ContextExtension]) -> GraspCandidat
     """
     world = world_of(extensions)
     box = Body(
-        name=PrefixedName("box"),
-        collision=ShapeCollection([Box(scale=Scale(0.05, 0.05, 0.1))]),
+        name=PrefixedName(name="box"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.05, y=0.05, z=0.1))]),
     )
     with world.modify_world():
         world.add_connection(
-            Connection6DoF.create_with_dofs(
+            connection=Connection6DoF.create_with_dofs(
                 world=world,
                 parent=world.root,
                 child=box,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    0.6, 1.0, 0.9
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.6, y=1.0, z=0.9
                 ),
             )
         )
         graspable = IsGraspable(root=box)
-        world.add_semantic_annotations([graspable])
+        world.add_semantic_annotations(semantic_annotations=[graspable])
     return GraspCandidate(
-        graspable, Pose.from_xyz_rpy(pitch=np.pi / 2, reference_frame=box)
+        graspable=graspable,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(pitch=np.pi / 2, reference_frame=box),
     )
 
 
@@ -169,7 +173,9 @@ def navigation_to(world: World, **parameters) -> NavigateAction:
     :return: A drive to a pose two meters from the origin of `world`.
     """
     return NavigateAction(
-        planar_goal_pose=Pose2D.from_xy_yaw(x=2.0, y=2.0, reference_frame=world.root),
+        planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+            x=2.0, y=2.0, reference_frame=world.root
+        ),
         **parameters,
     )
 
@@ -260,7 +266,7 @@ def test_stretch_drives_every_leg_of_a_path_with_its_differential_drive(
     navigation's threshold, the last leg ending at the target.
     """
     world, robot, extensions = stretch_apartment_context
-    target = Pose2D.from_xy_yaw(2.0, 2.0, reference_frame=world.root)
+    target = Pose2Dimensional.from_xy_yaw(x=2.0, y=2.0, reference_frame=world.root)
     unchanged = prepared(
         PathPlanningNavigateAction(planar_goal_pose=target),
         simulated_executor(extensions, robot_adaptations=[]),
@@ -408,7 +414,7 @@ def close_action(world: World, robot: AbstractRobot) -> CloseAction:
     """
     :return: An action closing a container of the apartment with the arm of `robot`.
     """
-    handle = world.get_semantic_annotations_by_type(Handle)[0]
+    handle = world.get_semantic_annotations_by_type(semantic_annotation_type=Handle)[0]
     return CloseAction(
         grasp_candidate=handle.grasp_candidates()[0], arm=robot.all_arms[0]
     )
@@ -444,7 +450,7 @@ def test_a_simulated_stretch_stays_in_front_of_the_container_it_closes(
     assert type(holding) is CartesianPose
     assert holding.kinematic_chain.root is action.grasp_candidate.graspable.root
     assert holding.kinematic_chain.tip is tool_frame
-    np.testing.assert_allclose(holding.goal_pose.to_np(), Pose().to_np())
+    np.testing.assert_allclose(holding.goal_pose.to_np(), Pose3Dimensional().to_np())
     assert holding.goal_pose.reference_frame is tool_frame
     assert type(facing) is AlignPlanes
     assert facing.kinematic_chain.root is world.root
@@ -504,7 +510,9 @@ def handle_grasp(world: World) -> GraspCandidate:
     """
     :return: A grasp on a handle of the apartment.
     """
-    return world.get_semantic_annotations_by_type(Handle)[0].grasp_candidates()[0]
+    return world.get_semantic_annotations_by_type(semantic_annotation_type=Handle)[
+        0
+    ].grasp_candidates()[0]
 
 
 def reaching_goals_of(action: ReachAction) -> list[StatechartNode]:
@@ -728,8 +736,8 @@ def test_stretch_holds_the_orientation_of_its_base_only_once_it_drove_there(
 
     action = prepared(
         MoveToReach(
-            target_pose_offset_robot=Pose2D.from_xy_yaw(0.2, -0.55),
-            reference_T_grasp=Pose.from_xyz_rpy(
+            target_pose_offset_robot=Pose2Dimensional.from_xy_yaw(x=0.2, y=-0.55),
+            reference_T_grasp=Pose3Dimensional.from_xyz_rpy(
                 x=0.7, y=-1.3, z=0.9, reference_frame=world.root
             ),
             hip_rotation=0.0,
@@ -746,7 +754,7 @@ def test_stretch_holds_the_orientation_of_its_base_only_once_it_drove_there(
 
 
 def stretch_reaching_milk_from(
-    world: World, robot: AbstractRobot, extensions: list, root_T_base: Pose
+    world: World, robot: AbstractRobot, extensions: list, root_T_base: Pose3Dimensional
 ) -> tuple[KinematicallySimulatedPlanExecutor, ReachAction, OrientationWhileRunning]:
     """
     Puts the base of a Stretch at `root_T_base`, and prepares a reach for the milk
@@ -756,19 +764,25 @@ def stretch_reaching_milk_from(
     :return: The executor, with the reach compiled but not run yet, the reach, and the
         recording.
     """
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
-    milk.root.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        1, -2, 0.8, reference_frame=world.root
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
+    milk.root.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=1, y=-2, z=0.8, reference_frame=world.root
+        )
     )
     drive = robot.root.parent_connection
-    drive.origin = world.transform(root_T_base, drive.parent).homogeneous_matrix
+    drive.origin = world.transform(
+        spatial_object=root_T_base, target_frame=drive.parent
+    ).to_coordinate_change()
     recording = OrientationWhileRunning(body=robot.root)
     executor = KinematicallySimulatedPlanExecutor(
         context=StatechartContext.with_extensions(world=world, extensions=extensions),
         extensions=[recording],
     )
     action = ReachAction(
-        grasp_candidate=GraspCandidate(milk, Pose(reference_frame=milk.root)),
+        grasp_candidate=GraspCandidate(
+            graspable=milk, grasp_pose=Pose3Dimensional(reference_frame=milk.root)
+        ),
         arm=robot.all_arms[0],
     )
     executor.compile(statechart=statechart_of(executor, action))
@@ -795,8 +809,8 @@ def assert_kept_its_heading(
 @pytest.mark.parametrize(
     "root_T_base",
     [
-        Pose.from_xyz_rpy(0.33, -1.98, 0, yaw=np.pi / 2),
-        Pose.from_xyz_rpy(0.33, -2.2, 0, yaw=np.pi / 2),
+        Pose3Dimensional.from_xyz_rpy(x=0.33, y=-1.98, z=0, yaw=np.pi / 2),
+        Pose3Dimensional.from_xyz_rpy(x=0.33, y=-2.2, z=0, yaw=np.pi / 2),
     ],
     ids=["where its arm reaches the milk", "short of the milk along its heading"],
 )
@@ -835,7 +849,7 @@ def test_a_simulated_stretch_facing_away_fails_to_reach_rather_than_turning(
         world,
         robot,
         extensions,
-        Pose.from_xyz_rpy(0.4, -2.3, 0, reference_frame=world.root),
+        Pose3Dimensional.from_xyz_rpy(x=0.4, y=-2.3, z=0, reference_frame=world.root),
     )
 
     with pytest.raises(MotionMadeNoProgress) as failure:
@@ -897,7 +911,9 @@ def test_a_robot_of_another_type_lifts_unchanged(pr2_apartment_context) -> None:
 @pytest.fixture
 def garmi_extensions(_garmi_world_setup) -> list[ContextExtension]:
     world = deepcopy(_garmi_world_setup)
-    return robot_extensions(world.get_semantic_annotations_by_type(Garmi)[0])
+    return robot_extensions(
+        world.get_semantic_annotations_by_type(semantic_annotation_type=Garmi)[0]
+    )
 
 
 def test_a_simulated_garmi_drives_its_fingers_with_a_giskard_goal(
@@ -908,12 +924,14 @@ def test_a_simulated_garmi_drives_its_fingers_with_a_giskard_goal(
     command.
     """
     gripper = world_of(garmi_extensions).get_semantic_annotations_by_type(
-        GarmiLeftGripper
+        semantic_annotation_type=GarmiLeftGripper
     )[0]
 
     action = prepared(
         SetGripperAction(
-            gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+            gripper_configuration=gripper.default_configuration(
+                state_type=GripperState.OPEN
+            )
         ),
         simulated_executor(garmi_extensions),
     )

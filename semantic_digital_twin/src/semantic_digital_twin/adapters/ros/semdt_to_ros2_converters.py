@@ -17,31 +17,39 @@ from semantic_digital_twin.adapters.ros.msg_converter import (
     InputType,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Vector3Dimensional,
     Quaternion,
 )
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Cylinder,
     Sphere,
-    Color,
     Mesh,
 )
+from krrood_image.color import Color
 
 
-@dataclass
-class HomogeneousTransformationMatrixToRos2Converter(
+@dataclass(kw_only=True)
+class HomogeneousTransformationMatrix3DimensionalToRos2Converter(
     SemDTToRos2Converter[
-        HomogeneousTransformationMatrix, geometry_msgs.TransformStamped
+        HomogeneousTransformationMatrix3Dimensional, geometry_msgs.TransformStamped
     ]
 ):
+    """
+    Converts a transformation into a ROS transform between the names of its frames.
+    """
+
     @classmethod
     def convert(
-        cls, data: HomogeneousTransformationMatrix
+        cls, *, data: HomogeneousTransformationMatrix3Dimensional
     ) -> geometry_msgs.TransformStamped:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the names of the reference and the
+        child frame, where set, become ``frame_id`` and ``child_frame_id``.
+        """
         result = geometry_msgs.TransformStamped()
         if data.reference_frame is not None:
             result.header.frame_id = str(data.reference_frame.name)
@@ -61,10 +69,20 @@ class HomogeneousTransformationMatrixToRos2Converter(
         return result
 
 
-@dataclass
-class PoseToRos2StampedConverter(SemDTToRos2Converter[Pose, geometry_msgs.PoseStamped]):
+@dataclass(kw_only=True)
+class PoseToRos2StampedConverter(
+    SemDTToRos2Converter[Pose3Dimensional, geometry_msgs.PoseStamped]
+):
+    """
+    Converts a pose into a stamped ROS pose, stamped with its frame's name.
+    """
+
     @classmethod
-    def convert(cls, data: Pose) -> geometry_msgs.PoseStamped:
+    def convert(cls, *, data: Pose3Dimensional) -> geometry_msgs.PoseStamped:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the name of the reference frame,
+        where set, becomes ``frame_id``.
+        """
         result = geometry_msgs.PoseStamped()
         if data.reference_frame is not None:
             result.header.frame_id = str(data.reference_frame.name)
@@ -82,10 +100,17 @@ class PoseToRos2StampedConverter(SemDTToRos2Converter[Pose, geometry_msgs.PoseSt
         return result
 
 
-@dataclass
-class PoseToRos2Converter(SemDTToRos2Converter[Pose, geometry_msgs.Pose]):
+@dataclass(kw_only=True)
+class PoseToRos2Converter(SemDTToRos2Converter[Pose3Dimensional, geometry_msgs.Pose]):
+    """
+    Converts a pose into a ROS pose, dropping its frame.
+    """
+
     @classmethod
-    def convert(cls, data: Pose) -> geometry_msgs.Pose:
+    def convert(cls, *, data: Pose3Dimensional) -> geometry_msgs.Pose:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the reference frame is dropped.
+        """
         result = geometry_msgs.Pose()
         position = data.position.to_np()
         orientation = data.rotation_matrix.quaternion.to_np()
@@ -101,10 +126,20 @@ class PoseToRos2Converter(SemDTToRos2Converter[Pose, geometry_msgs.Pose]):
         return result
 
 
-@dataclass
-class Point3ToRos2Converter(SemDTToRos2Converter[Point3, geometry_msgs.PointStamped]):
+@dataclass(kw_only=True)
+class Point3DimensionalToRos2Converter(
+    SemDTToRos2Converter[Point3Dimensional, geometry_msgs.PointStamped]
+):
+    """
+    Converts a point into a stamped ROS point, stamped with its frame's name.
+    """
+
     @classmethod
-    def convert(cls, data: Point3) -> geometry_msgs.PointStamped:
+    def convert(cls, *, data: Point3Dimensional) -> geometry_msgs.PointStamped:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the name of the reference frame,
+        where set, becomes ``frame_id``.
+        """
         point_stamped = geometry_msgs.PointStamped()
         if data.reference_frame is not None:
             point_stamped.header.frame_id = str(data.reference_frame.name)
@@ -115,12 +150,20 @@ class Point3ToRos2Converter(SemDTToRos2Converter[Point3, geometry_msgs.PointStam
         return point_stamped
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Vector3ToRos2Converter(
-    SemDTToRos2Converter[Vector3, geometry_msgs.Vector3Stamped]
+    SemDTToRos2Converter[Vector3Dimensional, geometry_msgs.Vector3Stamped]
 ):
+    """
+    Converts a vector into a stamped ROS vector, stamped with its frame's name.
+    """
+
     @classmethod
-    def convert(cls, data: Vector3) -> geometry_msgs.Vector3Stamped:
+    def convert(cls, *, data: Vector3Dimensional) -> geometry_msgs.Vector3Stamped:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the name of the reference frame,
+        where set, becomes ``frame_id``.
+        """
         vector_stamped = geometry_msgs.Vector3Stamped()
         if data.reference_frame is not None:
             vector_stamped.header.frame_id = str(data.reference_frame.name)
@@ -131,12 +174,20 @@ class Vector3ToRos2Converter(
         return vector_stamped
 
 
-@dataclass
+@dataclass(kw_only=True)
 class QuaternionToRos2Converter(
     SemDTToRos2Converter[Quaternion, geometry_msgs.QuaternionStamped]
 ):
+    """
+    Converts a quaternion into a ROS stamped quaternion.
+    """
+
     @classmethod
-    def convert(cls, data: Quaternion) -> geometry_msgs.QuaternionStamped:
+    def convert(cls, *, data: Quaternion) -> geometry_msgs.QuaternionStamped:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the name of the reference frame,
+        where set, becomes ``frame_id``.
+        """
         vector_stamped = geometry_msgs.QuaternionStamped()
         if data.reference_frame is not None:
             vector_stamped.header.frame_id = str(data.reference_frame.name)
@@ -147,30 +198,53 @@ class QuaternionToRos2Converter(
         return vector_stamped
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ColorToRos2Converter(SemDTToRos2Converter[Color, ColorRGBA]):
+    """
+    Converts a color into a ROS color by its red, green and blue channels and opacity.
+    """
+
     @classmethod
-    def convert(cls, data: Color) -> ColorRGBA:
-        return std_msgs.ColorRGBA(r=data.R, g=data.G, b=data.B, a=data.A)
+    def convert(cls, *, data: Color) -> ColorRGBA:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`.
+        """
+        return std_msgs.ColorRGBA(r=data.red, g=data.green, b=data.blue, a=data.opacity)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeToRos2Converter(SemDTToRos2Converter[InputType, Marker]):
+    """
+    Base of the converters that turn a shape into a ROS marker drawing it.
+    """
+
     @classmethod
-    def convert(cls, data: InputType) -> Marker:
+    def convert(cls, *, data: InputType) -> Marker:
+        """
+        Like :meth:`SemDTToRos2Converter.convert`; the marker carries the shape's color
+        and origin, framed in the shape's reference frame, and is left for a subclass to
+        give a type and a scale.
+        """
         marker = visualization_msgs.Marker()
         reference_frame = data.origin.reference_frame
         marker.header.frame_id = str(reference_frame.name)
-        marker.color = ColorToRos2Converter.convert(data.color)
-        marker.pose = PoseToRos2Converter.convert(data.origin.pose)
+        marker.color = ColorToRos2Converter.convert(data=data.color)
+        marker.pose = PoseToRos2Converter.convert(data=data.origin.pose)
         return marker
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BoxToRos2Converter(ShapeToRos2Converter[Box]):
+    """
+    Converts a box into a ROS cube marker.
+    """
+
     @classmethod
-    def convert(cls, data: Box) -> Marker:
-        marker = super().convert(data)
+    def convert(cls, *, data: Box) -> Marker:
+        """
+        :meth:`ShapeToRos2Converter.convert`, as a cube of the box's scale.
+        """
+        marker = super().convert(data=data)
         marker.type = visualization_msgs.Marker.CUBE
         marker.scale.x = data.scale.x
         marker.scale.y = data.scale.y
@@ -178,11 +252,19 @@ class BoxToRos2Converter(ShapeToRos2Converter[Box]):
         return marker
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CylinderToRos2Converter(ShapeToRos2Converter[Cylinder]):
+    """
+    Converts a cylinder into a ROS cylinder marker.
+    """
+
     @classmethod
-    def convert(cls, data: Cylinder) -> Marker:
-        marker = super().convert(data)
+    def convert(cls, *, data: Cylinder) -> Marker:
+        """
+        :meth:`ShapeToRos2Converter.convert`, as a cylinder of the cylinder's width and
+        height.
+        """
+        marker = super().convert(data=data)
         marker.type = visualization_msgs.Marker.CYLINDER
         marker.scale.x = data.width
         marker.scale.y = data.width
@@ -190,11 +272,18 @@ class CylinderToRos2Converter(ShapeToRos2Converter[Cylinder]):
         return marker
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SphereToRos2Converter(ShapeToRos2Converter[Sphere]):
+    """
+    Converts a sphere into a ROS sphere marker.
+    """
+
     @classmethod
-    def convert(cls, data: Sphere) -> Marker:
-        marker = super().convert(data)
+    def convert(cls, *, data: Sphere) -> Marker:
+        """
+        :meth:`ShapeToRos2Converter.convert`, as a sphere of the sphere's diameter.
+        """
+        marker = super().convert(data=data)
         marker.type = visualization_msgs.Marker.SPHERE
         marker.scale.x = data.radius * 2
         marker.scale.y = data.radius * 2
@@ -202,33 +291,36 @@ class SphereToRos2Converter(ShapeToRos2Converter[Sphere]):
         return marker
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FileMeshToRos2Converter(ShapeToRos2Converter[Mesh]):
     """
     Converts a mesh to a marker that draws its file, placed at the mesh's file origin.
     """
 
     @classmethod
-    def mesh_resource_of(cls, mesh: Mesh) -> str:
+    def mesh_resource_of(cls, *, mesh: Mesh) -> str:
         """
         :return: A ``package://`` URI when the mesh file lies in a package's share
             directory, so the receiving machine resolves it in its own install;
             otherwise a ``file://`` URI.
         """
-        if mesh.filename.startswith("package://"):
-            return mesh.filename
-        parts = mesh.local_file.parts
-        if "share" not in parts[:-2]:
+        package_uri = mesh.package_uri
+        if package_uri is None:
             return "file://" + str(mesh.local_file)
-        share_index = len(parts) - 1 - parts[::-1].index("share")
-        return "package://" + "/".join(parts[share_index + 1 :])
+        return package_uri
 
     @classmethod
-    def convert(cls, data: Mesh) -> Marker:
-        marker = super().convert(data)
-        marker.pose = PoseToRos2Converter.convert(data.file_origin.pose)
+    def convert(cls, *, data: Mesh) -> Marker:
+        """
+        :meth:`ShapeToRos2Converter.convert`, as a mesh resource marker at the mesh's
+        file origin.
+
+        A textured mesh is drawn with its embedded materials instead of its color.
+        """
+        marker = super().convert(data=data)
+        marker.pose = PoseToRos2Converter.convert(data=data.file_origin.pose)
         marker.type = visualization_msgs.Marker.MESH_RESOURCE
-        marker.mesh_resource = cls.mesh_resource_of(data)
+        marker.mesh_resource = cls.mesh_resource_of(mesh=data)
         marker.scale.x = data.scale.x
         marker.scale.y = data.scale.y
         marker.scale.z = data.scale.z

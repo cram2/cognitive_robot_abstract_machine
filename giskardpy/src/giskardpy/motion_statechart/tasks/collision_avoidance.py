@@ -14,6 +14,7 @@ from itertools import combinations
 import krrood.symbolic_math.symbolic_math as sm
 from giskardpy.motion_statechart.context import MotionControlContext
 from krrood.patterns.classproperty import classproperty
+from giskardpy.ticked_node import GiskardTickedNode
 from cramph.node import EndedByOwner, SucceedsOnObservingTrue
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
@@ -28,7 +29,10 @@ from giskardpy.motion_statechart.graph_node import (
 )
 from cramph.node import CompositeNode, NodeArtifacts, CancelStatechart
 from giskardpy.motion_statechart.graph_node import Task
-from giskardpy.motion_statechart.mixins import HasCruiseVelocityParameter
+from giskardpy.motion_statechart.mixins import (
+    HasCruiseVelocityParameter,
+    HasGoalPointParameter,
+)
 from cramph.plotters.plot_specs import NodePlotSpec, plot_specification_field
 from krrood.symbolic_math.symbolic_math import Scalar
 from semantic_digital_twin.collision_checking.collision_groups import (
@@ -52,7 +56,9 @@ from semantic_digital_twin.collision_checking.collision_variable_managers import
     ExternalCollisionVariableManager,
 )
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, EndEffector
-from krrood_spatial_math.spatial_types import Vector3
+from semantic_digital_twin.world import World
+from krrood_spatial_math.spatial_types import Point3Dimensional, Vector3Dimensional
+from semantic_digital_twin.world_description.world_entity import Body
 
 # %% shared by self and external collision avoidance
 
@@ -92,7 +98,7 @@ class _CollisionAvoidanceTask(Task, HasCruiseVelocityParameter, ABC):
         return super().required_context_extensions + (MotionControlContext,)
 
     @staticmethod
-    def _weight_while_close(*, contact_normal: Vector3) -> Scalar:
+    def _weight_while_close(*, contact_normal: Vector3Dimensional) -> Scalar:
         """
         :param contact_normal: The contact normal of one avoided collision, zero while no
             collision data was computed for it.
@@ -115,8 +121,8 @@ class _CollisionAvoidanceTask(Task, HasCruiseVelocityParameter, ABC):
         manager = self.collision_variable_manager
         return sm.logic_all(
             [
-                manager.get_contact_distance_symbol(contact)
-                >= manager.get_violated_distance_symbol(contact)
+                manager.get_contact_distance_symbol(contact=contact)
+                >= manager.get_violated_distance_symbol(contact=contact)
                 for contact in self.avoided_contacts
             ]
         )
@@ -157,13 +163,17 @@ class _CancelBecauseCollisionViolated(CancelStatechart):
         return sm.logic_or(*[node.observes_false for node in self.tasks])
 
     def create_exception(self) -> CollisionViolatedError:
+        """
+        :return: The error listing the violated collisions of every task whose observation is
+            false.
+        """
         return CollisionViolatedError(
             violated_collisions=[
                 violation
                 for task in self.tasks
                 if task.observation_state == ObservationStateValue.FALSE
                 for violation in task.collision_variable_manager.violated_collisions(
-                    task.avoided_contacts
+                    contacts=task.avoided_contacts
                 )
             ]
         )
@@ -175,7 +185,9 @@ def _single_robot_of_world(node: CompositeNode) -> AbstractRobot:
     :return: The only robot in the world of `node`.
     :raises UnexpectedWorldEntityCountError: If that world holds no robot or several.
     """
-    robots = node.world.get_semantic_annotations_by_type(AbstractRobot)
+    robots = node.world.get_semantic_annotations_by_type(
+        semantic_annotation_type=AbstractRobot
+    )
     if len(robots) != 1:
         raise UnexpectedWorldEntityCountError(
             node=node,
@@ -187,7 +199,9 @@ def _single_robot_of_world(node: CompositeNode) -> AbstractRobot:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class CollisionAvoidance(EndedByOwner, CompositeNode, HasCruiseVelocityParameter, ABC):
+class CollisionAvoidance(
+    GiskardTickedNode, EndedByOwner, CompositeNode, HasCruiseVelocityParameter, ABC
+):
     """
     Avoids collisions of the robot with one task, and cancels the motion once one of
     them is violated.
@@ -254,6 +268,77 @@ class CollisionAvoidance(EndedByOwner, CompositeNode, HasCruiseVelocityParameter
             self._add_child_to_statechart(node=self._create_cancel_node(task=task))
 
 
+# %% buffer zones scaled by the distance to a goal
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class BufferZoneScaling(HasGoalPointParameter, ABC):
+    """
+    Scales the configured buffer zone distance of each external contact by a factor that
+    depends on the translational distance between the contact's closest point on the
+    robot and :attr:`goal_point`, bounded by :attr:`minimum_scale_factor` and
+    :attr:`maximum_scale_factor`.
+    """
+
+    minimum_scale_factor: float = 0.01
+    """
+    The smallest factor the configured buffer zone distance is scaled by.
+    """
+
+    maximum_scale_factor: float = 1.0
+    """
+    The largest factor the configured buffer zone distance is scaled by.
+    """
+
+    @abstractmethod
+    def unbounded_scale_factor(self, *, goal_distance: Scalar) -> Scalar:
+        """
+        :param goal_distance: The translational distance between a contact point and
+            :attr:`goal_point`, in meters.
+        :return: The scale factor before it is bounded.
+        """
+
+    def scale_factor(
+        self, *, world: World, root_P_contact_point: Point3Dimensional
+    ) -> Scalar:
+        """
+        :param world: The world :attr:`goal_point` is in.
+        :param root_P_contact_point: The closest point of one contact on the robot,
+            relative to the root of `world`.
+        :return: The factor the configured buffer zone distance of that contact is
+            scaled by.
+        """
+        root_P_goal = (
+            world.compose_forward_kinematics_expression(
+                root=world.root, tip=self.goal_point.reference_frame
+            )
+            @ self.goal_point
+        )
+        goal_distance = root_P_goal.euclidean_distance(other=root_P_contact_point)
+        return sm.limit(
+            self.unbounded_scale_factor(goal_distance=goal_distance),
+            self.minimum_scale_factor,
+            self.maximum_scale_factor,
+        )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class LinearBufferZoneScaling(BufferZoneScaling):
+    """
+    Scales the buffer zones in proportion to the goal distance, reaching
+    :attr:`maximum_scale_factor` at :attr:`full_scale_goal_distance`.
+    """
+
+    full_scale_goal_distance: float
+    """
+    The goal distance in meters from which on the buffer zones are scaled by
+    :attr:`maximum_scale_factor`.
+    """
+
+    def unbounded_scale_factor(self, *, goal_distance: Scalar) -> Scalar:
+        return goal_distance / self.full_scale_goal_distance * self.maximum_scale_factor
+
+
 # %% external collision avoidance
 
 
@@ -276,6 +361,13 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
         default_factory=list, init=False, repr=False
     )
 
+    buffer_zone_scaling: BufferZoneScaling | None = None
+    """
+    How the buffer zone distance of each external contact is scaled by the distance of
+    its closest point on the robot to a goal, never below its violated distance;
+    ``None`` keeps the configured buffer zone distances.
+    """
+
     def build(self) -> NodeArtifacts:
         """
         Registers every collision group of :attr:`robot` that avoids external collisions
@@ -287,9 +379,9 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
         ).get_or_create_external_collision_manager(context=self.context)
         self.avoided_contacts = []
         for group in self._groups_avoiding_external_collisions():
-            self.collision_variable_manager.register_group_of_body(group.root)
+            self.collision_variable_manager.register_group_of_body(body=group.root)
             self.avoided_contacts.extend(
-                self.collision_variable_manager.avoided_contacts_of(group)
+                self.collision_variable_manager.avoided_contacts_of(group=group)
             )
         return super().build()
 
@@ -301,39 +393,75 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
         robot_bodies = self.robot.bodies
         groups = []
         for body in self.robot.bodies_with_collision:
-            if not self.context.world.collision_manager.get_max_avoided_bodies(body):
+            if not self.context.world.collision_manager.get_max_avoided_bodies(
+                body=body
+            ):
                 continue
-            group = self.collision_variable_manager.get_collision_group(body)
+            group = self.collision_variable_manager.get_collision_group(body=body)
             if group not in groups and group.root in robot_bodies:
                 groups.append(group)
         return groups
 
     def build_artifacts(self) -> MotionNodeArtifacts:
+        """
+        :return: One inequality constraint per avoided contact that keeps its distance
+            above its buffer zone distance, scaled by :attr:`buffer_zone_scaling`, and
+            an observation that is True while no contact is violated.
+        """
         artifacts = MotionNodeArtifacts()
         manager = self.collision_variable_manager
         for contact in self.avoided_contacts:
             root_T_group = self.context.world.compose_forward_kinematics_expression(
-                self.context.world.root, contact.group.root
+                root=self.context.world.root, tip=contact.group.root
             )
-            root_V_point_on_group = (
-                root_T_group @ manager.get_group_a_P_point_on_a_symbol(contact)
-            ).vector3
-            root_V_contact_normal = manager.get_root_V_contact_normal_symbol(contact)
+            root_P_point_on_group = (
+                root_T_group @ manager.get_group_a_P_point_on_a_symbol(contact=contact)
+            )
+            root_V_contact_normal = manager.get_root_V_contact_normal_symbol(
+                contact=contact
+            )
             artifacts.constraints.add_inequality_constraint(
                 name=f"{contact.group.root.name}/{contact.rank}",
                 cruise_velocity=self.cruise_velocity,
                 velocity_scale=VelocityScale.TRANSLATION,
-                lower_error=manager.get_buffer_distance_symbol(contact)
-                - manager.get_contact_distance_symbol(contact),
+                lower_error=self._buffer_distance(
+                    contact=contact, root_P_point_on_group=root_P_point_on_group
+                )
+                - manager.get_contact_distance_symbol(contact=contact),
                 upper_error=float("inf"),
                 quadratic_weight=self._weight_while_close(
                     contact_normal=root_V_contact_normal
                 ),
                 # the position distance is not accurate, but the derivative is still correct
-                task_expression=root_V_contact_normal @ root_V_point_on_group,
+                task_expression=root_V_contact_normal @ root_P_point_on_group.vector3,
             )
         artifacts.observation = self._none_violated()
         return artifacts
+
+    def _buffer_distance(
+        self,
+        *,
+        contact: AvoidedExternalContact,
+        root_P_point_on_group: Point3Dimensional,
+    ) -> Scalar:
+        """
+        :param contact: One avoided contact of this task.
+        :param root_P_point_on_group: The closest point of `contact` on the robot,
+            relative to the root of the world.
+        :return: The buffer zone distance `contact` is kept outside of, scaled by
+            :attr:`buffer_zone_scaling`.
+        """
+        manager = self.collision_variable_manager
+        buffer_distance = manager.get_buffer_distance_symbol(contact=contact)
+        if self.buffer_zone_scaling is None:
+            return buffer_distance
+        return sm.max(
+            buffer_distance
+            * self.buffer_zone_scaling.scale_factor(
+                world=self.context.world, root_P_contact_point=root_P_point_on_group
+            ),
+            manager.get_violated_distance_symbol(contact=contact),
+        )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -354,11 +482,19 @@ class ExternalCollisionAvoidance(CollisionAvoidance):
     Avoids external collisions of every collision group of the robot.
     """
 
+    buffer_zone_scaling: BufferZoneScaling | None = None
+    """
+    How the buffer zone distance of each external contact is scaled by the distance of
+    its closest point on the robot to a goal, never below its violated distance;
+    ``None`` keeps the configured buffer zone distances.
+    """
+
     def _create_task(self) -> _ExternalCollisionAvoidanceTask:
         return _ExternalCollisionAvoidanceTask(
             name=f"{self.name}/task",
             robot=self.robot,
             cruise_velocity=self.cruise_velocity,
+            buffer_zone_scaling=self.buffer_zone_scaling,
         )
 
     def _create_cancel_node(
@@ -373,7 +509,7 @@ class ExternalCollisionAvoidance(CollisionAvoidance):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class UpdateTemporaryCollisionRules(EndedByOwner, MotionStatechartNode):
+class UpdateTemporaryCollisionRules(MotionStatechartNode, EndedByOwner):
     """
     Keeps temporary collision rules in force while it runs, next to the temporary rules
     of every other node running at the same time.
@@ -409,17 +545,20 @@ class UpdateTemporaryCollisionRules(EndedByOwner, MotionStatechartNode):
             first.
         """
         self.context.world.collision_manager.put_temporary_rules_in_force(
-            self.temporary_rules
+            rules=self.temporary_rules
         )
 
     def on_end(self) -> None:
+        """
+        Takes :attr:`temporary_rules` out of force.
+        """
         self.context.world.collision_manager.take_temporary_rules_out_of_force(
-            self.temporary_rules
+            rules=self.temporary_rules
         )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetInitialTemporaryCollisionRules(SucceedsOnObservingTrue, MotionStatechartNode):
+class SetInitialTemporaryCollisionRules(MotionStatechartNode, SucceedsOnObservingTrue):
     """
     Updates the temporary collision rules for the robot.
     """
@@ -432,13 +571,19 @@ class SetInitialTemporaryCollisionRules(SucceedsOnObservingTrue, MotionStatechar
     """
 
     def build_artifacts(self) -> MotionNodeArtifacts:
+        """
+        Computes :attr:`collision_matrix` under :attr:`temporary_rules` alone, leaving
+        the world's temporary rules as they were.
+        """
         artifacts = MotionNodeArtifacts()
         # safe old rules
         old_temporary_rules = list(self.context.world.collision_manager.temporary_rules)
 
         # compute collision matrix with new rules
         self.context.world.collision_manager.clear_temporary_rules()
-        self.context.world.collision_manager.extend_temporary_rule(self.temporary_rules)
+        self.context.world.collision_manager.extend_temporary_rule(
+            rules=self.temporary_rules
+        )
         self.context.world.collision_manager.update_collision_matrix()
         self.collision_matrix = self.context.world.collision_manager.collision_matrix
 
@@ -446,7 +591,7 @@ class SetInitialTemporaryCollisionRules(SucceedsOnObservingTrue, MotionStatechar
         if not self.set_on_build:
             self.context.world.collision_manager.clear_temporary_rules()
             self.context.world.collision_manager.extend_temporary_rule(
-                old_temporary_rules
+                rules=old_temporary_rules
             )
             self.context.world.collision_manager.update_collision_matrix()
 
@@ -454,7 +599,12 @@ class SetInitialTemporaryCollisionRules(SucceedsOnObservingTrue, MotionStatechar
         return artifacts
 
     def on_start(self) -> None:
-        self.context.world.collision_manager.set_collision_matrix(self.collision_matrix)
+        """
+        Sets the world's collision matrix to the one :meth:`build_artifacts` computed.
+        """
+        self.context.world.collision_manager.set_collision_matrix(
+            collision_matrix=self.collision_matrix
+        )
 
 
 # %% self collision avoidance
@@ -498,12 +648,16 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
         """
         collision_matrix = CollisionMatrix()
         avoid_self_collisions = AvoidSelfCollisions(robot=self.robot)
-        avoid_self_collisions.update(self.context.world)
-        avoid_self_collisions.apply_to_collision_matrix(collision_matrix)
+        avoid_self_collisions.update(world=self.context.world)
+        avoid_self_collisions.apply_to_collision_matrix(
+            collision_matrix=collision_matrix
+        )
         for (
             ignore_collision_rule
         ) in self.context.world.collision_manager.ignore_collision_rules:
-            ignore_collision_rule.apply_to_collision_matrix(collision_matrix)
+            ignore_collision_rule.apply_to_collision_matrix(
+                collision_matrix=collision_matrix
+            )
         return collision_matrix
 
     def build(self) -> NodeArtifacts:
@@ -528,28 +682,32 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
                 # this is no self collision
                 continue
             if not collision_matrix.is_collision_groups_combination_checked(
-                group_a, group_b
+                group_a=group_a, group_b=group_b
             ):
                 # skip because this self collision is never checked
                 continue
             self.collision_variable_manager.register_groups_of_body_combination(
-                group_a.root, group_b.root
+                body_a=group_a.root, body_b=group_b.root
             )
             self.checked_combinations.append(
                 self.collision_variable_manager.body_pair_to_group_pair(
-                    group_a.root, group_b.root
+                    body_a=group_a.root, body_b=group_b.root
                 )
             )
         self.avoided_contacts = [
             contact
             for combination in self.checked_combinations
             for contact in self.collision_variable_manager.avoided_contacts_of(
-                combination
+                combination=combination
             )
         ]
         return super().build()
 
     def build_artifacts(self) -> MotionNodeArtifacts:
+        """
+        Builds one inequality constraint per avoided self-contact, keeping the distance
+        between its two bodies above the contact's buffer distance.
+        """
         artifacts = MotionNodeArtifacts()
         manager = self.collision_variable_manager
         for contact in self.avoided_contacts:
@@ -557,24 +715,26 @@ class _SelfCollisionAvoidanceTask(_CollisionAvoidanceTask):
             group_b = contact.combination.group_b
             group_b_T_group_a = (
                 self.context.world.compose_forward_kinematics_expression(
-                    group_b.root, group_a.root
+                    root=group_b.root, tip=group_a.root
                 )
             )
             group_b_P_point_on_a = (
-                group_b_T_group_a @ manager.get_group_a_P_point_on_a_symbol(contact)
+                group_b_T_group_a
+                @ manager.get_group_a_P_point_on_a_symbol(contact=contact)
             )
             group_b_V_point_on_b_to_point_on_a = (
-                group_b_P_point_on_a - manager.get_group_b_P_point_on_b_symbol(contact)
+                group_b_P_point_on_a
+                - manager.get_group_b_P_point_on_b_symbol(contact=contact)
             )
             group_b_V_contact_normal = manager.get_group_b_V_contact_normal_symbol(
-                contact
+                contact=contact
             )
             artifacts.constraints.add_inequality_constraint(
                 name=f"{group_a.root.name}/{group_b.root.name}/{contact.rank}",
                 cruise_velocity=self.cruise_velocity,
                 velocity_scale=VelocityScale.TRANSLATION,
-                lower_error=manager.get_buffer_distance_symbol(contact)
-                - manager.get_contact_distance_symbol(contact),
+                lower_error=manager.get_buffer_distance_symbol(contact=contact)
+                - manager.get_contact_distance_symbol(contact=contact),
                 upper_error=float("inf"),
                 quadratic_weight=self._weight_while_close(
                     contact_normal=group_b_V_contact_normal

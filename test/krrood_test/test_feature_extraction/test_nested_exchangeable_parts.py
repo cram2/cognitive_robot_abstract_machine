@@ -10,7 +10,7 @@ import pytest
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 
@@ -61,7 +61,7 @@ def _nested_scenario(room_counts: list[int]) -> list:
 @pytest.fixture
 def nested_relational_probabilistic_circuit():
     model = RelationalProbabilisticCircuit()
-    model.fit(_nested_scenario([2, 3]))
+    model.fit(instances=_nested_scenario([2, 3]))
     return model
 
 
@@ -190,7 +190,7 @@ def three_level_relational_probabilistic_circuit():
         )
         for _ in range(4)
     ]
-    return RelationalProbabilisticCircuit().fit(buildings)
+    return RelationalProbabilisticCircuit().fit(instances=buildings)
 
 
 @pytest.fixture

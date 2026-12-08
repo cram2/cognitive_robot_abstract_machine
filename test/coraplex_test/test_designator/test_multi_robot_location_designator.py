@@ -7,7 +7,7 @@ from typing_extensions import Generator, List, Tuple
 
 
 from coraplex.locations.locations import ReachabilityLocation, VisibilityLocation
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from cramph.composites import Parallel, Sequence, TryAll, TryInOrder
 from cramph.threaded_nodes import FunctionCall
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction, MoveTorsoAction
@@ -24,7 +24,9 @@ from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.stretch import Stretch
 from semantic_digital_twin.robots.tiago import Tiago
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 
 from ...conftest import SAMPLING_SEED
@@ -48,57 +50,67 @@ def setup_multi_robot_simple_apartment(
 
     if request.param == "hsrb":
         hsr_copy = deepcopy(_hsr_world_setup)
-        apartment_copy.merge_world(hsr_copy)
-        view = apartment_copy.get_semantic_annotations_by_type(HSRB)
-        view = view[0] if view else HSRB.from_world(apartment_copy)
+        apartment_copy.merge_world(other=hsr_copy)
+        view = apartment_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=HSRB
+        )
+        view = view[0] if view else HSRB.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
     elif request.param == "stretch":
         stretch_copy = deepcopy(_stretch_world_setup)
         apartment_copy.merge_world(
-            stretch_copy,
+            other=stretch_copy,
         )
-        view = apartment_copy.get_semantic_annotations_by_type(Stretch)
-        view = view[0] if view else Stretch.from_world(apartment_copy)
+        view = apartment_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=Stretch
+        )
+        view = view[0] if view else Stretch.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
     elif request.param == "tiago":
         tiago_copy = deepcopy(_tiago_world_setup)
         apartment_copy.merge_world(
-            tiago_copy,
+            other=tiago_copy,
         )
-        view = apartment_copy.get_semantic_annotations_by_type(Tiago)
-        view = view[0] if view else Tiago.from_world(apartment_copy)
+        view = apartment_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=Tiago
+        )
+        view = view[0] if view else Tiago.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
     elif request.param == "pr2":
         pr2_copy = deepcopy(_pr2_world_setup)
         apartment_copy.merge_world(
-            pr2_copy,
+            other=pr2_copy,
         )
-        view = apartment_copy.get_semantic_annotations_by_type(PR2)
-        view = view[0] if view else PR2.from_world(apartment_copy)
+        view = apartment_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=PR2
+        )
+        view = view[0] if view else PR2.from_world(world=apartment_copy)
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
     elif request.param == "garmi":
         garmi_copy = deepcopy(request.getfixturevalue("_garmi_world_setup"))
         apartment_copy.merge_world(
-            garmi_copy,
+            other=garmi_copy,
         )
-        view = apartment_copy.get_semantic_annotations_by_type(Garmi)[0]
+        view = apartment_copy.get_semantic_annotations_by_type(
+            semantic_annotation_type=Garmi
+        )[0]
         view.root.parent_connection.origin = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.5, 2, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.5, y=2, z=0)
         )
         return apartment_copy, view
 
@@ -112,12 +124,12 @@ def multiple_robot_simple_apartment_context(
     extensions of its plans, returned to its initial model and state after the test.
     """
     world, view = setup_multi_robot_simple_apartment
-    snapshot = WorldSnapshot.capture(world)
+    snapshot = WorldSnapshot.capture(world=world)
     yield world, view, robot_extensions(view)
     snapshot.restore()
 
 
-def _floor_distance(pose: Pose, body) -> float:
+def _floor_distance(pose: Pose3Dimensional, body) -> float:
     """
     :return: How far `pose` stands from `body` along the floor.
     """
@@ -125,7 +137,7 @@ def _floor_distance(pose: Pose, body) -> float:
     return float(np.linalg.norm(offset))
 
 
-def _assert_faces(pose: Pose, body) -> None:
+def _assert_faces(pose: Pose3Dimensional, body) -> None:
     """
     Assert that a robot standing at `pose` has `body` straight ahead.
     """
@@ -149,10 +161,10 @@ def test_new_reachability_location_body(
     world.notify_state_change()
 
     arm = right_or_only_arm(robot)
-    milk = world.get_body_by_name("milk.stl")
+    milk = world.get_body_by_name(name="milk.stl")
     location = ReachabilityLocation(
-        Pose(reference_frame=milk),
-        arm,
+        target_pose=Pose3Dimensional(reference_frame=milk),
+        arm=arm,
         context=context_of(extensions),
     )
 
@@ -176,14 +188,14 @@ def test_visibility_location_pose(multiple_robot_simple_apartment_context):
     world.notify_state_change()
 
     location = VisibilityLocation(
-        world.get_body_by_name("milk.stl").global_pose,
+        target_pose=world.get_body_by_name(name="milk.stl").global_pose,
         context=context_of(extensions),
     )
 
     pose = next(iter(location))
 
     assert pose.reference_frame is world.root
-    _assert_faces(pose, world.get_body_by_name("milk.stl"))
+    _assert_faces(pose, world.get_body_by_name(name="milk.stl"))
 
 
 def test_visibility_location_body(multiple_robot_simple_apartment_context):
@@ -199,11 +211,13 @@ def test_visibility_location_body(multiple_robot_simple_apartment_context):
     world.notify_state_change()
 
     location = VisibilityLocation(
-        Pose(reference_frame=world.get_body_by_name("milk.stl")),
+        target_pose=Pose3Dimensional(
+            reference_frame=world.get_body_by_name(name="milk.stl")
+        ),
         context=context_of(extensions),
     )
 
     pose = next(iter(location))
 
     assert pose.reference_frame is world.root
-    _assert_faces(pose, world.get_body_by_name("milk.stl"))
+    _assert_faces(pose, world.get_body_by_name(name="milk.stl"))

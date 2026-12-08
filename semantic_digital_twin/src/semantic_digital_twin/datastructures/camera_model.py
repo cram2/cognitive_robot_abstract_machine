@@ -16,7 +16,7 @@ from typing_extensions import Self, Sequence
 
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.specificity_ranking import concrete_subclasses
-from krrood_spatial_math.spatial_types import Point2
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.exceptions import (
@@ -29,7 +29,7 @@ from semantic_digital_twin.exceptions import (
 # %% Projection models
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CameraModel(ABC):
     """
     Describe how a camera maps viewing rays to an image.
@@ -50,7 +50,7 @@ class CameraModel(ABC):
         """
 
     @staticmethod
-    def _validate_field_of_view(field_of_view: FieldOfView) -> None:
+    def _validate_field_of_view(*, field_of_view: FieldOfView) -> None:
         """
         Validate that both viewing angles lie between zero and pi.
 
@@ -70,7 +70,7 @@ class CameraModel(ABC):
             )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FieldOfViewCameraModel(CameraModel):
     """
     Describe an ideal camera from its angular extent and image resolution.
@@ -92,7 +92,7 @@ class FieldOfViewCameraModel(CameraModel):
         """
         Validate that both viewing angles describe a physical camera.
         """
-        self._validate_field_of_view(self.angular_extent)
+        self._validate_field_of_view(field_of_view=self.angular_extent)
 
     @property
     def field_of_view(self) -> FieldOfView:
@@ -103,7 +103,7 @@ class FieldOfViewCameraModel(CameraModel):
         return self.image_resolution
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class PinholeCameraModel(CameraModel):
     """
     Describe a calibrated pinhole projection for one image stream.
@@ -124,7 +124,7 @@ class PinholeCameraModel(CameraModel):
     Vertical focal length in pixels.
     """
 
-    principal_point: Point2 = field(kw_only=True)
+    principal_point: Point2Dimensional = field(kw_only=True)
     """
     Image position in pixels from the top-left corner, including fractional pixels.
     """
@@ -174,6 +174,7 @@ class PinholeCameraModel(CameraModel):
     @classmethod
     def from_field_of_view(
         cls,
+        *,
         resolution: CameraResolution,
         field_of_view: FieldOfView,
         distortion: CameraDistortion | None = None,
@@ -186,7 +187,7 @@ class PinholeCameraModel(CameraModel):
         :param distortion: Lens distortion associated with the image.
         :return: Centered pinhole calibration matching the requested extent.
         """
-        cls._validate_field_of_view(field_of_view)
+        cls._validate_field_of_view(field_of_view=field_of_view)
         focal_length_x = resolution.width / (
             2.0 * math.tan(field_of_view.horizontal_angle / 2.0)
         )
@@ -197,7 +198,9 @@ class PinholeCameraModel(CameraModel):
             image_resolution=resolution,
             focal_length_x=focal_length_x,
             focal_length_y=focal_length_y,
-            principal_point=Point2(x=resolution.width / 2.0, y=resolution.height / 2.0),
+            principal_point=Point2Dimensional(
+                x=resolution.width / 2.0, y=resolution.height / 2.0
+            ),
             distortion=(distortion if distortion is not None else NoCameraDistortion()),
         )
 
@@ -240,7 +243,7 @@ class PinholeCameraModel(CameraModel):
             ]
         )
 
-    def scaled(self, scale_x: float, scale_y: float) -> PinholeCameraModel:
+    def scaled(self, *, scale_x: float, scale_y: float) -> PinholeCameraModel:
         """
         Return the calibration for an image scaled along both axes.
 
@@ -255,7 +258,7 @@ class PinholeCameraModel(CameraModel):
             ),
             focal_length_x=self.focal_length_x * scale_x,
             focal_length_y=self.focal_length_y * scale_y,
-            principal_point=Point2(
+            principal_point=Point2Dimensional(
                 x=float(self.principal_point.x) * scale_x,
                 y=float(self.principal_point.y) * scale_y,
             ),
@@ -296,7 +299,7 @@ class CameraDistortionModel(StrEnum):
         """
         Return the number of coefficients defined by this model.
         """
-        return CameraDistortion.get_type_for_model(self).coefficient_count
+        return CameraDistortion.get_type_for_model(model=self).coefficient_count
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -340,14 +343,14 @@ class CameraDistortion(ABC):
     @classmethod
     @abstractmethod
     def _from_ordered_coefficients(
-        cls, ordered_coefficients: tuple[float, ...]
+        cls, *, ordered_coefficients: tuple[float, ...]
     ) -> Self:
         """
         Construct distortion from coefficients with a validated count and ROS order.
         """
 
     @staticmethod
-    def get_type_for_model(model: CameraDistortionModel) -> type[CameraDistortion]:
+    def get_type_for_model(*, model: CameraDistortionModel) -> type[CameraDistortion]:
         """
         Find the concrete distortion implementation declaring the model identifier.
 
@@ -369,6 +372,7 @@ class CameraDistortion(ABC):
 
     @staticmethod
     def from_ordered_coefficients(
+        *,
         model: CameraDistortionModel,
         coefficients: Sequence[float],
     ) -> CameraDistortion:
@@ -381,7 +385,7 @@ class CameraDistortion(ABC):
         :raises InvalidCameraDistortionError: If the coefficient count is invalid or the
             model has no unique concrete implementation.
         """
-        distortion_type = CameraDistortion.get_type_for_model(model)
+        distortion_type = CameraDistortion.get_type_for_model(model=model)
         ordered_coefficients = tuple(coefficients)
         if len(ordered_coefficients) != distortion_type.coefficient_count:
             raise InvalidCameraDistortionError(
@@ -391,7 +395,9 @@ class CameraDistortion(ABC):
                     f"{len(ordered_coefficients)}"
                 ),
             )
-        return distortion_type._from_ordered_coefficients(ordered_coefficients)
+        return distortion_type._from_ordered_coefficients(
+            ordered_coefficients=ordered_coefficients
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -410,7 +416,7 @@ class NoCameraDistortion(CameraDistortion):
 
     @classmethod
     def _from_ordered_coefficients(
-        cls, ordered_coefficients: tuple[float, ...]
+        cls, *, ordered_coefficients: tuple[float, ...]
     ) -> Self:
         return cls()
 
@@ -482,7 +488,7 @@ class PlumbBobCameraDistortion(RadialTangentialCameraDistortion):
 
     @classmethod
     def _from_ordered_coefficients(
-        cls, ordered_coefficients: tuple[float, ...]
+        cls, *, ordered_coefficients: tuple[float, ...]
     ) -> Self:
         return cls(
             radial_coefficient_1=ordered_coefficients[0],
@@ -527,7 +533,7 @@ class RationalPolynomialCameraDistortion(RadialTangentialCameraDistortion):
 
     @classmethod
     def _from_ordered_coefficients(
-        cls, ordered_coefficients: tuple[float, ...]
+        cls, *, ordered_coefficients: tuple[float, ...]
     ) -> Self:
         return cls(
             radial_coefficient_1=ordered_coefficients[0],
@@ -585,7 +591,7 @@ class EquidistantCameraDistortion(CameraDistortion):
 
     @classmethod
     def _from_ordered_coefficients(
-        cls, ordered_coefficients: tuple[float, ...]
+        cls, *, ordered_coefficients: tuple[float, ...]
     ) -> Self:
         return cls(
             radial_coefficient_1=ordered_coefficients[0],
@@ -603,7 +609,7 @@ class EquidistantCameraDistortion(CameraDistortion):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CameraRange:
     """
     Describe the usable distance interval of a camera.

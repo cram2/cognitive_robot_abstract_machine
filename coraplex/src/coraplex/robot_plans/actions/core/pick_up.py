@@ -43,7 +43,11 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 logger = logging.getLogger(__name__)
@@ -102,7 +106,7 @@ class ReachAction(
             children.append(
                 self.gripper_goal_type.create_gripper_goal(
                     configuration=self.arm.end_effector.default_configuration(
-                        GripperState.OPEN
+                        state_type=GripperState.OPEN
                     )
                 )
             )
@@ -146,8 +150,8 @@ class PickUpAction(
             z-axis.
         """
         grasp = GraspCandidate(
-            graspable,
-            Pose(
+            graspable=graspable,
+            grasp_pose=Pose3Dimensional(
                 orientation=RotationMatrix.from_rpy(pitch=np.pi / 2).quaternion,
                 reference_frame=graspable.root,
             ),
@@ -191,19 +195,39 @@ class PickUpAction(
         return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
 
     def create_steps(self) -> list[StatechartNode]:
-        lift_to_pose = self.grasp_pose_sequence(
-            reference_T_grasp=self.grasp_candidate.grasp_pose,
-            end_effector=self.arm.end_effector,
-            grasp_candidate=self.grasp_candidate,
-        ).retreat
         return [
             *self._grasp_steps(),
             self.tool_center_point_goal(
-                target=lift_to_pose,
+                target=self._lift_goal(),
                 arm=self.arm,
                 cruise_linear_velocity=self.lift_cruise_linear_velocity,
             ),
         ]
+
+    def _lift_goal(self) -> Pose3Dimensional:
+        """
+        :return: The tool frame goal :attr:`retreat_distance` straight up from where the
+            tool frame stands once the fingers closed, keeping its orientation, so an
+            object that turned between the fingers as they closed does not turn the
+            hand.
+        """
+        world = self.world
+        tool_frame = self.arm.end_effector.tool_frame
+        tool_goal_at_grasp = self.arm.end_effector.tool_frame_goal_for_grasp(
+            grasp_pose=self.grasp_candidate.grasp_pose
+        )
+        tool_T_root = (
+            world.transform(spatial_object=tool_goal_at_grasp, target_frame=world.root)
+            .to_coordinate_change()
+            .inverse()
+        )
+        lift = tool_T_root @ Vector3Dimensional(
+            z=self.retreat_distance, reference_frame=world.root
+        )
+        return Pose3Dimensional(
+            position=Point3Dimensional(reference_frame=tool_frame) + lift,
+            reference_frame=tool_frame,
+        )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -252,9 +276,9 @@ class GraspingAction(
                 grasp_detection_threshold=self.grasp_detection_threshold,
             ),
             self.closing_step(
-                self.gripper_goal_type.create_gripper_goal(
+                closing_goal=self.gripper_goal_type.create_gripper_goal(
                     configuration=self.arm.end_effector.default_configuration(
-                        GripperState.CLOSE,
+                        state_type=GripperState.CLOSE,
                         finger_velocity=self.max_grasp_closing_velocity,
                     ),
                     finger_stall_minimum_time=self.finger_stall_minimum_time,
@@ -263,7 +287,7 @@ class GraspingAction(
             ),
         ]
 
-    def closing_step(self, closing_goal: StatechartNode) -> Parallel:
+    def closing_step(self, *, closing_goal: StatechartNode) -> Parallel:
         """
         :param closing_goal: A new node closing the gripper on the object.
         :return: A new step running `closing_goal` while the gripper is kept at the
@@ -322,7 +346,7 @@ class FixateObjectAction(ParallelAction):
             CartesianPose(
                 name="Keep the gripper in place",
                 kinematic_chain=KinematicChain(root=self.world.root, tip=tool_frame),
-                goal_pose=Pose(reference_frame=tool_frame),
+                goal_pose=Pose3Dimensional(reference_frame=tool_frame),
                 # Holding on has to matter more than keeping clear of what is held.
                 weight=DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
             )

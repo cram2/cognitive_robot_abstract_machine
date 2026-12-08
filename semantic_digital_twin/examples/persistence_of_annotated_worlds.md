@@ -29,9 +29,6 @@ First, let's load a world from a URDF file.
 
 ```{code-cell} ipython3
 import logging
-import os
-from importlib.resources import files
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -51,9 +48,8 @@ session = Session(engine)
 Base.metadata.create_all(bind=session.bind)
 
 # load the table world from urdf
-urdf_dir = os.path.join(Path(files("semantic_digital_twin")).parent.parent, "resources", "urdf")
-table = os.path.join(urdf_dir, "table.urdf")
-world = URDFParser.from_file(table).create_world()
+table = "package://iai_objects/urdf/table.urdf"
+world = URDFParser.from_file(file_path=table).create_world()
 ```
 
 Next, we create a semantic annotation that describes the table.
@@ -61,7 +57,7 @@ Next, we create a semantic annotation that describes the table.
 ```{code-cell} ipython3
 table_semantic_annotation = Table(root=[b for b in world.bodies if "top" in str(b.name)][0])
 with world.modify_world():
-    world.add_semantic_annotation(table_semantic_annotation)
+    world.add_semantic_annotation(semantic_annotation=table_semantic_annotation)
 print(table_semantic_annotation)
 ```
 

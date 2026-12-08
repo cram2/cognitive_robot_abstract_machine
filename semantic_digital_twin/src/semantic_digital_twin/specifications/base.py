@@ -10,7 +10,9 @@ from typing_extensions import TypeVar, Generic
 
 
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
@@ -24,7 +26,7 @@ TWorldEntity = TypeVar("TWorldEntity", bound=WorldEntity)
 # %% specification base classes
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NamedSpecification(ABC):
     """
     Base for every specification: it carries a name and normalizes it.
@@ -41,7 +43,7 @@ class NamedSpecification(ABC):
     ``None`` defers naming to materialization.
     """
 
-    def _resolved_name(self, name: str | None = None) -> PrefixedName | None:
+    def _resolved_name(self, *, name: str | None = None) -> PrefixedName | None:
         """
         Normalize the spawn-time name override, or the spec's own name, into a
         :class:`PrefixedName`.
@@ -59,7 +61,7 @@ class NamedSpecification(ABC):
         return PrefixedName(name=used_name)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SpawnSpecification(NamedSpecification, Generic[TWorldEntity], ABC):
     """
     Specification for a world entity that materializes itself together with the
@@ -71,10 +73,11 @@ class SpawnSpecification(NamedSpecification, Generic[TWorldEntity], ABC):
     @abstractmethod
     def spawn(
         self,
+        *,
         world: World,
         name: str | None = None,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> TWorldEntity:
         """
         Instantiate the World Entity and add it to the given world.

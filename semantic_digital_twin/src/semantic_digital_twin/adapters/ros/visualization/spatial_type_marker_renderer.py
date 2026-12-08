@@ -29,18 +29,18 @@ from semantic_digital_twin.adapters.ros.visualization.exceptions import (
     CannotRenderSpatialTypeError,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
-    Pose2D,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
     Quaternion,
     RotationMatrix,
-    SpatialType,
-    Vector3,
+    SymbolicSpatialType,
+    Vector3Dimensional,
 )
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
+from krrood_image.color import Color
 
-SpatialTypeInput = TypeVar("SpatialTypeInput", bound=SpatialType)
+SpatialTypeInput = TypeVar("SpatialTypeInput", bound=SymbolicSpatialType)
 
 # %% visualization requests
 
@@ -49,7 +49,7 @@ SpatialTypeInput = TypeVar("SpatialTypeInput", bound=SpatialType)
 class SpatialTypeVisualization:
     """A spatial type together with the display metadata needed to render it as markers."""
 
-    spatial_type: SpatialType
+    spatial_type: SymbolicSpatialType
     """The spatial type to visualize. Its markers are drawn from the evaluated value of its :meth:`SpatialTypeMarkerRenderer.rendered_expression`."""
 
     color: Color = field(default_factory=Color)
@@ -98,7 +98,7 @@ class SpatialTypeMarkerRenderer(Generic[SpatialTypeInput], SubClassSafeGeneric, 
         return cls.get_generic_type_parameters()[0]
 
     @classmethod
-    def can_render(cls, spatial_type: SpatialType) -> bool:
+    def can_render(cls, *, spatial_type: SymbolicSpatialType) -> bool:
         """
         Whether this renderer can render the given spatial type.
 
@@ -108,7 +108,7 @@ class SpatialTypeMarkerRenderer(Generic[SpatialTypeInput], SubClassSafeGeneric, 
 
     @classmethod
     def find_spatial_type_renderer(
-        cls, *, spatial_type: SpatialType
+        cls, *, spatial_type: SymbolicSpatialType
     ) -> type[SpatialTypeMarkerRenderer]:
         """
         Find the renderer responsible for the given spatial type.
@@ -117,7 +117,7 @@ class SpatialTypeMarkerRenderer(Generic[SpatialTypeInput], SubClassSafeGeneric, 
         :return: The renderer responsible for rendering the spatial type.
         """
         for subclass in recursive_subclasses(cls):
-            if subclass.can_render(spatial_type):
+            if subclass.can_render(spatial_type=spatial_type):
                 return subclass
         raise CannotRenderSpatialTypeError(spatial_type_type=type(spatial_type))
 
@@ -162,7 +162,9 @@ class SpatialTypeMarkerRenderer(Generic[SpatialTypeInput], SubClassSafeGeneric, 
         raise NotImplementedError
 
     @staticmethod
-    def _reference_frame_name(spatial_type: SpatialType, root_frame_name: str) -> str:
+    def _reference_frame_name(
+        *, spatial_type: SymbolicSpatialType, root_frame_name: str
+    ) -> str:
         """
         The name of the spatial type's reference frame, falling back to the root frame.
 
@@ -193,7 +195,7 @@ class SpatialTypeMarkerRenderer(Generic[SpatialTypeInput], SubClassSafeGeneric, 
         marker.id = request.marker_id_offset + marker_id
         marker.header = Header(frame_id=frame_id)
         marker.frame_locked = True
-        marker.color = ColorToRos2Converter.convert(request.color)
+        marker.color = ColorToRos2Converter.convert(data=request.color)
         marker.lifetime = Duration(sec=round(request.lifetime_seconds))
         return marker
 
@@ -221,18 +223,20 @@ class SpatialTypeMarkerRenderer(Generic[SpatialTypeInput], SubClassSafeGeneric, 
 
 
 @dataclass(kw_only=True)
-class Point3MarkerRenderer(SpatialTypeMarkerRenderer[Point3]):
+class Point3DimensionalMarkerRenderer(SpatialTypeMarkerRenderer[Point3Dimensional]):
     """Renders a point, drawn from its position ``[x, y, z]``, as a single sphere."""
 
     @classmethod
-    def rendered_expression(cls, *, spatial_type: Point3) -> SymbolicVector:
+    def rendered_expression(cls, *, spatial_type: Point3Dimensional) -> SymbolicVector:
         return spatial_type[:3]
 
     @classmethod
     def create_markers(
         cls, *, request: SpatialTypeVisualization, root_frame_name: str
     ) -> list[Marker]:
-        frame_id = cls._reference_frame_name(request.spatial_type, root_frame_name)
+        frame_id = cls._reference_frame_name(
+            spatial_type=request.spatial_type, root_frame_name=root_frame_name
+        )
         marker = cls._base_marker(request=request, marker_id=0, frame_id=frame_id)
         marker.type = Marker.SPHERE
         marker.pose.orientation.w = 1.0
@@ -255,14 +259,14 @@ class Point3MarkerRenderer(SpatialTypeMarkerRenderer[Point3]):
 
 
 @dataclass(kw_only=True)
-class Vector3MarkerRenderer(SpatialTypeMarkerRenderer[Vector3]):
+class Vector3MarkerRenderer(SpatialTypeMarkerRenderer[Vector3Dimensional]):
     """
     Renders a vector, drawn from its components ``[x, y, z]``, as a single arrow
     anchored at the origin of its visualisation frame.
     """
 
     @classmethod
-    def rendered_expression(cls, *, spatial_type: Vector3) -> SymbolicVector:
+    def rendered_expression(cls, *, spatial_type: Vector3Dimensional) -> SymbolicVector:
         return spatial_type[:3]
 
     @classmethod
@@ -273,7 +277,9 @@ class Vector3MarkerRenderer(SpatialTypeMarkerRenderer[Vector3]):
         if vector.visualisation_frame is not None:
             frame_id = str(vector.visualisation_frame.name)
         else:
-            frame_id = cls._reference_frame_name(vector, root_frame_name)
+            frame_id = cls._reference_frame_name(
+                spatial_type=vector, root_frame_name=root_frame_name
+            )
         marker = cls._base_marker(request=request, marker_id=0, frame_id=frame_id)
         marker.type = Marker.ARROW
         marker.points = [RosPoint(), RosPoint()]
@@ -294,7 +300,7 @@ class Vector3MarkerRenderer(SpatialTypeMarkerRenderer[Vector3]):
 
 
 @dataclass(kw_only=True)
-class PoseLikeMarkerRenderer(SpatialTypeMarkerRenderer[Pose]):
+class PoseLikeMarkerRenderer(SpatialTypeMarkerRenderer[Pose3Dimensional]):
     """
     Renders any orientation-carrying spatial type, drawn from its position and
     quaternion ``[x, y, z, qx, qy, qz, qw]``, as an RGB axis triad.
@@ -303,24 +309,30 @@ class PoseLikeMarkerRenderer(SpatialTypeMarkerRenderer[Pose]):
     """
 
     @classproperty
-    def renderable_types(cls) -> tuple[type[SpatialType], ...]:
+    def renderable_types(cls) -> tuple[type[SymbolicSpatialType], ...]:
         """
         The spatial types rendered as an axis triad.
         """
         return (
-            Pose,
-            Pose2D,
-            HomogeneousTransformationMatrix,
+            Pose3Dimensional,
+            Pose2Dimensional,
+            HomogeneousTransformationMatrix3Dimensional,
             RotationMatrix,
             Quaternion,
         )
 
     @classmethod
-    def can_render(cls, spatial_type: SpatialType) -> bool:
+    def can_render(cls, *, spatial_type: SymbolicSpatialType) -> bool:
+        """
+        Like :meth:`SpatialTypeMarkerRenderer.can_render`, but accepts every one of
+        :attr:`renderable_types`.
+        """
         return isinstance(spatial_type, cls.renderable_types)
 
     @classmethod
-    def rendered_expression(cls, *, spatial_type: SpatialType) -> SymbolicVector:
+    def rendered_expression(
+        cls, *, spatial_type: SymbolicSpatialType
+    ) -> SymbolicVector:
         if isinstance(spatial_type, Quaternion):
             return SymbolicVector(
                 Matrix.vstack(list_of_matrices=[np.zeros(3), spatial_type])
@@ -329,7 +341,7 @@ class PoseLikeMarkerRenderer(SpatialTypeMarkerRenderer[Pose]):
             return SymbolicVector(
                 Matrix.vstack(list_of_matrices=[np.zeros(3), spatial_type.quaternion])
             )
-        if isinstance(spatial_type, Pose2D):
+        if isinstance(spatial_type, Pose2Dimensional):
             spatial_type = spatial_type.pose
         return SymbolicVector(
             Matrix.vstack(
@@ -341,7 +353,9 @@ class PoseLikeMarkerRenderer(SpatialTypeMarkerRenderer[Pose]):
     def create_markers(
         cls, *, request: SpatialTypeVisualization, root_frame_name: str
     ) -> list[Marker]:
-        frame_id = cls._reference_frame_name(request.spatial_type, root_frame_name)
+        frame_id = cls._reference_frame_name(
+            spatial_type=request.spatial_type, root_frame_name=root_frame_name
+        )
         markers = [
             cls._axis_marker(request=request, axis_index=axis_index, frame_id=frame_id)
             for axis_index in range(3)

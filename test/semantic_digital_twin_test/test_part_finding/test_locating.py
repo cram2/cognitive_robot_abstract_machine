@@ -17,7 +17,7 @@ from numpy.typing import NDArray
 from krrood.adapters.json_serializer import from_json, to_json
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.exceptions import UnknownPartWholeRelationshipField
+from semantic_digital_twin.exceptions import UnknownSemanticRelationshipField
 from semantic_digital_twin.part_finding.annotation_part_finder import (
     AnnotationPartFinder,
 )
@@ -48,7 +48,9 @@ from semantic_digital_twin.spatial_computations.mesh_rendering import (
     CameraRing,
     ViewDirection,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import Mesh
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
@@ -112,7 +114,9 @@ def all_around() -> CameraRing:
         directions=[
             direction
             for elevation in (-40.0, 25.0, 65.0)
-            for direction in ViewDirection.around(8, np.radians(elevation))
+            for direction in ViewDirection.around(
+                perspectives=8, elevation=np.radians(elevation)
+            )
         ],
         resolution=CameraResolution(width=128, height=128),
     )
@@ -136,9 +140,12 @@ def stand_in_locator(
 
 
 def test_a_mug_calls_for_one_optional_handle_and_one_optional_rim():
+    """
+    A mug's part-whole relationships are an optional handle and an optional rim.
+    """
     relationships = {
         relationship.name: relationship
-        for relationship in PartRelationshipInspector.all_of_type(Mug)
+        for relationship in PartRelationshipInspector.all_of_type(whole_type=Mug)
     }
 
     assert relationships.keys() == {"handle", "rim"}
@@ -151,7 +158,10 @@ def test_a_mug_calls_for_one_optional_handle_and_one_optional_rim():
 
 
 def test_a_dining_table_calls_for_any_number_of_legs():
-    [relationship] = PartRelationshipInspector.all_of_type(DiningTable)
+    """
+    A dining table's only part-whole relationship holds any number of legs.
+    """
+    [relationship] = PartRelationshipInspector.all_of_type(whole_type=DiningTable)
 
     assert relationship.part_type is Leg
     assert relationship.holds_many
@@ -159,13 +169,18 @@ def test_a_dining_table_calls_for_any_number_of_legs():
 
 
 def test_asking_for_a_relationship_the_annotation_does_not_have_fails():
-    with pytest.raises(UnknownPartWholeRelationshipField):
-        PartRelationshipInspector.named(Mug, "spout")
+    """
+    Asking for a part-whole relationship the annotation type does not have raises.
+    """
+    with pytest.raises(UnknownSemanticRelationshipField):
+        PartRelationshipInspector.named(whole_type=Mug, name="spout")
 
 
 def test_a_query_survives_being_sent_as_json():
     mesh, _ = mug_with_handle()
-    query = PartQuery.from_mesh(mesh, Mug, ["handle"])
+    query = PartQuery.from_mesh(
+        mesh=mesh, whole_type=Mug, relationship_names=["handle"]
+    )
 
     received = from_json(json.loads(json.dumps(to_json(query))))
 
@@ -182,7 +197,11 @@ def test_the_faces_of_a_handle_are_located():
     mesh, handle_faces = mug_with_handle()
     locator = stand_in_locator({"handle": [handle_faces]})
 
-    [located] = locator.locate(PartQuery.from_mesh(mesh, Mug, ["handle"]))
+    [located] = locator.locate(
+        query=PartQuery.from_mesh(
+            mesh=mesh, whole_type=Mug, relationship_names=["handle"]
+        )
+    )
 
     assert located.relationship_name == "handle"
     assert set(located.faces) == set(handle_faces)
@@ -193,14 +212,25 @@ def test_a_part_no_view_shows_is_not_located():
     mesh, _ = mug_with_handle()
     locator = stand_in_locator({})
 
-    assert locator.locate(PartQuery.from_mesh(mesh, Mug, ["handle"])) == []
+    assert (
+        locator.locate(
+            query=PartQuery.from_mesh(
+                mesh=mesh, whole_type=Mug, relationship_names=["handle"]
+            )
+        )
+        == []
+    )
 
 
 def test_of_two_handles_found_for_one_the_most_likely_is_located():
     mesh, handle_faces = pot_with_handles()
     locator = stand_in_locator({"handle": handle_faces})
 
-    [located] = locator.locate(PartQuery.from_mesh(mesh, Mug, ["handle"]))
+    [located] = locator.locate(
+        query=PartQuery.from_mesh(
+            mesh=mesh, whole_type=Mug, relationship_names=["handle"]
+        )
+    )
 
     assert set(located.faces) == set(handle_faces[0])
 
@@ -209,7 +239,11 @@ def test_each_handle_of_a_pot_is_located_on_its_own():
     mesh, handle_faces = pot_with_handles()
     locator = stand_in_locator({"handle": handle_faces})
 
-    located = locator.locate(PartQuery.from_mesh(mesh, Pot, ["handles"]))
+    located = locator.locate(
+        query=PartQuery.from_mesh(
+            mesh=mesh, whole_type=Pot, relationship_names=["handles"]
+        )
+    )
 
     assert sorted(sorted(part.faces) for part in located) == sorted(
         sorted(faces) for faces in handle_faces
@@ -220,7 +254,11 @@ def test_each_of_many_parts_is_located_on_its_own():
     mesh, leg_faces = table_with_legs()
     locator = stand_in_locator({"leg": leg_faces})
 
-    located = locator.locate(PartQuery.from_mesh(mesh, DiningTable, ["legs"]))
+    located = locator.locate(
+        query=PartQuery.from_mesh(
+            mesh=mesh, whole_type=DiningTable, relationship_names=["legs"]
+        )
+    )
 
     assert sorted(sorted(part.faces) for part in located) == sorted(
         sorted(faces) for faces in leg_faces
@@ -232,7 +270,7 @@ def test_located_faces_are_found_again_by_where_they_are():
     finder = LocatedFacesFinder(face_centers=mesh.triangles_center[handle_faces])
     shuffled = mesh.submesh([np.random.default_rng(0).permutation(len(mesh.faces))])[0]
 
-    split = finder.split(shuffled)
+    split = finder.split(mesh=shuffled)
 
     assert len(split.part.faces) == len(handle_faces)
     assert np.allclose(split.part.bounds, mesh.submesh([handle_faces])[0].bounds)
@@ -248,11 +286,14 @@ def annotate(mesh: trimesh.Trimesh, annotation_type: type[HasRootBody]) -> HasRo
     :return: The annotation, alone in a new world.
     """
     world = World()
-    body = Body(name=PrefixedName(annotation_type.__name__.lower()))
+    body = Body(name=PrefixedName(name=annotation_type.__name__.lower()))
     shapes = ShapeCollection(
-        [
+        shapes=[
             Mesh.from_trimesh(
-                mesh=mesh, origin=HomogeneousTransformationMatrix(reference_frame=body)
+                mesh=mesh,
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=body
+                ),
             )
         ],
         reference_frame=body,
@@ -261,17 +302,21 @@ def annotate(mesh: trimesh.Trimesh, annotation_type: type[HasRootBody]) -> HasRo
     body.collision = shapes
     annotation = annotation_type(root=body)
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(annotation)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+        world.add_semantic_annotation(semantic_annotation=annotation)
     return annotation
 
 
 def test_a_found_handle_becomes_the_mugs_handle():
+    """
+    A handle the locator finds in a mug's shape is split off and becomes the mug's
+    handle.
+    """
     mesh, handle_faces = mug_with_handle()
     mug = annotate(mesh, Mug)
     locator = stand_in_locator({"handle": [handle_faces]})
 
-    [handle] = AnnotationPartFinder(locator=locator).find_parts(mug)
+    [handle] = AnnotationPartFinder(locator=locator).find_parts(whole=mug)
 
     assert mug.handle is handle
     assert isinstance(handle, Handle)
@@ -282,39 +327,52 @@ def test_a_found_handle_becomes_the_mugs_handle():
 
 
 def test_an_optional_part_the_locator_is_unsure_of_is_left_out():
+    """
+    An optional part located with less than the minimum confidence is not added.
+    """
     mesh, handle_faces = mug_with_handle()
     mug = annotate(mesh, Mug)
     finder = AnnotationPartFinder(
         locator=KnownPartLocator(
-            parts=[LocatedPart("handle", handle_faces, confidence=0.3)]
+            parts=[
+                LocatedPart(
+                    relationship_name="handle", faces=handle_faces, confidence=0.3
+                )
+            ]
         ),
         minimum_confidence=0.5,
     )
 
-    assert finder.find_parts(mug) == []
+    assert finder.find_parts(whole=mug) == []
     assert mug.handle is None
     assert len(mug._world.bodies) == 1
 
 
 def test_a_part_the_annotation_has_already_is_not_looked_for():
+    """
+    A part the annotation already has is not looked for again.
+    """
     mesh, handle_faces = mug_with_handle()
     mug = annotate(mesh, Mug)
     AnnotationPartFinder(
         locator=stand_in_locator({"handle": [handle_faces]})
-    ).find_parts(mug)
+    ).find_parts(whole=mug)
     locator = KnownPartLocator()
 
-    assert AnnotationPartFinder(locator=locator).find_parts(mug) == []
+    assert AnnotationPartFinder(locator=locator).find_parts(whole=mug) == []
     [query] = locator.queries
     assert query.relationship_names == ["rim"]
 
 
 def test_each_located_leg_becomes_a_leg_of_the_table():
+    """
+    Each leg located in a table's shape is split off and added to the table's legs.
+    """
     mesh, leg_faces = table_with_legs()
     table = annotate(mesh, DiningTable)
     locator = stand_in_locator({"leg": leg_faces})
 
-    legs = AnnotationPartFinder(locator=locator).find_parts(table)
+    legs = AnnotationPartFinder(locator=locator).find_parts(whole=table)
 
     assert table.legs == legs
     assert len(legs) == 2
@@ -331,7 +389,7 @@ def test_the_pipeline_step_gives_every_mug_its_handle():
         ),
     )
 
-    step.apply(mug._world)
+    step.apply(world=mug._world)
 
     assert isinstance(mug.handle, Handle)
     assert len(mug._world.bodies) == 2
@@ -341,7 +399,7 @@ def test_the_pipeline_step_gives_every_mug_its_handle():
 
 
 def test_the_question_names_the_part_and_the_whole():
-    question = PartBoxPrompt().question("handle", "mug")
+    question = PartBoxPrompt().question(part_name="handle", whole_name="mug")
     assert question == (
         "Locate the handle of the mug in the image. Output its bounding boxes in JSON "
         'format as [{"bbox_2d": [x1, y1, x2, y2], "label": "handle"}]. If no handle is '
@@ -352,4 +410,4 @@ def test_the_question_names_the_part_and_the_whole():
 def test_a_question_with_an_unknown_placeholder_fails():
     prompt = PartBoxPrompt(template="Where is the {{ prat }} of the {{ whole }}?")
     with pytest.raises(jinja2.UndefinedError):
-        prompt.question("handle", "mug")
+        prompt.question(part_name="handle", whole_name="mug")

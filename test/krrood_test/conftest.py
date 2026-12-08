@@ -4,10 +4,23 @@ Fixtures shared by the krrood tests, and the generation of their ORM interface.
 
 from __future__ import annotations
 
+# %% ORM interface this one builds on
+
+# Built before generate_sqlalchemy_interface below imports it: the test interface builds
+# on the interface of krrood.probabilistic_models, so circuits and the test classes are
+# stored together. The build runs once per process and never on an xdist worker.
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingPackage,
+)
+
+from ..orm_interface_build import regenerate_orm_interfaces
+
+regenerate_orm_interfaces(ObjectRelationalMappingPackage.PROBABILISTIC_MODELS)
+
 import logging
 import os
-import tempfile
 import traceback
+from pathlib import Path
 from dataclasses import is_dataclass
 
 import pytest
@@ -21,6 +34,7 @@ from krrood.entity_query_language.predicate import (
     HasType,
 )
 from krrood.entity_query_language.testing.result_generation import (
+    AtomicFileReplacement,
     regenerate_verbalization_results,
 )
 from krrood.ormatic.data_access_objects.alternative_mappings import *  # type: ignore
@@ -38,13 +52,17 @@ from .dataset import (
     alternative_mappings_construction_order,
     annotated_fields,
     chained_exceptions,
+    computed_contract_attributes,
     dataclass_field_descriptors,
     clashing_field_names,
     classes_with_generic,
     identity_hashed_values_created_on_access,
     interface_typed_fields,
+    mixed_part_classes,
     multiple_inheritance,
+    ordered_collections,
     single_value_classes,
+    wrapped_fields,
 )
 from .dataset.throwing_trials import (
     Court,
@@ -83,6 +101,14 @@ def generate_sqlalchemy_interface():
     This ensures the file exists before any imports attempt to use it, solving
     krrood_test isolation issues when running all tests.
     """
+    import krrood.probabilistic_models.orm.ormatic_interface
+
+    dependencies = ORMatic.read_dependencies(
+        ormatic_interface_dependencies=[
+            krrood.probabilistic_models.orm.ormatic_interface
+        ]
+    )
+
     # build the symbol graph
     SymbolGraph.clear()
     symbol_graph = SymbolGraph(packages=["krrood", "test.krrood"])
@@ -101,6 +127,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(alternative_mappings_construction_order))
     all_classes |= set(classes_of_module(annotated_fields))
     all_classes |= set(classes_of_module(chained_exceptions))
+    all_classes |= set(classes_of_module(computed_contract_attributes))
     all_classes |= set(classes_of_module(dataclass_field_descriptors))
     all_classes |= set(classes_of_module(clashing_field_names))
     all_classes |= set(classes_of_module(classes_with_generic))
@@ -108,7 +135,11 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(identity_hashed_values_created_on_access))
     all_classes |= set(classes_of_module(interface_typed_fields))
     all_classes |= set(classes_of_module(multiple_inheritance))
+    all_classes |= set(classes_of_module(ordered_collections))
+    all_classes |= set(classes_of_module(mixed_part_classes))
+    all_classes |= set(classes_of_module(wrapped_fields))
     all_classes |= {Symbol, Role}
+    all_classes |= set(dependencies.classes)
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
 
     # remove classes that don't need persistence
@@ -140,9 +171,15 @@ def generate_sqlalchemy_interface():
     instance = ORMatic(
         class_dependency_graph=class_diagram,
         interface_information=OrmaticInterfaceInformation(
-            type_mappings=TypeDict(_dict={KRROODPhysicalObject: ConceptType}),
+            type_mappings=TypeDict(
+                _dict={**dependencies.type_mappings, KRROODPhysicalObject: ConceptType}
+            ),
             alternative_mappings=recursive_subclasses(AlternativeMapping),
+            externally_mapped_classes=dependencies.externally_mapped_classes,
         ),
+        ormatic_interface_dependencies=[
+            krrood.probabilistic_models.orm.ormatic_interface
+        ],
     )
 
     instance.make_all_tables()
@@ -151,18 +188,10 @@ def generate_sqlalchemy_interface():
         os.path.dirname(__file__), "dataset", "ormatic_interface.py"
     )
 
-    # Write atomically: under pytest-xdist every worker regenerates this shared file at import
-    # time, so a plain truncating write lets one worker read a half-written (or empty) file while
-    # another is still writing it, which surfaces as "cannot import name ..." at collection and
-    # "different tests collected between gw0 and gw1". Writing to a temporary file in the same
-    # directory and os.replace-ing it into place means every reader always sees a complete file.
-    directory = os.path.dirname(file_path)
-    with tempfile.NamedTemporaryFile(
-        "w", dir=directory, prefix="ormatic_interface.", suffix=".py.tmp", delete=False
-    ) as temporary_file:
+    # Every pytest-xdist worker regenerates this shared file while the others collect.
+    replacement = AtomicFileReplacement(destination=Path(file_path))
+    with replacement.temporary_path() as path, path.open("w") as temporary_file:
         instance.to_sqlalchemy_file(file=temporary_file)
-        temporary_path = temporary_file.name
-    os.replace(temporary_path, file_path)
 
     return instance
 

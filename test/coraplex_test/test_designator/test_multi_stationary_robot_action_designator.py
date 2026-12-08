@@ -41,9 +41,9 @@ from semantic_digital_twin.robots.daisy import DAiSy
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
@@ -80,41 +80,53 @@ def robot_setup(request):
     world = request.getfixturevalue(request.param[0])
 
     box1 = Body(
-        name=PrefixedName("box1"),
-        collision=ShapeCollection([Box(scale=Scale(0.1, 0.1, 0.1))]),
-        visual=ShapeCollection([Box(scale=Scale(0.1, 0.1, 0.1))]),
+        name=PrefixedName(name="box1"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
+        visual=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
     )
 
     box2 = Body(
-        name=PrefixedName("box2"),
-        collision=ShapeCollection([Box(scale=Scale(0.1, 0.1, 0.1))]),
-        visual=ShapeCollection([Box(scale=Scale(0.1, 0.1, 0.1))]),
+        name=PrefixedName(name="box2"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
+        visual=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
     )
 
     with world.modify_world():
         if request.param[1] == Tracy:
-            box1_transformationmatrix = HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.8, 0.5, 0.93
+            box1_transformationmatrix = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.8, y=0.5, z=0.93
+                )
             )
-            box2_transformationmatrix = HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.8, -0.5, 0.93
+            box2_transformationmatrix = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.8, y=-0.5, z=0.93
+                )
             )
         elif request.param[1] == DAiSy:
-            box1_transformationmatrix = HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.6, 1.0, 0.9
+            box1_transformationmatrix = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.6, y=1.0, z=0.9
+                )
             )
-            box2_transformationmatrix = HomogeneousTransformationMatrix.from_xyz_rpy(
-                0.6, 0.1, 1.2
+            box2_transformationmatrix = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.6, y=0.1, z=1.2
+                )
             )
         else:
-            box1_transformationmatrix = HomogeneousTransformationMatrix.from_xyz_rpy()
-            box2_transformationmatrix = HomogeneousTransformationMatrix.from_xyz_rpy()
+            box1_transformationmatrix = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy()
+            )
+            box2_transformationmatrix = (
+                HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy()
+            )
 
         box1_connection = Connection6DoF.create_with_dofs(
             world=world,
             parent=world.root,
             child=box1,
-            name=PrefixedName("box1_connection"),
+            name=PrefixedName(name="box1_connection"),
             parent_T_connection_expression=box1_transformationmatrix,
         )
 
@@ -122,16 +134,18 @@ def robot_setup(request):
             world=world,
             parent=world.root,
             child=box2,
-            name=PrefixedName("box2_connection"),
+            name=PrefixedName(name="box2_connection"),
             parent_T_connection_expression=box2_transformationmatrix,
         )
 
-        world.add_connection(box1_connection)
-        world.add_connection(box2_connection)
+        world.add_connection(connection=box1_connection)
+        world.add_connection(connection=box2_connection)
 
         # The boxes stand in for any graspable object; the plans only need an annotation
         # to name them by, not a particular kind of object.
-        world.add_semantic_annotations([IsGraspable(root=box1), IsGraspable(root=box2)])
+        world.add_semantic_annotations(
+            semantic_annotations=[IsGraspable(root=box1), IsGraspable(root=box2)]
+        )
     return world, request.param[1]
 
 
@@ -162,8 +176,10 @@ def top_down_grasp(
     :return: A grasp reaching down onto ``body``, centred over its origin.
     """
     return GraspCandidate(
-        graspable_annotation(world, body),
-        Pose.from_xyz_rpy(z=height_above_origin, pitch=np.pi / 2, reference_frame=body),
+        graspable=graspable_annotation(world, body),
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
+            z=height_above_origin, pitch=np.pi / 2, reference_frame=body
+        ),
     )
 
 
@@ -174,8 +190,10 @@ def stationary_block_context(robot_setup):
     extensions of its plans, returned to its initial model and state after the test.
     """
     block_world, robot_class = robot_setup
-    snapshot = WorldSnapshot.capture(block_world)
-    view = block_world.get_semantic_annotations_by_type(robot_class)[0]
+    snapshot = WorldSnapshot.capture(world=block_world)
+    view = block_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=robot_class
+    )[0]
     yield block_world, view, robot_extensions(view)
     snapshot.restore()
 
@@ -192,7 +210,7 @@ def test_park_arms_multi(stationary_block_context):
     joints = []
     states = []
     for arm in view.all_arms:
-        joint_state = arm.get_joint_state_by_type(StaticJointState.PARK)
+        joint_state = arm.get_joint_state_by_type(state_type=StaticJointState.PARK)
         joints.extend(joint_state.connections)
         states.extend(joint_state.target_values)
     for connection, value in zip(joints, states):
@@ -213,16 +231,18 @@ def test_reach_action_multi(stationary_block_context):
     world, view, extensions = stationary_block_context
     left_arm = left_or_only_arm(view)
 
-    box_body = world.get_body_by_name("box1")
+    box_body = world.get_body_by_name(name="box1")
     box = graspable_annotation(world, box_body)
     position = box_body.global_pose.position.to_np()
-    grasp_pose = Pose.from_xyz_rpy(pitch=np.pi / 2, reference_frame=box_body)
+    grasp_pose = Pose3Dimensional.from_xyz_rpy(
+        pitch=np.pi / 2, reference_frame=box_body
+    )
 
     plan = Sequence(
         nodes=[
             ParkArmsAction(arms=view.all_arms),
             ReachAction(
-                grasp_candidate=GraspCandidate(box, grasp_pose),
+                grasp_candidate=GraspCandidate(graspable=box, grasp_pose=grasp_pose),
                 arm=left_or_only_arm(view),
             ),
         ]
@@ -232,7 +252,9 @@ def test_reach_action_multi(stationary_block_context):
     end_effector_pose = left_arm.end_effector.tool_frame.global_transform
     end_effector_orientation = end_effector_pose.quaternion.to_np()
 
-    target_orientation = left_arm.end_effector.tool_frame_goal(grasp_pose).quaternion
+    target_orientation = left_arm.end_effector.tool_frame_goal(
+        grasp_pose=grasp_pose
+    ).quaternion
 
     assert grasp_point_of(left_arm) == pytest.approx(position[:3], abs=0.01)
     assert_same_orientation(
@@ -248,21 +270,23 @@ def test_move_gripper_multi(stationary_block_context):
 
     plan = SetGripperAction(
         gripper_configuration=left_or_only_arm(view).end_effector.default_configuration(
-            GripperState.OPEN
+            state_type=GripperState.OPEN
         )
     )
 
     executor = run_plan(plan, extensions)
     arm = view.all_arms[0]
-    open_state = arm.end_effector.get_joint_state_by_type(GripperState.OPEN)
-    close_state = arm.end_effector.get_joint_state_by_type(GripperState.CLOSE)
+    open_state = arm.end_effector.get_joint_state_by_type(state_type=GripperState.OPEN)
+    close_state = arm.end_effector.get_joint_state_by_type(
+        state_type=GripperState.CLOSE
+    )
 
     for connection, target in open_state.items():
         assert connection.position == pytest.approx(target, abs=0.01)
 
     plan = SetGripperAction(
         gripper_configuration=left_or_only_arm(view).end_effector.default_configuration(
-            GripperState.CLOSE
+            state_type=GripperState.CLOSE
         )
     )
 
@@ -278,7 +302,7 @@ def test_grasping(stationary_block_context):
     world, robot_view, extensions = stationary_block_context
     left_arm = left_or_only_arm(robot_view)
 
-    box_body = world.get_body_by_name("box1")
+    box_body = world.get_body_by_name(name="box1")
     description = GraspingAction(
         grasp_candidate=top_down_grasp(world, box_body),
         arm=left_or_only_arm(robot_view),
@@ -300,7 +324,7 @@ def test_pick_up_multi(stationary_block_context):
     world, view, extensions = stationary_block_context
 
     left_arm = left_or_only_arm(view)
-    box_body = world.get_body_by_name("box1")
+    box_body = world.get_body_by_name(name="box1")
     plan = Sequence(
         nodes=[
             ParkArmsAction(arms=view.all_arms),
@@ -314,20 +338,20 @@ def test_pick_up_multi(stationary_block_context):
     run_plan(plan, extensions)
     assert (
         world.get_connection(
-            left_arm.end_effector.tool_frame,
-            world.get_body_by_name("box1"),
+            parent=left_arm.end_effector.tool_frame,
+            child=world.get_body_by_name(name="box1"),
         )
         is not None
     )
 
 
 @pytest.fixture
-def place_position(robot_setup) -> Point3:
+def place_position(robot_setup) -> Point3Dimensional:
     world, robot_class = robot_setup
     if robot_class == Tracy:
-        return Point3(0.9, 0.0, 0.93, reference_frame=world.root)
+        return Point3Dimensional(0.9, 0.0, 0.93, reference_frame=world.root)
     elif robot_class == DAiSy:
-        return Point3(0.6, 1.2, 0.9, reference_frame=world.root)
+        return Point3Dimensional(0.6, 1.2, 0.9, reference_frame=world.root)
     else:
         raise ValueError(f"Unsupported robot class: {robot_class}")
 
@@ -340,7 +364,7 @@ def test_place_multi(stationary_block_context, place_position):
     world, view, extensions = stationary_block_context
 
     left_arm = left_or_only_arm(view)
-    box_body = world.get_body_by_name("box1")
+    box_body = world.get_body_by_name(name="box1")
 
     plan = Sequence(
         nodes=[
@@ -352,7 +376,7 @@ def test_place_multi(stationary_block_context, place_position):
             PlaceAction(
                 arm=left_or_only_arm(view),
                 graspable=graspable_annotation(world, box_body),
-                goal_pose=Pose(place_position, reference_frame=world.root),
+                goal_pose=Pose3Dimensional(place_position, reference_frame=world.root),
             ),
         ]
     )
@@ -360,22 +384,22 @@ def test_place_multi(stationary_block_context, place_position):
     run_plan(plan, extensions)
     with pytest.raises(NoEdgeBetweenNodes):
         world.get_connection(
-            left_arm.end_effector.tool_frame,
-            world.get_body_by_name("box1"),
+            parent=left_arm.end_effector.tool_frame,
+            child=world.get_body_by_name(name="box1"),
         )
-    box_body = world.get_body_by_name("box1")
+    box_body = world.get_body_by_name(name="box1")
     milk_position = box_body.global_transform.position.to_np()
 
     assert milk_position[:3] == pytest.approx(place_position.to_list()[:3], abs=0.01)
 
 
 @pytest.fixture
-def anchor_position(robot_setup) -> Point3:
+def anchor_position(robot_setup) -> Point3Dimensional:
     world, robot_class = robot_setup
     if robot_class == Tracy:
-        return Point3(x=0.85, y=-0.25, z=0.95, reference_frame=world.root)
+        return Point3Dimensional(x=0.85, y=-0.25, z=0.95, reference_frame=world.root)
     elif robot_class == DAiSy:
-        return Point3(x=0.0, y=0.0, z=0.95, reference_frame=world.root)
+        return Point3Dimensional(x=0.0, y=0.0, z=0.95, reference_frame=world.root)
     else:
         raise ValueError(f"Unsupported robot class: {robot_class}")
 
@@ -383,16 +407,16 @@ def anchor_position(robot_setup) -> Point3:
 def test_move_tcp_follows_sine_waypoints(stationary_block_context, anchor_position):
     world, view, extensions = stationary_block_context
     right_arm = right_or_only_arm(view)
-    anchor = Pose(anchor_position, reference_frame=world.root)
-    anchor_T = anchor.homogeneous_matrix
-    offset_T = HomogeneousTransformationMatrix.from_xyz_axis_angle(
+    anchor = Pose3Dimensional(anchor_position, reference_frame=world.root)
+    anchor_T = anchor.to_coordinate_change()
+    offset_T = HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle(
         z=-0.03,
         axis=(0, 1, 0),
         angle=np.pi / 2,
         reference_frame=world.root,
     )
     target_pose = (anchor_T @ offset_T).pose
-    waypoints = PoseTrajectory(_make_sine_scan_poses(target_pose, lane_axis="z"))
+    waypoints = PoseTrajectory(poses=_make_sine_scan_poses(target_pose, lane_axis="z"))
 
     plan = FollowToolCenterPointPathAction(
         target_locations=waypoints, arm=right_or_only_arm(view)
@@ -423,25 +447,29 @@ def physically_simulated_block_context(stationary_block_context):
     # box1 and box2 are wider than the 85 mm Tracy's gripper opens.
     edge = 0.06
     narrow_box = Body(
-        name=PrefixedName("narrow_box"),
-        collision=ShapeCollection([Box(scale=Scale(edge, edge, edge))]),
-        visual=ShapeCollection([Box(scale=Scale(edge, edge, edge))]),
+        name=PrefixedName(name="narrow_box"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=edge, y=edge, z=edge))]),
+        visual=ShapeCollection(shapes=[Box(scale=Scale(x=edge, y=edge, z=edge))]),
     )
     with world.modify_world():
         world.add_connection(
-            Connection6DoF.create_with_dofs(
+            connection=Connection6DoF.create_with_dofs(
                 world=world,
                 parent=world.root,
                 child=narrow_box,
-                name=PrefixedName("narrow_box_connection"),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
-                    0.8, 0.3, view.table.top_z + edge / 2
+                name=PrefixedName(name="narrow_box_connection"),
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=0.8, y=0.3, z=view.table.top_z + edge / 2
                 ),
             )
         )
-        world.add_semantic_annotations([IsGraspable(root=narrow_box)])
+        world.add_semantic_annotations(
+            semantic_annotations=[IsGraspable(root=narrow_box)]
+        )
     for arm in view.all_arms:
-        arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+        arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
     world.notify_state_change()
     # Under the default pyramidal friction cone, a held box creeps down in the grip.
     simulation = MujocoSim(
@@ -492,7 +520,7 @@ def test_a_pick_in_physics_leaves_the_box_to_the_grip(
 
     assert box.parent_connection.parent is stood_on
     with pytest.raises(NoEdgeBetweenNodes):
-        world.get_connection(arm.end_effector.tool_frame, box)
+        world.get_connection(parent=arm.end_effector.tool_frame, child=box)
     lifted_by = box.global_pose.position.to_np().flatten()[2] - resting_height
     assert lifted_by == pytest.approx(pick.retreat_distance, abs=0.01)
 
@@ -511,7 +539,7 @@ def test_a_place_in_physics_leaves_the_box_to_the_release(
     arm = left_or_only_arm(view)
     stood_on = box.parent_connection.parent
     resting_height = box.global_pose.position.to_np().flatten()[2]
-    target = Point3(
+    target = Point3Dimensional(
         *place_position.to_np().flatten()[:2],
         resting_height,
         reference_frame=world.root,
@@ -523,7 +551,7 @@ def test_a_place_in_physics_leaves_the_box_to_the_release(
             PlaceAction(
                 arm=arm,
                 graspable=graspable_annotation(world, box),
-                goal_pose=Pose(target, reference_frame=world.root),
+                goal_pose=Pose3Dimensional(target, reference_frame=world.root),
             ),
         ]
     )
@@ -548,7 +576,7 @@ def _fail_the_lift() -> None:
     raise PlanFailure()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FailTheFirstLift(SequentialInsertion[PickUpAction]):
     """
     Fails the first pick-up it is offered once its object hangs off the gripper, right
@@ -564,13 +592,13 @@ class FailTheFirstLift(SequentialInsertion[PickUpAction]):
     def position(self) -> InsertionPosition:
         return InsertionPosition.BEFORE
 
-    def is_applicable(self, plan_node: PickUpAction) -> bool:
+    def is_applicable(self, *, plan_node: PickUpAction) -> bool:
         return not self.failed_once
 
-    def anchor(self, plan_node: PickUpAction) -> StatechartNode:
+    def anchor(self, *, plan_node: PickUpAction) -> StatechartNode:
         return plan_node.nodes[-1]
 
-    def nodes_to_insert(self, plan_node: PickUpAction) -> list[StatechartNode]:
+    def nodes_to_insert(self, *, plan_node: PickUpAction) -> list[StatechartNode]:
         self.failed_once = True
         return [FunctionCall(function=_fail_the_lift, failure_types=(PlanFailure,))]
 
@@ -585,7 +613,7 @@ def test_a_pick_up_failing_after_its_grasp_grasps_the_held_box_again(
     """
     world, view, extensions = stationary_block_context
     arm = left_or_only_arm(view)
-    box_body = world.get_body_by_name("box1")
+    box_body = world.get_body_by_name(name="box1")
     pick_up = StatementNode(
         statement=a(PickUpAction)(
             grasp_candidate=variable(

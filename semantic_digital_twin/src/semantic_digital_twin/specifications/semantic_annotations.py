@@ -13,12 +13,14 @@ from krrood.class_diagrams.wrapped_field import WrappedField
 from semantic_digital_twin.exceptions import (
     PartWholeCardinalityError,
     PartWholeFieldInAnnotationKwargs,
-    UnknownPartWholeRelationshipField,
+    UnknownSemanticRelationshipField,
 )
-from semantic_digital_twin.semantic_annotations.part_whole import (
+from semantic_digital_twin.semantic_annotations.part_whole.relationship_marker import (
     IsPartWholeRelationship,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.specifications.base import SpawnSpecification
 from semantic_digital_twin.specifications.connections import (
     FixedConnectionSpecification,
@@ -34,7 +36,9 @@ from semantic_digital_twin.world_description.world_entity import (
 if TYPE_CHECKING:
     from semantic_digital_twin.semantic_annotations.mixins import (
         HasRootKinematicStructureEntity,
-        PartWholeRelationship,
+    )
+    from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
+        HasParts,
     )
 
 # %% specification type parameters
@@ -46,7 +50,7 @@ TSemanticAnnotation = TypeVar(
 # %% semantic annotation specifications
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartSpecificationBinding:
     """
     Nested annotation parts together with the part-whole relationship field they fill.
@@ -69,7 +73,7 @@ class PartSpecificationBinding:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnotation]):
     """
     World-independent description of a semantic annotation rooted in a single kinematic
@@ -113,7 +117,7 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
     Nested annotation parts, each bound to the part-whole relationship field it fills.
 
     Each part is spawned during :meth:`spawn` and mounted via the annotation's
-    :meth:`PartWholeRelationship.add`.
+    :meth:`HasParts.add`.
     """
 
     def __post_init__(self):
@@ -122,14 +126,15 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
         any world mutation.
         """
         self._validate_annotation_kwargs()
-        self._validate_part_bindings(self.semantic_annotation_type)
+        self._validate_part_bindings(annotation_type=self.semantic_annotation_type)
 
     def spawn(
         self,
+        *,
         world: World,
         name: str | None = None,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> TSemanticAnnotation:
         """
         Materialize the annotation in ``world``: spawn its root entity, attach it to
@@ -148,10 +153,12 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
         :param parent_T_self: Overrides the root specification's stored default pose.
         :return: The materialized semantic annotation.
         """
-        root_entity = self.root_specification.to_domain_object(name or self.name)
+        root_entity = self.root_specification.to_domain_object(name=name or self.name)
 
         instance = self.semantic_annotation_type(
-            name=self._resolved_name(name), root=root_entity, **self.annotation_kwargs
+            name=self._resolved_name(name=name),
+            root=root_entity,
+            **self.annotation_kwargs,
         )
 
         connection_specification = (
@@ -161,10 +168,16 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
 
         with world.modify_world():
             self.root_specification.attach_and_spawn_children(
-                world, root_entity, connection_specification, parent, parent_T_self
+                world=world,
+                entity=root_entity,
+                connection_specification=connection_specification,
+                parent=parent,
+                parent_T_self=parent_T_self,
             )
-            world.add_semantic_annotation(instance)
-            self._mount_part_specifications(world, instance, root_entity)
+            world.add_semantic_annotation(semantic_annotation=instance)
+            self._mount_part_specifications(
+                world=world, instance=instance, root_entity=root_entity
+            )
 
         return instance
 
@@ -192,7 +205,7 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
             )
 
     def _validate_part_bindings(
-        self, annotation_type: type[TSemanticAnnotation]
+        self, *, annotation_type: type[TSemanticAnnotation]
     ) -> None:
         """
         Validate that every binding targets a part-whole relationship field of the
@@ -200,7 +213,7 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
 
         :param annotation_type: The annotation type whose part-whole fields are
             validated against.
-        :raises UnknownPartWholeRelationshipField: If a binding does not name a part-
+        :raises UnknownSemanticRelationshipField: If a binding does not name a part-
             whole relationship field.
         :raises PartWholeCardinalityError: If several parts target a singular field.
         """
@@ -208,9 +221,10 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
         for binding in self.part_bindings:
             wrapped_field = part_whole_fields_by_name.get(binding.field_name)
             if wrapped_field is None:
-                raise UnknownPartWholeRelationshipField(
+                raise UnknownSemanticRelationshipField(
                     annotation=annotation_type,
                     field_name=binding.field_name,
+                    relationship_type=IsPartWholeRelationship,
                     available_fields=list(part_whole_fields_by_name),
                 )
             if (
@@ -237,13 +251,14 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
 
     def _mount_part_specifications(
         self,
+        *,
         world: World,
-        instance: PartWholeRelationship,
+        instance: HasParts,
         root_entity: KinematicStructureEntity,
     ) -> None:
         """
         Spawn each nested part and mount it onto ``instance`` via the part-whole
-        :meth:`PartWholeRelationship.add`, into the field its binding names.
+        :meth:`HasParts.add`, into the field its binding names.
 
         .. note:: Assumes :meth:`_validate_part_bindings` has already run.
 
@@ -253,5 +268,5 @@ class SemanticAnnotationWithRootSpecification(SpawnSpecification[TSemanticAnnota
         """
         for binding in self.part_bindings:
             for part_specification in binding.specifications:
-                part = part_specification.spawn(world, parent=root_entity)
-                instance.add(part, field_name=binding.field_name)
+                part = part_specification.spawn(world=world, parent=root_entity)
+                instance.add(part=part, field_name=binding.field_name)

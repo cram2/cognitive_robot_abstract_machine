@@ -1,5 +1,5 @@
 import pytest
-from random_events.interval import closed
+from krrood.random_events.interval import closed
 
 from experiments.probabilistic_model_experiments.layered_circuit_speed import (
     BenchmarkStage,
@@ -12,7 +12,7 @@ from experiments.probabilistic_model_experiments.layered_circuit_speed import (
     raise_if_answers_disagree,
     staircase_of_boxes,
 )
-from probabilistic_model.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
 

@@ -1,3 +1,10 @@
+"""
+Sets up the CI image's ROS 2 workspace: installs the system packages and clones and
+builds the ROS packages the workspace's tests need.
+"""
+
+from __future__ import annotations
+
 import subprocess
 import os
 import shutil
@@ -335,6 +342,23 @@ def main():
             "https://gitlab.informatik.uni-bremen.de/robokudo/robokudo_msgs.git",
             "ros2_jazzy",
             "robokudo_msgs",
+        ),
+        Repository(
+            "https://github.com/pr2-config-iai/pr2_controllers.git",
+            "ros-jazzy-main",
+            "pr2_controllers",
+            # exclude everything except pr2_controllers_msgs, the gripper action of the PR2
+            [
+                "ethercat_trigger_controllers",
+                "joint_trajectory_action",
+                "pr2_calibration_controllers",
+                "pr2_controllers",
+                "pr2_gripper_action",
+                "pr2_head_action",
+                "pr2_mechanism_controllers",
+                "robot_mechanism_controllers",
+                "single_joint_position_action",
+            ],
         ),
         Repository(
             "https://github.com/cram2/cram_ros2_packages.git",

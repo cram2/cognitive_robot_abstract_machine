@@ -10,26 +10,28 @@ from functools import cached_property
 
 from typing_extensions import Generic
 
-from probabilistic_model.causal_structure.domain_causal_knowledge import (
+from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
-from probabilistic_model.causal_structure.learning import (
+from krrood.probabilistic_models.causal_structure.learning import (
     CausalStructureLearner,
     LearnedCausalStructure,
     PeterClarkStructureLearner,
     RelationalCausalStructureLearner,
 )
-from probabilistic_model.learning.structure.jpt.jpt import JointProbabilityTree
-from probabilistic_model.learning.structure.jpt.variables import (
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from probabilistic_model.learning.learning_method import LearningMethod
-from probabilistic_model.learning.structure.row_kernel_mixture import RowKernelMixture
-from probabilistic_model.probabilistic_circuit.causal.causal_circuit import (
+from krrood.probabilistic_models.learning.learning_method import LearningMethod
+from krrood.probabilistic_models.learning.structure.row_kernel_mixture import (
+    RowKernelMixture,
+)
+from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
 )
-from probabilistic_model.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 
@@ -96,7 +98,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         """
         return RelationalProbabilisticCircuit(
             self.trial_type, learning_method=self.learning_method
-        ).fit(self.trials)
+        ).fit(instances=self.trials)
 
     @cached_property
     def registry(self) -> DictRegistry:

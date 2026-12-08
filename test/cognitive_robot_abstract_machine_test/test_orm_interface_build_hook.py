@@ -13,8 +13,8 @@ from cognitive_robot_abstract_machine.exceptions import (
     UnknownORMBuildChoiceError,
 )
 from cognitive_robot_abstract_machine.orm_interfaces import (
-    OrmPackage,
-    WorkspaceOrmInterfaces,
+    ObjectRelationalMappingPackage,
+    WorkspaceObjectRelationalMappingInterfaces,
 )
 
 from ..orm_interface_build import ORM_BUILD_OPTION, OrmBuild, regenerate_orm_interfaces
@@ -47,7 +47,7 @@ def recorded_builds(monkeypatch) -> list[list[str]]:
     """
     builds: list[list[str]] = []
     monkeypatch.setattr(
-        WorkspaceOrmInterfaces,
+        WorkspaceObjectRelationalMappingInterfaces,
         "regenerate",
         lambda interfaces: builds.append(
             [interface.package_name for interface in interfaces.interfaces]
@@ -74,21 +74,46 @@ class TestOrmInterfacesBuiltOnlyByTheXdistController:
     def test_worker_leaves_the_interfaces_alone(self, monkeypatch, recorded_builds):
         monkeypatch.setenv(PytestEnvironmentVariable.XDIST_WORKER, "gw0")
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is False
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is False
+        )
         assert recorded_builds == []
 
     def test_controller_builds_them(self, monkeypatch, recorded_builds):
         monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is True
-        assert recorded_builds == [[OrmPackage.SEMANTIC_DIGITAL_TWIN]]
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is True
+        )
+        assert recorded_builds == [
+            [
+                ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            ]
+        ]
 
     def test_a_second_ask_does_not_build_again(self, monkeypatch, recorded_builds):
         monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
-        regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN)
+        regenerate_orm_interfaces(ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN)
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is True
-        assert recorded_builds == [[OrmPackage.SEMANTIC_DIGITAL_TWIN]]
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is True
+        )
+        assert recorded_builds == [
+            [
+                ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            ]
+        ]
 
 
 # %% only the interfaces the tested package needs
@@ -103,16 +128,24 @@ def test_a_run_builds_only_the_interfaces_its_package_needs(
     """
     monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
 
-    regenerate_orm_interfaces(OrmPackage.CRAMPH)
+    regenerate_orm_interfaces(ObjectRelationalMappingPackage.CRAMPH)
 
-    assert recorded_builds == [[OrmPackage.SEMANTIC_DIGITAL_TWIN, OrmPackage.CRAMPH]]
+    assert recorded_builds == [
+        [
+            ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+            ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            ObjectRelationalMappingPackage.CRAMPH,
+        ]
+    ]
 
 
 # %% the choice a run is started with
 
 
 @pytest.fixture
-def current_interfaces(workspace: WorkspaceOrmInterfaces) -> WorkspaceOrmInterfaces:
+def current_interfaces(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The interfaces of a checkout that has been built since its sources last changed.
     """
@@ -122,8 +155,8 @@ def current_interfaces(workspace: WorkspaceOrmInterfaces) -> WorkspaceOrmInterfa
 
 @pytest.fixture
 def outdated_interfaces(
-    current_interfaces: WorkspaceOrmInterfaces,
-) -> WorkspaceOrmInterfaces:
+    current_interfaces: WorkspaceObjectRelationalMappingInterfaces,
+) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The interfaces of a checkout that has not been built since its sources changed.
     """
@@ -138,22 +171,22 @@ class TestWhenAChoiceBuilds:
     """
 
     def test_never_skips_a_checkout_that_has_none(
-        self, outdated_interfaces: WorkspaceOrmInterfaces
+        self, outdated_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
         assert OrmBuild.NEVER.builds(outdated_interfaces) is False
 
     def test_always_builds_a_current_checkout(
-        self, current_interfaces: WorkspaceOrmInterfaces
+        self, current_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
         assert OrmBuild.ALWAYS.builds(current_interfaces) is True
 
     def test_auto_skips_a_current_checkout(
-        self, current_interfaces: WorkspaceOrmInterfaces
+        self, current_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
         assert OrmBuild.AUTO.builds(current_interfaces) is False
 
     def test_auto_builds_an_outdated_checkout(
-        self, outdated_interfaces: WorkspaceOrmInterfaces
+        self, outdated_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
         assert OrmBuild.AUTO.builds(outdated_interfaces) is True
 
@@ -255,5 +288,10 @@ class TestARunThatBuildsNothing:
             sys, "argv", [PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={OrmBuild.NEVER}"]
         )
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is False
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is False
+        )
         assert recorded_builds == []

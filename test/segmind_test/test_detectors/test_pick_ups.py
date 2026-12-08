@@ -42,7 +42,9 @@ def _logged(events: list[DetectionEvent]) -> SegmindContext:
     """
     segmind_context = SegmindContext()
     for event in events:
-        segmind_context.logger.log_event(event, segmind_context.tracker_registry)
+        segmind_context.logger.log_event(
+            event=event, factory=segmind_context.tracker_registry
+        )
     return segmind_context
 
 
@@ -59,7 +61,9 @@ def _translation_of(body: Body, at: datetime) -> TranslationEvent:
 def _pick_ups_concluded_from(segmind_context: SegmindContext) -> list[DetectionEvent]:
     return [
         event
-        for event in PickUpDetector().update_context_and_events(segmind_context, [])
+        for event in PickUpDetector().update_context_and_events(
+            segmind_context=segmind_context, tracked_objects=[]
+        )
         if isinstance(event, PickUpEvent)
     ]
 
@@ -75,7 +79,7 @@ def test_losing_several_supports_in_one_lift_is_one_pick_up(milk_in_the_apartmen
             ),
             LossOfSupportEvent(
                 tracked_object=milk,
-                with_object=world.get_body_by_name("box_2"),
+                with_object=world.get_body_by_name(name="box_2"),
                 timestamp=lifted_at,
             ),
         ]
@@ -135,12 +139,14 @@ def _pick_ups_concluded_beside_a_grasp_detector(
     the same statechart.
     """
     pick_up = PickUpDetector()
-    DetectorStatechartBuilder([GraspDetector(), pick_up]).build(
-        StatechartContext(world=World())
+    DetectorStatechartBuilder(detectors=[GraspDetector(), pick_up]).build(
+        context=StatechartContext(world=World())
     )
     return [
         event
-        for event in pick_up.update_context_and_events(segmind_context, [])
+        for event in pick_up.update_context_and_events(
+            segmind_context=segmind_context, tracked_objects=[]
+        )
         if isinstance(event, PickUpEvent)
     ]
 
@@ -202,12 +208,12 @@ class DetectorOfAPlacingFollowingALossOfSupport(AbstractInteractionDetector):
     def secondary_event_type(self):
         return LossOfSupportEvent
 
-    def make_event(self, primary, secondary):
+    def make_event(self, *, primary, secondary):
         return PlacingEvent(
             tracked_object=primary.tracked_object, with_object=secondary.with_object
         )
 
-    def interaction_key(self, primary, secondary):
+    def interaction_key(self, *, primary, secondary):
         return secondary.tracked_object, secondary.with_object
 
 
@@ -224,7 +230,7 @@ def test_an_interaction_is_concluded_from_the_events_a_detector_states(
     )
 
     [concluded] = DetectorOfAPlacingFollowingALossOfSupport().update_context_and_events(
-        segmind_context, []
+        segmind_context=segmind_context, tracked_objects=[]
     )
 
     assert isinstance(concluded, PlacingEvent)

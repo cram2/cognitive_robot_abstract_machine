@@ -1,20 +1,9 @@
 """
-This module measures how much of a curved region an axis-aligned representation
-captures, and what capturing more of it costs.
+Measures how much of a ball or a disc a covering union of axis-aligned boxes captures,
+against the number of simple sets the union spends.
 
-A predicate thresholding a Euclidean distance describes a ball, and no box is a ball.
-But an :class:`~random_events.product_algebra.Event` is a *union* of boxes rather than a
-single box, so the fraction of a ball its representation captures is not fixed:
-subdividing the region into more boxes captures more of it. The fidelity a survey
-reports for such a predicate is therefore a consequence of how many boxes it spends, not
-a limit of the representation.
-
-What this measures is the exchange rate between the two: for a ball and for a disc, how
-close to the region a covering union of boxes gets, and how many simple sets that takes.
-
-The approximation is always a *covering* one -- every point of the region lies in it --
-so a condition represented this way is never satisfied by fewer states than it should
-be, and the fidelity reported is a ratio no greater than one.
+The union always covers the region, so the fidelity it reports is a ratio no greater
+than one.
 """
 
 from __future__ import annotations
@@ -24,7 +13,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
 
-from random_events.product_algebra import Event
+from krrood.random_events.product_algebra import Event
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
     Cylinder,
@@ -83,7 +72,7 @@ class CurvedRegion(ABC):
         ]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EuclideanDisc(CurvedRegion, Cylinder):
     """
     The region a threshold on a distance taken in a plane describes.
@@ -102,20 +91,20 @@ class EuclideanDisc(CurvedRegion, Cylinder):
         half_height = self.height / 2.0
         return tuple(
             VolumetricBoundingBox(
-                -half_width,
-                lower,
-                -half_height,
-                half_width,
-                upper,
-                half_height,
-                self.origin,
+                min_x=-half_width,
+                min_y=lower,
+                min_z=-half_height,
+                max_x=half_width,
+                max_y=upper,
+                max_z=half_height,
+                origin=self.origin,
             )
             for lower, upper in self.strips(self.radius, subdivisions)
             for half_width in [self.half_width_at(self.radius, lower, upper)]
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EuclideanBall(CurvedRegion, Sphere):
     """
     The region a threshold on a distance taken in space describes.
@@ -133,13 +122,13 @@ class EuclideanBall(CurvedRegion, Sphere):
         """
         return tuple(
             VolumetricBoundingBox(
-                -half_width,
-                strip_lower,
-                slab_lower,
-                half_width,
-                strip_upper,
-                slab_upper,
-                self.origin,
+                min_x=-half_width,
+                min_y=strip_lower,
+                min_z=slab_lower,
+                max_x=half_width,
+                max_y=strip_upper,
+                max_z=slab_upper,
+                origin=self.origin,
             )
             for slab_lower, slab_upper in self.strips(self.radius, subdivisions)
             for slab_radius in [self.half_width_at(self.radius, slab_lower, slab_upper)]

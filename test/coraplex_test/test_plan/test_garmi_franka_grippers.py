@@ -68,7 +68,7 @@ def test_garmi_opens_its_gripper_through_the_franka_driver(garmi_extensions) -> 
     gripper opens to.
     """
     gripper = world_of(garmi_extensions).get_semantic_annotations_by_type(
-        GarmiLeftGripper
+        semantic_annotation_type=GarmiLeftGripper
     )[0]
     transformation = DriveGarmiGripperStatesWithTheirFrankaDriver()
 
@@ -77,7 +77,7 @@ def test_garmi_opens_its_gripper_through_the_franka_driver(garmi_extensions) -> 
             nodes=[
                 SetGripperAction(
                     gripper_configuration=gripper.default_configuration(
-                        GripperState.OPEN
+                        state_type=GripperState.OPEN
                     )
                 )
             ]
@@ -88,7 +88,9 @@ def test_garmi_opens_its_gripper_through_the_franka_driver(garmi_extensions) -> 
     [task] = plan.nodes
     assert type(task) is GripperMoveTask
     assert (task.action_topic, task.width, task.speed) == (
-        transformation.action_name(gripper, FrankaGripperActionName.MOVE),
+        transformation.action_name(
+            gripper=gripper, action=FrankaGripperActionName.MOVE
+        ),
         gripper.separation_when_open,
         transformation.finger_speed,
     )
@@ -102,9 +104,9 @@ def test_garmi_shuts_its_gripper_with_a_grasp_of_the_franka_driver_while_doing_m
     parallel doing more.
     """
     gripper = world_of(garmi_extensions).get_semantic_annotations_by_type(
-        GarmiLeftGripper
+        semantic_annotation_type=GarmiLeftGripper
     )[0]
-    expected = DriveGarmiGripperStatesWithTheirFrankaDriver().grasp(gripper)
+    expected = DriveGarmiGripperStatesWithTheirFrankaDriver().grasp(gripper=gripper)
 
     plan = prepared(
         Sequence(
@@ -113,7 +115,7 @@ def test_garmi_shuts_its_gripper_with_a_grasp_of_the_franka_driver_while_doing_m
                     nodes=[
                         MoveGripper(
                             two_finger_gripper=gripper,
-                            width=gripper.separation_in(GripperState.CLOSE),
+                            width=gripper.separation_in(state_type=GripperState.CLOSE),
                         )
                     ]
                 )
@@ -131,13 +133,13 @@ def test_the_right_gripper_of_garmi_is_driven_in_its_own_namespace(
     garmi_extensions,
 ) -> None:
     gripper = world_of(garmi_extensions).get_semantic_annotations_by_type(
-        GarmiRightGripper
+        semantic_annotation_type=GarmiRightGripper
     )[0]
     transformation = DriveGarmiGripperStatesWithTheirFrankaDriver()
 
-    assert transformation.action_name(gripper, FrankaGripperActionName.MOVE) == (
-        f"{transformation.right_gripper_namespace}/{FrankaGripperActionName.MOVE}"
-    )
+    assert transformation.action_name(
+        gripper=gripper, action=FrankaGripperActionName.MOVE
+    ) == (f"{transformation.right_gripper_namespace}/{FrankaGripperActionName.MOVE}")
 
 
 def test_garmi_closes_its_fingers_to_a_width_with_a_grasp_of_the_franka_driver(
@@ -147,9 +149,9 @@ def test_garmi_closes_its_fingers_to_a_width_with_a_grasp_of_the_franka_driver(
     The real Garmi closes its fingers to a width with a grasp of the Franka driver.
     """
     gripper = world_of(garmi_extensions).get_semantic_annotations_by_type(
-        GarmiLeftGripper
+        semantic_annotation_type=GarmiLeftGripper
     )[0]
-    expected = CloseGarmiFingersToWidthWithTheirFrankaDriver().grasp(gripper)
+    expected = CloseGarmiFingersToWidthWithTheirFrankaDriver().grasp(gripper=gripper)
 
     plan = prepared(
         Sequence(

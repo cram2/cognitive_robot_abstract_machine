@@ -14,7 +14,7 @@ authors = [
 ]
 description = "A world model that unifies kinematic information and semantic meaning for robotic world representations."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -39,10 +39,10 @@ dependencies = [
     "embreex",  # Hardware acceleration for trimesh raycasting
     "rtree",  # For spatial indexing in trimesh
     "xxhash",  # Fast hashing for trimesh, which hashes meshes to check its caches
-    "random_events>=26.10.0",
+    "krrood-random-events>=26.11.0",
     "plotly",
     "pathlib",
-    "probabilistic_model>=26.10.0",
+    "krrood-probabilistic-models>=26.11.0",
     "python-fcl",
     "manifold3d",
     "polytope",
@@ -52,7 +52,7 @@ dependencies = [
     "pymysql",
     "pyglet==1.5.31",
     "pycollada",
-    "psycopg",
+    "psycopg[binary]",
     "plyfile",
     "huggingface-hub",
     "vhacdx",
@@ -61,18 +61,19 @@ dependencies = [
     "imageio-ffmpeg",
     "psutil~=5.9.0",
     "giskardpy_bullet_bindings==1.0.1",
-    "krrood-core>=26.10.0",
-    "krrood-eql>=26.10.0",
-    "krrood-ormatic>=26.10.0",
-    "krrood-probabilistic>=26.10.0",
-    "krrood-rdr>=26.10.0",
-    "krrood-serialization>=26.10.0",
-    "krrood-symbolic-math>=26.10.0",
-    "krrood_spatial_math[casadi]>=26.10.0",
-    "krrood_synchronization>=26.10.0",
-    "physics_simulators>=26.10.0",
+    "krrood-core>=26.11.0",
+    "krrood-eql>=26.11.0",
+    "krrood-ormatic>=26.11.0",
+    "krrood-probabilistic>=26.11.0",
+    "krrood-rdr>=26.11.0",
+    "krrood-serialization>=26.11.0",
+    "krrood-symbolic-math>=26.11.0",
+    "krrood_spatial_math[casadi]>=26.11.0",
+    "krrood_image>=26.11.0",
+    "krrood_synchronization>=26.11.0",
+    "physics_simulators>=26.11.0",
 ]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 
 [project.urls]
 "Source" = 'https://github.com/cram2/semantic_digital_twin'
@@ -95,11 +96,12 @@ version = {attr = "semantic_digital_twin._version.__version__"}
 [dependency-groups]
 workspace = [
     "krrood",
+    "krrood_image",
     "krrood_spatial_math",
     "krrood_synchronization",
     "physics_simulators",
-    "probabilistic_model",
-    "random_events",
+    "krrood-probabilistic-models",
+    "krrood-random-events",
 ]
 
 [project.optional-dependencies]
@@ -131,4 +133,12 @@ self-assessment = [
     "nbconvert",
     "jupyterquiz",
     "treon",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/semantic_digital_twin/_version.py" },
 ]

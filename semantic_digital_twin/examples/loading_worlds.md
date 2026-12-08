@@ -21,13 +21,10 @@ First, we need to compose the path to your world file.
 
 ```{code-cell} ipython3
 import logging
-import os
 
-from importlib.resources import files
-from pathlib import Path
 
 logging.disable(logging.CRITICAL)
-apartment = os.path.join(Path(files("semantic_digital_twin")).parent.parent, "resources", "urdf", "apartment.urdf")
+apartment = "package://iai_apartment/urdf/apartment.urdf"
 
 ```
 
@@ -38,7 +35,7 @@ inside your ROS2 workspace.
 ```{code-cell} ipython3
 from semantic_digital_twin.adapters.urdf import URDFParser  
   
-parser = URDFParser.from_file(apartment)  
+parser = URDFParser.from_file(file_path=apartment)  
 world = parser.create_world()  
 ```
 

@@ -276,7 +276,7 @@ class NodeRemoval(ChangeOfNode):
         return ChangeApplicationOrder.NODE_REMOVAL_OR_REQUEST
 
     def apply(self, *, statechart: Statechart) -> None:
-        statechart.remove_node(node=self.node)
+        statechart._remove_node(node=self.node)
 
 
 @dataclass(kw_only=True)
@@ -377,20 +377,15 @@ class ChildrenChange(ChangeNamingChildren):
         return ChangeApplicationOrder.CHILDREN_CHANGE
 
     def apply(self, *, statechart: Statechart) -> None:
-        self.node.set_children(children=self.children)
-        for child in self.children:
-            child.parent_node = self.node
+        self.node._hold_children_of_owner(children=self.children)
 
 
 @dataclass(kw_only=True)
 class ChosenChildrenChange(ChangeNamingChildren):
     """
-    A node choosing its child has chosen :attr:`children`, in that order.
-    """
-
-    node: CompositeNodeChoosingItsChild
-    """
-    The node whose chosen children changed.
+    A node choosing its child has chosen :attr:`children`, in that order. A framework
+    reading a stand-in for that node, see :class:`~cramph.node.ReadingFramework`,
+    leaves the stand-in as it is, since a stand-in chooses nothing.
     """
 
     @classproperty
@@ -405,6 +400,8 @@ class ChosenChildrenChange(ChangeNamingChildren):
         return False
 
     def apply(self, *, statechart: Statechart) -> None:
+        if not isinstance(self.node, CompositeNodeChoosingItsChild):
+            return
         self.node.restore_chosen_children(children=self.children)
 
 
@@ -746,6 +743,16 @@ class StructureChangeRecorderInStatechart(StructureChangeRecorder):
         self.recorded_change_count += 1
         self.recorded_changes.append(change)
         self._close_change_block_outside_modify()
+
+    def has_joined_since_latest_block(self, *, node: StatechartNode) -> bool:
+        """
+        :return: Whether `node` joined :attr:`statechart` since the latest block closed,
+            so that its joining is still open.
+        """
+        return any(
+            isinstance(change, NodeAddition) and change.node is node
+            for change in self.recorded_changes
+        )
 
     def _record_changed_children(self, *, node: CompositeNode) -> None:
         self._record_pending_change(pending=PendingChildrenChange(node=node))
