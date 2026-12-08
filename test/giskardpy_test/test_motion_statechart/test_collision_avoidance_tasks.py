@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from cramph.exceptions import TickLimitReachedError
 from cramph.executor import SimulationPacer
 from giskardpy.motion_statechart.weights import (
     DefaultWeights,
@@ -2643,15 +2644,15 @@ def test_avoid_collision_box_between_3_boxes(
     )
 
 
-def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) -> None:
+# %% spheres compared with exact shapes on the PR2
+
+
+@pytest.fixture()
+def pr2_in_front_of_a_low_wall(pr2_world_copy: World) -> World:
     """
-    Driving the PR2 with collision spheres at a low wall that stands between it and its
-    goal ends in a local minimum, instead of the base rocking from side to side.
+    :return: A PR2 world with a wall, lower than the PR2's base, between the base and a
+        goal one and a half metres ahead of it.
     """
-    robot = pr2_world_copy.get_semantic_annotations_by_type(
-        semantic_annotation_type=PR2
-    )[0]
-    base = pr2_world_copy.get_body_by_name(name="base_link")
     wall_height = 0.45
     attach_box(
         pr2_world_copy,
@@ -2662,17 +2663,27 @@ def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) ->
             x=1.0, z=wall_height / 2, reference_frame=pr2_world_copy.root
         ),
     )
-    with pr2_world_copy.modify_world():
-        robot.substitute_spheres_in_external_checks()
-    local_min = LocalMinimumReached()
+    return pr2_world_copy
 
+
+def drive_the_pr2_base_into_the_wall(world: World) -> None:
+    """
+    Drives the PR2's base towards a goal behind the wall of
+    :func:`pr2_in_front_of_a_low_wall` until it reaches a local minimum.
+
+    :raises TickLimitReachedError: If the base never comes to rest.
+    """
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
+    local_min = LocalMinimumReached()
     run_to_end(
-        pr2_world_copy,
+        world,
         [
             CartesianPose(
-                kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=base),
+                kinematic_chain=KinematicChain(
+                    root=world.root, tip=world.get_body_by_name(name="base_link")
+                ),
                 goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    x=1.5, reference_frame=pr2_world_copy.root
+                    x=1.5, reference_frame=world.root
                 ),
             ),
             ExternalCollisionAvoidance(robot=robot),
@@ -2680,6 +2691,176 @@ def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) ->
         ],
         end_when=local_min,
     )
+
+
+def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(
+    pr2_in_front_of_a_low_wall: World,
+) -> None:
+    """
+    Driving the PR2 with collision spheres at a low wall that stands between it and its
+    goal ends in a local minimum, instead of the base rocking from side to side.
+    """
+    robot = pr2_in_front_of_a_low_wall.get_semantic_annotations_by_type(
+        semantic_annotation_type=PR2
+    )[0]
+    with pr2_in_front_of_a_low_wall.modify_world():
+        robot.substitute_spheres_in_external_checks()
+
+    drive_the_pr2_base_into_the_wall(pr2_in_front_of_a_low_wall)
+
+
+def test_the_pr2_base_keeps_rocking_in_front_of_a_wall_without_spheres(
+    pr2_in_front_of_a_low_wall: World,
+) -> None:
+    """
+    Without collision spheres, the PR2's base driven at a low wall rocks from side to
+    side and never comes to rest.
+    """
+    with pytest.raises(TickLimitReachedError):
+        drive_the_pr2_base_into_the_wall(pr2_in_front_of_a_low_wall)
+
+
+@pytest.fixture()
+def pr2_reaching_through_a_window(pr2_world_copy: World) -> World:
+    """
+    :return: A PR2 world with the base fixed sideways to a wall, and the right arm in
+        the wall's window, pressed against its frame on the way to a goal behind it.
+    """
+    window_x = 1.0283
+    wall_thickness = 0.04
+    wall_half_width = 1.7
+    wall_height = 1.9
+    window_bottom, window_top = 0.7545, 1.1601
+    window_right, window_left = -0.229, 0.2916
+    for name, size, y, z in [
+        (
+            "below_the_window",
+            (wall_thickness, 2 * wall_half_width, window_bottom),
+            0.0,
+            window_bottom / 2,
+        ),
+        (
+            "above_the_window",
+            (wall_thickness, 2 * wall_half_width, wall_height - window_top),
+            0.0,
+            (window_top + wall_height) / 2,
+        ),
+        (
+            "left_of_the_window",
+            (wall_thickness, wall_half_width - window_left, window_top - window_bottom),
+            (window_left + wall_half_width) / 2,
+            (window_bottom + window_top) / 2,
+        ),
+        (
+            "right_of_the_window",
+            (
+                wall_thickness,
+                wall_half_width + window_right,
+                window_top - window_bottom,
+            ),
+            (window_right - wall_half_width) / 2,
+            (window_bottom + window_top) / 2,
+        ),
+    ]:
+        attach_box(
+            pr2_world_copy,
+            name=name,
+            size=size,
+            parent=pr2_world_copy.root,
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=window_x, y=y, z=z, reference_frame=pr2_world_copy.root
+            ),
+        )
+    base_footprint = pr2_world_copy.get_body_by_name(name="base_footprint")
+    base_footprint.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.3968, y=-0.1964, yaw=np.pi / 2, reference_frame=pr2_world_copy.root
+        )
+    )
+    with pr2_world_copy.modify_world():
+        pr2_world_copy.move_branch_with_fixed_connection(
+            branch_root=base_footprint, new_parent=pr2_world_copy.root
+        )
+    assert isinstance(base_footprint.parent_connection, FixedConnection)
+    JointState.from_str_dict(
+        mapping={
+            PR2Joint.TORSO_LIFT: 0.2786,
+            PR2Joint.RIGHT_SHOULDER_PAN: -0.8756,
+            PR2Joint.RIGHT_SHOULDER_LIFT: 1.0233,
+            PR2Joint.RIGHT_UPPER_ARM_ROLL: 0.6463,
+            PR2Joint.RIGHT_ELBOW_FLEX: -1.9621,
+            PR2Joint.RIGHT_FOREARM_ROLL: -2.6925,
+            PR2Joint.RIGHT_WRIST_FLEX: -0.3201,
+            PR2Joint.RIGHT_WRIST_ROLL: 2.0373,
+            PR2Joint.LEFT_SHOULDER_PAN: 0.7346,
+            PR2Joint.LEFT_SHOULDER_LIFT: 1.2032,
+            PR2Joint.LEFT_UPPER_ARM_ROLL: 0.7079,
+            PR2Joint.LEFT_ELBOW_FLEX: -1.2961,
+            PR2Joint.LEFT_FOREARM_ROLL: 0.0302,
+            PR2Joint.LEFT_WRIST_FLEX: -0.1008,
+            PR2Joint.LEFT_WRIST_ROLL: -0.2583,
+        },
+        world=pr2_world_copy,
+    ).apply_to(world=pr2_world_copy)
+    return pr2_world_copy
+
+
+def reach_through_the_window(world: World) -> None:
+    """
+    Moves the PR2's right gripper towards a goal behind the window of
+    :func:`pr2_reaching_through_a_window` until it reaches a local minimum.
+
+    :raises TickLimitReachedError: If the arm never comes to rest.
+    """
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
+    local_min = LocalMinimumReached()
+    run_to_end(
+        world,
+        [
+            CartesianPosition(
+                kinematic_chain=KinematicChain(
+                    root=world.root,
+                    tip=world.get_kinematic_structure_entity_by_name(
+                        name="r_gripper_tool_frame"
+                    ),
+                ),
+                goal_point=Point3Dimensional(
+                    x=1.4364, y=-0.2424, z=1.132, reference_frame=world.root
+                ),
+            ),
+            ExternalCollisionAvoidance(robot=robot),
+            SelfCollisionAvoidance(robot=robot),
+            local_min,
+        ],
+        end_when=local_min,
+    )
+
+
+def test_the_pr2_arm_pressed_against_a_window_frame_comes_to_rest(
+    pr2_reaching_through_a_window: World,
+) -> None:
+    """
+    With collision spheres, the PR2's arm pressed against a window frame on the way to a
+    goal it cannot reach comes to rest in a local minimum.
+    """
+    robot = pr2_reaching_through_a_window.get_semantic_annotations_by_type(
+        semantic_annotation_type=PR2
+    )[0]
+    with pr2_reaching_through_a_window.modify_world():
+        robot.substitute_spheres_in_external_checks()
+
+    reach_through_the_window(pr2_reaching_through_a_window)
+
+
+def test_the_pr2_arm_pressed_against_a_window_frame_keeps_swinging_without_spheres(
+    pr2_reaching_through_a_window: World,
+) -> None:
+    """
+    Without collision spheres, the PR2's arm pressed against a window frame swings back
+    and forth and never comes to rest.
+    """
+    with pytest.raises(TickLimitReachedError):
+        reach_through_the_window(pr2_reaching_through_a_window)
 
 
 # %% HSR self collision
