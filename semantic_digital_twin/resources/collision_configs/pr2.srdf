@@ -8,12 +8,11 @@
   <disable_all_collisions link="br_caster_rotation_link"/>
   <disable_all_collisions link="fl_caster_l_wheel_link"/>
   <disable_all_collisions link="fl_caster_r_wheel_link"/>
-  <disable_all_collisions link="fl_caster_rotation_link"/>
   <disable_all_collisions link="fr_caster_l_wheel_link"/>
   <disable_all_collisions link="fr_caster_r_wheel_link"/>
-  <disable_all_collisions link="fr_caster_rotation_link"/>
   <disable_all_collisions link="l_elbow_flex_link"/>
   <disable_all_collisions link="l_forearm_roll_link"/>
+  <disable_all_collisions link="l_shoulder_lift_link"/>
   <disable_all_collisions link="l_torso_lift_side_item_profile_link"/>
   <disable_all_collisions link="l_upper_arm_roll_link"/>
   <disable_all_collisions link="l_wrist_flex_link"/>
@@ -22,11 +21,11 @@
   <disable_all_collisions link="m_torso_lift_side_item_profile_link"/>
   <disable_all_collisions link="r_elbow_flex_link"/>
   <disable_all_collisions link="r_forearm_roll_link"/>
+  <disable_all_collisions link="r_shoulder_lift_link"/>
   <disable_all_collisions link="r_torso_lift_side_item_profile_link"/>
   <disable_all_collisions link="r_upper_arm_roll_link"/>
   <disable_all_collisions link="r_wrist_flex_link"/>
   <disable_all_collisions link="r_wrist_roll_link"/>
-  <disable_self_collision link1="base_bellow_link" link2="base_bellow_link" reason="Adjacent"/>
   <disable_self_collision link1="base_bellow_link" link2="base_link" reason="Adjacent"/>
   <disable_self_collision link1="base_bellow_link" link2="bl_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="base_bellow_link" link2="bl_caster_r_wheel_link" reason="Never"/>
@@ -79,7 +78,6 @@
   <disable_self_collision link1="base_bellow_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="base_bellow_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="base_bellow_link" link2="torso_lift_link" reason="Default"/>
-  <disable_self_collision link1="base_link" link2="base_link" reason="Adjacent"/>
   <disable_self_collision link1="base_link" link2="bl_caster_l_wheel_link" reason="Default"/>
   <disable_self_collision link1="base_link" link2="bl_caster_r_wheel_link" reason="Default"/>
   <disable_self_collision link1="base_link" link2="bl_caster_rotation_link" reason="Default"/>
@@ -115,7 +113,6 @@
   <disable_self_collision link1="base_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="base_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="base_link" link2="torso_lift_link" reason="Default"/>
-  <disable_self_collision link1="bl_caster_l_wheel_link" link2="bl_caster_l_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="bl_caster_l_wheel_link" link2="bl_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_l_wheel_link" link2="bl_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="bl_caster_l_wheel_link" link2="br_caster_l_wheel_link" reason="Never"/>
@@ -162,7 +159,6 @@
   <disable_self_collision link1="bl_caster_l_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_l_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_l_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="bl_caster_r_wheel_link" link2="bl_caster_r_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="bl_caster_r_wheel_link" link2="bl_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="bl_caster_r_wheel_link" link2="br_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_r_wheel_link" link2="br_caster_r_wheel_link" reason="Never"/>
@@ -210,7 +206,6 @@
   <disable_self_collision link1="bl_caster_r_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_r_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_r_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="bl_caster_rotation_link" link2="bl_caster_rotation_link" reason="Adjacent"/>
   <disable_self_collision link1="bl_caster_rotation_link" link2="br_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_rotation_link" link2="br_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_rotation_link" link2="br_caster_rotation_link" reason="Never"/>
@@ -251,7 +246,6 @@
   <disable_self_collision link1="bl_caster_rotation_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_rotation_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="bl_caster_rotation_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="br_caster_l_wheel_link" link2="br_caster_l_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="br_caster_l_wheel_link" link2="br_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="br_caster_l_wheel_link" link2="br_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="br_caster_l_wheel_link" link2="fl_caster_l_wheel_link" reason="Never"/>
@@ -299,7 +293,6 @@
   <disable_self_collision link1="br_caster_l_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="br_caster_l_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="br_caster_l_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="br_caster_r_wheel_link" link2="br_caster_r_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="br_caster_r_wheel_link" link2="br_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="br_caster_r_wheel_link" link2="fl_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="br_caster_r_wheel_link" link2="fl_caster_r_wheel_link" reason="Never"/>
@@ -346,7 +339,6 @@
   <disable_self_collision link1="br_caster_r_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="br_caster_r_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="br_caster_r_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="br_caster_rotation_link" link2="br_caster_rotation_link" reason="Adjacent"/>
   <disable_self_collision link1="br_caster_rotation_link" link2="fl_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="br_caster_rotation_link" link2="fl_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="br_caster_rotation_link" link2="fl_caster_rotation_link" reason="Never"/>
@@ -384,7 +376,6 @@
   <disable_self_collision link1="br_caster_rotation_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="br_caster_rotation_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="br_caster_rotation_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="fl_caster_l_wheel_link" link2="fl_caster_l_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="fl_caster_l_wheel_link" link2="fl_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_l_wheel_link" link2="fl_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="fl_caster_l_wheel_link" link2="fr_caster_l_wheel_link" reason="Never"/>
@@ -421,7 +412,6 @@
   <disable_self_collision link1="fl_caster_l_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_l_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_l_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="fl_caster_r_wheel_link" link2="fl_caster_r_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="fl_caster_r_wheel_link" link2="fl_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="fl_caster_r_wheel_link" link2="fr_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_r_wheel_link" link2="fr_caster_r_wheel_link" reason="Never"/>
@@ -456,7 +446,6 @@
   <disable_self_collision link1="fl_caster_r_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_r_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_r_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="fl_caster_rotation_link" link2="fl_caster_rotation_link" reason="Adjacent"/>
   <disable_self_collision link1="fl_caster_rotation_link" link2="fr_caster_l_wheel_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_rotation_link" link2="fr_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_rotation_link" link2="fr_caster_rotation_link" reason="Never"/>
@@ -482,7 +471,6 @@
   <disable_self_collision link1="fl_caster_rotation_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_rotation_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="fl_caster_rotation_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="fr_caster_l_wheel_link" link2="fr_caster_l_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="fr_caster_l_wheel_link" link2="fr_caster_r_wheel_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_l_wheel_link" link2="fr_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="fr_caster_l_wheel_link" link2="head_mount_kinect2_link" reason="Never"/>
@@ -514,7 +502,6 @@
   <disable_self_collision link1="fr_caster_l_wheel_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_l_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_l_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="fr_caster_r_wheel_link" link2="fr_caster_r_wheel_link" reason="Adjacent"/>
   <disable_self_collision link1="fr_caster_r_wheel_link" link2="fr_caster_rotation_link" reason="AlmostAlways"/>
   <disable_self_collision link1="fr_caster_r_wheel_link" link2="head_mount_kinect2_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_r_wheel_link" link2="head_mount_link" reason="Never"/>
@@ -549,7 +536,6 @@
   <disable_self_collision link1="fr_caster_r_wheel_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_r_wheel_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_r_wheel_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="fr_caster_rotation_link" link2="fr_caster_rotation_link" reason="Adjacent"/>
   <disable_self_collision link1="fr_caster_rotation_link" link2="head_mount_kinect2_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_rotation_link" link2="head_mount_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_rotation_link" link2="head_pan_link" reason="Never"/>
@@ -572,7 +558,6 @@
   <disable_self_collision link1="fr_caster_rotation_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_rotation_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="fr_caster_rotation_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="head_mount_kinect2_link" link2="head_mount_kinect2_link" reason="Adjacent"/>
   <disable_self_collision link1="head_mount_kinect2_link" link2="head_mount_link" reason="Adjacent"/>
   <disable_self_collision link1="head_mount_kinect2_link" link2="head_pan_link" reason="Never"/>
   <disable_self_collision link1="head_mount_kinect2_link" link2="head_tilt_link" reason="Adjacent"/>
@@ -611,7 +596,6 @@
   <disable_self_collision link1="head_mount_kinect2_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="head_mount_kinect2_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="head_mount_kinect2_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="head_mount_link" link2="head_mount_link" reason="Adjacent"/>
   <disable_self_collision link1="head_mount_link" link2="head_pan_link" reason="Never"/>
   <disable_self_collision link1="head_mount_link" link2="head_tilt_link" reason="Adjacent"/>
   <disable_self_collision link1="head_mount_link" link2="l_elbow_flex_link" reason="Never"/>
@@ -648,7 +632,6 @@
   <disable_self_collision link1="head_mount_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="head_mount_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="head_mount_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="head_pan_link" link2="head_pan_link" reason="Adjacent"/>
   <disable_self_collision link1="head_pan_link" link2="head_tilt_link" reason="Default"/>
   <disable_self_collision link1="head_pan_link" link2="l_elbow_flex_link" reason="Never"/>
   <disable_self_collision link1="head_pan_link" link2="l_force_torque_link" reason="Never"/>
@@ -679,7 +662,6 @@
   <disable_self_collision link1="head_pan_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="head_pan_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="head_pan_link" link2="torso_lift_link" reason="Default"/>
-  <disable_self_collision link1="head_tilt_link" link2="head_tilt_link" reason="Adjacent"/>
   <disable_self_collision link1="head_tilt_link" link2="l_elbow_flex_link" reason="Never"/>
   <disable_self_collision link1="head_tilt_link" link2="l_force_torque_link" reason="Never"/>
   <disable_self_collision link1="head_tilt_link" link2="l_forearm_link" reason="Never"/>
@@ -712,7 +694,6 @@
   <disable_self_collision link1="head_tilt_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="head_tilt_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="head_tilt_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_elbow_flex_link" link2="l_elbow_flex_link" reason="Adjacent"/>
   <disable_self_collision link1="l_elbow_flex_link" link2="l_force_torque_link" reason="Never"/>
   <disable_self_collision link1="l_elbow_flex_link" link2="l_forearm_link" reason="Default"/>
   <disable_self_collision link1="l_elbow_flex_link" link2="l_forearm_roll_link" reason="Default"/>
@@ -738,7 +719,6 @@
   <disable_self_collision link1="l_elbow_flex_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_elbow_flex_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_elbow_flex_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_force_torque_link" link2="l_force_torque_link" reason="Adjacent"/>
   <disable_self_collision link1="l_force_torque_link" link2="l_forearm_link" reason="Default"/>
   <disable_self_collision link1="l_force_torque_link" link2="l_forearm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_force_torque_link" link2="l_gripper_l_finger_link" reason="Never"/>
@@ -764,7 +744,6 @@
   <disable_self_collision link1="l_force_torque_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_force_torque_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_force_torque_link" link2="torso_lift_link" reason="Unknown"/>
-  <disable_self_collision link1="l_forearm_link" link2="l_forearm_link" reason="Adjacent"/>
   <disable_self_collision link1="l_forearm_link" link2="l_forearm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="l_forearm_link" link2="l_gripper_l_finger_link" reason="Never"/>
   <disable_self_collision link1="l_forearm_link" link2="l_gripper_l_finger_tip_link" reason="Never"/>
@@ -782,7 +761,6 @@
   <disable_self_collision link1="l_forearm_link" link2="r_shoulder_lift_link" reason="Unknown"/>
   <disable_self_collision link1="l_forearm_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_forearm_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_forearm_roll_link" link2="l_forearm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="l_forearm_roll_link" link2="l_gripper_l_finger_link" reason="Never"/>
   <disable_self_collision link1="l_forearm_roll_link" link2="l_gripper_l_finger_tip_link" reason="Never"/>
   <disable_self_collision link1="l_forearm_roll_link" link2="l_gripper_palm_link" reason="Never"/>
@@ -806,7 +784,6 @@
   <disable_self_collision link1="l_forearm_roll_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_forearm_roll_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_forearm_roll_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_gripper_l_finger_link" link2="l_gripper_l_finger_link" reason="Adjacent"/>
   <disable_self_collision link1="l_gripper_l_finger_link" link2="l_gripper_l_finger_tip_link" reason="Default"/>
   <disable_self_collision link1="l_gripper_l_finger_link" link2="l_gripper_palm_link" reason="Default"/>
   <disable_self_collision link1="l_gripper_l_finger_link" link2="l_gripper_r_finger_link" reason="Default"/>
@@ -821,7 +798,6 @@
   <disable_self_collision link1="l_gripper_l_finger_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_l_finger_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_l_finger_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="l_gripper_l_finger_tip_link" reason="Adjacent"/>
   <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="l_gripper_palm_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="l_gripper_r_finger_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="l_gripper_r_finger_tip_link" reason="Never"/>
@@ -843,7 +819,6 @@
   <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_l_finger_tip_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_gripper_palm_link" link2="l_gripper_palm_link" reason="Adjacent"/>
   <disable_self_collision link1="l_gripper_palm_link" link2="l_gripper_r_finger_link" reason="Default"/>
   <disable_self_collision link1="l_gripper_palm_link" link2="l_gripper_r_finger_tip_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_palm_link" link2="l_shoulder_lift_link" reason="Never"/>
@@ -855,7 +830,6 @@
   <disable_self_collision link1="l_gripper_palm_link" link2="m_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_palm_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_palm_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_gripper_r_finger_link" link2="l_gripper_r_finger_link" reason="Adjacent"/>
   <disable_self_collision link1="l_gripper_r_finger_link" link2="l_gripper_r_finger_tip_link" reason="Default"/>
   <disable_self_collision link1="l_gripper_r_finger_link" link2="l_shoulder_lift_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_link" link2="l_torso_lift_side_item_profile_link" reason="Never"/>
@@ -869,7 +843,6 @@
   <disable_self_collision link1="l_gripper_r_finger_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="l_gripper_r_finger_tip_link" reason="Adjacent"/>
   <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="l_shoulder_lift_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="l_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="l_upper_arm_link" reason="Never"/>
@@ -887,7 +860,6 @@
   <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_gripper_r_finger_tip_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_shoulder_lift_link" link2="l_shoulder_lift_link" reason="Adjacent"/>
   <disable_self_collision link1="l_shoulder_lift_link" link2="l_shoulder_pan_link" reason="Default"/>
   <disable_self_collision link1="l_shoulder_lift_link" link2="l_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_lift_link" link2="l_upper_arm_link" reason="AlmostAlways"/>
@@ -908,7 +880,6 @@
   <disable_self_collision link1="l_shoulder_lift_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_lift_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_lift_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_shoulder_pan_link" link2="l_shoulder_pan_link" reason="Adjacent"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="l_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="l_upper_arm_link" reason="Default"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="l_upper_arm_roll_link" reason="AlmostAlways"/>
@@ -922,7 +893,6 @@
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="l_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="l_upper_arm_link" reason="Never"/>
   <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="l_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="l_wrist_flex_link" reason="Never"/>
@@ -946,7 +916,6 @@
   <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="t_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="l_torso_lift_side_item_profile_link" link2="torso_lift_link" reason="Adjacent"/>
-  <disable_self_collision link1="l_upper_arm_link" link2="l_upper_arm_link" reason="Adjacent"/>
   <disable_self_collision link1="l_upper_arm_link" link2="l_upper_arm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="l_upper_arm_link" link2="l_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_link" link2="l_wrist_roll_link" reason="Never"/>
@@ -958,7 +927,6 @@
   <disable_self_collision link1="l_upper_arm_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_upper_arm_roll_link" link2="l_upper_arm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="l_upper_arm_roll_link" link2="l_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_roll_link" link2="l_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_roll_link" link2="laser_tilt_mount_link" reason="Never"/>
@@ -977,7 +945,6 @@
   <disable_self_collision link1="l_upper_arm_roll_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_roll_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_upper_arm_roll_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="l_wrist_flex_link" link2="l_wrist_flex_link" reason="Adjacent"/>
   <disable_self_collision link1="l_wrist_flex_link" link2="l_wrist_roll_link" reason="Default"/>
   <disable_self_collision link1="l_wrist_flex_link" link2="laser_tilt_mount_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_flex_link" link2="m_torso_lift_side_item_profile_link" reason="Never"/>
@@ -986,7 +953,6 @@
   <disable_self_collision link1="l_wrist_flex_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_flex_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_flex_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="l_wrist_roll_link" link2="l_wrist_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="l_wrist_roll_link" link2="laser_tilt_mount_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_roll_link" link2="m_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_roll_link" link2="r_forearm_roll_link" reason="Never"/>
@@ -998,7 +964,6 @@
   <disable_self_collision link1="l_wrist_roll_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_roll_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="l_wrist_roll_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="laser_tilt_mount_link" link2="laser_tilt_mount_link" reason="Adjacent"/>
   <disable_self_collision link1="laser_tilt_mount_link" link2="m_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="laser_tilt_mount_link" link2="r_elbow_flex_link" reason="Never"/>
   <disable_self_collision link1="laser_tilt_mount_link" link2="r_forearm_link" reason="Never"/>
@@ -1015,7 +980,6 @@
   <disable_self_collision link1="laser_tilt_mount_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="laser_tilt_mount_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="laser_tilt_mount_link" link2="torso_lift_link" reason="Default"/>
-  <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="m_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="r_elbow_flex_link" reason="Never"/>
   <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="r_forearm_link" reason="Never"/>
   <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="r_forearm_roll_link" reason="Never"/>
@@ -1033,7 +997,6 @@
   <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="t_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="m_torso_lift_side_item_profile_link" link2="torso_lift_link" reason="Adjacent"/>
-  <disable_self_collision link1="r_elbow_flex_link" link2="r_elbow_flex_link" reason="Adjacent"/>
   <disable_self_collision link1="r_elbow_flex_link" link2="r_forearm_link" reason="Default"/>
   <disable_self_collision link1="r_elbow_flex_link" link2="r_forearm_roll_link" reason="Default"/>
   <disable_self_collision link1="r_elbow_flex_link" link2="r_gripper_l_finger_link" reason="Never"/>
@@ -1050,7 +1013,6 @@
   <disable_self_collision link1="r_elbow_flex_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_elbow_flex_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_elbow_flex_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="r_forearm_link" link2="r_forearm_link" reason="Adjacent"/>
   <disable_self_collision link1="r_forearm_link" link2="r_forearm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="r_forearm_link" link2="r_gripper_l_finger_link" reason="Never"/>
   <disable_self_collision link1="r_forearm_link" link2="r_gripper_l_finger_tip_link" reason="Never"/>
@@ -1064,7 +1026,6 @@
   <disable_self_collision link1="r_forearm_link" link2="r_wrist_flex_link" reason="Default"/>
   <disable_self_collision link1="r_forearm_link" link2="r_wrist_roll_link" reason="AlmostAlways"/>
   <disable_self_collision link1="r_forearm_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_forearm_roll_link" link2="r_forearm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="r_forearm_roll_link" link2="r_gripper_l_finger_link" reason="Never"/>
   <disable_self_collision link1="r_forearm_roll_link" link2="r_gripper_l_finger_tip_link" reason="Never"/>
   <disable_self_collision link1="r_forearm_roll_link" link2="r_gripper_palm_link" reason="Never"/>
@@ -1079,7 +1040,6 @@
   <disable_self_collision link1="r_forearm_roll_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_forearm_roll_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_forearm_roll_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="r_gripper_l_finger_link" link2="r_gripper_l_finger_link" reason="Adjacent"/>
   <disable_self_collision link1="r_gripper_l_finger_link" link2="r_gripper_l_finger_tip_link" reason="Default"/>
   <disable_self_collision link1="r_gripper_l_finger_link" link2="r_gripper_palm_link" reason="Default"/>
   <disable_self_collision link1="r_gripper_l_finger_link" link2="r_gripper_r_finger_link" reason="Default"/>
@@ -1091,7 +1051,6 @@
   <disable_self_collision link1="r_gripper_l_finger_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_l_finger_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_l_finger_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="r_gripper_l_finger_tip_link" reason="Adjacent"/>
   <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="r_gripper_palm_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="r_gripper_r_finger_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="r_gripper_r_finger_tip_link" reason="Never"/>
@@ -1102,7 +1061,6 @@
   <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_l_finger_tip_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_gripper_palm_link" link2="r_gripper_palm_link" reason="Adjacent"/>
   <disable_self_collision link1="r_gripper_palm_link" link2="r_gripper_r_finger_link" reason="Default"/>
   <disable_self_collision link1="r_gripper_palm_link" link2="r_gripper_r_finger_tip_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_palm_link" link2="r_shoulder_lift_link" reason="Never"/>
@@ -1112,7 +1070,6 @@
   <disable_self_collision link1="r_gripper_palm_link" link2="r_wrist_flex_link" reason="Default"/>
   <disable_self_collision link1="r_gripper_palm_link" link2="r_wrist_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="r_gripper_palm_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_gripper_r_finger_link" link2="r_gripper_r_finger_link" reason="Adjacent"/>
   <disable_self_collision link1="r_gripper_r_finger_link" link2="r_gripper_r_finger_tip_link" reason="Default"/>
   <disable_self_collision link1="r_gripper_r_finger_link" link2="r_shoulder_lift_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
@@ -1121,7 +1078,6 @@
   <disable_self_collision link1="r_gripper_r_finger_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="r_gripper_r_finger_tip_link" reason="Adjacent"/>
   <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="r_shoulder_lift_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="r_upper_arm_link" reason="Never"/>
@@ -1129,7 +1085,6 @@
   <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_gripper_r_finger_tip_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_shoulder_lift_link" link2="r_shoulder_lift_link" reason="Adjacent"/>
   <disable_self_collision link1="r_shoulder_lift_link" link2="r_shoulder_pan_link" reason="Default"/>
   <disable_self_collision link1="r_shoulder_lift_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_shoulder_lift_link" link2="r_upper_arm_link" reason="AlmostAlways"/>
@@ -1138,139 +1093,114 @@
   <disable_self_collision link1="r_shoulder_lift_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_shoulder_lift_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_shoulder_lift_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="r_shoulder_pan_link" link2="r_shoulder_pan_link" reason="Adjacent"/>
   <disable_self_collision link1="r_shoulder_pan_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_shoulder_pan_link" link2="r_upper_arm_link" reason="Default"/>
   <disable_self_collision link1="r_shoulder_pan_link" link2="r_upper_arm_roll_link" reason="AlmostAlways"/>
   <disable_self_collision link1="r_shoulder_pan_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_shoulder_pan_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="r_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="r_upper_arm_link" reason="Never"/>
   <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="r_upper_arm_roll_link" reason="Never"/>
   <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="t_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="r_torso_lift_side_item_profile_link" link2="torso_lift_link" reason="Adjacent"/>
-  <disable_self_collision link1="r_upper_arm_link" link2="r_upper_arm_link" reason="Adjacent"/>
   <disable_self_collision link1="r_upper_arm_link" link2="r_upper_arm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="r_upper_arm_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_upper_arm_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_upper_arm_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_upper_arm_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="r_upper_arm_roll_link" link2="r_upper_arm_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="r_upper_arm_roll_link" link2="r_wrist_flex_link" reason="Never"/>
   <disable_self_collision link1="r_upper_arm_roll_link" link2="r_wrist_roll_link" reason="Never"/>
   <disable_self_collision link1="r_upper_arm_roll_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="r_upper_arm_roll_link" link2="torso_lift_link" reason="Never"/>
-  <disable_self_collision link1="r_wrist_flex_link" link2="r_wrist_flex_link" reason="Adjacent"/>
   <disable_self_collision link1="r_wrist_flex_link" link2="r_wrist_roll_link" reason="Default"/>
   <disable_self_collision link1="r_wrist_flex_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="r_wrist_roll_link" link2="r_wrist_roll_link" reason="Adjacent"/>
   <disable_self_collision link1="r_wrist_roll_link" link2="t_torso_lift_side_item_profile_link" reason="Never"/>
-  <disable_self_collision link1="t_torso_lift_side_item_profile_link" link2="t_torso_lift_side_item_profile_link" reason="Adjacent"/>
   <disable_self_collision link1="t_torso_lift_side_item_profile_link" link2="torso_lift_link" reason="Adjacent"/>
-  <disable_self_collision link1="torso_lift_link" link2="torso_lift_link" reason="Adjacent"/>
-  <disable_self_collision link1="head_pan_link" link2="head_plate_frame" reason="Adjacent"/>
-  <link_sphere_approximation link="r_shoulder_pan_link">
-    <sphere center="0.03862 -0.00182 -0.13946" radius="0.1729"/>
-    <sphere center="0.02405 0.00099 -0.25858" radius="0.15837"/>
-    <sphere center="0.00873 -0.00396 0.03358" radius="0.15812"/>
-    <sphere center="0.09379 -0.0055 -0.00222" radius="0.17144"/>
-    <sphere center="-0.00687 -0.00317 -0.39057" radius="0.14787"/>
+  <link_sphere_approximation link="fl_caster_rotation_link">
+    <sphere center="-0.0054346853393972255 0.00011068411698319749 0.0719259981806228" radius="0.11542943446383366"/>
   </link_sphere_approximation>
-  <link_sphere_approximation link="r_shoulder_lift_link">
-    <sphere center="0.02863 -0.00775 0.02694" radius="0.11684"/>
-    <sphere center="0.06864 0.05305 0.07465" radius="0.04775"/>
-    <sphere center="0.01713 -0.00045 -0.02929" radius="0.12077"/>
-    <sphere center="-0.01874 -0.00203 0.00391" radius="0.13115"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_upper_arm_link">
-    <sphere center="0.22488 -0.00063 -0.00732" radius="0.10394"/>
-    <sphere center="0.3315 0.0029 -0.00183" radius="0.09737"/>
-    <sphere center="0.28308 -0.05733 0.06721" radius="0.00705"/>
-    <sphere center="-0.0479 0.00448 0.00016" radius="0.00628"/>
-    <sphere center="0.13186 -0.0014 -0.00073" radius="0.08454"/>
-    <sphere center="0.39909 -0.00062 -0.00142" radius="0.09715"/>
-    <sphere center="0.01561 -0.00207 -0.00817" radius="0.05916"/>
-    <sphere center="0.28784 -0.04053 -0.06229" radius="0.02765"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_forearm_link">
-    <sphere center="0.14713 -0.00055 0.00378" radius="0.07454"/>
-    <sphere center="0.31636 0.02281 -0.00048" radius="0.04572"/>
-    <sphere center="0.27529 0.02042 -0.00448" radius="0.05279"/>
-    <sphere center="0.10206 -0.03031 0.0593" radius="0.00476"/>
-    <sphere center="0.22802 -0.00125 -0.00068" radius="0.07262"/>
-    <sphere center="0.30557 -0.02316 -0.00645" radius="0.05415"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_gripper_palm_link">
-    <sphere center="0.11909 -0.03113 0.01868" radius="0.00262"/>
-    <sphere center="0.07899 0.00028 -0.00033" radius="0.05319"/>
-    <sphere center="0.08758 -0.05002 0.01614" radius="0.00291"/>
-    <sphere center="0.02955 0.01965 0.0035" radius="0.00262"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_gripper_r_finger_link">
-    <sphere center="0.02519 -0.0123 0.00016" radius="0.04269"/>
-    <sphere center="0.07128 -0.01593 -0.00037" radius="0.02744"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_gripper_l_finger_link">
-    <sphere center="0.09512 0.00687 0.01129" radius="0.00641"/>
-    <sphere center="0.03911 0.00948 -2e-05" radius="0.05316"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_gripper_r_finger_tip_link">
-    <sphere center="0.00475 -0.0074 0.00062" radius="0.03285"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="r_gripper_l_finger_tip_link">
-    <sphere center="0.00528 0.00803 0.0004" radius="0.03323"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="l_shoulder_pan_link">
-    <sphere center="0.03862 -0.00182 -0.13946" radius="0.1729"/>
-    <sphere center="0.02405 0.00099 -0.25858" radius="0.15837"/>
-    <sphere center="0.00873 -0.00396 0.03358" radius="0.15812"/>
-    <sphere center="0.09379 -0.0055 -0.00222" radius="0.17144"/>
-    <sphere center="-0.00687 -0.00317 -0.39057" radius="0.14787"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="l_shoulder_lift_link">
-    <sphere center="0.02863 -0.00775 0.02694" radius="0.11684"/>
-    <sphere center="0.06864 0.05305 0.07465" radius="0.04775"/>
-    <sphere center="0.01713 -0.00045 -0.02929" radius="0.12077"/>
-    <sphere center="-0.01874 -0.00203 0.00391" radius="0.13115"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="l_upper_arm_link">
-    <sphere center="0.22488 -0.00063 -0.00732" radius="0.10394"/>
-    <sphere center="0.3315 0.0029 -0.00183" radius="0.09737"/>
-    <sphere center="0.28308 -0.05733 0.06721" radius="0.00705"/>
-    <sphere center="-0.0479 0.00448 0.00016" radius="0.00628"/>
-    <sphere center="0.13186 -0.0014 -0.00073" radius="0.08454"/>
-    <sphere center="0.39909 -0.00062 -0.00142" radius="0.09715"/>
-    <sphere center="0.01561 -0.00207 -0.00817" radius="0.05916"/>
-    <sphere center="0.28784 -0.04053 -0.06229" radius="0.02765"/>
+  <link_sphere_approximation link="fr_caster_rotation_link">
+    <sphere center="-0.0054346853393972255 0.00011068411698319749 0.0719259981806228" radius="0.11542943446383366"/>
   </link_sphere_approximation>
   <link_sphere_approximation link="l_forearm_link">
-    <sphere center="0.14713 -0.00055 0.00378" radius="0.07454"/>
-    <sphere center="0.31636 0.02281 -0.00048" radius="0.04572"/>
-    <sphere center="0.27529 0.02042 -0.00448" radius="0.05279"/>
-    <sphere center="0.10206 -0.03031 0.0593" radius="0.00476"/>
-    <sphere center="0.22802 -0.00125 -0.00068" radius="0.07262"/>
-    <sphere center="0.30557 -0.02316 -0.00645" radius="0.05415"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="l_gripper_palm_link">
-    <sphere center="0.11909 -0.03113 0.01868" radius="0.00262"/>
-    <sphere center="0.07899 0.00028 -0.00033" radius="0.05319"/>
-    <sphere center="0.08758 -0.05002 0.01614" radius="0.00291"/>
-    <sphere center="0.02955 0.01965 0.0035" radius="0.00262"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="l_gripper_r_finger_link">
-    <sphere center="0.02519 -0.0123 0.00016" radius="0.04269"/>
-    <sphere center="0.07128 -0.01593 -0.00037" radius="0.02744"/>
+    <sphere center="0.31167190286858937 -0.03715511588417494 -0.0072862490199693646" radius="0.04777508143815631"/>
+    <sphere center="0.3107095956408802 0.030825610947407774 -0.006057854760267909" radius="0.04677304155766651"/>
+    <sphere center="0.1412632819319459 -0.0007049537486763265 0.0046543631287662155" radius="0.07325628148872787"/>
+    <sphere center="0.2308782182137524 0.002570893188626608 -0.017721439672051153" radius="0.07234798094863187"/>
   </link_sphere_approximation>
   <link_sphere_approximation link="l_gripper_l_finger_link">
-    <sphere center="0.09512 0.00687 0.01129" radius="0.00641"/>
-    <sphere center="0.03911 0.00948 -2e-05" radius="0.05316"/>
-  </link_sphere_approximation>
-  <link_sphere_approximation link="l_gripper_r_finger_tip_link">
-    <sphere center="0.00475 -0.0074 0.00062" radius="0.03285"/>
+    <sphere center="0.015606959993985208 0.014357627699141647 0.0005339735269401969" radius="0.03745119268447378"/>
+    <sphere center="0.06093725014304444 0.01688629832751384 -0.0030193687779053314" radius="0.035634762753837874"/>
   </link_sphere_approximation>
   <link_sphere_approximation link="l_gripper_l_finger_tip_link">
-    <sphere center="0.00528 0.00803 0.0004" radius="0.03323"/>
+    <sphere center="0.018469440722184368 -0.008999847560491329 -8.147285497844253e-05" radius="0.013919852546602923"/>
+    <sphere center="-0.011507911770132915 0.01510690167494262 0.00016764750382710028" radius="0.015697675333155164"/>
+    <sphere center="0.0028973998919887083 -0.0022364860286567707 -0.00034787873548520066" radius="0.017193261068848307"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_palm_link">
+    <sphere center="0.07930142346982914 6.367735099508123e-05 -6.66230149943576e-05" radius="0.053340786942033036"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_r_finger_link">
+    <sphere center="-0.0003325654067045093 0.005078431060085853 -0.024718449487111438" radius="0.006130823456399251"/>
+    <sphere center="0.06056035170939288 -0.016264793692968 0.000222880972660949" radius="0.03450609028100169"/>
+    <sphere center="0.017780818882301343 -0.0150229385206957 0.0011986966507181581" radius="0.037155185314926356"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_gripper_r_finger_tip_link">
+    <sphere center="0.003347728261844814 0.0011306347332268752 0.00040170763599990607" radius="0.017849567345569743"/>
+    <sphere center="0.019042657493737104 0.009072188406786173 -0.00022399911022802105" radius="0.013559628921110714"/>
+    <sphere center="-0.011990151556948487 -0.01560661326932354 0.00018862756855332301" radius="0.015558802187202046"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_shoulder_pan_link">
+    <sphere center="0.0045794402770597915 0.0024738153959657162 0.0031644660013497544" radius="0.181"/>
+    <sphere center="-0.010831407298560086 -0.002848428236286808 -0.3997619981996408" radius="0.1490901603415546"/>
+    <sphere center="-0.025015280315051663 0.006913540508551016 -0.21283444165197393" radius="0.14967972046392689"/>
+    <sphere center="0.11387756634722986 0.0024726357324710018 -0.0056451512430676625" radius="0.1607869375639062"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="l_upper_arm_link">
+    <sphere center="0.32234962572560794 0.0015201594216291971 -0.04308523438041017" radius="0.0794015447000031"/>
+    <sphere center="0.018542424075333026 0.0017101724094182888 -0.010808153995829265" radius="0.0679347084121151"/>
+    <sphere center="0.1972723513314865 -0.001854903431574628 -0.0031942635946620094" radius="0.1055798447266576"/>
+    <sphere center="0.4014839371165005 -0.0003066219409785464 0.001816897478716606" radius="0.09401543426349794"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_forearm_link">
+    <sphere center="0.31167190286858937 -0.03715511588417494 -0.0072862490199693646" radius="0.04777508143815631"/>
+    <sphere center="0.3107095956408802 0.030825610947407774 -0.006057854760267909" radius="0.04677304155766651"/>
+    <sphere center="0.1412632819319459 -0.0007049537486763265 0.0046543631287662155" radius="0.07325628148872787"/>
+    <sphere center="0.2308782182137524 0.002570893188626608 -0.017721439672051153" radius="0.07234798094863187"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_l_finger_link">
+    <sphere center="0.015606959993985208 0.014357627699141647 0.0005339735269401969" radius="0.03745119268447378"/>
+    <sphere center="0.06093725014304444 0.01688629832751384 -0.0030193687779053314" radius="0.035634762753837874"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_l_finger_tip_link">
+    <sphere center="0.018469440722184368 -0.008999847560491329 -8.147285497844253e-05" radius="0.013919852546602923"/>
+    <sphere center="-0.011507911770132915 0.01510690167494262 0.00016764750382710028" radius="0.015697675333155164"/>
+    <sphere center="0.0028973998919887083 -0.0022364860286567707 -0.00034787873548520066" radius="0.017193261068848307"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_palm_link">
+    <sphere center="0.07930142346982914 6.367735099508123e-05 -6.66230149943576e-05" radius="0.053340786942033036"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_r_finger_link">
+    <sphere center="-0.0003325654067045093 0.005078431060085853 -0.024718449487111438" radius="0.006130823456399251"/>
+    <sphere center="0.06056035170939288 -0.016264793692968 0.000222880972660949" radius="0.03450609028100169"/>
+    <sphere center="0.017780818882301343 -0.0150229385206957 0.0011986966507181581" radius="0.037155185314926356"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_gripper_r_finger_tip_link">
+    <sphere center="0.003347728261844814 0.0011306347332268752 0.00040170763599990607" radius="0.017849567345569743"/>
+    <sphere center="0.019042657493737104 0.009072188406786173 -0.00022399911022802105" radius="0.013559628921110714"/>
+    <sphere center="-0.011990151556948487 -0.01560661326932354 0.00018862756855332301" radius="0.015558802187202046"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_shoulder_pan_link">
+    <sphere center="0.0045794402770597915 0.0024738153959657162 0.0031644660013497544" radius="0.181"/>
+    <sphere center="-0.010831407298560086 -0.002848428236286808 -0.3997619981996408" radius="0.1490901603415546"/>
+    <sphere center="-0.025015280315051663 0.006913540508551016 -0.21283444165197393" radius="0.14967972046392689"/>
+    <sphere center="0.11387756634722986 0.0024726357324710018 -0.0056451512430676625" radius="0.1607869375639062"/>
+  </link_sphere_approximation>
+  <link_sphere_approximation link="r_upper_arm_link">
+    <sphere center="0.32234962572560794 0.0015201594216291971 -0.04308523438041017" radius="0.0794015447000031"/>
+    <sphere center="0.018542424075333026 0.0017101724094182888 -0.010808153995829265" radius="0.0679347084121151"/>
+    <sphere center="0.1972723513314865 -0.001854903431574628 -0.0031942635946620094" radius="0.1055798447266576"/>
+    <sphere center="0.4014839371165005 -0.0003066219409785464 0.001816897478716606" radius="0.09401543426349794"/>
   </link_sphere_approximation>
 </robot>

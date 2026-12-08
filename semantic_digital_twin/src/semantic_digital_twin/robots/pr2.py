@@ -772,7 +772,7 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         collision matrix.
 
         Its spheres cover the links of both arms that it does not exclude from all
-        collision checks.
+        collision checks, and the two front casters.
         """
         return (
             Path(files("semantic_digital_twin")).parent.parent
