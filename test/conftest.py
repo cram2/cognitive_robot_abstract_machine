@@ -487,7 +487,13 @@ def supported_abstract_robots():
         MMPDresden,
         DAiSy,
         Garmi,
-        FrankaMobileFR3Duo,
+        # Its description is cloned by .github/docker/setup_workspace.py, so an image
+        # built before that clone was added does not have it.
+        *(
+            [FrankaMobileFR3Duo]
+            if FrankaMobileFR3Duo.is_description_installed()
+            else []
+        ),
     ]
 
 

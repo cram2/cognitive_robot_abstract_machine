@@ -38,13 +38,18 @@ ROBOTS_WITH_JOINT_ENUM: list[tuple[type[AbstractRobot], type[JointName]]] = [
     (Justin, JustinJoint),
     (UnitreeG1, UnitreeG1Joint),
     (MMPDresden, MMPDresdenJoint),
-    (FrankaMobileFR3Duo, FrankaMobileFR3DuoJoint),
+    *(
+        [(FrankaMobileFR3Duo, FrankaMobileFR3DuoJoint)]
+        if FrankaMobileFR3Duo.is_description_installed()
+        else []
+    ),
 ]
 """
 Every robot whose description can be resolved, together with the enum naming its joints.
 
 Garmi and :class:`TiagoMujoco` are absent because their descriptions are unavailable, so
-their joint names cannot be checked against a parsed world.
+their joint names cannot be checked against a parsed world. The Franka Mobile FR3 Duo is
+listed where `franka_description` is installed.
 """
 
 ROBOT_IDENTIFIERS = [robot.__name__ for robot, _ in ROBOTS_WITH_JOINT_ENUM]
