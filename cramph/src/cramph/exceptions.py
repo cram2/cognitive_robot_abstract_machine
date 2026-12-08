@@ -1164,6 +1164,27 @@ class PlanCancelled(ExecutionFailure):
         )
 
 
+# %% keeping copies of a statechart in step
+
+
+@dataclass(kw_only=True)
+class NoStatechartSynchronizedError(DataclassException):
+    """
+    Raised when a synchronizer is asked for its stream before it keeps a statechart in
+    step.
+    """
+
+    def error_message(self) -> str:
+        return "The synchronizer keeps no statechart in step, so it has no stream yet."
+
+    def suggest_correction(self) -> str:
+        return (
+            "Add the synchronizer to the extensions of the executor that compiles the "
+            "statechart, or hand it a copy that is not executed with "
+            "start_synchronizing."
+        )
+
+
 # %% visualization
 
 
