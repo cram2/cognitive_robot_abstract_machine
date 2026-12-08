@@ -109,7 +109,7 @@ class PerceptionQuery(SubclassJSONSerializer):
         bodies = dict.fromkeys(
             body
             for semantic_annotation in self.world.get_semantic_annotations_by_type(
-                self.semantic_annotation
+                semantic_annotation_type=self.semantic_annotation
             )
             for body in semantic_annotation.bodies
         )
@@ -184,11 +184,13 @@ class Detection:
         matching_annotations = self.resolve_annotations(world=world)
         matching_annotation = matching_annotations[0]
         body = matching_annotation.root
-        robot = world.get_semantic_annotations_by_type(AbstractRobot)[0]
+        robot = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )[0]
 
         # Foundation Pose may return a upside down pose. this detects and fixes it by rotation around x by 180 degree
         detected_global_pose = world.transform(
-            self.pose, world.root
+            spatial_object=self.pose, target_frame=world.root
         ).to_coordinate_change()
         detected_global_pose = self._frame_with_z_up_and_x_towards(
             root_T_frame=detected_global_pose,
@@ -199,7 +201,8 @@ class Detection:
             body.parent_connection.origin = detected_global_pose
         else:
             parent_T_object = world.transform(
-                detected_global_pose, body.parent_connection.parent
+                spatial_object=detected_global_pose,
+                target_frame=body.parent_connection.parent,
             )
             parent_origin = body.parent_connection.origin
             body.parent_connection.origin = (
@@ -252,7 +255,9 @@ class Detection:
             annotation.
         :raises AmbiguousDetection: If the matching annotations sit on different bodies.
         """
-        candidates = world.get_semantic_annotations_by_type(self.semantic_annotation)
+        candidates = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=self.semantic_annotation
+        )
         if not candidates:
             raise PerceivedObjectNotInWorld(
                 semantic_annotation=self.semantic_annotation
@@ -336,7 +341,7 @@ class WorldPerception(PerceptionInterface):
     def look_for(self, *, query: PerceptionQuery) -> list[Detection]:
         annotation_by_body = {}
         for annotation in query.world.get_semantic_annotations_by_type(
-            query.semantic_annotation
+            semantic_annotation_type=query.semantic_annotation
         ):
             annotation_by_body.setdefault(annotation.root, type(annotation))
 
@@ -433,15 +438,15 @@ class RoboKudoPerception(PerceptionInterface):
         return Detection(
             semantic_annotation=query.semantic_annotation,
             pose=Pose3Dimensional.from_xyz_quaternion(
-                pose_stamped.pose.position.x,
-                pose_stamped.pose.position.y,
-                pose_stamped.pose.position.z,
-                pose_stamped.pose.orientation.x,
-                pose_stamped.pose.orientation.y,
-                pose_stamped.pose.orientation.z,
-                pose_stamped.pose.orientation.w,
+                pos_x=pose_stamped.pose.position.x,
+                pos_y=pose_stamped.pose.position.y,
+                pos_z=pose_stamped.pose.position.z,
+                quat_x=pose_stamped.pose.orientation.x,
+                quat_y=pose_stamped.pose.orientation.y,
+                quat_z=pose_stamped.pose.orientation.z,
+                quat_w=pose_stamped.pose.orientation.w,
                 reference_frame=world.get_kinematic_structure_entity_by_name(
-                    pose_stamped.header.frame_id
+                    name=pose_stamped.header.frame_id
                 ),
             ),
         )

@@ -11,8 +11,13 @@ from functools import cached_property
 
 import numpy as np
 import numpy.typing as npt
+from PIL import Image
 from trimesh import Trimesh
 from trimesh.util import concatenate
+from trimesh.visual.color import linear_to_srgb, srgb_to_linear, to_float
+from trimesh.visual.base import Visuals
+from trimesh.visual.material import PBRMaterial
+from trimesh.visual.texture import TextureVisuals
 from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
 
@@ -47,7 +52,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeCollection(SubclassJSONSerializer):
     """
     A collection of shapes.
@@ -72,7 +77,7 @@ class ShapeCollection(SubclassJSONSerializer):
             return self.reference_frame._world
         return None
 
-    def dye_shapes(self, color: Color):
+    def dye_shapes(self, *, color: Color) -> None:
         """
         Dye all shapes in this collection with the given color.
 
@@ -88,9 +93,9 @@ class ShapeCollection(SubclassJSONSerializer):
         if self.reference_frame is None:
             return
         for shape in self.shapes:
-            self._transform_shape_to_reference_frame(shape)
+            self._transform_shape_to_reference_frame(shape=shape)
 
-    def _transform_shape_to_reference_frame(self, shape: Shape) -> None:
+    def _transform_shape_to_reference_frame(self, *, shape: Shape) -> None:
         """
         Transform ``shape``'s origin into this collection's reference frame in-place.
 
@@ -120,8 +125,8 @@ class ShapeCollection(SubclassJSONSerializer):
             f"reference frame than the collection."
         )
         shape.origin = self.reference_frame._world.transform(
-            shape.origin,
-            self.reference_frame,
+            spatial_object=shape.origin,
+            target_frame=self.reference_frame,
         )
 
     def __getitem__(self, index: int) -> Shape:
@@ -136,9 +141,13 @@ class ShapeCollection(SubclassJSONSerializer):
     def __contains__(self, shape: Shape) -> bool:
         return shape in self.shapes
 
-    def append(self, shape: Shape):
+    def append(self, *, shape: Shape) -> None:
+        """
+        Appends ``shape``, expressed in this collection's reference frame when the
+        collection belongs to a world.
+        """
         if self.world is not None:
-            self._transform_shape_to_reference_frame(shape)
+            self._transform_shape_to_reference_frame(shape=shape)
         self.shapes.append(shape)
 
     def copy_without_reference_frame(self) -> ShapeCollection:
@@ -153,16 +162,87 @@ class ShapeCollection(SubclassJSONSerializer):
     def combined_mesh(self) -> Trimesh:
         """
         Combines all shapes into a single mesh, applying the respective transformations.
+        Shapes painted with the same texture image share it in the combined mesh.
+
+        .. warning:: The combined mesh shares the materials of textured shapes, so
+            changing its material in place changes the shape's material too.
 
         :return: A single Trimesh representing the combined collision geometry.
         """
         transformed_meshes = []
         for shape in self.shapes:
-            transform = shape.origin.to_np()
-            mesh = shape.mesh.copy()
-            mesh.apply_transform(transform)
+            shape_mesh = shape.mesh
+            mesh = shape_mesh.copy(include_visual=False)
+            mesh.visual = self._combinable_visual(visual=shape_mesh.visual)
+            mesh.apply_transform(shape.origin.to_np())
             transformed_meshes.append(mesh)
+        if len(transformed_meshes) == 1:
+            # trimesh copies a single mesh it is asked to combine, images included
+            return transformed_meshes[0]
         return concatenate(transformed_meshes)
+
+    @staticmethod
+    def _combinable_visual(*, visual: Visuals) -> Visuals:
+        """
+        :param visual: The visual of one shape's mesh, left unchanged.
+        :return: A visual of the same look that trimesh combines correctly with
+            others, sharing the texture images of ``visual`` unless its base colour
+            factor tints them.
+        """
+        if not isinstance(visual, TextureVisuals):
+            return visual.copy()
+        material = visual.material
+        if (
+            not isinstance(material, PBRMaterial)
+            or material.baseColorFactor is None
+            or material.baseColorTexture is None
+        ):
+            # a copied material copies its images, once per shape
+            return TextureVisuals(uv=visual.uv, material=material)
+        # trimesh multiplies texels by the factor's 0-255 values when it combines
+        # textures into one image, so the texture carries the tint instead of the factor
+        tinted_material = PBRMaterial(
+            name=material.name,
+            emissiveFactor=material.emissiveFactor,
+            emissiveTexture=material.emissiveTexture,
+            metallicFactor=material.metallicFactor,
+            roughnessFactor=material.roughnessFactor,
+            normalTexture=material.normalTexture,
+            occlusionTexture=material.occlusionTexture,
+            baseColorTexture=ShapeCollection._tinted_base_colour_texture(
+                material=material
+            ),
+            metallicRoughnessTexture=material.metallicRoughnessTexture,
+            doubleSided=material.doubleSided,
+            alphaMode=material.alphaMode,
+            alphaCutoff=material.alphaCutoff,
+        )
+        return TextureVisuals(uv=visual.uv, material=tinted_material)
+
+    @staticmethod
+    def _tinted_base_colour_texture(*, material: PBRMaterial) -> Image.Image:
+        """
+        :param material: A material with both a base colour texture and a base colour
+            factor, left unchanged.
+        :return: The base colour texture of ``material`` tinted by its base colour
+            factor as glTF defines it: the factor scales the texture's linear light and
+            its alpha. A white factor returns the texture itself.
+        """
+        factor = to_float(material.baseColorFactor)
+        texture = material.baseColorTexture
+        if np.all(factor == 1):
+            return texture
+        texels = to_float(np.asarray(texture.convert("RGBA")))
+        tinted_texels = np.concatenate(
+            [
+                linear_to_srgb(srgb_to_linear(texels[..., :3]) * factor[:3]),
+                texels[..., 3:] * factor[3:],
+            ],
+            axis=-1,
+        )
+        return Image.fromarray(
+            np.round(tinted_texels * np.iinfo(np.uint8).max).astype(np.uint8)
+        )
 
     def bounding_box_collection_at_origin(
         self, *, origin: HomogeneousTransformationMatrix3Dimensional
@@ -180,12 +260,12 @@ class ShapeCollection(SubclassJSONSerializer):
             if shape.origin.reference_frame is None:
                 continue
             local_bb: VolumetricBoundingBox = shape.local_frame_bounding_box
-            world_bb = local_bb.transform_to_origin(origin)
+            world_bb = local_bb.transform_to_origin(reference_T_new_origin=origin)
             world_bboxes.append(world_bb)
 
         return BoundingBoxCollection(
-            world_bboxes,
-            origin.reference_frame,
+            shapes=world_bboxes,
+            reference_frame=origin.reference_frame,
         )
 
     def bounding_box_collection_in_frame(
@@ -237,7 +317,7 @@ class ShapeCollection(SubclassJSONSerializer):
             z=com_local[2],
             reference_frame=self.reference_frame,
         )
-        return self.world.transform(com, self.world.root)
+        return self.world.transform(spatial_object=com, target_frame=self.world.root)
 
     @property
     def scale(self):
@@ -274,7 +354,7 @@ class ShapeCollection(SubclassJSONSerializer):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
     """
     A collection of axis-aligned bounding boxes, sharing one reference frame.
@@ -315,7 +395,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
             *[box.simple_event for box in self.bounding_boxes]
         )
 
-    def contains(self, point: PointT) -> bool:
+    def contains(self, *, point: PointT) -> bool:
         """
         Check whether a point lies in any of the bounding boxes.
 
@@ -324,7 +404,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         """
         return any(box.contains(point=point) for box in self.bounding_boxes)
 
-    def merge(self, other: Self) -> Self:
+    def merge(self, *, other: Self) -> Self:
         """
         Merge another bounding box collection into this one.
 
@@ -342,6 +422,7 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
     @classmethod
     def merge_all(
         cls,
+        *,
         collections: Iterable[BoundingBoxCollection[BoxT, PointT]],
         reference_frame: KinematicStructureEntity,
     ) -> BoundingBoxCollection[BoxT, PointT]:
@@ -353,14 +434,15 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
             collection in ``collections``.
         :return: The merged collection, empty if ``collections`` is empty.
         """
-        result = cls([], reference_frame)
+        result = cls(shapes=[], reference_frame=reference_frame)
         for collection in collections:
-            result = result.merge(collection)
+            result = result.merge(other=collection)
         return result
 
     @classmethod
     def from_simple_event(
         cls,
+        *,
         box_type: type[BoxT],
         reference_frame: KinematicStructureEntity,
         simple_event: SimpleEvent,
@@ -400,17 +482,18 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
                     reference_frame=reference_frame,
                 )
             )
-            box = box_type.from_array_bounds(lower, upper, origin)
+            box = box_type.from_array_bounds(lower=lower, upper=upper, origin=origin)
             if not keep_surface and any(
                 np.isclose(dimension, 0) for dimension in box.dimensions
             ):
                 continue
             result.append(box)
-        return cls(result, reference_frame)
+        return cls(shapes=result, reference_frame=reference_frame)
 
     @classmethod
     def from_event(
         cls,
+        *,
         box_type: type[BoxT],
         reference_frame: KinematicStructureEntity,
         event: Event,
@@ -424,18 +507,20 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         :return: The bounding box collection.
         """
         return cls(
-            [
+            shapes=[
                 box
                 for simple_event in event.simple_sets
                 for box in cls.from_simple_event(
-                    box_type, reference_frame, simple_event
+                    box_type=box_type,
+                    reference_frame=reference_frame,
+                    simple_event=simple_event,
                 ).bounding_boxes
             ],
-            reference_frame,
+            reference_frame=reference_frame,
         )
 
     @classmethod
-    def from_shapes(cls, shapes: ShapeCollection) -> Self:
+    def from_shapes(cls, *, shapes: ShapeCollection) -> Self:
         """
         Create a bounding box collection from a list of shapes.
 
@@ -451,8 +536,11 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
 
         local_bbs = [shape.local_frame_bounding_box for shape in shapes]
         return cls(
-            [bb.transform_to_origin(bb.origin) for bb in local_bbs],
-            shapes.reference_frame,
+            shapes=[
+                bb.transform_to_origin(reference_T_new_origin=bb.origin)
+                for bb in local_bbs
+            ],
+            reference_frame=shapes.reference_frame,
         )
 
     def to_shape_collection(self) -> ShapeCollection:
@@ -460,8 +548,8 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         :return: The boxes of this collection as shapes in its reference frame.
         """
         return ShapeCollection(
-            [box.to_box() for box in self.bounding_boxes],
-            self.reference_frame,
+            shapes=[box.to_box() for box in self.bounding_boxes],
+            reference_frame=self.reference_frame,
         )
 
     def bounding_box(self) -> BoxT:
@@ -473,9 +561,9 @@ class BoundingBoxCollection(Generic[BoxT, PointT], ShapeCollection):
         upper = np.max([bound.upper for bound in bounds], axis=0)
         box_type = type(self.bounding_boxes[0])
         return box_type.from_array_bounds(
-            lower,
-            upper,
-            HomogeneousTransformationMatrix3Dimensional(
+            lower=lower,
+            upper=upper,
+            origin=HomogeneousTransformationMatrix3Dimensional(
                 reference_frame=self.reference_frame
             ),
         )

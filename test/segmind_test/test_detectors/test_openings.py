@@ -30,7 +30,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 # %% a drawer on its rails
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DrawerOnRails:
     """
     A world with a cabinet and a drawer sliding out of it, and the detector watching the
@@ -62,7 +62,7 @@ class DrawerOnRails:
     Ticks the detector.
     """
 
-    def slide_to(self, position: float) -> None:
+    def slide_to(self, *, position: float) -> None:
         """
         Put the drawer at ``position`` along its rails and tick the detector.
         """
@@ -88,7 +88,9 @@ def segmenting_executor(world: World, detector: OpeningDetector) -> StatechartEx
         context=StatechartContext(world=world), extensions=[EpisodeSegmentation()]
     )
     executor.compile(
-        statechart=DetectorStatechartBuilder([detector]).build(executor.context)
+        statechart=DetectorStatechartBuilder(detectors=[detector]).build(
+            context=executor.context
+        )
     )
     return executor
 
@@ -100,48 +102,54 @@ def drawer_on_rails(starting_position: float) -> DrawerOnRails:
     """
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("root"))
-        world.add_body(root)
+        root = Body(name=PrefixedName(name="root"))
+        world.add_body(body=root)
         cabinet = Body(
-            name=PrefixedName("cabinet"),
-            collision=ShapeCollection([Box(scale=Scale(0.5, 0.5, 0.5))]),
+            name=PrefixedName(name="cabinet"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.5, y=0.5, z=0.5))]),
         )
-        world.add_connection(FixedConnection(parent=root, child=cabinet))
+        world.add_connection(connection=FixedConnection(parent=root, child=cabinet))
         drawer = Body(
-            name=PrefixedName("drawer"),
-            collision=ShapeCollection([Box(scale=Scale(0.4, 0.4, 0.1))]),
+            name=PrefixedName(name="drawer"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.4, y=0.4, z=0.1))]),
         )
         degree_of_freedom = DegreeOfFreedom(
-            name=PrefixedName("rails"),
+            name=PrefixedName(name="rails"),
             limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=0.0, upper_position=0.4, maximum_speed=1.0
             ),
         )
-        world.add_degree_of_freedom(degree_of_freedom)
+        world.add_degree_of_freedom(dof=degree_of_freedom)
         rails = ScrewAxisConnection(
             screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
                 axis=Vector3Dimensional.X(reference_frame=drawer)
             ),
-            name=PrefixedName("rails"),
+            name=PrefixedName(name="rails"),
             parent=cabinet,
             child=drawer,
             raw_dof=degree_of_freedom,
         )
-        world.add_connection(rails)
+        world.add_connection(connection=rails)
         semantic_drawer = Drawer(root=drawer)
-        world.add_semantic_annotation(semantic_drawer)
+        world.add_semantic_annotation(semantic_annotation=semantic_drawer)
     rails.position = starting_position
     detector = OpeningDetector(tracked_object=drawer)
     executor = segmenting_executor(world, detector)
     executor.tick()
-    return DrawerOnRails(world, semantic_drawer, rails, detector, executor)
+    return DrawerOnRails(
+        world=world,
+        drawer=semantic_drawer,
+        rails=rails,
+        detector=detector,
+        executor=executor,
+    )
 
 
 def test_a_drawer_pulled_out_past_its_open_ratio_is_reported_opened():
     drawer = drawer_on_rails(starting_position=0.0)
     full_travel = drawer.rails.dof.limits.upper.position
 
-    drawer.slide_to(drawer.detector.open_ratio * full_travel + 0.01)
+    drawer.slide_to(position=drawer.detector.open_ratio * full_travel + 0.01)
 
     [opened] = drawer.events()
     assert type(opened) is OpenedEvent
@@ -152,7 +160,7 @@ def test_a_drawer_pushed_in_past_its_closed_ratio_is_reported_closed():
     drawer = drawer_on_rails(starting_position=0.2)
     full_travel = drawer.rails.dof.limits.upper.position
 
-    drawer.slide_to(drawer.detector.closed_ratio * full_travel - 0.01)
+    drawer.slide_to(position=drawer.detector.closed_ratio * full_travel - 0.01)
 
     [closed] = drawer.events()
     assert type(closed) is ClosedEvent
@@ -166,7 +174,7 @@ def test_a_drawer_that_starts_open_is_reported_only_once_it_changes():
     """
     drawer = drawer_on_rails(starting_position=0.4)
 
-    drawer.slide_to(0.39)
+    drawer.slide_to(position=0.39)
 
     assert drawer.events() == []
 
@@ -178,7 +186,7 @@ def test_a_closed_drawer_pulled_partly_out_is_not_reported():
     """
     drawer = drawer_on_rails(starting_position=0.0)
 
-    drawer.slide_to(0.2)
+    drawer.slide_to(position=0.2)
 
     assert drawer.events() == []
 
@@ -189,8 +197,8 @@ def test_an_open_drawer_pushed_partly_in_and_out_again_is_reported_opened_again(
     """
     drawer = drawer_on_rails(starting_position=0.4)
 
-    drawer.slide_to(0.2)
-    drawer.slide_to(0.4)
+    drawer.slide_to(position=0.2)
+    drawer.slide_to(position=0.4)
 
     [opened] = drawer.events()
     assert type(opened) is OpenedEvent
@@ -203,7 +211,7 @@ def test_an_event_carries_the_opening_ratio_of_the_drawer():
     """
     drawer = drawer_on_rails(starting_position=0.0)
 
-    drawer.slide_to(0.39)
+    drawer.slide_to(position=0.39)
 
     [opened] = drawer.events()
     assert opened.opening_ratio == drawer.drawer.opening_ratio
@@ -215,7 +223,7 @@ def test_a_drawer_moved_between_closed_and_open_is_not_reported():
     """
     drawer = drawer_on_rails(starting_position=0.2)
 
-    drawer.slide_to(0.25)
+    drawer.slide_to(position=0.25)
 
     assert drawer.events() == []
 

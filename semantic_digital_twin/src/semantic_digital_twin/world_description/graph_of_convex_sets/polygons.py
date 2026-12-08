@@ -53,56 +53,56 @@ logger = logging.getLogger(__name__)
 # krrood.class_diagrams.mocking.MockedClass.
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedConvexSet(MockedClass):
     """
     Mocked class for ConvexSet in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedHPolyhedron(MockedClass):
     """
     Mocked class for HPolyhedron in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedIris(MockedClass):
     """
     Mocked class for the Iris function in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedIrisOptions(MockedClass):
     """
     Mocked class for IrisOptions in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedPoint(MockedClass):
     """
     Mocked class for Point in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedVPolytope(MockedClass):
     """
     Mocked class for VPolytope in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedGcsTrajectoryOptimization(MockedClass):
     """
     Mocked class for GcsTrajectoryOptimization in pydrake.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _MockedSubgraph(MockedClass):
     """
     Mocked class for GcsTrajectoryOptimization.Subgraph in pydrake.
@@ -155,7 +155,7 @@ def _default_iris_options() -> IrisOptions:
     return options
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IrisSeedingSettings:
     """
     Settings controlling how many IRIS regions :class:`GraphOfConvexPolygons` grows, and
@@ -275,20 +275,22 @@ def _shape_to_convex_set(
     :return: A ``VPolytope`` built from the shape's own mesh if it is convex, or an
         ``HPolyhedron`` bounding box otherwise.
     """
-    world_mesh = shape.mesh_in_frame(target_frame)
+    world_mesh = shape.mesh_in_frame(target_frame=target_frame)
 
     if world_mesh.is_convex:
         vertices = _bloat_convex_hull_points(world_mesh.vertices, bloat_x, bloat_y)
         return VPolytope(vertices.T)
 
     bounding_box = shape.local_frame_bounding_box.transform_to_origin(
-        HomogeneousTransformationMatrix3Dimensional(reference_frame=target_frame)
-    ).bloat(bloat_x, bloat_y, 0.01)
+        reference_T_new_origin=HomogeneousTransformationMatrix3Dimensional(
+            reference_frame=target_frame
+        )
+    ).bloat(x_amount=bloat_x, y_amount=bloat_y, z_amount=0.01)
     bounds = bounding_box.to_array_bounds()
     return HPolyhedron.MakeBox(bounds.lower, bounds.upper)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphOfConvexPolygons(
     GraphOfConvexSets[
         Point3Dimensional,
@@ -356,6 +358,7 @@ class GraphOfConvexPolygons(
     @classmethod
     def from_world(
         cls,
+        *,
         world: World,
         search_space: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         bloat_obstacles: float = 0.0,
@@ -378,7 +381,7 @@ class GraphOfConvexPolygons(
             even if the grid would otherwise miss them.
         :return: A graph ready to answer repeated :meth:`path_from_to` queries.
         """
-        result = cls(world, search_space)
+        result = cls(world=world, search_space=search_space)
         settings = seeding_settings or IrisSeedingSettings()
         domain = _validate_and_convert_domain(result.search_space)
 
@@ -403,7 +406,9 @@ class GraphOfConvexPolygons(
         for seed_point in seeds:
             if len(regions) >= settings.max_regions:
                 break
-            seed = world.transform(seed_point, world.root).to_np()[:3]
+            seed = world.transform(
+                spatial_object=seed_point, target_frame=world.root
+            ).to_np()[:3]
             if any(obstacle.PointInSet(seed) for obstacle in result.obstacles):
                 continue
             if any(region.PointInSet(seed) for region in regions):
@@ -429,13 +434,17 @@ class GraphOfConvexPolygons(
             covers a path between them.
         :raises PointOccupiedError: If ``start`` or ``goal`` lies inside an obstacle.
         """
-        start_array = self.world.transform(start, self.world.root).to_np()[:3]
-        goal_array = self.world.transform(goal, self.world.root).to_np()[:3]
+        start_array = self.world.transform(
+            spatial_object=start, target_frame=self.world.root
+        ).to_np()[:3]
+        goal_array = self.world.transform(
+            spatial_object=goal, target_frame=self.world.root
+        ).to_np()[:3]
 
         if any(obstacle.PointInSet(start_array) for obstacle in self.obstacles):
-            raise PointOccupiedError(start)
+            raise PointOccupiedError(point=start)
         if any(obstacle.PointInSet(goal_array) for obstacle in self.obstacles):
-            raise PointOccupiedError(goal)
+            raise PointOccupiedError(point=goal)
 
         self._clear_previous_query()
         source_subgraph = self._trajectory_optimization.AddRegions(

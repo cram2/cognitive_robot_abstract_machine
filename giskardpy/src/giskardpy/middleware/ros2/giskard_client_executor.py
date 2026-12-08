@@ -146,7 +146,7 @@ class GiskardClientExecutor(Executor):
             self.context = StatechartContext(world=self.world)
             MotionControl().extend_context(context=self.context)
         self.world_updates = ClientWorldUpdates(
-            world_synchronizer=WorldSynchronizer.of_world(self.world)
+            world_synchronizer=WorldSynchronizer.from_world(world=self.world)
         )
         self.statechart_topic = StatechartTopic(node=self.node_handle)
         self.statechart_synchronizer = StatechartSynchronizerOnTopic(
@@ -202,7 +202,12 @@ class GiskardClientExecutor(Executor):
 
     @property
     def robot(self) -> AbstractRobot:
-        return self.world.get_semantic_annotations_by_type(AbstractRobot)[0]
+        """
+        :return: The first robot in the world.
+        """
+        return self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )[0]
 
     def compile(self, *, statechart: Statechart) -> None:
         """
@@ -349,7 +354,9 @@ class GiskardClientExecutor(Executor):
             self._wait_for_statechart_update(position=position)
             raise self._client.create_abort_exception(
                 result=result,
-                **WorldEntityWithIDKwargsTracker.from_world(self.world).create_kwargs(),
+                **WorldEntityWithIDKwargsTracker.from_world(
+                    world=self.world
+                ).create_kwargs(),
             )
         self.world_updates.wait_for_the_changes_of_a_goal(result=result_json)
         if not self._wait_for_statechart_update(position=position):

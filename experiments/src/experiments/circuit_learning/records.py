@@ -13,6 +13,7 @@ from enum import StrEnum
 from experiments.circuit_learning.datasets import DatasetName
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.settings import ComputationSetting
+from experiments.experiment_definitions import RunStatus
 
 # %% names
 
@@ -24,18 +25,6 @@ class RunKind(StrEnum):
 
     TRAINING = "training"
     QUERIES = "queries"
-
-
-class RunStatus(StrEnum):
-    """
-    How a run ended.
-    """
-
-    FINISHED = "finished"
-    FAILED = "failed"
-    TIMED_OUT = "timed_out"
-    OUT_OF_MEMORY = "out_of_memory"
-    SKIPPED = "skipped"
 
 
 # %% runs

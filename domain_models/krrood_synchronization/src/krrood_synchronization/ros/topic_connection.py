@@ -19,7 +19,7 @@ from rclpy.publisher import Publisher
 from rclpy.subscription import Subscription
 from typing_extensions import Callable
 
-from krrood.adapters.json_serializer import to_json
+from krrood.adapters.json_serializer import JSONData, to_json
 from krrood.exceptions import DataclassException
 from krrood.patterns.called_positionally import called_positionally
 from krrood_synchronization.exceptions import DivergedFromPublisherError
@@ -139,18 +139,29 @@ class TopicConnection(ABC):
     @called_positionally
     def subscription_callback(self, message: std_msgs.msg.String) -> None:
         """
-        Hand a message arriving on the topic to :meth:`_receive`.
+        Hand a message arriving on the topic to :meth:`_receive`; the echo of a message
+        this connection sent is dropped unread, see :meth:`_is_own_message`.
 
         :param message: A serialized message as it arrived on the topic.
         """
-        self._receive(
-            received=ReceivedMessage.from_json(content=json.loads(message.data))
-        )
+        content = json.loads(message.data)
+        if self._is_own_message(content=content):
+            return
+        self._receive(received=ReceivedMessage.from_json(content=content))
+
+    @abstractmethod
+    def _is_own_message(self, *, content: JSONData) -> bool:
+        """
+        :param content: A serialized message as it arrived on the topic.
+        :return: Whether this connection sent `content`, decided without building any
+            part of it.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     def _receive(self, *, received: ReceivedMessage) -> None:
         """
-        Handle a message that arrived on the topic, which may be one this process sent.
+        Handle a message another publisher sent on the topic.
 
         :param received: The message, not yet built against a model.
         """
@@ -300,10 +311,18 @@ class SharedTopicConnection(TopicConnection):
             }
             self._participants[participant.origin.model_id] = participant
 
+    def _is_own_message(self, *, content: JSONData) -> bool:
+        with self._registration_lock:
+            participants = list(self._participants.values())
+        return any(
+            participant.origin.is_origin_of(content=content)
+            for participant in participants
+        )
+
     def _receive(self, *, received: ReceivedMessage) -> None:
         with self._registration_lock:
             participant = self._participants.get(received.position.origin.model_id)
-        if participant is None or received.position.origin == participant.origin:
+        if participant is None:
             return
         self._hand_over(
             received=received, receiver=participant, handle=participant.receive

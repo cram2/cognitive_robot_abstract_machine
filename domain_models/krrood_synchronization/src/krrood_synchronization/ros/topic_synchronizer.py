@@ -14,6 +14,7 @@ from uuid import UUID
 
 from typing_extensions import Iterator
 
+from krrood.adapters.json_serializer import JSONData
 from krrood_synchronization.messages import (
     Message,
     MessageOrigin,
@@ -75,9 +76,10 @@ class TopicSynchronizer(TopicConnection, StreamParticipant, ABC):
 
     # %% receiving
 
+    def _is_own_message(self, *, content: JSONData) -> bool:
+        return self.origin.is_origin_of(content=content)
+
     def _receive(self, *, received: ReceivedMessage) -> None:
-        if received.position.origin == self.origin:
-            return
         self._hand_over(
             received=received, receiver=self, handle=self._handle_received_message
         )
