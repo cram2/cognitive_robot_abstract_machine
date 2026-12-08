@@ -1114,7 +1114,7 @@ class MobileBase(
             world=self._world,
             node=node,
             topic_name=self.topic_name,
-            connection=self.drive,
+            base=self.drive.child,
         )
 
     @property

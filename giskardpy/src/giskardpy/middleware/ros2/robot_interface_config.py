@@ -188,7 +188,7 @@ class ClosedLoopRobotInterfaceConfig(RobotInterfaceConfig, ABC):
             world=self.world,
             node=background_node.get_node(),
             topic_name=odometry_topic,
-            connection=joint,
+            base=joint.child,
         )
         self.motion_server.inputs.synchronizers.append(synchronizer)
         if sync_in_control_loop:

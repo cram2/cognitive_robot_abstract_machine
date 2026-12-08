@@ -7,10 +7,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from typing_extensions import TYPE_CHECKING
+
 from krrood.exceptions import DataclassException
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import UsageError
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.world_entity import (
+        KinematicStructureEntity,
+    )
 
 
 @dataclass(kw_only=True)
@@ -225,3 +232,24 @@ class NoMessageReceivedError(DataclassException):
 
     def suggest_correction(self) -> str:
         return "Make sure a node publishes on the topic, or wait longer."
+
+
+@dataclass(kw_only=True)
+class BaseWithoutDriveError(UsageError):
+    """
+    Raised when odometry is to be written into a base that no drive attaches.
+    """
+
+    base: KinematicStructureEntity
+    """
+    The base whose parent connection is not a drive.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Odometry can only be written into a drive, but '{self.base.name}' is "
+            f"attached by a {type(self.base.parent_connection).__name__}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Pass the body a drive connection attaches, such as the robot's root."
