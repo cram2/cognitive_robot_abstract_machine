@@ -130,11 +130,10 @@ def node_arriving_at_once(*, name: str) -> NodeSucceedingOnObservingTrue:
     )
 
 
-@pytest.fixture
-def sender() -> Statechart:
+def statechart_with_a_sequence_and_nested_composites() -> Statechart:
     """
-    A statechart with a sequence of two steps and a composite node holding a composite
-    node that expands into two chained children.
+    :return: A statechart with a sequence of two steps and a composite node holding a
+        composite node that expands into two chained children.
     """
     statechart = empty_statechart()
     first = node_arriving_at_once(name="first")
@@ -142,6 +141,14 @@ def sender() -> Statechart:
     statechart.add_node(node=Sequence(name="sequence", nodes=[first, second]))
     statechart.add_node(node=CompositeNodeWithNestedCompositeChild(name="outer"))
     return statechart
+
+
+@pytest.fixture
+def sender() -> Statechart:
+    """
+    The statechart of :func:`statechart_with_a_sequence_and_nested_composites`.
+    """
+    return statechart_with_a_sequence_and_nested_composites()
 
 
 # %% replaying every block
