@@ -40,6 +40,7 @@ try:
     from semantic_digital_twin.robots.garmi import Garmi
 except ImportError:
     Garmi = None
+from semantic_digital_twin.robots.franka_mobile_fr3_duo import FrankaMobileFR3Duo
 
 from .sampling import SAMPLING_SEED
 
@@ -486,6 +487,13 @@ def supported_abstract_robots():
         MMPDresden,
         DAiSy,
         Garmi,
+        # Its description is cloned by .github/docker/setup_workspace.py, so an image
+        # built before that clone was added does not have it.
+        *(
+            [FrankaMobileFR3Duo]
+            if FrankaMobileFR3Duo.is_description_installed()
+            else []
+        ),
     ]
 
 
