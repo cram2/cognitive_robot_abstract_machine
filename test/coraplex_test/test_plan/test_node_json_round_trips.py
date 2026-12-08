@@ -60,8 +60,9 @@ from coraplex.robot_plans.actions.core.pick_up import (
 from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.screwing import (
     InsertScrewAction,
+    ScrewByHandAction,
     ScrewJointAction,
-    ScrewThreadAction,
+    ScrewWithToolAction,
 )
 from coraplex.robot_plans.actions.core.robot_body import (
     FollowToolCenterPointPathAction,
@@ -87,6 +88,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Handle,
     Milk,
     PouringCup,
+    Screwdriver,
     Sponge,
     Tool,
     Whisk,
@@ -174,17 +176,19 @@ def _screw_body(world: World) -> Bolt:
     """
     :return: A threaded bolt in `world`, reusing an existing one if already added.
     """
-    existing = world.get_semantic_annotations_by_type(Bolt)
+    existing = world.get_semantic_annotations_by_type(semantic_annotation_type=Bolt)
     if existing:
         return existing[0]
-    shape_collection = ShapeCollection([Box(scale=Scale(0.02, 0.02, 0.05))])
+    shape_collection = ShapeCollection(
+        shapes=[Box(scale=Scale(x=0.02, y=0.02, z=0.05))]
+    )
     body = Body(
-        name=PrefixedName("bolt"),
+        name=PrefixedName(name="bolt"),
         collision=shape_collection,
         visual=shape_collection,
     )
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
         ScrewAxisConnectionSpecification(
             screw_axis=ScrewAxisConnection.create_helical_screw_axis(
                 axis=Vector3Dimensional.X(), pitch=0.002
@@ -195,7 +199,7 @@ def _screw_body(world: World) -> Bolt:
                 maximum_speed=1.0,
             ),
         ).connect(
-            world,
+            world=world,
             child=body,
             parent=world.root,
             parent_T_connection=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -203,7 +207,7 @@ def _screw_body(world: World) -> Bolt:
             ),
         )
         bolt = Bolt(root=body)
-        world.add_semantic_annotation(bolt)
+        world.add_semantic_annotation(semantic_annotation=bolt)
     return bolt
 
 
@@ -521,11 +525,22 @@ def _manipulation_cases() -> list[ActionRoundTripCase]:
             ],
         ),
         ActionRoundTripCase(
-            node_type=ScrewThreadAction,
+            node_type=ScrewByHandAction,
             build_nodes=lambda world: [
-                ScrewThreadAction(
+                ScrewByHandAction(
                     arm=_arm(world),
                     grasp_candidate=_screw_body(world).grasp_candidates()[0],
+                    turns=0.5,
+                )
+            ],
+        ),
+        ActionRoundTripCase(
+            node_type=ScrewWithToolAction,
+            build_nodes=lambda world: [
+                ScrewWithToolAction(
+                    arm=_arm(world),
+                    grasp_candidate=_screw_body(world).grasp_candidates()[0],
+                    tool_grasp=_tool(world, Screwdriver).grasp_candidates()[0],
                     turns=0.5,
                 )
             ],

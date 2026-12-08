@@ -24,8 +24,10 @@ from coraplex.robot_plans.actions.core.pick_up import GraspingAction, PickUpActi
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction
 from coraplex.robot_plans.actions.core.screwing import (
     InsertScrewAction,
+    ScrewByHandAction,
     ScrewJointAction,
     ScrewThreadAction,
+    ScrewWithToolAction,
 )
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
@@ -80,10 +82,12 @@ def _build_tracy_world() -> tuple[World, Tracy]:
 
     :return: The world and Tracy robot annotation.
     """
-    world = URDFParser.from_file(Tracy.get_ros_file_path()).create_world()
-    tracy = Tracy.from_world(world)
+    world = URDFParser.from_file(file_path=Tracy.get_ros_file_path()).create_world()
+    tracy = Tracy.from_world(world=world)
     for arm in tracy.all_arms:
-        arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+        arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
     return world, tracy
 
 
@@ -106,9 +110,9 @@ def _add_fixed_box(
     shapes = ShapeCollection(shapes=[Box(scale=scale)])
     body = Body(name=PrefixedName(name=name), collision=shapes, visual=shapes)
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=world.root,
                 child=body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -149,7 +153,7 @@ def _add_threaded_bolt(
     :return: The bolt body and its screw axis connection.
     """
     thread_axis = Vector3Dimensional.X() if axis is None else axis
-    shapes = ShapeCollection(shapes=[Box(scale=Scale(0.05, 0.015, 0.015))])
+    shapes = ShapeCollection(shapes=[Box(scale=Scale(x=0.05, y=0.015, z=0.015))])
     body = Body(name=PrefixedName(name=name), collision=shapes, visual=shapes)
     degree_of_freedom_limits = DegreeOfFreedomLimits.from_position_range_and_speed(
         lower_position=-2.0 * math.pi * turns,
@@ -157,14 +161,14 @@ def _add_threaded_bolt(
         maximum_speed=1.0,
     )
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
         connection = ScrewAxisConnectionSpecification(
             screw_axis=ScrewAxisConnection.create_helical_screw_axis(
                 axis=thread_axis, pitch=screw_pitch
             ),
             dof_limits=degree_of_freedom_limits,
         ).connect(
-            world,
+            world=world,
             child=body,
             parent=parent,
             parent_T_connection=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -178,12 +182,14 @@ def _add_threaded_bolt(
         )
         if annotate_bolt:
             bolt = Bolt(root=body)
-            world.add_semantic_annotation(bolt)
+            world.add_semantic_annotation(semantic_annotation=bolt)
             if head_offset is not None:
                 head_body = Body(name=PrefixedName(name=f"{name}_head"))
-                world.add_kinematic_structure_entity(head_body)
+                world.add_kinematic_structure_entity(
+                    kinematic_structure_entity=head_body
+                )
                 world.add_connection(
-                    FixedConnection(
+                    connection=FixedConnection(
                         parent=body,
                         child=head_body,
                         parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -192,7 +198,7 @@ def _add_threaded_bolt(
                     )
                 )
                 head = BoltHead(root=head_body)
-                world.add_semantic_annotation(head)
+                world.add_semantic_annotation(semantic_annotation=head)
                 bolt.add(part=head)
     return body, connection
 
@@ -207,7 +213,9 @@ def _bolt_annotation(*, world: World, body: Body) -> Bolt:
     """
     return next(
         bolt
-        for bolt in world.get_semantic_annotations_by_type(Bolt)
+        for bolt in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Bolt
+        )
         if bolt.root is body
     )
 
@@ -234,9 +242,9 @@ def _add_screwdriver(
     )
     tip = Body(name=PrefixedName(name="screwdriver_end_effector"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(handle)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=handle)
         world.add_connection(
-            Connection6DoF.create_with_dofs(
+            connection=Connection6DoF.create_with_dofs(
                 world=world,
                 parent=world.root,
                 child=handle,
@@ -245,9 +253,9 @@ def _add_screwdriver(
                 ),
             )
         )
-        world.add_kinematic_structure_entity(tip)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=tip)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=handle,
                 child=tip,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -258,7 +266,7 @@ def _add_screwdriver(
             )
         )
         screwdriver = Screwdriver(root=handle, grasp_height=length / 4.0)
-        world.add_semantic_annotation(screwdriver)
+        world.add_semantic_annotation(semantic_annotation=screwdriver)
     return screwdriver
 
 
@@ -276,7 +284,7 @@ def test_screw_joint_action_goal_position_handles_turns_travel_and_clamping() ->
         world=world,
         name="plate",
         position=(0.5, 0.0, 1.0),
-        scale=Scale(0.05, 0.05, 0.05),
+        scale=Scale(x=0.05, y=0.05, z=0.05),
     )
     bolt, _ = _add_threaded_bolt(
         world=world, parent=plate, screw_pitch=0.002, turns=1.0
@@ -304,18 +312,21 @@ def test_screw_joint_action_goal_position_error_cases() -> None:
         world=world,
         name="plate",
         position=(0.5, 0.0, 1.0),
-        scale=Scale(0.05, 0.05, 0.05),
+        scale=Scale(x=0.05, y=0.05, z=0.05),
     )
     bolt, _ = _add_threaded_bolt(world=world, parent=plate)
 
     hinged = Body(name=PrefixedName(name="hinged"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(hinged)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=hinged)
         ScrewAxisConnectionSpecification(
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
                 axis=Vector3Dimensional.Z()
             )
-        ).connect(world, child=hinged, parent=plate)
+        ).connect(world=world, child=hinged, parent=plate)
+
+    with pytest.raises(UnsupportedScrewConnection):
+        _ = ScrewJointAction(arm=arm, screw_body=hinged, turns=1.0).screw_connection
 
     with pytest.raises(UnsupportedScrewConnection):
         _ = ScrewJointAction(arm=arm, screw_body=hinged, turns=1.0).goal_position
@@ -338,20 +349,25 @@ def test_screw_joint_action_error_collision_rules_and_goal() -> None:
         world=world,
         name="plate",
         position=(2.4, 2.2, 1.0),
-        scale=Scale(0.05, 0.05, 0.05),
+        scale=Scale(x=0.05, y=0.05, z=0.05),
     )
+
+    assert "allow_gripper_collision" not in ScrewJointAction.__annotations__
+    assert "allow_gripper_collision" not in ScrewThreadAction.__annotations__
+    assert "approach_clearance" not in ScrewThreadAction.__annotations__
 
     missing = ScrewJointAction(arm=arm, screw_body=fixed_plate)
     with pytest.raises(MissingSingleDegreeOfFreedomConnection):
         _ = missing.screw_connection
 
     bolt, _ = _add_threaded_bolt(world=world, parent=fixed_plate)
-    no_collision = ScrewJointAction(
-        arm=arm, screw_body=bolt, allow_gripper_collision=False
-    )
-    assert no_collision.create_temporary_collision_rules() == []
+    default_action = ScrewJointAction(arm=arm, screw_body=bolt)
+    assert default_action.allow_gripper_collision is False
+    assert default_action.create_temporary_collision_rules() == []
 
-    action = ScrewJointAction(arm=arm, screw_body=bolt, turns=0.5)
+    action = ScrewJointAction(
+        arm=arm, screw_body=bolt, turns=0.5, allow_gripper_collision=True
+    )
     [rule] = action.create_temporary_collision_rules()
     assert isinstance(rule, AllowCollisionForEndEffector)
     assert rule.end_effector is arm.end_effector
@@ -363,12 +379,13 @@ def test_screw_joint_action_error_collision_rules_and_goal() -> None:
     assert goal.goal_position == pytest.approx(-math.pi)
 
 
-def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_steps() -> (
+def test_screw_by_hand_and_with_tool_actions_use_bolt_head_grasp_and_build_steps() -> (
     None
 ):
     """
-    Verify :class:`ScrewThreadAction` uses :class:`BoltHead` grasp candidates, validates
-    held tools, and builds hand and tool step sequences.
+    Verify :class:`ScrewByHandAction` and :class:`ScrewWithToolAction` use
+    :class:`BoltHead` grasp candidates, validate held tools, and build separate step
+    sequences.
     """
     world, robot = _build_tracy_world()
     extensions = [RobotAccess(robot=robot)]
@@ -377,7 +394,7 @@ def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_step
         world=world,
         name="plate",
         position=(2.4, 2.2, 1.0),
-        scale=Scale(0.05, 0.05, 0.05),
+        scale=Scale(x=0.05, y=0.05, z=0.05),
     )
     bolt_body, connection = _add_threaded_bolt(
         world=world, parent=plate, annotate_bolt=True, head_offset=0.025
@@ -386,10 +403,18 @@ def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_step
     head_grasp = bolt_annotation.grasp_candidates()[0]
     assert isinstance(head_grasp.graspable, BoltHead)
 
-    action = ScrewThreadAction(arm=arm, grasp_candidate=head_grasp, turns=0.5)
-    assert action.tool_tip_T_tool_frame is None
+    hand_action = ScrewByHandAction(
+        arm=arm,
+        grasp_candidate=head_grasp,
+        turns=0.5,
+        allow_gripper_collision=True,
+    )
+    assert (
+        ScrewByHandAction(arm=arm, grasp_candidate=head_grasp).allow_gripper_collision
+        is False
+    )
 
-    invalid_tool_action = ScrewThreadAction(
+    invalid_tool_action = ScrewWithToolAction(
         arm=arm,
         grasp_candidate=head_grasp,
         tool_grasp=head_grasp,
@@ -397,28 +422,29 @@ def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_step
     with pytest.raises(NonToolGraspForScrewing):
         _ = invalid_tool_action.tool_tip_T_tool_frame
 
-    statechart_of(simulated_executor(extensions), action)
-    assert any(isinstance(node, GraspingAction) for node in action.nodes)
+    statechart_of(simulated_executor(extensions), hand_action)
+    assert any(isinstance(node, GraspingAction) for node in hand_action.nodes)
     joint_actions = [
-        node for node in action.nodes if isinstance(node, ScrewJointAction)
+        node for node in hand_action.nodes if isinstance(node, ScrewJointAction)
     ]
     assert len(joint_actions) == 1
     assert joint_actions[0].screw_body is bolt_annotation.head.root
     assert joint_actions[0].screw_connection is connection
+    assert joint_actions[0].allow_gripper_collision is True
     assert any(
         isinstance(node, MoveFingers)
-        for step in action.nodes
+        for step in hand_action.nodes
         for node in [step, *step.descendants]
     )
 
     screwdriver = _add_screwdriver(world=world, position=(2.2, 2.2, 1.0))
-    tool_action = ScrewThreadAction(
+    tool_action = ScrewWithToolAction(
         arm=arm,
         grasp_candidate=head_grasp,
         tool_grasp=screwdriver.grasp_candidates()[0],
         turns=0.5,
+        allow_gripper_collision=True,
     )
-    assert tool_action.tool_tip_T_tool_frame is not None
     tip_T_tool_frame = tool_action.tool_tip_T_tool_frame.to_coordinate_change()
     tool_frame_goal = tool_action.tool_frame_goal_for_tip(
         grasp_pose=head_grasp.grasp_pose
@@ -437,6 +463,11 @@ def test_screw_thread_action_uses_bolt_head_grasp_validates_tool_and_builds_step
         for step in tool_action.nodes
         for node in [step, *step.descendants]
     )
+    tool_joint_actions = [
+        node for node in tool_action.nodes if isinstance(node, ScrewJointAction)
+    ]
+    assert len(tool_joint_actions) == 1
+    assert tool_joint_actions[0].allow_gripper_collision is True
 
 
 def test_insert_screw_action_steps_respect_turn_by_hand_flag() -> None:
@@ -451,7 +482,7 @@ def test_insert_screw_action_steps_respect_turn_by_hand_flag() -> None:
         world=world,
         name="plate",
         position=(2.4, 2.2, 1.0),
-        scale=Scale(0.05, 0.05, 0.05),
+        scale=Scale(x=0.05, y=0.05, z=0.05),
     )
     bolt_body, _ = _add_threaded_bolt(world=world, parent=plate)
     bolt = _bolt_annotation(world=world, body=bolt_body)
@@ -491,9 +522,9 @@ def test_insert_screw_action_steps_respect_turn_by_hand_flag() -> None:
 # %% kinematic execution
 
 
-def test_screw_thread_action_drives_screw_connection_kinematically() -> None:
+def test_screw_by_hand_action_drives_screw_connection_kinematically() -> None:
     """
-    Verify :class:`ScrewThreadAction` drives a threaded bolt to the expected joint
+    Verify :class:`ScrewByHandAction` drives a threaded bolt to the expected joint
     angle.
     """
     world, tracy = _build_tracy_world()
@@ -501,7 +532,7 @@ def test_screw_thread_action_drives_screw_connection_kinematically() -> None:
         world=world,
         name="nut_plate",
         position=(0.528, 0.0, 1.0),
-        scale=Scale(0.04, 0.04, 0.04),
+        scale=Scale(x=0.04, y=0.04, z=0.04),
     )
     bolt, connection = _add_threaded_bolt(
         world=world,
@@ -521,10 +552,11 @@ def test_screw_thread_action_drives_screw_connection_kinematically() -> None:
         node=Sequence(
             nodes=[
                 ParkArmsAction(arms=tracy.all_arms),
-                ScrewThreadAction(
+                ScrewByHandAction(
                     arm=tracy.right_arm,
                     grasp_candidate=bolt_annotation.grasp_candidates()[3],
                     turns=0.5,
+                    allow_gripper_collision=True,
                 ),
                 ParkArmsAction(arms=tracy.all_arms),
             ]
@@ -555,13 +587,13 @@ def test_pick_insert_and_tighten_bolt_with_screwdriver_kinematically() -> None:
         world=world,
         name="target_plate",
         position=(0.55, 0.0, 0.88),
-        scale=Scale(0.08, 0.08, 0.04),
+        scale=Scale(x=0.08, y=0.08, z=0.04),
     )
     holder = _add_fixed_box(
         world=world,
         name="bolt_holder",
         position=(0.55, -0.25, 0.88),
-        scale=Scale(0.06, 0.06, 0.04),
+        scale=Scale(x=0.06, y=0.06, z=0.04),
     )
     bolt, _ = _add_threaded_bolt(
         world=world,
@@ -598,11 +630,12 @@ def test_pick_insert_and_tighten_bolt_with_screwdriver_kinematically() -> None:
                     hand_turns=0.1,
                 ),
                 PickUpAction(grasp_candidate=screwdriver_grasp, arm=tracy.right_arm),
-                ScrewThreadAction(
+                ScrewWithToolAction(
                     arm=tracy.right_arm,
                     grasp_candidate=bolt_grasp,
                     tool_grasp=screwdriver_grasp,
                     turns=0.5,
+                    allow_gripper_collision=True,
                 ),
                 ParkArmsAction(arms=tracy.all_arms),
             ]

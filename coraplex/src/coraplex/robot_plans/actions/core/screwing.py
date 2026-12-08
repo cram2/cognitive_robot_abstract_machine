@@ -3,13 +3,14 @@ Joint-driven screwing actions for the Coraplex statechart API.
 
 A :class:`~semantic_digital_twin.world_description.connections.ScrewAxisConnection`
 couples rotation and translation into one degree of freedom when helical, so
-:class:`ScrewJointAction`, :class:`ScrewThreadAction` and :class:`InsertScrewAction`
-drive the screw joint directly.
+:class:`ScrewJointAction`, :class:`ScrewByHandAction`, :class:`ScrewWithToolAction`
+and :class:`InsertScrewAction` drive the screw joint directly.
 """
 
 from __future__ import annotations
 
 import math
+from abc import ABC
 from dataclasses import dataclass, field
 
 from coraplex.robot_plans.actions.base import (
@@ -86,13 +87,7 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
 
     screw_body: Body
     """
-    The threaded body whose parent :class:`ActiveConnection1DOF` is driven.
-    """
-
-    allow_gripper_collision: bool = True
-    """
-    Whether the end effector and any held body may touch the surroundings while
-    screwing.
+    The threaded body whose parent :class:`ScrewAxisConnection` is driven.
     """
 
     turns: float | None = 1.0
@@ -109,11 +104,13 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
     """
 
     @property
-    def screw_connection(self) -> ActiveConnection1DOF:
+    def screw_connection(self) -> ScrewAxisConnection:
         """
-        :return: The single-degree-of-freedom parent connection of :attr:`screw_body`.
+        :return: The helical :class:`ScrewAxisConnection` ancestor of :attr:`screw_body`.
         :raises MissingSingleDegreeOfFreedomConnection: If :attr:`screw_body` has no
-            such parent.
+            single-degree-of-freedom parent connection.
+        :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
+            connection is not a helical :class:`ScrewAxisConnection`.
         """
         world = self.screw_body._world
         entity: KinematicStructureEntity = self.screw_body
@@ -124,6 +121,11 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         ):
             connection = entity.parent_connection
             if isinstance(connection, ActiveConnection1DOF):
+                if (
+                    not isinstance(connection, ScrewAxisConnection)
+                    or not connection.behaves_like_a_helical_connection
+                ):
+                    raise UnsupportedScrewConnection(connection=connection)
                 return connection
             entity = connection.parent
         raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
@@ -132,7 +134,8 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         """
         Differs from
         :meth:`~coraplex.robot_plans.actions.base.Action.create_temporary_collision_rules`
-        by allowing :attr:`arm`'s end effector and held bodies to touch surroundings.
+        by allowing :attr:`arm`'s end effector and held bodies to touch surroundings when
+        :attr:`allow_gripper_collision` is ``True``.
         """
         if not self.allow_gripper_collision:
             return []
@@ -142,17 +145,14 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
     def goal_position(self) -> float:
         """
         :return: The joint angle in radians reaching the requested insertion.
+        :raises MissingSingleDegreeOfFreedomConnection: If :attr:`screw_body` has no
+            single-degree-of-freedom parent connection.
         :raises UnsupportedScrewConnection: If :attr:`screw_connection` is not helical.
         :raises MissingScrewDisplacement: If both :attr:`turns` and
             :attr:`travel_distance` are ``None``.
         :raises NegativeScrewTurns: If :attr:`turns` is negative.
         """
         connection = self.screw_connection
-        if (
-            not isinstance(connection, ScrewAxisConnection)
-            or not connection.behaves_like_a_helical_connection
-        ):
-            raise UnsupportedScrewConnection(connection=connection)
         travel_distance = self.travel_distance
         if travel_distance is None:
             if self.turns is None:
@@ -181,39 +181,21 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
 @dataclass(eq=False, repr=False, kw_only=True)
 class ScrewThreadAction(
     MovesToolCenterPoint,
-    OperatesGripper,
     SequentialAction,
     HasGraspCandidateParameter,
     HasArmParameter,
     HasAllowGripperCollisionParameter,
     HasApproachClearanceParameter,
     HasCruiseLinearVelocityParameter,
+    ABC,
 ):
     """
-    Screws a threaded body in by turning its joint, either by hand or with a held
-    :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Tool`.
+    Base action for screwing a threaded body in by turning its joint.
     """
 
     turns: float = 1.0
     """
     Revolutions the screw stands inwards from its joint's zero position after screwing.
-    """
-
-    tool_grasp: GraspCandidate | None = None
-    """
-    Grasp by which :attr:`arm` already holds a driving tool, or ``None`` to turn by
-    hand.
-    """
-
-    allow_gripper_collision: bool = True
-    """
-    Whether the end effector and any held body may touch the surroundings while
-    screwing.
-    """
-
-    approach_clearance: float = 0.05
-    """
-    The gap in metres between the screw and the gripper or tool tip before engaging.
     """
 
     release_clearance: float = 0.05
@@ -222,40 +204,16 @@ class ScrewThreadAction(
     after screwing.
     """
 
-    release: bool = True
-    """
-    Whether to open the gripper before retracting; ignored while holding a tool.
-    """
-
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
         Differs from
         :meth:`~coraplex.robot_plans.actions.base.Action.create_temporary_collision_rules`
-        by allowing :attr:`arm`'s end effector and held bodies to touch surroundings.
+        by allowing :attr:`arm`'s end effector and held bodies to touch surroundings when
+        :attr:`allow_gripper_collision` is ``True``.
         """
         if not self.allow_gripper_collision:
             return []
         return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
-
-    @property
-    def tool_tip_T_tool_frame(self) -> Pose3Dimensional | None:
-        """
-        :return: Pose of the gripper's tool frame relative to the held tool's tip, or
-            ``None`` without a tool.
-        :raises NonToolGraspForScrewing: If :attr:`tool_grasp` does not belong to a
-            :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Tool`.
-        """
-        if self.tool_grasp is None:
-            return None
-        tool = self.tool_grasp.graspable
-        if not isinstance(tool, Tool):
-            raise NonToolGraspForScrewing(graspable=tool)
-        tool_T_tool_frame = self.arm.end_effector.tool_frame_goal_for_grasp(
-            grasp_pose=self.tool_grasp.grasp_pose
-        )
-        return tool.root._world.transform(
-            spatial_object=tool_T_tool_frame, target_frame=tool.get_tool_frame()
-        )
 
     def _clearance_distance(self, *, clearance: float) -> float:
         """
@@ -270,6 +228,90 @@ class ScrewThreadAction(
                 body=graspable_body, reference_T_grasp=self.grasp_candidate.grasp_pose
             )
             + clearance
+        )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class ScrewByHandAction(ScrewThreadAction, OperatesGripper):
+    """
+    Screws a threaded body in by grasping it directly with :attr:`arm` and turning its
+    joint.
+    """
+
+    release: bool = True
+    """
+    Whether to open the gripper before retracting.
+    """
+
+    def create_steps(self) -> list[StatechartNode]:
+        end_effector = self.arm.end_effector
+        screw_body = self.grasp_candidate.graspable.root
+        back_off_pose = HasGraspApproach.pre_grasp_pose(
+            reference_T_grasp=self.grasp_candidate.grasp_pose,
+            end_effector=end_effector,
+            distance=self._clearance_distance(clearance=self.release_clearance),
+        )
+        steps: list[StatechartNode] = [
+            GraspingAction(
+                grasp_candidate=self.grasp_candidate,
+                arm=self.arm,
+                approach_clearance=self.approach_clearance,
+                pre_approach_cruise_linear_velocity=self.cruise_linear_velocity,
+                final_approach_cruise_linear_velocity=self.cruise_linear_velocity,
+            ),
+            ScrewJointAction(
+                screw_body=screw_body,
+                arm=self.arm,
+                turns=self.turns,
+                allow_gripper_collision=self.allow_gripper_collision,
+            ),
+        ]
+        if self.release:
+            steps.append(
+                self.gripper_goal_type.create_gripper_goal(
+                    configuration=end_effector.default_configuration(
+                        state_type=GripperState.OPEN
+                    )
+                )
+            )
+        steps.append(
+            self.tool_center_point_goal(
+                target=back_off_pose,
+                arm=self.arm,
+                cruise_linear_velocity=self.cruise_linear_velocity,
+            )
+        )
+        return steps
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class ScrewWithToolAction(ScrewThreadAction):
+    """
+    Screws a threaded body in by engaging it with a held
+    :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Tool` and
+    turning its joint.
+    """
+
+    tool_grasp: GraspCandidate
+    """
+    Grasp by which :attr:`arm` already holds the driving tool.
+    """
+
+    @property
+    def tool_tip_T_tool_frame(self) -> Pose3Dimensional:
+        """
+        :return: Pose of the gripper's tool frame relative to the held tool's tip.
+        :raises NonToolGraspForScrewing: If :attr:`tool_grasp` does not belong to a
+            :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Tool`.
+        """
+        tool = self.tool_grasp.graspable
+        if not isinstance(tool, Tool):
+            raise NonToolGraspForScrewing(graspable=tool)
+        tool_T_tool_frame = self.arm.end_effector.tool_frame_goal_for_grasp(
+            grasp_pose=self.tool_grasp.grasp_pose
+        )
+        return tool.root._world.transform(
+            spatial_object=tool_T_tool_frame, target_frame=tool.get_tool_frame()
         )
 
     def _backed_off_grasp_pose(self, *, distance: float) -> Pose3Dimensional:
@@ -296,52 +338,10 @@ class ScrewThreadAction(
             pitch=math.pi / 2.0
         )
         tip_goal = (grasp_pose.to_coordinate_change() @ grasp_T_tip).pose
-        tip_T_tool_frame = self.tool_tip_T_tool_frame
-        if tip_T_tool_frame is None:
-            return tip_goal
-        return tip_goal.to_coordinate_change() @ tip_T_tool_frame
+        return tip_goal.to_coordinate_change() @ self.tool_tip_T_tool_frame
 
     def create_steps(self) -> list[StatechartNode]:
-        end_effector = self.arm.end_effector
         screw_body = self.grasp_candidate.graspable.root
-        if self.tool_grasp is None:
-            back_off_pose = HasGraspApproach.pre_grasp_pose(
-                reference_T_grasp=self.grasp_candidate.grasp_pose,
-                end_effector=end_effector,
-                distance=self._clearance_distance(clearance=self.release_clearance),
-            )
-            steps: list[StatechartNode] = [
-                GraspingAction(
-                    grasp_candidate=self.grasp_candidate,
-                    arm=self.arm,
-                    approach_clearance=self.approach_clearance,
-                    pre_approach_cruise_linear_velocity=self.cruise_linear_velocity,
-                    final_approach_cruise_linear_velocity=self.cruise_linear_velocity,
-                ),
-                ScrewJointAction(
-                    screw_body=screw_body,
-                    arm=self.arm,
-                    turns=self.turns,
-                    allow_gripper_collision=self.allow_gripper_collision,
-                ),
-            ]
-            if self.release:
-                steps.append(
-                    self.gripper_goal_type.create_gripper_goal(
-                        configuration=end_effector.default_configuration(
-                            state_type=GripperState.OPEN
-                        )
-                    )
-                )
-            steps.append(
-                self.tool_center_point_goal(
-                    target=back_off_pose,
-                    arm=self.arm,
-                    cruise_linear_velocity=self.cruise_linear_velocity,
-                )
-            )
-            return steps
-
         pre_approach_pose = self._backed_off_grasp_pose(
             distance=self._clearance_distance(clearance=self.approach_clearance)
         )
@@ -469,7 +469,12 @@ class InsertScrewAction(
         ]
         if self.turn_by_hand:
             steps.append(
-                ScrewJointAction(screw_body=screw, arm=self.arm, turns=self.hand_turns)
+                ScrewJointAction(
+                    screw_body=screw,
+                    arm=self.arm,
+                    turns=self.hand_turns,
+                    allow_gripper_collision=True,
+                )
             )
         steps.extend(
             [
@@ -523,8 +528,8 @@ class InsertScrewAction(
         super().on_start()
         end_effector = self.arm.end_effector
         grasp = GraspCandidate(
-            self.graspable,
-            end_effector.body_T_grasp(
+            graspable=self.graspable,
+            grasp_pose=end_effector.body_T_grasp(
                 body=self.graspable.root,
                 tool_P_grasp=end_effector.tool_P_grasp_when_closed,
             ),
