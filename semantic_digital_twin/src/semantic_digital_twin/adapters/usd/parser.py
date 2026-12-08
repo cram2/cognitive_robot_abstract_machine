@@ -8,7 +8,7 @@ import logging
 import math
 from abc import ABC, abstractmethod
 from copy import copy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from pathlib import Path
 from types import NoneType
@@ -424,28 +424,28 @@ class OmniGlassInput(ShaderInputDefinition, Enum):
 @dataclass(frozen=True, kw_only=True)
 class TextureTransform:
     """
-    The map from a face corner's texture coordinates to where the texture is looked up: scaled per
-    axis, then translated.
+    The map from a face corner's texture coordinates to the point of the texture image
+    shown there: scaled per axis, then translated.
     """
 
     scale_u: float = 1.0
     """
-    The factor on ``s``.
+    The factor on the u texture coordinate.
     """
 
     scale_v: float = 1.0
     """
-    The factor on ``t``.
+    The factor on the v texture coordinate.
     """
 
     translation_u: float = 0.0
     """
-    The offset added to the scaled ``s``.
+    The offset added to the scaled u texture coordinate.
     """
 
     translation_v: float = 0.0
     """
-    The offset added to the scaled ``t``.
+    The offset added to the scaled v texture coordinate.
     """
 
     def map_to_texture(
@@ -535,8 +535,8 @@ class TexturedDiffuseColor(DiffuseColor):
         self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
     ) -> Mesh:
         """
-        :meth:`DiffuseColor.create_mesh`, where a part without texture coordinates cannot be laid
-        out on the image and keeps the default colour.
+        :meth:`DiffuseColor.create_mesh`, where a part without texture coordinates
+        cannot be laid out on the image and keeps the default colour.
         """
         if texture_coordinates is None:
             return UnstatedDiffuseColor().create_mesh(
@@ -608,13 +608,18 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
         value = authored_input.Get() if authored_input else None
         return shader_input.default if value is None else value
 
-    def _read_color(self, *, shader_input: ShaderInput) -> Color:
+    @staticmethod
+    def _create_flat_diffuse_color(
+        *, linear_color: Sequence[float], opacity: float
+    ) -> FlatDiffuseColor:
         """
-        :return: The colour authored on the shader input, or the input's default,
-            encoded as sRGB from the linear light the shader states.
+        :param linear_color: The red, green and blue light the shader states, linear.
+        :param opacity: The opacity the surface is shown with.
+        :return: The colour, encoded as sRGB, shown with the opacity.
         """
-        linear_color = self._read_value(shader_input=shader_input)
-        return Color.from_list(color=list(linear_to_srgb(linear_color)))
+        return FlatDiffuseColor(
+            color=Color.from_list(color=[*linear_to_srgb(linear_color), opacity])
+        )
 
     @staticmethod
     def _shown_opacity(*, opacity: float, threshold: float) -> float:
@@ -657,14 +662,17 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
         )
         texture_source = diffuse_input.GetConnectedSource() if diffuse_input else None
         if texture_source is None:
-            color = self._read_color(shader_input=PreviewSurfaceInput.DIFFUSE_COLOR)
-            opacity = self._shown_opacity(
-                opacity=self._read_value(shader_input=PreviewSurfaceInput.OPACITY),
-                threshold=self._read_value(
-                    shader_input=PreviewSurfaceInput.OPACITY_THRESHOLD
+            return self._create_flat_diffuse_color(
+                linear_color=self._read_value(
+                    shader_input=PreviewSurfaceInput.DIFFUSE_COLOR
+                ),
+                opacity=self._shown_opacity(
+                    opacity=self._read_value(shader_input=PreviewSurfaceInput.OPACITY),
+                    threshold=self._read_value(
+                        shader_input=PreviewSurfaceInput.OPACITY_THRESHOLD
+                    ),
                 ),
             )
-            return FlatDiffuseColor(color=replace(color, opacity=opacity))
         texture_shader = UsdShade.Shader(texture_source[0])
         texture_file_path = self._resolved_texture_path(
             texture_input=texture_shader.GetInput(UVTextureInput.FILE.identifier)
@@ -690,8 +698,12 @@ class OmniPBRShaderReader(SurfaceShaderReader[OmniPBRInput]):
             texture_input=self.shader.GetInput(OmniPBRInput.DIFFUSE_TEXTURE.identifier)
         )
         if texture_file_path is None:
-            color = self._read_color(shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT)
-            return FlatDiffuseColor(color=replace(color, opacity=self._read_opacity()))
+            return self._create_flat_diffuse_color(
+                linear_color=self._read_value(
+                    shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT
+                ),
+                opacity=self._read_opacity(),
+            )
         scale = self._read_value(shader_input=OmniPBRInput.TEXTURE_SCALE)
         translation = self._read_value(shader_input=OmniPBRInput.TEXTURE_TRANSLATE)
         return TexturedDiffuseColor(
@@ -733,7 +745,6 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
         return "OmniGlass"
 
     def read_diffuse_color(self) -> DiffuseColor:
-        color = self._read_color(shader_input=OmniGlassInput.GLASS_COLOR)
         linear_glass_color = self._read_value(shader_input=OmniGlassInput.GLASS_COLOR)
         index_of_refraction = self._read_value(
             shader_input=OmniGlassInput.GLASS_INDEX_OF_REFRACTION
@@ -742,7 +753,9 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
             (index_of_refraction - 1) / (index_of_refraction + 1)
         ) ** 2
         transmittance = (1 - surface_reflectance) ** 2 * np.mean(linear_glass_color)
-        return FlatDiffuseColor(color=replace(color, opacity=float(1 - transmittance)))
+        return self._create_flat_diffuse_color(
+            linear_color=linear_glass_color, opacity=float(1 - transmittance)
+        )
 
 
 # %% shapes
@@ -955,20 +968,23 @@ class USDMeshShapeBuilder(USDShapeBuilder):
     def _diffuse_color(*, mesh_prim: Usd.Prim) -> DiffuseColor:
         """
         :param mesh_prim: The mesh prim, or one of its face subsets, to look up.
-        :return: The diffuse colour of the material bound to the prim, unstated if it
-            has none or no :class:`SurfaceShaderReader` reads its surface shader.
+        :return: The diffuse colour of the material bound to the prim, read from the
+            first render context whose surface shader a :class:`SurfaceShaderReader`
+            reads; unstated if the prim has no material or no such shader.
         """
         material, _ = UsdShade.MaterialBindingAPI(mesh_prim).ComputeBoundMaterial()
         if not material:
             return UnstatedDiffuseColor()
-        surface_sources = (
-            material.ComputeSurfaceSource(render_context)
+        surface_shaders = (
+            material.ComputeSurfaceSource(render_context)[0]
             for render_context in USDRenderContext
         )
-        shader = next((shader for shader, _, _ in surface_sources if shader), None)
-        reader = (
-            None if shader is None else SurfaceShaderReader.from_shader(shader=shader)
+        readers = (
+            SurfaceShaderReader.from_shader(shader=shader)
+            for shader in surface_shaders
+            if shader
         )
+        reader = next((reader for reader in readers if reader is not None), None)
         if reader is None:
             return UnstatedDiffuseColor()
         return reader.read_diffuse_color()

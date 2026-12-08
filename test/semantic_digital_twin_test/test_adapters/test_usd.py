@@ -1095,6 +1095,31 @@ def test_create_mesh_shape_leaves_the_colour_of_an_unknown_mdl_shader_unstated()
     assert shape.color == Color()
 
 
+def test_create_mesh_shape_reads_the_mdl_surface_when_the_universal_one_is_unknown():
+    """
+    The universal surface output drives a MaterialX shader the parser reads no colour
+    from, the MDL one an OmniPBR.
+    """
+    stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+        OmniPBRShaderReader.shader_identifier,
+        render_context=USDRenderContext.MATERIAL_DEFINITION_LANGUAGE,
+    )
+    color = author_color(
+        shader=material_shader(stage),
+        shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT,
+    )
+    material = UsdShade.Material(stage.GetPrimAtPath("/object/material"))
+    standard_surface = UsdShade.Shader.Define(stage, "/object/material/StandardSurface")
+    standard_surface.CreateIdAttr("ND_standard_surface_surfaceshader")
+    material.CreateSurfaceOutput().ConnectToSource(
+        standard_surface.ConnectableAPI(), "out"
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color == color
+
+
 # %% opacity
 
 
