@@ -75,7 +75,8 @@ logger = logging.getLogger(__name__)
 @dataclass(unsafe_hash=True, kw_only=True)
 class Color:
     """
-    A color stored in HSV with RGB channel access and independent opacity.
+    A color stored in HSV with sRGB-encoded RGB channels, as an 8 bit image or a screen
+    stores them, and independent opacity.
 
     Channel values are normalized from zero to one. The default color is opaque white.
     Equality and hashing compare the stored hue, saturation, value, and opacity.
