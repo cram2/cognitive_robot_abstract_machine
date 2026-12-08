@@ -26,15 +26,18 @@ from semantic_digital_twin.adapters.usd.exceptions import (
 )
 from semantic_digital_twin.adapters.usd.parser import (
     FlatDiffuseColor,
+    OmniGlassInput,
+    OmniGlassShaderReader,
+    OmniPBRInput,
     OmniPBRShaderReader,
+    PreviewSurfaceInput,
+    ShaderInputDefinition,
     TexturedDiffuseColor,
     UnstatedDiffuseColor,
     USDComponentParser,
     USDParser,
     USDMeshShapeBuilder,
     USDRenderContext,
-    USDShaderInput,
-    USDSurfaceShaderType,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.usd_semantics import USDSemanticLabels
@@ -951,24 +954,28 @@ def material_shader(stage) -> UsdShade.Shader:
     return UsdShade.Shader(stage.GetPrimAtPath("/object/material/Shader"))
 
 
-def author_color(*, shader: UsdShade.Shader, input_name: str) -> Color:
+def author_color(
+    *, shader: UsdShade.Shader, shader_input: ShaderInputDefinition
+) -> Color:
     """
     Authors an orange colour on the shader's input.
 
     :return: The authored colour.
     """
-    color_input = shader.CreateInput(input_name, Sdf.ValueTypeNames.Color3f)
+    color_input = shader.CreateInput(
+        shader_input.identifier, Sdf.ValueTypeNames.Color3f
+    )
     color_input.Set(Gf.Vec3f(0.9, 0.5, 0.1))
     return Color.from_list(color=list(color_input.Get()))
 
 
 def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     color = author_color(
         shader=material_shader(stage),
-        input_name=USDShaderInput.DIFFUSE_COLOR_CONSTANT,
+        shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT,
     )
 
     [shape] = build_subset_mesh_shapes(stage)
@@ -978,22 +985,24 @@ def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
 
 def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
 
     [shape] = build_subset_mesh_shapes(stage)
 
-    assert shape.color == OmniPBRShaderReader.default_diffuse_color
+    assert shape.color == Color.from_list(
+        color=list(OmniPBRInput.DIFFUSE_COLOR_CONSTANT.default)
+    )
 
 
 def test_create_mesh_shape_applies_the_diffuse_texture_of_an_omni_pbr_material(
     red_texture,
 ):
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     material_shader(stage).CreateInput(
-        USDShaderInput.DIFFUSE_TEXTURE, Sdf.ValueTypeNames.Asset
+        OmniPBRInput.DIFFUSE_TEXTURE.identifier, Sdf.ValueTypeNames.Asset
     ).Set(red_texture.file_path)
 
     [shape] = build_subset_mesh_shapes(stage)
@@ -1009,16 +1018,18 @@ def test_create_mesh_shape_scales_then_translates_the_uvs_as_omni_pbr_does(
     texture_translate``; the quad's ``st`` equals its corners' x and y.
     """
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
-    shader.CreateInput(USDShaderInput.DIFFUSE_TEXTURE, Sdf.ValueTypeNames.Asset).Set(
-        red_texture.file_path
+    shader.CreateInput(
+        OmniPBRInput.DIFFUSE_TEXTURE.identifier, Sdf.ValueTypeNames.Asset
+    ).Set(red_texture.file_path)
+    scale = shader.CreateInput(
+        OmniPBRInput.TEXTURE_SCALE.identifier, Sdf.ValueTypeNames.Float2
     )
-    scale = shader.CreateInput(USDShaderInput.TEXTURE_SCALE, Sdf.ValueTypeNames.Float2)
     scale.Set(Gf.Vec2f(8.0, 2.0))
     translation = shader.CreateInput(
-        USDShaderInput.TEXTURE_TRANSLATE, Sdf.ValueTypeNames.Float2
+        OmniPBRInput.TEXTURE_TRANSLATE.identifier, Sdf.ValueTypeNames.Float2
     )
     translation.Set(Gf.Vec2f(4.5, 0.25))
 
@@ -1034,10 +1045,10 @@ def test_create_mesh_shape_scales_then_translates_the_uvs_as_omni_pbr_does(
 
 def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_GLASS
+        OmniGlassShaderReader.shader_identifier
     )
     color = author_color(
-        shader=material_shader(stage), input_name=USDShaderInput.GLASS_COLOR
+        shader=material_shader(stage), shader_input=OmniGlassInput.GLASS_COLOR
     )
 
     [shape] = build_subset_mesh_shapes(stage)
@@ -1047,11 +1058,11 @@ def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
 
 def test_create_mesh_shape_reads_a_material_whose_surface_drives_only_mdl():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR, render_context=USDRenderContext.MDL
+        OmniPBRShaderReader.shader_identifier, render_context=USDRenderContext.MDL
     )
     color = author_color(
         shader=material_shader(stage),
-        input_name=USDShaderInput.DIFFUSE_COLOR_CONSTANT,
+        shader_input=OmniPBRInput.DIFFUSE_COLOR_CONSTANT,
     )
 
     [shape] = build_subset_mesh_shapes(stage)
@@ -1062,7 +1073,7 @@ def test_create_mesh_shape_reads_a_material_whose_surface_drives_only_mdl():
 def test_create_mesh_shape_shows_the_flat_diffuse_colour_of_a_preview_surface():
     stage = build_stage_with_a_quad_bound_to_a_preview_surface()
     color = author_color(
-        shader=material_shader(stage), input_name=USDShaderInput.DIFFUSE_COLOR
+        shader=material_shader(stage), shader_input=PreviewSurfaceInput.DIFFUSE_COLOR
     )
 
     [shape] = build_subset_mesh_shapes(stage)
@@ -1084,7 +1095,7 @@ def test_create_mesh_shape_leaves_the_colour_of_an_unknown_mdl_shader_unstated()
 def author_value(
     *,
     shader: UsdShade.Shader,
-    shader_input: USDShaderInput,
+    shader_input: ShaderInputDefinition,
     value_type: Sdf.ValueTypeName,
     value: Any,
 ) -> Any:
@@ -1093,25 +1104,25 @@ def author_value(
 
     :return: The value as the stage stores it.
     """
-    authored_input = shader.CreateInput(shader_input, value_type)
+    authored_input = shader.CreateInput(shader_input.identifier, value_type)
     authored_input.Set(value)
     return authored_input.Get()
 
 
 def test_create_mesh_shape_shows_the_opacity_of_an_omni_pbr_material():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
     author_value(
         shader=shader,
-        shader_input=USDShaderInput.ENABLE_OPACITY,
+        shader_input=OmniPBRInput.ENABLE_OPACITY,
         value_type=Sdf.ValueTypeNames.Bool,
         value=True,
     )
     opacity = author_value(
         shader=shader,
-        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        shader_input=OmniPBRInput.OPACITY_CONSTANT,
         value_type=Sdf.ValueTypeNames.Float,
         value=0.1,
     )
@@ -1123,11 +1134,11 @@ def test_create_mesh_shape_shows_the_opacity_of_an_omni_pbr_material():
 
 def test_create_mesh_shape_keeps_an_omni_pbr_material_opaque_unless_opacity_is_enabled():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     author_value(
         shader=material_shader(stage),
-        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        shader_input=OmniPBRInput.OPACITY_CONSTANT,
         value_type=Sdf.ValueTypeNames.Float,
         value=0.1,
     )
@@ -1139,12 +1150,12 @@ def test_create_mesh_shape_keeps_an_omni_pbr_material_opaque_unless_opacity_is_e
 
 def test_create_mesh_shape_keeps_an_omni_pbr_material_with_an_opacity_texture_opaque():
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
     for shader_input in (
-        USDShaderInput.ENABLE_OPACITY,
-        USDShaderInput.ENABLE_OPACITY_TEXTURE,
+        OmniPBRInput.ENABLE_OPACITY,
+        OmniPBRInput.ENABLE_OPACITY_TEXTURE,
     ):
         author_value(
             shader=shader,
@@ -1154,7 +1165,7 @@ def test_create_mesh_shape_keeps_an_omni_pbr_material_with_an_opacity_texture_op
         )
     author_value(
         shader=shader,
-        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        shader_input=OmniPBRInput.OPACITY_CONSTANT,
         value_type=Sdf.ValueTypeNames.Float,
         value=0.1,
     )
@@ -1171,24 +1182,24 @@ def test_create_mesh_shape_cuts_an_omni_pbr_materials_opacity_at_its_threshold(
     opacity, threshold, shown_opacity
 ):
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_PBR
+        OmniPBRShaderReader.shader_identifier
     )
     shader = material_shader(stage)
     author_value(
         shader=shader,
-        shader_input=USDShaderInput.ENABLE_OPACITY,
+        shader_input=OmniPBRInput.ENABLE_OPACITY,
         value_type=Sdf.ValueTypeNames.Bool,
         value=True,
     )
     author_value(
         shader=shader,
-        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        shader_input=OmniPBRInput.OPACITY_CONSTANT,
         value_type=Sdf.ValueTypeNames.Float,
         value=opacity,
     )
     author_value(
         shader=shader,
-        shader_input=USDShaderInput.MDL_OPACITY_THRESHOLD,
+        shader_input=OmniPBRInput.OPACITY_THRESHOLD,
         value_type=Sdf.ValueTypeNames.Float,
         value=threshold,
     )
@@ -1202,7 +1213,7 @@ def test_create_mesh_shape_shows_the_opacity_of_a_preview_surface():
     stage = build_stage_with_a_quad_bound_to_a_preview_surface()
     opacity = author_value(
         shader=material_shader(stage),
-        shader_input=USDShaderInput.OPACITY,
+        shader_input=PreviewSurfaceInput.OPACITY,
         value_type=Sdf.ValueTypeNames.Float,
         value=0.4,
     )
@@ -1218,13 +1229,13 @@ def test_create_mesh_shape_shows_an_omni_glass_pane_as_opaque_as_the_light_it_ho
     surfaces, and its colour (0.9, 0.5, 0.1) lets half of the rest through.
     """
     stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
-        USDSurfaceShaderType.OMNI_GLASS
+        OmniGlassShaderReader.shader_identifier
     )
     shader = material_shader(stage)
-    author_color(shader=shader, input_name=USDShaderInput.GLASS_COLOR)
+    author_color(shader=shader, shader_input=OmniGlassInput.GLASS_COLOR)
     author_value(
         shader=shader,
-        shader_input=USDShaderInput.GLASS_IOR,
+        shader_input=OmniGlassInput.GLASS_IOR,
         value_type=Sdf.ValueTypeNames.Float,
         value=1.5,
     )
