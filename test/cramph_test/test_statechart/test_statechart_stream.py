@@ -515,3 +515,28 @@ def test_a_copy_caught_up_with_what_it_published_itself(
     deliver(publisher=server, receiver=client)
 
     assert client.has_caught_up_with(position=server.latest_published_position)
+
+
+def test_a_copy_that_published_follows_the_next_statechart(
+    client_change_applied_on_the_server: ClientChangeAppliedOnTheServer,
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    An update requires nothing of the streams of a statechart kept in step before, which
+    the receiver counts in its own stream no longer.
+    """
+    server = client_change_applied_on_the_server.server
+    client = client_change_applied_on_the_server.client
+    next_statechart = Statechart(context=statechart_context)
+    client.start_synchronizing(
+        statechart=copy_from_document(statechart=next_statechart)
+    )
+    server.start_synchronizing(statechart=next_statechart)
+    next_statechart.add_node(node=node_arriving_at_once(name="added"))
+    server.publish_changes(tick_count=0)
+
+    deliver(publisher=server, receiver=client)
+
+    assert structure(statechart=client.statechart) == structure(
+        statechart=next_statechart
+    )

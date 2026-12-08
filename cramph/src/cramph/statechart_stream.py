@@ -200,7 +200,8 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
         :return: One update per block :attr:`statechart` made since the last call, the
             last of them also carrying the states, or a single update with the states
             if only they changed. Each requires what this copy applied of the other
-            copies and what the :attr:`required_participants` contain now.
+            copies of :attr:`statechart` and what the :attr:`required_participants`
+            contain now.
         """
         change_blocks = self.statechart.structure_change_recorder.change_blocks
         made_blocks = [
@@ -222,7 +223,11 @@ class StatechartSynchronizer(StreamParticipant, TickingExecutorExtension, ABC):
             return []
         self.published_node_states = node_states
         required_positions = [
-            *self.applied_positions,
+            *(
+                position
+                for position in self.applied_positions
+                if position.origin.model_id == self.statechart.statechart_id
+            ),
             *(
                 position
                 for participant in self.required_participants
