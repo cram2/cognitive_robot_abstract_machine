@@ -14,15 +14,13 @@ import pytest
 
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import PickUpAction
-from coraplex.robot_plans.plan_transformations import LetOnlyTheObjectTouchTheGripper
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveManipulatorAction,
     ParkArmsAction,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
 )
 from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.adapters.package_resolver import CompositePathResolver
@@ -123,7 +121,7 @@ def description_efforts() -> dict[str, float]:
     if not FrankaMobileFR3Duo.is_description_installed():
         pytest.skip("franka_description is not installed")
     description = process_file(
-        CompositePathResolver().resolve(FrankaMobileFR3Duo.get_ros_file_path())
+        CompositePathResolver().resolve(uri=FrankaMobileFR3Duo.get_ros_file_path())
     ).toxml()
     return {
         joint.name: joint.limit.effort
@@ -139,7 +137,9 @@ def description_world() -> World:
     """
     if not FrankaMobileFR3Duo.is_description_installed():
         pytest.skip("franka_description is not installed")
-    return URDFParser.from_file(FrankaMobileFR3Duo.get_ros_file_path()).create_world()
+    return URDFParser.from_file(
+        file_path=FrankaMobileFR3Duo.get_ros_file_path()
+    ).create_world()
 
 
 @pytest.fixture(scope="module")
@@ -149,8 +149,8 @@ def spawned_world() -> World:
     """
     if not FrankaMobileFR3Duo.is_description_installed():
         pytest.skip("franka_description is not installed")
-    world = World.create_with_root_body("map")
-    RobotSpecification(semantic_annotation_type=FrankaMobileFR3Duo).spawn(world)
+    world = World.create_with_root_body(root_body_name="map")
+    RobotSpecification(semantic_annotation_type=FrankaMobileFR3Duo).spawn(world=world)
     return world
 
 
@@ -160,7 +160,9 @@ def robot(spawned_world: World) -> FrankaMobileFR3Duo:
     The robot in a copy of the spawned world of its own.
     """
     world = deepcopy(spawned_world)
-    [robot] = world.get_semantic_annotations_by_type(FrankaMobileFR3Duo)
+    [robot] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3Duo
+    )
     return robot
 
 
@@ -168,7 +170,7 @@ def position_of(world: World, joint: FrankaMobileFR3DuoJoint) -> float:
     """
     :return: The current position of the connection named `joint`.
     """
-    return float(world.get_connection_by_name(joint).position)
+    return float(world.get_connection_by_name(name=joint).position)
 
 
 def tool_frame_position(robot: FrankaMobileFR3Duo, arm) -> np.ndarray:
@@ -176,9 +178,9 @@ def tool_frame_position(robot: FrankaMobileFR3Duo, arm) -> np.ndarray:
     :return: Where the tool frame of `arm`'s gripper stands, in the world's root frame.
     """
     world = robot._world
-    return world.compute_forward_kinematics_np(world.root, arm.end_effector.tool_frame)[
-        :3, 3
-    ]
+    return world.compute_forward_kinematics_np(
+        root=world.root, tip=arm.end_effector.tool_frame
+    )[:3, 3]
 
 
 # %% the description
@@ -259,7 +261,7 @@ def test_the_head_camera_is_the_robot_s_camera_with_the_zed_mini_s_view(
     700 pixels, rises with the spine over its whole travel.
     """
     camera = robot.get_default_camera()
-    spine = robot._world.get_connection_by_name(FrankaMobileFR3DuoJoint.SPINE)
+    spine = robot._world.get_connection_by_name(name=FrankaMobileFR3DuoJoint.SPINE)
 
     assert isinstance(camera, FrankaMobileFR3DuoHeadCamera)
     assert camera.root.parent_connection.parent.name.name == (
@@ -284,11 +286,15 @@ def test_the_head_camera_sees_a_cube_on_a_table_in_front_and_none_behind(
     """
     world = robot._world
     for part in [*robot.all_arms, robot.get_torso_if_specified()]:
-        part.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
-    cube = BodySpecification.box("cube", Scale(CUBE_EDGE, CUBE_EDGE, CUBE_EDGE)).spawn(
-        world,
-        parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
-            x, 0.15, TABLE_HEIGHT + CUBE_EDGE / 2
+        part.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
+    cube = BodySpecification.box(
+        name="cube", scale=Scale(x=CUBE_EDGE, y=CUBE_EDGE, z=CUBE_EDGE)
+    ).spawn(
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=x, y=0.15, z=TABLE_HEIGHT + CUBE_EDGE / 2
         ),
     )
 
@@ -299,20 +305,27 @@ def test_the_parked_spine_lifts_the_camera_to_see_the_table_it_does_not_see_lowe
     robot: FrankaMobileFR3Duo,
 ):
     """
-    With the spine lowered, the camera, pitched down, looks below the top of a table
-    0.75 m high; parked, it sees the middle of the table.
+    With the spine lowered, the camera, pitched down, looks below a cube above the
+    middle of a table 0.75 m high; parked, it sees the cube.
     """
     world = robot._world
     camera = robot.get_default_camera()
     torso = robot.get_torso_if_specified()
-    middle_of_the_table = Point3(
-        TABLE_FRONT_EDGE + 0.3, 0.0, TABLE_HEIGHT + 0.15, reference_frame=world.root
+    cube = BodySpecification.box(
+        name="cube", scale=Scale(x=CUBE_EDGE, y=CUBE_EDGE, z=CUBE_EDGE)
+    ).spawn(
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=TABLE_FRONT_EDGE + 0.3, y=0.0, z=TABLE_HEIGHT + 0.15
+        ),
     )
 
-    torso.get_joint_state_by_type(TorsoState.LOW).apply_to(world)
-    seen_lowered = camera.is_in_field_of_view(point=middle_of_the_table)
-    torso.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
-    seen_parked = camera.is_in_field_of_view(point=middle_of_the_table)
+    torso.get_joint_state_by_type(state_type=TorsoState.LOW).apply_to(world=world)
+    seen_lowered = VisibleTo(entity=cube, camera=camera)()
+    torso.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+        world=world
+    )
+    seen_parked = VisibleTo(entity=cube, camera=camera)()
 
     assert (seen_lowered, seen_parked) == (False, True)
 
@@ -330,7 +343,9 @@ def test_the_parked_spine_lifts_the_camera_to_see_the_table_it_does_not_see_lowe
 def test_each_arm_spans_its_seven_joints_and_ends_in_a_franka_hand(
     robot: FrankaMobileFR3Duo, arm_type: type, side: FrankaMobileFR3DuoSide
 ):
-    [arm] = robot._world.get_semantic_annotations_by_type(arm_type)
+    [arm] = robot._world.get_semantic_annotations_by_type(
+        semantic_annotation_type=arm_type
+    )
     arm_joints = [
         connection.name.name
         for connection in arm.connections
@@ -359,8 +374,8 @@ def test_an_open_franka_hand_stands_eight_centimetres_wide(
     """
     for arm in robot.all_arms:
         gripper = arm.end_effector
-        opened = gripper.get_joint_state_by_type(GripperState.OPEN)
-        closed = gripper.get_joint_state_by_type(GripperState.CLOSE)
+        opened = gripper.get_joint_state_by_type(state_type=GripperState.OPEN)
+        closed = gripper.get_joint_state_by_type(state_type=GripperState.CLOSE)
         assert list(opened.target_values) == [0.04, 0.04]
         assert list(closed.target_values) == [0.0, 0.0]
         assert gripper.separation_when_open == pytest.approx(0.08, abs=0.005)
@@ -370,11 +385,15 @@ def test_an_open_franka_hand_stands_eight_centimetres_wide(
 
 
 def test_the_spine_lifts_the_arms_within_its_travel(robot: FrankaMobileFR3Duo):
-    [torso] = robot._world.get_semantic_annotations_by_type(FrankaMobileFR3DuoTorso)
-    spine = robot._world.get_connection_by_name(FrankaMobileFR3DuoJoint.SPINE)
+    [torso] = robot._world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoTorso
+    )
+    spine = robot._world.get_connection_by_name(name=FrankaMobileFR3DuoJoint.SPINE)
     limits = spine.dof.limits
     heights = {
-        state_type: torso.get_joint_state_by_type(state_type).target_values[0]
+        state_type: torso.get_joint_state_by_type(state_type=state_type).target_values[
+            0
+        ]
         for state_type in (TorsoState.LOW, TorsoState.MID, TorsoState.HIGH)
     }
 
@@ -393,7 +412,7 @@ def test_no_joint_moves_faster_than_its_description_allows(
     The annotation only slows joints down, never speeds one up beyond Franka's limits.
     """
     for connection in robot._one_dof_connections:
-        described = description_world.get_connection_by_name(connection.name.name)
+        described = description_world.get_connection_by_name(name=connection.name.name)
         assert (
             connection.dof.limits.upper.velocity <= described.dof.limits.upper.velocity
         ), connection.name.name
@@ -404,8 +423,8 @@ def test_the_arms_keep_franka_s_position_limits(
 ):
     for side in FrankaMobileFR3DuoSide:
         for joint in FrankaMobileFR3DuoJoint.arm_joints(side=side):
-            annotated = robot._world.get_connection_by_name(joint).dof.limits
-            described = description_world.get_connection_by_name(joint).dof.limits
+            annotated = robot._world.get_connection_by_name(name=joint).dof.limits
+            described = description_world.get_connection_by_name(name=joint).dof.limits
             assert annotated.lower.position == described.lower.position
             assert annotated.upper.position == described.upper.position
 
@@ -415,7 +434,7 @@ def test_the_arms_keep_franka_s_position_limits(
 
 def test_the_park_postures_lie_within_the_joint_limits(robot: FrankaMobileFR3Duo):
     for arm in robot.all_arms:
-        park = arm.get_joint_state_by_type(StaticJointState.PARK)
+        park = arm.get_joint_state_by_type(state_type=StaticJointState.PARK)
         for connection, position in zip(park.connections, park.target_values):
             limits = connection.dof.limits
             assert limits.lower.position < position < limits.upper.position
@@ -423,7 +442,9 @@ def test_the_park_postures_lie_within_the_joint_limits(robot: FrankaMobileFR3Duo
 
 def test_the_parked_robot_does_not_collide_with_itself(robot: FrankaMobileFR3Duo):
     for arm in robot.all_arms:
-        arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(robot._world)
+        arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=robot._world
+        )
     robot._world.collision_manager.update_collision_matrix()
 
     assert not robot.is_in_collision
@@ -436,7 +457,7 @@ def test_parking_moves_both_arms_into_their_park_posture(robot: FrankaMobileFR3D
     run_plan(ParkArmsAction(arms=robot.all_arms), robot_extensions(robot))
 
     for arm in robot.all_arms:
-        park = arm.get_joint_state_by_type(StaticJointState.PARK)
+        park = arm.get_joint_state_by_type(state_type=StaticJointState.PARK)
         for connection, position in zip(park.connections, park.target_values):
             assert float(connection.position) == pytest.approx(
                 position, abs=PARK_TOLERANCE
@@ -457,10 +478,18 @@ def test_each_arm_reaches_a_point_in_front_of_the_robot(
     """
     world = robot._world
     for part in [*robot.all_arms, robot.get_torso_if_specified()]:
-        part.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
-    [arm] = world.get_semantic_annotations_by_type(arm_type)
-    goal = Pose.from_xyz_rpy(
-        0.82, lateral_offset, 0.8, np.pi, 0.0, 0.0, reference_frame=world.root
+        part.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
+    [arm] = world.get_semantic_annotations_by_type(semantic_annotation_type=arm_type)
+    goal = Pose3Dimensional.from_xyz_rpy(
+        x=0.82,
+        y=lateral_offset,
+        z=0.8,
+        roll=np.pi,
+        pitch=0.0,
+        yaw=0.0,
+        reference_frame=world.root,
     )
 
     run_plan(MoveManipulatorAction(arm=arm, goal_pose=goal), robot_extensions(robot))
@@ -480,30 +509,34 @@ def cube_on_a_table(robot: FrankaMobileFR3Duo) -> Statue:
     """
     world = robot._world
     BodySpecification.box(
-        "table",
-        Scale(0.6, 1.2, TABLE_HEIGHT),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(z=TABLE_HEIGHT / 2),
+        name="table",
+        scale=Scale(x=0.6, y=1.2, z=TABLE_HEIGHT),
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            z=TABLE_HEIGHT / 2
+        ),
     ).spawn(
-        world,
-        parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
-            TABLE_FRONT_EDGE + 0.3, 0, 0
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=TABLE_FRONT_EDGE + 0.3, y=0, z=0
         ),
     )
     cube = BodySpecification.box(
-        "cube",
-        Scale(CUBE_EDGE, CUBE_EDGE, CUBE_EDGE),
+        name="cube",
+        scale=Scale(x=CUBE_EDGE, y=CUBE_EDGE, z=CUBE_EDGE),
         connection_specification=Connection6DoFSpecification(),
     ).spawn(
-        world,
-        parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
-            0.82, 0.15, TABLE_HEIGHT + CUBE_EDGE / 2
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.82, y=0.15, z=TABLE_HEIGHT + CUBE_EDGE / 2
         ),
     )
     with world.modify_world():
         graspable = Statue(root=cube)
-        world.add_semantic_annotation(graspable)
+        world.add_semantic_annotation(semantic_annotation=graspable)
     for arm in robot.all_arms:
-        arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+        arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
     return graspable
 
 
@@ -519,10 +552,10 @@ def test_each_hand_picks_a_cube_off_a_table_avoiding_collisions(
     distance from the table.
     """
     world = robot._world
-    [arm] = world.get_semantic_annotations_by_type(arm_type)
+    [arm] = world.get_semantic_annotations_by_type(semantic_annotation_type=arm_type)
     from_above = GraspCandidate(
-        cube_on_a_table,
-        Pose.from_xyz_rpy(
+        graspable=cube_on_a_table,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
             z=CUBE_EDGE / 2,
             pitch=np.pi / 2,
             reference_frame=cube_on_a_table.root,
@@ -533,12 +566,11 @@ def test_each_hand_picks_a_cube_off_a_table_avoiding_collisions(
         PickUpAction(grasp_candidate=from_above, arm=arm),
         robot_extensions(robot),
         collision_avoidance=True,
-        plan_adaptations=[LetOnlyTheObjectTouchTheGripper()],
     )
 
-    cube_height = world.compute_forward_kinematics_np(world.root, cube_on_a_table.root)[
-        2, 3
-    ]
+    cube_height = world.compute_forward_kinematics_np(
+        root=world.root, tip=cube_on_a_table.root
+    )[2, 3]
     assert cube_height > TABLE_HEIGHT + CUBE_EDGE / 2 + 0.05
 
 
@@ -562,7 +594,7 @@ def test_every_arm_hand_and_spine_joint_is_servoed_within_franka_s_effort_limits
         FrankaMobileFR3DuoJoint.SPINE,
     ]
     for joint in servoed:
-        connection = world.get_connection_by_name(joint)
+        connection = world.get_connection_by_name(name=joint)
         [servo] = [
             actuator
             for actuator in world.actuators
@@ -576,9 +608,9 @@ def test_the_physics_carries_every_body_standing_on_the_base(
     robot: FrankaMobileFR3Duo,
 ):
     for body in robot.mobile_base.bodies:
-        assert body.get_simulator_property_of_type(GravityCompensation) == (
-            GravityCompensation(fraction=1.0)
-        ), body.name.name
+        assert body.get_simulator_property_of_type(
+            property_type=GravityCompensation
+        ) == (GravityCompensation(fraction=1.0)), body.name.name
 
 
 @pytest.mark.skipif(
@@ -589,18 +621,20 @@ def test_the_servos_hold_the_parked_arms_and_the_spine_in_physics(
 ):
     world = robot._world
     for arm in robot.all_arms:
-        arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+        arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
     world.notify_state_change()
     tool_frames = [arm.end_effector.tool_frame for arm in robot.all_arms]
     parked = [
-        world.compute_forward_kinematics_np(world.root, frame)[:3, 3]
+        world.compute_forward_kinematics_np(root=world.root, tip=frame)[:3, 3]
         for frame in tool_frames
     ]
 
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
     try:
-        simulation.step_simulation(timedelta(seconds=3))
+        simulation.step_simulation(duration=timedelta(seconds=3))
         simulated = [
             simulation.simulator.get_body_position(body_name=frame.name.name).result
             for frame in tool_frames
@@ -617,7 +651,9 @@ def test_the_servos_hold_the_parked_arms_and_the_spine_in_physics(
 )
 def test_the_base_drives_to_where_it_is_sent_in_physics(robot: FrankaMobileFR3Duo):
     world = robot._world
-    goal = Pose.from_xyz_rpy(0.5, 0.2, 0.0, yaw=0.3, reference_frame=world.root)
+    goal = Pose3Dimensional.from_xyz_rpy(
+        x=0.5, y=0.2, z=0.0, yaw=0.3, reference_frame=world.root
+    )
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
     try:
@@ -627,7 +663,7 @@ def test_the_base_drives_to_where_it_is_sent_in_physics(robot: FrankaMobileFR3Du
     finally:
         simulation.stop_simulation()
 
-    world_T_base = world.compute_forward_kinematics_np(world.root, robot.root)
+    world_T_base = world.compute_forward_kinematics_np(root=world.root, tip=robot.root)
     assert world_T_base[:2, 3].tolist() == pytest.approx([0.5, 0.2], abs=0.02)
 
 
@@ -640,12 +676,16 @@ def test_the_physics_moves_the_base_with_the_drive(robot: FrankaMobileFR3Duo):
     the drive moves it, so the arms reach in physics where the plan reaches.
     """
     world = robot._world
-    robot.drive.origin = HomogeneousTransformationMatrix.from_xyz_rpy(-0.6, -0.2, 0.0)
-    goal = Pose.from_xyz_rpy(0.0, 0.0, 0.0, reference_frame=world.root)
+    robot.drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=-0.6, y=-0.2, z=0.0
+    )
+    goal = Pose3Dimensional.from_xyz_rpy(
+        x=0.0, y=0.0, z=0.0, reference_frame=world.root
+    )
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
     try:
-        simulation.step_simulation(timedelta(seconds=0.1))
+        simulation.step_simulation(duration=timedelta(seconds=0.1))
         started = list(
             simulation.simulator.get_body_position(
                 body_name=robot.root.name.name
@@ -661,7 +701,7 @@ def test_the_physics_moves_the_base_with_the_drive(robot: FrankaMobileFR3Duo):
         simulation.stop_simulation()
 
     assert list(started[:2]) == pytest.approx([-0.6, -0.2], abs=HOLDING_TOLERANCE)
-    world_T_base = world.compute_forward_kinematics_np(world.root, robot.root)
+    world_T_base = world.compute_forward_kinematics_np(root=world.root, tip=robot.root)
     assert list(simulated[:2]) == pytest.approx(
         world_T_base[:2, 3].tolist(), abs=HOLDING_TOLERANCE
     )

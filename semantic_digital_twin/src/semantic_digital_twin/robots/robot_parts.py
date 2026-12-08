@@ -230,7 +230,7 @@ class HasRobotParts(ABC):
                     continue
 
                 part = field_type.setup_default_configuration_in_world_below_robot_root(
-                    self.root
+                    robot_root=self.root
                 )
                 setattr(self, field_name, part)
                 # Recursive call to trigger initialization for child part's fields
@@ -268,7 +268,7 @@ class HasRobotParts(ABC):
 
                 part = (
                     concrete_type.setup_default_configuration_in_world_below_robot_root(
-                        self.root
+                        robot_root=self.root
                     )
                 )
                 current_list.append(part)

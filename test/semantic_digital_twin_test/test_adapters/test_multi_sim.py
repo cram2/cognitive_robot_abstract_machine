@@ -2083,23 +2083,13 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
 
 def _build_body_with_meshes(tmp_path, visual_mesh: str, collision_mesh: str):
     """
-    :return: The model compiled from a world holding one body with these meshes.
+    :return: The model compiled from :func:`_world_with_meshes`.
     """
-    world = World()
-    with world.modify_world():
-        root = Body(name=PrefixedName("root"))
-        world.add_body(root)
-        body = Body(
-            name=PrefixedName("meshed"),
-            visual=ShapeCollection([Mesh(filename=visual_mesh, scale=Scale(1, 1, 1))]),
-            collision=ShapeCollection(
-                [Mesh(filename=collision_mesh, scale=Scale(1, 1, 1))]
-            ),
-        )
-        world.add_kinematic_structure_entity(body)
-        world.add_connection(FixedConnection(parent=root, child=body))
     builder = MujocoBuilder()
-    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+    builder.build_world(
+        world=_world_with_meshes(visual_file=visual_mesh, collision_file=collision_mesh),
+        file_path=str(tmp_path / "scene.xml"),
+    )
     return builder.spec.compile()
 
 
