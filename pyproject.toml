@@ -47,8 +47,6 @@ dev = [
     "mypy>=1.8",
     "krrood-development-tools>=26.11.0",
     "krrood-probabilistic-models[gui]>=26.11.0",
-    # cramera's laboratory plugin, whose bundle cramera-bridge's laboratory tests read
-    "cramera-laboratory==1.0.0",
 ]
 
 ros = [
@@ -163,7 +161,6 @@ krrood_synchronization = { workspace = true }
 # to an index: they are installed from the cramera repository at the commit named here.
 cramera          = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/viewer", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
 cramera-protocol = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/protocol", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
-cramera-laboratory = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/plugins/laboratory", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
 krrood_image          = { workspace = true }
 
 [tool.poetry]

@@ -149,14 +149,13 @@ holding (the viewer can turn holding on), `--port` (8765 by default) is where it
 published, and `--name` the name its recording is saved under.
 
 ```bash
-python -m cramera_bridge.demos.query_stepping --bundle ~/.cramera/scenes/aicor_medical_lab
 python -m cramera_bridge.demos.garmi_apartment --step-queries --name garmi_run_1
 curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8765/query_steps/next
 ```
 
 Only the task's own queries are stepped: those asked on the run's thread by code outside
-the CRAM workspace, such as `VesselTransferDemo` finding its robot, the bench's handles
-and its vessel, and the parts a plan leaves open, which coraplex grounds through the
+the CRAM workspace, such as a task demo finding its robot and the objects it handles,
+and the parts a plan leaves open, which coraplex grounds through the
 `query_backend` of the context's `StatementGrounding`. What CRAM's packages ask for their own purposes, such as a
 robot part finding its robot or the world reasoner's rules, is answered without a step.
 Each query is held where it is asked and again where its answering ends; a part a plan
