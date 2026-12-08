@@ -120,10 +120,10 @@ def test_a_run_ending_with_a_known_refusal_is_read_as_refused():
     )
 
 
-def test_a_run_whose_knowledge_contradicts_its_graph_is_read_as_refused():
-    output = "KnowledgeContradictsLearnedStructure: V1 → V0: directed against\n"
+def test_a_run_whose_graph_breaks_the_edge_constraints_is_read_as_refused():
+    output = "LearnedGraphViolatesEdgeConstraints: V1 → V0: directed a forbidden way\n"
 
     assert (
         RefusalReason.found_in(output=output)
-        is RefusalReason.KNOWLEDGE_CONTRADICTS_LEARNED_STRUCTURE
+        is RefusalReason.LEARNED_GRAPH_VIOLATES_EDGE_CONSTRAINTS
     )

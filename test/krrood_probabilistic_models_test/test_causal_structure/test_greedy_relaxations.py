@@ -1,6 +1,6 @@
 """
-Tests for greedy relaxations of the sparsest permutation, and for domain knowledge that
-contradicts a graph a score-based search found.
+Tests for greedy relaxations of the sparsest permutation, and for a graph a score-based
+search found that breaks the required or forbidden edges.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import
     KnownEdge,
 )
 from krrood.probabilistic_models.causal_structure.exceptions import (
-    KnowledgeContradictionKind,
-    KnowledgeContradictsLearnedStructure,
+    EdgeConstraintViolationKind,
+    LearnedGraphViolatesEdgeConstraints,
     TooFewVariablesToScore,
 )
 from krrood.probabilistic_models.causal_structure.graph import GraphEdge
@@ -117,7 +117,7 @@ def test_the_learned_fork_supplies_the_confounder():
     )
 
 
-# %% knowledge that contradicts the found graph
+# %% a found graph that breaks the required or forbidden edges
 
 
 @pytest.fixture(
@@ -128,7 +128,8 @@ def test_the_learned_fork_supplies_the_confounder():
 )
 def score_based_learner(request: pytest.FixtureRequest) -> ScoreBasedStructureLearner:
     """
-    :return: Each learner that applies the knowledge after its search.
+    :return: Each learner that applies the required and forbidden edges after its
+        search.
     """
     return request.param()
 
@@ -138,11 +139,11 @@ def score_based_learner(request: pytest.FixtureRequest) -> ScoreBasedStructureLe
     [
         (
             DomainCausalKnowledge(tiers=[["C"], ["A", "B"]]),
-            KnowledgeContradictionKind.EDGE_AGAINST_KNOWLEDGE,
+            EdgeConstraintViolationKind.FORBIDDEN_DIRECTION,
         ),
         (
             DomainCausalKnowledge(required_edges=[KnownEdge(parent="A", child="B")]),
-            KnowledgeContradictionKind.REQUIRED_EDGE_MISSING,
+            EdgeConstraintViolationKind.REQUIRED_EDGE_MISSING,
         ),
         (
             DomainCausalKnowledge(
@@ -151,17 +152,17 @@ def score_based_learner(request: pytest.FixtureRequest) -> ScoreBasedStructureLe
                     KnownEdge(parent="C", child="A"),
                 ]
             ),
-            KnowledgeContradictionKind.ADJACENCY_FORBIDDEN_BOTH_WAYS,
+            EdgeConstraintViolationKind.ADJACENCY_FORBIDDEN_BOTH_WAYS,
         ),
     ],
     ids=["compelled_edge_against_tiers", "required_edge_absent", "forbidden_both_ways"],
 )
-def test_knowledge_contradicting_the_found_collider_raises(
+def test_a_found_collider_that_breaks_the_edge_constraints_raises(
     score_based_learner: ScoreBasedStructureLearner,
     domain_knowledge: DomainCausalKnowledge,
-    kind: KnowledgeContradictionKind,
+    kind: EdgeConstraintViolationKind,
 ):
-    with pytest.raises(KnowledgeContradictsLearnedStructure) as raised:
+    with pytest.raises(LearnedGraphViolatesEdgeConstraints) as raised:
         graph_of(collider(), score_based_learner, domain_knowledge)
 
-    assert kind in {contradiction.kind for contradiction in raised.value.contradictions}
+    assert kind in {violation.kind for violation in raised.value.violations}

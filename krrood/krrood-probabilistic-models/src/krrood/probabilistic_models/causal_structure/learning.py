@@ -60,9 +60,9 @@ from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import
 )
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.causal_structure.exceptions import (
-    KnowledgeContradiction,
-    KnowledgeContradictionKind,
-    KnowledgeContradictsLearnedStructure,
+    EdgeConstraintViolation,
+    EdgeConstraintViolationKind,
+    LearnedGraphViolatesEdgeConstraints,
     QuerySpansSeveralParts,
     TooFewVariablesToScore,
     UnsupportedKnowledgeUnderLatentConfounding,
@@ -328,44 +328,45 @@ class DiscretizedTableStructureLearner(
         :return: Its edges, those it leaves undirected oriented by the knowledge, followed
             by the orientations they imply: the maximally oriented graph
             :cite:p:`meek1995causal,perkovic2017interpreting`.
-        :raises KnowledgeContradictsLearnedStructure: If the knowledge contradicts the
-            graph, which then stands for no directed graph that obeys it.
+        :raises LearnedGraphViolatesEdgeConstraints: If the graph breaks the required
+            or forbidden edges, so that it stands for no directed graph that keeps them.
         """
         graph = CausalLearnGraph(len(nodes), [node.name for node in nodes])
         graph.G = equivalence_class
         orient_by_background_knowledge(graph, domain_knowledge)
         edges = cls.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
-        contradictions = cls.knowledge_contradictions(
+        violations = cls.edge_constraint_violations(
             edges=edges, nodes=nodes, domain_knowledge=domain_knowledge
         )
-        if contradictions:
-            raise KnowledgeContradictsLearnedStructure(contradictions=contradictions)
+        if violations:
+            raise LearnedGraphViolatesEdgeConstraints(violations=violations)
         return edges
 
     @staticmethod
-    def knowledge_contradictions(
+    def edge_constraint_violations(
         *,
         edges: list[GraphEdge],
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
-    ) -> list[KnowledgeContradiction]:
+    ) -> list[EdgeConstraintViolation]:
         """
-        :param edges: Edges oriented by the knowledge.
+        :param edges: Edges oriented by the required and forbidden edges.
         :param nodes: The nodes they join.
-        :param domain_knowledge: What is known about the nodes in advance.
-        :return: Every directed edge the knowledge forbids, every required edge that is
+        :param domain_knowledge: The required and forbidden edges, the tiers among
+            them.
+        :return: Every directed edge that is forbidden, every required edge that is
             missing or reversed, and every adjacent pair forbidden both ways.
         """
         node_of = {node.name: CausalLearnNode(node.name) for node in nodes}
-        contradictions = []
+        violations = []
         for edge in edges:
             first, second = node_of[edge.first.name], node_of[edge.second.name]
             if edge.is_directed and domain_knowledge.is_forbidden(
                 node_of[edge.parent.name], node_of[edge.child.name]
             ):
-                contradictions.append(
-                    KnowledgeContradiction(
-                        kind=KnowledgeContradictionKind.EDGE_AGAINST_KNOWLEDGE,
+                violations.append(
+                    EdgeConstraintViolation(
+                        kind=EdgeConstraintViolationKind.FORBIDDEN_DIRECTION,
                         first=edge.parent.name,
                         second=edge.child.name,
                     )
@@ -373,9 +374,9 @@ class DiscretizedTableStructureLearner(
             if domain_knowledge.is_forbidden(
                 first, second
             ) and domain_knowledge.is_forbidden(second, first):
-                contradictions.append(
-                    KnowledgeContradiction(
-                        kind=KnowledgeContradictionKind.ADJACENCY_FORBIDDEN_BOTH_WAYS,
+                violations.append(
+                    EdgeConstraintViolation(
+                        kind=EdgeConstraintViolationKind.ADJACENCY_FORBIDDEN_BOTH_WAYS,
                         first=edge.first.name,
                         second=edge.second.name,
                     )
@@ -384,9 +385,9 @@ class DiscretizedTableStructureLearner(
             (edge.parent.name, edge.child.name) for edge in edges if edge.is_directed
         }
         adjacent = {frozenset((edge.first.name, edge.second.name)) for edge in edges}
-        contradictions.extend(
-            KnowledgeContradiction(
-                kind=KnowledgeContradictionKind.REQUIRED_EDGE_MISSING,
+        violations.extend(
+            EdgeConstraintViolation(
+                kind=EdgeConstraintViolationKind.REQUIRED_EDGE_MISSING,
                 first=parent.get_name(),
                 second=child.get_name(),
             )
@@ -397,7 +398,7 @@ class DiscretizedTableStructureLearner(
             if frozenset((parent.get_name(), child.get_name())) not in adjacent
             or (child.get_name(), parent.get_name()) in directed
         )
-        return contradictions
+        return violations
 
     @staticmethod
     def read_adjacency_matrix(
@@ -459,13 +460,13 @@ class PeterClarkStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
 @dataclass(kw_only=True)
 class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], ABC):
     """
-    Searches for the equivalence class of the best score, then orients it by the domain
-    causal knowledge.
+    Searches for the equivalence class of the best score, then orients it by the
+    required and forbidden edges, the tiers among them.
 
     .. note::
-        The knowledge does not restrict the search. It orients the edges the search
-        leaves undirected, followed by the orientations they imply
-        :cite:p:`meek1995causal`; knowledge that contradicts the found graph raises.
+        These edges do not restrict the search. They orient the edges the search leaves
+        undirected, followed by the orientations they imply :cite:p:`meek1995causal`; a
+        found graph that breaks them raises.
     """
 
     score: GraphScore = GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM
@@ -490,8 +491,8 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
         """
         :raises TooFewVariablesToScore: If there are fewer than
             :attr:`minimum_variable_count` nodes.
-        :raises KnowledgeContradictsLearnedStructure: If the knowledge contradicts the
-            found graph.
+        :raises LearnedGraphViolatesEdgeConstraints: If the found graph breaks the
+            required or forbidden edges.
         """
         if len(nodes) < self.minimum_variable_count:
             raise TooFewVariablesToScore(len(nodes), self.minimum_variable_count)

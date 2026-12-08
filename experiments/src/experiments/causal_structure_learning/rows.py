@@ -24,7 +24,7 @@ from enum import StrEnum
 
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EquivalenceClassTooLarge,
-    KnowledgeContradictsLearnedStructure,
+    LearnedGraphViolatesEdgeConstraints,
 )
 
 from experiments.experiment_definitions import ExperimentResult, RunStatus
@@ -42,11 +42,11 @@ class RefusalReason(StrEnum):
     The learned graph stands for more directed graphs than identification enumerates.
     """
 
-    KNOWLEDGE_CONTRADICTS_LEARNED_STRUCTURE = (
-        KnowledgeContradictsLearnedStructure.__name__
+    LEARNED_GRAPH_VIOLATES_EDGE_CONSTRAINTS = (
+        LearnedGraphViolatesEdgeConstraints.__name__
     )
     """
-    The domain knowledge contradicts the graph the learner's search found.
+    The graph the learner's search found breaks the required or forbidden edges.
     """
 
     @classmethod

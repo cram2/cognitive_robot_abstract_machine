@@ -187,12 +187,13 @@ class TooFewVariablesToScore(ProbabilisticModelException):
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
 
 
-class KnowledgeContradictionKind(StrEnum):
+class EdgeConstraintViolationKind(StrEnum):
     """
-    How domain knowledge can contradict a graph learned without it.
+    How a graph learned without the required and forbidden edges can break them, the
+    tiers counting as the edges they forbid.
     """
 
-    EDGE_AGAINST_KNOWLEDGE = "directed against the knowledge"
+    FORBIDDEN_DIRECTION = "directed a forbidden way"
     """
     A directed edge the tiers or the forbidden edges rule out.
     """
@@ -209,19 +210,19 @@ class KnowledgeContradictionKind(StrEnum):
 
 
 @dataclass(kw_only=True)
-class KnowledgeContradiction:
+class EdgeConstraintViolation:
     """
-    One pair of nodes where domain knowledge contradicts a learned graph.
+    One pair of nodes where a learned graph breaks the required or forbidden edges.
     """
 
-    kind: KnowledgeContradictionKind
+    kind: EdgeConstraintViolationKind
     """
-    How the knowledge contradicts the graph.
+    How the graph breaks them.
     """
 
     first: str
     """
-    The name of the cause the knowledge or the graph names first.
+    The name of the cause the constraint or the graph names first.
     """
 
     second: str
@@ -231,34 +232,34 @@ class KnowledgeContradiction:
 
     def __str__(self) -> str:
         """
-        :return: The pair as an edge from the first node, and how it contradicts.
+        :return: The pair as an edge from the first node, and how it breaks them.
         """
         return f"{self.first} → {self.second}: {self.kind}"
 
 
 @dataclass(kw_only=True)
-class KnowledgeContradictsLearnedStructure(ProbabilisticModelException):
+class LearnedGraphViolatesEdgeConstraints(ProbabilisticModelException):
     """
-    Raised when domain knowledge applied after a search contradicts the graph it found,
-    which then stands for no directed graph that obeys the knowledge.
+    Raised when the graph a search found breaks the required and forbidden edges applied
+    after it, so that it stands for no directed graph that keeps them.
     """
 
-    contradictions: list[KnowledgeContradiction]
+    violations: list[EdgeConstraintViolation]
     """
-    Every pair where the knowledge contradicts the graph.
+    Every pair where the graph breaks them.
     """
 
     def error_message(self) -> str:
         return (
-            "The domain knowledge contradicts the learned graph: "
-            + "; ".join(str(contradiction) for contradiction in self.contradictions)
+            "The learned graph breaks the required and forbidden edges: "
+            + "; ".join(str(violation) for violation in self.violations)
             + "."
         )
 
     def suggest_correction(self) -> str:
         return (
-            "Revise the knowledge, or learn with the Peter-Clark algorithm, whose "
-            "search obeys it."
+            "Revise the required and forbidden edges or the tiers, or learn with the "
+            "Peter-Clark algorithm, whose search keeps them."
         )
 
 
