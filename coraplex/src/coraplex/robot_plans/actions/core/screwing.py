@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from coraplex.robot_plans.actions.base import (
     GoalAction,
@@ -25,6 +25,7 @@ from coraplex.robot_plans.actions.core.exceptions import (
     UnsupportedScrewConnection,
 )
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
+from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.mixins import (
     GraspPoseSequence,
     HasAllowGripperCollisionParameter,
@@ -32,28 +33,16 @@ from coraplex.robot_plans.mixins import (
     HasArmParameter,
     HasGraspApproach,
     HasGraspCandidateParameter,
-    HasGraspableParameter,
-    HasMaxReleaseOpeningVelocityParameter,
-    HasPlacingCruiseLinearVelocityParameter,
-    HasRetractCruiseLinearVelocityParameter,
-    HasTransportCruiseLinearVelocityParameter,
-    HasVariablePoses,
     MovesToolCenterPoint,
     OperatesGripper,
-    ReattachesBranches,
 )
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
-from cramph.world_access import WorldAccess
-from giskardpy.motion_statechart.mixins import (
-    HasCruiseLinearVelocityParameter,
-    HasGoalPoseParameter,
-)
+from giskardpy.motion_statechart.mixins import HasCruiseLinearVelocityParameter
 from giskardpy.motion_statechart.tasks.cartesian_tasks import HoldPose
 from giskardpy.motion_statechart.tasks.grasped_mechanism import (
     ArticulateGraspedMechanism,
 )
-from krrood.patterns.field_metadata import JSONMetadata
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Pose3Dimensional,
@@ -70,10 +59,7 @@ from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
 )
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
-from semantic_digital_twin.world_description.world_entity import (
-    Body,
-    KinematicStructureEntity,
-)
+from semantic_digital_twin.world_description.world_entity import Body
 
 # %% joint-driven screwing actions
 
@@ -112,23 +98,22 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
             connection is not a helical :class:`ScrewAxisConnection`.
         """
-        world = self.screw_body._world
-        entity: KinematicStructureEntity = self.screw_body
-        while (
-            world is not None
-            and entity != world.root
-            and entity.parent_connection is not None
+        if self.screw_body._world is None:
+            raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
+        try:
+            connection = self.screw_body.get_first_parent_connection_of_type(
+                connection_type=ActiveConnection1DOF
+            )
+        except ValueError as error:
+            raise MissingSingleDegreeOfFreedomConnection(
+                body=self.screw_body
+            ) from error
+        if (
+            not isinstance(connection, ScrewAxisConnection)
+            or not connection.behaves_like_a_helical_connection
         ):
-            connection = entity.parent_connection
-            if isinstance(connection, ActiveConnection1DOF):
-                if (
-                    not isinstance(connection, ScrewAxisConnection)
-                    or not connection.behaves_like_a_helical_connection
-                ):
-                    raise UnsupportedScrewConnection(connection=connection)
-                return connection
-            entity = connection.parent
-        raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
+            raise UnsupportedScrewConnection(connection=connection)
+        return connection
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
@@ -379,21 +364,7 @@ class ScrewWithToolAction(ScrewThreadAction):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class InsertScrewAction(
-    MovesToolCenterPoint,
-    OperatesGripper,
-    ReattachesBranches,
-    HasVariablePoses,
-    SequentialAction,
-    HasArmParameter,
-    HasGraspableParameter,
-    HasGoalPoseParameter,
-    HasGraspApproach,
-    HasPlacingCruiseLinearVelocityParameter,
-    HasTransportCruiseLinearVelocityParameter,
-    HasMaxReleaseOpeningVelocityParameter,
-    HasRetractCruiseLinearVelocityParameter,
-):
+class InsertScrewAction(PlaceAction):
     """
     Sets :attr:`graspable` into :attr:`goal_pose`, reattaches it to :attr:`counterpart`,
     optionally turns it by hand, then releases and withdraws.
@@ -418,28 +389,14 @@ class InsertScrewAction(
     Revolutions the screw stands inwards after turning by hand.
     """
 
-    _tool_goals: GraspPoseSequence | None = field(
-        default=None,
-        init=False,
-        repr=False,
-        metadata=JSONMetadata(serialize=True).as_dict(),
-    )
-    """
-    The tool frame goals releasing the screw into its hole, set to the release of the
-    grasp measured when this insertion starts.
-
-    Sent along with the insertion, because a receiver does not expand it again.
-    """
-
-    def create_temporary_collision_rules(self) -> list[CollisionRule]:
+    def create_steps(self) -> list[StatechartNode]:
         """
         Differs from
-        :meth:`~coraplex.robot_plans.actions.base.Action.create_temporary_collision_rules`
-        by allowing :attr:`arm`'s end effector to touch the hole surroundings.
+        :meth:`~coraplex.robot_plans.actions.core.placing.PlaceAction.create_steps` by
+        reattaching :attr:`graspable` to :attr:`counterpart` before letting go,
+        optionally turning it by hand with :class:`ScrewJointAction`, and holding the
+        current pose while opening the gripper.
         """
-        return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
-
-    def create_steps(self) -> list[StatechartNode]:
         end_effector = self.arm.end_effector
         reference_frame = self.goal_pose.reference_frame
         self._tool_goals = GraspPoseSequence(
@@ -473,7 +430,6 @@ class InsertScrewAction(
                     screw_body=screw,
                     arm=self.arm,
                     turns=self.hand_turns,
-                    allow_gripper_collision=True,
                 )
             )
         steps.extend(
@@ -486,6 +442,8 @@ class InsertScrewAction(
                                 finger_velocity=self.max_release_opening_velocity,
                             )
                         ),
+                        # HoldPose keeps the gripper at its turned orientation rather
+                        # than snapping back to _tool_goals.grasp after ScrewJointAction.
                         HoldPose(
                             kinematic_chain=KinematicChain(
                                 root=self.controlled_root,
@@ -502,42 +460,3 @@ class InsertScrewAction(
             ]
         )
         return steps
-
-    @property
-    def variable_poses(self) -> list[Pose3Dimensional]:
-        return self._tool_goals.poses
-
-    def compute_world_access(self) -> WorldAccess:
-        """
-        Differs from :meth:`~cramph.node.StatechartNode.compute_world_access` in also
-        reading where :attr:`graspable` is attached, since the grasp it inserts is
-        measured there when it starts.
-        """
-        return (
-            super()
-            .compute_world_access()
-            .union_with(other=WorldAccess(read_frames=frozenset({self.graspable.root})))
-        )
-
-    def on_start(self) -> None:
-        """
-        Differs from :meth:`~coraplex.robot_plans.actions.base.Action.on_start` in also
-        setting :attr:`_tool_goals` to the insertion of the grasp :attr:`arm` has on
-        :attr:`graspable` now.
-        """
-        super().on_start()
-        end_effector = self.arm.end_effector
-        grasp = GraspCandidate(
-            graspable=self.graspable,
-            grasp_pose=end_effector.body_T_grasp(
-                body=self.graspable.root,
-                tool_P_grasp=end_effector.tool_P_grasp_when_closed,
-            ),
-        )
-        insert_sequence = self.grasp_pose_sequence(
-            reference_T_grasp=grasp.moved_to(reference_T_object=self.goal_pose),
-            end_effector=end_effector,
-            grasp_candidate=grasp,
-        )
-        for variable_pose, pose in zip(self._tool_goals.poses, insert_sequence.poses):
-            self.set_variable_pose(variable_pose=variable_pose, value=pose)
