@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that commands the real GARMI through its velocity
+controllers.
+"""
+
 import argparse
 from dataclasses import dataclass, field
 
@@ -40,7 +45,7 @@ class GarmiGiskard(Giskard):
         freedom exist only once the world is built.
         """
         super().setup()
-        drive = self.world.get_connections_by_type(OmniDrive)[0]
+        drive = self.world.get_connections_by_type(connection_type=OmniDrive)[0]
         for degree_of_freedom in drive.active_dofs:
             self.qp_controller_config.set_dof_weight(
                 dof_name=degree_of_freedom.name,
@@ -50,6 +55,10 @@ class GarmiGiskard(Giskard):
 
 
 def main() -> None:
+    """
+    Run the GARMI Giskard as a ROS node until ROS shuts down; ``--interactive-marker``
+    also starts the interactive marker server for Cartesian control in RViz.
+    """
     parser = argparse.ArgumentParser(description="GARMI Giskard velocity controller.")
     parser.add_argument(
         "--interactive-marker",
@@ -63,7 +72,9 @@ def main() -> None:
 
     giskard = GarmiGiskard(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(Garmi)]
+            robots=[
+                RobotSpecification.specify_real_robot(semantic_annotation_type=Garmi)
+            ]
         ),
         robot_interface_config=GarmiVelocityInterface(),
         server_config=GiskardServerConfig(),

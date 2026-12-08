@@ -185,9 +185,10 @@ class TopicSynchronizer(StreamParticipant, ABC):
 
         :param message: A serialized message as it arrived on the topic.
         """
-        received = ReceivedMessage.from_json(content=json.loads(message.data))
-        if received.position.origin == self.origin:
+        content = json.loads(message.data)
+        if self.origin.is_origin_of(content=content):
             return
+        received = ReceivedMessage.from_json(content=content)
         lost = self.record_received(position=received.position)
         if lost is not None:
             self._warn_about_lost_messages(lost=lost)

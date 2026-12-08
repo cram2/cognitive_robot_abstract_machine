@@ -18,7 +18,12 @@ from rclpy.node import Node
 from typing_extensions import Any, Callable, Iterator
 
 from krrood.adapters.json_serializer import to_json
-from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
+from krrood_synchronization.messages import (
+    MessageOrigin,
+    ReceivedMessage,
+    Sender,
+    StreamPosition,
+)
 from krrood_synchronization.ros.exceptions import SynchronizerNotConnectedError
 
 from .dataset.counter_on_topic import CounterOnTopic
@@ -208,6 +213,41 @@ def test_a_counter_ignores_its_own_readings(counter: CounterOnTopic) -> None:
     )
 
     assert counter.reading == 0
+
+
+def test_a_counter_drops_its_own_reading_before_reading_its_position(
+    counter: CounterOnTopic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Every message a synchronizer publishes comes back to it, so building the echo's
+    position costs a receiver of a busy stream as much as a real message.
+    """
+    built_positions = []
+    monkeypatch.setattr(
+        ReceivedMessage,
+        "from_json",
+        classmethod(lambda cls, *, content: built_positions.append(content)),
+    )
+
+    counter.subscription_callback(
+        serialized(
+            reading=reading_of(publisher=counter.origin, sequence_number=1, value=5)
+        )
+    )
+
+    assert built_positions == []
+
+
+def test_a_counter_applies_a_reading_of_another_model_from_its_own_node(
+    counter: CounterOnTopic,
+) -> None:
+    neighbour = MessageOrigin(sender=counter.origin.sender, model_id=uuid4())
+
+    counter.subscription_callback(
+        serialized(reading=reading_of(publisher=neighbour, sequence_number=1, value=5))
+    )
+
+    assert counter.reading == 5
 
 
 def test_a_reading_already_applied_is_not_applied_again(

@@ -1,3 +1,7 @@
+"""
+A thread that can be asked to stop.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -8,10 +12,13 @@ from dataclasses import field, dataclass
 
 logger = logging.getLogger(__name__)
 
-@dataclass(eq=False)
+
+@dataclass(eq=False, kw_only=True)
 class PropagatingThread(threading.Thread, ABC):
     """
-    A dataclass-compatible thread base that supports cooperative stopping via a kill event.
+    A dataclass-compatible thread base that supports cooperative stopping via a kill
+    event.
+
     ``eq=False`` preserves identity-based hashing, which ``threading.Thread`` requires
     when registering instances internally on initialization.
     """
@@ -41,5 +48,9 @@ class PropagatingThread(threading.Thread, ABC):
         self._join()
 
     @abstractmethod
-    def _join(self, timeout=None):
-        pass
+    def _join(self, *, timeout: float | None = None) -> None:
+        """
+        Finish up after the thread was asked to stop.
+
+        :param timeout: The longest to wait for the thread, in seconds.
+        """

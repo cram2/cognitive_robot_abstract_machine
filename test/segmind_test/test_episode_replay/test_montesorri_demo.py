@@ -21,7 +21,7 @@ def test_context():
     world = World()
     root = Body(name=PrefixedName(name="root", prefix="world"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
 
     context = StatechartContext(world=world)
     multiverse_episodes_dir = f"{dirname(__file__)}/../resources/multiverse_episodes"
@@ -54,7 +54,9 @@ def test_replay_episode(test_context):
     context = test_context["context"]
     logger = test_context["logger"]
     executor = test_context["episode_executor"]
-    executor.compile(statechart=DetectorStatechartBuilder().build(executor.context))
+    executor.compile(
+        statechart=DetectorStatechartBuilder().build(context=executor.context)
+    )
     assert executor.require_extension(
         extension_type=EpisodeSegmentation
     ).player.is_alive()

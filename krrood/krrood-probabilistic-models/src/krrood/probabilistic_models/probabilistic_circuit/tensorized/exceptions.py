@@ -196,9 +196,8 @@ class UnsortedNodeVariablesError(ProbabilisticModelException, ValueError):
 @dataclass(kw_only=True)
 class RootIsNotOneSumUnitError(ProbabilisticModelException, ValueError):
     """
-    Exception raised when a circuit whose root is not a single sum unit is to be grown,
-    since growing keeps the root one unit that mixes the original and the copied units
-    below it.
+    Exception raised when an operation that needs the root of a circuit to be a single
+    sum unit is given a circuit whose root is not.
     """
 
     root: Layer
@@ -208,12 +207,12 @@ class RootIsNotOneSumUnitError(ProbabilisticModelException, ValueError):
 
     def error_message(self) -> str:
         return (
-            f"The root of the circuit to grow is a {type(self.root).__name__} with "
+            f"The root of the circuit is a {type(self.root).__name__} with "
             f"{self.root.number_of_nodes} units, not a single sum unit."
         )
 
     def suggest_correction(self) -> str:
-        return "Grow a circuit whose root is a sum layer with one unit."
+        return "Use a circuit whose root is a sum layer with one unit."
 
 
 @dataclass(kw_only=True)

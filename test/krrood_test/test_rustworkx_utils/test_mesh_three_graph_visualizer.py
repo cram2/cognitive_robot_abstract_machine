@@ -49,11 +49,14 @@ def named_visualizer(graph: rx.PyDiGraph, **overrides) -> MeshThreeGraphVisualiz
 
 
 def body_with_visual_sphere(name: str) -> Body:
-    return Body(name=PrefixedName(name), visual=ShapeCollection([Sphere(radius=0.3)]))
+    return Body(
+        name=PrefixedName(name=name),
+        visual=ShapeCollection(shapes=[Sphere(radius=0.3)]),
+    )
 
 
 def body_without_visual(name: str) -> Body:
-    return Body(name=PrefixedName(name))
+    return Body(name=PrefixedName(name=name))
 
 
 class TestNodeMesh:

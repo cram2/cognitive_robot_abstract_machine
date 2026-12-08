@@ -39,15 +39,18 @@ class ContactDetector(AbstractDetector):
     reported: the robot's touches are read as grasps and nothing else.
     """
 
-    def bodies_left_out(self, world: World) -> set[Body]:
+    def bodies_left_out(self, *, world: World) -> set[Body]:
         """
         Every body of every robot apart from its end effectors, unless
         :attr:`exclude_robot` says otherwise.
         """
-        return super().bodies_left_out(world) - self.end_effector_bodies(world)
+        return super().bodies_left_out(world=world) - self.end_effector_bodies(
+            world=world
+        )
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -61,14 +64,18 @@ class ContactDetector(AbstractDetector):
         :return: The contacts formed, then the contacts lost, apart from those of the
             robot's end effectors while the robot is left out.
         """
-        contacts_now = self.get_relation(tracked_objects, InContactWith)
+        contacts_now = self.get_relation(
+            tracked_objects=tracked_objects, relation=InContactWith
+        )
         latest_contacts = segmind_context.latest_contact_bodies
-        new_contacts = self.remember_new_relations(latest_contacts, contacts_now)
+        new_contacts = self.remember_new_relations(
+            remembered=latest_contacts, holding=contacts_now
+        )
         lost_contacts = self.forget_lost_relations(
-            latest_contacts, contacts_now, tracked_objects
+            remembered=latest_contacts, holding=contacts_now, bodies=tracked_objects
         )
         unreported = (
-            self.end_effector_bodies(self.context.world)
+            self.end_effector_bodies(world=self.context.world)
             if self.exclude_robot
             else set()
         )
@@ -122,6 +129,7 @@ class MotionDetector(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -141,7 +149,9 @@ class MotionDetector(AbstractDetector):
                 continue
 
             event = self._check_and_trigger_event(
-                segmind_context, tracked_object, poses
+                segmind_context=segmind_context,
+                tracked_object=tracked_object,
+                poses=poses,
             )
             if event:
                 events.append(event)
@@ -152,6 +162,7 @@ class MotionDetector(AbstractDetector):
     @abstractmethod
     def _check_and_trigger_event(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_object: Body,
         poses: list[Pose3Dimensional],
@@ -193,7 +204,9 @@ class MotionDetector(AbstractDetector):
         """
         return (
             float(
-                poses[0].rotation_matrix.rotational_distance(poses[-1].rotation_matrix)
+                poses[0].rotation_matrix.rotational_distance(
+                    other=poses[-1].rotation_matrix
+                )
             )
             > self.rotation_threshold
         )
@@ -210,6 +223,7 @@ class TranslationDetector(MotionDetector):
 
     def _check_and_trigger_event(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_object: Body,
         poses: list[Pose3Dimensional],
@@ -260,6 +274,7 @@ class RotationDetector(MotionDetector):
 
     def _check_and_trigger_event(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_object: Body,
         poses: list[Pose3Dimensional],

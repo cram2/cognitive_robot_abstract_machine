@@ -1,5 +1,6 @@
 """
-Tests of shapes, their meshes and their serialization.
+Tests of the shapes of bodies: their geometry, the mesh files they read and write, their
+textures and colours, and their serialization.
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ import numpy as np
 import pytest
 import trimesh
 from PIL import Image
-from trimesh.visual import TextureVisuals
-from trimesh.visual.material import SimpleMaterial
+from trimesh.visual import TextureVisuals, color
+from trimesh.visual.material import PBRMaterial, SimpleMaterial
 
 from krrood.adapters.json_serializer import from_json, to_json
 from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
@@ -44,6 +45,7 @@ from semantic_digital_twin.world_description.geometry import (
     TrimeshMetadataKey,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
 
@@ -83,7 +85,7 @@ def test_recenter_origin_preserves_existing_rotation():
         ]
     )
     mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0, 0, 0, 0, 0, np.pi / 2
+        x=0, y=0, z=0, roll=0, pitch=0, yaw=np.pi / 2
     )
     expected_rotation = mesh.origin.rotation_matrix.to_np()
 
@@ -274,7 +276,7 @@ def milk_file_outside_any_package(tmp_path) -> Path:
     """
     milk_file = tmp_path / "milk.stl"
     shutil.copy(
-        PackageUriResolver().resolve("package://iai_objects/objects/milk.stl"),
+        PackageUriResolver().resolve(uri="package://iai_objects/objects/milk.stl"),
         milk_file,
     )
     return milk_file
@@ -342,7 +344,8 @@ def test_textured_primitive_survives_serialization():
     texture intact, rather than silently collapsing to its flat color.
     """
     box = Box(
-        scale=Scale(1.0, 1.0, 1.0), texture=Texture(file_path="/textures/marble.png")
+        scale=Scale(x=1.0, y=1.0, z=1.0),
+        texture=Texture(file_path="/textures/marble.png"),
     )
 
     restored = Box.from_json(data=box.to_json())
@@ -406,7 +409,7 @@ def test_an_undeclared_finish_survives_serialization_as_undeclared(build_shape):
 
 
 def test_box_volume():
-    assert Box(scale=Scale(0.5, 2.0, 3.0)).volume == pytest.approx(3.0)
+    assert Box(scale=Scale(x=0.5, y=2.0, z=3.0)).volume == pytest.approx(3.0)
 
 
 def test_sphere_volume():
@@ -478,6 +481,199 @@ def test_a_file_of_several_meshes_reads_as_all_of_them_in_place(tmp_path):
     np.testing.assert_allclose(mesh.unscaled_mesh.bounds, scene.bounds)
 
 
+def textured_triangle(*, texture_file_path: Path) -> Mesh:
+    """
+    :return: A triangle painted with the texture, written to a file of its own.
+    """
+    return Mesh.from_trimesh(
+        mesh=trimesh.Trimesh(
+            vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+        ),
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        texture_file_path=str(texture_file_path),
+    )
+
+
+def test_meshes_painted_with_one_texture_share_its_decoded_image(tmp_path):
+    """
+    A scene of thousands of meshes painted with a few textures holds each texture in
+    memory once, not once per mesh.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    first = textured_triangle(texture_file_path=texture_file_path)
+    second = textured_triangle(texture_file_path=texture_file_path)
+
+    assert (
+        first.mesh.visual.material.baseColorTexture
+        is second.mesh.visual.material.baseColorTexture
+    )
+
+
+def test_meshes_painted_with_different_textures_keep_their_own_images(tmp_path):
+    """
+    Sharing texture images never paints a mesh with another mesh's texture.
+    """
+    wood_colour = (120, 80, 40)
+    wood_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=wood_colour).save(wood_file_path)
+    stone_colour = (90, 90, 90)
+    stone_file_path = tmp_path / "stone.png"
+    Image.new("RGB", (4, 4), color=stone_colour).save(stone_file_path)
+
+    wood = textured_triangle(texture_file_path=wood_file_path)
+    stone = textured_triangle(texture_file_path=stone_file_path)
+
+    assert wood.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == wood_colour
+    assert stone.mesh.visual.material.baseColorTexture.getpixel((0, 0)) == stone_colour
+
+
+def test_meshes_painted_with_palettes_of_different_colours_keep_their_own_images(
+    tmp_path,
+):
+    """
+    Two palette textures whose pixels point at the same palette entries, but whose
+    palettes give those entries different colours, stay two textures.
+    """
+    red = (255, 0, 0)
+    blue = (0, 0, 255)
+    texture_file_paths = []
+    for colour in (red, blue):
+        texture = Image.new("P", (4, 4), color=0)
+        texture.putpalette(colour)
+        texture_file_paths.append(tmp_path / f"{colour}.png")
+        texture.save(texture_file_paths[-1])
+
+    red_mesh, blue_mesh = (
+        textured_triangle(texture_file_path=texture_file_path)
+        for texture_file_path in texture_file_paths
+    )
+
+    red_texture = red_mesh.mesh.visual.material.baseColorTexture
+    blue_texture = blue_mesh.mesh.visual.material.baseColorTexture
+    assert red_texture.convert("RGB").getpixel((0, 0)) == red
+    assert blue_texture.convert("RGB").getpixel((0, 0)) == blue
+
+
+def test_combining_shapes_painted_with_one_texture_keeps_its_image(tmp_path):
+    """
+    Combining a body of hundreds of parts painted with a few textures holds each texture
+    once, not once per part.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    first = textured_triangle(texture_file_path=texture_file_path)
+    second = textured_triangle(texture_file_path=texture_file_path)
+
+    combined = ShapeCollection(shapes=[first, second]).combined_mesh
+
+    assert (
+        combined.visual.material.baseColorTexture
+        is first.mesh.visual.material.baseColorTexture
+    )
+
+
+def test_combining_shapes_painted_with_different_textures_keeps_their_colours(
+    tmp_path,
+):
+    """
+    Shapes of different textures are combined into one image holding every texture, each
+    showing its own colours.
+    """
+    wood_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(246, 201, 145)).save(wood_file_path)
+    stone_file_path = tmp_path / "stone.png"
+    Image.new("RGB", (4, 4), color=(90, 90, 90)).save(stone_file_path)
+    shapes = [
+        textured_triangle(texture_file_path=wood_file_path),
+        textured_triangle(texture_file_path=stone_file_path),
+    ]
+
+    combined = ShapeCollection(shapes=shapes).combined_mesh
+
+    image = np.asarray(combined.visual.material.baseColorTexture.convert("RGBA"))
+    colours = {tuple(pixel[:3]) for pixel in image.reshape(-1, 4) if pixel[3] > 0}
+    assert colours == {(246, 201, 145), (90, 90, 90)}
+
+
+def tinted_textured_triangle(
+    *, texture_file_path: Path, base_colour_factor: list[int]
+) -> Mesh:
+    """
+    :param texture_file_path: The image the triangle is painted with.
+    :param base_colour_factor: The RGBA tint the material multiplies the texture by,
+        in 0-255 as trimesh stores it.
+    :return: A triangle painted with the texture tinted by the base colour factor,
+        written to a file of its own.
+    """
+    triangle = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+    )
+    triangle.visual = TextureVisuals(
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        material=PBRMaterial(
+            baseColorTexture=Image.open(texture_file_path),
+            baseColorFactor=base_colour_factor,
+        ),
+    )
+    return Mesh.from_trimesh(mesh=triangle)
+
+
+def test_combining_shapes_of_tinted_textures_shows_their_tinted_colours(tmp_path):
+    """
+    Shapes of different textures tinted by a base colour factor are combined into one
+    image showing each texture tinted as glTF defines it: the factor scales the linear
+    light of the sRGB texture.
+    """
+    base_colour_factor = [204, 204, 204, 255]
+    texture_colours = [(246, 201, 145), (90, 90, 90)]
+    shapes = []
+    for texture_colour in texture_colours:
+        texture_file_path = tmp_path / f"{texture_colour}.png"
+        Image.new("RGB", (4, 4), color=texture_colour).save(texture_file_path)
+        shapes.append(
+            tinted_textured_triangle(
+                texture_file_path=texture_file_path,
+                base_colour_factor=base_colour_factor,
+            )
+        )
+
+    combined = ShapeCollection(shapes=shapes).combined_mesh
+
+    image = np.asarray(combined.visual.material.baseColorTexture.convert("RGBA"))
+    colours = {tuple(pixel[:3]) for pixel in image.reshape(-1, 4) if pixel[3] > 0}
+    linear_factor = color.to_float(np.array(base_colour_factor, dtype=np.uint8))[:3]
+    tinted_colours = {
+        tuple(
+            np.round(
+                color.linear_to_srgb(
+                    color.srgb_to_linear(np.array(texture_colour, dtype=np.uint8))
+                    * linear_factor
+                )
+                * np.iinfo(np.uint8).max
+            ).astype(np.uint8)
+        )
+        for texture_colour in texture_colours
+    }
+    assert colours == tinted_colours
+
+
+def test_combining_a_single_textured_shape_keeps_its_image(tmp_path):
+    """
+    A body of one textured part holds its texture once after combining its shapes.
+    """
+    texture_file_path = tmp_path / "wood.png"
+    Image.new("RGB", (4, 4), color=(120, 80, 40)).save(texture_file_path)
+    board = textured_triangle(texture_file_path=texture_file_path)
+
+    combined = ShapeCollection(shapes=[board]).combined_mesh
+
+    assert (
+        combined.visual.material.baseColorTexture
+        is board.mesh.visual.material.baseColorTexture
+    )
+
+
 # %% the units a mesh file declares
 
 
@@ -526,7 +722,7 @@ def test_declared_units_compose_with_the_meshs_own_scale():
     much to resize the result.
     """
     mesh = Mesh(
-        filename=collada_fixture_path("centimeter_cube.dae"), scale=Scale(2, 2, 2)
+        filename=collada_fixture_path("centimeter_cube.dae"), scale=Scale(x=2, y=2, z=2)
     )
 
     assert mesh.mesh.extents == pytest.approx([2.0, 2.0, 2.0])
@@ -550,22 +746,22 @@ def test_stl_without_unit_metadata_loads_unchanged(tmp_path):
 def test_mesh_in_frame_applies_the_owning_bodys_world_transform():
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("map"))
-        world.add_kinematic_structure_entity(root)
-        obstacle = Body(name=PrefixedName("obstacle"))
+        root = Body(name=PrefixedName(name="map"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+        obstacle = Body(name=PrefixedName(name="obstacle"))
         world.add_connection(
-            FixedConnection(
-                root,
+            connection=FixedConnection(
+                parent=root,
                 child=obstacle,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=2.0, y=0.0, z=0.0, reference_frame=root
                 ),
             )
         )
-        shape = Box(scale=Scale(1.0, 1.0, 1.0))
-        obstacle.collision.append(shape)
+        shape = Box(scale=Scale(x=1.0, y=1.0, z=1.0))
+        obstacle.collision.append(shape=shape)
 
-    world_mesh = shape.mesh_in_frame(root)
+    world_mesh = shape.mesh_in_frame(target_frame=root)
 
     np.testing.assert_allclose(
         world_mesh.bounds, shape.mesh.bounds + np.array([2.0, 0.0, 0.0])
@@ -575,16 +771,18 @@ def test_mesh_in_frame_applies_the_owning_bodys_world_transform():
 def test_mesh_in_frame_in_the_shapes_own_frame_matches_its_local_mesh():
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("map"))
-        world.add_kinematic_structure_entity(root)
-        obstacle = Body(name=PrefixedName("obstacle"))
+        root = Body(name=PrefixedName(name="map"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+        obstacle = Body(name=PrefixedName(name="obstacle"))
         world.add_connection(
-            FixedConnection.create_with_dofs(world=world, parent=root, child=obstacle)
+            connection=FixedConnection.create_with_dofs(
+                world=world, parent=root, child=obstacle
+            )
         )
-        shape = Box(scale=Scale(1.0, 1.0, 1.0))
-        obstacle.collision.append(shape)
+        shape = Box(scale=Scale(x=1.0, y=1.0, z=1.0))
+        obstacle.collision.append(shape=shape)
 
-    world_mesh = shape.mesh_in_frame(obstacle)
+    world_mesh = shape.mesh_in_frame(target_frame=obstacle)
 
     np.testing.assert_allclose(world_mesh.bounds, shape.mesh.bounds)
 
@@ -597,9 +795,9 @@ def test_mesh_in_frame_in_the_shapes_own_frame_matches_its_local_mesh():
     [
         Sphere(radius=0.3),
         Cylinder(width=0.2, height=0.4),
-        Box(scale=Scale(1.0, 2.0, 3.0)),
+        Box(scale=Scale(x=1.0, y=2.0, z=3.0)),
         Box(
-            scale=Scale(1.0, 1.0, 1.0),
+            scale=Scale(x=1.0, y=1.0, z=1.0),
             color=Color.from_rgba(red=0.1, green=0.2, blue=0.3, opacity=0.4),
             texture=Texture(file_path="/textures/wood.png"),
         ),
@@ -872,7 +1070,7 @@ def test_a_mesh_turned_within_its_file_keeps_its_vertices_through_serialization(
     """
     A JSON round trip keeps the vertices of a mesh turned within its file.
     """
-    mesh = turned_cylinder(scale=Scale(0.5, 0.6, 0.7))
+    mesh = turned_cylinder(scale=Scale(x=0.5, y=0.6, z=0.7))
 
     deserialized = from_json(to_json(mesh))
 
@@ -885,7 +1083,7 @@ def test_the_scaled_file_placed_at_its_file_origin_lies_where_the_mesh_does():
     """
     The file's scaled vertices, placed at the file origin, cover the mesh's bounds.
     """
-    mesh = turned_cylinder(scale=Scale(0.5, 0.5, 0.5))
+    mesh = turned_cylinder(scale=Scale(x=0.5, y=0.5, z=0.5))
 
     placed_file = bounds_in_the_body(
         mesh.stored_mesh.vertices * mesh.scale.to_np(), mesh.file_origin.to_np()
@@ -900,7 +1098,31 @@ def test_an_unevenly_scaled_mesh_turned_within_its_file_has_no_file_origin():
     """
     No pose places the file of a mesh that is turned within it and scaled unevenly.
     """
-    mesh = turned_cylinder(scale=Scale(0.5, 0.6, 0.7))
+    mesh = turned_cylinder(scale=Scale(x=0.5, y=0.6, z=0.7))
 
     with pytest.raises(MeshFileNotPlaceableByAPose):
         mesh.file_origin
+
+
+# %% the colours a textured mesh shows
+
+
+def test_a_textured_mesh_shows_its_texture_undimmed(tmp_path):
+    """
+    A texture-mapped mesh's material leaves the texture's colours as they are: its base
+    colour factor, which a renderer multiplies into the texture, is white.
+    """
+    texture_file_path = tmp_path / "paint.png"
+    Image.new("RGB", (2, 2), color=(240, 235, 230)).save(texture_file_path)
+    triangle = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces=[[0, 1, 2]], process=False
+    )
+
+    mesh = Mesh.from_trimesh(
+        mesh=triangle,
+        uv=np.array([[0, 0], [1, 0], [0, 1]], dtype=float),
+        texture_file_path=str(texture_file_path),
+    )
+
+    base_color_factor = mesh.unscaled_mesh.visual.material.baseColorFactor
+    np.testing.assert_array_equal(base_color_factor, [255, 255, 255, 255])

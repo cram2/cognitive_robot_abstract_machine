@@ -1,6 +1,6 @@
 """
-Executors that compile a statechart and run it, the pacers that set how fast it ticks,
-and the extensions an executor tells about each compile, tick and run.
+Executors that tick statecharts, the pacers that set how fast they loop, and the
+extensions that add behaviour around them.
 """
 
 from __future__ import annotations
@@ -178,7 +178,9 @@ class SteppedSimulationPacer(Pacer):
     """
 
     def sleep(self) -> None:
-        self.simulation.step_simulation(timedelta(seconds=1 / self.target_frequency))
+        self.simulation.step_simulation(
+            duration=timedelta(seconds=1 / self.target_frequency)
+        )
 
     def wait_for_standstill(self) -> None:
         """
@@ -196,12 +198,12 @@ class SteppedSimulationPacer(Pacer):
             return
         simulator = self.simulation.simulator
         standstill_travel = self.standstill_velocity / self.target_frequency
-        previous = simulator.get_actuators_lengths(servo_names).result
+        previous = simulator.get_actuators_lengths(actuator_names=servo_names).result
         for _ in range(
             int(self.standstill_time_limit.total_seconds() * self.target_frequency)
         ):
             self.sleep()
-            current = simulator.get_actuators_lengths(servo_names).result
+            current = simulator.get_actuators_lengths(actuator_names=servo_names).result
             travelled = max(
                 abs(current[servo_name] - previous[servo_name])
                 for servo_name in servo_names

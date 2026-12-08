@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cognitive-robot-abstract-machine"
 description = "Meta-package that wires local subprojects together"
 requires-python = ">=3.12,<3.13"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 readme = "README.md"
 authors = [{ name = "AICOR Institute", email = "you@example.com" }]
@@ -45,6 +45,13 @@ dev = [
     "mypy>=1.8",
     "krrood-development-tools>=26.11.0",
     "krrood-probabilistic-models[gui]>=26.11.0",
+]
+
+ros = [
+    "catkin_pkg",
+    "empy==3.3.4",  # ROS 2 needs empy 3.x; empy 4 breaks rosidl (module name: em)
+    "numpy>2",  # rosidl_generator_py
+    "setuptools>=68",  # ament_package / ament_cmake_core
 ]
 
 doc = [

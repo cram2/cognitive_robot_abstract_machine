@@ -23,7 +23,7 @@ from segmind.detectors import (  # noqa: F401
 from segmind.detectors.base import AbstractDetector
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class DetectorSelection:
     """
     The kinds of detector a run uses: those asked for and every kind they are read from.
@@ -39,7 +39,7 @@ class DetectorSelection:
     """
 
     @classmethod
-    def of_every_kind(cls) -> Self:
+    def from_all_detector_types(cls) -> Self:
         """
         :return: Every concrete kind of detector SegMind defines, each after the kinds
             it is read from.
@@ -51,7 +51,7 @@ class DetectorSelection:
             mechanism_detector_nodes.__name__,
             spatial_relation_detector_nodes.__name__,
         }
-        return cls.of(
+        return cls.from_detector_types(
             *(
                 candidate
                 for candidate in recursive_subclasses(AbstractDetector)
@@ -61,19 +61,22 @@ class DetectorSelection:
         )
 
     @classmethod
-    def of(cls, *asked_for: type[AbstractDetector]) -> Self:
+    def from_detector_types(cls, *asked_for: type[AbstractDetector]) -> Self:
         """
         :param asked_for: The kinds of detector a run is asked to use.
         :return: Those kinds and everything they need.
         """
         chosen: list[type[AbstractDetector]] = []
         for detector_type in asked_for:
-            cls._choose(detector_type, chosen)
+            cls._choose(detector_type=detector_type, chosen=chosen)
         return cls(detector_types=tuple(chosen))
 
     @classmethod
     def _choose(
-        cls, detector_type: type[AbstractDetector], chosen: list[type[AbstractDetector]]
+        cls,
+        *,
+        detector_type: type[AbstractDetector],
+        chosen: list[type[AbstractDetector]],
     ) -> None:
         """
         Add ``detector_type`` to ``chosen`` after what it is read from.
@@ -81,5 +84,5 @@ class DetectorSelection:
         if detector_type in chosen:
             return
         for required in detector_type.get_required_detector_types():
-            cls._choose(required, chosen)
+            cls._choose(detector_type=required, chosen=chosen)
         chosen.append(detector_type)
