@@ -7,7 +7,8 @@ from __future__ import annotations
 import logging
 import math
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from copy import copy
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from enum import StrEnum
 from pathlib import Path
@@ -16,7 +17,7 @@ from types import NoneType
 import numpy as np
 import trimesh
 from numpy.typing import NDArray
-from typing_extensions import Self, Sequence
+from typing_extensions import Self, Sequence, TypeVar
 
 from krrood.class_diagrams.mocking import MockedClass, MockedModule
 from krrood.patterns.classproperty import classproperty
@@ -277,6 +278,11 @@ class USDAxis(StrEnum):
 
 # %% materials
 
+AuthoredValue = TypeVar("AuthoredValue")
+"""
+The type of a value authored on a shader input.
+"""
+
 
 class USDRenderContext(StrEnum):
     """
@@ -335,6 +341,42 @@ class USDShaderInput(StrEnum):
     OmniGlass's colour.
     """
 
+    GLASS_IOR = "glass_ior"
+    """
+    OmniGlass's index of refraction.
+    """
+
+    OPACITY = "opacity"
+    """
+    UsdPreviewSurface's opacity.
+    """
+
+    OPACITY_THRESHOLD = "opacityThreshold"
+    """
+    UsdPreviewSurface's opacity threshold, see
+    :meth:`SurfaceShaderReader._shown_opacity`.
+    """
+
+    ENABLE_OPACITY = "enable_opacity"
+    """
+    Whether OmniPBR reads its opacity inputs at all.
+    """
+
+    ENABLE_OPACITY_TEXTURE = "enable_opacity_texture"
+    """
+    Whether OmniPBR reads its opacity per pixel from an opacity texture.
+    """
+
+    OPACITY_CONSTANT = "opacity_constant"
+    """
+    OmniPBR's opacity where it has no opacity texture.
+    """
+
+    MDL_OPACITY_THRESHOLD = "opacity_threshold"
+    """
+    OmniPBR's opacity threshold, see :meth:`SurfaceShaderReader._shown_opacity`.
+    """
+
 
 @dataclass(frozen=True, kw_only=True)
 class TextureTransform:
@@ -377,7 +419,7 @@ class TextureTransform:
 class DiffuseColor(ABC):
     """
     The colour a material reflects under even light, which is what a viewer that
-    ignores the scene's lights shows of it.
+    ignores the scene's lights shows of it, and how opaque it shows it.
     """
 
     @abstractmethod
@@ -422,7 +464,7 @@ class FlatDiffuseColor(DiffuseColor):
         mesh = Mesh.from_trimesh(
             mesh=part, origin=HomogeneousTransformationMatrix3Dimensional()
         )
-        mesh.color = self.color
+        mesh.color = copy(self.color)
         return mesh
 
 
@@ -486,14 +528,26 @@ class SurfaceShaderReader(ABC):
         """
 
     def _read_value(
-        self, *, shader_input: USDShaderInput, default: Sequence[float]
-    ) -> Sequence[float]:
+        self, *, shader_input: USDShaderInput, default: AuthoredValue
+    ) -> AuthoredValue:
         """
         :return: The value authored on the shader input, or ``default``.
         """
         authored_input = self.shader.GetInput(shader_input)
         value = authored_input.Get() if authored_input else None
         return default if value is None else value
+
+    @staticmethod
+    def _shown_opacity(*, opacity: float, threshold: float) -> float:
+        """
+        :param opacity: The opacity the shader states.
+        :param threshold: ``0`` to show ``opacity`` as it is; otherwise the surface is
+            fully opaque where ``opacity`` reaches it and fully transparent elsewhere.
+        :return: The opacity the surface is shown with.
+        """
+        if threshold == 0.0:
+            return opacity
+        return 1.0 if opacity >= threshold else 0.0
 
     def _read_color(self, *, shader_input: USDShaderInput, default: Color) -> Color:
         """
@@ -535,12 +589,19 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader):
         diffuse_input = self.shader.GetInput(USDShaderInput.DIFFUSE_COLOR)
         texture_source = diffuse_input.GetConnectedSource() if diffuse_input else None
         if texture_source is None:
-            return FlatDiffuseColor(
-                color=self._read_color(
-                    shader_input=USDShaderInput.DIFFUSE_COLOR,
-                    default=self.default_diffuse_color,
-                )
+            color = self._read_color(
+                shader_input=USDShaderInput.DIFFUSE_COLOR,
+                default=self.default_diffuse_color,
             )
+            opacity = self._shown_opacity(
+                opacity=self._read_value(
+                    shader_input=USDShaderInput.OPACITY, default=1.0
+                ),
+                threshold=self._read_value(
+                    shader_input=USDShaderInput.OPACITY_THRESHOLD, default=0.0
+                ),
+            )
+            return FlatDiffuseColor(color=replace(color, opacity=opacity))
         texture_shader = UsdShade.Shader(texture_source[0])
         texture_file_path = self._resolved_texture_path(
             texture_shader.GetInput(USDShaderInput.TEXTURE_FILE)
@@ -569,12 +630,11 @@ class OmniPBRShaderReader(SurfaceShaderReader):
             self.shader.GetInput(USDShaderInput.DIFFUSE_TEXTURE)
         )
         if texture_file_path is None:
-            return FlatDiffuseColor(
-                color=self._read_color(
-                    shader_input=USDShaderInput.DIFFUSE_COLOR_CONSTANT,
-                    default=self.default_diffuse_color,
-                )
+            color = self._read_color(
+                shader_input=USDShaderInput.DIFFUSE_COLOR_CONSTANT,
+                default=self.default_diffuse_color,
             )
+            return FlatDiffuseColor(color=replace(color, opacity=self._read_opacity()))
         scale = self._read_value(
             shader_input=USDShaderInput.TEXTURE_SCALE, default=(1.0, 1.0)
         )
@@ -591,11 +651,34 @@ class OmniPBRShaderReader(SurfaceShaderReader):
             ),
         )
 
+    def _read_opacity(self) -> float:
+        """
+        :return: The opacity of the material's flat colour, fully opaque where the
+            material reads its opacity per pixel from an opacity texture.
+        """
+        is_opacity_enabled = self._read_value(
+            shader_input=USDShaderInput.ENABLE_OPACITY, default=False
+        )
+        is_opacity_per_pixel = self._read_value(
+            shader_input=USDShaderInput.ENABLE_OPACITY_TEXTURE, default=False
+        )
+        if not is_opacity_enabled or is_opacity_per_pixel:
+            return 1.0
+        return self._shown_opacity(
+            opacity=self._read_value(
+                shader_input=USDShaderInput.OPACITY_CONSTANT, default=1.0
+            ),
+            threshold=self._read_value(
+                shader_input=USDShaderInput.MDL_OPACITY_THRESHOLD, default=0.0
+            ),
+        )
+
 
 @dataclass(kw_only=True)
 class OmniGlassShaderReader(SurfaceShaderReader):
     """
-    Reads Omniverse's OmniGlass MDL material as the flat colour of its glass.
+    Reads Omniverse's OmniGlass MDL material as the flat colour of its glass, as opaque
+    as the share of the light behind the pane that the pane holds back.
     """
 
     @classproperty
@@ -605,13 +688,26 @@ class OmniGlassShaderReader(SurfaceShaderReader):
         """
         return Color.from_rgba(red=1.0, green=1.0, blue=1.0)
 
+    @classproperty
+    def default_glass_index_of_refraction(cls) -> float:
+        """
+        OmniGlass's index of refraction where none is authored.
+        """
+        return 1.491
+
     def read_diffuse_color(self) -> DiffuseColor:
-        return FlatDiffuseColor(
-            color=self._read_color(
-                shader_input=USDShaderInput.GLASS_COLOR,
-                default=self.default_glass_color,
-            )
+        color = self._read_color(
+            shader_input=USDShaderInput.GLASS_COLOR, default=self.default_glass_color
         )
+        index_of_refraction = self._read_value(
+            shader_input=USDShaderInput.GLASS_IOR,
+            default=self.default_glass_index_of_refraction,
+        )
+        surface_reflectance = (
+            (index_of_refraction - 1) / (index_of_refraction + 1)
+        ) ** 2
+        transmittance = (1 - surface_reflectance) ** 2 * np.mean(color.to_rgb())
+        return FlatDiffuseColor(color=replace(color, opacity=float(1 - transmittance)))
 
 
 class USDSurfaceShaderType(StrEnum):

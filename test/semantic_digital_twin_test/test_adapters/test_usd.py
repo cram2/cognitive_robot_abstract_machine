@@ -11,7 +11,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import trimesh
 from PIL import Image
+from typing_extensions import Any
 
 from semantic_digital_twin.adapters.usd.exceptions import (
     ScaledArticulatedUSDComponentError,
@@ -23,6 +25,7 @@ from semantic_digital_twin.adapters.usd.exceptions import (
     USDPhysicsJointMissingChildBodyError,
 )
 from semantic_digital_twin.adapters.usd.parser import (
+    FlatDiffuseColor,
     OmniPBRShaderReader,
     TexturedDiffuseColor,
     UnstatedDiffuseColor,
@@ -1039,7 +1042,7 @@ def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
 
     [shape] = build_subset_mesh_shapes(stage)
 
-    assert shape.color == color
+    assert shape.color.to_rgb() == color.to_rgb()
 
 
 def test_create_mesh_shape_reads_a_material_whose_surface_drives_only_mdl():
@@ -1073,6 +1076,174 @@ def test_create_mesh_shape_leaves_the_colour_of_an_unknown_mdl_shader_unstated()
     [shape] = build_subset_mesh_shapes(stage)
 
     assert shape.color == Color()
+
+
+# %% opacity
+
+
+def author_value(
+    *,
+    shader: UsdShade.Shader,
+    shader_input: USDShaderInput,
+    value_type: Sdf.ValueTypeName,
+    value: Any,
+) -> Any:
+    """
+    Authors ``value`` on the shader's input.
+
+    :return: The value as the stage stores it.
+    """
+    authored_input = shader.CreateInput(shader_input, value_type)
+    authored_input.Set(value)
+    return authored_input.Get()
+
+
+def test_create_mesh_shape_shows_the_opacity_of_an_omni_pbr_material():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    shader = material_shader(stage)
+    author_value(
+        shader=shader,
+        shader_input=USDShaderInput.ENABLE_OPACITY,
+        value_type=Sdf.ValueTypeNames.Bool,
+        value=True,
+    )
+    opacity = author_value(
+        shader=shader,
+        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=0.1,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == opacity
+
+
+def test_create_mesh_shape_keeps_an_omni_pbr_material_opaque_unless_opacity_is_enabled():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    author_value(
+        shader=material_shader(stage),
+        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=0.1,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == 1.0
+
+
+def test_create_mesh_shape_keeps_an_omni_pbr_material_with_an_opacity_texture_opaque():
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    shader = material_shader(stage)
+    for shader_input in (
+        USDShaderInput.ENABLE_OPACITY,
+        USDShaderInput.ENABLE_OPACITY_TEXTURE,
+    ):
+        author_value(
+            shader=shader,
+            shader_input=shader_input,
+            value_type=Sdf.ValueTypeNames.Bool,
+            value=True,
+        )
+    author_value(
+        shader=shader,
+        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=0.1,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == 1.0
+
+
+@pytest.mark.parametrize(
+    "opacity, threshold, shown_opacity", [(0.25, 0.5, 0.0), (0.75, 0.5, 1.0)]
+)
+def test_create_mesh_shape_cuts_an_omni_pbr_materials_opacity_at_its_threshold(
+    opacity, threshold, shown_opacity
+):
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_PBR
+    )
+    shader = material_shader(stage)
+    author_value(
+        shader=shader,
+        shader_input=USDShaderInput.ENABLE_OPACITY,
+        value_type=Sdf.ValueTypeNames.Bool,
+        value=True,
+    )
+    author_value(
+        shader=shader,
+        shader_input=USDShaderInput.OPACITY_CONSTANT,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=opacity,
+    )
+    author_value(
+        shader=shader,
+        shader_input=USDShaderInput.MDL_OPACITY_THRESHOLD,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=threshold,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == shown_opacity
+
+
+def test_create_mesh_shape_shows_the_opacity_of_a_preview_surface():
+    stage = build_stage_with_a_quad_bound_to_a_preview_surface()
+    opacity = author_value(
+        shader=material_shader(stage),
+        shader_input=USDShaderInput.OPACITY,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=0.4,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == opacity
+
+
+def test_create_mesh_shape_shows_an_omni_glass_pane_as_opaque_as_the_light_it_holds_back():
+    """
+    A pane of index of refraction 1.5 reflects 4 % of the light at each of its two
+    surfaces, and its colour (0.9, 0.5, 0.1) lets half of the rest through.
+    """
+    stage = build_stage_with_a_quad_bound_to_an_mdl_shader(
+        USDSurfaceShaderType.OMNI_GLASS
+    )
+    shader = material_shader(stage)
+    author_color(shader=shader, input_name=USDShaderInput.GLASS_COLOR)
+    author_value(
+        shader=shader,
+        shader_input=USDShaderInput.GLASS_IOR,
+        value_type=Sdf.ValueTypeNames.Float,
+        value=1.5,
+    )
+
+    [shape] = build_subset_mesh_shapes(stage)
+
+    assert shape.color.opacity == pytest.approx(1.0 - 0.96**2 * 0.5)
+
+
+def test_flat_diffuse_color_gives_every_mesh_its_own_color():
+    diffuse_color = FlatDiffuseColor(color=Color.from_rgba(red=0.9, green=0.5))
+    first_mesh, second_mesh = (
+        diffuse_color.create_mesh(part=trimesh.creation.box(), st=None)
+        for _ in range(2)
+    )
+
+    first_mesh.color.opacity = 0.5
+
+    assert second_mesh.color == Color.from_rgba(red=0.9, green=0.5)
 
 
 # %% triangulation
