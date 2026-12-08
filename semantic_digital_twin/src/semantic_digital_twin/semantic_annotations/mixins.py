@@ -1,6 +1,12 @@
 """
 Mixins that give semantic annotations a shared trait, such as having a handle or moving
 on a joint of their own.
+
+.. seealso::
+
+    Read :ref:`semantic-annotation-design`
+    (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+    changing a semantic annotation.
 """
 
 from __future__ import annotations
@@ -8,7 +14,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 import dataclasses
 from dataclasses import dataclass, field
-from typing_extensions import TYPE_CHECKING, Callable, Generic, Self, TypeVar
+from typing_extensions import TYPE_CHECKING, Callable, ClassVar, Generic, Self, TypeVar
 
 import numpy as np
 import trimesh
@@ -79,6 +85,10 @@ from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
     ScrewAxisConnection,
 )
+from semantic_digital_twin.world_description.fill_level_connection import (
+    FillLevelSource,
+    FillLevelConnection,
+)
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
     Scale,
@@ -97,6 +107,21 @@ from semantic_digital_twin.world_description.world_entity import (
 from semantic_digital_twin.world_description.world_modification import (
     synchronized_attribute_modification,
 )
+import krrood.symbolic_math.symbolic_math as sm
+from semantic_digital_twin.physics.equations.pouring_equations import PouringEquation
+from semantic_digital_twin.semantic_annotations.pouring_stream import PouringStream
+from semantic_digital_twin.semantic_annotations.exceptions import (
+    FillLevelAlreadyInitializedError,
+    MissingFillEquationError,
+    ReceiverAlreadyCoupledError,
+    ReceiverNotInitializedError,
+    SelfPouringError,
+    SourceAlreadyCoupledError,
+)
+from semantic_digital_twin.world_description.degree_of_freedom import (
+    DegreeOfFreedomLimits,
+)
+from semantic_digital_twin.world_description.derivatives import DerivativeMap
 
 if TYPE_CHECKING:
     from semantic_digital_twin.grasping.object_relative_grasp import GraspResult
@@ -110,7 +135,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class IsPerceivable:
     """
     A mixin class for semantic annotations that can be perceived.
@@ -127,7 +152,7 @@ TKinematicStructureEntity = TypeVar(
 )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasRootKinematicStructureEntity(
     SemanticAnnotation, Generic[TKinematicStructureEntity], SubClassSafeGeneric, Mixin
 ):
@@ -154,7 +179,8 @@ class HasRootKinematicStructureEntity(
 
     root: TKinematicStructureEntity = field(kw_only=True)
     """
-    The root kinematic structure entity of the semantic annotation.
+    The smallest part without which nothing is left that this annotation could describe;
+    every other part of the annotation may be missing.
     """
 
     @property
@@ -168,7 +194,7 @@ class HasRootKinematicStructureEntity(
         """
         return concatenate(
             [
-                shape.mesh_in_frame(self.root)
+                shape.mesh_in_frame(target_frame=self.root)
                 for body in self.bodies_with_collision
                 for shape in body.collision
             ]
@@ -176,9 +202,11 @@ class HasRootKinematicStructureEntity(
 
     @property
     def scale(self) -> Scale:
-        return Scale(
-            *(self.root.combined_mesh.bounds[1] - self.root.combined_mesh.bounds[0])
-        )
+        """
+        The extent of the root's combined mesh along each axis.
+        """
+        x, y, z = self.root.combined_mesh.bounds[1] - self.root.combined_mesh.bounds[0]
+        return Scale(x=x, y=y, z=z)
 
     @property
     def min_max_points(
@@ -191,13 +219,18 @@ class HasRootKinematicStructureEntity(
         upper = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[1])
         return lower, upper
 
-    def __hash__(self):
-        return hash((self.__class__, self.root))
+    def identifying_entities(self) -> tuple[TKinematicStructureEntity]:
+        """
+        Unlike :meth:`SemanticAnnotation.identifying_entities`, only the root identifies
+        this annotation, so it stays the same annotation while its parts change.
+        """
+        return (self.root,)
 
     @classmethod
     @abstractmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -227,9 +260,9 @@ class HasRootKinematicStructureEntity(
     @classmethod
     def get_annotation_specification(
         cls,
+        *,
         name: str,
         root_specification: KinematicStructureEntitySpecification,
-        *,
         parent_connection_specification: ConnectionSpecification | None = None,
         annotation_kwargs: dict | None = None,
         part_specifications: dict | None = None,
@@ -264,11 +297,14 @@ class HasRootKinematicStructureEntity(
             annotation_kwargs=(
                 annotation_kwargs if annotation_kwargs is not None else {}
             ),
-            part_bindings=cls._to_part_bindings(part_specifications),
+            part_bindings=cls._to_part_bindings(
+                part_specifications=part_specifications
+            ),
         )
 
     @staticmethod
     def _to_part_bindings(
+        *,
         part_specifications: dict | None,
     ) -> list[PartSpecificationBinding]:
         """
@@ -312,7 +348,11 @@ class HasRootKinematicStructureEntity(
             if relationship.mounts_part_on_parent_of_whole
             else whole_root
         )
-        main_has_root_body_annotation._world.move_branch(self.root, new_parent, True)
+        main_has_root_body_annotation._world.move_branch(
+            branch_root=self.root,
+            new_parent=new_parent,
+            enable_unsafe_inside_world_block=True,
+        )
 
     @property
     def global_transform(self) -> HomogeneousTransformationMatrix3Dimensional:
@@ -323,30 +363,41 @@ class HasRootKinematicStructureEntity(
 
     @property
     def connections(self) -> list[Connection]:
-        return self._world.get_connections_of_branch(self.root)
+        """
+        The connections in the branch below the root.
+        """
+        return self._world.get_connections_of_branch(root=self.root)
 
     def _kinematic_structure_entities(
-        self, visited: set[int]
+        self, *, visited: set[int]
     ) -> list[KinematicStructureEntity]:
+        """
+        :return: The kinematic structure entities in the branch below the root, or none if
+            this annotation was visited already.
+        """
         if id(self) in visited:
             return []
         visited.add(id(self))
-        return self._world.get_kinematic_structure_entities_of_branch(self.root)
+        return self._world.get_kinematic_structure_entities_of_branch(root=self.root)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, Mixin):
     """
-    Abstract base class for all objects which have a unambiguous root reference frame.
+    A semantic annotation whose root is a body: the smallest part without which nothing
+    is left that this annotation could describe.
 
-    Each semantic annotation refers to a single Body. Each subclass automatically
-    derives a MatchRule from its own class name and the names of its ancestors.
-     This makes specialized subclasses naturally more specific than their bases.
+    .. seealso::
+
+        Read :ref:`semantic-annotation-design`
+        (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
+        changing a semantic annotation.
     """
 
     @classmethod
     def create_with_new_body_in_world(
         cls,
+        *,
         name: str,
         world: World,
         world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
@@ -366,14 +417,17 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
         :return: The created semantic annotation instance.
         """
         return cls.get_annotation_specification(
-            name,
-            cls.get_default_root_kinematic_structure_entity_specification(scale=scale),
+            name=name,
+            root_specification=cls.get_default_root_kinematic_structure_entity_specification(
+                scale=scale
+            ),
             parent_connection_specification=parent_connection_specification,
-        ).spawn(world, parent_T_self=world_root_T_self)
+        ).spawn(world=world, parent_T_self=world_root_T_self)
 
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -402,13 +456,13 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
                 name=name, connection_specification=connection_specification
             )
         return BodySpecification.from_event(
-            name,
-            scale.to_simple_event().as_composite_set(),
+            name=name,
+            event=scale.to_simple_event().as_composite_set(),
             connection_specification=connection_specification,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class IsGraspable(HasRootBody, Mixin):
     """
     A mixin class for semantic annotations that state where they may be grasped, by
@@ -429,6 +483,7 @@ class IsGraspable(HasRootBody, Mixin):
 
     def grasp_candidates(
         self,
+        *,
         model_registry: ModelRegistry | None = None,
         result_pattern: Callable[[], Match[GraspResult]] | None = None,
     ) -> list[GraspCandidate]:
@@ -446,10 +501,14 @@ class IsGraspable(HasRootBody, Mixin):
         """
         part = self.grasped_part()
         if part is not self:
-            return part.grasp_candidates(model_registry, result_pattern)
+            return part.grasp_candidates(
+                model_registry=model_registry, result_pattern=result_pattern
+            )
         if model_registry is None:
             return self.default_grasp_candidates()
-        return self.drawn_grasp_candidates(model_registry, result_pattern)
+        return self.drawn_grasp_candidates(
+            model_registry=model_registry, result_pattern=result_pattern
+        )
 
     def default_grasp_candidates(self) -> list[GraspCandidate]:
         """
@@ -459,8 +518,8 @@ class IsGraspable(HasRootBody, Mixin):
         """
         return [
             GraspCandidate(
-                self,
-                Pose3Dimensional(
+                graspable=self,
+                grasp_pose=Pose3Dimensional(
                     orientation=RotationMatrix.from_rpy(yaw=yaw).quaternion,
                     reference_frame=self.root,
                 ),
@@ -472,6 +531,7 @@ class IsGraspable(HasRootBody, Mixin):
 
     def drawn_grasp_candidates(
         self,
+        *,
         model_registry: ModelRegistry | None = None,
         result_pattern: Callable[[], Match[GraspResult]] | None = None,
     ) -> list[GraspCandidate]:
@@ -484,7 +544,9 @@ class IsGraspable(HasRootBody, Mixin):
             surface of the object, at most :attr:`grasp_candidate_count` of them.
         """
         grasps = draw_grasps(
-            self.grasp_strategy.statement(self, result_pattern),
+            self.grasp_strategy.statement(
+                graspable=self, result_pattern=result_pattern
+            ),
             self.grasp_candidate_count,
             model_registry,
         )
@@ -509,11 +571,11 @@ class IsGraspable(HasRootBody, Mixin):
             surface = shapes.combined_mesh
             if body is not self.root:
                 surface.apply_transform(
-                    self._world.compute_forward_kinematics_np(self.root, body)
+                    self._world.compute_forward_kinematics_np(root=self.root, tip=body)
                 )
             surfaces.append(surface)
         if not surfaces:
-            raise NoGraspGeometry(self)
+            raise NoGraspGeometry(graspable=self)
         return trimesh.util.concatenate(surfaces)
 
     def grasp_axis(self) -> LineSegment3Dimensional:
@@ -542,7 +604,7 @@ class IsGraspable(HasRootBody, Mixin):
         return self
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasDrawnGraspsByDefault(IsGraspable, Mixin):
     """
     A mixin class for semantic annotations whose shape is known well enough that, while
@@ -557,7 +619,7 @@ class HasDrawnGraspsByDefault(IsGraspable, Mixin):
         return self.drawn_grasp_candidates()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasRootRegion(HasRootKinematicStructureEntity[Region], Mixin):
     """
     A mixin class for semantic annotations that have a region.
@@ -566,6 +628,7 @@ class HasRootRegion(HasRootKinematicStructureEntity[Region], Mixin):
     @classmethod
     def create_with_new_region_in_world(
         cls,
+        *,
         name: str,
         world: World,
         world_root_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
@@ -585,14 +648,17 @@ class HasRootRegion(HasRootKinematicStructureEntity[Region], Mixin):
         :return: The created semantic annotation instance.
         """
         return cls.get_annotation_specification(
-            name,
-            cls.get_default_root_kinematic_structure_entity_specification(scale=scale),
+            name=name,
+            root_specification=cls.get_default_root_kinematic_structure_entity_specification(
+                scale=scale
+            ),
             parent_connection_specification=parent_connection_specification,
-        ).spawn(world, parent_T_self=world_root_T_self)
+        ).spawn(world=world, parent_T_self=world_root_T_self)
 
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
@@ -618,13 +684,13 @@ class HasRootRegion(HasRootKinematicStructureEntity[Region], Mixin):
                 name=name, connection_specification=connection_specification
             )
         return RegionSpecification.from_event(
-            name,
-            scale.to_simple_event().as_composite_set(),
+            name=name,
+            event=scale.to_simple_event().as_composite_set(),
             connection_specification=connection_specification,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasMovableJoint(HasRootBody, Mixin, ABC):
     """
     A mixin class for semantic annotations whose root moves relative to its parent, such
@@ -654,7 +720,7 @@ class HasMovableJoint(HasRootBody, Mixin, ABC):
         lower limit, where a door or drawer stands closed, and ``1`` at its upper limit.
         """
         if self.movable_joint is None:
-            raise MissingMovableJointError(self)
+            raise MissingMovableJointError(semantic_annotation=self)
         limits = self.movable_joint.dof.limits
         return (self.movable_joint.position - limits.lower.position) / (
             limits.upper.position - limits.lower.position
@@ -662,7 +728,7 @@ class HasMovableJoint(HasRootBody, Mixin, ABC):
 
     @abstractmethod
     def calculate_self_T_movable_joint(
-        self, axis: Vector3Dimensional
+        self, *, axis: Vector3Dimensional
     ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Calculate where the joint that moves this annotation sits, relative to its root.
@@ -672,7 +738,7 @@ class HasMovableJoint(HasRootBody, Mixin, ABC):
         """
 
     def mount_on_movable_joint(
-        self, connection_specification: ScrewAxisConnectionSpecification
+        self, *, connection_specification: ScrewAxisConnectionSpecification
     ) -> ScrewAxisConnection:
         """
         Replace the connection the root hangs from with one built from
@@ -687,10 +753,10 @@ class HasMovableJoint(HasRootBody, Mixin, ABC):
         placed_specification = dataclasses.replace(
             connection_specification,
             connection_T_child=self.calculate_self_T_movable_joint(
-                connection_specification.screw_axis.unit_direction
+                axis=connection_specification.screw_axis.unit_direction
             ).inverse(),
         )
-        return placed_specification.reconnect(self._world, self.root)
+        return placed_specification.reconnect(world=self._world, child=self.root)
 
 
 THasRootBody = TypeVar("THasRootBody", bound=HasRootBody)
@@ -699,7 +765,7 @@ A type variable for HasRootBody.
 """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class IsStorageSpace(HasRootBody, Generic[THasRootBody], SubClassSafeGeneric):
     """
     A mixin class for semantic annotations that represent storage spaces.
@@ -714,14 +780,21 @@ class IsStorageSpace(HasRootBody, Generic[THasRootBody], SubClassSafeGeneric):
     """
 
     @synchronized_attribute_modification
-    def add_object(self, object: HasRootBody):
+    def add_object(self, *, stored_object: HasRootBody) -> None:
+        """
+        Move ``stored_object`` below the root of this storage space and add it to
+        :attr:`objects`; the change is recorded as a world model modification, so it reaches synchronized
+        worlds.
+        """
         self._world.move_branch(
-            object.root, self.root, enable_unsafe_inside_world_block=True
+            branch_root=stored_object.root,
+            new_parent=self.root,
+            enable_unsafe_inside_world_block=True,
         )
-        self.objects.append(object)
+        self.objects.append(stored_object)
 
     def get_objects_of_type(
-        self, object_type: type[SemanticAnnotation]
+        self, *, object_type: type[SemanticAnnotation]
     ) -> list[HasRootBody]:
         """
         Returns all objects of a given type in the semantic annotation.
@@ -737,7 +810,7 @@ class IsStorageSpace(HasRootBody, Generic[THasRootBody], SubClassSafeGeneric):
         return [obj for obj in self.objects if isinstance(obj, object_type)]
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasSupportingSurface(IsStorageSpace, Mixin):
     """
     A semantic annotation that represents a supporting surface.
@@ -750,6 +823,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
     def calculate_supporting_surface(
         self,
+        *,
         upward_threshold: float = 0.95,
         clearance_threshold: float = 0.5,
         min_surface_area: float = 0.0225,  # 15cm x 15cm
@@ -830,8 +904,8 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         ]
         supporting_surface = Region.from_3d_points(
             name=PrefixedName(
-                f"{self.root.name.name}_supporting_surface_region",
-                self.root.name.prefix,
+                name=f"{self.root.name.name}_supporting_surface_region",
+                prefix=self.root.name.prefix,
             ),
             points_3d=points_3d,
         )
@@ -844,9 +918,9 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
                 x=x, y=y, z=z, reference_frame=self.root
             ),
         )
-        self._world.add_region(supporting_surface)
-        self._world.add_connection(self_C_supporting_surface)
-        self.add_supporting_surface(supporting_surface)
+        self._world.add_region(region=supporting_surface)
+        self._world.add_connection(connection=self_C_supporting_surface)
+        self.add_supporting_surface(region=supporting_surface)
         return supporting_surface
 
     def infer_objects_on_surface(self):
@@ -874,17 +948,25 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         for obj in objects:
             if obj in self.objects:
                 continue
-            self.add_object(obj)
+            self.add_object(stored_object=obj)
 
     @synchronized_attribute_modification
-    def add_supporting_surface(self, region: Region):
+    def add_supporting_surface(self, *, region: Region) -> None:
+        """
+        Move ``region`` below the root and make it the :attr:`supporting_surface`;
+        the change is recorded as a world model modification, so it reaches synchronized
+        worlds.
+        """
         self._world.move_branch(
-            region, self.root, enable_unsafe_inside_world_block=True
+            branch_root=region,
+            new_parent=self.root,
+            enable_unsafe_inside_world_block=True,
         )
         self.supporting_surface = region
 
     def sample_points_from_surface(
         self,
+        *,
         body_to_sample_for: HasRootBody | None = None,
         category_of_interest: type[SemanticAnnotation] | None = None,
         amount: int = 100,
@@ -950,6 +1032,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
     def _build_surface_sampler(
         self,
+        *,
         category_of_interest: type[SemanticAnnotation] | None = None,
         object_bloat: float = 0.1,
     ):
@@ -962,11 +1045,11 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         :param object_bloat: The amount of bloat to apply to the object event.
         """
         truncated_event_2d = self._2d_surface_sample_space_excluding_objects(
-            object_bloat
+            object_bloat=object_bloat
         )
 
         objects_of_interest = (
-            self.get_objects_of_type(category_of_interest)
+            self.get_objects_of_type(object_type=category_of_interest)
             if category_of_interest
             else []
         )
@@ -980,14 +1063,18 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         else:
             return uniform_measure_of_event(truncated_event_2d)
 
-    def _2d_surface_sample_space_excluding_objects(self, object_bloat: float) -> Event:
+    def _2d_surface_sample_space_excluding_objects(
+        self, *, object_bloat: float
+    ) -> Event:
         """
         Compute a 2D event representing the supporting surface, truncated by the objects
         on the surface.
 
         :param object_bloat: The amount of bloat to apply to the object events.
         """
-        area_of_self = BoundingBoxCollection.from_shapes(self.supporting_surface.area)
+        area_of_self = BoundingBoxCollection.from_shapes(
+            shapes=self.supporting_surface.area
+        )
         area_of_self.transform_all_shapes_to_own_frame()
         event = area_of_self.event
 
@@ -996,7 +1083,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             bounding_box = obj.root.collision.bounding_box_collection_in_frame(
                 reference_frame=self.supporting_surface
             ).bounding_box()
-            bounding_box.enlarge_all(object_bloat)
+            bounding_box.enlarge_all(amount=object_bloat)
             object_event = bounding_box.simple_event.as_composite_set()
             object_event_2d = object_event.marginal(variables=SpatialVariables.xy)
             event_2d = event_2d - object_event_2d
@@ -1004,6 +1091,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
     def _2d_gaussian_sampler_from_2d_sample_space(
         self,
+        *,
         objects_of_interest: list[HasRootBody],
         variance: float,
         sample_space: Event,
@@ -1030,6 +1118,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
     def _untruncated_2d_gaussian_sampler(
         self,
+        *,
         objects_of_interest: list[HasRootBody],
         variance: float,
     ) -> ProbabilisticCircuit:
@@ -1050,7 +1139,8 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
         for object_of_interest in objects_of_interest:
             surface_P_obj = self._world.transform(
-                object_of_interest.root.global_transform, self.supporting_surface
+                spatial_object=object_of_interest.root.global_transform,
+                target_frame=self.supporting_surface,
             )
 
             p_object_root = ProductUnit(probabilistic_circuit=surface_circuit)
@@ -1079,6 +1169,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
     def spawn_bounding_boxes_as_region(
         self,
+        *,
         boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         name: PrefixedName | None = None,
         color: Color | None = None,
@@ -1094,21 +1185,24 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         :return: The region.
         """
         if name is None:
-            name = PrefixedName("region")
+            name = PrefixedName(name="region")
         if color is None:
             color = Color.from_red_green_blue(red=0.5, green=1.0, blue=0.5, opacity=0.5)
 
         shapes = boxes.to_shape_collection()
-        shapes.dye_shapes(color)
-        region = Region.from_shape_collection(name, shapes)
+        shapes.dye_shapes(color=color)
+        region = Region.from_shape_collection(name=name, shape_collection=shapes)
 
         with self._world.modify_world():
-            self._world.add_region(region)
-            self._world.add_connection(FixedConnection(parent=self.root, child=region))
+            self._world.add_region(region=region)
+            self._world.add_connection(
+                connection=FixedConnection(parent=self.root, child=region)
+            )
         return region
 
     def planar_free_space(
         self,
+        *,
         max_height: float = 2.0,
         tolerance: float = 0.001,
         bloat_obstacles: float = 0.0,
@@ -1155,7 +1249,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if self.supporting_surface is None:
             with world.modify_world():
                 if self.calculate_supporting_surface() is None:
-                    raise NoSupportingSurfaceError(self)
+                    raise NoSupportingSurfaceError(annotation=self)
 
         # The surface's own frame lies on its top, so the free space and the paths
         # through it are expressed relative to what stands on it.
@@ -1168,18 +1262,18 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
 
         surface_top = surface_box.max_z + 2 * obstacle_height_clearance
         search_space = BoundingBoxCollection(
-            [
+            shapes=[
                 VolumetricBoundingBox(
-                    surface_box.min_x,
-                    surface_box.min_y,
-                    surface_top,
-                    surface_box.max_x,
-                    surface_box.max_y,
-                    surface_top + max_height,
-                    origin,
+                    min_x=surface_box.min_x,
+                    min_y=surface_box.min_y,
+                    min_z=surface_top,
+                    max_x=surface_box.max_x,
+                    max_y=surface_box.max_y,
+                    max_z=surface_top + max_height,
+                    origin=origin,
                 )
             ],
-            self.supporting_surface,
+            reference_frame=self.supporting_surface,
         )
 
         semantic_obstacle_annotation = SemanticEnvironmentAnnotation(
@@ -1197,7 +1291,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class HasCaseAsRootBody(HasSupportingSurface, Mixin):
     """
     A mixin class for semantic annotations that have a case as root body.
@@ -1229,7 +1323,7 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
         )
 
     @classmethod
-    def _create_container_event(cls, scale: Scale, wall_thickness: float) -> Event:
+    def _create_container_event(cls, *, scale: Scale, wall_thickness: float) -> Event:
         """
         Return an event representing a container with walls of a specified thickness.
 
@@ -1239,10 +1333,12 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
         """
         outer_box = scale.to_simple_event()
         inner_box = Scale(
-            scale.x - wall_thickness,
-            scale.y - wall_thickness,
-            scale.z - wall_thickness,
-        ).to_simple_event(cls._hole_direction_axis, wall_thickness)
+            x=scale.x - wall_thickness,
+            y=scale.y - wall_thickness,
+            z=scale.z - wall_thickness,
+        ).to_simple_event(
+            extend_result_in_direction=cls._hole_direction_axis, amount=wall_thickness
+        )
 
         container_event = outer_box.as_composite_set() - inner_box.as_composite_set()
 
@@ -1251,10 +1347,10 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
     @classmethod
     def get_default_root_kinematic_structure_entity_specification(
         cls,
+        *,
         name: str | None = None,
         scale: Scale | None = None,
         connection_specification: ConnectionSpecification | None = None,
-        *,
         wall_thickness: float = 0.01,
     ) -> BodySpecification:
         """
@@ -1271,7 +1367,409 @@ class HasCaseAsRootBody(HasSupportingSurface, Mixin):
         """
         scale = scale if scale is not None else Scale()
         return BodySpecification.from_event(
-            name,
-            cls._create_container_event(scale, wall_thickness),
+            name=name,
+            event=cls._create_container_event(
+                scale=scale, wall_thickness=wall_thickness
+            ),
             connection_specification=connection_specification,
+        )
+
+
+# %% open container
+
+
+@dataclass(eq=False, kw_only=True)
+class HasContainerOpening(HasRootBody, Mixin):
+    """
+    Mixin for a container open at the top of its collision bounding box, which a
+    substance enters through and leaves over the lip of its wall.
+    """
+
+    upright_softening: ClassVar[float] = 1e-2
+    """
+    Length of the horizontal part of the up axis below which the exit point moves
+    smoothly from the rim centre to the rim edge, since the pour side is undefined at
+    the upright pose.
+    """
+
+    @property
+    def tilt(self) -> sm.Scalar:
+        """
+        Symbolic angle between this container's up axis and the vertical, in radians.
+        """
+        return sm.safe_acos(self.opening_direction().z)
+
+    @property
+    def opening_radius(self) -> float:
+        """
+        Radius of the circle inscribed in this container's opening, in metres.
+        """
+        scale = self.root.collision.scale
+        return min(scale.x, scale.y) / 2
+
+    @property
+    def lip_offset(self) -> sm.Scalar:
+        """
+        Symbolic horizontal distance from the centre of this container's opening to the
+        lip it pours over, on the side it leans to, in metres.
+        """
+        collision = self.root.collision
+        lower = collision.min_point
+        upper = collision.max_point
+        container_P_rim_exit = self._rim_exit_point()
+        return sm.sqrt(
+            (container_P_rim_exit.x - (lower.x + upper.x) / 2) ** 2
+            + (container_P_rim_exit.y - (lower.y + upper.y) / 2) ** 2
+        )
+
+    def opening_direction(self) -> Vector3Dimensional:
+        """
+        :return: Symbolic world-frame direction the opening faces, the container's up
+            axis.
+        """
+        world_R_container = self._world.compose_forward_kinematics_expression(
+            root=self._world.root, tip=self.root
+        ).rotation_matrix
+        return world_R_container.z_vector()
+
+    def opening_point(self) -> Point3Dimensional:
+        """
+        :return: Symbolic world-frame centre of this container's opening, where a substance
+            enters and leaves: the horizontal centre of the collision bounding box's top
+            face.
+        """
+        lower = self.root.collision.min_point
+        upper = self.root.collision.max_point
+        container_P_opening = Point3Dimensional(
+            x=(lower.x + upper.x) / 2,
+            y=(lower.y + upper.y) / 2,
+            z=upper.z,
+            reference_frame=self.root,
+        )
+        world_T_container = self._world.compose_forward_kinematics_expression(
+            root=self._world.root, tip=self.root
+        )
+        world_P_opening = world_T_container @ container_P_opening
+        world_P_opening.reference_frame = self._world.root
+        return world_P_opening
+
+    def substance_exit_point(self) -> Point3Dimensional:
+        """
+        :return: Symbolic world-frame point on the rim over which the substance pours: the rim
+            centre while upright, the rim edge on the pour side once tilted.
+        """
+        world_T_container = self._world.compose_forward_kinematics_expression(
+            root=self._world.root, tip=self.root
+        )
+        world_P_rim_exit = world_T_container @ self._rim_exit_point()
+        world_P_rim_exit.reference_frame = self._world.root
+        return world_P_rim_exit
+
+    def _rim_exit_point(self) -> Point3Dimensional:
+        """
+        :return: Symbolic rim exit point in the container frame: the rim edge opposite
+            the horizontal part of the world's up axis seen from the container, reached
+            smoothly from the rim centre as the container tilts.
+        """
+        collision = self.root.collision
+        lower = collision.min_point
+        upper = collision.max_point
+        container_R_world = self._world.compose_forward_kinematics_expression(
+            root=self.root, tip=self._world.root
+        ).rotation_matrix
+        container_V_up = container_R_world.z_vector()
+        tilt_magnitude_squared = (
+            container_V_up.x * container_V_up.x + container_V_up.y * container_V_up.y
+        )
+        normalization = sm.sqrt(tilt_magnitude_squared + self.upright_softening**2)
+        half_extent_x = (upper.x - lower.x) / 2
+        half_extent_y = (upper.y - lower.y) / 2
+        return Point3Dimensional(
+            x=(lower.x + upper.x) / 2
+            - container_V_up.x / normalization * half_extent_x,
+            y=(lower.y + upper.y) / 2
+            - container_V_up.y / normalization * half_extent_y,
+            z=upper.z,
+            reference_frame=self.root,
+        )
+
+    def substance_exit_velocity(
+        self, *, exit_speed: sm.ScalarData
+    ) -> Vector3Dimensional:
+        """
+        A substance leaving over a rim slides off without a vertical launch, so the exit
+        speed acts along the horizontal part of the opening direction only: the stream
+        is the faster the further the opening leans from vertical.
+
+        :param exit_speed: Speed of the substance leaving the container, in metres per
+            second.
+        :return: Symbolic world-frame velocity the departing substance travels with.
+        """
+        world_V_opening = self.opening_direction()
+        return Vector3Dimensional(
+            x=exit_speed * world_V_opening.x,
+            y=exit_speed * world_V_opening.y,
+            z=sm.Scalar(0.0),
+            reference_frame=self._world.root,
+        )
+
+
+# %% fill-level container
+
+
+@dataclass(eq=False, kw_only=True)
+class HasFillLevel(HasContainerOpening, FillLevelSource, Mixin):
+    """
+    Mixin that gives a container a fill level in ``[0, 1]``, the position of a virtual
+    :class:`FillLevelConnection` below its root created by :meth:`initialize_fill_level`.
+
+    The container drains by :attr:`fill_equation` as it tilts, and pours into another
+    container only while the :class:`PouringStream` between them lands in that
+    container's opening.
+    """
+
+    fill_equation: PouringEquation | None = None
+    """
+    How this container drains as it tilts.
+    """
+
+    measured_capacity: float | None = None
+    """
+    The volume this container holds at full fill, in cubic metres, where it was
+    measured, or ``None`` to read it off the collision geometry.
+    """
+
+    @classproperty
+    def height_gate_sharpness(cls) -> float:
+        """
+        Logistic steepness of the gate closing as a source's lip sinks to this
+        container's opening, per container height of clearance.
+        """
+        return 80.0
+
+    @classproperty
+    def overlap_gate_sharpness(cls) -> float:
+        """
+        Logistic steepness of the gate closing as a stream lands away from this
+        container's opening, per opening radius of distance.
+        """
+        return 80.0
+
+    # %% fill level
+
+    @property
+    def fill_connection(self) -> FillLevelConnection | None:
+        """
+        The connection below the root whose position is the fill level; ``None`` until
+        :meth:`initialize_fill_level` created it.
+        """
+        for child in self.root.child_kinematic_structure_entities:
+            if isinstance(child.parent_connection, FillLevelConnection):
+                return child.parent_connection
+        return None
+
+    @property
+    def fill_level(self) -> float:
+        """
+        Current fill level in ``[0, 1]``.
+        """
+        return float(self.fill_connection.fill_level)
+
+    @property
+    def fill_position(self) -> sm.Scalar:
+        """
+        Symbolic normalized fill level, the position of the fill-level degree of
+        freedom.
+        """
+        return self.fill_connection.fill_dof.variables.position
+
+    @property
+    def capacity(self) -> float:
+        """
+        Volume this container holds at full fill, in cubic metres: the measured capacity
+        where there is one, otherwise the box the collision geometry's extents bound.
+        """
+        if self.measured_capacity is not None:
+            return self.measured_capacity
+        return self.root.collision.scale.volume
+
+    @synchronized_attribute_modification
+    def set_fill_equation(self, *, fill_equation: PouringEquation) -> None:
+        """
+        :param fill_equation: How this container drains from now on.
+        """
+        self.fill_equation = fill_equation
+
+    def create_pouring_equation(
+        self,
+        *,
+        outflow_rate_constant: float,
+        discharge_coefficient: float,
+        repose_angle: float,
+    ) -> PouringEquation:
+        """
+        The contents fill the collision geometry's box and pour over its top edge.
+
+        :param outflow_rate_constant: Outflow rate constant of the drain.
+        :param discharge_coefficient: Scales the Torricelli exit speed.
+        :param repose_angle: Tilt past the geometric onset before the contents flow, in
+            radians.
+        :return: The drain of this container.
+        """
+        return PouringEquation(
+            container_height=self.root.collision.scale.z,
+            outflow_rate_constant=outflow_rate_constant,
+            discharge_coefficient=discharge_coefficient,
+            repose_angle=repose_angle,
+        )
+
+    def initialize_fill_level(
+        self,
+        *,
+        initial_fill: float = 1.0,
+        outflow_rate_constant: float = 1.0,
+        discharge_coefficient: float = PouringEquation.discharge_coefficient,
+        repose_angle: float = 0.0,
+    ) -> None:
+        """
+        Create the virtual fill-level degree of freedom and the drain; call it after the
+        annotation's collision geometry is set.
+
+        :param initial_fill: Starting fill level in ``[0, 1]``.
+        :param outflow_rate_constant: Outflow rate constant of the drain.
+        :param discharge_coefficient: Scales the Torricelli exit speed to a realistic
+            pour range.
+        :param repose_angle: Tilt past the geometric onset before the contents flow, in
+            radians.
+        :raises FillLevelAlreadyInitializedError: If the fill level is already
+            initialized.
+        """
+        if self.fill_connection is not None:
+            raise FillLevelAlreadyInitializedError(container=self)
+        world = self._world
+        fill_level_body = Body(
+            name=PrefixedName(name=f"{self.root.name.name}_fill_level_phantom")
+        )
+        with world.modify_world():
+            world.add_body(body=fill_level_body)
+            connection = FillLevelConnection.create_with_dofs(
+                world=world,
+                parent=self.root,
+                child=fill_level_body,
+                dof_limits=DegreeOfFreedomLimits(
+                    lower=DerivativeMap(position=0.0, velocity=-1.0),
+                    upper=DerivativeMap(position=1.0, velocity=1.0),
+                ),
+            )
+            world.add_connection(connection=connection)
+            self.set_fill_equation(
+                fill_equation=self.create_pouring_equation(
+                    outflow_rate_constant=outflow_rate_constant,
+                    discharge_coefficient=discharge_coefficient,
+                    repose_angle=repose_angle,
+                )
+            )
+        connection.fill_level = initial_fill
+
+    # %% liquid transfer
+
+    def receive_outflow_from(self, *, source: HasFillLevel) -> None:
+        """
+        Let ``source`` pour into this container: from now on this container fills by
+        the volume ``source`` loses, and both flow only while the stream lands in this
+        container's opening, so the transfer spills nothing over the rim.
+
+        .. warning::
+            Pouring on into a full container loses volume: this container stays full
+            while ``source`` keeps draining.
+
+        :param source: The container whose outflow pours into this one.
+        :raises SelfPouringError: If the source is this container.
+        :raises MissingFillEquationError: If the source has no fill level.
+        :raises SourceAlreadyCoupledError: If the source already pours into a container.
+        :raises ReceiverNotInitializedError: If this container has no fill level.
+        :raises ReceiverAlreadyCoupledError: If another container already pours into
+            this one.
+        """
+        if source is self:
+            raise SelfPouringError(container=self)
+        if source.fill_connection is None:
+            raise MissingFillEquationError(source=source)
+        if source.outgoing_stream() is not None:
+            raise SourceAlreadyCoupledError(source=source)
+        if self.fill_connection is None:
+            raise ReceiverNotInitializedError(receiver=self)
+        if self.incoming_stream() is not None:
+            raise ReceiverAlreadyCoupledError(receiver=self)
+        with self._world.modify_world():
+            self._world.add_semantic_annotation(
+                semantic_annotation=PouringStream(source=source, receiver=self)
+            )
+
+    def poured_from(self) -> HasFillLevel | None:
+        """
+        :return: The container that pours into this one, or ``None``.
+        """
+        incoming_stream = self.incoming_stream()
+        if incoming_stream is None:
+            return None
+        return incoming_stream.source
+
+    def outgoing_stream(self) -> PouringStream | None:
+        """
+        :return: The stream from this container into another, or ``None``.
+        """
+        for stream in self._world.get_semantic_annotations_by_type(
+            semantic_annotation_type=PouringStream
+        ):
+            if stream.source is self:
+                return stream
+        return None
+
+    def incoming_stream(self) -> PouringStream | None:
+        """
+        :return: The stream from the container pouring into this one, or ``None``.
+        """
+        for stream in self._world.get_semantic_annotations_by_type(
+            semantic_annotation_type=PouringStream
+        ):
+            if stream.receiver is self:
+                return stream
+        return None
+
+    def fill_velocity(self) -> sm.Scalar:
+        """
+        :return: Symbolic rate of the normalized fill level: the drain, gated by the
+            outgoing stream, plus the inflow of the incoming stream.
+        """
+        velocity = self.fill_equation.fill_velocity(
+            tilt=self.tilt, fill=self.fill_position, lip_offset=self.lip_offset
+        )
+        outgoing_stream = self.outgoing_stream()
+        if outgoing_stream is not None:
+            velocity = outgoing_stream.gate() * velocity
+        incoming_stream = self.incoming_stream()
+        if incoming_stream is None:
+            return velocity
+        return velocity + incoming_stream.inflow_velocity()
+
+    def outflow_volume_rate(self) -> sm.Scalar:
+        """
+        :return: Symbolic volume rate of the drain before any gating, in cubic metres
+            per second, positive while pouring.
+        """
+        return (
+            -self.fill_equation.fill_velocity(
+                tilt=self.tilt, fill=self.fill_position, lip_offset=self.lip_offset
+            )
+            * self.capacity
+        )
+
+    def exit_speed(self) -> sm.Scalar:
+        """
+        :return: Symbolic discharge-scaled Torricelli speed of the current pour, in
+            metres per second.
+        """
+        return self.fill_equation.exit_speed(
+            tilt=self.tilt, fill=self.fill_position, lip_offset=self.lip_offset
         )

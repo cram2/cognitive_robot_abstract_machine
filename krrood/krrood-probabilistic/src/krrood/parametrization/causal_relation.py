@@ -29,6 +29,9 @@ from krrood.entity_query_language.core.mapped_variable import (
     Call,
     MappedVariable,
 )
+from krrood.parametrization.feature_extraction.exchangeable_relation import (
+    ExchangeableRelation,
+)
 
 # %% what a causal relation connects
 
@@ -94,15 +97,10 @@ class AttributeEndpoint(CausalEndpoint):
 
 
 @dataclass(kw_only=True, frozen=True)
-class StatisticEndpoint(CausalEndpoint):
+class AggregationStatisticEndpoint(CausalEndpoint, ABC):
     """
     An aggregation statistic over the parts in one of the collections of the class, or
     of every part in one of its collections.
-    """
-
-    statistic: Call
-    """
-    The symbolic call of the statistic method.
     """
 
     collection: WrappedField | None = None
@@ -112,12 +110,57 @@ class StatisticEndpoint(CausalEndpoint):
     """
 
     @property
+    @abstractmethod
+    def statistic_name(self) -> str:
+        """
+        :return: The name of the statistic, as the circuit of the parts names it.
+        """
+
+    @property
     def name(self) -> str:
         if self.collection is None:
-            return self.statistic._name_
+            return self.statistic_name
         return ".".join(
-            [self.collection.clazz.name, self.collection.name, self.statistic._name_]
+            [self.collection.clazz.name, self.collection.name, self.statistic_name]
         )
+
+
+@dataclass(kw_only=True, frozen=True)
+class StatisticEndpoint(AggregationStatisticEndpoint):
+    """
+    An aggregation statistic the class declares.
+    """
+
+    statistic: Call
+    """
+    The symbolic call of the statistic method.
+    """
+
+    @property
+    def statistic_name(self) -> str:
+        return self.statistic._name_
+
+
+@dataclass(kw_only=True, frozen=True)
+class PartClassCountEndpoint(AggregationStatisticEndpoint):
+    """
+    The number of parts of one concrete class in one exchangeable relation, which the
+    circuit models without the class declaring it.
+    """
+
+    relation: ExchangeableRelation
+    """
+    The relation holding the parts.
+    """
+
+    part_class: type
+    """
+    The concrete class of the parts counted.
+    """
+
+    @property
+    def statistic_name(self) -> str:
+        return self.relation.count_name(part_class=self.part_class)
 
 
 # %% the relation

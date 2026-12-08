@@ -96,7 +96,7 @@ class SceneFile(StrEnum):
                 SearchPathFileResolver(root_directories=[resources]),
                 PackageUriResolver(),
             ]
-        ).resolve(self.value)
+        ).resolve(uri=self.value)
 
 
 class ApartmentBody(StrEnum):
@@ -176,13 +176,15 @@ class PlaceSettingObject:
         SemanticAnnotationWithRootSpecification(
             name=name,
             semantic_annotation_type=self.semantic_annotation_type,
-            root_specification=BodySpecification.mesh(name, self.mesh.path),
+            root_specification=BodySpecification.mesh(
+                name=name, filename=self.mesh.path
+            ),
         ).spawn(
-            world,
+            world=world,
             parent=(
                 None
                 if self.starts_on is None
-                else world.get_body_by_name(self.starts_on)
+                else world.get_body_by_name(name=self.starts_on)
             ),
             parent_T_self=self.start,
         )
@@ -209,9 +211,9 @@ class PlaceSettingObject:
         :return: Where on the table the object is laid.
         """
         return Pose3Dimensional.from_xyz_rpy(
-            self.along_table,
-            self.across_table,
-            self.height,
+            x=self.along_table,
+            y=self.across_table,
+            z=self.height,
             yaw=self.facing_yaw,
             reference_frame=world.root,
         )
@@ -230,7 +232,7 @@ class BulletWorldDemonstration(RobotDemonstration):
 
     robot_start: HomogeneousTransformationMatrix3Dimensional = field(
         default_factory=lambda: (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.1, 2.5, 0)
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.1, y=2.5, z=0)
         )
     )
     """
@@ -244,7 +246,7 @@ class BulletWorldDemonstration(RobotDemonstration):
             semantic_annotation_type=Milk,
             mesh=SceneFile.MILK,
             start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                2.37, 2, 1.0345
+                x=2.37, y=2, z=1.0345
             ),
             along_table=4.8,
             height=0.81,
@@ -259,7 +261,7 @@ class BulletWorldDemonstration(RobotDemonstration):
             semantic_annotation_type=Bowl,
             mesh=SceneFile.BOWL,
             start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                2.4, 2.2, 0.98
+                x=2.4, y=2.2, z=0.98
             ),
             along_table=5.0,
             height=0.76,
@@ -274,7 +276,7 @@ class BulletWorldDemonstration(RobotDemonstration):
             semantic_annotation_type=Spoon,
             mesh=SceneFile.SPOON,
             start=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                -0.05, -0.05, -0.01
+                x=-0.05, y=-0.05, z=-0.01
             ),
             along_table=5.2,
             height=0.73,
@@ -298,7 +300,7 @@ class BulletWorldDemonstration(RobotDemonstration):
         """
         :return: The apartment.
         """
-        return WorldSpecification.from_urdf(SceneFile.APARTMENT.path)
+        return WorldSpecification.from_urdf(file_path=SceneFile.APARTMENT.path)
 
     def robot_specification(self) -> RobotSpecification:
         """
@@ -309,7 +311,9 @@ class BulletWorldDemonstration(RobotDemonstration):
         )
 
     def is_scene_populated(self, *, world: World) -> bool:
-        return world.is_kinematic_structure_entity_in_world_by_name(ApartmentBody.ROOT)
+        return world.is_kinematic_structure_entity_in_world_by_name(
+            name=ApartmentBody.ROOT
+        )
 
     def populate_scene(self, *, world: World) -> None:
         """
@@ -320,12 +324,14 @@ class BulletWorldDemonstration(RobotDemonstration):
             placed_object.spawn(world=world)
 
         with world.modify_world():
-            WorldReasoner(world).reason()
+            WorldReasoner(world=world).reason()
 
     def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         return [
             RobotAccess(
-                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+                robot=world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=self.used_robot
+                )[0]
             ),
             StatementGrounding(),
             PlanRewriting(transformations=[OpenDrawerBeforeMoveAndPickUp()]),
@@ -336,8 +342,8 @@ class BulletWorldDemonstration(RobotDemonstration):
         Detect the place setting being grasped, picked up, placed and contained.
         """
         return Segmind.create_for_semantic_annotation_types(
-            world,
-            tuple(
+            world=world,
+            semantic_annotation_types=tuple(
                 placed_object.semantic_annotation_type
                 for placed_object in self.place_setting
             ),

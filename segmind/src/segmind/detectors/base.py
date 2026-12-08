@@ -168,11 +168,11 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
             ]
         )
         events = self.update_context_and_events(
-            segmind_context_extension, objects_to_check
+            segmind_context=segmind_context_extension, tracked_objects=objects_to_check
         )
         for event in events:
             segmind_context_extension.logger.log_event(
-                event, segmind_context_extension.tracker_registry
+                event=event, factory=segmind_context_extension.tracker_registry
             )
         return ObservationStateValue.TRUE if events else ObservationStateValue.FALSE
 
@@ -187,6 +187,7 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
     @classmethod
     def create_for_run(
         cls,
+        *,
         watched_bodies: Sequence[Body],
         detector_types: Sequence[type[AbstractDetector]],
     ) -> list[AbstractDetector]:
@@ -200,7 +201,7 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
 
     @staticmethod
     def remember_new_relations(
-        remembered: IndexedBodyPairs, holding: IndexedBodyPairs
+        *, remembered: IndexedBodyPairs, holding: IndexedBodyPairs
     ) -> IndexedBodyPairs:
         """
         Remember the relations that hold now and were not remembered before.
@@ -221,7 +222,7 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
 
     @staticmethod
     def forget_lost_relations(
-        remembered: IndexedBodyPairs, holding: IndexedBodyPairs, bodies: list[Body]
+        *, remembered: IndexedBodyPairs, holding: IndexedBodyPairs, bodies: list[Body]
     ) -> IndexedBodyPairs:
         """
         Forget the relations of ``bodies`` that no longer hold.
@@ -250,32 +251,34 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
         return lost
 
     @staticmethod
-    def end_effector_bodies(world: World) -> set[Body]:
+    def end_effector_bodies(*, world: World) -> set[Body]:
         """
         The bodies of every end effector in ``world``.
         """
         return {
             body
-            for end_effector in world.get_semantic_annotations_by_type(EndEffector)
+            for end_effector in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=EndEffector
+            )
             for body in end_effector.bodies
         }
 
     @classmethod
-    def bodies_outside_end_effectors(cls, world: World) -> list[Body]:
+    def bodies_outside_end_effectors(cls, *, world: World) -> list[Body]:
         """
         The collidable bodies of ``world`` that are part of no end effector.
 
         An end effector holds what it grasps; it is not what objects rest on or are
         contained in.
         """
-        end_effector_bodies = cls.end_effector_bodies(world)
+        end_effector_bodies = cls.end_effector_bodies(world=world)
         return [
             body
             for body in world.bodies_with_collision
             if body not in end_effector_bodies
         ]
 
-    def bodies_left_out(self, world: World) -> set[Body]:
+    def bodies_left_out(self, *, world: World) -> set[Body]:
         """
         The bodies of ``world`` a tracked object is never checked against: every body of
         every robot, unless :attr:`exclude_robot` says otherwise.
@@ -284,6 +287,7 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
 
     def get_relation(
         self,
+        *,
         tracked_objects: list[Body],
         relation: type[BodyRelation],
         candidates: list[Body] | None = None,
@@ -304,7 +308,7 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
         related_bodies: dict[Body, set[Body]] = {}
         if candidates is None:
             candidates = self.context.world.bodies_with_collision
-        left_out = self.bodies_left_out(self.context.world)
+        left_out = self.bodies_left_out(world=self.context.world)
         candidates = [body for body in candidates if body not in left_out]
         for tracked_object in tracked_objects:
             if not tracked_object.has_collision():
@@ -319,6 +323,7 @@ class AbstractDetector(EndedByOwner, StatechartNode, ABC):
     @abstractmethod
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -355,6 +360,7 @@ class EventCombiningDetector(AbstractDetector, ABC):
     @classmethod
     def create_for_run(
         cls,
+        *,
         watched_bodies: Sequence[Body],
         detector_types: Sequence[type[AbstractDetector]],
     ) -> list[AbstractDetector]:

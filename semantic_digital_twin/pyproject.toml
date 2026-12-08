@@ -73,7 +73,7 @@ dependencies = [
     "krrood_synchronization>=26.11.0",
     "physics_simulators>=26.11.0",
 ]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 
 [project.urls]
 "Source" = 'https://github.com/cram2/semantic_digital_twin'
