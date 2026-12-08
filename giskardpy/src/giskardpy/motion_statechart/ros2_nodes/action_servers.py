@@ -77,6 +77,11 @@ class SentGoal:
     Whether the server sent the goal's result.
     """
 
+    is_rejected: bool = field(init=False, default=False)
+    """
+    Whether the server rejected the goal before the task stopped pursuing it.
+    """
+
     _lock: Lock = field(init=False, default_factory=Lock, repr=False)
     """
     Orders cancelling, which runs on the ticking thread, against the server's responses,
@@ -99,7 +104,7 @@ class SentGoal:
         self, *, goal_handle: ClientGoalHandle, record_response: Callable[[], None]
     ) -> None:
         """
-        Calls `record_response` unless the goal is cancelled.
+        Records a rejection and calls `record_response` unless the goal is cancelled.
 
         A goal the server accepted after it was cancelled is cancelled on the server.
         """
@@ -107,6 +112,7 @@ class SentGoal:
             if goal_handle.accepted:
                 self.goal_handle = goal_handle
             if not self.is_cancelled:
+                self.is_rejected = not goal_handle.accepted
                 record_response()
                 return
             if goal_handle.accepted:
@@ -177,6 +183,27 @@ class ActionServerTask(
         Build the goal message this node sends to the action server.
         """
         ...
+
+    @abstractmethod
+    def is_goal_reached(self, *, result: ActionResult) -> bool:
+        """
+        :return: Whether `result`, the result the server sent for the goal last sent,
+            reports that goal reached.
+        """
+        ...
+
+    def on_tick(self) -> ObservationStateValue:
+        """
+        :return: ``FALSE`` once the server rejected the goal last sent, ``UNKNOWN``
+            until its result arrived, and then whether :meth:`is_goal_reached` holds.
+        """
+        if self._sent_goal is not None and self._sent_goal.is_rejected:
+            return ObservationStateValue.FALSE
+        if self._result is None:
+            return ObservationStateValue.UNKNOWN
+        if self.is_goal_reached(result=self._result.result):
+            return ObservationStateValue.TRUE
+        return ObservationStateValue.FALSE
 
     def set_up(self) -> None:
         """
@@ -391,17 +418,11 @@ class NavigateActionServerTask(
         Differs from :meth:`ActionServerTask.result_callback` in logging the navigation
         status and error code.
         """
-        # TODO: Check the ._result.result calls against a running action server because I'm not sure if all of them are correct
         super().result_callback(future=future)
         logger.info(
-            f"Finished navigation with response status: {self._result.result.status} and result code: {self._result.error_code}"
+            f"Finished navigation with response status: {self._result.status} and "
+            f"error code: {self._result.result.error_code}"
         )
 
-    def on_tick(self) -> ObservationStateValue:
-        if self._result.result:
-            return (
-                ObservationStateValue.TRUE
-                if self._result.error_code == NavigateToPose.Result.NONE
-                else ObservationStateValue.FALSE
-            )
-        return ObservationStateValue.UNKNOWN
+    def is_goal_reached(self, *, result: NavigateToPose.Result) -> bool:
+        return result.error_code == NavigateToPose.Result.NONE

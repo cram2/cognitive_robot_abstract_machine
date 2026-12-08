@@ -7,13 +7,10 @@ their drivers serve.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, field
 
 from pr2_controllers_msgs.action import Pr2GripperCommand
-from rclpy.task import Future
 
-from cramph.data_types import ObservationStateValue
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.ros2_nodes.action_servers import ActionServerTask
 from giskardpy.motion_statechart.tasks.gripper import (
@@ -24,8 +21,6 @@ from semantic_digital_twin.datastructures.robots.gripper_configuration import (
     GripperConfiguration,
 )
 from semantic_digital_twin.robots.pr2 import PR2Gripper
-
-logger = logging.getLogger(__name__)
 
 # %% the PR2 gripper command action server task
 
@@ -61,16 +56,6 @@ class PR2GripperActionServerTask(
     """
     The highest effort the fingers squeeze with, in Newtons; a negative value leaves it
     unlimited.
-    """
-
-    _goal_accepted: bool = field(init=False, default=False)
-    """
-    Whether the server accepted the goal last sent.
-    """
-
-    _done: bool = field(init=False, default=False)
-    """
-    Whether the server answered the goal last sent, by rejecting it or with a result.
     """
 
     @classmethod
@@ -109,48 +94,5 @@ class PR2GripperActionServerTask(
         self._action_goal.command.position = float(self.target_gap)
         self._action_goal.command.max_effort = float(self.max_effort)
 
-    def send_goal(self) -> None:
-        """
-        Differs from :meth:`ActionServerTask.send_goal` in forgetting whether the server
-        accepted and answered the goal sent before.
-        """
-        self._goal_accepted = False
-        self._done = False
-        super().send_goal()
-
-    def record_goal_response(self, *, accepted: bool) -> None:
-        """
-        Differs from :meth:`ActionServerTask.record_goal_response` in keeping whether
-        the server accepted the goal, and counting a rejected goal as answered.
-        """
-        super().record_goal_response(accepted=accepted)
-        self._goal_accepted = accepted
-        self._done = not accepted
-
-    def result_callback(self, *, future: Future) -> None:
-        """
-        Differs from :meth:`ActionServerTask.result_callback` in marking the goal as
-        answered.
-        """
-        super().result_callback(future=future)
-        self._done = True
-        logger.info(
-            f"Gripper action finished at a gap of {self._result.result.position} m. "
-            f"Reached goal: {self._result.result.reached_goal}, "
-            f"Stalled: {self._result.result.stalled}"
-        )
-
-    def on_tick(self) -> ObservationStateValue:
-        """
-        :return: ``TRUE`` once the server reported the gap reached or the fingers
-            stalled on an object or their limit, ``FALSE`` once it rejected the goal,
-            aborted it or reported neither, and ``UNKNOWN`` until it answered.
-        """
-        if not self._done:
-            return ObservationStateValue.UNKNOWN
-        if not self._goal_accepted:
-            return ObservationStateValue.FALSE
-        action_result = self._result.result
-        if action_result.reached_goal or action_result.stalled:
-            return ObservationStateValue.TRUE
-        return ObservationStateValue.FALSE
+    def is_goal_reached(self, *, result: Pr2GripperCommand.Result) -> bool:
+        return result.reached_goal or result.stalled

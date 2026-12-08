@@ -208,8 +208,6 @@ def test_robotiq_task_handles_goal_rejection(rclpy_node: Node) -> None:
 
     try:
         run_statechart_until_observed(task, ObservationStateValue.FALSE, rclpy_node)
-        assert task._done is True
-        assert task._goal_accepted is False
         assert task.on_tick() == ObservationStateValue.FALSE
     finally:
         server.destroy()
