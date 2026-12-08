@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import JointState
-from typing_extensions import Union
 
 from semantic_digital_twin.adapters.ros.latest_message_subscriber import (
     LatestMessageSubscriber,
@@ -199,15 +198,21 @@ class OdometrySynchronizer(TopicInputSynchronizer[Odometry]):
     Writes the pose of an odometry message into a drive connection.
     """
 
-    connection: Union[OmniDrive, DifferentialDrive] = field(kw_only=True)
+    connection: OmniDrive | DifferentialDrive = field(kw_only=True)
     """
-    The drive connection whose origin follows the odometry.
+    The drive connection that places its child at the odometry's pose.
+
+    .. note:: When the child is moved under another parent, such as a robot boarding an
+        elevator, the drive connection it gets there is followed instead, and the pose
+        stays relative to the odometry frame that drive keeps.
     """
 
     def apply_message(self, *, message: Odometry) -> None:
         pose = message.pose.pose
-        self.connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
+        drive = self.connection.child.parent_connection
+        drive.origin = (
+            drive.parent_T_connection_expression
+            @ HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 pos_x=pose.position.x,
                 pos_y=pose.position.y,
                 pos_z=pose.position.z,
