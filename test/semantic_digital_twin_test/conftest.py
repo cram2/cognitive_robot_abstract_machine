@@ -1,6 +1,6 @@
 """
-Fixtures shared by the semantic_digital_twin tests: worlds, an assembled airplane, a
-mesh and database sessions.
+Fixtures shared by the semantic_digital_twin tests: worlds, a mesh and database
+sessions.
 """
 
 from __future__ import annotations
