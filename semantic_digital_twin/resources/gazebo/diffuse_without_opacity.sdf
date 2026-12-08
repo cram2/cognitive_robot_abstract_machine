@@ -1,0 +1,18 @@
+<?xml version="1.0" ?>
+<sdf version="1.6">
+  <model name="diffuse_without_opacity">
+    <static>1</static>
+    <link name="link">
+      <visual name="box_visual">
+        <geometry>
+          <box>
+            <size>0.2 0.4 0.6</size>
+          </box>
+        </geometry>
+        <material>
+          <diffuse>0.25 0.5 0.75</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

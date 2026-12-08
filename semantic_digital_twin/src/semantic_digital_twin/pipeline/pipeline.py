@@ -136,7 +136,7 @@ class CenterLocalGeometryAndPreserveWorldPose(Step):
 
             old_origin_T_new_origin = (
                 HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                    Point3Dimensional(*center)
+                    point=Point3Dimensional(*center)
                 )
             )
 

@@ -85,7 +85,10 @@ def _add_box_body(world, name, size, position):
                 parent=world.root,
                 child=body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    *position, reference_frame=world.root
+                    x=position[0],
+                    y=position[1],
+                    z=position[2],
+                    reference_frame=world.root,
                 ),
             )
         )

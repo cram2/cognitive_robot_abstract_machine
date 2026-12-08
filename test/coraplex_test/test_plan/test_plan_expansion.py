@@ -258,7 +258,13 @@ def test_a_reach_runs_to_its_target(pr2_apartment_context, rclpy_node) -> None:
 
     milk_connection = world.get_body_by_name(name="milk.stl").parent_connection
     milk_connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        2, 1.5, 0.7, 0, 0, 0, reference_frame=milk_connection.parent
+        x=2,
+        y=1.5,
+        z=0.7,
+        roll=0,
+        pitch=0,
+        yaw=0,
+        reference_frame=milk_connection.parent,
     )
     reach = ReachAction(
         grasp_candidate=GraspCandidate.from_body_origin(
@@ -325,7 +331,7 @@ def test_a_transport_runs_with_its_underspecified_steps(
                     semantic_annotation_type=Milk
                 )[0],
                 goal_pose=Pose3Dimensional.from_xyz_rpy(
-                    2.37, 2.5, 1.05, reference_frame=world.root
+                    x=2.37, y=2.5, z=1.05, reference_frame=world.root
                 ),
                 arm=view.right_arm,
                 context=context_of(extensions),
@@ -451,14 +457,16 @@ def test_pick_up_motions_follow_the_object_moved_after_expansion(
     captured the object's pose in world coordinates could never act on a pose corrected
     in between (for example by a detection).
 
-    Keeping the motion targets in the object's own frame is what lets them follow it.
+    Keeping the targets of the motions up to the grasp in the object's own frame is what
+    lets them follow it; the lift starts from wherever the hand closed, so it follows
+    too.
     """
     world, view, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     milk_body = milk.root
 
     plan = PickUpAction(grasp_candidate=milk.grasp_candidates()[0], arm=view.right_arm)
-    targets = [
+    *targets, _lift = [
         node.goal_pose
         for node in motion_nodes_of(plan, extensions)
         if isinstance(node, CartesianPose)
@@ -473,7 +481,9 @@ def test_pick_up_motions_follow_the_object_moved_after_expansion(
     displacement = np.array([0.25, -0.4, 0.1])
     milk_body.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            *(milk_body.global_pose.position.to_np().flatten()[:3] + displacement),
+            x=(milk_body.global_pose.position.to_np().flatten()[:3] + displacement)[0],
+            y=(milk_body.global_pose.position.to_np().flatten()[:3] + displacement)[1],
+            z=(milk_body.global_pose.position.to_np().flatten()[:3] + displacement)[2],
             reference_frame=world.root,
         )
     )

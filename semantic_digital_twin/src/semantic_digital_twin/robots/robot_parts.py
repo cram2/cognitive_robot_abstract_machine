@@ -1249,8 +1249,8 @@ class MobileBase(
         )
         reference_T_heading = heading_3_dimensional.to_coordinate_change()
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            reference_T_heading.position,
-            reference_T_heading.rotation @ self.base_R_front.inverse(),
+            point=reference_T_heading.position,
+            rotation_matrix=reference_T_heading.rotation @ self.base_R_front.inverse(),
             reference_frame=heading.reference_frame,
         ).pose
 

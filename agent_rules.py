@@ -106,12 +106,12 @@ class CramphIsolationRules(Section):
     The rules keeping cramph independent of the motion and plan packages built on it.
     """
 
-    CRAMPH_IMPORTS_ONLY_KRROOD_SYNCHRONIZATION_AND_SEMANTIC_DIGITAL_TWIN = (
+    CRAMPH_IMPORTS_ONLY_KRROOD_DOMAIN_MODELS_AND_SEMANTIC_DIGITAL_TWIN = (
         "`cramph`, including its tests under `test/cramph_test`, imports only "
-        "`krrood`, `krrood_synchronization` and `semantic_digital_twin` among the "
-        "workspace packages - in "
-        "particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, "
-        "`robokudo` or `experiments`"
+        "`krrood`, the domain models under `domain_models` and "
+        "`semantic_digital_twin` among the workspace packages - in particular not "
+        "`giskardpy`, `coraplex`, `segmind`, `physics_simulators`, `robokudo` or "
+        "`experiments`"
     )
 
     ROS_IS_A_SOFT_DEPENDENCY_OF_CRAMPH = (
@@ -125,6 +125,65 @@ class CramphIsolationRules(Section):
         "composite nodes, generic monitors, plotting) belongs in `cramph`; "
         "motion-specific behaviour (QP constraints, tasks, world and robot monitors) "
         "belongs in `giskardpy`, built on top of `cramph`"
+    )
+
+
+# %% semantic annotations
+
+
+class SemanticAnnotationsRules(Section):
+    """
+    The rules on designing a semantic annotation of the semantic digital twin.
+    """
+
+    READ_THE_GUIDE_FIRST = (
+        "Before adding or changing a semantic annotation, read "
+        f"`{RepositoryFile.SEMANTIC_ANNOTATION_GUIDE}`"
+    )
+
+    AN_ANNOTATION_GIVES_ENTITIES_MEANING = (
+        "A semantic annotation is a typed claim about entities of the world that gives "
+        "them a meaning without owning them: its fields "
+        "are the kinematic structure entities it gives meaning to, the annotations it "
+        "is made of, and qualities of what it describes that no entity holds - never "
+        "state some caller needs alongside it"
+    )
+
+    THE_ROOT_IS_THE_MINIMAL_PART = (
+        "Not every annotation has a root; one that inherits "
+        "`HasRootKinematicStructureEntity` does. Its root is the smallest part without "
+        "which nothing is left to call by its name: a door's root is its door plane, "
+        "never its handle. Such an annotation built on its root alone is valid, and "
+        "every other part may be missing and added later"
+    )
+
+    ONLY_BEHAVIOUR_THE_MEANING_IMPLIES = (
+        "An annotation holds only behaviour that follows from what it means. Sampling, "
+        "planning, collision geometry or simulation helpers are classes of their own "
+        "that take the annotation, even when only one annotation needs them"
+    )
+
+    BEHAVIOUR_OF_A_PART_LIVES_ON_THE_PART = (
+        "A method that needs one optional part belongs on that part's annotation, not "
+        "on the whole"
+    )
+
+    JUSTIFY_EVERY_NEW_ANNOTATION = (
+        "Add an annotation only for a meaning no existing annotation or mixin "
+        "expresses - never as a new name for an existing one, nor as a place for one "
+        "caller's code"
+    )
+
+    DECLARE_EVERY_CAPABILITY_AS_A_MIXIN = (
+        "A capability of an annotation, such as having a handle, is a `Has...` or "
+        "`Is...` mixin from the first annotation that has it, never a field declared "
+        "on that annotation alone. Each mixin stands for one capability"
+    )
+
+    KEEP_THE_IDENTITY = (
+        "The identity of an annotation is its type and its root, or its type and its "
+        "entities where it has no root; no annotation type overrides the `__hash__` or "
+        "`__eq__` it inherits"
     )
 
 

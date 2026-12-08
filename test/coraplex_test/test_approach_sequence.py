@@ -71,7 +71,7 @@ def boxed_pr2_world(simple_pr2_context):
         )
         world.add_connection(connection=connection)
         connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, 0, 1, reference_frame=world.root
+            x=1, y=0, z=1, reference_frame=world.root
         )
         graspable = Milk(root=box)
         world.add_semantic_annotation(semantic_annotation=graspable)

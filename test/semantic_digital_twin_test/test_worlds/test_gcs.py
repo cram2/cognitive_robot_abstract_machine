@@ -456,7 +456,13 @@ def test_from_world_with_rotated_box():
         rotated_box_body = Body(name=PrefixedName(name="box_two"))
         rotated_box_body_pose = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                2, 0, 0, 0, np.pi / 4, np.pi / 4, reference_frame=root_body
+                x=2,
+                y=0,
+                z=0,
+                roll=0,
+                pitch=np.pi / 4,
+                yaw=np.pi / 4,
+                reference_frame=root_body,
             )
         )
         world.add_connection(
@@ -689,7 +695,7 @@ def _floor_with_an_obstacle_standing_on_it() -> Floor:
                 parent=world.root,
                 child=obstacle,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.0, 0.0, 0.5, reference_frame=world.root
+                    x=0.0, y=0.0, z=0.5, reference_frame=world.root
                 ),
             )
         )
@@ -849,7 +855,7 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
             world=world,
             scale=Scale(x=6, y=6, z=0.01),
             world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                10.0, 0.0, 0.0, reference_frame=world.root
+                x=10.0, y=0.0, z=0.0, reference_frame=world.root
             ),
         )
         wall = Body(name=PrefixedName(name="wall"))
@@ -859,7 +865,7 @@ def test_path_from_to_answers_every_waypoint_in_the_search_spaces_frame():
                 parent=world.root,
                 child=wall,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    10.0, 0.0, 0.5, reference_frame=world.root
+                    x=10.0, y=0.0, z=0.5, reference_frame=world.root
                 ),
             )
         )

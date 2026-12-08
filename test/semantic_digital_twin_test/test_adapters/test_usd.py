@@ -16,6 +16,8 @@ from PIL import Image
 from trimesh.visual.color import linear_to_srgb
 from typing_extensions import Any
 
+from krrood_image.color import Color
+
 from semantic_digital_twin.adapters.usd.exceptions import (
     ScaledArticulatedUSDComponentError,
     UnsupportedUSDGeometryTypeError,
@@ -49,7 +51,6 @@ from semantic_digital_twin.world_description.connections import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Sphere,
@@ -967,7 +968,8 @@ def author_color(
         shader_input.identifier, Sdf.ValueTypeNames.Color3f
     )
     color_input.Set(Gf.Vec3f(0.9, 0.5, 0.1))
-    return Color.from_list(color=list(linear_to_srgb(color_input.Get())))
+    red, green, blue = linear_to_srgb(color_input.Get())
+    return Color.from_red_green_blue(red=red, green=green, blue=blue)
 
 
 def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
@@ -991,9 +993,8 @@ def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored(
 
     [shape] = build_subset_mesh_shapes(stage)
 
-    assert shape.color == Color.from_list(
-        color=list(linear_to_srgb(OmniPBRInput.DIFFUSE_COLOR_CONSTANT.default))
-    )
+    red, green, blue = linear_to_srgb(OmniPBRInput.DIFFUSE_COLOR_CONSTANT.default)
+    assert shape.color == Color.from_red_green_blue(red=red, green=green, blue=blue)
 
 
 def test_create_mesh_shape_applies_the_diffuse_texture_of_an_omni_pbr_material(
@@ -1056,7 +1057,7 @@ def test_create_mesh_shape_shows_the_glass_colour_of_an_omni_glass_material():
 
     [shape] = build_subset_mesh_shapes(stage)
 
-    assert shape.color.to_rgb() == color.to_rgb()
+    assert shape.color.to_red_green_blue() == color.to_red_green_blue()
 
 
 def test_create_mesh_shape_reads_a_material_whose_surface_drives_only_mdl():
@@ -1277,7 +1278,9 @@ def test_create_mesh_shape_shows_an_omni_glass_pane_as_opaque_as_the_light_it_ho
 
 
 def test_flat_diffuse_color_gives_every_mesh_its_own_color():
-    diffuse_color = FlatDiffuseColor(color=Color.from_rgba(red=0.9, green=0.5))
+    diffuse_color = FlatDiffuseColor(
+        color=Color.from_red_green_blue(red=0.9, green=0.5)
+    )
     first_mesh, second_mesh = (
         diffuse_color.create_mesh(part=trimesh.creation.box(), texture_coordinates=None)
         for _ in range(2)
@@ -1285,7 +1288,7 @@ def test_flat_diffuse_color_gives_every_mesh_its_own_color():
 
     first_mesh.color.opacity = 0.5
 
-    assert second_mesh.color == Color.from_rgba(red=0.9, green=0.5)
+    assert second_mesh.color == Color.from_red_green_blue(red=0.9, green=0.5)
 
 
 # %% triangulation

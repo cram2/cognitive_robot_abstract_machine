@@ -21,7 +21,8 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
 )
 from py_trees.common import Status
-from semantic_digital_twin.world_description.geometry import Color, Mesh
+from semantic_digital_twin.world_description.geometry import Mesh
+from krrood_image.color import Color, NamedColor
 from typing_extensions import TYPE_CHECKING, Self
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
@@ -296,7 +297,7 @@ class PoseVisualization:
     """
 
     object_mesh_color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.6, green=0.1, blue=0.9)
+        default_factory=lambda: Color.from_red_green_blue(red=0.6, green=0.1, blue=0.9)
     )
     """
     Color of the posed mesh in the 3D view.
@@ -414,7 +415,9 @@ class PoseVisualization:
         edges = open3d.geometry.LineSet.create_from_oriented_bounding_box(bounding_box)
         corners = numpy.asarray(edges.points)
         for start, end in numpy.asarray(edges.lines):
-            self.draw_line(start=corners[start], end=corners[end], color=Color.GREEN())
+            self.draw_line(
+                start=corners[start], end=corners[end], color=NamedColor.GREEN.color
+            )
         corners_in_front = corners[corners[:, 2] > 0]
         if len(corners_in_front) == 0:
             return
@@ -427,7 +430,7 @@ class PoseVisualization:
             (int(left), int(top)),
             cv2.FONT_HERSHEY_SIMPLEX,
             self.label_font_scale,
-            self.blue_green_red_bytes(color=Color.WHITE()),
+            self.blue_green_red_bytes(color=NamedColor.WHITE.color),
             lineType=cv2.LINE_AA,
         )
 
@@ -498,7 +501,7 @@ class PoseVisualization:
         :return: The mesh in the camera frame, painted in :attr:`object_mesh_color`.
         """
         posed_mesh = trimesh_to_o3d_mesh(shape.mesh)
-        posed_mesh.paint_uniform_color(self.object_mesh_color.to_rgb())
+        posed_mesh.paint_uniform_color(self.object_mesh_color.to_red_green_blue())
         posed_mesh.transform(pose.to_np())
         return posed_mesh
 
@@ -509,7 +512,7 @@ class PoseVisualization:
         :return: The color as OpenCV byte channels in blue, green, red order.
         """
         maximum = Color.opencv_maximum_channel_value
-        red, green, blue = color.to_rgb()
+        red, green, blue = color.to_red_green_blue()
         return round(blue * maximum), round(green * maximum), round(red * maximum)
 
 
@@ -701,7 +704,13 @@ class TrackingPoseUpdateMode(PoseUpdateMode, ABC):
         pose_annotation = candidate.pose_annotation
         return candidate.to_request(
             previous_pose=Pose3Dimensional.from_xyz_quaternion(
-                *pose_annotation.translation, *pose_annotation.rotation
+                pos_x=pose_annotation.translation[0],
+                pos_y=pose_annotation.translation[1],
+                pos_z=pose_annotation.translation[2],
+                quat_x=pose_annotation.rotation[0],
+                quat_y=pose_annotation.rotation[1],
+                quat_z=pose_annotation.rotation[2],
+                quat_w=pose_annotation.rotation[3],
             ),
             pose_annotation=(
                 pose_annotation if self.update_existing_pose_annotations else None

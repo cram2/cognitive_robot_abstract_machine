@@ -105,7 +105,7 @@ class TestPose2DimensionalFromPoseInWorld:
         mini_world.connections[0].position = math.pi / 2
         root, tip = mini_world.root, mini_world.bodies[1]
         tip_pose = Pose3Dimensional.from_xyz_rpy(
-            1, 0, 2, 0, 0, 0.3, reference_frame=tip
+            x=1, y=0, z=2, roll=0, pitch=0, yaw=0.3, reference_frame=tip
         )
 
         p2 = Pose2Dimensional.from_pose(pose=tip_pose, plane_frame=root)

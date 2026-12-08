@@ -23,6 +23,7 @@ from krrood.class_diagrams.mocking import MockedClass, MockedModule
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import recursive_subclasses
+from krrood_image.color import Color
 
 from semantic_digital_twin.adapters.package_resolver import (
     CompositePathResolver,
@@ -61,7 +62,6 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Scale,
@@ -617,8 +617,11 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
         :param opacity: The opacity the surface is shown with.
         :return: The colour, encoded as sRGB, shown with the opacity.
         """
+        red, green, blue = linear_to_srgb(linear_color)
         return FlatDiffuseColor(
-            color=Color.from_list(color=[*linear_to_srgb(linear_color), opacity])
+            color=Color.from_red_green_blue(
+                red=red, green=green, blue=blue, opacity=opacity
+            )
         )
 
     @staticmethod

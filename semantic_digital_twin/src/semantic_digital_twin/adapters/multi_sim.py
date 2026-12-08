@@ -84,8 +84,8 @@ from semantic_digital_twin.world_description.geometry import (
     Shape,
     Mesh,
     MeshFileFormat,
-    Color,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.contact import (
     ContactFriction,
     ContactParameters,
@@ -609,10 +609,10 @@ class ShapeConverter(EntityConverter, ABC):
         geom_pos = [px, py, pz]
         geom_quat = [qw, qx, qy, qz]
         r, g, b, a = (
-            entity.color.R,
-            entity.color.G,
-            entity.color.B,
-            entity.color.A,
+            entity.color.red,
+            entity.color.green,
+            entity.color.blue,
+            entity.color.opacity,
         )
         geom_color = [r, g, b, a]
         geom_props.update(
@@ -1203,7 +1203,7 @@ class MujocoCamera(MultiSimCamera):
             camera_position=position, target_position=center
         )
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            position, rotation
+            point=position, rotation_matrix=rotation
         )
 
 
@@ -1420,7 +1420,9 @@ class MujocoTendon(SimulatorAdditionalProperty):
     """
 
     rgba: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.5, green=0.5, blue=0.5, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=0.5, green=0.5, blue=0.5, opacity=1
+        )
     )
     """
     Color and transparency of the tendon.
@@ -2304,7 +2306,7 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         child_body_spec = builder.body_spec_of(entity=self.connection.child)
         child_T_connection = (
             HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                self.connection.connection_T_child_expression.to_np()
+                f1_T_f2=self.connection.connection_T_child_expression.to_np()
             )
         )
         for axis in axes:
@@ -3629,7 +3631,7 @@ class MujocoBuilder(MultiSimBuilder):
                 tendon.margin = mujoco_tendon.margin
                 tendon.material = mujoco_tendon.material
                 tendon.range = mujoco_tendon.range
-                tendon.rgba = mujoco_tendon.rgba.to_rgba()
+                tendon.rgba = mujoco_tendon.rgba.to_red_green_blue_opacity()
                 tendon.solimp_friction = mujoco_tendon.solver_impedance_friction
                 tendon.solimp_limit = mujoco_tendon.solver_impedance_limit
                 tendon.solref_friction = mujoco_tendon.solver_reference_friction
@@ -4814,7 +4816,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         parent_T_conn = connection.parent_T_connection_expression.to_np()
         conn_T_child = (
             HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                parent_T_conn
+                f1_T_f2=parent_T_conn
             )
             @ mj_T_world
         )

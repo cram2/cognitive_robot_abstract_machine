@@ -212,7 +212,7 @@ class WiggleInsert(
             target_frame=self.kinematic_chain.tip, spatial_object=hole_normal
         )
         tip_R_hole_normal = RotationMatrix.from_axis_angle(
-            AxisAngle(angle=self._random_angle, axis=tip_V_hole_normal)
+            axis_angle=AxisAngle(angle=self._random_angle, axis=tip_V_hole_normal)
         )
         root_R_current = self.context.world.compose_forward_kinematics_expression(
             root=self.kinematic_chain.root, tip=self.kinematic_chain.tip

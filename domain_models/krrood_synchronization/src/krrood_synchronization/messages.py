@@ -76,6 +76,16 @@ class MessageOrigin(SubclassJSONSerializer):
             and self.model_id == other.model_id
         )
 
+    def is_origin_of(self, *, content: JSONData) -> bool:
+        """
+        :param content: A serialized message.
+        :return: Whether this publisher sent `content`, decided without building any
+            part of it.
+        """
+        return (
+            content[MessageField.POSITION][StreamPositionField.ORIGIN] == self.to_json()
+        )
+
     @memoize
     def to_json(self, **kwargs: Any) -> dict[str, Any]:
         """
@@ -140,6 +150,17 @@ class MessageField(StrEnum):
     POSITION = "position"
     """
     Where the message sits in the stream of its publisher.
+    """
+
+
+class StreamPositionField(StrEnum):
+    """
+    The parts of a serialized :class:`StreamPosition` that are read without building it.
+    """
+
+    ORIGIN = "origin"
+    """
+    The publisher whose stream the position belongs to.
     """
 
 

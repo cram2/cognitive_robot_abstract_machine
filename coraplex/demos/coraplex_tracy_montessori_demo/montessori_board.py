@@ -25,11 +25,11 @@ from krrood_spatial_math.spatial_types import (
 from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Mesh,
     PlanarBoundingBox,
     Scale,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -371,14 +371,16 @@ class ShapeSortingBoard:
     """
 
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=1.0, green=0.32, blue=0.0)
+        default_factory=lambda: Color.from_red_green_blue(red=1.0, green=0.32, blue=0.0)
     )
     """
     Colour the board is drawn in, the orange measured off the real board (hue 19).
     """
 
     drawer_color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.85, green=0.27, blue=0.0)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=0.85, green=0.27, blue=0.0
+        )
     )
     """
     Colour the drawer fronts are drawn in, a shade darker than the board so they read
@@ -386,7 +388,7 @@ class ShapeSortingBoard:
     """
 
     handle_color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.5, green=0.5, blue=0.5)
+        default_factory=lambda: Color.from_red_green_blue(red=0.5, green=0.5, blue=0.5)
     )
     """
     Colour the drawer handles are drawn in.
@@ -445,7 +447,9 @@ class ShapeSortingBoard:
         return Box(
             scale=Scale(x=x, y=y, z=z),
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                *(minimum + maximum) / 2
+                x=((minimum + maximum) / 2)[0],
+                y=((minimum + maximum) / 2)[1],
+                z=((minimum + maximum) / 2)[2],
             ),
             color=self.color,
         )
@@ -488,7 +492,7 @@ class ShapeSortingBoard:
             Box(
                 scale=Scale(x=cell.depth, y=cell.width, z=top - bottom),
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    cell.center.x, cell.center.y, (top + bottom) / 2
+                    x=cell.center.x, y=cell.center.y, z=(top + bottom) / 2
                 ),
                 color=self.color,
             )
@@ -514,9 +518,9 @@ class ShapeSortingBoard:
                     z=self.geometry.lid_bottom - base_top,
                 ),
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    self.geometry.front + self.drawer_front_thickness / 2,
-                    compartment.center(),
-                    (self.geometry.lid_bottom + base_top) / 2,
+                    x=self.geometry.front + self.drawer_front_thickness / 2,
+                    y=compartment.center(),
+                    z=(self.geometry.lid_bottom + base_top) / 2,
                 ),
                 color=self.drawer_color,
             )
@@ -536,9 +540,9 @@ class ShapeSortingBoard:
             Box(
                 scale=self.handle_scale,
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    self.geometry.front - self.handle_scale.x / 2,
-                    compartment.center(),
-                    (self.geometry.lid_bottom + self.geometry.bottom) / 2,
+                    x=self.geometry.front - self.handle_scale.x / 2,
+                    y=compartment.center(),
+                    z=(self.geometry.lid_bottom + self.geometry.bottom) / 2,
                 ),
                 color=self.handle_color,
             )

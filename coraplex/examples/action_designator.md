@@ -196,7 +196,7 @@ run(Sequence(nodes=[ParkArmsAction(arms=pr2.all_arms),
      PlaceAction(
          arm=arm,
          graspable=milk,
-         goal_pose=Pose3Dimensional.from_xyz_rpy(2.4, 2.2, 1, reference_frame=world.root),
+         goal_pose=Pose3Dimensional.from_xyz_rpy(x=2.4, y=2.2, z=1, reference_frame=world.root),
      )]))
 ```
 
@@ -207,7 +207,7 @@ Look at lets the robot look at a specific point, for example if it should look a
 ```python
 from coraplex.robot_plans.actions.core.navigation import LookAtAction
 
-target_location = Pose3Dimensional.from_xyz_rpy(3, 2, 1, reference_frame=world.root)
+target_location = Pose3Dimensional.from_xyz_rpy(x=3, y=2, z=1, reference_frame=world.root)
 run(LookAtAction(look_target=target_location))
 ```
 
@@ -229,7 +229,7 @@ milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
 
 run(Sequence(nodes=[
     ParkArmsAction(arms=pr2.all_arms),
-    NavigateAction(planar_goal_pose=Pose3Dimensional.from_xyz_rpy(1.7, 2, 0, reference_frame=world.root)),
+    NavigateAction(planar_goal_pose=Pose3Dimensional.from_xyz_rpy(x=1.7, y=2, z=0, reference_frame=world.root)),
     LookAtAction(look_target=Pose3Dimensional(reference_frame=milk.root)),
     DetectAction(technique=DetectionTechnique.TYPES, object_sem_annotation=Milk),
 ]))
@@ -250,7 +250,7 @@ from cramph.composites import Sequence
 
 description = TransportAction.from_graspable_by_closest_grasps(
     graspable=world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0],
-    goal_pose=Pose3Dimensional.from_xyz_quaternion(3.0, 2.2, 1.04, 0.0, 0.0, 1.0, 0.0, reference_frame=world.root),
+    goal_pose=Pose3Dimensional.from_xyz_quaternion(pos_x=3.0, pos_y=2.2, pos_z=1.04, quat_x=0.0, quat_y=0.0, quat_z=1.0, quat_w=0.0, reference_frame=world.root),
     arm=pr2.left_arm,
     context=context,
 )
@@ -283,7 +283,7 @@ with world.modify_world():
 run(Sequence(nodes=[
     MoveTorsoAction(torso_state=TorsoState.HIGH),
     ParkArmsAction(arms=pr2.all_arms),
-    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=Pose3Dimensional.from_xyz_quaternion(1.7074915981292725, 2.6873629093170166, 0.0, -0.0, 0.0, 0.5253598267689507, -0.850880163370435, reference_frame=world.root))),
+    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=Pose3Dimensional.from_xyz_quaternion(pos_x=1.7074915981292725, pos_y=2.6873629093170166, pos_z=0.0, quat_x=-0.0, quat_y=0.0, quat_z=0.5253598267689507, quat_w=-0.850880163370435, reference_frame=world.root))),
     OpenAction.from_handle(handle=handle, arm=pr2.right_arm)]))
 ```
 
@@ -301,6 +301,6 @@ from cramph.composites import Sequence
 run(Sequence(nodes=[
     MoveTorsoAction(torso_state=TorsoState.HIGH),
     ParkArmsAction(arms=pr2.all_arms),
-    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=Pose3Dimensional.from_xyz_quaternion(1.72, 2.65, 0.0, -0.0, 0.0, 0.5253598267689507, -0.850880163370435, reference_frame=world.root))),
+    NavigateAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=Pose3Dimensional.from_xyz_quaternion(pos_x=1.72, pos_y=2.65, pos_z=0.0, quat_x=-0.0, quat_y=0.0, quat_z=0.5253598267689507, quat_w=-0.850880163370435, reference_frame=world.root))),
     CloseAction.from_handle(handle=handle, arm=pr2.right_arm)]))
 ```

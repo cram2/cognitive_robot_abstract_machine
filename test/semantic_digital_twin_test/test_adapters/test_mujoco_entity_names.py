@@ -431,7 +431,7 @@ def test_each_equally_named_servo_is_commanded_with_its_own_set_point(
         simulation.step_simulation(duration=timedelta(seconds=2))
         reached = [
             simulation.simulator.get_joint_value(
-                simulation.synchronizer.element_names.element_name(
+                joint_name=simulation.synchronizer.element_names.element_name(
                     entity=pendulum.hinge
                 )
             ).result

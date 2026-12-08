@@ -218,7 +218,7 @@ class Costmap(Location):
             )
             + np.pi
         )[0]
-        return RotationMatrix.from_rpy(0, 0, angle).quaternion
+        return RotationMatrix.from_rpy(roll=0, pitch=0, yaw=angle).quaternion
 
     def _budget_per_segment(
         self, *, segments: list[np.ndarray], number_of_samples: int

@@ -12,3 +12,5 @@ models and on libraries outside this repository.
   `[jax]` and `[torch]`, the memory of the devices of those libraries.
 - `krrood_synchronization`: streams of messages that keep copies of a model in different
   processes in step, such as worlds and statecharts.
+- `krrood_image`: images, the image planes they lie on, the positions, displacements,
+  boxes and pixels on them, and colours.

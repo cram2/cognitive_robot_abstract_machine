@@ -36,12 +36,16 @@ from krrood.parametrization.causal_relation import (
     CausalEndpoint,
     CausalRelation,
     CausalRelationsOfClass,
+    PartClassCountEndpoint,
     StatisticEndpoint,
 )
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.parametrization.feature_extraction.exchangeable_relation import (
+    ExchangeableRelation,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
@@ -716,7 +720,7 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances)
+        tables = circuit.training_tables(instances=instances)
         statistic_names = {
             variable.name
             for template in circuit.exchangeable_distribution_templates.values()
@@ -871,11 +875,16 @@ class RelationalCausalStructureLearner:
             class_diagram=self.class_diagram,
             owner=self.class_diagram.get_wrapped_class(clazz=circuit.class_),
         )
-        endpoints = self.create_endpoints(circuit.feature_extractor, None)
+        endpoints = self.create_endpoints(
+            extractor=circuit.feature_extractor,
+            relations=circuit.exchangeable_relations,
+            collection=None,
+        )
         for part, template in circuit.exchangeable_distribution_templates.items():
             endpoints += self.create_endpoints(
-                template.template_distribution.feature_extractor,
-                relations.owner.get_field(name=part),
+                extractor=template.template_distribution.feature_extractor,
+                relations=template.template_distribution.exchangeable_relations,
+                collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
         relations.replace_relations(
@@ -896,17 +905,30 @@ class RelationalCausalStructureLearner:
         return relations
 
     def create_endpoints(
-        self, extractor: FeatureExtractor, collection: WrappedField | None
+        self,
+        *,
+        extractor: FeatureExtractor,
+        relations: list[ExchangeableRelation],
+        collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
+        :param relations: The exchangeable relations of the circuit's class, or of the
+            parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
-        :return: The variable of the class each feature is.
+        :return: The variable of the class each feature and each count is.
         """
         prefix = () if collection is None else (collection,)
-        return [
+        count_endpoints: list[CausalEndpoint] = [
+            PartClassCountEndpoint(
+                relation=relation, part_class=part_class, collection=collection
+            )
+            for relation in relations
+            for part_class in relation.counted_part_classes
+        ]
+        return count_endpoints + [
             (
                 StatisticEndpoint(statistic=feature, collection=collection)
                 if feature in extractor.aggregation_features

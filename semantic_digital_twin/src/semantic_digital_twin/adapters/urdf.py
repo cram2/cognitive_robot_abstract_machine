@@ -51,9 +51,9 @@ from semantic_digital_twin.world_description.geometry import (
     Cylinder,
     Mesh,
     Scale,
-    Color,
     Shape,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.inertial_properties import (
     Inertial,
     InertiaTensor,
@@ -426,7 +426,9 @@ class URDFParser(WorldModelParser):
             ixz=urdf_inertia.ixz,
             iyz=urdf_inertia.iyz,
         )
-        link_R_inertial = RotationMatrix.from_rpy(*roll_pitch_yaw).to_np()[:3, :3]
+        link_R_inertial = RotationMatrix.from_rpy(
+            roll=roll_pitch_yaw[0], pitch=roll_pitch_yaw[1], yaw=roll_pitch_yaw[2]
+        ).to_np()[:3, :3]
         inertia = link_R_inertial @ inertia_in_inertial_frame.data @ link_R_inertial.T
         inertia_in_link_frame = InertiaTensor(data=inertia)
 
@@ -451,9 +453,19 @@ class URDFParser(WorldModelParser):
         """
         res = []
         for i, geom in enumerate(geometry):
-            params = (*(geom.origin.xyz + geom.origin.rpy),) if geom.origin else ()
+            origin_xyz_rpy = (
+                (*(geom.origin.xyz + geom.origin.rpy),)
+                if geom.origin
+                else (0, 0, 0, 0, 0, 0)
+            )
             origin_transform = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                *params, reference_frame=body
+                x=origin_xyz_rpy[0],
+                y=origin_xyz_rpy[1],
+                z=origin_xyz_rpy[2],
+                roll=origin_xyz_rpy[3],
+                pitch=origin_xyz_rpy[4],
+                yaw=origin_xyz_rpy[5],
+                reference_frame=body,
             )
             if isinstance(geom.geometry, urdfpy.Box):
                 x, y, z = geom.geometry.size
@@ -501,7 +513,7 @@ class URDFParser(WorldModelParser):
         if material is None:
             return None
         if material.color is not None:
-            color = Color.from_list(color=material.color.rgba)
+            red, green, blue, opacity = material.color.rgba
         else:
             named_colors = {
                 named.name: named.color
@@ -510,7 +522,10 @@ class URDFParser(WorldModelParser):
             }
             if material.name not in named_colors:
                 return None
-            color = Color.from_list(color=named_colors[material.name].rgba)
+            red, green, blue, opacity = named_colors[material.name].rgba
+        color = Color.from_red_green_blue(
+            red=red, green=green, blue=blue, opacity=opacity
+        )
         # The mesh's file is read only when there is a color to give.
         if isinstance(shape, Mesh) and shape.is_textured:
             return None

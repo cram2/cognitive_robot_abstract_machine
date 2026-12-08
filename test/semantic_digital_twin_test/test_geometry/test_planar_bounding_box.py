@@ -38,7 +38,7 @@ def test_planar_bounding_box_transform_same_frame():
     )
 
     new_origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        0, 1, 0, reference_frame=world.root
+        x=0, y=1, z=0, reference_frame=world.root
     )
 
     new_origin_bb = bb.transform_to_origin(reference_T_new_origin=new_origin)
@@ -59,7 +59,7 @@ def test_planar_bounding_box_transform_rotated():
             parent=body1,
             child=body2,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1, 0, 0, yaw=np.pi / 2
+                x=1, y=0, z=0, yaw=np.pi / 2
             ),
         )
 

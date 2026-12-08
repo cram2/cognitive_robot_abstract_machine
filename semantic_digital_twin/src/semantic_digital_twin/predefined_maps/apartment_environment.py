@@ -87,9 +87,9 @@ class ApartmentEnvironment(WorldSource):
             ).spawn(
                 world=world,
                 parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.455 + (0.85 / 2),
-                    -0.15,
-                    1.9 / 2,
+                    x=0.455 + (0.85 / 2),
+                    y=-0.15,
+                    z=1.9 / 2,
                     yaw=-np.pi / 2,
                     reference_frame=world.root,
                 ),
@@ -105,9 +105,9 @@ class ApartmentEnvironment(WorldSource):
                         world=world,
                         name=layer_name,
                         world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                            0.455 + (0.85 / 2),
-                            -0.15,
-                            layer_height,
+                            x=0.455 + (0.85 / 2),
+                            y=-0.15,
+                            z=layer_height,
                             yaw=-np.pi / 2,
                             reference_frame=world.root,
                         ),
@@ -126,7 +126,7 @@ class ApartmentEnvironment(WorldSource):
                 world=world,
                 name="wall",
                 world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0, (2.81 / 2), 0, reference_frame=world.root
+                    x=0, y=(2.81 / 2), z=0, reference_frame=world.root
                 ),
                 scale=Scale(x=0.03, y=2.81, z=0.265),
             )
@@ -202,7 +202,7 @@ class ApartmentEnvironment(WorldSource):
                     name=door_mesh,
                     filename=self.mesh_path(mesh_file_name=door_mesh),
                     parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        -0.3246, door_y
+                        x=-0.3246, y=door_y
                     ),
                 ),
                 parent_connection_specification=ScrewAxisConnectionSpecification(
@@ -224,7 +224,7 @@ class ApartmentEnvironment(WorldSource):
                                 mesh_file_name="wardrobe_door_handle.dae"
                             ),
                             parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                                -0.032089, handle_y, 0.973703
+                                x=-0.032089, y=handle_y, z=0.973703
                             ),
                         ),
                     ),

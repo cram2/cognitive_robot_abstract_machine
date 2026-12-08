@@ -312,7 +312,7 @@ def test_a_transformation_from_parts_in_different_frames_raises(
 
     with pytest.raises(ReferenceFrameMismatchError):
         HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            position, rotation
+            point=position, rotation_matrix=rotation
         )
 
 

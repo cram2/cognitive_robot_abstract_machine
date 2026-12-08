@@ -23,7 +23,8 @@ from krrood_spatial_math.spatial_types import (
     Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color, Scale
+from semantic_digital_twin.world_description.geometry import Scale
+from krrood_image.color import Color, NamedColor
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -51,7 +52,7 @@ class SingleDoorRoom:
     Extents of the door mounted into the room's last wall.
     """
 
-    door_color: Color = field(default_factory=lambda: Color.RED())
+    door_color: Color = field(default_factory=lambda: NamedColor.RED.color)
     """
     Color of the door to to visually distinguish it from the wall.
     """
@@ -87,12 +88,12 @@ class SingleDoorRoom:
         for i in range(4):
             yaw = (np.pi / 2) * i
             wall_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                (self.scale.x / 2) * np.cos(yaw),
-                (self.scale.y / 2) * np.sin(yaw),
-                0,
-                0,
-                0,
-                yaw,
+                x=(self.scale.x / 2) * np.cos(yaw),
+                y=(self.scale.y / 2) * np.sin(yaw),
+                z=0,
+                roll=0,
+                pitch=0,
+                yaw=yaw,
             )
             wall = Wall.get_annotation_specification(
                 name=f"{name}_wall_{i}",
@@ -183,13 +184,15 @@ class BuildingFloor:
         ).spawn(world=world, parent=parent, parent_T_self=parent_T_self)
 
         room_poses = [
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(-1.0, 2.5, 0),
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                -1.0, -2.5, 0, yaw=np.pi
+                x=-1.0, y=2.5, z=0
             ),
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(1.0, 2.5, 0),
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1.0, -2.5, 0, yaw=np.pi
+                x=-1.0, y=-2.5, z=0, yaw=np.pi
+            ),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.0, y=2.5, z=0),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1.0, y=-2.5, z=0, yaw=np.pi
             ),
         ]
         for i, room_pose in enumerate(room_poses):
