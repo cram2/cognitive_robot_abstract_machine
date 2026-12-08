@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 import trimesh
 from PIL import Image
+from trimesh.visual.color import linear_to_srgb
 from typing_extensions import Any
 
 from semantic_digital_twin.adapters.usd.exceptions import (
@@ -958,15 +959,15 @@ def author_color(
     *, shader: UsdShade.Shader, shader_input: ShaderInputDefinition
 ) -> Color:
     """
-    Authors an orange colour on the shader's input.
+    Authors an orange colour, as linear light, on the shader's input.
 
-    :return: The authored colour.
+    :return: The sRGB-encoded colour a shape of the material shows.
     """
     color_input = shader.CreateInput(
         shader_input.identifier, Sdf.ValueTypeNames.Color3f
     )
     color_input.Set(Gf.Vec3f(0.9, 0.5, 0.1))
-    return Color.from_list(color=list(color_input.Get()))
+    return Color.from_list(color=list(linear_to_srgb(color_input.Get())))
 
 
 def test_create_mesh_shape_shows_the_flat_colour_of_an_omni_pbr_material():
@@ -991,7 +992,7 @@ def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored(
     [shape] = build_subset_mesh_shapes(stage)
 
     assert shape.color == Color.from_list(
-        color=list(OmniPBRInput.DIFFUSE_COLOR_CONSTANT.default)
+        color=list(linear_to_srgb(OmniPBRInput.DIFFUSE_COLOR_CONSTANT.default))
     )
 
 

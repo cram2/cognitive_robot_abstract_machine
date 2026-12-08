@@ -15,6 +15,7 @@ from types import NoneType
 
 import numpy as np
 import trimesh
+from trimesh.visual.color import linear_to_srgb
 from numpy.typing import NDArray
 from typing_extensions import Any, Generic, Self, Sequence, TypeVar
 
@@ -600,9 +601,11 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
 
     def _read_color(self, *, shader_input: ShaderInput) -> Color:
         """
-        :return: The colour authored on the shader input, or the input's default.
+        :return: The colour authored on the shader input, or the input's default,
+            encoded as sRGB from the linear light the shader states.
         """
-        return Color.from_list(color=list(self._read_value(shader_input=shader_input)))
+        linear_color = self._read_value(shader_input=shader_input)
+        return Color.from_list(color=list(linear_to_srgb(linear_color)))
 
     @staticmethod
     def _shown_opacity(*, opacity: float, threshold: float) -> float:
@@ -722,11 +725,12 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
 
     def read_diffuse_color(self) -> DiffuseColor:
         color = self._read_color(shader_input=OmniGlassInput.GLASS_COLOR)
+        linear_glass_color = self._read_value(shader_input=OmniGlassInput.GLASS_COLOR)
         index_of_refraction = self._read_value(shader_input=OmniGlassInput.GLASS_IOR)
         surface_reflectance = (
             (index_of_refraction - 1) / (index_of_refraction + 1)
         ) ** 2
-        transmittance = (1 - surface_reflectance) ** 2 * np.mean(color.to_rgb())
+        transmittance = (1 - surface_reflectance) ** 2 * np.mean(linear_glass_color)
         return FlatDiffuseColor(color=replace(color, opacity=float(1 - transmittance)))
 
 
