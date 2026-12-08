@@ -34,7 +34,6 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     MeshFileFormat,
@@ -44,6 +43,7 @@ from semantic_digital_twin.world_description.geometry import (
     Texture,
     TrimeshMetadataKey,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
@@ -798,7 +798,7 @@ def test_mesh_in_frame_in_the_shapes_own_frame_matches_its_local_mesh():
         Box(scale=Scale(x=1.0, y=2.0, z=3.0)),
         Box(
             scale=Scale(x=1.0, y=1.0, z=1.0),
-            color=Color.from_rgba(red=0.1, green=0.2, blue=0.3, opacity=0.4),
+            color=Color.from_red_green_blue(red=0.1, green=0.2, blue=0.3, opacity=0.4),
             texture=Texture(file_path="/textures/wood.png"),
         ),
     ],

@@ -17,7 +17,7 @@ from semantic_digital_twin.adapters.ros.semdt_to_ros2_converters import (
 from semantic_digital_twin.adapters.ros.visualization.lidar_viz_marker import (
     LidarVisualizationMarkerPublisher,
 )
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from ..test_sensors.test_lidar import (
     FAR_WALL_DISTANCE,
     simulated_lidar,
@@ -88,7 +88,7 @@ def test_publishes_the_hit_points_of_the_lidar_in_the_world_root(rclpy_node):
 
 def test_draws_the_points_in_the_given_color(rclpy_node):
     _, mount = world_with_walls(FAR_WALL_DISTANCE)
-    color = Color.from_rgba(red=0.0, green=0.0, blue=1.0, opacity=0.5)
+    color = Color.from_red_green_blue(red=0.0, green=0.0, blue=1.0, opacity=0.5)
     publisher = LidarVisualizationMarkerPublisher(
         node=rclpy_node,
         lidar=simulated_lidar(mount, three_beam_pattern()),

@@ -91,9 +91,9 @@ from semantic_digital_twin.world_description.fill_level_connection import (
 )
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
-    Color,
     Scale,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
@@ -1187,7 +1187,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if name is None:
             name = PrefixedName(name="region")
         if color is None:
-            color = Color.from_rgba(red=0.5, green=1.0, blue=0.5, opacity=0.5)
+            color = Color.from_red_green_blue(red=0.5, green=1.0, blue=0.5, opacity=0.5)
 
         shapes = boxes.to_shape_collection()
         shapes.dye_shapes(color=color)
