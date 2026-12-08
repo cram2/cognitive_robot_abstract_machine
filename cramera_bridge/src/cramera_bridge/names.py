@@ -302,6 +302,11 @@ The native actions a plan step names.
 ROBOTS = (
     PinnedClass("armar7", "semantic_digital_twin.robots.armar7.Armar7", ("Armar7",)),
     PinnedClass("daisy", "semantic_digital_twin.robots.daisy.DAiSy", ("DAiSy",)),
+    PinnedClass(
+        "franka_mobile_fr3_duo",
+        "semantic_digital_twin.robots.franka_mobile_fr3_duo.FrankaMobileFR3Duo",
+        ("FrankaMobileFR3Duo",),
+    ),
     PinnedClass("garmi", "semantic_digital_twin.robots.garmi.Garmi", ("Garmi",)),
     PinnedClass("hsrb", "semantic_digital_twin.robots.hsrb.HSRB", ("HSRB",)),
     PinnedClass("icub3", "semantic_digital_twin.robots.icub3.ICub3", ("ICub3",)),
