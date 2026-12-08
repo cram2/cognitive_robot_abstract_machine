@@ -10,6 +10,9 @@ import pytest
 from krrood.random_events.variable import Integer
 
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
+)
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DeterministicCopy,
     DomainCausalKnowledge,
@@ -30,7 +33,10 @@ from krrood.probabilistic_models.causal_structure.learning import (
     KnowledgeKind,
 )
 
+from krrood.probabilistic_models.causal_structure import learning
+
 from . import ancestral_graphs, structural_causal_models
+from .test_ancestral_graph import ancestral_graph_of
 
 # %% learning from one table
 
@@ -87,7 +93,7 @@ def marks_of(graph: EdgeMarkedGraph) -> set[frozenset[tuple[str, EdgeMark]]]:
     ],
 )
 def test_the_learned_graph_is_the_partial_ancestral_graph_of_the_truth(
-    rows: pd.DataFrame, truth: ancestral_graphs.TrueGraph
+    rows: pd.DataFrame, truth: DirectedGraphWithHiddenNodes
 ):
     """
     The learned graph is the partial ancestral graph of the truth.
@@ -123,6 +129,29 @@ def test_the_learner_learns_ancestral_graphs():
     The learner learns ancestral graphs.
     """
     assert FastCausalInferenceStructureLearner.graph_class is AncestralGraph
+
+
+def test_an_arrow_the_learned_directed_paths_contradict_is_learned_as_a_circle(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Fast causal inference that returns A → B → C with A ↔ C is learned with a circle at
+    A of the edge between A and C.
+    """
+    contradicting = ancestral_graph_of(
+        ("A", EdgeMark.TAIL, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+    returned = contradicting.to_causal_learn_graph()
+    monkeypatch.setattr(
+        learning, "fast_causal_inference", lambda *args, **kwargs: (returned, [])
+    )
+    rows = pd.DataFrame({name: [0, 1] * 10 for name in "ABC"})
+
+    assert marks_of(learned_graph(rows)) == marks_of(
+        contradicting.weaken_contradicted_arrows()
+    )
 
 
 # %% domain causal knowledge

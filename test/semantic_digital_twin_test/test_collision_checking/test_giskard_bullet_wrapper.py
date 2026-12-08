@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 import trimesh
 from pathlib import Path
+from typing_extensions import Any
 
 from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.collision_checking import pybullet_collision_detector
@@ -32,7 +33,9 @@ from semantic_digital_twin.pipeline.mesh_decomposition.bullet_vhacd import (
 )
 from semantic_digital_twin.pipeline.mesh_decomposition.coacd import COACDMeshDecomposer
 from semantic_digital_twin.pipeline.mesh_decomposition.vhacd import VHACDMeshDecomposer
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.testing import world_setup_simple
 from semantic_digital_twin.world_description.geometry import (
     Mesh,
@@ -61,7 +64,7 @@ def non_convex_mesh():
     :return: The collision mesh of the jeroen cup.
     """
     stl_path = "package://iai_objects/objects/jeroen_cup.stl"
-    world_with_stl = STLParser(stl_path).create_world()
+    world_with_stl = STLParser(file_path=stl_path).create_world()
     body: Body = world_with_stl.root
     return body.collision[0]
 
@@ -181,9 +184,9 @@ def test_create_shape_from_geometry_reuses_shape_for_repeated_geometry(
     load_calls = []
     original_load_in_meters = Mesh._load_in_meters
 
-    def counting_load_in_meters(filename, process=True):
+    def counting_load_in_meters(*, filename, process=True):
         load_calls.append(filename)
-        return original_load_in_meters(filename, process=process)
+        return original_load_in_meters(filename=filename, process=process)
 
     monkeypatch.setattr(Mesh, "_load_in_meters", staticmethod(counting_load_in_meters))
 
@@ -205,24 +208,26 @@ def test_create_shape_from_geometry_shared_shape_does_not_leak_pose_between_worl
     """
     world_a, box_a, cylinder_a, sphere_a, mesh_a, compound_a = world_setup_simple
     world_b = copy.deepcopy(world_a)
-    box_b = world_b.get_kinematic_structure_entity_by_id(box_a.id)
-    cylinder_b = world_b.get_kinematic_structure_entity_by_id(cylinder_a.id)
+    box_b = world_b.get_kinematic_structure_entity_by_id(entity_id=box_a.id)
+    cylinder_b = world_b.get_kinematic_structure_entity_by_id(entity_id=cylinder_a.id)
 
     detector_a = BulletCollisionDetector(_world=world_a)
     detector_b = BulletCollisionDetector(_world=world_b)
 
     baseline_collision_b = detector_b.check_collision_between_bodies(
-        box_b, cylinder_b, distance=10
+        body_a=box_b, body_b=cylinder_b, distance=10
     )
     baseline_distance_b = baseline_collision_b.distance
 
-    box_a.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        5, 5, 5, reference_frame=box_a.parent_kinematic_structure_entity
+    box_a.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=5, y=5, z=5, reference_frame=box_a.parent_kinematic_structure_entity
+        )
     )
     world_a.notify_state_change()
 
     collision_b_after = detector_b.check_collision_between_bodies(
-        box_b, cylinder_b, distance=10
+        body_a=box_b, body_b=cylinder_b, distance=10
     )
 
     assert collision_b_after.distance == pytest.approx(baseline_distance_b)
@@ -231,7 +236,7 @@ def test_create_shape_from_geometry_shared_shape_does_not_leak_pose_between_worl
 # %% reading the cache while a mesh is decomposed
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DecomposerWatchingTheCache(MeshDecomposer):
     """
     A decomposer that notes, whenever it decomposes, whether the decomposition's cache
@@ -248,12 +253,12 @@ class DecomposerWatchingTheCache(MeshDecomposer):
     Whether :attr:`cache_file` existed, at each decomposition.
     """
 
-    def apply_to_mesh(self, mesh: Mesh) -> list[Shape]:
+    def apply_to_mesh(self, *, mesh: Mesh) -> list[Shape]:
         return [Mesh.box(extents=(1, 1, 1)), Mesh.box(extents=(2, 1, 1))]
 
-    def apply_to_mesh_and_save(self, mesh: Mesh, output_path: str) -> str:
+    def apply_to_mesh_and_save(self, *, mesh: Mesh, output_path: str) -> str:
         self.cache_file_existed.append(self.cache_file.exists())
-        trimesh.Scene([part.mesh for part in self.apply_to_mesh(mesh)]).export(
+        trimesh.Scene([part.mesh for part in self.apply_to_mesh(mesh=mesh)]).export(
             output_path, file_type="obj"
         )
         return output_path
@@ -277,7 +282,7 @@ def test_a_decomposition_appears_in_the_cache_only_once_it_is_finished(
     assert decomposer.cache_file_existed == [False]
     assert cached == str(decomposer.cache_file)
     assert sum(1 for line in open(cached) if line.startswith("o ")) == len(
-        decomposer.apply_to_mesh(non_convex_mesh)
+        decomposer.apply_to_mesh(mesh=non_convex_mesh)
     )
 
 
@@ -300,7 +305,9 @@ def test_mesh_in_a_file_bullet_cannot_read_collides_like_the_same_mesh_in_obj(
     monkeypatch.setattr(pybullet_collision_detector, "_shape_cache", {})
     box = trimesh.creation.box(extents=(1.0, 2.0, 3.0))
     meshes = [
-        Mesh.from_trimesh(mesh=box, scale=Scale(2.0, 1.0, 1.0), file_type=file_format)
+        Mesh.from_trimesh(
+            mesh=box, scale=Scale(x=2.0, y=1.0, z=1.0), file_type=file_format
+        )
         for file_format in (MeshFileFormat.GLB, MeshFileFormat.OBJ)
     ]
 
@@ -309,6 +316,34 @@ def test_mesh_in_a_file_bullet_cannot_read_collides_like_the_same_mesh_in_obj(
     ]
 
     assert bounds_of(glb_shape) == bounds_of(obj_shape)
+
+
+def test_a_collada_mesh_reaches_bullet_as_a_copy_in_obj(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Bullet's own COLLADA loader hangs on some files, such as a box of the AWS small
+    warehouse world, so it is never handed one.
+    """
+    monkeypatch.setattr(pybullet_collision_detector, "_shape_cache", {})
+    mesh = Mesh.from_trimesh(
+        mesh=trimesh.creation.box(extents=(1.0, 2.0, 3.0)),
+        file_type=MeshFileFormat.DAE,
+    )
+    loaded_files = []
+    load_convex_shape = pybullet_collision_detector.bullet.load_convex_shape
+
+    def record_loaded_file(file_name: str, **kwargs: Any) -> pb.CollisionShape:
+        loaded_files.append(file_name)
+        return load_convex_shape(file_name, **kwargs)
+
+    monkeypatch.setattr(
+        pybullet_collision_detector.bullet, "load_convex_shape", record_loaded_file
+    )
+
+    create_shape_from_geometry(geometry=mesh)
+
+    assert loaded_files == [convert_to_obj_and_save_in_tmp(mesh=mesh)]
 
 
 def test_a_cached_copy_of_a_mesh_is_not_taken_for_its_decomposition(
@@ -324,7 +359,7 @@ def test_a_cached_copy_of_a_mesh_is_not_taken_for_its_decomposition(
     )
 
     assert sum(1 for line in open(decomposition) if line.startswith("o ")) == len(
-        decomposer.apply_to_mesh(non_convex_mesh)
+        decomposer.apply_to_mesh(mesh=non_convex_mesh)
     )
 
 
@@ -357,12 +392,12 @@ def test_a_mesh_turned_within_its_file_collides_like_its_turned_vertices(monkeyp
     monkeypatch.setattr(pybullet_collision_detector, "_shape_cache", {})
     unturned = Mesh.from_trimesh(
         mesh=trimesh.creation.box(extents=(1.0, 2.0, 3.0)),
-        scale=Scale(0.5, 0.5, 0.5),
+        scale=Scale(x=0.5, y=0.5, z=0.5),
         file_type=MeshFileFormat.OBJ,
     )
     turned = replace(
         unturned,
-        file_T_mesh=HomogeneousTransformationMatrix.from_xyz_quaternion(
+        file_T_mesh=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
             quat_w=math.sqrt(0.5), quat_x=math.sqrt(0.5)
         ),
     )

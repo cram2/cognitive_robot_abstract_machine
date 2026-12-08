@@ -12,7 +12,9 @@ import pytest
 import scipy.optimize
 import trimesh
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.spatial_computations.exceptions import (
     InvalidSphereCount,
     ShapeEnclosesNoVolume,
@@ -247,7 +249,7 @@ def test_spheres_are_placed_relative_to_the_shape_origin() -> None:
     offset = np.array([1.0, -2.0, 0.5])
     shape = Box(
         scale=Scale(x=0.2, y=0.1, z=0.1),
-        origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=offset[0], y=offset[1], z=offset[2]
         ),
     )

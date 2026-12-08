@@ -7,15 +7,14 @@ sampling, conditioning and truncation queries.
 from __future__ import annotations
 
 # %% imports
+import functools
 import time
 from dataclasses import dataclass, field
-from functools import cached_property
 from datetime import timedelta
 
 import jax
 import numpy as np
 import torch
-from array_api_compat import array_namespace, device, is_jax_array
 from krrood.random_events.interval import closed_open
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.variable import Symbolic
@@ -25,6 +24,7 @@ from krrood_compute_resources.memory import HostMemory
 from typing_extensions import Any, Callable
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
+from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
 from experiments.circuit_learning.methods import (
     BenchmarkMethod,
     TrainingContext,
@@ -39,15 +39,15 @@ from experiments.circuit_learning.rows import (
     TrainingResult,
     TruncationSpeedResult,
 )
-from experiments.circuit_learning.settings import ArrayLibrary, ComputationSetting
+from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import (
     ExperimentResult,
     MeanAndStandardDeviation,
     Unit,
 )
-from krrood.probabilistic_models.jax_log_likelihood import CompiledLogLikelihood
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
-    HasParameterArrays,
+from krrood.probabilistic_models.seed_sequence import (
+    ComparableSeedSequence,
+    DependsOnSeedSequence,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
@@ -58,75 +58,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.su
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-
-# %% evaluation
-
-
-@dataclass(kw_only=True)
-class ChunkedLogLikelihoodEvaluation:
-    """
-    Computes the log-likelihood of many rows in chunks, in the setting of the circuit.
-    """
-
-    circuit: LayeredProbabilisticCircuit
-    """
-    The circuit, of any backend.
-    """
-
-    chunk_rows: int = 4096
-    """
-    The number of rows evaluated at once.
-    """
-
-    @cached_property
-    def compiled_log_likelihood(self) -> CompiledLogLikelihood | None:
-        """
-        The compiled log-likelihood of a circuit with jax parameters, ``None`` for any
-        other backend.
-        """
-        if not is_jax_array(self.circuit.parameters[0]):
-            return None
-        return CompiledLogLikelihood(circuit=self.circuit)
-
-    def compute_log_likelihoods(self, *, rows: np.ndarray) -> np.ndarray:
-        """
-        :param rows: Rows whose symbolic values are hashes of domain elements.
-        :return: The log-likelihood of every row, on the host.
-        """
-        return np.concatenate(
-            [
-                self.compute_chunk_log_likelihoods(
-                    chunk=rows[start : start + self.chunk_rows]
-                )
-                for start in range(0, len(rows), self.chunk_rows)
-            ]
-        )
-
-    def compute_chunk_log_likelihoods(self, *, chunk: np.ndarray) -> np.ndarray:
-        """
-        :param chunk: At most :attr:`chunk_rows` rows.
-        :return: Their log-likelihoods, on the host. A circuit with jax parameters
-            computes them with :attr:`compiled_log_likelihood`, on the chunk padded to
-            :attr:`chunk_rows` rows so that every chunk reuses one compiled program.
-        """
-        parameter = self.circuit.parameters[0]
-        encoded = self.circuit.encoded(chunk)
-        if self.compiled_log_likelihood is None:
-            data = array_namespace(parameter).asarray(
-                encoded, dtype=parameter.dtype, device=device(parameter)
-            )
-            return np.asarray(
-                HasParameterArrays.host_copy(
-                    self.circuit.root.log_likelihood_of_nodes(events=data)[:, 0]
-                )
-            )
-        padded = np.pad(encoded, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")
-        data = jax.device_put(padded.astype(parameter.dtype), device(parameter))
-        log_likelihoods = self.compiled_log_likelihood.log_likelihood(
-            encoded_events=data
-        )
-        return np.asarray(log_likelihoods)[: len(chunk)]
-
 
 # %% training
 
@@ -203,7 +134,7 @@ class TrainingMeasurement:
                 learning_method=self.method.name,
                 dataset=self.dataset.name,
                 setting=self.setting,
-                seed=self.method.seed,
+                seed_sequence=self.method.seed_sequence,
             ),
             training_duration=training_duration,
             epochs_until_convergence=(
@@ -275,10 +206,10 @@ class QueryTiming:
 
 
 @dataclass(kw_only=True)
-class QueryMeasurement:
+class QueryMeasurement(DependsOnSeedSequence):
     """
-    Measures the queries of a stored circuit in one setting: the likelihood in every
-    setting, and sampling, conditioning, truncation and exactness on the host.
+    Measures the queries of a stored circuit in one setting: the likelihood, sampling,
+    conditioning and truncation in every setting, and exactness on the host.
     """
 
     dataset: BenchmarkDataset
@@ -326,29 +257,25 @@ class QueryMeasurement:
     The number of conditionings and truncations per size.
     """
 
-    seed: int = 69
+    seed_sequence: ComparableSeedSequence = field(
+        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+    )
     """
-    The seed of the observations and events.
-    """
-
-    random_number_generator: np.random.Generator = field(init=False, repr=False)
-    """
-    The generator of the observations and events.
+    The seed sequence of the observations and events.
     """
 
-    def __post_init__(self) -> None:
+    @functools.cached_property
+    def query_generator(self) -> np.random.Generator:
         """
-        Seed :attr:`random_number_generator`.
+        :return: The generator of the observations and events of this measurement.
         """
-        self.random_number_generator = np.random.default_rng(self.seed)
+        return self.seed_sequence.random_number_generator()
 
     def run(self) -> list[ExperimentResult]:
         """
         :return: The rows of every query measured in :attr:`setting`.
         """
         rows: list[ExperimentResult] = [self.likelihood_speed()]
-        if self.setting.array_library is not ArrayLibrary.NUMPY:
-            return rows
         circuit = self.setting.placed(circuit=self.circuit)
         rows.append(self.sampling_speed(circuit=circuit))
         rows.extend(self.conditioning_speeds(circuit=circuit))
@@ -426,8 +353,8 @@ class QueryMeasurement:
                 break
             milliseconds = []
             for _ in range(self.repetitions):
-                row = test.iloc[int(self.random_number_generator.integers(len(test)))]
-                observed = self.random_number_generator.choice(
+                row = test.iloc[int(self.query_generator.integers(len(test)))]
+                observed = self.query_generator.choice(
                     len(variables), size=size, replace=False
                 )
                 point = {
@@ -493,13 +420,13 @@ class QueryMeasurement:
         test = self.dataset.test
         cells: dict[tuple, SimpleEvent] = {}
         chosen = []
-        for index in self.random_number_generator.permutation(len(circuit.variables)):
+        for index in self.query_generator.permutation(len(circuit.variables)):
             chosen.append(circuit.variables[int(index)])
             cells = self.distinct_cells(variables=chosen, bins=bins)
             if len(cells) >= number_of_cells:
                 break
         keys = list(cells)
-        picked = self.random_number_generator.choice(
+        picked = self.query_generator.choice(
             len(keys), size=min(number_of_cells, len(keys)), replace=False
         )
         return Event.from_simple_sets(*[cells[keys[int(index)]] for index in picked])

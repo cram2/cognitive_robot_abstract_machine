@@ -16,6 +16,7 @@ from enum import IntEnum, StrEnum
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from causallearn.graph.GeneralGraph import GeneralGraph
 from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
@@ -35,12 +36,16 @@ from krrood.parametrization.causal_relation import (
     CausalEndpoint,
     CausalRelation,
     CausalRelationsOfClass,
+    PartClassCountEndpoint,
     StatisticEndpoint,
 )
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.parametrization.feature_extraction.exchangeable_relation import (
+    ExchangeableRelation,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
@@ -300,6 +305,27 @@ class DiscretizedTableStructureLearner(
             )
         return translated
 
+    @classmethod
+    def edges_oriented_by_knowledge(
+        cls,
+        *,
+        equivalence_class: GeneralGraph,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :param equivalence_class: A completed partially directed graph over the nodes,
+            as causal-learn holds it.
+        :param nodes: Its nodes, in its order.
+        :param domain_knowledge: What is known about them in advance.
+        :return: Its edges, those it leaves undirected oriented by the knowledge, followed
+            by the orientations they imply :cite:p:`meek1995causal`.
+        """
+        graph = CausalLearnGraph(len(nodes), [node.name for node in nodes])
+        graph.G = equivalence_class
+        orient_by_background_knowledge(graph, domain_knowledge)
+        return cls.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+
     @staticmethod
     def read_adjacency_matrix(
         graph: npt.NDArray[np.integer], nodes: list[GraphNode]
@@ -397,10 +423,13 @@ class GreedyEquivalenceSearchStructureLearner(
         if len(nodes) < self.minimum_variable_count:
             raise TooFewVariablesToScore(len(nodes), self.minimum_variable_count)
         names = [node.name for node in nodes]
-        graph = CausalLearnGraph(len(names), names)
-        graph.G = greedy_equivalence_search(levels, self.score, node_names=names)["G"]
-        orient_by_background_knowledge(graph, domain_knowledge)
-        return self.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+        return self.edges_oriented_by_knowledge(
+            equivalence_class=greedy_equivalence_search(
+                levels, self.score, node_names=names
+            )["G"],
+            nodes=nodes,
+            domain_knowledge=domain_knowledge,
+        )
 
 
 @dataclass(kw_only=True)
@@ -454,6 +483,11 @@ class FastCausalInferenceStructureLearner(
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:
+        """
+        Unlike :meth:`DiscretizedTableStructureLearner.learn_edges`, an arrow that the
+        learned edges' own directed paths contradict is learned as a circle, see
+        :meth:`AncestralGraph.weaken_contradicted_arrows`.
+        """
         with contextlib.redirect_stdout(io.StringIO()):
             graph, _ = fast_causal_inference(
                 levels,
@@ -467,7 +501,13 @@ class FastCausalInferenceStructureLearner(
                 node_names=[node.name for node in nodes],
                 background_knowledge=domain_knowledge,
             )
-        return self.read_adjacency_matrix(graph.graph, nodes)
+        return (
+            AncestralGraph.from_edges(
+                nodes=nodes, edges=self.read_adjacency_matrix(graph.graph, nodes)
+            )
+            .weaken_contradicted_arrows()
+            .edges()
+        )
 
     def limit_of(self, *, maximum: int | None) -> int:
         """
@@ -680,7 +720,7 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances)
+        tables = circuit.training_tables(instances=instances)
         statistic_names = {
             variable.name
             for template in circuit.exchangeable_distribution_templates.values()
@@ -835,11 +875,16 @@ class RelationalCausalStructureLearner:
             class_diagram=self.class_diagram,
             owner=self.class_diagram.get_wrapped_class(clazz=circuit.class_),
         )
-        endpoints = self.create_endpoints(circuit.feature_extractor, None)
+        endpoints = self.create_endpoints(
+            extractor=circuit.feature_extractor,
+            relations=circuit.exchangeable_relations,
+            collection=None,
+        )
         for part, template in circuit.exchangeable_distribution_templates.items():
             endpoints += self.create_endpoints(
-                template.template_distribution.feature_extractor,
-                relations.owner.get_field(name=part),
+                extractor=template.template_distribution.feature_extractor,
+                relations=template.template_distribution.exchangeable_relations,
+                collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
         relations.replace_relations(
@@ -860,17 +905,30 @@ class RelationalCausalStructureLearner:
         return relations
 
     def create_endpoints(
-        self, extractor: FeatureExtractor, collection: WrappedField | None
+        self,
+        *,
+        extractor: FeatureExtractor,
+        relations: list[ExchangeableRelation],
+        collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
+        :param relations: The exchangeable relations of the circuit's class, or of the
+            parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
-        :return: The variable of the class each feature is.
+        :return: The variable of the class each feature and each count is.
         """
         prefix = () if collection is None else (collection,)
-        return [
+        count_endpoints: list[CausalEndpoint] = [
+            PartClassCountEndpoint(
+                relation=relation, part_class=part_class, collection=collection
+            )
+            for relation in relations
+            for part_class in relation.counted_part_classes
+        ]
+        return count_endpoints + [
             (
                 StatisticEndpoint(statistic=feature, collection=collection)
                 if feature in extractor.aggregation_features

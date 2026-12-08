@@ -27,7 +27,10 @@ from semantic_digital_twin.adapters.robocasa_dataset.semantics import (
     GripperExclusionZone,
     PlacementArea,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale, Sphere
@@ -35,7 +38,7 @@ from semantic_digital_twin.world_description.shape_collection import ShapeCollec
 from semantic_digital_twin.world_description.world_entity import Region
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PlacementSamplerRegion:
     """
     The rectangle a RoboCasa placement sampler resolves for one object, read from its
@@ -52,13 +55,13 @@ class PlacementSamplerRegion:
     Name of the body, already present in the world, this region was resolved for.
     """
 
-    local_center: Point3
+    local_center: Point3Dimensional
     """
     Centre of the region in the sampler's own frame, before the reference rotation and
     translation are applied.
     """
 
-    world_T_sampler: HomogeneousTransformationMatrix
+    world_T_sampler: HomogeneousTransformationMatrix3Dimensional
     """
     Pose of the sampler's frame in world coordinates.
     """
@@ -83,7 +86,7 @@ class PlacementSamplerRegion:
     unchanged.
     """
 
-    def attach_to(self, world: World) -> PlacementArea:
+    def attach_to(self, *, world: World) -> PlacementArea:
         """
         :param world: The world to attach the region to, connected to its root at this
             region's resolved world pose.
@@ -91,10 +94,10 @@ class PlacementSamplerRegion:
             was resolved for.
         """
         box = Box(
-            origin=HomogeneousTransformationMatrix.from_point_rotation_matrix(
+            origin=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                 point=self.local_center
             ),
-            scale=Scale(self.width, self.depth, self.thickness),
+            scale=Scale(x=self.width, y=self.depth, z=self.thickness),
         )
         region = Region.from_shape_collection(
             name=self.name, shape_collection=ShapeCollection(shapes=[box])
@@ -102,20 +105,20 @@ class PlacementSamplerRegion:
         connection = FixedConnection(
             parent=world.root,
             child=region,
-            parent_T_connection_expression=HomogeneousTransformationMatrix(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
                 self.world_T_sampler.to_np()
             ),
         )
         annotation = PlacementArea(
-            root=region, placed_object=world.get_body_by_name(self.body_name)
+            root=region, placed_object=world.get_body_by_name(name=self.body_name)
         )
         with world.modify_world():
-            world.add_connection(connection)
-            world.add_semantic_annotation(annotation)
+            world.add_connection(connection=connection)
+            world.add_semantic_annotation(semantic_annotation=annotation)
         return annotation
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementSamplerRegionReader:
     """
     Reads the placement regions a reset RoboCasa environment's samplers resolved.
@@ -127,7 +130,7 @@ class PlacementSamplerRegionReader:
     """
 
     def read_all(
-        self, environment: Any, name_prefix: str
+        self, *, environment: Any, name_prefix: str
     ) -> list[PlacementSamplerRegion]:
         """
         :param environment: A reset RoboCasa/robosuite task environment.
@@ -148,7 +151,10 @@ class PlacementSamplerRegionReader:
             ):
                 continue
             region = self.read_one(
-                sampler, name_prefix, object_name, robocasa_object.root_body
+                sampler=sampler,
+                name_prefix=name_prefix,
+                object_name=object_name,
+                body_name=robocasa_object.root_body,
             )
             if region is not None:
                 regions.append(region)
@@ -156,7 +162,7 @@ class PlacementSamplerRegionReader:
 
     @staticmethod
     def read_one(
-        sampler: Any, name_prefix: str, object_name: str, body_name: str
+        *, sampler: Any, name_prefix: str, object_name: str, body_name: str
     ) -> PlacementSamplerRegion | None:
         """
         :param sampler: The sampler an environment built for an object.
@@ -174,13 +180,13 @@ class PlacementSamplerRegionReader:
             return None
         world_x, world_y, world_z = (float(value) for value in sampler.reference_pos)
         return PlacementSamplerRegion(
-            name=PrefixedName(object_name, prefix=name_prefix),
+            name=PrefixedName(name=object_name, prefix=name_prefix),
             body_name=body_name,
-            local_center=Point3(
+            local_center=Point3Dimensional(
                 (x_minimum + x_maximum) / 2.0,
                 (y_minimum + y_maximum) / 2.0,
             ),
-            world_T_sampler=HomogeneousTransformationMatrix.from_xyz_rpy(
+            world_T_sampler=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=world_x,
                 y=world_y,
                 z=world_z,
@@ -191,7 +197,7 @@ class PlacementSamplerRegionReader:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class GripperExclusionZoneData:
     """
     A ball around a body's position that a task's success condition requires the gripper
@@ -214,7 +220,7 @@ class GripperExclusionZoneData:
     Name of the body, already present in the world, the gripper must stay away from.
     """
 
-    center: Point3
+    center: Point3Dimensional
     """
     World coordinates of the body at the moment the zone was resolved.
     """
@@ -224,7 +230,7 @@ class GripperExclusionZoneData:
     Distance from the centre the gripper must stay beyond.
     """
 
-    def attach_to(self, world: World) -> GripperExclusionZone:
+    def attach_to(self, *, world: World) -> GripperExclusionZone:
         """
         :param world: The world to attach the zone to, connected to its root at this
             zone's resolved world position.
@@ -238,20 +244,20 @@ class GripperExclusionZoneData:
         connection = FixedConnection(
             parent=world.root,
             child=region,
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_point_rotation_matrix(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                 point=self.center
             ),
         )
         annotation = GripperExclusionZone(
-            root=region, excluded_object=world.get_body_by_name(self.body_name)
+            root=region, excluded_object=world.get_body_by_name(name=self.body_name)
         )
         with world.modify_world():
-            world.add_connection(connection)
-            world.add_semantic_annotation(annotation)
+            world.add_connection(connection=connection)
+            world.add_semantic_annotation(semantic_annotation=annotation)
         return annotation
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GripperExclusionZoneReader:
     """
     Reads a gripper exclusion zone from a reset RoboCasa environment.
@@ -259,7 +265,7 @@ class GripperExclusionZoneReader:
 
     @staticmethod
     def read(
-        environment: Any, name_prefix: str, object_name: str, radius: float
+        *, environment: Any, name_prefix: str, object_name: str, radius: float
     ) -> GripperExclusionZoneData:
         """
         :param environment: A reset RoboCasa/robosuite task environment.
@@ -271,8 +277,8 @@ class GripperExclusionZoneReader:
         """
         position = environment.sim.data.body_xpos[environment.obj_body_id[object_name]]
         return GripperExclusionZoneData(
-            name=PrefixedName(object_name, prefix=name_prefix),
+            name=PrefixedName(name=object_name, prefix=name_prefix),
             body_name=environment.objects[object_name].root_body,
-            center=Point3(*(float(value) for value in position)),
+            center=Point3Dimensional(*(float(value) for value in position)),
             radius=radius,
         )

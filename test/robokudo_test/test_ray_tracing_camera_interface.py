@@ -32,7 +32,7 @@ from semantic_digital_twin.datastructures.camera_rendering import (
 )
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import NamedColor
 
 # %% Interface integration
 
@@ -78,8 +78,8 @@ def test_rendering_camera_is_placed_in_the_world_perception_perceives_into() -> 
     interface.set_data(cas=cas, world=world)
 
     scene_camera = interface.context_resolver.resolve(perception_world=world).camera
-    camera_body = world.get_body_by_name(scene_camera.root.name.name)
-    assert world.get_semantic_annotations_by_type(Camera) == [
+    camera_body = world.get_body_by_name(name=scene_camera.root.name.name)
+    assert world.get_semantic_annotations_by_type(semantic_annotation_type=Camera) == [
         cas.camera_observation.camera
     ]
     assert cas.camera_observation.camera.root is camera_body
@@ -146,7 +146,9 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
         depth_in_millimeters=np.full((2, 3), 1000, dtype=np.uint16),
         segmentation=np.full((2, 3), context.camera.root.index, dtype=np.int32),
         body_colors=[
-            BodyColorAssignment(color=Color.RED(), bodies=[context.camera.root])
+            BodyColorAssignment(
+                color=NamedColor.RED.color, bodies=[context.camera.root]
+            )
         ],
         camera_model=context.camera.camera_model,
     )
@@ -157,7 +159,7 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
     interface.set_data(cas=cas, world=world)
 
     render.assert_called_once_with(
-        context.camera, rgb_mode=interface.camera_config.rgb_mode
+        camera=context.camera, rgb_mode=interface.camera_config.rgb_mode
     )
     assert interface.camera_config.rgb_mode == BodyColorRenderingMode()
     np.testing.assert_array_equal(cas.color_image, frame.color_bgr.swapaxes(0, 1))

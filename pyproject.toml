@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cognitive-robot-abstract-machine"
 description = "Meta-package that wires local subprojects together"
 requires-python = ">=3.12,<3.13"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 readme = "README.md"
 authors = [{ name = "AICOR Institute", email = "you@example.com" }]
@@ -26,6 +26,7 @@ dependencies = [
   "krrood_spatial_math>=26.11.0",
   "krrood_compute_resources>=26.11.0",
   "krrood_synchronization>=26.11.0",
+  "krrood_image>=26.11.0",
   "ipykernel>=7.2.0",
   "lark-parser>=0.12.0",
   "tqdm"
@@ -45,6 +46,13 @@ dev = [
     "mypy>=1.8",
     "krrood-development-tools>=26.11.0",
     "krrood-probabilistic-models[gui]>=26.11.0",
+]
+
+ros = [
+    "catkin_pkg",
+    "empy==3.3.4",  # ROS 2 needs empy 3.x; empy 4 breaks rosidl (module name: em)
+    "numpy>2",  # rosidl_generator_py
+    "setuptools>=68",  # ament_package / ament_cmake_core
 ]
 
 doc = [
@@ -73,6 +81,12 @@ doc = [
 ]
 
 [tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "cognitive_robot_abstract_machine/_version.py" },
+]
 # make treon require docopt-ng instead of the unmaintained docopt
 override-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt-ng"] },
@@ -109,7 +123,8 @@ members = [
   "segmind",
   "domain_models/krrood_spatial_math",
   "domain_models/krrood_compute_resources",
-  "domain_models/krrood_synchronization"
+  "domain_models/krrood_synchronization",
+  "domain_models/krrood_image"
 ]
 
 [tool.uv.sources]
@@ -139,6 +154,7 @@ experiments           = { workspace = true }
 krrood_spatial_math   = { workspace = true }
 krrood_compute_resources = { workspace = true }
 krrood_synchronization = { workspace = true }
+krrood_image          = { workspace = true }
 
 [tool.poetry]
 package-mode = false
@@ -170,6 +186,7 @@ segmind = { path = "segmind", develop = true }
 krrood_spatial_math = { path = "domain_models/krrood_spatial_math", develop = true }
 krrood_compute_resources = { path = "domain_models/krrood_compute_resources", develop = true }
 krrood_synchronization = { path = "domain_models/krrood_synchronization", develop = true }
+krrood_image = { path = "domain_models/krrood_image", develop = true }
 
 [tool.setuptools]
 packages = ["cognitive_robot_abstract_machine"]

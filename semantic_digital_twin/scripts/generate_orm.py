@@ -1,6 +1,7 @@
 """
 Generate the ORM interface of semantic_digital_twin, built on the one of
-:mod:`krrood.probabilistic_models`.
+:mod:`krrood.probabilistic_models`, together with the colours of
+:mod:`krrood_image.color` and the images of :mod:`krrood_image.image`.
 
 Classes that :mod:`semantic_digital_twin.orm.model` maps itself are mapped there.
 """
@@ -13,6 +14,8 @@ from pathlib import Path
 import trimesh
 
 import krrood.probabilistic_models.orm.ormatic_interface
+import krrood_image.color
+import krrood_image.image
 import semantic_digital_twin
 import semantic_digital_twin.orm.model
 
@@ -93,7 +96,7 @@ def generate_orm():
     logging.getLogger("krrood").setLevel(logging.DEBUG)
 
     ormatic = ORMatic.from_package(
-        packages=[semantic_digital_twin],
+        packages=[semantic_digital_twin, krrood_image.color, krrood_image.image],
         ormatic_interface_dependencies=[
             krrood.probabilistic_models.orm.ormatic_interface
         ],

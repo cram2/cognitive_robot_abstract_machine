@@ -46,10 +46,10 @@ from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose2D,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.reasoning.robot_predicates import bodies_in_gripper
 from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
 from semantic_digital_twin.specifications.connections import (
@@ -167,7 +167,7 @@ class Nudge(SucceedsOnObservingTrue, StatechartNode):
     The body that is pushed, which hangs off a connection with six degrees of freedom.
     """
 
-    displacement: Vector3
+    displacement: Vector3Dimensional
     """
     How far and which way the body slides, in the frame of its parent.
     """
@@ -202,7 +202,7 @@ class Nudge(SucceedsOnObservingTrue, StatechartNode):
         x, y, z = self.displacement.to_np()[:3] / self.duration_in_ticks
         connection = self.body.parent_connection
         connection.origin = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=x, y=y, z=z, reference_frame=connection.parent
             )
             @ connection.origin
@@ -283,8 +283,8 @@ class NudgeWhileClosing(ParallelInsertion[GraspingAction]):
             Nudge(
                 name="nudge",
                 body=body,
-                displacement=Vector3.from_iterable(
-                    approach * self.distance,
+                displacement=Vector3Dimensional.from_iterable(
+                    data=approach * self.distance,
                     reference_frame=body.parent_connection.parent,
                 ),
                 nudged_runs=self.nudges,
@@ -318,7 +318,7 @@ class OpenGripperBeforeReading(SequentialInsertion[JointReading]):
             SetGripperAction(
                 name="open gripper",
                 gripper_configuration=self.end_effector.default_configuration(
-                    GripperState.OPEN
+                    state_type=GripperState.OPEN
                 ),
             )
         ]
@@ -354,26 +354,28 @@ class FailureHandlingDemonstration(RobotDemonstration):
     How often the pick-up is run again after it failed.
     """
 
-    robot_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            1.1, 2.5, 0
+    robot_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.1, y=2.5, z=0)
         )
     )
     """
     Where the PR2 stands before the plan begins.
     """
 
-    milk_start: HomogeneousTransformationMatrix = field(
-        default_factory=lambda: HomogeneousTransformationMatrix.from_xyz_rpy(
-            2.37, 2, 1.0345
+    milk_start: HomogeneousTransformationMatrix3Dimensional = field(
+        default_factory=lambda: (
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=2.37, y=2, z=1.0345
+            )
         )
     )
     """
     Where the milk stands on the counter.
     """
 
-    counter_stand: Pose2D = field(
-        default_factory=lambda: Pose2D.from_xy_yaw(x=1.65, y=2.4)
+    counter_stand: Pose2Dimensional = field(
+        default_factory=lambda: Pose2Dimensional.from_xy_yaw(x=1.65, y=2.4)
     )
     """
     Where the PR2 stands to pick up the milk, on the floor of the world.
@@ -393,7 +395,7 @@ class FailureHandlingDemonstration(RobotDemonstration):
         """
         :return: The apartment.
         """
-        return WorldSpecification.from_urdf(SceneFile.APARTMENT)
+        return WorldSpecification.from_urdf(file_path=SceneFile.APARTMENT)
 
     def robot_specification(self) -> RobotSpecification:
         """
@@ -404,7 +406,9 @@ class FailureHandlingDemonstration(RobotDemonstration):
         )
 
     def is_scene_populated(self, *, world: World) -> bool:
-        return world.is_kinematic_structure_entity_in_world_by_name(ApartmentBody.ROOT)
+        return world.is_kinematic_structure_entity_in_world_by_name(
+            name=ApartmentBody.ROOT
+        )
 
     def populate_scene(self, *, world: World) -> None:
         """
@@ -415,16 +419,18 @@ class FailureHandlingDemonstration(RobotDemonstration):
             name=name,
             semantic_annotation_type=Milk,
             root_specification=BodySpecification.mesh(
-                name,
-                SceneFile.MILK,
+                name=name,
+                filename=SceneFile.MILK,
                 connection_specification=Connection6DoFSpecification(),
             ),
-        ).spawn(world, parent=None, parent_T_self=self.milk_start)
+        ).spawn(world=world, parent=None, parent_T_self=self.milk_start)
 
     def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         return [
             RobotAccess(
-                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+                robot=world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=self.used_robot
+                )[0]
             ),
             StatementGrounding(),
             PlanRewriting(
@@ -444,13 +450,13 @@ class FailureHandlingDemonstration(RobotDemonstration):
         robot = context.require_extension(extension_type=RobotAccess).robot
         arm = robot.right_arm
         end_effector = arm.end_effector
-        milk = world.get_semantic_annotations_by_type(Milk)[0]
+        milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
         self.plan = Sequence(
             nodes=[
                 ParkArmsAction(arms=robot.all_arms),
                 MoveTorsoAction(torso_state=TorsoState.HIGH),
                 NavigateAction(
-                    planar_goal_pose=Pose2D(
+                    planar_goal_pose=Pose2Dimensional(
                         position=self.counter_stand.position,
                         yaw=self.counter_stand.yaw,
                         reference_frame=world.root,
@@ -459,7 +465,7 @@ class FailureHandlingDemonstration(RobotDemonstration):
                 SetGripperAction(
                     name="close gripper",
                     gripper_configuration=end_effector.default_configuration(
-                        GripperState.CLOSE
+                        state_type=GripperState.CLOSE
                     ),
                 ),
                 HandledOnFailure(
@@ -467,7 +473,7 @@ class FailureHandlingDemonstration(RobotDemonstration):
                     handled_node=JointReading(
                         name="gripper reading",
                         joint_state=end_effector.default_configuration(
-                            GripperState.OPEN
+                            state_type=GripperState.OPEN
                         ).joint_state,
                     ),
                     failure_handling_strategy=RecoveryByInsertion(
@@ -523,7 +529,7 @@ def main() -> None:
     demonstration = FailureHandlingDemonstration(used_robot=PR2)
     world = demonstration.run()
     demonstration.print_what_happened()
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     print(f"The milk now hangs below {milk.root.parent_connection.parent.name}.")
 
 

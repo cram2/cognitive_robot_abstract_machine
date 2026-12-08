@@ -55,12 +55,13 @@ LOG_DIR = create_cache_dir("log")
 
 class BulletMeshFileFormat(StrEnum):
     """
-    A mesh file format Bullet loads.
+    A mesh file format Bullet is handed as it is.
+
+    .. note:: COLLADA is not one: Bullet's loader for it hangs on some files.
     """
 
     OBJ = MeshFileFormat.OBJ
     STL = MeshFileFormat.STL
-    DAE = MeshFileFormat.DAE
 
 
 _shape_cache: dict[Any, bullet.CollisionShape] = {}
@@ -338,12 +339,18 @@ def convert_to_decomposed_obj_and_save_in_tmp(
     trimesh_obj = mesh.mesh
 
     def write(unfinished_file_name: str) -> None:
+        """
+        Write the mesh, or its convex decomposition when it is not convex and a
+        decomposer is given, to ``unfinished_file_name``.
+        """
         Path(unfinished_file_name).write_text(
             trimesh.exchange.obj.export_obj(trimesh_obj)
         )
         if not trimesh_obj.is_convex and mesh_decomposer is not None:
             with suppress_stdout_stderr():
-                mesh_decomposer.apply_to_mesh_and_save(mesh, unfinished_file_name)
+                mesh_decomposer.apply_to_mesh_and_save(
+                    mesh=mesh, output_path=unfinished_file_name
+                )
 
     return save_in_cache(
         obj_file_name=str(cache_dir / f"{trimesh_quantized_hash(trimesh_obj)}.obj"),
@@ -446,7 +453,7 @@ def create_object_from_sphere(
     return create_object(uuid5(body.id, str(sphere)), shape)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class BulletCollisionDetector(CollisionDetector):
     """
     Collision detector based on the giskard wrapper for bullet.
@@ -514,7 +521,7 @@ class BulletCollisionDetector(CollisionDetector):
         if self._world.is_empty():
             return
         for body in self._world.bodies_with_collision:
-            self.add_body(body)
+            self.add_body(body=body)
         self._ordered_bullet_objects = list(self.body_to_bullet_object.values())
 
     def clear(self):
@@ -601,9 +608,14 @@ class BulletCollisionDetector(CollisionDetector):
         body = self._body_of_sphere_object.get(collision_object.name)
         if body is not None:
             return body
-        return self._world.get_kinematic_structure_entity_by_id(collision_object.name)
+        return self._world.get_kinematic_structure_entity_by_id(
+            entity_id=collision_object.name
+        )
 
-    def add_body(self, body: Body):
+    def add_body(self, *, body: Body) -> None:
+        """
+        Add the collision shapes of the body to the Bullet world.
+        """
         o = create_shape_from_body(body=body, mesh_decomposer=self.mesh_decomposer)
         self.kineverse_world.add_collision_object(o)
         self.body_to_bullet_object[body] = o
@@ -616,7 +628,7 @@ class BulletCollisionDetector(CollisionDetector):
 
     @memoize
     def collision_matrix_to_bullet_query(
-        self, collision_matrix: CollisionMatrix
+        self, *, collision_matrix: CollisionMatrix
     ) -> dict[tuple[bullet.CollisionObject, bullet.CollisionObject], float]:
         """
         :param collision_matrix: The checks to perform.
@@ -640,15 +652,15 @@ class BulletCollisionDetector(CollisionDetector):
         }
 
     def check_collisions(
-        self, collision_matrix: CollisionMatrix
+        self, *, collision_matrix: CollisionMatrix
     ) -> CollisionCheckingResult:
 
-        query = self.collision_matrix_to_bullet_query(collision_matrix)
+        query = self.collision_matrix_to_bullet_query(collision_matrix=collision_matrix)
         result: list[bullet.Collision] = (
             self.kineverse_world.get_closest_filtered_map_batch(query)
         )
         return CollisionCheckingResult(
-            [
+            contacts=[
                 ClosestPoints(
                     body_a=self._body_of_object(collision_object=collision.obj_a),
                     body_b=self._body_of_object(collision_object=collision.obj_b),

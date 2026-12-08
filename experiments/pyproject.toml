@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "experiments"
 description = "Experiment scripts and actions for CRAM."
 requires-python = ">=3.12"
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
     "line_profiler",
@@ -28,6 +28,7 @@ dependencies = [
     "krrood-random-events>=26.11.0",
     "semantic_digital_twin>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
+    "krrood_image>=26.11.0",
 ]
 
 [tool.setuptools]
@@ -43,8 +44,17 @@ workspace = [
     "cramph",
     "giskardpy",
     "krrood",
+    "krrood_image",
     "krrood_compute_resources",
     "krrood_spatial_math",
     "krrood-random-events",
     "semantic_digital_twin",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/experiments/_version.py" },
 ]

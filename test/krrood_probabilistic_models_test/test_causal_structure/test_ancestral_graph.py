@@ -10,14 +10,13 @@ import time
 
 import numpy as np
 import pytest
-from causallearn.graph.Edge import Edge
-from causallearn.graph.Endpoint import Endpoint
-from causallearn.graph.GeneralGraph import GeneralGraph
-from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from causallearn.search.ConstraintBased.FCI import defVisible
 from krrood.adapters.json_serializer import from_json, to_json
 
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
+)
 from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMark,
     GraphEdge,
@@ -28,7 +27,6 @@ from .ancestral_graphs import (
     bare_confounded,
     declared_confounder_of_covariates,
     measured_confounder,
-    node_named,
     pure_hidden_confounding,
     random_true_graph,
     two_parents,
@@ -45,9 +43,14 @@ def ancestral_graph_of(*edges: tuple[str, EdgeMark, EdgeMark, str]) -> Ancestral
     """
     names = sorted({name for edge in edges for name in (edge[0], edge[3])})
     return AncestralGraph.from_edges(
-        nodes=[node_named(name) for name in names],
+        nodes=[DirectedGraphWithHiddenNodes.node_named(name=name) for name in names],
         edges=[
-            GraphEdge(node_named(first), node_named(second), at_first, at_second)
+            GraphEdge(
+                DirectedGraphWithHiddenNodes.node_named(name=first),
+                DirectedGraphWithHiddenNodes.node_named(name=second),
+                at_first,
+                at_second,
+            )
             for first, at_first, at_second, second in edges
         ],
     )
@@ -204,27 +207,6 @@ def test_a_collider_path_through_a_node_that_is_no_parent_of_the_child_does_not(
     )
 
 
-def causal_learn_graph_of(
-    graph: AncestralGraph,
-) -> tuple[GeneralGraph, dict[GraphEdge, Edge]]:
-    """
-    :param graph: An ancestral graph.
-    :return: The same graph as causal-learn holds it, and each of its edges there.
-    """
-    node_of = {node.name: CausalLearnNode(node.name) for node in graph.nodes()}
-    translated = GeneralGraph(list(node_of.values()))
-    edge_of = {}
-    for edge in graph.edges():
-        edge_of[edge] = Edge(
-            node_of[edge.first.name],
-            node_of[edge.second.name],
-            Endpoint[edge.mark_at_first.name],
-            Endpoint[edge.mark_at_second.name],
-        )
-        translated.add_edge(edge_of[edge])
-    return translated, edge_of
-
-
 def test_visibility_agrees_with_causal_learn_on_every_directed_edge():
     """
     Visibility agrees with causal learn on every directed edge.
@@ -232,11 +214,15 @@ def test_visibility_agrees_with_causal_learn_on_every_directed_edge():
     generator = np.random.default_rng(4)
     for _ in range(150):
         graph = random_true_graph(generator=generator).partial_ancestral_graph()
-        translated, edge_of = causal_learn_graph_of(graph)
+        translated = graph.to_causal_learn_graph()
         for edge in graph.edges():
             if edge.is_directed:
+                translated_edge = translated.get_edge(
+                    translated.get_node(edge.first.name),
+                    translated.get_node(edge.second.name),
+                )
                 assert graph.is_visible(edge=edge) == defVisible(
-                    edge_of[edge], translated
+                    translated_edge, translated
                 )
 
 
@@ -330,6 +316,71 @@ def test_a_nondirected_cycle_without_a_chord_has_no_representative():
     )
 
     assert graph.representative_maximal_ancestral_graph is None
+
+
+# %% arrows the graph's own directed paths contradict
+
+
+def test_an_arrow_at_an_ancestor_of_the_other_end_becomes_a_circle():
+    """
+    A → B → C makes A an ancestor of C, which the arrow at A of A ↔ C denies.
+    """
+    graph = ancestral_graph_of(
+        ("A", EdgeMark.TAIL, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+    a, b, c = (graph.node(name) for name in "ABC")
+
+    assert set(graph.weaken_contradicted_arrows().edges()) == {
+        GraphEdge.directed_edge(a, b),
+        GraphEdge.directed_edge(b, c),
+        GraphEdge.partially_directed_edge(circle_end=a, arrow_end=c),
+    }
+
+
+def test_a_path_through_a_partially_directed_edge_contradicts_an_arrow():
+    """
+    A o→ B → C reads as A → B → C, as in the representative maximal ancestral graph.
+    """
+    graph = ancestral_graph_of(
+        ("A", EdgeMark.CIRCLE, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+    a, c = graph.node("A"), graph.node("C")
+
+    assert (
+        GraphEdge.partially_directed_edge(circle_end=a, arrow_end=c)
+        in graph.weaken_contradicted_arrows().edges()
+    )
+
+
+def test_weakening_the_contradicted_arrows_leaves_a_representative():
+    """
+    The contradicting graph has no representative maximal ancestral graph; with the
+    contradicted arrow as a circle, it has one.
+    """
+    graph = ancestral_graph_of(
+        ("A", EdgeMark.TAIL, EdgeMark.ARROW, "B"),
+        ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
+        ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
+    )
+
+    assert (
+        graph.representative_maximal_ancestral_graph is None,
+        graph.weaken_contradicted_arrows().representative_maximal_ancestral_graph
+        is not None,
+    ) == (True, True)
+
+
+def test_a_graph_without_contradicted_arrows_is_kept():
+    """
+    A graph without contradicted arrows is kept.
+    """
+    graph = declared_confounder_of_covariates()
+
+    assert graph.weaken_contradicted_arrows() == graph
 
 
 # %% m-separation

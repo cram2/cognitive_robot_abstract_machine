@@ -13,7 +13,9 @@ from robokudo.utils.region import (
     region_pose_annotation,
 )
 from robokudo.world_descriptor import BaseWorldDescriptor, RegionSpec
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.world_description.world_entity import Region
 
@@ -29,8 +31,8 @@ class TestUtilsRegion:
         root = world_descriptor.world.root
         spec = RegionSpec(
             name="test_region",
-            box_scale=Scale(1.0, 2.0, 3.0),
-            pose=HomogeneousTransformationMatrix.from_xyz_quaternion(
+            box_scale=Scale(x=1.0, y=2.0, z=3.0),
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 pos_x=3.0,
                 pos_y=2.0,
                 pos_z=1.0,
@@ -42,7 +44,9 @@ class TestUtilsRegion:
             ),
         )
         world_descriptor.build_regions(root=root, specs=[spec])
-        regions = world_descriptor.world.get_kinematic_structure_entity_by_type(Region)
+        regions = world_descriptor.world.get_kinematic_structure_entity_by_type(
+            entity_type=Region
+        )
         assert len(regions) == 1
         return world_descriptor.world, regions[0]
 

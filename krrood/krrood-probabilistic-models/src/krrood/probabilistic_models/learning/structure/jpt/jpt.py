@@ -6,43 +6,82 @@ independent.
 from __future__ import annotations
 
 import math
-from collections import deque
 from dataclasses import dataclass, field
 from typing_extensions import Self, Iterable, Any
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
-from jpt.learning.impurity import Impurity
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from krrood.random_events.interval import closed, Bound, SimpleInterval
 from krrood.random_events.product_algebra import VariableMap
 from krrood.random_events.variable import Variable, Continuous, Integer, Symbolic
 
+from krrood.probabilistic_models.learning.structure.jpt.impurity import Impurity
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
 )
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.nyga_induction import NygaInduction
+from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
+    DiscreteLeafFitting,
+)
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
+from krrood.probabilistic_models.learning.structure.top_down import (
+    SubcircuitToLearn,
+    TopDownStructureLearning,
+)
 from krrood.probabilistic_models.distributions.distributions import (
     DiracDeltaDistribution,
-    SymbolicDistribution,
-    IntegerDistribution,
 )
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     SumUnit,
     ProductUnit,
     ProbabilisticCircuit,
-    UnivariateDiscreteLeaf,
     UnivariateContinuousLeaf,
 )
-from krrood.probabilistic_models.utils import MissingDict
 
 
-@dataclass
-class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
+@dataclass(kw_only=True)
+class RowRangeToLearn(SubcircuitToLearn):
+    """
+    A range of the training rows, in the order the impurity sorts them in, that still
+    has to be split or fitted by a leaf.
+    """
+
+    data: npt.NDArray[np.float64]
+    """
+    The preprocessed training rows.
+    """
+
+    start: int
+    """
+    The position in :attr:`JointProbabilityTree.indices` of the first row of the range.
+    """
+
+    end: int
+    """
+    The position in :attr:`JointProbabilityTree.indices` after the last row of the
+    range.
+    """
+
+    depth: int
+    """
+    The number of splits above the range.
+    """
+
+
+@dataclass(kw_only=True)
+class JointProbabilityTree(
+    LearningMethod,
+    SubclassJSONSerializer,
+    TopDownStructureLearning[RowRangeToLearn],
+):
     """
     Class that implements the JPT learning algorithm for probabilistic circuits.
     """
@@ -113,11 +152,6 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
     impurity: Impurity | None = field(default=None)
     """
     The impurity object that is used to calculate the best split.
-    """
-
-    c45queue: deque = field(default_factory=deque)
-    """
-    The queue used to store the data to be processed by the C4.5 algorithm.
     """
 
     keep_sample_indices: bool = field(default=False)
@@ -292,58 +326,57 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
         self.impurity = self.construct_impurity()
         self.impurity.setup(preprocessed_data, self.indices)
 
-        self.c45queue.append((preprocessed_data, 0, len(preprocessed_data), 0))
-
-        while self.c45queue:
-            self.c45(*self.c45queue.popleft())
-
+        self.learn_structure(
+            root=RowRangeToLearn(
+                data=preprocessed_data,
+                start=0,
+                end=len(preprocessed_data),
+                depth=0,
+                parent=self.root,
+                logarithmic_weight=0.0,
+            )
+        )
         return self.probabilistic_circuit
 
-    def c45(self, data: np.ndarray, start: int, end: int, depth: int):
-        """
-        Construct a DecisionNode or DecomposableProductNode from the data.
-
-        :param data: The data to calculate the impurity from.
-        :param start: Starting index in the data.
-        :param end: Ending index in the data.
-        :param depth: The current depth of the induction
-        :return: The constructed decision tree node
-        """
+    def expand(self, *, subcircuit_to_learn: RowRangeToLearn) -> list[RowRangeToLearn]:
+        data, start, end = (
+            subcircuit_to_learn.data,
+            subcircuit_to_learn.start,
+            subcircuit_to_learn.end,
+        )
         number_of_samples = end - start
         # if the inducing in this step results in inadmissible nodes, skip the impurity calculation
         if (
-            depth >= self.maximum_depth
+            subcircuit_to_learn.depth >= self.maximum_depth
             or number_of_samples < 2 * self.minimum_samples_leaf
         ):
             maximum_gain = -float("inf")
         else:
             maximum_gain = self.impurity.compute_best_split(start, end)
 
-        # if the max gain is insufficient
         if maximum_gain <= self.minimum_impurity_improvement:
-            # create decomposable product node
             other_rows = np.concatenate([self.indices[:start], self.indices[end:]])
-            leaf_node = self.create_leaf_node(
-                data[self.indices[start:end]], data[other_rows]
+            leaf_node = subcircuit_to_learn.attach(
+                unit=self.create_leaf_node(
+                    data=data[self.indices[start:end]], other_data=data[other_rows]
+                )
             )
-            weight = number_of_samples / len(data)
-            self.root.add_subcircuit(leaf_node, np.log(weight))
-
             if self.keep_sample_indices:
                 leaf_node.sample_indices = self.indices[start:end]
+            return []
 
-            # terminate the induction
-            return
-
-        # if the max gain is sufficient
-        split_pos = self.impurity.best_split_pos
-
-        # increase the depth
-        new_depth = depth + 1
-
-        # append the new induction steps
-        self.c45queue.append((data, start, start + split_pos + 1, new_depth))
-        self.c45queue.append((data, start + split_pos + 1, end, new_depth))
+        split = start + self.impurity.best_split_pos + 1
+        return [
+            RowRangeToLearn(
+                data=data,
+                start=range_start,
+                end=range_end,
+                depth=subcircuit_to_learn.depth + 1,
+                parent=self.root,
+                logarithmic_weight=float(np.log((range_end - range_start) / len(data))),
+            )
+            for range_start, range_end in ((start, split), (split, end))
+        ]
 
     @staticmethod
     def leaf_support(
@@ -386,7 +419,10 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
         )
 
     def create_leaf_node(
-        self, data: np.ndarray, other_data: np.ndarray | None = None
+        self,
+        *,
+        data: npt.NDArray[np.float64],
+        other_data: npt.NDArray[np.float64] | None = None,
     ) -> ProductUnit:
         """
         Create a fully decomposable product node from a 2D data array.
@@ -397,6 +433,8 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
             overlapping a sibling leaf's data. If not given, no such reservation is
             made.
         :return: The leaf node.
+        :raises UnsupportedStructureVariableError: If a variable is neither continuous,
+            symbolic nor an integer.
         """
         result = ProductUnit(probabilistic_circuit=self.probabilistic_circuit)
         result.total_samples = len(data)
@@ -430,29 +468,28 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
                 result.add_subcircuit(new_nodes[nyga_root.index])
 
             elif isinstance(annotated_variable.variable, Symbolic):
-                distribution = SymbolicDistribution(
-                    variable=annotated_variable.variable,
-                    probabilities=MissingDict(float),
+                result.add_subcircuit(
+                    DiscreteLeafFitting().symbolic_leaf(
+                        circuit=self.probabilistic_circuit,
+                        variable=annotated_variable.variable,
+                        indices=data[:, index].astype(np.int64),
+                    )
                 )
-                distribution.fit_from_indices(data[:, index].astype(int))
-                distribution = UnivariateDiscreteLeaf(
-                    distribution, probabilistic_circuit=self.probabilistic_circuit
-                )
-                result.add_subcircuit(distribution)
 
             elif isinstance(annotated_variable.variable, Integer):
-                distribution = IntegerDistribution(
-                    variable=annotated_variable.variable,
-                    probabilities=MissingDict(float),
+                result.add_subcircuit(
+                    DiscreteLeafFitting().integer_leaf(
+                        circuit=self.probabilistic_circuit,
+                        variable=annotated_variable.variable,
+                        values=data[:, index],
+                        candidates=np.unique(data[:, index]),
+                    )
                 )
-                distribution.fit(data=data[:, index])
-                distribution = UnivariateDiscreteLeaf(
-                    distribution, probabilistic_circuit=self.probabilistic_circuit
-                )
-                result.add_subcircuit(distribution)
 
             else:
-                raise ValueError(f"Variable {annotated_variable} is not supported.")
+                raise UnsupportedStructureVariableError(
+                    variable=annotated_variable.variable
+                )
 
         return result
 
@@ -539,18 +576,18 @@ class JointProbabilityTree(LearningMethod, SubclassJSONSerializer):
             dependency_indices[idx_var] = idc_dep
 
         return Impurity(
-            minimum_samples_leaf,
-            numeric_vars,
-            symbolic_vars,
-            invert_impurity,
-            n_sym_vars_total,
-            n_num_vars_total,
-            numeric_features,
-            symbolic_features,
-            symbols,
-            maximum_variances,
-            minimum_impurity_improvement,
-            dependency_indices,
+            minimum_samples_per_leaf=minimum_samples_leaf,
+            numeric_targets=numeric_vars,
+            symbolic_targets=symbolic_vars,
+            inverted_symbolic_targets=invert_impurity,
+            symbolic_variable_count=n_sym_vars_total,
+            numeric_variable_count=n_num_vars_total,
+            numeric_features=numeric_features,
+            symbolic_features=symbolic_features,
+            symbolic_domain_sizes=symbols,
+            maximum_variances=maximum_variances,
+            minimum_impurity_improvements=minimum_impurity_improvement,
+            dependencies=dependency_indices,
         )
 
     def _variable_dependencies_to_json(self) -> dict[str, list[str]]:

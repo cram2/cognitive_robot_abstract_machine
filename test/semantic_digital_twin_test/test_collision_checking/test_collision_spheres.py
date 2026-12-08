@@ -13,7 +13,9 @@ import numpy as np
 import pytest
 
 from krrood.adapters.json_serializer import from_json, to_json
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
@@ -71,11 +73,16 @@ def sphere_rule(
     :return: The rule putting both spheres in place of the robot of
         `cylinder_bot_world`, which is not in force yet.
     """
-    robot = cylinder_bot_world.get_semantic_annotations_by_type(MinimalRobot)[0]
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=MinimalRobot
+    )[0]
     return SubstituteSpheresInExternalChecks(
         robot=robot,
         spheres_of_bodies={
-            cylinder_bot_world.get_body_by_name("bot"): [upper_sphere, lower_sphere]
+            cylinder_bot_world.get_body_by_name(name="bot"): [
+                upper_sphere,
+                lower_sphere,
+            ]
         },
     )
 
@@ -90,7 +97,7 @@ def sphere_world(
     """
     with cylinder_bot_world.modify_world():
         cylinder_bot_world.collision_manager.extend_default_rules(
-            [
+            rules=[
                 AvoidExternalCollisions(
                     robot=sphere_rule.robot, buffer_zone_distance=10
                 ),
@@ -106,8 +113,8 @@ def contacts_with(world: World, other_body_name: str) -> list[ClosestPoints]:
     :return: The contacts of the robot with a body outside of it, closest first and with
         the robot as their first body.
     """
-    robot_body = world.get_body_by_name("bot")
-    other_body = world.get_body_by_name(other_body_name)
+    robot_body = world.get_body_by_name(name="bot")
+    other_body = world.get_body_by_name(name=other_body_name)
     contacts = [
         contact if contact.body_a == robot_body else contact.reverse()
         for contact in world.collision_manager.compute_collisions().contacts
@@ -128,12 +135,12 @@ def add_obstacle(world: World, *, shape: Shape, x: float) -> Connection6DoF:
             world=world,
             parent=world.root,
             child=Body(
-                name=PrefixedName("obstacle"),
+                name=PrefixedName(name="obstacle"),
                 collision=ShapeCollection(shapes=[shape]),
             ),
         )
-        world.add_connection(connection)
-    connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        world.add_connection(connection=connection)
+    connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=x, reference_frame=world.root
     )
     return connection
@@ -143,8 +150,8 @@ def place_robot(world: World, *, x: float) -> None:
     """
     Drive the robot to a position along the x-axis.
     """
-    connection = world.get_body_by_name("bot").parent_connection
-    connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+    connection = world.get_body_by_name(name="bot").parent_connection
+    connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=x, reference_frame=connection.parent
     )
 
@@ -214,7 +221,7 @@ def test_spheres_follow_the_robot(sphere_world: World):
 @pytest.mark.parametrize(
     "shape",
     [
-        pytest.param(Box(scale=Scale(0.2, 0.2, 1.0)), id="box"),
+        pytest.param(Box(scale=Scale(x=0.2, y=0.2, z=1.0)), id="box"),
         pytest.param(Mesh.box(extents=(0.2, 0.2, 1.0)), id="mesh"),
     ],
 )
@@ -233,7 +240,7 @@ def test_spheres_are_checked_against_a_moving_obstacle(
     sphere_world.collision_manager.update_collision_matrix()
 
     for obstacle_x in (-2.0, -1.0):
-        connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+        connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=obstacle_x, reference_frame=sphere_world.root
         )
 
@@ -261,7 +268,7 @@ def test_spheres_are_checked_after_the_world_model_changed(
     place_robot(sphere_world, x=0.1)
     before = [c.distance for c in contacts_with(sphere_world, "environment")]
 
-    add_obstacle(sphere_world, shape=Box(scale=Scale(0.1, 0.1, 0.1)), x=-2)
+    add_obstacle(sphere_world, shape=Box(scale=Scale(x=0.1, y=0.1, z=0.1)), x=-2)
     if update_collision_matrix:
         sphere_world.collision_manager.update_collision_matrix()
 
@@ -305,12 +312,12 @@ def test_a_single_pair_of_bodies_is_checked_exactly(sphere_world: World):
     Checking one pair of bodies on its own uses the shapes of both, as the rules of the
     collision manager do not apply to it.
     """
-    robot_body = sphere_world.get_body_by_name("bot")
-    environment = sphere_world.get_body_by_name("environment")
+    robot_body = sphere_world.get_body_by_name(name="bot")
+    environment = sphere_world.get_body_by_name(name="environment")
     radius_of_robot = robot_body.collision.shapes[0].radius
 
     contact = sphere_world.collision_manager.collision_detector.check_collision_between_bodies(
-        robot_body, environment, distance=10
+        body_a=robot_body, body_b=environment, distance=10
     )
 
     assert np.isclose(contact.distance, 0.75 - radius_of_robot, atol=2e-3)
@@ -324,7 +331,7 @@ def test_the_rule_changes_no_pair_and_no_distance(
     """
     collision_manager = cylinder_bot_world.collision_manager
     collision_manager.add_temporary_rule(
-        AvoidExternalCollisions(robot=sphere_rule.robot, buffer_zone_distance=10)
+        rule=AvoidExternalCollisions(robot=sphere_rule.robot, buffer_zone_distance=10)
     )
     collision_manager.update_collision_matrix()
     distances_before = {
@@ -332,7 +339,7 @@ def test_the_rule_changes_no_pair_and_no_distance(
         for check in collision_manager.collision_matrix.collision_checks
     }
 
-    collision_manager.add_temporary_rule(sphere_rule)
+    collision_manager.add_temporary_rule(rule=sphere_rule)
     collision_manager.update_collision_matrix()
 
     assert {
@@ -346,14 +353,16 @@ def test_a_held_body_is_checked_exactly_against_the_robot(pr2_world_copy: World)
     No sphere stands in for a body the PR2 holds, nor for its links when they are
     checked against that body.
     """
-    pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
+    pr2 = pr2_world_copy.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[
+        0
+    ]
     with pr2_world_copy.modify_world():
         held_body = Body(
-            name=PrefixedName("held"),
-            collision=ShapeCollection(shapes=[Box(scale=Scale(0.1, 0.1, 0.1))]),
+            name=PrefixedName(name="held"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
         )
         pr2_world_copy.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=pr2.right_arm.end_effector.tool_frame, child=held_body
             )
         )
@@ -393,10 +402,12 @@ def test_self_collisions_are_checked_exactly(pr2_world_copy: World):
         assert len(distances) == len(contacts)
         return distances
 
-    pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
+    pr2 = pr2_world_copy.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[
+        0
+    ]
     collision_manager = pr2_world_copy.collision_manager
     collision_manager.add_temporary_rule(
-        AvoidSelfCollisions(robot=pr2, buffer_zone_distance=0.2)
+        rule=AvoidSelfCollisions(robot=pr2, buffer_zone_distance=0.2)
     )
     exact_distances = self_contact_distances()
     with pr2_world_copy.modify_world():
@@ -412,8 +423,8 @@ def test_self_collisions_are_checked_exactly(pr2_world_copy: World):
 def test_the_rule_equals_its_json_copy(
     cylinder_bot_world: World, sphere_rule: SubstituteSpheresInExternalChecks
 ):
-    sphere_rule.update(cylinder_bot_world)
-    tracker = WorldEntityWithIDKwargsTracker.from_world(cylinder_bot_world)
+    sphere_rule.update(world=cylinder_bot_world)
+    tracker = WorldEntityWithIDKwargsTracker.from_world(world=cylinder_bot_world)
 
     copied_rule = from_json(to_json(sphere_rule), **tracker.create_kwargs())
 
@@ -461,7 +472,7 @@ def test_saving_spheres_keeps_the_self_collision_matrix(
     pr2_world_copy: World, pr2_srdf_copy: Path, upper_sphere: CollisionSphere
 ):
     matrix = SelfCollisionMatrixRule.from_collision_srdf(
-        str(pr2_srdf_copy), pr2_world_copy
+        file_path=str(pr2_srdf_copy), world=pr2_world_copy
     )
 
     RobotCollisionSpheres(spheres_of_links={"bot": [upper_sphere]}).save_to_srdf(
@@ -469,7 +480,7 @@ def test_saving_spheres_keeps_the_self_collision_matrix(
     )
 
     saved_matrix = SelfCollisionMatrixRule.from_collision_srdf(
-        str(pr2_srdf_copy), pr2_world_copy
+        file_path=str(pr2_srdf_copy), world=pr2_world_copy
     )
     assert (
         saved_matrix.allowed_collision_pairs,
@@ -480,7 +491,9 @@ def test_saving_spheres_keeps_the_self_collision_matrix(
 def test_a_robot_without_saved_spheres_cannot_substitute_them(
     cylinder_bot_world: World,
 ):
-    robot = cylinder_bot_world.get_semantic_annotations_by_type(MinimalRobot)[0]
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=MinimalRobot
+    )[0]
 
     with (
         pytest.raises(MissingCollisionSpheresError),
@@ -492,7 +505,9 @@ def test_a_robot_without_saved_spheres_cannot_substitute_them(
 def test_an_srdf_file_without_spheres_cannot_substitute_them(
     cylinder_bot_world: World, pr2_srdf_copy: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    robot = cylinder_bot_world.get_semantic_annotations_by_type(MinimalRobot)[0]
+    robot = cylinder_bot_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=MinimalRobot
+    )[0]
     RobotCollisionSpheres().save_to_srdf(path=pr2_srdf_copy)
     monkeypatch.setattr(MinimalRobot, "srdf_file", pr2_srdf_copy, raising=False)
 
@@ -510,9 +525,11 @@ def test_every_link_with_saved_spheres_is_checked_against_obstacles(
     The spheres of the PR2 only stand in for links its collision rules check, so none of
     them is saved in vain.
     """
-    pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
-    add_obstacle(pr2_world_copy, shape=Box(scale=Scale(0.1, 0.1, 0.1)), x=2)
-    obstacle = pr2_world_copy.get_body_by_name("obstacle")
+    pr2 = pr2_world_copy.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[
+        0
+    ]
+    add_obstacle(pr2_world_copy, shape=Box(scale=Scale(x=0.1, y=0.1, z=0.1)), x=2)
+    obstacle = pr2_world_copy.get_body_by_name(name="obstacle")
     collision_manager = pr2_world_copy.collision_manager
     collision_manager.update_collision_matrix()
     bodies_checked_against_obstacle = {
@@ -524,7 +541,7 @@ def test_every_link_with_saved_spheres_is_checked_against_obstacles(
     saved_spheres = RobotCollisionSpheres.from_srdf(path=pr2.srdf_file)
 
     assert {
-        pr2_world_copy.get_body_by_name(link_name)
+        pr2_world_copy.get_body_by_name(name=link_name)
         for link_name in saved_spheres.spheres_of_links
     } <= bodies_checked_against_obstacle
 
@@ -536,7 +553,9 @@ def test_substituting_spheres_raises_the_number_of_avoided_collisions(
     Every link with spheres avoids as many collisions as it was told to.
     """
     max_avoided_collisions = 6
-    pr2 = pr2_world_copy.get_semantic_annotations_by_type(PR2)[0]
+    pr2 = pr2_world_copy.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[
+        0
+    ]
     with pr2_world_copy.modify_world():
         pr2.substitute_spheres_in_external_checks(
             max_avoided_collisions=max_avoided_collisions
@@ -545,7 +564,7 @@ def test_substituting_spheres_raises_the_number_of_avoided_collisions(
 
     assert {
         pr2_world_copy.collision_manager.get_max_avoided_bodies(
-            pr2_world_copy.get_body_by_name(link_name)
+            body=pr2_world_copy.get_body_by_name(name=link_name)
         )
         for link_name in saved_spheres.spheres_of_links
     } == {max_avoided_collisions}

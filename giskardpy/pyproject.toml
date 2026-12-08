@@ -42,10 +42,11 @@ dependencies = [
     "krrood-symbolic-math>=26.11.0",
     "semantic_digital_twin>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
+    "krrood_image>=26.11.0",
     "krrood_synchronization>=26.11.0",
     "cramph>=26.11.0",
 ]
-license = "LGPL-3.0-only"
+license = "BSD-3-Clause"
 
 [project.urls]
 "Source" = 'https://github.com/SemRoCo/giskardpy'
@@ -62,6 +63,7 @@ version = {attr = "giskardpy._version.__version__"}
 workspace = [
     "cramph",
     "krrood",
+    "krrood_image",
     "krrood_spatial_math",
     "krrood_synchronization",
     "semantic_digital_twin",
@@ -74,3 +76,10 @@ dev = [
 
 ]
 
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/giskardpy/_version.py" },
+]

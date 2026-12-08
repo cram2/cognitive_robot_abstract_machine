@@ -17,7 +17,9 @@ from typing_extensions import Any, Self
 
 from krrood.adapters.json_serializer import (
     DataclassJSONSerializer,
+    JSONData,
     SubclassJSONSerializer,
+    from_json,
 )
 from krrood.patterns.caching import memoize
 
@@ -72,6 +74,16 @@ class MessageOrigin(SubclassJSONSerializer):
         return (
             self.sender.process_id == other.sender.process_id
             and self.model_id == other.model_id
+        )
+
+    def is_origin_of(self, *, content: JSONData) -> bool:
+        """
+        :param content: A serialized message.
+        :return: Whether this publisher sent `content`, decided without building any
+            part of it.
+        """
+        return (
+            content[MessageField.POSITION][StreamPositionField.ORIGIN] == self.to_json()
         )
 
     @memoize
@@ -139,3 +151,48 @@ class MessageField(StrEnum):
     """
     Where the message sits in the stream of its publisher.
     """
+
+
+class StreamPositionField(StrEnum):
+    """
+    The parts of a serialized :class:`StreamPosition` that are read without building it.
+    """
+
+    ORIGIN = "origin"
+    """
+    The publisher whose stream the position belongs to.
+    """
+
+
+# %% received messages
+
+
+@dataclass(kw_only=True)
+class ReceivedMessage:
+    """
+    A message as it arrived: its position read, everything else still json.
+
+    The rest may refer to the model it is applied to, so the receiver builds it only when
+    the message is applied, against the model as it is then.
+    """
+
+    content: JSONData
+    """
+    The serialized message.
+    """
+
+    position: StreamPosition
+    """
+    The position of the message in the stream of its publisher.
+    """
+
+    @classmethod
+    def from_json(cls, *, content: JSONData) -> Self:
+        """
+        :param content: A serialized message.
+        :return: The message with its position read.
+        """
+        return cls(
+            content=content,
+            position=from_json(content[MessageField.POSITION]),
+        )

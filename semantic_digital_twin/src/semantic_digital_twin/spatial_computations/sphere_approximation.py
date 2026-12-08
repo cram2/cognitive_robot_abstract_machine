@@ -19,7 +19,9 @@ import scipy.optimize
 import trimesh
 from typing_extensions import Self
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.spatial_computations.exceptions import (
     InvalidSphereCount,
     ShapeEnclosesNoVolume,
@@ -172,7 +174,9 @@ class SphereSet:
             )
         return distances
 
-    def to_spheres(self, *, origin: HomogeneousTransformationMatrix) -> list[Sphere]:
+    def to_spheres(
+        self, *, origin: HomogeneousTransformationMatrix3Dimensional
+    ) -> list[Sphere]:
         """
         :param origin: The origin of the shape the spheres approximate.
         :return: One :class:`Sphere` per sphere of this set, each placed relative to the
@@ -181,7 +185,7 @@ class SphereSet:
         return [
             Sphere(
                 origin=origin
-                @ HomogeneousTransformationMatrix.from_xyz_rpy(
+                @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=float(center[0]), y=float(center[1]), z=float(center[2])
                 ),
                 radius=float(radius),

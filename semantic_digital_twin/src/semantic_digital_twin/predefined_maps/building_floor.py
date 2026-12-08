@@ -19,24 +19,25 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Wall,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color, Scale
+from semantic_digital_twin.world_description.geometry import Scale
+from krrood_image.color import Color, NamedColor
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SingleDoorRoom:
     """
     World-independent description of a room: a floor with four walls, one of which
     carries a hinged door with a handle, whose entry way cuts a doorway into that wall.
     """
 
-    scale: Scale = field(default_factory=lambda: Scale(2, 2, 2))
+    scale: Scale = field(default_factory=lambda: Scale(x=2, y=2, z=2))
     """
     Floor extents and wall height.
     """
@@ -46,22 +47,23 @@ class SingleDoorRoom:
     Thickness of each wall.
     """
 
-    door_scale: Scale = field(default_factory=lambda: Scale(0.05, 1, 1.8))
+    door_scale: Scale = field(default_factory=lambda: Scale(x=0.05, y=1, z=1.8))
     """
     Extents of the door mounted into the room's last wall.
     """
 
-    door_color: Color = field(default_factory=lambda: Color.RED())
+    door_color: Color = field(default_factory=lambda: NamedColor.RED.color)
     """
     Color of the door to to visually distinguish it from the wall.
     """
 
     def spawn(
         self,
+        *,
         world: World,
         name: str,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Floor:
         """
         Materialize this room in ``world``: a floor, four walls, and a hinged door with
@@ -76,57 +78,57 @@ class SingleDoorRoom:
         :return: The room's floor annotation.
         """
         floor = Floor.get_annotation_specification(
-            f"{name}_floor",
-            Floor.get_default_root_kinematic_structure_entity_specification(
+            name=f"{name}_floor",
+            root_specification=Floor.get_default_root_kinematic_structure_entity_specification(
                 scale=self.scale.xy
             ),
-        ).spawn(world, parent=parent, parent_T_self=parent_T_self)
+        ).spawn(world=world, parent=parent, parent_T_self=parent_T_self)
 
         wall = None
         for i in range(4):
             yaw = (np.pi / 2) * i
-            wall_pose = HomogeneousTransformationMatrix.from_xyz_rpy(
-                (self.scale.x / 2) * np.cos(yaw),
-                (self.scale.y / 2) * np.sin(yaw),
-                0,
-                0,
-                0,
-                yaw,
+            wall_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=(self.scale.x / 2) * np.cos(yaw),
+                y=(self.scale.y / 2) * np.sin(yaw),
+                z=0,
+                roll=0,
+                pitch=0,
+                yaw=yaw,
             )
             wall = Wall.get_annotation_specification(
-                f"{name}_wall_{i}",
-                Wall.get_default_root_kinematic_structure_entity_specification(
-                    scale=Scale(self.wall_thickness, self.scale.x, self.scale.z)
+                name=f"{name}_wall_{i}",
+                root_specification=Wall.get_default_root_kinematic_structure_entity_specification(
+                    scale=Scale(x=self.wall_thickness, y=self.scale.x, z=self.scale.z)
                 ),
-            ).spawn(world, parent=floor.root, parent_T_self=wall_pose)
+            ).spawn(world=world, parent=floor.root, parent_T_self=wall_pose)
 
         handle_root_specification = (
             Handle.get_default_root_kinematic_structure_entity_specification()
         )
         handle_root_specification.parent_T_self = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 y=self.door_scale.y / 2 * 0.9, yaw=np.pi
             )
         )
         door = Door.get_annotation_specification(
-            f"{name}_door",
-            Door.get_default_root_kinematic_structure_entity_specification(
+            name=f"{name}_door",
+            root_specification=Door.get_default_root_kinematic_structure_entity_specification(
                 scale=self.door_scale,
                 connection_specification=ScrewAxisConnectionSpecification(
                     screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                        axis=Vector3.Z()
+                        axis=Vector3Dimensional.Z()
                     ),
                 ),
             ),
             part_specifications={
                 "handle": Handle.get_annotation_specification(
-                    f"{name}_handle", handle_root_specification
+                    name=f"{name}_handle", root_specification=handle_root_specification
                 )
             },
         ).spawn(
-            world,
+            world=world,
             parent=wall.root,
-            parent_T_self=HomogeneousTransformationMatrix.from_xyz_rpy(
+            parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=self.door_scale.z / 2
             ),
         )
@@ -137,14 +139,14 @@ class SingleDoorRoom:
         return floor
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BuildingFloor:
     """
     World-independent description of a building floor: a floor slab carrying a room in
     each of its four corners.
     """
 
-    floor_scale: Scale = field(default_factory=lambda: Scale(8, 8, 0))
+    floor_scale: Scale = field(default_factory=lambda: Scale(x=8, y=8, z=0))
     """
     Extents of the floor slab.
     """
@@ -156,10 +158,11 @@ class BuildingFloor:
 
     def spawn(
         self,
+        *,
         world: World,
         name: str,
         parent: KinematicStructureEntity | None = None,
-        parent_T_self: HomogeneousTransformationMatrix | None = None,
+        parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
     ) -> Floor:
         """
         Materialize this building floor in ``world``: a floor slab with a room in each
@@ -174,21 +177,30 @@ class BuildingFloor:
         :return: The floor slab's annotation.
         """
         floor = Floor.get_annotation_specification(
-            f"{name}_floor",
-            Floor.get_default_root_kinematic_structure_entity_specification(
+            name=f"{name}_floor",
+            root_specification=Floor.get_default_root_kinematic_structure_entity_specification(
                 scale=self.floor_scale
             ),
-        ).spawn(world, parent=parent, parent_T_self=parent_T_self)
+        ).spawn(world=world, parent=parent, parent_T_self=parent_T_self)
 
         room_poses = [
-            HomogeneousTransformationMatrix.from_xyz_rpy(-1.0, 2.5, 0),
-            HomogeneousTransformationMatrix.from_xyz_rpy(-1.0, -2.5, 0, yaw=np.pi),
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.0, 2.5, 0),
-            HomogeneousTransformationMatrix.from_xyz_rpy(1.0, -2.5, 0, yaw=np.pi),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=-1.0, y=2.5, z=0
+            ),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=-1.0, y=-2.5, z=0, yaw=np.pi
+            ),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=1.0, y=2.5, z=0),
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=1.0, y=-2.5, z=0, yaw=np.pi
+            ),
         ]
         for i, room_pose in enumerate(room_poses):
             self.room.spawn(
-                world, f"{name}_room_{i}", parent=floor.root, parent_T_self=room_pose
+                world=world,
+                name=f"{name}_room_{i}",
+                parent=floor.root,
+                parent_T_self=room_pose,
             )
 
         return floor

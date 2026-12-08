@@ -1,6 +1,13 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
 import pandas as pd
 import pytest
 from krrood.patterns.exceptions import InterfaceInstantiationError
+from typing_extensions import Self
+
+from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 
 from krrood.probabilistic_models.causal_structure.exceptions import (
     InvalidAdjustmentSet,
@@ -26,6 +33,7 @@ from krrood.probabilistic_models.causal_structure.identification import (
 from .graphs import (
     cause_with_a_child,
     confounded,
+    directed_cycle,
     effect_with_a_child,
     m_bias,
     mediated,
@@ -149,14 +157,13 @@ def test_proxied_confounder_is_chosen_over_its_proxy():
     assert identify(graph, {"N", "E"}) == IdentifiedEffect(adjustment_of(graph, {"N"}))
 
 
-def test_support_ranking_prefers_populated_cells():
+@pytest.fixture
+def two_step_back_door_rows() -> pd.DataFrame:
     """
-    A and B each block the one back-door path.
-
-    A splits the rows into twelve cells of five rows each with the cause, B into four of
-    fifteen.
+    :return: Rows of :func:`two_step_back_door` in which A splits the rows into twelve
+        cells of five rows each with the cause, B into four of fifteen.
     """
-    rows = pd.DataFrame(
+    return pd.DataFrame(
         {
             "X": [position % 2 for position in range(60)],
             "A": [(position // 2) % 6 for position in range(60)],
@@ -165,11 +172,51 @@ def test_support_ranking_prefers_populated_cells():
         }
     )
 
+
+def test_support_ranking_prefers_populated_cells(two_step_back_door_rows: pd.DataFrame):
+    """
+    A and B each block the one back-door path; B leaves more rows in each cell.
+    """
     graph = two_step_back_door()
 
-    assert identify(graph, {"A", "B"}, rows) == IdentifiedEffect(
+    assert identify(graph, {"A", "B"}, two_step_back_door_rows) == IdentifiedEffect(
         adjustment_of(graph, {"B"})
     )
+
+
+@dataclass(kw_only=True)
+class FitCountingDiscretizer(Discretizer):
+    """
+    A discretizer that counts how often it is fitted.
+    """
+
+    fit_count: int = 0
+    """
+    How often :meth:`fit` was called.
+    """
+
+    def fit(self, rows: pd.DataFrame, labels: None = None) -> Self:
+        self.fit_count += 1
+        return super().fit(rows, labels)
+
+
+def test_ranking_the_valid_sets_discretizes_the_training_rows_once(
+    two_step_back_door_rows: pd.DataFrame,
+):
+    """
+    The three valid sets {A}, {B} and {A, B} are ranked from one discretization.
+    """
+    graph = two_step_back_door()
+    discretizer = FitCountingDiscretizer()
+
+    AdjustmentSelector(graph, discretizer=discretizer).identify(
+        graph.node("X"),
+        graph.node("Y"),
+        set(nodes_of(graph, {"A", "B"})),
+        two_step_back_door_rows,
+    )
+
+    assert discretizer.fit_count == 1
 
 
 # %% an equivalence class that does not settle the effect
@@ -195,6 +242,12 @@ def test_graph_without_member_graphs_leaves_the_effect_unidentified():
     identification = identify(
         without_member_graphs(), {"C", "D"}, cause="A", effect="B"
     )
+
+    assert identification == UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
+
+
+def test_graph_whose_directed_edges_form_a_cycle_leaves_the_effect_unidentified():
+    identification = identify(directed_cycle(), {"C"}, cause="A", effect="B")
 
     assert identification == UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
 
@@ -292,6 +345,28 @@ def test_a_repair_keeps_a_declared_set_as_far_as_the_graph_allows(
     )
 
     assert identification == IdentifiedEffect(adjustment_of(graph, kept))
+
+
+def test_a_repair_ranks_its_valid_sets_from_one_discretization(
+    two_step_back_door_rows: pd.DataFrame,
+):
+    """
+    The empty declared set leaves the back-door path open; the repair ranks {A}, {B} and
+    {A, B} from one discretization.
+    """
+    graph = two_step_back_door()
+    discretizer = FitCountingDiscretizer()
+
+    InvalidDeclaredAdjustmentRepair().identify(
+        AdjustmentSelector(graph, discretizer=discretizer),
+        graph.node("X"),
+        graph.node("Y"),
+        AdjustmentSet(),
+        set(nodes_of(graph, {"A", "B"})),
+        two_step_back_door_rows,
+    )
+
+    assert discretizer.fit_count == 1
 
 
 def test_the_declared_adjustment_policy_is_an_interface():

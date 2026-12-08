@@ -33,7 +33,9 @@ from segmind.detectors.spatial_relation_detector_nodes import (
 )
 from segmind.episode_segmenter import EpisodeSegmentation
 from segmind.statecharts.segmind_statechart import DetectorStatechartBuilder
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -55,7 +57,9 @@ def _ticking(world: World, *detectors: AbstractDetector):
     )
     segmind_context = executor.context.require_extension(extension_type=SegmindContext)
     executor.compile(
-        statechart=DetectorStatechartBuilder(list(detectors)).build(executor.context)
+        statechart=DetectorStatechartBuilder(detectors=list(detectors)).build(
+            context=executor.context
+        )
     )
     executor.tick()
     return executor, segmind_context
@@ -70,8 +74,10 @@ def _events_of(segmind_context: SegmindContext, event_type):
 
 
 def _place(body: Body, x: float, y: float, z: float, **orientation) -> None:
-    body.parent_connection.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
-        x, y, z, reference_frame=body.parent_connection.parent, **orientation
+    body.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=x, y=y, z=z, reference_frame=body.parent_connection.parent, **orientation
+        )
     )
 
 

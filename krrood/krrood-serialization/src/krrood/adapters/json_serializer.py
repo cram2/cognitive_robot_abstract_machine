@@ -10,7 +10,7 @@ import inspect
 import pathlib
 import re
 import uuid
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields, is_dataclass
 from dataclasses import field
@@ -30,8 +30,10 @@ from krrood.adapters.exceptions import (
 from krrood.adapters.json_field import JSONField
 from krrood.adapters.keyword_argument import SerializationKeywordArgument
 from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospector
+from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.leaf_kind import LeafKind
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.has_generic import HasGeneric
 from krrood.singleton import SingletonMeta
 from krrood.utils import (
@@ -102,8 +104,9 @@ class JSONSerializableTypeRegistry(metaclass=SingletonMeta):
         """
         Get the external serializer for the given class.
 
-        This returns the serializer of the closest superclass if no direct match is
-        found.
+        A serializer for exactly the class comes first, then one that matches it by its
+        shape, such as the one for any dataclass, then the serializer of the closest
+        superclass.
 
         :param clazz: The class to get the serializer for.
         :return: The serializer class.
@@ -111,9 +114,14 @@ class JSONSerializableTypeRegistry(metaclass=SingletonMeta):
         if issubclass(clazz, enum.Enum):
             return EnumJSONSerializer
 
+        serializers = recursive_subclasses(ExternalClassJSONSerializer)
+        for serializer in serializers:
+            if serializer.original_class() is clazz:
+                return serializer
+
         distances = {}  # mapping of subclasses to the distance to the clazz
 
-        for subclass in recursive_subclasses(ExternalClassJSONSerializer):
+        for subclass in serializers:
             if subclass.matches_generic_type(clazz=clazz):
                 return subclass
             else:
@@ -604,6 +612,49 @@ class TimedeltaJSONSerializer(ExternalClassJSONSerializer[timedelta]):
         )
 
 
+class DatetimeJSONKey(enum.StrEnum):
+    """
+    The keys of the JSON a point in time is serialized to.
+    """
+
+    ISO_FORMAT = "iso_format"
+    """
+    The point in time in ISO 8601, with its offset from UTC where it has one.
+    """
+
+
+@dataclass(kw_only=True)
+class DatetimeJSONSerializer(ExternalClassJSONSerializer[datetime]):
+    """
+    External JSON serializer for points in time, naive or aware, to the microsecond.
+
+    .. note:: An aware point in time comes back with a fixed offset from UTC, so the name
+        of its timezone, such as a :class:`zoneinfo.ZoneInfo` key, is not kept.
+    """
+
+    @classmethod
+    def to_json(cls, *, instance: datetime, **kwargs: Any) -> dict[str, Any]:
+        """
+        :param instance: The point in time.
+        :return: Its type and its ISO 8601 form.
+        """
+        return {
+            JSONField.TYPE: get_full_class_name(type(instance)),
+            DatetimeJSONKey.ISO_FORMAT: instance.isoformat(),
+        }
+
+    @classmethod
+    def from_json(
+        cls, *, data: dict[str, Any], clazz: type[datetime], **kwargs: Any
+    ) -> datetime:
+        """
+        :param data: The JSON :meth:`to_json` wrote.
+        :param clazz: The class of the point in time.
+        :return: The point in time read from its ISO 8601 form.
+        """
+        return clazz.fromisoformat(data[DatetimeJSONKey.ISO_FORMAT])
+
+
 class TimezoneJSONKey(enum.StrEnum):
     """
     The keys of the JSON a fixed-offset timezone is serialized to.
@@ -1077,3 +1128,50 @@ class NumpyFloatJSONSerializer(ExternalClassJSONSerializer[np.float32]):
     @classmethod
     def from_json(cls, *, data: dict[str, Any], clazz: type, **kwargs) -> Self:
         return float(data[NumpyFloatJSONKey.VALUE])
+
+
+class WrappedFieldJSONKey(enum.StrEnum):
+    """
+    The keys of the JSON a field of a class is serialized to.
+    """
+
+    OWNER = "owner"
+    """
+    The class the field belongs to.
+    """
+
+    FIELD = "field"
+    """
+    The public name of the field.
+    """
+
+
+@dataclass(kw_only=True)
+class WrappedFieldJSONSerializer(ExternalClassJSONSerializer[WrappedField]):
+    """
+    External JSON serializer for a field of a class, which is loaded back as that field
+    of the class wrapped on its own, outside any class diagram.
+    """
+
+    @classmethod
+    def to_json(cls, *, instance: WrappedField, **kwargs: Any) -> dict[str, Any]:
+        """
+        :meth:`ExternalClassJSONSerializer.to_json` for a field: its class and its public
+        name.
+        """
+        return {
+            JSONField.TYPE: get_full_class_name(type(instance)),
+            WrappedFieldJSONKey.OWNER: to_json(instance.clazz.clazz, **kwargs),
+            WrappedFieldJSONKey.FIELD: instance.name,
+        }
+
+    @classmethod
+    def from_json(
+        cls, *, data: dict[str, Any], clazz: type[WrappedField], **kwargs: Any
+    ) -> WrappedField:
+        """
+        :meth:`ExternalClassJSONSerializer.from_json` for a field: the field of that name
+        of the class wrapped on its own, which equals the field in any class diagram.
+        """
+        owner = from_json(data[WrappedFieldJSONKey.OWNER], **kwargs)
+        return WrappedClass(clazz=owner).get_field(name=data[WrappedFieldJSONKey.FIELD])

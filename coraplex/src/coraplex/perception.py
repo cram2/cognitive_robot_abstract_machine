@@ -12,10 +12,10 @@ from datetime import timedelta
 import numpy as np
 
 from krrood.patterns.classproperty import classproperty
+from coraplex.ticked_node import CoraplexTickedNode
 from cramph.node import EndedByOwner, FailsOnObservingFalse
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
-from cramph.node import StatechartNode
 from giskardpy.motion_statechart.ros_context import RosContextExtension
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from rclpy.action import ActionClient
@@ -27,10 +27,13 @@ from semantic_digital_twin.reasoning.robot_predicates import VisibleTo
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
     RotationMatrix,
 )
-from krrood_spatial_math.spatial_types import Pose, Point3
+from krrood_spatial_math.spatial_types import (
+    Pose3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import (
@@ -106,14 +109,14 @@ class PerceptionQuery(SubclassJSONSerializer):
         bodies = dict.fromkeys(
             body
             for semantic_annotation in self.world.get_semantic_annotations_by_type(
-                self.semantic_annotation
+                semantic_annotation_type=self.semantic_annotation
             )
             for body in semantic_annotation.bodies
         )
         region_bodies = [
             body
             for body in bodies
-            if self.region.contains(body.global_transform.position)
+            if self.region.contains(point=body.global_transform.position)
         ]
 
         robot_camera = self.robot.get_default_camera()
@@ -157,7 +160,7 @@ class Detection:
     The annotation the perception source identified the object as.
     """
 
-    pose: Pose
+    pose: Pose3Dimensional
     """
     Where the perception source saw the object.
     """
@@ -181,10 +184,14 @@ class Detection:
         matching_annotations = self.resolve_annotations(world=world)
         matching_annotation = matching_annotations[0]
         body = matching_annotation.root
-        robot = world.get_semantic_annotations_by_type(AbstractRobot)[0]
+        robot = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )[0]
 
         # Foundation Pose may return a upside down pose. this detects and fixes it by rotation around x by 180 degree
-        detected_global_pose = world.transform(self.pose, world.root).homogeneous_matrix
+        detected_global_pose = world.transform(
+            spatial_object=self.pose, target_frame=world.root
+        ).to_coordinate_change()
         detected_global_pose = self._frame_with_z_up_and_x_towards(
             root_T_frame=detected_global_pose,
             root_P_target=robot.root.global_transform.position,
@@ -194,11 +201,12 @@ class Detection:
             body.parent_connection.origin = detected_global_pose
         else:
             parent_T_object = world.transform(
-                detected_global_pose, body.parent_connection.parent
+                spatial_object=detected_global_pose,
+                target_frame=body.parent_connection.parent,
             )
             parent_origin = body.parent_connection.origin
             body.parent_connection.origin = (
-                HomogeneousTransformationMatrix.from_point_rotation_matrix(
+                HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
                     point=parent_T_object.position,
                     rotation_matrix=parent_origin.rotation_matrix,
                     reference_frame=body.parent_connection.parent,
@@ -208,24 +216,27 @@ class Detection:
 
     @staticmethod
     def _frame_with_z_up_and_x_towards(
-        *, root_T_frame: HomogeneousTransformationMatrix, root_P_target: Point3
-    ) -> HomogeneousTransformationMatrix:
+        *,
+        root_T_frame: HomogeneousTransformationMatrix3Dimensional,
+        root_P_target: Point3Dimensional,
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         Return ``root_T_frame`` rotated by 180° around its own axes so that its z axis
         points along the world z axis and its x axis points towards ``root_P_target`` as
         closely as those rotations allow.
 
         The position is left untouched, and every axis stays on the axis it started on.
-        :param root_T_frame:``HomogeneousTransformationMatrix`` which will be rotated
-        :param root_P_target:``Point3`` towards which root_T_frame x axis will point
+        :param root_T_frame:``HomogeneousTransformationMatrix3Dimensional`` which will be rotated
+        :param root_P_target:``Point3Dimensional`` towards which root_T_frame x axis will
+            point
         :return: rotated transformation matrix
         """
         root_V_target = root_P_target - root_T_frame.position
 
         flip_z = root_T_frame[2, 2] < 0
-        flip_x = root_T_frame.rotation_matrix.x_vector().dot(root_V_target) > 0
+        flip_x = root_T_frame.rotation_matrix.x_vector().dot(other=root_V_target) > 0
 
-        return root_T_frame @ HomogeneousTransformationMatrix.from_xyz_rpy(
+        return root_T_frame @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             roll=np.pi if flip_z and not flip_x else 0,
             pitch=np.pi if flip_z and flip_x else 0,
             yaw=np.pi if flip_x and not flip_z else 0,
@@ -244,7 +255,9 @@ class Detection:
             annotation.
         :raises AmbiguousDetection: If the matching annotations sit on different bodies.
         """
-        candidates = world.get_semantic_annotations_by_type(self.semantic_annotation)
+        candidates = world.get_semantic_annotations_by_type(
+            semantic_annotation_type=self.semantic_annotation
+        )
         if not candidates:
             raise PerceivedObjectNotInWorld(
                 semantic_annotation=self.semantic_annotation
@@ -328,7 +341,7 @@ class WorldPerception(PerceptionInterface):
     def look_for(self, *, query: PerceptionQuery) -> list[Detection]:
         annotation_by_body = {}
         for annotation in query.world.get_semantic_annotations_by_type(
-            query.semantic_annotation
+            semantic_annotation_type=query.semantic_annotation
         ):
             annotation_by_body.setdefault(annotation.root, type(annotation))
 
@@ -424,16 +437,16 @@ class RoboKudoPerception(PerceptionInterface):
         pose_stamped = designator.pose[0]
         return Detection(
             semantic_annotation=query.semantic_annotation,
-            pose=Pose.from_xyz_quaternion(
-                pose_stamped.pose.position.x,
-                pose_stamped.pose.position.y,
-                pose_stamped.pose.position.z,
-                pose_stamped.pose.orientation.x,
-                pose_stamped.pose.orientation.y,
-                pose_stamped.pose.orientation.z,
-                pose_stamped.pose.orientation.w,
+            pose=Pose3Dimensional.from_xyz_quaternion(
+                pos_x=pose_stamped.pose.position.x,
+                pos_y=pose_stamped.pose.position.y,
+                pos_z=pose_stamped.pose.position.z,
+                quat_x=pose_stamped.pose.orientation.x,
+                quat_y=pose_stamped.pose.orientation.y,
+                quat_z=pose_stamped.pose.orientation.z,
+                quat_w=pose_stamped.pose.orientation.w,
                 reference_frame=world.get_kinematic_structure_entity_by_name(
-                    pose_stamped.header.frame_id
+                    name=pose_stamped.header.frame_id
                 ),
             ),
         )
@@ -443,7 +456,7 @@ class RoboKudoPerception(PerceptionInterface):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class PerceptionTask(EndedByOwner, FailsOnObservingFalse, StatechartNode):
+class PerceptionTask(CoraplexTickedNode, EndedByOwner, FailsOnObservingFalse):
     """
     Statechart node that answers a perception query and writes what it saw into the
     world.
