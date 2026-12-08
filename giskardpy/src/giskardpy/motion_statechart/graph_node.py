@@ -46,7 +46,7 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -83,7 +83,9 @@ class DebugExpression:
     """
 
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=1, green=0, blue=0, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=1, green=0, blue=0, opacity=1
+        )
     )
     """
     The color used when this expression is rendered in visualization tools.
@@ -455,7 +457,7 @@ class BindsGoalReferenceFrame(GiskardTickedNode, HasGoalBindingPolicyParameter, 
         :return: The name the variables of :attr:`root_T_goal_reference_frame` are
             created under.
         """
-        return PrefixedName("root_T_goal_ref", str(self.name))
+        return PrefixedName(name="root_T_goal_ref", prefix=str(self.name))
 
     def _root_T_goal_reference_frame_to_bind(
         self,
@@ -500,7 +502,7 @@ class BindsGoalReferenceFrame(GiskardTickedNode, HasGoalBindingPolicyParameter, 
         """
         self._goal_reference_frame_binding.bind(world=self.context.world)
         root_chain, tip_chain = self.context.world.compute_split_chain_of_connections(
-            self.goal_binding_root, self.goal_reference_frame
+            root=self.goal_binding_root, tip=self.goal_reference_frame
         )
         chain = [*root_chain, *tip_chain]
         self._goal_binding_world_access = WorldAccess(

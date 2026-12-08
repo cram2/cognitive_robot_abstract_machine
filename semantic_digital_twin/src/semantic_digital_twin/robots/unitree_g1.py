@@ -118,8 +118,12 @@ class UnitreeG1Joint(JointName):
     RIGHT_ANKLE_ROLL = "right_ankle_roll_joint"
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftThumb(Finger):
+    """
+    The thumb of the Unitree G1's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -128,20 +132,24 @@ class UnitreeG1LeftThumb(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_thumb_0_link"
+                branch_root=robot_root, name="left_hand_thumb_0_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_thumb_2_link"
+                branch_root=robot_root, name="left_hand_thumb_2_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftIndexFinger(Finger):
+    """
+    The index finger of the Unitree G1's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -150,20 +158,24 @@ class UnitreeG1LeftIndexFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_index_0_link"
+                branch_root=robot_root, name="left_hand_index_0_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_index_1_link"
+                branch_root=robot_root, name="left_hand_index_1_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftMiddleFinger(Finger):
+    """
+    The middle finger of the Unitree G1's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -172,20 +184,24 @@ class UnitreeG1LeftMiddleFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_middle_0_link"
+                branch_root=robot_root, name="left_hand_middle_0_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_middle_1_link"
+                branch_root=robot_root, name="left_hand_middle_1_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1RightThumb(Finger):
+    """
+    The thumb of the Unitree G1's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -194,20 +210,24 @@ class UnitreeG1RightThumb(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_thumb_0_link"
+                branch_root=robot_root, name="right_hand_thumb_0_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_thumb_2_link"
+                branch_root=robot_root, name="right_hand_thumb_2_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1RightIndexFinger(Finger):
+    """
+    The index finger of the Unitree G1's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -216,20 +236,24 @@ class UnitreeG1RightIndexFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_index_0_link"
+                branch_root=robot_root, name="right_hand_index_0_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_index_1_link"
+                branch_root=robot_root, name="right_hand_index_1_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1RightMiddleFinger(Finger):
+    """
+    The middle finger of the Unitree G1's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -238,19 +262,19 @@ class UnitreeG1RightMiddleFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_middle_0_link"
+                branch_root=robot_root, name="right_hand_middle_0_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_middle_1_link"
+                branch_root=robot_root, name="right_hand_middle_1_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftHand(
     EndEffector,
     HasFingers[
@@ -270,13 +294,13 @@ class UnitreeG1LeftHand(
         gripper_joints = self.active_connections
 
         gripper_open = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_open", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_open", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [0.0] * len(gripper_joints))),
             state_type=GripperState.OPEN,
         )
 
         gripper_close = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_close", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_close", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [1.0] * len(gripper_joints))),
             state_type=GripperState.CLOSE,
         )
@@ -293,19 +317,19 @@ class UnitreeG1LeftHand(
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_palm_link"
+                branch_root=robot_root, name="left_hand_palm_link"
             ),
             tool_frame=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_hand_tool_frame"
+                branch_root=robot_root, name="left_hand_tool_frame"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1RightHand(
     EndEffector,
     HasFingers[
@@ -325,13 +349,13 @@ class UnitreeG1RightHand(
         gripper_joints = self.active_connections
 
         gripper_open = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_open", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_open", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [0.0] * len(gripper_joints))),
             state_type=GripperState.OPEN,
         )
 
         gripper_close = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_close", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_close", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [1.0] * len(gripper_joints))),
             state_type=GripperState.CLOSE,
         )
@@ -348,26 +372,30 @@ class UnitreeG1RightHand(
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_palm_link"
+                branch_root=robot_root, name="right_hand_palm_link"
             ),
             tool_frame=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_hand_tool_frame"
+                branch_root=robot_root, name="right_hand_tool_frame"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1LeftArm(Arm[UnitreeG1LeftHand]):
+    """
+    The left arm of the Unitree G1, ending in its left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
-            name=PrefixedName("left_arm_park", prefix=self.name.name),
+            name=PrefixedName(name="left_arm_park", prefix=self.name.name),
             mapping=dict(
                 zip(self.active_connections, [0.0] * len(self.active_connections))
             ),
@@ -377,26 +405,30 @@ class UnitreeG1LeftArm(Arm[UnitreeG1LeftHand]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_shoulder_pitch_link"
+                branch_root=robot_root, name="left_shoulder_pitch_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_wrist_yaw_link"
+                branch_root=robot_root, name="left_wrist_yaw_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1RightArm(Arm[UnitreeG1RightHand]):
+    """
+    The right arm of the Unitree G1, ending in its right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
-            name=PrefixedName("right_arm_park", prefix=self.name.name),
+            name=PrefixedName(name="right_arm_park", prefix=self.name.name),
             mapping=dict(
                 zip(self.active_connections, [0.0] * len(self.active_connections))
             ),
@@ -406,19 +438,19 @@ class UnitreeG1RightArm(Arm[UnitreeG1RightHand]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_shoulder_pitch_link"
+                branch_root=robot_root, name="right_shoulder_pitch_link"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_wrist_yaw_link"
+                branch_root=robot_root, name="right_wrist_yaw_link"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class D435(RobotCamera[FieldOfViewCameraModel]):
     """
     The Intel RealSense D435 camera of the Unitree G1.
@@ -426,12 +458,14 @@ class D435(RobotCamera[FieldOfViewCameraModel]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=cls.create_optical_body(
-                robot_root._world.get_body_in_branch_by_name(robot_root, "d435_link"),
-                HomogeneousTransformationMatrix3Dimensional(),
+                mounting_body=robot_root._world.get_body_in_branch_by_name(
+                    branch_root=robot_root, name="d435_link"
+                ),
+                parent_T_optical=HomogeneousTransformationMatrix3Dimensional(),
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
@@ -450,8 +484,12 @@ class D435(RobotCamera[FieldOfViewCameraModel]):
         return []
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1Neck(Neck[D435]):
+    """
+    The neck of the Unitree G1, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -460,18 +498,26 @@ class UnitreeG1Neck(Neck[D435]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "torso_link"),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "d435_link"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="torso_link"
+            ),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="d435_link"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1Torso(
     Torso, HasLeftRightArm[UnitreeG1LeftArm, UnitreeG1RightArm], HasNeck[UnitreeG1Neck]
 ):
+    """
+    The torso of the Unitree G1, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -480,15 +526,19 @@ class UnitreeG1Torso(
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "pelvis"),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "torso_link"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="pelvis"
+            ),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="torso_link"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1MobileBase(MobileBase[OmniDrive]):
     """
     The base of the Unitree G1, moved as an omnidirectional drive.
@@ -500,10 +550,12 @@ class UnitreeG1MobileBase(MobileBase[OmniDrive]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "pelvis"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="pelvis"
+            ),
         )
 
     def setup_hardware_interfaces(self) -> None:
@@ -513,7 +565,7 @@ class UnitreeG1MobileBase(MobileBase[OmniDrive]):
         return []
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UnitreeG1(
     AbstractRobot, HasMobileBase[UnitreeG1MobileBase], HasTorso[UnitreeG1Torso]
 ):
@@ -539,11 +591,13 @@ class UnitreeG1(
             "unitree_g1.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            SelfCollisionMatrixRule.from_collision_srdf(srdf_path, self._world)
+            rule=SelfCollisionMatrixRule.from_collision_srdf(
+                file_path=srdf_path, world=self._world
+            )
         )
 
         self._world.collision_manager.extend_default_rules(
-            [
+            rules=[
                 AvoidExternalCollisions(
                     buffer_zone_distance=0.05, violated_distance=0.0, robot=self
                 ),
@@ -556,20 +610,20 @@ class UnitreeG1(
         )
 
         self._world.collision_manager.extend_max_avoided_bodies_rules(
-            [
+            rules=[
                 MaxAvoidedCollisionsOverride(
-                    4,
+                    value=4,
                     bodies=set(
                         self._world.get_direct_child_bodies_with_collision(
-                            self._world.get_body_in_branch_by_name(
-                                self.root, "left_wrist_yaw_link"
+                            start_body=self._world.get_body_in_branch_by_name(
+                                branch_root=self.root, name="left_wrist_yaw_link"
                             )
                         )
                     )
                     | set(
                         self._world.get_direct_child_bodies_with_collision(
-                            self._world.get_body_in_branch_by_name(
-                                self.root, "right_wrist_yaw_link"
+                            start_body=self._world.get_body_in_branch_by_name(
+                                branch_root=self.root, name="right_wrist_yaw_link"
                             )
                         )
                     ),

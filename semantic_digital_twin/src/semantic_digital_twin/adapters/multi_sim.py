@@ -84,8 +84,8 @@ from semantic_digital_twin.world_description.geometry import (
     Shape,
     Mesh,
     MeshFileFormat,
-    Color,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.contact import (
     ContactFriction,
     ContactParameters,
@@ -112,6 +112,7 @@ from semantic_digital_twin.world_description.world_modification import (
     AddActuatorModification,
     AddConnectionModification,
 )
+from krrood.patterns.called_positionally import called_positionally
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +130,7 @@ def cas_pose_to_list(pose: HomogeneousTransformationMatrix3Dimensional) -> list[
     try:
         quat = Rotation.from_matrix(rotation_matrix).as_quat(scalar_first=True)
     except Exception as e:
-        raise QuaternionConversionError(rotation_matrix, str(e))
+        raise QuaternionConversionError(rotation_matrix=rotation_matrix, reason=str(e))
     return [pos[0], pos[1], pos[2], quat[0], quat[1], quat[2], quat[3]]
 
 
@@ -284,7 +285,7 @@ class GeomVisibilityAndCollisionType(IntEnum):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MultiSimCamera(SimulatorAdditionalProperty):
     """
     Additional property representing a camera in MultiSim.
@@ -301,7 +302,7 @@ class MultiSimCamera(SimulatorAdditionalProperty):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MultiSimLight(SimulatorAdditionalProperty):
     """
     Additional property representing a light in MultiSim.
@@ -318,7 +319,7 @@ class MultiSimLight(SimulatorAdditionalProperty):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InertialConverter:
     """
     A converter to convert inertia representations to diagonal form and update the inertia quaternion accordingly.
@@ -353,7 +354,7 @@ class InertialConverter:
 
     @staticmethod
     def _update_quaternion(
-        quat: numpy.ndarray, eigenvectors: numpy.ndarray
+        *, quat: numpy.ndarray, eigenvectors: numpy.ndarray
     ) -> Quaternion:
         """
         Updates the inertia quaternion based on the eigenvectors of the inertia matrix.
@@ -374,7 +375,7 @@ class InertialConverter:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EntityConverter(ABC):
     """
     A converter to convert an entity object (WorldEntity, Shape, Connection) to a dictionary of properties for Multiverse simulator.
@@ -391,7 +392,7 @@ class EntityConverter(ABC):
     """
 
     @classmethod
-    def convert(cls, entity: entity_type, **kwargs) -> dict[str, Any]:  # type: ignore
+    def convert(cls, *, entity: entity_type, **kwargs: Any) -> dict[str, Any]:  # type: ignore
         """
         Converts an entity object to a dictionary of properties for Multiverse simulator.
 
@@ -427,6 +428,7 @@ class EntityConverter(ABC):
             resolved_name = f"{type(entity).__name__.lower()}_{id(entity)}"
         return {self.name_str: resolved_name}
 
+    @called_positionally
     @abstractmethod
     def _post_convert(
         self,
@@ -445,7 +447,7 @@ class EntityConverter(ABC):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KinematicStructureEntityConverter(EntityConverter, ABC):
     """
     Converts a KinematicStructureEntity object to a dictionary of body properties for Multiverse simulator.
@@ -491,7 +493,7 @@ class KinematicStructureEntityConverter(EntityConverter, ABC):
         return kinematic_structure_entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BodyConverter(KinematicStructureEntityConverter, ABC):
     """
     Converts a Body object to a dictionary of body properties for Multiverse simulator.
@@ -557,7 +559,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         return body_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RegionConverter(KinematicStructureEntityConverter, ABC):
     """
     Converts a Region object to a dictionary of region properties for Multiverse simulator.
@@ -569,7 +571,7 @@ class RegionConverter(KinematicStructureEntityConverter, ABC):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeConverter(EntityConverter, ABC):
     """
     Converts a Shape object to a dictionary of shape properties for Multiverse simulator.
@@ -607,10 +609,10 @@ class ShapeConverter(EntityConverter, ABC):
         geom_pos = [px, py, pz]
         geom_quat = [qw, qx, qy, qz]
         r, g, b, a = (
-            entity.color.R,
-            entity.color.G,
-            entity.color.B,
-            entity.color.A,
+            entity.color.red,
+            entity.color.green,
+            entity.color.blue,
+            entity.color.opacity,
         )
         geom_color = [r, g, b, a]
         geom_props.update(
@@ -627,7 +629,7 @@ class ShapeConverter(EntityConverter, ABC):
         return geom_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BoxConverter(ShapeConverter, ABC):
     """
     Converts a Box object to a dictionary of box properties for Multiverse simulator.
@@ -636,7 +638,7 @@ class BoxConverter(ShapeConverter, ABC):
     entity_type: ClassVar[type[Box]] = Box
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SphereConverter(ShapeConverter, ABC):
     """
     Converts a Sphere object to a dictionary of sphere properties for Multiverse simulator.
@@ -645,7 +647,7 @@ class SphereConverter(ShapeConverter, ABC):
     entity_type: ClassVar[type[Sphere]] = Sphere
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CylinderConverter(ShapeConverter, ABC):
     """
     Converts a Cylinder object to a dictionary of cylinder properties for Multiverse simulator.
@@ -654,7 +656,7 @@ class CylinderConverter(ShapeConverter, ABC):
     entity_type: ClassVar[type[Cylinder]] = Cylinder
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeshConverter(ShapeConverter, ABC):
     """
     Converts a Mesh object to a dictionary of mesh properties for Multiverse simulator.
@@ -663,7 +665,7 @@ class MeshConverter(ShapeConverter, ABC):
     entity_type: ClassVar[type[Mesh]] = Mesh
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConnectionConverter(EntityConverter, ABC):
     """
     Converts a Connection object to a dictionary of joint properties for Multiverse simulator.
@@ -684,7 +686,7 @@ class ConnectionConverter(EntityConverter, ABC):
         return EntityConverter._convert(self, entity=entity)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Connection1DOFConverter(ConnectionConverter, ABC):
     """
     Converts an ActiveConnection1DOF object to a dictionary of joint properties for Multiverse simulator.
@@ -766,7 +768,7 @@ class Connection1DOFConverter(ConnectionConverter, ABC):
         return joint_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConnectionScrewAxisConverter(Connection1DOFConverter, ABC):
     """
     Converts a ScrewAxisConnection object to a dictionary of joint properties for
@@ -803,7 +805,7 @@ class ConnectionScrewAxisConverter(Connection1DOFConverter, ABC):
         return joint_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Connection6DOFConverter(ConnectionConverter, ABC):
     """
     Converts a Connection6DoF object to a dictionary of 6DoF joint properties for Multiverse simulator.
@@ -826,7 +828,7 @@ class Connection6DOFConverter(ConnectionConverter, ABC):
         return joint_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ActuatorConverter(EntityConverter, ABC):
     """
     Converts an Actuator object to a dictionary of actuator properties for Multiverse simulator.
@@ -849,7 +851,7 @@ class ActuatorConverter(EntityConverter, ABC):
         return actuator_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CameraConverter(EntityConverter, ABC):
     """
     Converts a Camera object to a dictionary of camera properties for Multiverse simulator.
@@ -872,7 +874,7 @@ class CameraConverter(EntityConverter, ABC):
         return camera_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LightConverter(EntityConverter, ABC):
     """
     Converts a Light object to a dictionary of light properties for Multiverse simulator.
@@ -895,7 +897,7 @@ class LightConverter(EntityConverter, ABC):
         return light_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoActuator(UniqueSimulatorProperty):
     """
     Represents a MuJoCo-specific actuator in the world model.
@@ -904,7 +906,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     activation_limited: mujoco.mjtLimited = field(
         default=mujoco.mjtLimited.mjLIMITED_AUTO,
-        metadata=SimulatorAttributeName("actlimited").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="actlimited").as_dict(),
     )
     """
     If mujoco.mjtLimited.mjLIMITED_TRUE, the internal state (activation) associated with this actuator is automatically clamped to actrange at runtime. 
@@ -914,7 +916,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     activation_range: list[float] = field(
         default_factory=lambda: [0.0, 0.0],
-        metadata=SimulatorAttributeName("actrange").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="actrange").as_dict(),
     )
     """
     Range for clamping the activation state. The first value must be no greater than the second value.
@@ -922,7 +924,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     control_limited: mujoco.mjtLimited = field(
         default=mujoco.mjtLimited.mjLIMITED_AUTO,
-        metadata=SimulatorAttributeName("ctrllimited").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="ctrllimited").as_dict(),
     )
     """
     If mujoco.mjtLimited.mjLIMITED_TRUE, the control input to this actuator is automatically clamped to ctrl_range at runtime. 
@@ -932,7 +934,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     control_range: list[float] = field(
         default_factory=lambda: [0.0, 0.0],
-        metadata=SimulatorAttributeName("ctrlrange").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="ctrlrange").as_dict(),
     )
     """
     The range of the control input.
@@ -940,7 +942,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     force_limited: mujoco.mjtLimited = field(
         default=mujoco.mjtLimited.mjLIMITED_AUTO,
-        metadata=SimulatorAttributeName("forcelimited").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="forcelimited").as_dict(),
     )
     """
     If mujoco.mjtLimited.mjLIMITED_TRUE, the force output of this actuator is automatically clamped to force_range at runtime. 
@@ -950,7 +952,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     force_range: list[float] = field(
         default_factory=lambda: [0.0, 0.0],
-        metadata=SimulatorAttributeName("forcerange").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="forcerange").as_dict(),
     )
     """
     Range for clamping the force output. The first value must be no greater than the second value.
@@ -958,7 +960,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     bias_parameters: list[float] = field(
         default_factory=lambda: [0.0] * 10,
-        metadata=SimulatorAttributeName("biasprm").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="biasprm").as_dict(),
     )
     """
     Bias parameters. The affine bias type uses three parameters.
@@ -966,7 +968,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     bias_type: mujoco.mjtBias = field(
         default=mujoco.mjtBias.mjBIAS_NONE,
-        metadata=SimulatorAttributeName("biastype").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="biastype").as_dict(),
     )
     """
     The keywords have the following meaning:
@@ -978,7 +980,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     dynamics_parameters: list[float] = field(
         default_factory=lambda: [1.0] + [0.0] * 9,
-        metadata=SimulatorAttributeName("dynprm").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="dynprm").as_dict(),
     )
     """
     Activation dynamics parameters.
@@ -986,7 +988,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     dynamics_type: mujoco.mjtDyn = field(
         default=mujoco.mjtDyn.mjDYN_NONE,
-        metadata=SimulatorAttributeName("dyntype").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="dyntype").as_dict(),
     )
     """
     Activation dynamics type for the actuator.
@@ -1001,7 +1003,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     gain_parameters: list[float] = field(
         default_factory=lambda: [0.0] * 10,
-        metadata=SimulatorAttributeName("gainprm").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="gainprm").as_dict(),
     )
     """
     Gain parameters.
@@ -1009,7 +1011,7 @@ class MujocoActuator(UniqueSimulatorProperty):
 
     gain_type: mujoco.mjtGain = field(
         default=mujoco.mjtGain.mjGAIN_FIXED,
-        metadata=SimulatorAttributeName("gaintype").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="gaintype").as_dict(),
     )
     """
     The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine.
@@ -1021,7 +1023,7 @@ class MujocoActuator(UniqueSimulatorProperty):
     """
 
     @classmethod
-    def create_servo(cls, servo: PositionServo) -> MujocoActuator:
+    def create_servo(cls, *, servo: PositionServo) -> MujocoActuator:
         """
         The MuJoCo actuator realising a position servo: a PD law with the servo's
         gains, clamped to its torque limit and to the driven degree of freedom's own
@@ -1048,7 +1050,7 @@ class MujocoActuator(UniqueSimulatorProperty):
         return actuator
 
     @classmethod
-    def create_velocity_servo(cls, servo: VelocityServo) -> MujocoActuator:
+    def create_velocity_servo(cls, *, servo: VelocityServo) -> MujocoActuator:
         """
         The MuJoCo actuator realising a velocity servo: a force proportional to the
         difference between the commanded and the actual velocity, clamped to the
@@ -1071,7 +1073,7 @@ class MujocoActuator(UniqueSimulatorProperty):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoCamera(MultiSimCamera):
     """
     Additional property representing a MuJoCo camera in the world model.
@@ -1147,6 +1149,7 @@ class MujocoCamera(MultiSimCamera):
 
     @staticmethod
     def _look_at_rotation(
+        *,
         camera_position: Point3Dimensional,
         target_position: Point3Dimensional,
     ) -> RotationMatrix:
@@ -1173,6 +1176,7 @@ class MujocoCamera(MultiSimCamera):
     @classmethod
     def overview_pose(
         cls,
+        *,
         bounds: numpy.ndarray,
         minimum_distance: float = 1.0,
         distance_factor: float = 1.5,
@@ -1195,13 +1199,15 @@ class MujocoCamera(MultiSimCamera):
         direction = Vector3Dimensional.from_iterable(data=[1.0, -1.0, 1.0])
         direction.scale(a=1)
         position = center + direction * distance
-        rotation = cls._look_at_rotation(position, center)
+        rotation = cls._look_at_rotation(
+            camera_position=position, target_position=center
+        )
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            position, rotation
+            point=position, rotation_matrix=rotation
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoLight(MultiSimLight):
     """
     Additional property representing a MuJoCo light in the world model.
@@ -1293,7 +1299,7 @@ class MujocoEnumJSONKey(StrEnum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoEnumJSONSerializer(ExternalClassJSONSerializer[None]):
     """
     Json serializer for the enums MuJoCo defines, such as :class:`mujoco.mjtLimited`,
@@ -1319,7 +1325,7 @@ class MujocoEnumJSONSerializer(ExternalClassJSONSerializer[None]):
         return clazz.__module__ == mujoco.mjtLimited.__module__
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoEquality(SimulatorAdditionalProperty):
     """
     Additional properties representing a MuJoCo equality constraint in the world model.
@@ -1351,7 +1357,7 @@ class MujocoEquality(SimulatorAdditionalProperty):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoTendon(SimulatorAdditionalProperty):
     """
     Additional properties representing a MuJoCo tendon in the world model.
@@ -1414,7 +1420,9 @@ class MujocoTendon(SimulatorAdditionalProperty):
     """
 
     rgba: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.5, green=0.5, blue=0.5, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=0.5, green=0.5, blue=0.5, opacity=1
+        )
     )
     """
     Color and transparency of the tendon.
@@ -1488,7 +1496,7 @@ class ContactCategories(IntFlag):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MujocoGeom(UniqueSimulatorProperty):
     """
     An additional property declaring that a Shape is a MujocoGeom.
@@ -1496,7 +1504,7 @@ class MujocoGeom(UniqueSimulatorProperty):
 
     contact_type: ContactCategories = field(
         default=ContactCategories.DEFAULT,
-        metadata=SimulatorAttributeName("contype").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="contype").as_dict(),
     )
     """
     Which contact categories this geom offers when it presses into another geom;
@@ -1510,7 +1518,7 @@ class MujocoGeom(UniqueSimulatorProperty):
 
     contact_affinity: ContactCategories = field(
         default=ContactCategories.DEFAULT,
-        metadata=SimulatorAttributeName("conaffinity").as_dict(),
+        metadata=SimulatorAttributeName(attribute_name="conaffinity").as_dict(),
     )
     """
     Which contact categories this geom accepts pressing into it; MuJoCo's
@@ -1518,7 +1526,7 @@ class MujocoGeom(UniqueSimulatorProperty):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MujocoJoint(UniqueSimulatorProperty):
     """
     An additional property declaring that a Connection is a MujocoJoint.
@@ -1537,7 +1545,7 @@ class MujocoJoint(UniqueSimulatorProperty):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MujocoBody(UniqueSimulatorProperty):
     """
     Additional properties representing a MuJoCo body in the world model.
@@ -1549,19 +1557,27 @@ class MujocoBody(UniqueSimulatorProperty):
     """
 
 
-@dataclass
-class MujocoConverter(EntityConverter, ABC): ...
+@dataclass(kw_only=True)
+class MujocoConverter(EntityConverter, ABC):
+    """
+    Base of the converters that turn world entities into the properties of MuJoCo
+    elements.
+    """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoKinematicStructureEntityConverter(
     MujocoConverter, KinematicStructureEntityConverter, ABC
 ):
+    """
+    Converts a kinematic structure entity to the properties of a MuJoCo body.
+    """
+
     pos_str: str = "pos"
     quat_str: str = "quat"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoBodyConverter(MujocoKinematicStructureEntityConverter, BodyConverter):
     """
     Converts a body to the properties of a MuJoCo body.
@@ -1572,25 +1588,27 @@ class MujocoBodyConverter(MujocoKinematicStructureEntityConverter, BodyConverter
     inertia_quat_str: str = "iquat"
     diagonal_inertia_str: str = "inertia"
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Body, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoRegionConverter(MujocoKinematicStructureEntityConverter, RegionConverter):
     """
     Converts a region to the properties of a MuJoCo body.
     """
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Region, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoGeomConverter(MujocoConverter, ShapeConverter, ABC):
     """
     Converts a shape to the properties of a MuJoCo geom, visible and collidable
@@ -1602,6 +1620,7 @@ class MujocoGeomConverter(MujocoConverter, ShapeConverter, ABC):
     rgba_str: str = "rgba"
     type: mujoco.mjtGeom = mujoco.mjtGeom.mjGEOM_SPHERE
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Shape, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -1625,7 +1644,7 @@ class MujocoGeomConverter(MujocoConverter, ShapeConverter, ABC):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoBoxConverter(MujocoGeomConverter, BoxConverter):
     """
     Converts a box to the properties of a MuJoCo box geom.
@@ -1633,6 +1652,7 @@ class MujocoBoxConverter(MujocoGeomConverter, BoxConverter):
 
     type: mujoco.mjtGeom = mujoco.mjtGeom.mjGEOM_BOX
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Box, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -1650,7 +1670,7 @@ class MujocoBoxConverter(MujocoGeomConverter, BoxConverter):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoSphereConverter(MujocoGeomConverter, SphereConverter):
     """
     Converts a sphere to the properties of a MuJoCo sphere geom.
@@ -1658,6 +1678,7 @@ class MujocoSphereConverter(MujocoGeomConverter, SphereConverter):
 
     type: mujoco.mjtGeom = mujoco.mjtGeom.mjGEOM_SPHERE
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Sphere, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -1673,7 +1694,7 @@ class MujocoSphereConverter(MujocoGeomConverter, SphereConverter):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoCylinderConverter(MujocoGeomConverter, CylinderConverter):
     """
     Converts a cylinder to the properties of a MuJoCo cylinder geom.
@@ -1681,6 +1702,7 @@ class MujocoCylinderConverter(MujocoGeomConverter, CylinderConverter):
 
     type: mujoco.mjtGeom = mujoco.mjtGeom.mjGEOM_CYLINDER
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Cylinder, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -1697,7 +1719,7 @@ class MujocoCylinderConverter(MujocoGeomConverter, CylinderConverter):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoMeshConverter(MujocoGeomConverter, MeshConverter):
     """
     Converts a mesh to the properties of a MuJoCo mesh geom, with its texture file
@@ -1706,6 +1728,7 @@ class MujocoMeshConverter(MujocoGeomConverter, MeshConverter):
 
     type: mujoco.mjtGeom = mujoco.mjtGeom.mjGEOM_MESH
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Mesh, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -1723,14 +1746,15 @@ class MujocoMeshConverter(MujocoGeomConverter, MeshConverter):
             entity.mesh.visual.material.name, str
         ):
             texture_file_path = self._resolve_texture_file_path(
-                entity.mesh.visual.material, str(entity.local_file.parent)
+                material=entity.mesh.visual.material,
+                mesh_directory=str(entity.local_file.parent),
             )
             if texture_file_path is not None:
                 entity_props["texture_file_path"] = texture_file_path
         return entity_props
 
     @staticmethod
-    def _resolve_texture_file_path(material: Any, mesh_directory: str) -> str | None:
+    def _resolve_texture_file_path(*, material: Any, mesh_directory: str) -> str | None:
         """
         Resolves the on-disk file backing a mesh's texture.
 
@@ -1759,7 +1783,7 @@ class MujocoMeshConverter(MujocoGeomConverter, MeshConverter):
         return None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoJointConverter(ConnectionConverter, ABC):
     """
     Converts a connection to the properties of a MuJoCo joint of :attr:`type`.
@@ -1772,6 +1796,7 @@ class MujocoJointConverter(ConnectionConverter, ABC):
     dry_friction_str: str = "frictionloss"
     damping_str: str = "damping"
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Connection, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -1779,8 +1804,13 @@ class MujocoJointConverter(ConnectionConverter, ABC):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Mujoco1DOFJointConverter(MujocoJointConverter, Connection1DOFConverter):
+    """
+    Converts a connection with one degree of freedom to the properties of a MuJoCo
+    joint along or about its axis, within its range.
+    """
+
     axis_str: str = "axis"
     range_str: str = "range"
 
@@ -1794,6 +1824,7 @@ class MujocoScrewAxisJointConverter(
     screw axis behaves.
     """
 
+    @called_positionally
     def _post_convert(
         self,
         *,
@@ -1825,22 +1856,27 @@ class MujocoScrewAxisJointConverter(
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Mujoco6DOFJointConverter(MujocoJointConverter, Connection6DOFConverter):
+    """
+    Converts a connection with six degrees of freedom to the properties of a MuJoCo
+    free joint.
+    """
+
     type: mujoco.mjtJoint = mujoco.mjtJoint.mjJNT_FREE
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatorElementNames(UniqueEntityNames):
     """
     Names one kind of simulator element, such as every body, unique among that kind.
     """
 
-    def preferred_name(self, entity: WorldEntityWithID) -> str:
+    def preferred_name(self, *, entity: WorldEntityWithID) -> str:
         return entity.name.name
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SimulatorModelNames:
     """
     The name every entity of a world is built into a simulator model under.
@@ -1870,17 +1906,19 @@ class SimulatorModelNames:
     The names of the actuators.
     """
 
-    def of(self, entity: KinematicStructureEntity | Connection | Actuator) -> str:
+    def element_name(
+        self, *, entity: KinematicStructureEntity | Connection | Actuator
+    ) -> str:
         """
         :param entity: An entity built into the model.
         :return: The name the entity is built into the model under, giving it one if
             it has none yet.
         """
         if isinstance(entity, Connection):
-            return self._joints.assign(entity)
+            return self._joints.assign(entity=entity)
         if isinstance(entity, Actuator):
-            return self._actuators.assign(entity)
-        return self._bodies.assign(entity)
+            return self._actuators.assign(entity=entity)
+        return self._bodies.assign(entity=entity)
 
 
 ConnectionType = TypeVar("ConnectionType", bound=Connection)
@@ -1889,7 +1927,7 @@ The type of connection a realisation realises.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
     """
     How a connection is realised by the joints of a MuJoCo model: which joints it is
@@ -1919,8 +1957,9 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
     """
 
     @classmethod
-    def of(
+    def from_connection(
         cls,
+        *,
         connection: Connection,
         world: World,
         element_names: SimulatorModelNames,
@@ -1932,14 +1971,14 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
             model under.
         :return: The realisation for the most specific type the connection is of.
         """
-        return cls._realisation_for_type(type(connection))(
-            connection, world, element_names
+        return cls._realisation_for_type(connection_type=type(connection))(
+            connection=connection, world=world, element_names=element_names
         )
 
     @classmethod
     @lru_cache(maxsize=None)
     def _realisation_for_type(
-        cls, connection_type: type[Connection]
+        cls, *, connection_type: type[Connection]
     ) -> type[MujocoConnectionJoints]:
         """
         :param connection_type: The type of a connection.
@@ -1963,7 +2002,7 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
         )
 
     @abstractmethod
-    def build(self, builder: MujocoBuilder) -> None:
+    def build(self, *, builder: MujocoBuilder) -> None:
         """
         Add the joints realising the connection to the model being built.
 
@@ -1977,13 +2016,13 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
         """
 
     @abstractmethod
-    def joint_name_of(self, degree_of_freedom: DegreeOfFreedom) -> str:
+    def joint_name_of(self, *, degree_of_freedom: DegreeOfFreedom) -> str:
         """
         :param degree_of_freedom: One of the connection's degrees of freedom.
         :return: The name of the joint moving it.
         """
 
-    def control_of(self, actuator: Actuator) -> float:
+    def control_of(self, *, actuator: Actuator) -> float:
         """
         :param actuator: An actuator driving one of the connection's degrees of freedom.
         :return: The control input of the MuJoCo actuator realising it: by default the
@@ -2000,7 +2039,7 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
         return {}
 
     def measured_positions(
-        self, simulator: MujocoSimulator
+        self, *, simulator: MujocoSimulator
     ) -> dict[DegreeOfFreedom, float]:
         """
         :param simulator: The simulator running the model.
@@ -2011,16 +2050,16 @@ class MujocoConnectionJoints(Generic[ConnectionType], SubClassSafeGeneric, ABC):
         return {}
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
     """
     A connection built as the one joint :class:`MujocoJointConverter` converts it to,
     named after the connection.
     """
 
-    def build(self, builder: MujocoBuilder) -> None:
-        joint_props = MujocoJointConverter.convert(self.connection)
-        joint_name = self.element_names.of(self.connection)
+    def build(self, *, builder: MujocoBuilder) -> None:
+        joint_props = MujocoJointConverter.convert(entity=self.connection)
+        joint_name = self.element_names.element_name(entity=self.connection)
         joint_props["name"] = joint_name
         if "equality_joint" in joint_props:
             equality_joint = joint_props.pop("equality_joint")
@@ -2033,7 +2072,9 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
             data = numpy.array(equality.data)
             data[: len(coefficients)] = coefficients
             equality.data = data
-        mujoco_joint = self.connection.get_simulator_property_of_type(MujocoJoint)
+        mujoco_joint = self.connection.get_simulator_property_of_type(
+            property_type=MujocoJoint
+        )
         if mujoco_joint is not None:
             joint_props["stiffness"] = (
                 mujoco_joint.stiffness[0]
@@ -2042,7 +2083,7 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
             )
             joint_props["actfrcrange"] = mujoco_joint.actuator_force_range
 
-        joint_spec = builder.body_spec_of(self.connection.child).add_joint(
+        joint_spec = builder.body_spec_of(entity=self.connection.child).add_joint(
             **joint_props
         )
         if joint_spec is None:
@@ -2070,7 +2111,7 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
         )
         if mimicked_connection is None:
             return degree_of_freedom.name.name
-        return self.element_names.of(mimicked_connection)
+        return self.element_names.element_name(entity=mimicked_connection)
 
     def home_joint_positions(self) -> list[float]:
         return [
@@ -2079,18 +2120,18 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
             + self.connection.passive_dofs
         ]
 
-    def joint_name_of(self, degree_of_freedom: DegreeOfFreedom) -> str:
-        return self.element_names.of(self.connection)
+    def joint_name_of(self, *, degree_of_freedom: DegreeOfFreedom) -> str:
+        return self.element_names.element_name(entity=self.connection)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoConnectionJoint(MujocoSingleJoint[Connection]):
     """
     A connection no more specific realisation exists for, built as a single joint.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoFreeJoint(MujocoSingleJoint[Connection6DoF]):
     """
     A 6DoF connection, built as a free joint.
@@ -2114,34 +2155,34 @@ class MujocoFreeJoint(MujocoSingleJoint[Connection6DoF]):
         return [x, y, z, quaternion_w, quaternion_x, quaternion_y, quaternion_z]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoNoJoint(MujocoConnectionJoints[ConnectionType]):
     """
     A connection built as no joint at all: in MuJoCo, every body not connected to its
     parent by a joint is fixed to it.
     """
 
-    def build(self, builder: MujocoBuilder) -> None:
+    def build(self, *, builder: MujocoBuilder) -> None:
         pass
 
     def home_joint_positions(self) -> list[float]:
         return []
 
-    def joint_name_of(self, degree_of_freedom: DegreeOfFreedom) -> str:
+    def joint_name_of(self, *, degree_of_freedom: DegreeOfFreedom) -> str:
         raise MujocoEntityNotFoundError(
             entity_name=degree_of_freedom.name.name,
             entity_type=mujoco.mjtObj.mjOBJ_JOINT,
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoFixedConnectionJoints(MujocoNoJoint[FixedConnection]):
     """
     A fixed connection, built as no joint at all.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DriveAxis:
     """
     One of the joints a wheeled drive's base moves across the floor with.
@@ -2175,7 +2216,7 @@ The type of wheeled drive a realisation realises.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
     """
     A wheeled drive. If servos drive the degrees of freedom it is commanded with, it is
@@ -2258,32 +2299,34 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         """
         return self.axes_when_servoed if self.servoed else []
 
-    def build(self, builder: MujocoBuilder) -> None:
+    def build(self, *, builder: MujocoBuilder) -> None:
         axes = self.axes
         if not axes:
             return
-        child_body_spec = builder.body_spec_of(self.connection.child)
+        child_body_spec = builder.body_spec_of(entity=self.connection.child)
         child_T_connection = (
             HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                self.connection.connection_T_child_expression.to_np()
+                f1_T_f2=self.connection.connection_T_child_expression.to_np()
             )
         )
         for axis in axes:
             child_body_spec.add_joint(
-                name=self.joint_name_of(axis.measured),
+                name=self.joint_name_of(degree_of_freedom=axis.measured),
                 type=axis.joint_type,
                 axis=(child_T_connection[:3, :3] @ axis.direction).tolist(),
                 pos=child_T_connection[:3, 3].tolist(),
             )
         carried_bodies = self.carried_bodies
-        for floor in self.world.get_semantic_annotations_by_type(Floor):
+        for floor in self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Floor
+        ):
             for body in carried_bodies:
-                builder.exclude_contact(body, floor.root)
+                builder.exclude_contact(body_a=body, body_b=floor.root)
 
     def home_joint_positions(self) -> list[float]:
         return [self.world.state[axis.measured.id].position for axis in self.axes]
 
-    def joint_name_of(self, degree_of_freedom: DegreeOfFreedom) -> str:
+    def joint_name_of(self, *, degree_of_freedom: DegreeOfFreedom) -> str:
         """
         :param degree_of_freedom: A degree of freedom the drive is commanded with or
             measured as.
@@ -2300,7 +2343,7 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         )
 
     def measured_positions(
-        self, simulator: MujocoSimulator
+        self, *, simulator: MujocoSimulator
     ) -> dict[DegreeOfFreedom, float]:
         """
         :param simulator: The simulator running the model.
@@ -2310,7 +2353,9 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         measured_positions = {}
         for axis in self.axes:
             joint_id = mujoco.mj_name2id(
-                model, mujoco.mjtObj.mjOBJ_JOINT, self.joint_name_of(axis.measured)
+                model,
+                mujoco.mjtObj.mjOBJ_JOINT,
+                self.joint_name_of(degree_of_freedom=axis.measured),
             )
             if joint_id == -1:
                 continue
@@ -2319,7 +2364,9 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
             )
         return measured_positions
 
-    def _in_odom(self, base_velocity: NDArray[numpy.float64]) -> NDArray[numpy.float64]:
+    def _in_odom(
+        self, *, base_velocity: NDArray[numpy.float64]
+    ) -> NDArray[numpy.float64]:
         """
         :param base_velocity: A velocity along the base's x and y.
         :return: The same velocity along the x and the y of the drive's ``odom``, turned
@@ -2332,7 +2379,7 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         return odom_R_base @ base_velocity
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoOmniDriveJoints(MujocoWheeledDriveJoints[OmniDrive]):
     """
     An omnidirectional drive, whose servos drive its velocities along the base's x and
@@ -2367,7 +2414,7 @@ class MujocoOmniDriveJoints(MujocoWheeledDriveJoints[OmniDrive]):
             ),
         ]
 
-    def control_of(self, actuator: Actuator) -> float:
+    def control_of(self, *, actuator: Actuator) -> float:
         """
         The drive is commanded with velocities in the frame of its base, while the
         slides move along the axes of its ``odom``, so the commanded translational
@@ -2379,10 +2426,10 @@ class MujocoOmniDriveJoints(MujocoWheeledDriveJoints[OmniDrive]):
         drive = self.connection
         [degree_of_freedom] = actuator.dofs
         if degree_of_freedom not in (drive.x_velocity, drive.y_velocity):
-            return super().control_of(actuator)
+            return super().control_of(actuator=actuator)
         state = self.world.state
         odom_velocity = self._in_odom(
-            numpy.array(
+            base_velocity=numpy.array(
                 [
                     state[drive.x_velocity.id].velocity,
                     state[drive.y_velocity.id].velocity,
@@ -2392,7 +2439,7 @@ class MujocoOmniDriveJoints(MujocoWheeledDriveJoints[OmniDrive]):
         return float(odom_velocity[0 if degree_of_freedom == drive.x_velocity else 1])
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive]):
     """
     A differential drive, whose servos drive its velocity along the base's x and its
@@ -2435,7 +2482,7 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
         """
         :return: The name of the servo of the slide along y.
         """
-        return f"{self.joint_name_of(self.connection.y)}_servo"
+        return f"{self.joint_name_of(degree_of_freedom=self.connection.y)}_servo"
 
     @property
     def _forward_velocity_in_odom(self) -> NDArray[numpy.float64]:
@@ -2444,10 +2491,15 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
             x and the y of its ``odom``.
         """
         forward_velocity = self.world.state[self.connection.x_velocity.id].velocity
-        return self._in_odom(numpy.array([forward_velocity, 0.0]))
+        return self._in_odom(base_velocity=numpy.array([forward_velocity, 0.0]))
 
-    def build(self, builder: MujocoBuilder) -> None:
-        super().build(builder)
+    def build(self, *, builder: MujocoBuilder) -> None:
+        """
+        Like :meth:`MujocoWheeledDriveJoints.build`; when servoed, the forward velocity
+        actuator also gets a servo on the slide along y, named :attr:`sideways_servo_name`,
+        for the part of the forward velocity along the y of ``odom``.
+        """
+        super().build(builder=builder)
         if not self.servoed:
             return
         [forward_servo] = [
@@ -2456,12 +2508,12 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
             if self.connection.x_velocity in actuator.dofs
         ]
         builder.build_actuator_on_joint(
-            forward_servo,
-            self.sideways_servo_name,
-            self.joint_name_of(self.connection.y),
+            actuator=forward_servo,
+            name=self.sideways_servo_name,
+            joint_name=self.joint_name_of(degree_of_freedom=self.connection.y),
         )
 
-    def control_of(self, actuator: Actuator) -> float:
+    def control_of(self, *, actuator: Actuator) -> float:
         """
         The forward velocity is commanded along the base's x, while the slide moves
         along the x of its ``odom``, so it is turned by the drive's yaw.
@@ -2472,7 +2524,7 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
         drive = self.connection
         [degree_of_freedom] = actuator.dofs
         if degree_of_freedom != drive.x_velocity:
-            return super().control_of(actuator)
+            return super().control_of(actuator=actuator)
         return float(self._forward_velocity_in_odom[0])
 
     def own_actuator_controls(self) -> dict[str, float]:
@@ -2485,28 +2537,36 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
         return {self.sideways_servo_name: float(self._forward_velocity_in_odom[1])}
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoActuatorConverter(ActuatorConverter, ABC):
+    """
+    Base of the converters that turn an actuator into the properties of a MuJoCo
+    actuator.
+    """
+
     entity_type: ClassVar[type[Actuator]] = Actuator
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoGeneralActuatorConverter(MujocoActuatorConverter, ActuatorConverter):
     """
     Converts an actuator to the properties of the MuJoCo actuator its
     :class:`MujocoActuator` simulator property describes.
     """
 
+    @called_positionally
     def _post_convert(
         self, *, entity: Actuator, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
-        mujoco_actuator = entity.get_simulator_property_of_type(MujocoActuator)
+        mujoco_actuator = entity.get_simulator_property_of_type(
+            property_type=MujocoActuator
+        )
         if mujoco_actuator is not None:
             entity_props.update(mujoco_actuator.to_dict())
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoPositionServoConverter(MujocoActuatorConverter):
     """
     Converts a position servo to the properties of the MuJoCo actuator realising it
@@ -2515,14 +2575,15 @@ class MujocoPositionServoConverter(MujocoActuatorConverter):
 
     entity_type: ClassVar[type[PositionServo]] = PositionServo
 
+    @called_positionally
     def _post_convert(
         self, *, entity: PositionServo, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
-        entity_props.update(MujocoActuator.create_servo(entity).to_dict())
+        entity_props.update(MujocoActuator.create_servo(servo=entity).to_dict())
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoVelocityServoConverter(MujocoActuatorConverter):
     """
     Converts a velocity servo to the properties of the MuJoCo actuator realising it
@@ -2531,14 +2592,17 @@ class MujocoVelocityServoConverter(MujocoActuatorConverter):
 
     entity_type: ClassVar[type[VelocityServo]] = VelocityServo
 
+    @called_positionally
     def _post_convert(
         self, *, entity: VelocityServo, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
-        entity_props.update(MujocoActuator.create_velocity_servo(entity).to_dict())
+        entity_props.update(
+            MujocoActuator.create_velocity_servo(servo=entity).to_dict()
+        )
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoCameraConverter(CameraConverter, ABC):
     """
     Converts a camera to the properties of a MuJoCo camera.
@@ -2546,6 +2610,7 @@ class MujocoCameraConverter(CameraConverter, ABC):
 
     entity_type: ClassVar[type[MujocoCamera]] = MujocoCamera
 
+    @called_positionally
     def _post_convert(
         self, *, entity: MujocoCamera, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -2571,7 +2636,7 @@ class MujocoCameraConverter(CameraConverter, ABC):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoLightConverter(LightConverter, ABC):
     """
     Converts a light to the properties of a MuJoCo light.
@@ -2579,6 +2644,7 @@ class MujocoLightConverter(LightConverter, ABC):
 
     entity_type: ClassVar[type[MujocoLight]] = MujocoLight
 
+    @called_positionally
     def _post_convert(
         self, *, entity: MujocoLight, entity_props: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
@@ -2602,7 +2668,7 @@ class MujocoLightConverter(LightConverter, ABC):
         return entity_props
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MultiSimBuilder(ABC):
     """
     A builder to build a world in the Multiverse simulator.
@@ -2620,7 +2686,7 @@ class MultiSimBuilder(ABC):
     The name every entity of the last world built is built under.
     """
 
-    def build_world(self, world: World, file_path: str):
+    def build_world(self, *, world: World, file_path: str) -> None:
         """
         Builds the world in the simulator and saves it to a file.
 
@@ -2630,13 +2696,13 @@ class MultiSimBuilder(ABC):
         self._world = world
         self._asset_folder_path = os.path.join(os.path.dirname(file_path), "assets")
 
-        root = Body(name=PrefixedName("world"))
+        root = Body(name=PrefixedName(name="world"))
 
         if not os.path.exists(self.asset_folder_path):
             os.makedirs(self.asset_folder_path)
         if len(self.world.bodies) == 0:
             with self.world.modify_world():
-                self.world.add_body(root)
+                self.world.add_body(body=root)
         elif self.world.root.name != root.name:
             # search for all Connection6DoF joints that are connected to the non "world" root
             # to change their parent to the new "world" root later.
@@ -2654,15 +2720,15 @@ class MultiSimBuilder(ABC):
                 root_bodies = [
                     body for body in self.world.bodies if body.parent_connection is None
                 ]
-                self.world.add_body(root)
+                self.world.add_body(body=root)
                 for root_body in root_bodies:
                     connection = FixedConnection(parent=root, child=root_body)
-                    self.world.add_connection(connection)
+                    self.world.add_connection(connection=connection)
 
             # attach free joint bodies to the new top level body in mujoco
             with world.modify_world():
                 for free_joint_body in free_joint_bodies:
-                    self.world.move_branch(free_joint_body, root)
+                    self.world.move_branch(branch_root=free_joint_body, new_parent=root)
 
         self.element_names = SimulatorModelNames()
         self._start_build(file_path=file_path)
@@ -2681,7 +2747,7 @@ class MultiSimBuilder(ABC):
 
         self._end_build(file_path=file_path)
 
-    def build_body(self, body: Body):
+    def build_body(self, *, body: Body) -> None:
         """
         Builds a body in the simulator including its shapes.
 
@@ -2703,7 +2769,7 @@ class MultiSimBuilder(ABC):
             elif isinstance(additional_property, MultiSimLight):
                 self._build_light(light=additional_property)
 
-    def build_region(self, region: Region):
+    def build_region(self, *, region: Region) -> None:
         """
         Builds a region in the simulator including its shapes.
 
@@ -2716,7 +2782,7 @@ class MultiSimBuilder(ABC):
             )
 
     @abstractmethod
-    def _start_build(self, file_path: str):
+    def _start_build(self, *, file_path: str) -> None:
         """
         Starts the building process for the simulator.
 
@@ -2725,7 +2791,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _end_build(self, file_path: str):
+    def _end_build(self, *, file_path: str) -> None:
         """
         Ends the building process for the simulator and saves the world to a file.
 
@@ -2734,7 +2800,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_body(self, body: Body):
+    def _build_body(self, *, body: Body) -> None:
         """
         Builds a body in the simulator.
 
@@ -2743,7 +2809,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_region(self, region: Region):
+    def _build_region(self, *, region: Region) -> None:
         """
         Builds a region in the simulator.
 
@@ -2754,6 +2820,7 @@ class MultiSimBuilder(ABC):
     @abstractmethod
     def _build_shape(
         self,
+        *,
         parent: Body | Region,
         shape: Shape,
         is_visible: bool,
@@ -2770,7 +2837,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_connection(self, connection: Connection):
+    def _build_connection(self, *, connection: Connection) -> None:
         """
         Builds a connection in the simulator.
 
@@ -2779,7 +2846,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_actuator(self, actuator: Actuator):
+    def _build_actuator(self, *, actuator: Actuator) -> None:
         """
         Builds an actuator in the simulator.
 
@@ -2788,7 +2855,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_camera(self, camera: MultiSimCamera):
+    def _build_camera(self, *, camera: MultiSimCamera) -> None:
         """
         Builds a camera in the simulator.
 
@@ -2797,7 +2864,7 @@ class MultiSimBuilder(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _build_light(self, light: MultiSimLight):
+    def _build_light(self, *, light: MultiSimLight) -> None:
         """
         Builds a light in the simulator.
 
@@ -2817,7 +2884,7 @@ class MultiSimBuilder(ABC):
         return self._world
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WavefrontCopy:
     """
     An .obj copy of a mesh file MuJoCo cannot read.
@@ -2835,7 +2902,7 @@ class WavefrontCopy:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoBuilder(MultiSimBuilder):
     """
     A builder to build a world in the Mujoco simulator.
@@ -2878,7 +2945,7 @@ class MujocoBuilder(MultiSimBuilder):
     geoms is copied, and its texture registered, once.
     """
 
-    def _start_build(self, file_path: str):
+    def _start_build(self, *, file_path: str) -> None:
         self.spec = mujoco.MjSpec()
         self.spec.modelname = "scene"
         self.spec.compiler.degree = 0
@@ -2890,7 +2957,7 @@ class MujocoBuilder(MultiSimBuilder):
         self.spec.compiler.boundinertia = self.minimum_inertia
         self._thickened_mesh_paths = {}
 
-    def _end_build(self, file_path: str):
+    def _end_build(self, *, file_path: str) -> None:
         self._build_contact_exclusions()
         self._build_equalities()
         self._build_tendons()
@@ -2933,14 +3000,18 @@ class MujocoBuilder(MultiSimBuilder):
         for body in self.world.bodies_topologically_sorted:
             if body.parent_connection is None:
                 continue
-            qpos += MujocoConnectionJoints.of(
-                body.parent_connection, self.world, self.element_names
+            qpos += MujocoConnectionJoints.from_connection(
+                connection=body.parent_connection,
+                world=self.world,
+                element_names=self.element_names,
             ).home_joint_positions()
         key_element.set("qpos", " ".join(map(str, qpos)))
         tree.write(file_path, encoding="utf-8", xml_declaration=True)
 
-    def _build_body(self, body: Body):
-        gravity_compensation = body.get_simulator_property_of_type(GravityCompensation)
+    def _build_body(self, *, body: Body) -> None:
+        gravity_compensation = body.get_simulator_property_of_type(
+            property_type=GravityCompensation
+        )
         additional_properties = {}
         if gravity_compensation is not None:
             additional_properties["gravcomp"] = gravity_compensation.fraction
@@ -2948,20 +3019,21 @@ class MujocoBuilder(MultiSimBuilder):
             entity=body, additional_properties=additional_properties
         )
 
-    def _build_region(self, region: Region):
+    def _build_region(self, *, region: Region) -> None:
         self._build_mujoco_body(entity=region)
 
     def _build_shape(
         self,
+        *,
         parent: Body | Region,
         shape: Shape,
         is_visible: bool,
         is_collidable: bool,
     ):
         geom_props = MujocoGeomConverter.convert(
-            shape, visible=is_visible, collidable=is_collidable
+            entity=shape, visible=is_visible, collidable=is_collidable
         )
-        parent_body_spec = self.body_spec_of(parent)
+        parent_body_spec = self.body_spec_of(entity=parent)
         if geom_props["type"] == mujoco.mjtGeom.mjGEOM_MESH:
             if not self._parse_geom(geom_props=geom_props):
                 logger.warning(
@@ -2978,7 +3050,7 @@ class MujocoBuilder(MultiSimBuilder):
                     texture_repeat=texture_repeat,
                     texture_uniform=texture_uniform,
                 )
-        contact = shape.get_simulator_property_of_type(ContactParameters)
+        contact = shape.get_simulator_property_of_type(property_type=ContactParameters)
         if contact is not None:
             geom_props["friction"] = contact.friction.to_list()
             geom_props["condim"] = MujocoContactDimensionality.from_friction(
@@ -2988,7 +3060,7 @@ class MujocoBuilder(MultiSimBuilder):
                 geom_props["solref"] = contact.stiffness.to_list()
             if contact.impedance is not None:
                 geom_props["solimp"] = contact.impedance.to_list()
-        mujoco_geom = shape.get_simulator_property_of_type(MujocoGeom)
+        mujoco_geom = shape.get_simulator_property_of_type(property_type=MujocoGeom)
         if mujoco_geom is not None:
             mujoco_geom_props = mujoco_geom.to_dict()
             if not is_collidable:
@@ -3008,7 +3080,7 @@ class MujocoBuilder(MultiSimBuilder):
             )
 
     def _create_stl_from_dae_mesh(
-        self, original_mesh_file_path: str, stl_file_path: str
+        self, *, original_mesh_file_path: str, stl_file_path: str
     ):
         """
         Creates an .stl mesh at the location specified by stl_file_path from the original .dae mesh.
@@ -3023,7 +3095,7 @@ class MujocoBuilder(MultiSimBuilder):
 
         trimesh_mesh.export(stl_file_path)
 
-    def _wavefront_copy_of(self, mesh_file_path: str) -> WavefrontCopy:
+    def _wavefront_copy_of(self, *, mesh_file_path: str) -> WavefrontCopy:
         """
         Writes an .obj copy of a mesh file MuJoCo cannot read into the asset folder,
         with its material and texture image beside it.
@@ -3034,7 +3106,9 @@ class MujocoBuilder(MultiSimBuilder):
         if mesh_file_path in self._wavefront_copies:
             return self._wavefront_copies[mesh_file_path]
         copy_file_path = Path(
-            self._asset_file_path_for(mesh_file_path, suffix=f".{MeshFileFormat.OBJ}")
+            self._asset_file_path_for(
+                source_file_path=mesh_file_path, suffix=f".{MeshFileFormat.OBJ}"
+            )
         )
         text, resources = trimesh.exchange.obj.export_obj(
             trimesh.load(mesh_file_path, force="mesh"),
@@ -3056,7 +3130,7 @@ class MujocoBuilder(MultiSimBuilder):
         self._wavefront_copies[mesh_file_path] = copy
         return copy
 
-    def _asset_file_path_for(self, source_file_path: str, suffix: str) -> str:
+    def _asset_file_path_for(self, *, source_file_path: str, suffix: str) -> str:
         """
         The path in the asset folder that a file derived from a source mesh is written
         to, distinct for every source file so that meshes sharing a file name never
@@ -3117,7 +3191,7 @@ class MujocoBuilder(MultiSimBuilder):
         mesh.refquat = reference_orientation
         return mesh_name
 
-    def _thicken_if_near_planar(self, mesh_file_path: str) -> str:
+    def _thicken_if_near_planar(self, *, mesh_file_path: str) -> str:
         """
         MuJoCo cannot compute a convex hull for a mesh whose vertices are (near-)
         exactly coplanar - a flat, effectively two-dimensional panel with no enclosed
@@ -3156,7 +3230,7 @@ class MujocoBuilder(MultiSimBuilder):
             return mesh_file_path
 
         thickened_file_path = self._asset_file_path_for(
-            mesh_file_path, suffix="_thickened.stl"
+            source_file_path=mesh_file_path, suffix="_thickened.stl"
         )
         # Always (re)written rather than reused when already present on disk: two
         # different source meshes can share a basename (e.g. two objects each
@@ -3182,7 +3256,7 @@ class MujocoBuilder(MultiSimBuilder):
         self._thickened_mesh_paths[mesh_file_path] = thickened_file_path
         return thickened_file_path
 
-    def _parse_geom(self, geom_props: dict[str, Any]) -> bool:
+    def _parse_geom(self, *, geom_props: dict[str, Any]) -> bool:
         """
         Parses the geometry properties for a mesh geom. Adds the mesh to the spec if it doesn't exist.
 
@@ -3199,7 +3273,7 @@ class MujocoBuilder(MultiSimBuilder):
         mesh_file_format = Path(mesh_file_path).suffix.removeprefix(".").lower()
         if mesh_file_format == MeshFileFormat.DAE:
             stl_file_path = self._asset_file_path_for(
-                mesh_file_path, suffix=f".{MeshFileFormat.STL}"
+                source_file_path=mesh_file_path, suffix=f".{MeshFileFormat.STL}"
             )
             # create a .stl mesh from the original .dae mesh, as a replacement. If it not already exists.
             if not os.path.exists(stl_file_path):
@@ -3209,11 +3283,11 @@ class MujocoBuilder(MultiSimBuilder):
             mesh_file_path = stl_file_path
         texture_file_path = geom_props.pop("texture_file_path", None)
         if mesh_file_format == MeshFileFormat.GLB:
-            wavefront_copy = self._wavefront_copy_of(mesh_file_path)
+            wavefront_copy = self._wavefront_copy_of(mesh_file_path=mesh_file_path)
             mesh_file_path = wavefront_copy.mesh_file_path
             texture_file_path = wavefront_copy.texture_file_path
 
-        mesh_file_path = self._thicken_if_near_planar(mesh_file_path)
+        mesh_file_path = self._thicken_if_near_planar(mesh_file_path=mesh_file_path)
 
         mesh_scale = [mesh_entity.scale.x, mesh_entity.scale.y, mesh_entity.scale.z]
         geom_props["meshname"] = self._mesh_name_for(
@@ -3229,6 +3303,7 @@ class MujocoBuilder(MultiSimBuilder):
 
     def _register_texture_material(
         self,
+        *,
         texture_file_path: str,
         texture_repeat: tuple[float, float] = (1.0, 1.0),
         texture_uniform: bool = False,
@@ -3284,21 +3359,23 @@ class MujocoBuilder(MultiSimBuilder):
             material.texuniform = texture_uniform
         return material_name
 
-    def _build_connection(self, connection: Connection):
-        MujocoConnectionJoints.of(connection, self.world, self.element_names).build(
-            self
-        )
+    def _build_connection(self, *, connection: Connection) -> None:
+        MujocoConnectionJoints.from_connection(
+            connection=connection, world=self.world, element_names=self.element_names
+        ).build(builder=self)
 
-    def _build_actuator(self, actuator: Actuator):
+    def _build_actuator(self, *, actuator: Actuator) -> None:
         [degree_of_freedom] = actuator.dofs
         self._add_actuator(
-            actuator,
-            self.element_names.of(actuator),
-            self._transmission_for_degree_of_freedom(degree_of_freedom),
+            actuator=actuator,
+            name=self.element_names.element_name(entity=actuator),
+            transmission=self._transmission_for_degree_of_freedom(
+                degree_of_freedom=degree_of_freedom
+            ),
         )
 
     def build_actuator_on_joint(
-        self, actuator: Actuator, name: str, joint_name: str
+        self, *, actuator: Actuator, name: str, joint_name: str
     ) -> None:
         """
         Add a MuJoCo actuator working like one of the world's actuators on another
@@ -3309,16 +3386,16 @@ class MujocoBuilder(MultiSimBuilder):
         :param joint_name: The joint it drives.
         """
         self._add_actuator(
-            actuator,
-            name,
-            {
+            actuator=actuator,
+            name=name,
+            transmission={
                 MujocoActuatorProperty.TARGET: joint_name,
                 MujocoActuatorProperty.TRANSMISSION_TYPE: mujoco.mjtTrn.mjTRN_JOINT,
             },
         )
 
     def _add_actuator(
-        self, actuator: Actuator, name: str, transmission: dict[str, Any]
+        self, *, actuator: Actuator, name: str, transmission: dict[str, Any]
     ) -> None:
         """
         :param actuator: The actuator of the world whose kind and gains the MuJoCo
@@ -3326,7 +3403,7 @@ class MujocoBuilder(MultiSimBuilder):
         :param name: The name of the MuJoCo actuator.
         :param transmission: What the MuJoCo actuator drives.
         """
-        actuator_props = MujocoActuatorConverter.convert(actuator)
+        actuator_props = MujocoActuatorConverter.convert(entity=actuator)
         actuator_props.pop("dof_names")
         actuator_props["name"] = name
         actuator_props.update(transmission)
@@ -3339,7 +3416,7 @@ class MujocoBuilder(MultiSimBuilder):
             )
 
     def _transmission_for_degree_of_freedom(
-        self, degree_of_freedom: DegreeOfFreedom
+        self, *, degree_of_freedom: DegreeOfFreedom
     ) -> dict[str, Any]:
         """
         :param degree_of_freedom: The degree of freedom an actuator drives.
@@ -3359,9 +3436,9 @@ class MujocoBuilder(MultiSimBuilder):
                 MujocoActuatorProperty.TARGET: degree_of_freedom.name.name,
                 MujocoActuatorProperty.TRANSMISSION_TYPE: mujoco.mjtTrn.mjTRN_TENDON,
             }
-        joint_name = MujocoConnectionJoints.of(
-            connection, self.world, self.element_names
-        ).joint_name_of(degree_of_freedom)
+        joint_name = MujocoConnectionJoints.from_connection(
+            connection=connection, world=self.world, element_names=self.element_names
+        ).joint_name_of(degree_of_freedom=degree_of_freedom)
         joint_spec = self._find_entity(
             entity_type=mujoco.mjtObj.mjOBJ_JOINT, entity_name=joint_name
         )
@@ -3375,11 +3452,11 @@ class MujocoBuilder(MultiSimBuilder):
             MujocoActuatorProperty.TRANSMISSION_TYPE: mujoco.mjtTrn.mjTRN_JOINT,
         }
 
-    def _build_camera(self, camera: MultiSimCamera):
+    def _build_camera(self, *, camera: MultiSimCamera) -> None:
         camera_name = camera.name
-        camera_props = MujocoCameraConverter.convert(camera)
+        camera_props = MujocoCameraConverter.convert(entity=camera)
         camera_props.pop("body")
-        camera_spec = self.body_spec_of(camera.body).add_camera(**camera_props)
+        camera_spec = self.body_spec_of(entity=camera.body).add_camera(**camera_props)
         if camera_spec is None:
             raise MujocoEntityNotFoundError(
                 entity_name=camera_name,
@@ -3387,16 +3464,16 @@ class MujocoBuilder(MultiSimBuilder):
                 action="add",
             )
 
-    def _build_light(self, light: MultiSimLight):
+    def _build_light(self, *, light: MultiSimLight) -> None:
         """
         Builds a light in the Mujoco spec, attached to its parent body.
 
         :param light: The light to build.
         """
         light_name = light.name
-        light_props = MujocoLightConverter.convert(light)
+        light_props = MujocoLightConverter.convert(entity=light)
         light_props.pop("body")
-        light_spec = self.body_spec_of(light.body).add_light(**light_props)
+        light_spec = self.body_spec_of(entity=light.body).add_light(**light_props)
         if light_spec is None:
             raise MujocoEntityNotFoundError(
                 entity_name=light_name,
@@ -3406,6 +3483,7 @@ class MujocoBuilder(MultiSimBuilder):
 
     def _build_mujoco_body(
         self,
+        *,
         entity: KinematicStructureEntity,
         additional_properties: dict[str, Any] | None = None,
     ):
@@ -3418,16 +3496,16 @@ class MujocoBuilder(MultiSimBuilder):
             as a body's gravity compensation, merged in by the caller that knows its
             kind.
         """
-        body_name = self.element_names.of(entity)
+        body_name = self.element_names.element_name(entity=entity)
         if entity is self.world.root:
             return
-        body_props = MujocoKinematicStructureEntityConverter.convert(entity)
+        body_props = MujocoKinematicStructureEntityConverter.convert(entity=entity)
         body_props["name"] = body_name
         body_props.update(additional_properties or {})
-        mujoco_body = entity.get_simulator_property_of_type(MujocoBody)
+        mujoco_body = entity.get_simulator_property_of_type(property_type=MujocoBody)
         if mujoco_body is not None:
             body_props["mocap"] = mujoco_body.motion_capture
-        body_spec = self.body_spec_of(entity.parent_connection.parent).add_body(
+        body_spec = self.body_spec_of(entity=entity.parent_connection.parent).add_body(
             **body_props
         )
         if body_spec is None:
@@ -3451,20 +3529,26 @@ class MujocoBuilder(MultiSimBuilder):
         body_to_robot = self.world.robot_body_to_robot_mapping
         excluded: set[tuple[str, str]] = set()
         for rule in self.world.collision_manager.ignore_collision_rules:
-            rule.update(self.world)
+            rule.update(world=self.world)
             for collision_check in rule.allowed_collision_pairs:
                 self._exclude_robot_contact(
-                    collision_check.body_a,
-                    collision_check.body_b,
-                    body_to_robot,
-                    excluded,
+                    body_a=collision_check.body_a,
+                    body_b=collision_check.body_b,
+                    body_to_robot=body_to_robot,
+                    excluded=excluded,
                 )
             for body in rule.allowed_collision_bodies:
                 for other in self.world.bodies_with_collision:
-                    self._exclude_robot_contact(body, other, body_to_robot, excluded)
+                    self._exclude_robot_contact(
+                        body_a=body,
+                        body_b=other,
+                        body_to_robot=body_to_robot,
+                        excluded=excluded,
+                    )
 
     def _exclude_robot_contact(
         self,
+        *,
         body_a: Body,
         body_b: Body,
         body_to_robot: dict[Body, Any],
@@ -3485,21 +3569,31 @@ class MujocoBuilder(MultiSimBuilder):
         if robot is None or body_to_robot.get(body_b) is not robot:
             return
         pair = tuple(
-            sorted((self.body_spec_of(body_a).name, self.body_spec_of(body_b).name))
+            sorted(
+                (
+                    self.body_spec_of(entity=body_a).name,
+                    self.body_spec_of(entity=body_b).name,
+                )
+            )
         )
         if pair in excluded:
             return
         excluded.add(pair)
-        self.exclude_contact(body_a, body_b)
+        self.exclude_contact(body_a=body_a, body_b=body_b)
 
-    def exclude_contact(self, body_a: Body, body_b: Body) -> None:
+    def exclude_contact(self, *, body_a: Body, body_b: Body) -> None:
         """
         Tell MuJoCo never to check the two bodies for contact with each other.
 
         :param body_a: One of the two bodies.
         :param body_b: The other.
         """
-        pair = sorted((self.body_spec_of(body_a).name, self.body_spec_of(body_b).name))
+        pair = sorted(
+            (
+                self.body_spec_of(entity=body_a).name,
+                self.body_spec_of(entity=body_b).name,
+            )
+        )
         self.spec.add_exclude(name="_".join(pair), bodyname1=pair[0], bodyname2=pair[1])
 
     def _build_equalities(self):
@@ -3537,7 +3631,7 @@ class MujocoBuilder(MultiSimBuilder):
                 tendon.margin = mujoco_tendon.margin
                 tendon.material = mujoco_tendon.material
                 tendon.range = mujoco_tendon.range
-                tendon.rgba = mujoco_tendon.rgba.to_rgba()
+                tendon.rgba = mujoco_tendon.rgba.to_red_green_blue_opacity()
                 tendon.solimp_friction = mujoco_tendon.solver_impedance_friction
                 tendon.solimp_limit = mujoco_tendon.solver_impedance_limit
                 tendon.solref_friction = mujoco_tendon.solver_reference_friction
@@ -3552,12 +3646,12 @@ class MujocoBuilder(MultiSimBuilder):
                 for joint_name, joint_coef in mujoco_tendon.joints.items():
                     tendon.wrap_joint(joint_name, joint_coef)
 
-    def body_spec_of(self, entity: KinematicStructureEntity) -> mujoco.MjsBody:
+    def body_spec_of(self, *, entity: KinematicStructureEntity) -> mujoco.MjsBody:
         """
         :param entity: An entity already built into the model.
         :return: The body the entity is built as.
         """
-        body_name = self.element_names.of(entity)
+        body_name = self.element_names.element_name(entity=entity)
         body_spec = self._find_entity(
             entity_type=mujoco.mjtObj.mjOBJ_BODY, entity_name=body_name
         )
@@ -3569,6 +3663,7 @@ class MujocoBuilder(MultiSimBuilder):
 
     def _find_entity(
         self,
+        *,
         entity_type: mujoco.mjtObj,
         entity_name: str,
     ) -> mujoco.MjsBody | mujoco.MjsGeom | mujoco.MjsJoint | mujoco.MjsSite | None:
@@ -3586,7 +3681,7 @@ class MujocoBuilder(MultiSimBuilder):
             return self.spec.__getattribute__(f"find_{entity_type_str}")(entity_name)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EntitySpawner(ABC):
     """
     A spawner to spawn a WorldEntity object in the Multiverse simulator.
@@ -3605,6 +3700,7 @@ class EntitySpawner(ABC):
     @classmethod
     def spawn(
         cls,
+        *,
         simulator: BaseSimulator,
         entity: entity_type,  # type: ignore
         element_names: SimulatorModelNames,
@@ -3625,11 +3721,13 @@ class EntitySpawner(ABC):
                 and not inspect.isabstract(subclass.entity_type)
                 and type(entity) is subclass.entity_type
             ):
-                return subclass(element_names=element_names)._spawn(simulator, entity)
+                return subclass(element_names=element_names)._spawn(
+                    simulator=simulator, entity=entity
+                )
         raise NotImplementedError(f"No converter found for entity type {type(entity)}.")
 
     @abstractmethod
-    def _spawn(self, simulator: BaseSimulator, entity: Any) -> bool:
+    def _spawn(self, *, simulator: BaseSimulator, entity: Any) -> bool:
         """
         The actual spawning method to be implemented by subclasses.
 
@@ -3640,7 +3738,7 @@ class EntitySpawner(ABC):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KinematicStructureEntitySpawner(EntitySpawner):
     """
     A spawner to spawn a KinematicStructureEntity object in the Multiverse simulator.
@@ -3652,7 +3750,7 @@ class KinematicStructureEntitySpawner(EntitySpawner):
     """
 
     def _spawn(
-        self, simulator: BaseSimulator, entity: KinematicStructureEntity
+        self, *, simulator: BaseSimulator, entity: KinematicStructureEntity
     ) -> bool:
         """
         Spawns a KinematicStructureEntity object in the Multiverse simulator including its shapes.
@@ -3663,12 +3761,12 @@ class KinematicStructureEntitySpawner(EntitySpawner):
         :return: True if the entity and its shapes were spawned successfully, False otherwise.
         """
         return self._spawn_kinematic_structure_entity(
-            simulator, entity
+            simulator=simulator, entity=entity
         ) and self._spawn_shapes(simulator, entity)
 
     @abstractmethod
     def _spawn_kinematic_structure_entity(
-        self, simulator: BaseSimulator, entity: KinematicStructureEntity
+        self, *, simulator: BaseSimulator, entity: KinematicStructureEntity
     ) -> bool:
         """
         Spawns a KinematicStructureEntity object in the Multiverse simulator.
@@ -3680,6 +3778,7 @@ class KinematicStructureEntitySpawner(EntitySpawner):
         """
         raise NotImplementedError
 
+    @called_positionally
     @abstractmethod
     def _spawn_shapes(
         self, simulator: BaseSimulator, entity: KinematicStructureEntity
@@ -3697,6 +3796,7 @@ class KinematicStructureEntitySpawner(EntitySpawner):
     @abstractmethod
     def _spawn_shape(
         self,
+        *,
         parent: Body | Region,
         simulator: BaseSimulator,
         shape: Shape,
@@ -3717,7 +3817,7 @@ class KinematicStructureEntitySpawner(EntitySpawner):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BodySpawner(KinematicStructureEntitySpawner, ABC):
     """
     A spawner to spawn a Body object in the Multiverse simulator.
@@ -3728,6 +3828,7 @@ class BodySpawner(KinematicStructureEntitySpawner, ABC):
     The type of the entity to spawn.
     """
 
+    @called_positionally
     def _spawn_shapes(self, simulator: BaseSimulator, parent: Body) -> bool:
         return all(
             self._spawn_shape(
@@ -3743,7 +3844,7 @@ class BodySpawner(KinematicStructureEntitySpawner, ABC):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RegionSpawner(KinematicStructureEntitySpawner, ABC):
     """
     A spawner to spawn a Region object in the Multiverse simulator.
@@ -3754,6 +3855,7 @@ class RegionSpawner(KinematicStructureEntitySpawner, ABC):
     The type of the entity to spawn.
     """
 
+    @called_positionally
     def _spawn_shapes(self, simulator: BaseSimulator, parent: Region) -> bool:
         return all(
             self._spawn_shape(
@@ -3767,7 +3869,7 @@ class RegionSpawner(KinematicStructureEntitySpawner, ABC):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConnectionSpawner(EntitySpawner):
     """
     A spawner to spawn a Connection object in the simulator.
@@ -3778,7 +3880,7 @@ class ConnectionSpawner(EntitySpawner):
     The type of the entity to spawn.
     """
 
-    def _spawn(self, simulator: BaseSimulator, entity: Connection) -> bool:
+    def _spawn(self, *, simulator: BaseSimulator, entity: Connection) -> bool:
         """
         Spawns a Connection object in the simulator, including its dof and its child body.
 
@@ -3787,11 +3889,11 @@ class ConnectionSpawner(EntitySpawner):
 
         :return: True if the Connection was spawned successfully, False otherwise.
         """
-        return self._spawn_connection(simulator, entity)
+        return self._spawn_connection(simulator=simulator, connection=entity)
 
     @abstractmethod
     def _spawn_connection(
-        self, simulator: BaseSimulator, connection: Connection
+        self, *, simulator: BaseSimulator, connection: Connection
     ) -> bool:
         """
         Spawns a Connection object in the simulator.
@@ -3804,7 +3906,7 @@ class ConnectionSpawner(EntitySpawner):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FixedConnectionSpawner(ConnectionSpawner, ABC):
     """
     A spawner to spawn a FixedConnection object in the simulator.
@@ -3816,7 +3918,7 @@ class FixedConnectionSpawner(ConnectionSpawner, ABC):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Connection1DOFSpawner(ConnectionSpawner, ABC):
     """
     A spawner to spawn an ActiveConnection1DOF object in the simulator.
@@ -3828,7 +3930,7 @@ class Connection1DOFSpawner(ConnectionSpawner, ABC):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConnectionScrewAxisSpawner(ConnectionSpawner, ABC):
     """
     A spawner to spawn a ScrewAxisConnection object in the simulator.
@@ -3840,7 +3942,7 @@ class ConnectionScrewAxisSpawner(ConnectionSpawner, ABC):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Connection6DOFSpawner(ConnectionSpawner, ABC):
     """
     A spawner to spawn a Connection6DoF object in the simulator.
@@ -3852,7 +3954,7 @@ class Connection6DOFSpawner(ConnectionSpawner, ABC):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ActuatorSpawner(EntitySpawner):
     """
     A spawner to spawn an Actuator object in the simulator.
@@ -3863,7 +3965,7 @@ class ActuatorSpawner(EntitySpawner):
     The type of the entity to spawn.
     """
 
-    def _spawn(self, simulator: BaseSimulator, entity: Actuator) -> bool:
+    def _spawn(self, *, simulator: BaseSimulator, entity: Actuator) -> bool:
         """
         Spawns an Actuator object in the simulator, including its dof.
 
@@ -3872,10 +3974,10 @@ class ActuatorSpawner(EntitySpawner):
 
         :return: True if the entity is spawned successfully, False otherwise.
         """
-        return self._spawn_actuator(simulator, entity)
+        return self._spawn_actuator(simulator=simulator, actuator=entity)
 
     @abstractmethod
-    def _spawn_actuator(self, simulator: BaseSimulator, actuator: Actuator) -> bool:
+    def _spawn_actuator(self, *, simulator: BaseSimulator, actuator: Actuator) -> bool:
         """
         Spawns an Actuator object in the simulator.
 
@@ -3887,7 +3989,7 @@ class ActuatorSpawner(EntitySpawner):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoEntitySpawner(EntitySpawner, ABC):
     """
     A spawner to spawn a WorldEntity object in the Mujoco simulator.
@@ -3895,6 +3997,7 @@ class MujocoEntitySpawner(EntitySpawner, ABC):
 
     def _add_to_simulator(
         self,
+        *,
         simulator: MujocoSimulator,
         entity: KinematicStructureEntity | Connection | Actuator,
         element_type: MujocoElementType,
@@ -3913,10 +4016,12 @@ class MujocoEntitySpawner(EntitySpawner, ABC):
         :return: Whether the simulator added the element.
         """
         result = simulator.add_entity(
-            entity_name=self.element_names.of(entity),
+            entity_name=self.element_names.element_name(entity=entity),
             entity_type=element_type,
             entity_properties=properties,
-            parent_name=None if parent is None else self.element_names.of(parent),
+            parent_name=None
+            if parent is None
+            else self.element_names.element_name(entity=parent),
         )
         return (
             result.type
@@ -3924,7 +4029,7 @@ class MujocoEntitySpawner(EntitySpawner, ABC):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoKinematicStructureEntitySpawner(
     MujocoEntitySpawner, KinematicStructureEntitySpawner, ABC
 ):
@@ -3933,22 +4038,23 @@ class MujocoKinematicStructureEntitySpawner(
     """
 
     def _spawn_kinematic_structure_entity(
-        self, simulator: MujocoSimulator, entity: KinematicStructureEntity
+        self, *, simulator: MujocoSimulator, entity: KinematicStructureEntity
     ) -> bool:
         kinematic_structure_entity_props = (
-            MujocoKinematicStructureEntityConverter.convert(entity)
+            MujocoKinematicStructureEntityConverter.convert(entity=entity)
         )
         del kinematic_structure_entity_props["name"]
         return self._add_to_simulator(
-            simulator,
-            entity,
-            MujocoElementType.BODY,
-            kinematic_structure_entity_props,
+            simulator=simulator,
+            entity=entity,
+            element_type=MujocoElementType.BODY,
+            properties=kinematic_structure_entity_props,
             parent=entity.parent_connection.parent,
         )
 
     def _spawn_shape(
         self,
+        *,
         parent: Body,
         simulator: MujocoSimulator,
         shape: Shape,
@@ -3956,14 +4062,14 @@ class MujocoKinematicStructureEntitySpawner(
         collidable: bool,
     ) -> bool:
         shape_props = MujocoGeomConverter.convert(
-            shape, visible=visible, collidable=collidable
+            entity=shape, visible=visible, collidable=collidable
         )
         shape_name = shape_props.pop("name")
         result = simulator.add_entity(
             entity_name=shape_name,
             entity_type=MujocoElementType.GEOM,
             entity_properties=shape_props,
-            parent_name=self.element_names.of(parent),
+            parent_name=self.element_names.element_name(entity=parent),
         )
         return (
             result.type
@@ -3971,7 +4077,7 @@ class MujocoKinematicStructureEntitySpawner(
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoBodySpawner(MujocoKinematicStructureEntitySpawner, BodySpawner):
     """
     A spawner to spawn a Body object in the Mujoco simulator.
@@ -3980,7 +4086,7 @@ class MujocoBodySpawner(MujocoKinematicStructureEntitySpawner, BodySpawner):
     ...
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoRegionSpawner(MujocoKinematicStructureEntitySpawner, RegionSpawner):
     """
     A spawner to spawn a Region object in the Mujoco simulator.
@@ -3989,7 +4095,7 @@ class MujocoRegionSpawner(MujocoKinematicStructureEntitySpawner, RegionSpawner):
     ...
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoConnectionSpawner(MujocoEntitySpawner, ConnectionSpawner):
     """
     A spawner to spawn a Connection object in the Mujoco simulator.
@@ -3998,32 +4104,32 @@ class MujocoConnectionSpawner(MujocoEntitySpawner, ConnectionSpawner):
     mujoco_joint_converter: ClassVar[type[MujocoJointConverter]] = Any
 
     def _spawn_connection(
-        self, simulator: MujocoSimulator, connection: Connection
+        self, *, simulator: MujocoSimulator, connection: Connection
     ) -> bool:
-        joint_props = Mujoco1DOFJointConverter.convert(connection)
+        joint_props = Mujoco1DOFJointConverter.convert(entity=connection)
         del joint_props["name"]
         return self._add_to_simulator(
-            simulator,
-            connection,
-            MujocoElementType.JOINT,
-            joint_props,
+            simulator=simulator,
+            entity=connection,
+            element_type=MujocoElementType.JOINT,
+            properties=joint_props,
             parent=connection.child,
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoFixedConnectionSpawner(MujocoEntitySpawner, FixedConnectionSpawner):
     """
     This spawner does nothing. FixedConnections are implicitly created in Mujoco.
     """
 
     def _spawn_connection(
-        self, simulator: MujocoSimulator, connection: Connection
+        self, *, simulator: MujocoSimulator, connection: Connection
     ) -> bool:
         return True
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoScrewAxisJointSpawner(MujocoConnectionSpawner, ConnectionScrewAxisSpawner):
     """
     A spawner to spawn a ScrewAxisConnection object in the MuJoCo simulator.
@@ -4037,32 +4143,34 @@ class MujocoScrewAxisJointSpawner(MujocoConnectionSpawner, ConnectionScrewAxisSp
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoFreejointSpawner(MujocoEntitySpawner, Connection6DOFSpawner):
     """
     A spawner to spawn a Connection6DoF object in the MuJoCo simulator.
     """
 
     def _spawn_connection(
-        self, simulator: MujocoSimulator, connection: Connection
+        self, *, simulator: MujocoSimulator, connection: Connection
     ) -> bool:
         return self._add_to_simulator(
-            simulator,
-            connection,
-            MujocoElementType.JOINT,
-            {"type": mujoco.mjtJoint.mjJNT_FREE},
+            simulator=simulator,
+            entity=connection,
+            element_type=MujocoElementType.JOINT,
+            properties={"type": mujoco.mjtJoint.mjJNT_FREE},
             parent=connection.child,
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MujocoActuatorSpawner(MujocoEntitySpawner, ActuatorSpawner):
     """
     A spawner to spawn a MujocoActuator object in the MuJoCo simulator.
     """
 
-    def _spawn_actuator(self, simulator: MujocoSimulator, actuator: Actuator) -> bool:
-        actuator_props = MujocoActuatorConverter.convert(actuator)
+    def _spawn_actuator(
+        self, *, simulator: MujocoSimulator, actuator: Actuator
+    ) -> bool:
+        actuator_props = MujocoActuatorConverter.convert(entity=actuator)
         del actuator_props["name"]
         del actuator_props["dof_names"]
         [degree_of_freedom] = actuator.dofs
@@ -4079,9 +4187,11 @@ class MujocoActuatorSpawner(MujocoEntitySpawner, ActuatorSpawner):
                 entity_name=degree_of_freedom.name.name,
                 entity_type=mujoco.mjtObj.mjOBJ_JOINT,
             )
-        joint_name = MujocoConnectionJoints.of(
-            connection, actuator._world, self.element_names
-        ).joint_name_of(degree_of_freedom)
+        joint_name = MujocoConnectionJoints.from_connection(
+            connection=connection,
+            world=actuator._world,
+            element_names=self.element_names,
+        ).joint_name_of(degree_of_freedom=degree_of_freedom)
         joint_spec = simulator.get_joint(joint_name=joint_name).result
         if joint_spec is None:
             raise MujocoEntityNotFoundError(
@@ -4093,11 +4203,14 @@ class MujocoActuatorSpawner(MujocoEntitySpawner, ActuatorSpawner):
             mujoco.mjtTrn.mjTRN_JOINT
         )
         return self._add_to_simulator(
-            simulator, actuator, MujocoElementType.ACTUATOR, actuator_props
+            simulator=simulator,
+            entity=actuator,
+            element_type=MujocoElementType.ACTUATOR,
+            properties=actuator_props,
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class _MultiSimStateCallback(StateChangeCallback):
     """
     Sibling callback owned by a :class:`MultiSimSynchronizer`. Forwards
@@ -4111,7 +4224,7 @@ class _MultiSimStateCallback(StateChangeCallback):
         self.synchronizer._on_state_change()
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MultiSimSynchronizer(ModelChangeCallback, ABC):
     """
     A callback to synchronize the world model with the simulator.
@@ -4200,7 +4313,7 @@ class MultiSimSynchronizer(ModelChangeCallback, ABC):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class JointBackedConnection:
     """
     A connection paired with the MuJoCo joint that backs it.
@@ -4238,7 +4351,7 @@ class MujocoServoCommands:
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MujocoSynchronizer(MultiSimSynchronizer):
     """
     Synchronizes a world with a running MuJoCo simulation.
@@ -4296,7 +4409,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         super().__post_init__()
         self.simulator.read_data_from_simulator = self._sim_to_world
 
-    def _resolve_qpos_address(self, connection: Connection) -> int | None:
+    def _resolve_qpos_address(self, *, connection: Connection) -> int | None:
         """
         Resolve the qpos address for the MuJoCo joint backing ``connection``,
         or ``None`` if the joint is not present in the model.
@@ -4305,7 +4418,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         joint_id = mujoco.mj_name2id(
             mj_model,
             mujoco.mjtObj.mjOBJ_JOINT,
-            self.element_names.of(connection),
+            self.element_names.element_name(entity=connection),
         )
         if joint_id == -1:
             return None
@@ -4313,7 +4426,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
 
     @staticmethod
     def _make_pose_matrix(
-        xyz: numpy.ndarray, rotation_matrix: numpy.ndarray
+        *, xyz: numpy.ndarray, rotation_matrix: numpy.ndarray
     ) -> numpy.ndarray:
         """
         Build a 4×4 homogeneous pose matrix from a translation and a 3×3
@@ -4326,6 +4439,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
 
     @staticmethod
     def _decompose_pose_matrix(
+        *,
         pose: numpy.ndarray,
     ) -> tuple[numpy.ndarray, numpy.ndarray]:
         """
@@ -4347,7 +4461,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         for connection in self._world.connections:
             if isinstance(connection, FixedConnection):
                 continue
-            qpos_address = self._resolve_qpos_address(connection)
+            qpos_address = self._resolve_qpos_address(connection=connection)
             if qpos_address is None:
                 continue
             yield JointBackedConnection(
@@ -4355,7 +4469,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             )
 
     @staticmethod
-    def _warn_unsupported_connection(direction: str, connection: Connection) -> None:
+    def _warn_unsupported_connection(*, direction: str, connection: Connection) -> None:
         """
         Report a connection that has a MuJoCo joint but no sync implementation.
 
@@ -4387,15 +4501,23 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                 connection = joint_backed.connection
                 match connection:
                     case Connection6DoF():
-                        self._read_6dof_from_qpos(connection, joint_backed.qpos_address)
+                        self._read_6dof_from_qpos(
+                            connection=connection,
+                            qpos_address=joint_backed.qpos_address,
+                        )
                         changed = True
                     case ActiveConnection1DOF():
                         if joint_backed.qpos_address in mimic_qpos_addresses:
                             continue
-                        self._read_1dof_from_qpos(connection, joint_backed.qpos_address)
+                        self._read_1dof_from_qpos(
+                            connection=connection,
+                            qpos_address=joint_backed.qpos_address,
+                        )
                         changed = True
                     case _:
-                        self._warn_unsupported_connection("sim→world", connection)
+                        self._warn_unsupported_connection(
+                            direction="sim→world", connection=connection
+                        )
             changed = self._read_measured_positions() or changed
         return changed
 
@@ -4440,9 +4562,11 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         changed = False
         state = self._world.state
         for connection in self._world.connections:
-            measured_positions = MujocoConnectionJoints.of(
-                connection, self._world, self.element_names
-            ).measured_positions(self.simulator)
+            measured_positions = MujocoConnectionJoints.from_connection(
+                connection=connection,
+                world=self._world,
+                element_names=self.element_names,
+            ).measured_positions(simulator=self.simulator)
             for degree_of_freedom, position in measured_positions.items():
                 state[degree_of_freedom.id].position = position
                 changed = True
@@ -4450,6 +4574,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
 
     def _write_connections_to_qpos(
         self,
+        *,
         positions: NDArray[numpy.float64],
         previous_positions: NDArray[numpy.float64],
     ) -> None:
@@ -4478,11 +4603,11 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                 match connection:
                     case Connection6DoF():
                         self._write_6dof_to_qpos(
-                            connection,
-                            joint_backed.qpos_address,
-                            positions,
-                            previous_positions,
-                            state_index,
+                            connection=connection,
+                            qpos_address=joint_backed.qpos_address,
+                            positions=positions,
+                            previous_positions=previous_positions,
+                            state_index=state_index,
                         )
                     case ActiveConnection1DOF():
                         # An actuated joint is commanded by
@@ -4490,19 +4615,24 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                         if connection.raw_dof.id in actuator_name_by_dof_id:
                             continue
                         self._write_1dof_to_qpos(
-                            connection,
-                            joint_backed.qpos_address,
-                            positions,
-                            previous_positions,
-                            state_index,
+                            connection=connection,
+                            qpos_address=joint_backed.qpos_address,
+                            positions=positions,
+                            previous_positions=previous_positions,
+                            state_index=state_index,
                         )
                     case _:
-                        self._warn_unsupported_connection("world→sim", connection)
-            self._move_position_set_points(positions, previous_positions)
+                        self._warn_unsupported_connection(
+                            direction="world→sim", connection=connection
+                        )
+            self._move_position_set_points(
+                positions=positions, previous_positions=previous_positions
+            )
             self._command_actuators()
 
     def _move_position_set_points(
         self,
+        *,
         positions: NDArray[numpy.float64],
         previous_positions: NDArray[numpy.float64],
     ) -> None:
@@ -4532,7 +4662,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             the degree of freedom's id.
         """
         return {
-            degree_of_freedom.id: self.element_names.of(actuator)
+            degree_of_freedom.id: self.element_names.element_name(entity=actuator)
             for actuator in self._world.actuators
             for degree_of_freedom in actuator.dofs
         }
@@ -4553,27 +4683,31 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         for actuator in self._world.actuators:
             [degree_of_freedom] = actuator.dofs
             if isinstance(actuator, PositionServo):
-                controls[self.element_names.of(actuator)] = (
-                    self._position_servo_control(actuator)
+                controls[self.element_names.element_name(entity=actuator)] = (
+                    self._position_servo_control(servo=actuator)
                 )
                 continue
             connection = connection_by_dof_id.get(degree_of_freedom.id)
-            controls[self.element_names.of(actuator)] = (
+            controls[self.element_names.element_name(entity=actuator)] = (
                 actuator.set_point
                 if connection is None
-                else MujocoConnectionJoints.of(
-                    connection, self._world, self.element_names
-                ).control_of(actuator)
+                else MujocoConnectionJoints.from_connection(
+                    connection=connection,
+                    world=self._world,
+                    element_names=self.element_names,
+                ).control_of(actuator=actuator)
             )
         for connection in self._world.connections:
             controls.update(
-                MujocoConnectionJoints.of(
-                    connection, self._world, self.element_names
+                MujocoConnectionJoints.from_connection(
+                    connection=connection,
+                    world=self._world,
+                    element_names=self.element_names,
                 ).own_actuator_controls()
             )
         return controls
 
-    def _position_servo_control(self, servo: PositionServo) -> float:
+    def _position_servo_control(self, *, servo: PositionServo) -> float:
         """
         :param servo: A position servo of the world.
         :return: The control input that makes `servo` push its joint towards its entry
@@ -4647,7 +4781,9 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             self._state_callback.pause()
             try:
                 for row in Derivatives:
-                    self._world.state.set_derivative(row, world_state[row])
+                    self._world.state.set_derivative(
+                        derivative=row, new_state=world_state[row]
+                    )
                 self._world.notify_state_change()
                 self._state_callback.update_previous_world_state()
             finally:
@@ -4656,7 +4792,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             self._sent_controls = dict(servo_commands.sent_controls)
 
     def _read_6dof_from_qpos(
-        self, connection: Connection6DoF, qpos_address: int
+        self, *, connection: Connection6DoF, qpos_address: int
     ) -> None:
         """
         Copy a 6DoF MuJoCo free-joint qpos block into ``world.state`` for
@@ -4672,17 +4808,19 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         qwxyz = mj_data.qpos[qpos_address + 3 : qpos_address + 7]
 
         mj_T_world = self._make_pose_matrix(
-            xyz,
-            Rotation.from_quat(qwxyz.tolist(), scalar_first=True).as_matrix(),
+            xyz=xyz,
+            rotation_matrix=Rotation.from_quat(
+                qwxyz.tolist(), scalar_first=True
+            ).as_matrix(),
         )
         parent_T_conn = connection.parent_T_connection_expression.to_np()
         conn_T_child = (
             HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-                parent_T_conn
+                f1_T_f2=parent_T_conn
             )
             @ mj_T_world
         )
-        dof_xyz, dof_quat_xyzw = self._decompose_pose_matrix(conn_T_child)
+        dof_xyz, dof_quat_xyzw = self._decompose_pose_matrix(pose=conn_T_child)
 
         state[connection.x.id].position = float(dof_xyz[0])
         state[connection.y.id].position = float(dof_xyz[1])
@@ -4693,7 +4831,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         state[connection.qz.id].position = float(dof_quat_xyzw[2])
 
     def _read_1dof_from_qpos(
-        self, connection: ActiveConnection1DOF, qpos_address: int
+        self, *, connection: ActiveConnection1DOF, qpos_address: int
     ) -> None:
         """
         Copy a single MuJoCo qpos slot into ``world.state`` for ``connection``.
@@ -4748,6 +4886,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
 
     def _write_6dof_to_qpos(
         self,
+        *,
         connection: Connection6DoF,
         qpos_address: int,
         positions: numpy.ndarray,
@@ -4784,13 +4923,15 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             return
 
         conn_T_child = self._make_pose_matrix(
-            numpy.array([positions[ix], positions[iy], positions[iz]]),
-            Rotation.from_quat(
+            xyz=numpy.array([positions[ix], positions[iy], positions[iz]]),
+            rotation_matrix=Rotation.from_quat(
                 [positions[iqx], positions[iqy], positions[iqz], positions[iqw]]
             ).as_matrix(),
         )
         parent_T_conn = connection.parent_T_connection_expression.to_np()
-        mj_xyz, mj_quat_xyzw = self._decompose_pose_matrix(parent_T_conn @ conn_T_child)
+        mj_xyz, mj_quat_xyzw = self._decompose_pose_matrix(
+            pose=parent_T_conn @ conn_T_child
+        )
 
         mj_data = self.simulator._mj_data
         mj_data.qpos[qpos_address + 0] = mj_xyz[0]
@@ -4803,6 +4944,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
 
     def _write_1dof_to_qpos(
         self,
+        *,
         connection: ActiveConnection1DOF,
         qpos_address: int,
         positions: numpy.ndarray,
@@ -4848,7 +4990,9 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                 self._state_callback.update_previous_world_state()
                 return
 
-            self._write_connections_to_qpos(positions, previous_positions)
+            self._write_connections_to_qpos(
+                positions=positions, previous_positions=previous_positions
+            )
             self._state_callback.update_previous_world_state()
 
     def stop(self):
@@ -4945,7 +5089,9 @@ class MultiSim(ABC):
             element_names=builder.element_names,
         )
 
-    def start_simulation(self, constraints: SimulatorConstraints | None = None):
+    def start_simulation(
+        self, *, constraints: SimulatorConstraints | None = None
+    ) -> None:
         """
         Starts the simulation. This will start one physics simulation thread and render it at 60Hz.
 
@@ -5014,6 +5160,10 @@ class MujocoSimulationSnapshot:
 
 
 class MujocoSim(MultiSim):
+    """
+    Simulates a world in MuJoCo.
+    """
+
     simulator_class: ClassVar[type[BaseSimulator]] = MujocoSimulator
     synchronizer_class: ClassVar[type[MultiSimSynchronizer]] = MujocoSynchronizer
     builder_class: ClassVar[type[MultiSimBuilder]] = MujocoBuilder
@@ -5033,12 +5183,12 @@ class MujocoSim(MultiSim):
         :raises SimulationAlreadyRunningError: If the simulation is already running.
         """
         if self.simulator.state == SimulatorState.RUNNING:
-            raise SimulationAlreadyRunningError(self.world.root.name.name)
+            raise SimulationAlreadyRunningError(world_name=self.world.root.name.name)
         self.synchronizer.sync_rate_hz = MujocoSynchronizer.UNTHROTTLED_SYNC_RATE_HZ
         self.simulator.start(simulate_in_thread=False, render_in_thread=False)
         self.synchronizer.command_actuators_from_world_state()
 
-    def step_simulation(self, duration: timedelta) -> None:
+    def step_simulation(self, *, duration: timedelta) -> None:
         """
         Advance the physics of a simulation started with
         :meth:`start_stepped_simulation` and refresh the viewer.
@@ -5047,7 +5197,7 @@ class MujocoSim(MultiSim):
         :raises SimulationNotStartedError: If the simulation is not running.
         """
         if self.simulator.state != SimulatorState.RUNNING:
-            raise SimulationNotStartedError(self.world.root.name.name)
+            raise SimulationNotStartedError(world_name=self.world.root.name.name)
         for _ in range(round(duration.total_seconds() / self.simulator.step_size)):
             self.simulator.step()
         self.simulator.render()
@@ -5068,7 +5218,10 @@ class MujocoSim(MultiSim):
             return MujocoSimulationSnapshot(
                 physics_state=physics_state,
                 world_state=numpy.stack(
-                    [self.world.state.get_derivative(row) for row in Derivatives]
+                    [
+                        self.world.state.get_derivative(derivative=row)
+                        for row in Derivatives
+                    ]
                 ),
                 servo_commands=self.synchronizer.servo_commands,
             )

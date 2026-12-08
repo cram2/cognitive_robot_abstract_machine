@@ -23,7 +23,7 @@ from giskardpy.motion_statechart.mixins import (
 from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import EndEffector
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 # %% aligning a plane of a link
@@ -66,7 +66,7 @@ class AlignPlanes(
         root_V_root_normal.scale(a=1)
 
         root_R_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         ).rotation
         root_V_tip_normal = root_R_tip @ tip_V_tip_normal
         root_V_tip_normal.scale(a=1)
@@ -75,7 +75,7 @@ class AlignPlanes(
         current_normal_debug_expression = DebugExpression(
             name=f"{self.name}/current_normal",
             expression=root_V_tip_normal,
-            color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+            color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
         )
         # a copy, as transforming returns the reference normal itself when it is in the root
         root_V_reference_normal_at_tip = Vector3Dimensional.from_iterable(
@@ -85,7 +85,7 @@ class AlignPlanes(
         reference_normal_debug_expression = DebugExpression(
             name=f"{self.name}/reference_normal",
             expression=root_V_reference_normal_at_tip,
-            color=Color.from_rgba(red=0, green=0, blue=1, opacity=1),
+            color=Color.from_red_green_blue(red=0, green=0, blue=1, opacity=1),
         )
         artifacts.debug_expressions.append(current_normal_debug_expression)
         artifacts.debug_expressions.append(reference_normal_debug_expression)
@@ -157,7 +157,7 @@ class KeepHeldBodyUpright(AlignPlanes, HasRootLinkParameter):
         self.kinematic_chain = KinematicChain(root=self.root_link, tip=tool_frame)
         self.reference_normal = Vector3Dimensional.Z(reference_frame=self.root_link)
         self._tool_T_held_body = ForwardKinematicsBinding(
-            name=PrefixedName("tool_T_held_body", str(self.name)),
+            name=PrefixedName(name="tool_T_held_body", prefix=str(self.name)),
             kinematic_chain=KinematicChain(root=tool_frame, tip=tool_frame),
             float_variable_data=self.context.float_variable_data,
         )

@@ -21,7 +21,7 @@ from cramph.plotters.styles import (
     NodeDrawingStyle,
     ObservationDrawingStyle,
 )
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 
 if TYPE_CHECKING:
     from cramph.statechart import Statechart
@@ -83,8 +83,8 @@ def format_condition_text(text: str, color_constants: bool = False) -> str:
     text = text.replace("1.0", "True")
     text = text.replace("0.0", "False")
     if color_constants:
-        true_color = ObservationDrawingStyle.TRUE.color.to_hex()
-        false_color = ObservationDrawingStyle.FALSE.color.to_hex()
+        true_color = ObservationDrawingStyle.TRUE.color.to_hexadecimal()
+        false_color = ObservationDrawingStyle.FALSE.color.to_hexadecimal()
         text = re.sub(r"\bTrue\b", f'<FONT COLOR="{true_color}">True</FONT>', text)
         text = re.sub(r"\bFalse\b", f'<FONT COLOR="{false_color}">False</FONT>', text)
     return text
@@ -124,7 +124,7 @@ class StatechartGraphviz:
     """
 
     disabled_condition_color: Color = field(
-        default_factory=lambda: Color.from_hex("#9CA3AF")
+        default_factory=lambda: Color.from_hexadecimal(hexadecimal_color="#9CA3AF")
     )
     """
     The color a condition that cannot become true any more is written in.
@@ -173,9 +173,9 @@ class StatechartGraphviz:
         """
         obs_state = self.statechart.observation_state[node]
         life_cycle_state = self.statechart.life_cycle_state[node]
-        obs_color = obs_state.color.to_hex()
+        obs_color = obs_state.color.to_hexadecimal()
         obs_badge = obs_state.badge
-        life_color = life_cycle_state.color.to_hex()
+        life_color = life_cycle_state.color.to_hexadecimal()
         life_badge = life_cycle_state.badge
         label = (
             f'<<TABLE  BORDER="0" CELLBORDER="0" CELLSPACING="0">'
@@ -278,7 +278,7 @@ class StatechartGraphviz:
         if is_active:
             font_tag = f'<FONT FACE="{Font.MONOSPACE}">{prefix}:{rendered}</FONT>'
         else:
-            font_tag = f'<FONT FACE="{Font.MONOSPACE}" COLOR="{self.disabled_condition_color.to_hex()}">{prefix}:{rendered}</FONT>'
+            font_tag = f'<FONT FACE="{Font.MONOSPACE}" COLOR="{self.disabled_condition_color.to_hexadecimal()}">{prefix}:{rendered}</FONT>'
         return (
             f'<TR><TD WIDTH="100%" BGCOLOR="{line_color}" HEIGHT="{self.metrics.line_width}"></TD></TR>'
             f'<TR><TD ALIGN="LEFT" BALIGN="LEFT" CELLPADDING="{self.metrics.line_width}">{font_tag}</TD></TR>'
@@ -331,7 +331,7 @@ class StatechartGraphviz:
         :return: The term in the color of that value.
         """
         style = ObservationDrawingStyle.of_observation(observation=value)
-        return f'<FONT COLOR="{style.color.to_hex()}">{term}</FONT>'
+        return f'<FONT COLOR="{style.color.to_hexadecimal()}">{term}</FONT>'
 
     def _escape_name(self, *, name: str) -> str:
         """
@@ -614,9 +614,9 @@ class StatechartGraphviz:
         )
         style = ObservationDrawingStyle.UNKNOWN
         color = (
-            style.color.to_hex()
+            style.color.to_hexadecimal()
             if self._is_dependency_active(dependency=dependency)
-            else self.disabled_condition_color.to_hex()
+            else self.disabled_condition_color.to_hexadecimal()
         )
 
         graph.add_edge(

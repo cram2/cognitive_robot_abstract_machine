@@ -9,11 +9,13 @@ from __future__ import annotations
 # Built before the imports below, which read a mapped datastructure: pytest imports every
 # conftest of a run before calling any hook, so a hook would fire too late. The build runs
 # once per process and never on an xdist worker.
-from cognitive_robot_abstract_machine.orm_interfaces import OrmPackage
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingPackage,
+)
 
 from ..orm_interface_build import regenerate_orm_interfaces
 
-regenerate_orm_interfaces(OrmPackage.GISKARDPY)
+regenerate_orm_interfaces(ObjectRelationalMappingPackage.GISKARDPY)
 
 
 # Below the ORM build at the top of this module, which has to run first.
@@ -192,9 +194,9 @@ def orientation_speed_ratio_tolerance() -> float:
 def pr2_with_box(pr2_world_copy) -> World:
     with pr2_world_copy.modify_world():
         box = Body(
-            name=PrefixedName("box"),
-            visual=ShapeCollection(shapes=[Box(scale=Scale(1, 1, 1))]),
-            collision=ShapeCollection(shapes=[Box(scale=Scale(1, 1, 1))]),
+            name=PrefixedName(name="box"),
+            visual=ShapeCollection(shapes=[Box(scale=Scale(x=1, y=1, z=1))]),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=1, y=1, z=1))]),
         )
         root_C_box = FixedConnection(
             parent=pr2_world_copy.root,
@@ -203,7 +205,7 @@ def pr2_with_box(pr2_world_copy) -> World:
                 x=1.2, z=0.3, reference_frame=pr2_world_copy.root
             ),
         )
-        pr2_world_copy.add_connection(root_C_box)
+        pr2_world_copy.add_connection(connection=root_C_box)
     return pr2_world_copy
 
 
@@ -211,14 +213,14 @@ def pr2_with_box(pr2_world_copy) -> World:
 def giskard_factory(init_background_node, robot: GiskardTester):
     def _create_giskard(seed_joint_state: dict[str, float]) -> GiskardTester:
         parse_seed_joint_state = {
-            robot.api.world.get_connection_by_name(name): target
+            robot.api.world.get_connection_by_name(name=name): target
             for name, target in seed_joint_state.items()
         }
         statechart = Statechart(context=robot.api.context)
 
         initial_config = SetSeedConfiguration(
             name="initial configuration",
-            seed_configuration=JointState.from_mapping(parse_seed_joint_state),
+            seed_configuration=JointState.from_mapping(mapping=parse_seed_joint_state),
         )
         statechart.add_node(node=initial_config)
 
@@ -287,15 +289,15 @@ def _make_prismatic_world(dof_limits: list[DegreeOfFreedomLimits]) -> World:
     """
     world = World()
     with world.modify_world():
-        map_body = Body(name=PrefixedName("map"))
+        map_body = Body(name=PrefixedName(name="map"))
         for index, limits in enumerate(dof_limits):
             child = Body(
-                name=PrefixedName("robot" if index == 0 else f"robot{index + 1}")
+                name=PrefixedName(name="robot" if index == 0 else f"robot{index + 1}")
             )
             dof = DegreeOfFreedom(limits=limits, has_hardware_interface=True)
-            world.add_degree_of_freedom(dof)
+            world.add_degree_of_freedom(dof=dof)
             world.add_connection(
-                ScrewAxisConnection(
+                connection=ScrewAxisConnection(
                     screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
                         axis=Vector3Dimensional.Z()
                     ),
@@ -304,7 +306,7 @@ def _make_prismatic_world(dof_limits: list[DegreeOfFreedomLimits]) -> World:
                     raw_dof=dof,
                 )
             )
-    MinimalRobot.from_world(world)
+    MinimalRobot.from_world(world=world)
     return world
 
 
@@ -392,7 +394,9 @@ def pr2_world_specification() -> WorldSpecification:
     """
     The PR2 alone, as Giskard sets it up.
     """
-    return WorldSpecification(robots=[RobotSpecification.specify_real_robot(PR2)])
+    return WorldSpecification(
+        robots=[RobotSpecification.specify_real_robot(semantic_annotation_type=PR2)]
+    )
 
 
 @pytest.fixture()
@@ -400,7 +404,9 @@ def hsr_world_specification() -> WorldSpecification:
     """
     The HSR alone, as Giskard sets it up.
     """
-    return WorldSpecification(robots=[RobotSpecification.specify_real_robot(HSRB)])
+    return WorldSpecification(
+        robots=[RobotSpecification.specify_real_robot(semantic_annotation_type=HSRB)]
+    )
 
 
 @pytest.fixture()
@@ -408,7 +414,9 @@ def stretch_world_specification() -> WorldSpecification:
     """
     Stretch alone, as Giskard sets it up.
     """
-    return WorldSpecification(robots=[RobotSpecification.specify_real_robot(Stretch)])
+    return WorldSpecification(
+        robots=[RobotSpecification.specify_real_robot(semantic_annotation_type=Stretch)]
+    )
 
 
 @pytest.fixture()
@@ -416,7 +424,9 @@ def tracy_world_specification() -> WorldSpecification:
     """
     Tracy alone, as Giskard sets it up.
     """
-    return WorldSpecification(robots=[RobotSpecification.specify_real_robot(Tracy)])
+    return WorldSpecification(
+        robots=[RobotSpecification.specify_real_robot(semantic_annotation_type=Tracy)]
+    )
 
 
 @pytest.fixture()
@@ -424,7 +434,9 @@ def daisy_world_specification() -> WorldSpecification:
     """
     DAiSy alone, as Giskard sets it up.
     """
-    return WorldSpecification(robots=[RobotSpecification.specify_real_robot(DAiSy)])
+    return WorldSpecification(
+        robots=[RobotSpecification.specify_real_robot(semantic_annotation_type=DAiSy)]
+    )
 
 
 # %% the ORM mappers the tests use

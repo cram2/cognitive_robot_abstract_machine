@@ -24,7 +24,8 @@ from robokudo.world_descriptor import (
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
-from semantic_digital_twin.world_description.geometry import Scale, Color
+from semantic_digital_twin.world_description.geometry import Scale
+from krrood_image.color import Color
 
 # %% World descriptor
 
@@ -54,8 +55,10 @@ class WorldDescriptor(BaseWorldDescriptor):
         object_specs = [
             ObjectSpec(
                 name="table",
-                box_scale=Scale(1.20, 0.80, table_thickness),
-                color=Color.from_rgba(red=0.65, green=0.58, blue=0.48, opacity=1.0),
+                box_scale=Scale(x=1.20, y=0.80, z=table_thickness),
+                color=Color.from_red_green_blue(
+                    red=0.65, green=0.58, blue=0.48, opacity=1.0
+                ),
                 pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=-1.10,
                     y=1.25,
@@ -67,7 +70,9 @@ class WorldDescriptor(BaseWorldDescriptor):
                 name="cylinder_red",
                 cylinder_width=red_cylinder_width,
                 cylinder_height=red_cylinder_height,
-                color=Color.from_rgba(red=0.83, green=0.20, blue=0.20, opacity=1.0),
+                color=Color.from_red_green_blue(
+                    red=0.83, green=0.20, blue=0.20, opacity=1.0
+                ),
                 pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=-1.20,
                     y=1.20,
@@ -79,7 +84,9 @@ class WorldDescriptor(BaseWorldDescriptor):
                 name="cylinder_blue",
                 cylinder_width=blue_cylinder_width,
                 cylinder_height=blue_cylinder_height,
-                color=Color.from_rgba(red=0.22, green=0.37, blue=0.82, opacity=1.0),
+                color=Color.from_red_green_blue(
+                    red=0.22, green=0.37, blue=0.82, opacity=1.0
+                ),
                 pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=-1.00,
                     y=1.32,
@@ -93,9 +100,11 @@ class WorldDescriptor(BaseWorldDescriptor):
         region_specs = [
             RegionSpec(
                 name="table_surface_region",
-                box_scale=Scale(1.00, 0.60, table_surface_region_thickness),
+                box_scale=Scale(x=1.00, y=0.60, z=table_surface_region_thickness),
                 parent_name="table",
-                color=Color.from_rgba(red=0.10, green=0.70, blue=0.30, opacity=0.20),
+                color=Color.from_red_green_blue(
+                    red=0.10, green=0.70, blue=0.30, opacity=0.20
+                ),
                 pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=0.0,
                     y=0.0,

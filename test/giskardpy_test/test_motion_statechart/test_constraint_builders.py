@@ -89,7 +89,7 @@ def test_rotation_goal_writes_three_equality_constraints():
     builder.add_rotation_goal_constraints(
         frame_R_current=RotationMatrix(),
         frame_R_goal=RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), 0.5)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), 0.5)
         ),
         cruise_velocity=0.1,
         quadratic_weight=1.0,
@@ -144,7 +144,7 @@ def rotation_goal_bounds(
         GeometricConstraintBuilder(collection=collection),
         frame_R_current=RotationMatrix(),
         frame_R_goal=RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), angle)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), angle)
         ),
         cruise_velocity=ROTATION_CRUISE_VELOCITY,
         quadratic_weight=1.0,
@@ -285,13 +285,13 @@ def enforced_goal(
         GeometricConstraintBuilder.add_rotation_goal_constraints: dict(
             frame_R_current=RotationMatrix(),
             frame_R_goal=RotationMatrix.from_axis_angle(
-                AxisAngle(Vector3Dimensional.Z(), distance)
+                axis_angle=AxisAngle(Vector3Dimensional.Z(), distance)
             ),
         ),
         GeometricConstraintBuilder.add_yaw_goal_constraint: dict(
             frame_R_current=RotationMatrix(),
             frame_R_goal=RotationMatrix.from_axis_angle(
-                AxisAngle(Vector3Dimensional.Z(), distance)
+                axis_angle=AxisAngle(Vector3Dimensional.Z(), distance)
             ),
         ),
     }
@@ -335,7 +335,7 @@ def test_a_quaternion_error_is_normalized_by_how_fast_it_changes_with_the_angle(
         GeometricConstraintBuilder(collection=collection),
         frame_R_current=RotationMatrix(),
         frame_R_goal=RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), 0.5)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), 0.5)
         ),
         cruise_velocity=ROTATION_CRUISE_VELOCITY,
         quadratic_weight=1.0,

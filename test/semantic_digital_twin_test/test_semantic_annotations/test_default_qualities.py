@@ -112,7 +112,7 @@ def test_a_new_annotation_has_the_defaults_of_its_kind(
     A new annotation starts with the defaults of its quality fields, each of which lies
     on the scale of its quality.
     """
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         annotation = annotation_type.create_with_new_body_in_world(
             name="annotation", world=world
@@ -127,7 +127,7 @@ def test_two_annotations_share_no_default_quality() -> None:
     """
     Every annotation gets its own default qualities, so changing one changes no other.
     """
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         first = Apple.create_with_new_body_in_world(name="first", world=world)
         second = Apple.create_with_new_body_in_world(name="second", world=world)
@@ -141,7 +141,7 @@ def test_an_annotation_without_defaults_starts_without_qualities() -> None:
     A kind of annotation whose qualities were not measured, such as a box of cereal,
     starts without qualities.
     """
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         cereal = Cereal.create_with_new_body_in_world(name="cereal", world=world)
 
@@ -154,7 +154,7 @@ def test_a_perceived_quality_replaces_the_default() -> None:
     since it is fresher.
     """
     perceived = MassDensity(value=Quality.closed_range(lower=950.0, upper=950.0))
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         apple = Apple.create_with_new_body_in_world(name="apple", world=world)
         apple.set_quality(quality=perceived)
@@ -177,7 +177,7 @@ def test_the_part_of_an_apple_has_defaults_a_generic_part_does_not(
     A peel serves many fruits and has no defaults, while an apple's peel has those
     measured on apples, and either can be added to an apple.
     """
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         apple = Apple.create_with_new_body_in_world(name="apple", world=world)
         part = part_type.create_with_new_body_in_world(name="part", world=world)
@@ -240,7 +240,7 @@ def test_the_defaults_of_a_whole_and_its_parts_survive_the_database(
     The default qualities of a whole and of its parts survive storing the world and
     loading it back, up to the single precision the interval ends are stored in.
     """
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         whole = whole_type.create_with_new_body_in_world(name="whole", world=world)
         for part_type in part_types:
@@ -255,7 +255,9 @@ def test_the_defaults_of_a_whole_and_its_parts_survive_the_database(
         session.commit()
         session.expunge_all()
         loaded_world = session.scalar(select(type(stored_world))).from_dao()
-    [loaded_whole] = loaded_world.get_semantic_annotations_by_type(whole_type)
+    [loaded_whole] = loaded_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=whole_type
+    )
     loaded_parts = {type(part): part for part in loaded_whole.parts}
 
     for loaded, stored in [(loaded_whole, whole)] + [

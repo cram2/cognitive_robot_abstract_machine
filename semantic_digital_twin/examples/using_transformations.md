@@ -37,7 +37,11 @@ from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Di
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
-from semantic_digital_twin.world_description.geometry import Box, Scale, Color
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 import math
@@ -48,19 +52,19 @@ world = World()
 root = Body(name=PrefixedName(name="root", prefix="world"))
 
 # Geometry for a square base plate and a "camera" box
-base_plate_shape = Box(scale=Scale(0.6, 0.6, 0.05), color=Color.from_rgba(red=0.3, green=0.3, blue=0.3, opacity=1.0))
-camera_shape = Box(scale=Scale(0.10, 0.06, 0.05), color=Color.from_rgba(red=0.1, green=0.2, blue=0.8, opacity=1.0))
+base_plate_shape = Box(scale=Scale(x=0.6, y=0.6, z=0.05), color=Color.from_red_green_blue(red=0.3, green=0.3, blue=0.3, opacity=1.0))
+camera_shape = Box(scale=Scale(x=0.10, y=0.06, z=0.05), color=Color.from_red_green_blue(red=0.1, green=0.2, blue=0.8, opacity=1.0))
 
 base_body = Body(
     name=PrefixedName(name="base", prefix="transform_example"),
-    visual=ShapeCollection([base_plate_shape]),
-    collision=ShapeCollection([base_plate_shape]),
+    visual=ShapeCollection(shapes=[base_plate_shape]),
+    collision=ShapeCollection(shapes=[base_plate_shape]),
 )
 
 camera_body = Body(
     name=PrefixedName(name="camera", prefix="transform_example"),
-    visual=ShapeCollection([camera_shape]),
-    collision=ShapeCollection([camera_shape]),
+    visual=ShapeCollection(shapes=[camera_shape]),
+    collision=ShapeCollection(shapes=[camera_shape]),
 )
 
 
@@ -80,8 +84,8 @@ with world.modify_world():
     world_C_base = Connection6DoF.create_with_dofs(parent=root, child=base_body, world=world)
     base_C_camera = Connection6DoF.create_with_dofs(parent=base_body, child=camera_body, world=world)
 
-    world.add_connection(world_C_base)
-    world.add_connection(base_C_camera)
+    world.add_connection(connection=world_C_base)
+    world.add_connection(connection=base_C_camera)
 
 # Set origins in a separate modification block so FK is compiled first
 with world.modify_world():
@@ -89,7 +93,7 @@ with world.modify_world():
     base_C_camera.origin = base_T_camera
 
 # Visualize
-rt = RayTracer(world)
+rt = RayTracer(world=world)
 rt.update_scene()
 rt.scene.show("jupyter")
 ```
@@ -136,7 +140,7 @@ base_T_camera_moved = base_T_camera @ camera_T_camera_offset
 with world.modify_world():
     base_C_camera.origin = base_T_camera_moved
 
-rt = RayTracer(world)
+rt = RayTracer(world=world)
 rt.update_scene()
 rt.scene.show("jupyter")
 ```
@@ -152,7 +156,7 @@ new_world_T_base = world_T_base @ base_T_base_rot
 with world.modify_world():
     world_C_base.origin = new_world_T_base
 
-rt = RayTracer(world)
+rt = RayTracer(world=world)
 rt.update_scene()
 rt.scene.show("jupyter")
 ```

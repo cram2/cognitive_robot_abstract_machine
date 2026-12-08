@@ -13,7 +13,7 @@ from krrood_spatial_math.spatial_types import (
     Point3Dimensional,
     Vector3Dimensional,
 )
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from giskardpy.motion_statechart.weights import VelocityScale
 from giskardpy.motion_statechart.graph_node import (
     ConvergingTask,
@@ -95,7 +95,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
         )
 
         root_T_tip = self.context.world.compose_forward_kinematics_expression(
-            self.kinematic_chain.root, self.kinematic_chain.tip
+            root=self.kinematic_chain.root, tip=self.kinematic_chain.tip
         )
         if isinstance(self.controlled_feature, Point3Dimensional):
             self.root_P_controlled_feature = root_T_tip @ tip_controlled_feature
@@ -103,7 +103,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                 DebugExpression(
                     name="root_P_controlled_feature",
                     expression=self.root_P_controlled_feature,
-                    color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
                 )
             )
         elif isinstance(self.controlled_feature, Vector3Dimensional):
@@ -115,7 +115,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                         root_V_feature=self.root_V_controlled_feature,
                         feature=self.controlled_feature,
                     ),
-                    color=Color.from_rgba(red=1, green=0, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1),
                 )
             )
 
@@ -125,7 +125,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                 DebugExpression(
                     name="root_P_reference_feature",
                     expression=self.root_P_reference_feature,
-                    color=Color.from_rgba(red=0, green=1, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=0, green=1, blue=0, opacity=1),
                 )
             )
         elif isinstance(self.reference_feature, Vector3Dimensional):
@@ -137,7 +137,7 @@ class FeatureFunctionGoal(ConvergingTask, HasKinematicChainParameter, ABC):
                         root_V_feature=self.root_V_reference_feature,
                         feature=self.reference_feature,
                     ),
-                    color=Color.from_rgba(red=0, green=1, blue=0, opacity=1),
+                    color=Color.from_red_green_blue(red=0, green=1, blue=0, opacity=1),
                 )
             )
 

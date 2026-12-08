@@ -55,7 +55,11 @@ from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color, Mesh, Scale
+from semantic_digital_twin.world_description.geometry import (
+    Mesh,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% Scripted pose estimation
@@ -195,7 +199,7 @@ class FlatSurfaceScene:
         world = World()
         root = Body(name=PrefixedName(name="world"))
         with world.modify_world():
-            world.add_body(root)
+            world.add_body(body=root)
         camera_model = PinholeCameraModel.from_field_of_view(
             resolution=self.image_resolution,
             field_of_view=FieldOfView(
@@ -1043,7 +1047,7 @@ def test_axes_reaching_behind_the_camera_are_not_drawn(
     """
     visualization = visualization_of(annotator, VisualizationFrame.MESH)
     pose_facing_the_camera = Pose3Dimensional.from_xyz_quaternion(
-        0.0, 0.0, 0.05, 1.0, 0.0, 0.0, 0.0
+        pos_x=0.0, pos_y=0.0, pos_z=0.05, quat_x=1.0, quat_y=0.0, quat_z=0.0, quat_w=0.0
     )
 
     visualization.draw_axes(axes_pose=pose_facing_the_camera.to_coordinate_change())

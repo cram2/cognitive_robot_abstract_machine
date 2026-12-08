@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from krrood.patterns.classproperty import classproperty
+import krrood_image.color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Point3Dimensional,
@@ -153,7 +154,13 @@ class PerceptionBelief:
         if bounding_box is not None:
             return geometry.Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
-                    *bounding_box.pose.translation, *bounding_box.pose.rotation
+                    pos_x=bounding_box.pose.translation[0],
+                    pos_y=bounding_box.pose.translation[1],
+                    pos_z=bounding_box.pose.translation[2],
+                    quat_x=bounding_box.pose.rotation[0],
+                    quat_y=bounding_box.pose.rotation[1],
+                    quat_z=bounding_box.pose.rotation[2],
+                    quat_w=bounding_box.pose.rotation[3],
                 ),
                 scale=geometry.Scale(
                     x=bounding_box.x_length,
@@ -181,7 +188,7 @@ class PerceptionBelief:
     @staticmethod
     def _compute_dominant_belief_color(
         *, hypothesis: ObjectHypothesis
-    ) -> geometry.Color | None:
+    ) -> krrood_image.color.Color | None:
         """
         :param hypothesis: The hypothesis.
         :return: The color covering the largest part of ``hypothesis``, or None if no
@@ -198,7 +205,7 @@ class PerceptionBelief:
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[
             Color[dominant_color.color.upper()]
         ]
-        return geometry.Color.from_rgba(
+        return krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 
@@ -221,11 +228,11 @@ class PerceptionBelief:
         body = self.annotation.root
         with world.modify_world():
             world.add_connection(
-                Connection6DoF.create_with_dofs(
+                connection=Connection6DoF.create_with_dofs(
                     world=world, parent=self.pose.reference_frame, child=body
                 )
             )
-            world.add_semantic_annotation(self.annotation)
+            world.add_semantic_annotation(semantic_annotation=self.annotation)
             body.parent_connection.origin = self.pose
 
     def update_object_in_world(
@@ -285,9 +292,9 @@ class PerceptionBelief:
         if isinstance(self.annotation, UnknownObject):
             return
         with world.modify_world():
-            world.remove_semantic_annotation(unknown_object)
+            world.remove_semantic_annotation(semantic_annotation=unknown_object)
             world.add_semantic_annotation(
-                type(self.annotation)(
+                semantic_annotation=type(self.annotation)(
                     root=unknown_object.root, class_label=self.annotation.class_label
                 )
             )
@@ -415,7 +422,9 @@ class ObjectMatcher:
             body.
         """
         perceivable_objects = {}
-        for annotation in world.get_semantic_annotations_by_type(IsPerceivable):
+        for annotation in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=IsPerceivable
+        ):
             if not isinstance(annotation, HasRootBody):
                 continue
             perceivable_objects.setdefault(annotation.root.id, annotation)

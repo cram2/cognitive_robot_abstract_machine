@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""
+A Qt tool to edit the self-collision matrix of a robot: it loads a URDF, computes or
+loads the body pairs whose collisions need no check, shows the reason for each, and
+saves them as an SRDF.
+"""
 
 from __future__ import annotations
 
@@ -49,7 +54,7 @@ from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.world_entity import Body
 from krrood.patterns.called_positionally import called_positionally
 
@@ -103,21 +108,31 @@ class SelfCollisionMatrixInterface:
     MinimalRobot instance for computing self-collision matrix.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Start with a world that holds only a ``map`` body.
+        """
         self.world = World()
         with self.world.modify_world():
-            self.world.add_body(Body(name=PrefixedName("map")))
+            self.world.add_body(body=Body(name=PrefixedName(name="map")))
 
-    def load_urdf(self, *, urdf_path: str):
-        robot_world = URDFParser.from_file(urdf_path).create_world()
+    def load_urdf(self, *, urdf_path: str) -> None:
+        """
+        Replace the robot with the one of the URDF at ``urdf_path``, fixed to ``map``, with
+        an empty self-collision matrix, and publish markers of its collision shapes.
+        """
+        robot_world = URDFParser.from_file(file_path=urdf_path).create_world()
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
         with self.world.modify_world():
             self.world.clear()
-            self.world.add_body(map := Body(name=PrefixedName("map")))
+            self.world.add_body(body=(map_body := Body(name=PrefixedName(name="map"))))
             self.world.merge_world(
-                robot_world, FixedConnection(parent=map, child=robot_world.root)
+                other=robot_world,
+                root_connection=FixedConnection(
+                    parent=map_body, child=robot_world.root
+                ),
             )
-        self.robot = MinimalRobot.from_world(self.world)
+        self.robot = MinimalRobot.from_world(world=self.world)
         VizMarkerPublisher(
             _world=self.world,
             node=background_node.get_node(),
@@ -125,15 +140,19 @@ class SelfCollisionMatrixInterface:
         )
 
     def dye_all_bodies_white_transparent(self):
+        """
+        Dye the collision shapes of every body translucent white, and those of bodies
+        whose collisions are allowed translucent red.
+        """
         with self.world.modify_world():
             for body in self.world.bodies_with_collision:
                 for shape in body.collision.shapes:
                     if body in self.self_collision_matrix_rule.allowed_collision_bodies:
-                        shape.color = Color.from_rgba(
+                        shape.color = Color.from_red_green_blue(
                             red=1.0, green=0.0, blue=0.0, opacity=0.25
                         )
                         continue
-                    shape.color = Color.from_rgba(
+                    shape.color = Color.from_red_green_blue(
                         red=1.0, green=1.0, blue=1.0, opacity=0.5
                     )
 
@@ -150,9 +169,14 @@ class SelfCollisionMatrixInterface:
         ]
 
     def sort_bodies(self, *, body_a: Body, body_b: Body) -> tuple[Body, Body]:
+        """
+        :return: The two bodies in the order a collision check between them takes.
+        """
         if body_a == body_b:
             return body_a, body_b
-        collision_check = CollisionCheck.create_and_validate(body_a, body_b)
+        collision_check = CollisionCheck.create_and_validate(
+            body_a=body_a, body_b=body_b
+        )
         return collision_check.body_a, collision_check.body_b
 
     def get_reason_for_pair(
@@ -181,9 +205,13 @@ class SelfCollisionMatrixInterface:
                 reason=DisableCollisionReason.Unknown,
             )
 
-    def load_srdf(self, *, srdf_path: str):
+    def load_srdf(self, *, srdf_path: str) -> None:
+        """
+        Load the self-collision matrix of the SRDF at ``srdf_path``; every pair it allows
+        gets the reason :attr:`DisableCollisionReason.Unknown`.
+        """
         self.self_collision_matrix_rule = SelfCollisionMatrixRule.from_collision_srdf(
-            srdf_path, self.world
+            file_path=srdf_path, world=self.world
         )
         for collision_check in self.self_collision_matrix_rule.allowed_collision_pairs:
             self.set_reason_for_pair(
@@ -192,10 +220,14 @@ class SelfCollisionMatrixInterface:
                 reason=DisableCollisionReason.Unknown,
             )
 
-    def safe_srdf(self, *, file_path: str):
+    def safe_srdf(self, *, file_path: str) -> None:
+        """
+        Save the self-collision matrix, as the reasons in the table set it, as an SRDF at
+        ``file_path``.
+        """
         self._sync_reasons_to_collision_pairs()
         self.self_collision_matrix_rule.save_self_collision_matrix(
-            self.robot.name.name, file_path
+            robot_name=self.robot.name.name, file_name=file_path
         )
 
     def _sync_reasons_to_collision_pairs(self):
@@ -206,7 +238,9 @@ class SelfCollisionMatrixInterface:
         self.self_collision_matrix_rule.allowed_collision_pairs.clear()
         for (body_a, body_b), reason in self._reasons.items():
             if reason is not None:
-                collision_check = CollisionCheck.create_and_validate(body_a, body_b)
+                collision_check = CollisionCheck.create_and_validate(
+                    body_a=body_a, body_b=body_b
+                )
                 self.self_collision_matrix_rule.allowed_collision_pairs.add(
                     collision_check
                 )
@@ -217,13 +251,25 @@ class SelfCollisionMatrixInterface:
     def remove_body(self, *, body: Body):
         self.self_collision_matrix_rule.allowed_collision_bodies.add(body)
 
-    def add_pair(self, *, body_a: Body, body_b: Body, reason: DisableCollisionReason):
-        collision_check = CollisionCheck.create_and_validate(body_a, body_b)
+    def add_pair(
+        self, *, body_a: Body, body_b: Body, reason: DisableCollisionReason
+    ) -> None:
+        """
+        Stop checking collisions between the two bodies, for ``reason``.
+        """
+        collision_check = CollisionCheck.create_and_validate(
+            body_a=body_a, body_b=body_b
+        )
         self.self_collision_matrix_rule.allowed_collision_pairs.add(collision_check)
         self.set_reason_for_pair(body_a=body_a, body_b=body_b, reason=reason)
 
-    def remove_pair(self, *, body_a: Body, body_b: Body):
-        collision_check = CollisionCheck.create_and_validate(body_a, body_b)
+    def remove_pair(self, *, body_a: Body, body_b: Body) -> None:
+        """
+        Check collisions between the two bodies again.
+        """
+        collision_check = CollisionCheck.create_and_validate(
+            body_a=body_a, body_b=body_b
+        )
         self.self_collision_matrix_rule.allowed_collision_pairs.discard(collision_check)
         self.set_reason_for_pair(body_a=body_a, body_b=body_b, reason=None)
 
@@ -331,11 +377,16 @@ class CollisionMatrixTable(QTableWidget):
         self.get_cell(row=column, column=row).sync_reason()
 
     @called_positionally
-    def _table_item_callback(self, row, column):
+    def _table_item_callback(self, row: int, column: int) -> None:
+        """
+        Highlight the collision shapes of the two bodies of the clicked cell, after
+        resetting every body as
+        :meth:`SelfCollisionMatrixInterface.dye_all_bodies_white_transparent` does.
+        """
         body_a = self.table_id_to_body(index=row)
         body_b = self.table_id_to_body(index=column)
         color = reason_color_map[DisableCollisionReason.Unknown]
-        color_msg = Color.from_rgba(
+        color_msg = Color.from_red_green_blue(
             red=color[0] / 255.0,
             green=color[1] / 255.0,
             blue=color[2] / 255.0,
@@ -344,8 +395,8 @@ class CollisionMatrixTable(QTableWidget):
 
         with self.self_collision_matrix_interface.world.modify_world():
             self.self_collision_matrix_interface.dye_all_bodies_white_transparent()
-            body_a.collision.dye_shapes(color_msg)
-            body_b.collision.dye_shapes(color_msg)
+            body_a.collision.dye_shapes(color=color_msg)
+            body_b.collision.dye_shapes(color=color_msg)
 
     def add_table_item(self, *, row, column):
         checkbox = ReasonCheckBox(
