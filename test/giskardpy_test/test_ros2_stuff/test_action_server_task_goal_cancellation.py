@@ -1,7 +1,7 @@
 """
 The goal of an :class:`ActionServerTask` is cancelled when the task ends, pauses or is
-reset, tested against an in-process action server that holds goals until they are
-cancelled.
+reset, and the task observes the server's answer to it, tested against in-process action
+servers that hold goals until they are cancelled.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from enum import Enum, StrEnum, auto
 
 import pytest
 from json_msgs.action import JsonAction
+from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.action.server import ServerGoalHandle
 from rclpy.node import Node
@@ -28,10 +29,12 @@ from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.ros2_nodes.action_servers import (
     ActionServerTask,
+    NavigateActionServerTask,
     SentGoal,
 )
 from giskardpy.motion_statechart.ros_context import RosNodeAccess
 from krrood.patterns.called_positionally import called_positionally
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 
 from .test_client_presence import wait_until
@@ -46,6 +49,7 @@ class GoalTopic(StrEnum):
 
     HOLDING = "goal_holding_server"
     ANSWERING = "first_goal_answering_server"
+    NAVIGATION = "goal_holding_navigation_server"
 
 
 class UnansweredGoalTreatment(Enum):
@@ -204,7 +208,7 @@ class ResultObservingTask(
     ]
 ):
     """
-    Sends an empty goal and observes True once any result arrived.
+    Sends an empty goal and takes any result to report it reached, or not reached.
     """
 
     message_type: type[JsonAction] = field(default=JsonAction, kw_only=True)
@@ -212,16 +216,16 @@ class ResultObservingTask(
     The action the task sends its goal through.
     """
 
+    any_result_reports_goal_reached: bool = True
+    """
+    Whether the task takes any result the server sends to report the goal reached.
+    """
+
     def build_action_goal(self) -> None:
         self._action_goal = JsonAction.Goal()
 
-    def on_tick(self) -> ObservationStateValue:
-        """
-        :return: True once a result arrived, Unknown until then.
-        """
-        if self._result is None:
-            return ObservationStateValue.UNKNOWN
-        return ObservationStateValue.TRUE
+    def is_goal_reached(self, *, result: JsonAction.Result) -> bool:
+        return self.any_result_reports_goal_reached
 
 
 @dataclass(kw_only=True)
@@ -246,18 +250,21 @@ class GoalCancellationScenario:
     The ROS node the task's action client and the server live on.
     """
 
-    statechart: Statechart = field(
-        init=False,
-        default_factory=lambda: Statechart(context=StatechartContext(world=World())),
-    )
+    world: World = field(default_factory=World)
+    """
+    The world the statechart runs in.
+    """
+
+    statechart: Statechart = field(init=False)
     """
     The statechart the task runs in.
     """
 
     def __post_init__(self) -> None:
         """
-        Adds :attr:`task` to :attr:`statechart`.
+        Creates :attr:`statechart` in :attr:`world` and adds :attr:`task` to it.
         """
+        self.statechart = Statechart(context=StatechartContext(world=self.world))
         self.statechart.add_node(node=self.task)
 
     def add_server_monitor(
@@ -611,3 +618,96 @@ def test_the_result_of_a_goal_cancelled_before_acceptance_is_not_requested() -> 
     task.goal_response_callback(goal_response, sent_goal=goal)
 
     assert goal_handle.result_request_count == 0
+
+
+def test_a_rejected_goal_is_marked_rejected() -> None:
+    """
+    A goal the server rejected while the task pursued it is marked rejected.
+    """
+    goal = SentGoal()
+
+    goal.receive_goal_response(
+        goal_handle=GoalHandleCountingRequests(accepted=False),
+        record_response=lambda: None,
+    )
+
+    assert goal.is_rejected
+
+
+def test_a_goal_rejected_after_it_was_cancelled_is_not_marked_rejected() -> None:
+    """
+    A rejection that arrives after the task stopped pursuing the goal is ignored.
+    """
+    goal = SentGoal()
+    goal.cancel()
+
+    goal.receive_goal_response(
+        goal_handle=GoalHandleCountingRequests(accepted=False),
+        record_response=lambda: None,
+    )
+
+    assert not goal.is_rejected
+
+
+# %% observing the server's answer
+
+
+def test_a_result_that_does_not_report_the_goal_reached_is_observed_as_false(
+    answering_server: GoalHoldingServer, rclpy_node: Node
+) -> None:
+    """
+    A task whose result does not report its goal reached observes False.
+    """
+    task = ResultObservingTask(
+        action_topic=GoalTopic.ANSWERING, any_result_reports_goal_reached=False
+    )
+    scenario = GoalCancellationScenario(
+        task=task, server=answering_server, rclpy_node=rclpy_node
+    )
+
+    scenario.run_until(
+        condition=lambda: task.observation_state == ObservationStateValue.FALSE
+    )
+
+    assert task.observation_state == ObservationStateValue.FALSE
+
+
+@pytest.fixture
+def holding_navigation_server(rclpy_node: Node) -> Iterator[GoalHoldingServer]:
+    """
+    :return: A navigation server holding every goal it receives.
+    """
+    server = GoalHoldingServer(action=NavigateToPose)
+    action_server = server.serve(node=rclpy_node, action_topic=GoalTopic.NAVIGATION)
+    yield server
+    action_server.destroy()
+
+
+def test_a_navigation_task_observes_unknown_until_its_goal_is_answered(
+    holding_navigation_server: GoalHoldingServer,
+    prismatic_bot: World,
+    rclpy_node: Node,
+) -> None:
+    """
+    A navigation task whose goal the server holds observes Unknown.
+    """
+    task = NavigateActionServerTask(
+        action_topic=GoalTopic.NAVIGATION,
+        message_type=NavigateToPose,
+        target_pose=Pose3Dimensional.from_xyz_rpy(
+            x=1.0, reference_frame=prismatic_bot.root
+        ),
+        base_link=prismatic_bot.root,
+    )
+    scenario = GoalCancellationScenario(
+        task=task,
+        server=holding_navigation_server,
+        rclpy_node=rclpy_node,
+        world=prismatic_bot,
+    )
+
+    scenario.run_until(
+        condition=lambda: holding_navigation_server.received_goal_count >= 1
+    )
+
+    assert task.observation_state == ObservationStateValue.UNKNOWN

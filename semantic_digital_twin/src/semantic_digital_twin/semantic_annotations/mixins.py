@@ -91,9 +91,9 @@ from semantic_digital_twin.world_description.fill_level_connection import (
 )
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
-    Color,
     Scale,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
@@ -219,8 +219,12 @@ class HasRootKinematicStructureEntity(
         upper = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[1])
         return lower, upper
 
-    def __hash__(self):
-        return hash((self.__class__, self.root))
+    def identifying_entities(self) -> tuple[TKinematicStructureEntity]:
+        """
+        Unlike :meth:`SemanticAnnotation.identifying_entities`, only the root identifies
+        this annotation, so it stays the same annotation while its parts change.
+        """
+        return (self.root,)
 
     @classmethod
     @abstractmethod
@@ -1183,7 +1187,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if name is None:
             name = PrefixedName(name="region")
         if color is None:
-            color = Color.from_rgba(red=0.5, green=1.0, blue=0.5, opacity=0.5)
+            color = Color.from_red_green_blue(red=0.5, green=1.0, blue=0.5, opacity=0.5)
 
         shapes = boxes.to_shape_collection()
         shapes.dye_shapes(color=color)

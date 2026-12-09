@@ -11,8 +11,13 @@ from functools import cached_property
 
 import numpy as np
 import numpy.typing as npt
+from PIL import Image
 from trimesh import Trimesh
 from trimesh.util import concatenate
+from trimesh.visual.color import linear_to_srgb, srgb_to_linear, to_float
+from trimesh.visual.base import Visuals
+from trimesh.visual.material import PBRMaterial
+from trimesh.visual.texture import TextureVisuals
 from typing_extensions import Any, Self, Iterable, Iterator, Generic, TypeVar
 from typing_extensions import TYPE_CHECKING
 
@@ -28,8 +33,8 @@ from semantic_digital_twin.world_description.geometry import (
     AxisAlignedBox,
     PointT,
     VolumetricBoundingBox,
-    Color,
 )
+from krrood_image.color import Color
 
 BoxT = TypeVar("BoxT", bound=AxisAlignedBox)
 """
@@ -157,16 +162,87 @@ class ShapeCollection(SubclassJSONSerializer):
     def combined_mesh(self) -> Trimesh:
         """
         Combines all shapes into a single mesh, applying the respective transformations.
+        Shapes painted with the same texture image share it in the combined mesh.
+
+        .. warning:: The combined mesh shares the materials of textured shapes, so
+            changing its material in place changes the shape's material too.
 
         :return: A single Trimesh representing the combined collision geometry.
         """
         transformed_meshes = []
         for shape in self.shapes:
-            transform = shape.origin.to_np()
-            mesh = shape.mesh.copy()
-            mesh.apply_transform(transform)
+            shape_mesh = shape.mesh
+            mesh = shape_mesh.copy(include_visual=False)
+            mesh.visual = self._combinable_visual(visual=shape_mesh.visual)
+            mesh.apply_transform(shape.origin.to_np())
             transformed_meshes.append(mesh)
+        if len(transformed_meshes) == 1:
+            # trimesh copies a single mesh it is asked to combine, images included
+            return transformed_meshes[0]
         return concatenate(transformed_meshes)
+
+    @staticmethod
+    def _combinable_visual(*, visual: Visuals) -> Visuals:
+        """
+        :param visual: The visual of one shape's mesh, left unchanged.
+        :return: A visual of the same look that trimesh combines correctly with
+            others, sharing the texture images of ``visual`` unless its base colour
+            factor tints them.
+        """
+        if not isinstance(visual, TextureVisuals):
+            return visual.copy()
+        material = visual.material
+        if (
+            not isinstance(material, PBRMaterial)
+            or material.baseColorFactor is None
+            or material.baseColorTexture is None
+        ):
+            # a copied material copies its images, once per shape
+            return TextureVisuals(uv=visual.uv, material=material)
+        # trimesh multiplies texels by the factor's 0-255 values when it combines
+        # textures into one image, so the texture carries the tint instead of the factor
+        tinted_material = PBRMaterial(
+            name=material.name,
+            emissiveFactor=material.emissiveFactor,
+            emissiveTexture=material.emissiveTexture,
+            metallicFactor=material.metallicFactor,
+            roughnessFactor=material.roughnessFactor,
+            normalTexture=material.normalTexture,
+            occlusionTexture=material.occlusionTexture,
+            baseColorTexture=ShapeCollection._tinted_base_colour_texture(
+                material=material
+            ),
+            metallicRoughnessTexture=material.metallicRoughnessTexture,
+            doubleSided=material.doubleSided,
+            alphaMode=material.alphaMode,
+            alphaCutoff=material.alphaCutoff,
+        )
+        return TextureVisuals(uv=visual.uv, material=tinted_material)
+
+    @staticmethod
+    def _tinted_base_colour_texture(*, material: PBRMaterial) -> Image.Image:
+        """
+        :param material: A material with both a base colour texture and a base colour
+            factor, left unchanged.
+        :return: The base colour texture of ``material`` tinted by its base colour
+            factor as glTF defines it: the factor scales the texture's linear light and
+            its alpha. A white factor returns the texture itself.
+        """
+        factor = to_float(material.baseColorFactor)
+        texture = material.baseColorTexture
+        if np.all(factor == 1):
+            return texture
+        texels = to_float(np.asarray(texture.convert("RGBA")))
+        tinted_texels = np.concatenate(
+            [
+                linear_to_srgb(srgb_to_linear(texels[..., :3]) * factor[:3]),
+                texels[..., 3:] * factor[3:],
+            ],
+            axis=-1,
+        )
+        return Image.fromarray(
+            np.round(tinted_texels * np.iinfo(np.uint8).max).astype(np.uint8)
+        )
 
     def bounding_box_collection_at_origin(
         self, *, origin: HomogeneousTransformationMatrix3Dimensional

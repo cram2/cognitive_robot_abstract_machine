@@ -140,7 +140,7 @@ def pr2_and_bowl(simple_pr2_context):
         world.merge_world_at_pose(
             other=bowl_world,
             pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                2.4, 2.2, 1, reference_frame=world.root
+                x=2.4, y=2.2, z=1, reference_frame=world.root
             ),
         )
     annotation = Bowl(root=world.get_body_by_name(name="bowl.stl"))
@@ -161,7 +161,7 @@ def test_transporting_a_bowl_grasps_it_at_its_rim(pr2_and_bowl):
     transport = TransportAction.from_graspable_by_closest_grasps(
         graspable=bowl,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            5.0, 3.3, 0.75, reference_frame=world.root
+            x=5.0, y=3.3, z=0.75, reference_frame=world.root
         ),
         arm=robot.left_arm,
         context=context_of(robot_extensions(robot)),

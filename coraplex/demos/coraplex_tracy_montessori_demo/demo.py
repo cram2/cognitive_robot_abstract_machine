@@ -51,12 +51,12 @@ from semantic_digital_twin.world_description.contact import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Scale,
     Shape,
 )
+from krrood_image.color import NamedColor
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -112,12 +112,12 @@ class ShapeSortingPieceSet:
                     y=self.cube_edge_length,
                     z=self.piece_height,
                 ),
-                color=Color.CYAN(),
+                color=NamedColor.CYAN.color,
             ),
             HoleShape.CIRCLE: Cylinder(
                 width=self.cylinder_diameter,
                 height=self.piece_height,
-                color=Color.CYAN(),
+                color=NamedColor.CYAN.color,
             ),
             HoleShape.RECTANGLE: Box(
                 scale=Scale(
@@ -125,7 +125,7 @@ class ShapeSortingPieceSet:
                     y=self.rectangular_prism_length,
                     z=self.piece_height,
                 ),
-                color=Color.YELLOW(),
+                color=NamedColor.YELLOW.color,
             ),
             HoleShape.TRIANGLE: Mesh.triangular_prism(
                 side=self.triangular_prism_side, height=self.piece_height
@@ -377,9 +377,9 @@ class MontessoriScene:
                 child=self.board,
                 name=PrefixedName(name="shape_sorting_board_connection"),
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    self.board_x,
-                    self.board_y,
-                    self.table_top_z - self.shape_sorting_board.geometry.bottom,
+                    x=self.board_x,
+                    y=self.board_y,
+                    z=self.table_top_z - self.shape_sorting_board.geometry.bottom,
                 ),
             )
         )
@@ -417,9 +417,9 @@ class MontessoriScene:
                 child=body,
                 name=PrefixedName(name=f"{name.name}_connection"),
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    self.piece_row_x,
-                    row_y,
-                    self.table_top_z
+                    x=self.piece_row_x,
+                    y=row_y,
+                    z=self.table_top_z
                     + self.resting_clearance
                     + self.pieces.piece_height / 2,
                 ),
@@ -492,9 +492,9 @@ class ShapeSortingPlan:
             shape=hole
         ).bounds.center
         board_T_release = Pose3Dimensional.from_xyz_rpy(
-            center.x,
-            center.y,
-            self.scene.shape_sorting_board.geometry.lid_top
+            x=center.x,
+            y=center.y,
+            z=self.scene.shape_sorting_board.geometry.lid_top
             + self.release_height
             + self.scene.pieces.piece_height / 2,
             reference_frame=self.scene.board,

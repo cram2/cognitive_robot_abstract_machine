@@ -5,6 +5,7 @@ What can go wrong reading a causal graph or choosing an adjustment set from it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from typing_extensions import TYPE_CHECKING
 
@@ -184,6 +185,82 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
+
+
+class EdgeConstraintViolationKind(StrEnum):
+    """
+    How a graph learned without the required and forbidden edges can break them, the
+    tiers counting as the edges they forbid.
+    """
+
+    FORBIDDEN_DIRECTION = "directed a forbidden way"
+    """
+    A directed edge the tiers or the forbidden edges rule out.
+    """
+
+    REQUIRED_EDGE_MISSING = "required but not learned"
+    """
+    A required edge between nodes that are not adjacent, or directed the other way.
+    """
+
+    ADJACENCY_FORBIDDEN_BOTH_WAYS = "adjacent though forbidden both ways"
+    """
+    Two adjacent nodes, neither of which may cause the other.
+    """
+
+
+@dataclass(kw_only=True)
+class EdgeConstraintViolation:
+    """
+    One pair of nodes where a learned graph breaks the required or forbidden edges.
+    """
+
+    kind: EdgeConstraintViolationKind
+    """
+    How the graph breaks them.
+    """
+
+    first: str
+    """
+    The name of the cause the constraint or the graph names first.
+    """
+
+    second: str
+    """
+    The name of the other node.
+    """
+
+    def __str__(self) -> str:
+        """
+        :return: The pair as an edge from the first node, and how it breaks them.
+        """
+        return f"{self.first} → {self.second}: {self.kind}"
+
+
+@dataclass(kw_only=True)
+class LearnedGraphViolatesEdgeConstraints(ProbabilisticModelException):
+    """
+    Raised when the graph a search found breaks the required and forbidden edges applied
+    after it, so that it stands for no directed graph that keeps them.
+    """
+
+    violations: list[EdgeConstraintViolation]
+    """
+    Every pair where the graph breaks them.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The learned graph breaks the required and forbidden edges: "
+            + "; ".join(str(violation) for violation in self.violations)
+            + "."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Revise the required and forbidden edges or the tiers, or learn with the "
+            "Peter-Clark algorithm, whose search keeps them."
+        )
 
 
 @dataclass(kw_only=True)

@@ -80,6 +80,7 @@ from robokudo.io.exceptions import (
     UnsupportedDepthCompression,
     UnsupportedDepthEncoding,
 )
+from robokudo.io.frame_not_read import FrameNotRead
 from robokudo.types.camera import CameraObservation
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.utils.ros_frames import find_bodies_for_ros_frame, normalize_ros_frame_id
@@ -444,6 +445,21 @@ class CameraInterface(object):
         :param world: The world perception perceives into
         """
         raise NotImplementedError
+
+    def read_new_frame(self, *, world: World) -> CAS | FrameNotRead:
+        """
+        Read the frame this camera holds that no read has taken yet into a fresh CAS,
+        placing the camera in `world`.
+
+        :param world: The world perception perceives into.
+        :return: The CAS holding the frame, or why no frame was read.
+        """
+        if not self.has_new_data():
+            return FrameNotRead.NOTHING_NEW
+        cas = CAS()
+        if self.set_data(cas=cas, world=world) is False:
+            return FrameNotRead.REJECTED
+        return cas
 
 
 class ROSCameraInterface(CameraInterface):

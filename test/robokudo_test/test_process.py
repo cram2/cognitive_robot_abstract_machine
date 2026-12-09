@@ -546,7 +546,13 @@ class TestJoiningAWorldWithARobot:
         expected_pose = (
             shared.get_body_by_name(name=FrameName.CAMERA).global_transform.to_np()
             @ HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
-                *bounding_box.pose.translation, *bounding_box.pose.rotation
+                pos_x=bounding_box.pose.translation[0],
+                pos_y=bounding_box.pose.translation[1],
+                pos_z=bounding_box.pose.translation[2],
+                quat_x=bounding_box.pose.rotation[0],
+                quat_y=bounding_box.pose.rotation[1],
+                quat_z=bounding_box.pose.rotation[2],
+                quat_w=bounding_box.pose.rotation[3],
             ).to_np()
         )
 

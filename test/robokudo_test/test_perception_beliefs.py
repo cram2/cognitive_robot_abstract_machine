@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from threading import Thread
 
+import krrood_image.color
 import numpy as np
 import open3d as o3d
 import pytest
@@ -153,7 +154,7 @@ def add_perceivable_object(
     """
     world_body = world.get_body_by_name(name=PrefixedName(name=FrameName.WORLD))
     world_T_object = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        *position, yaw=yaw, reference_frame=world_body
+        x=position[0], y=position[1], z=position[2], yaw=yaw, reference_frame=world_body
     )
     body = Body(
         name=PrefixedName(name="perceivable_object"),
@@ -377,7 +378,7 @@ class TestNewObjects:
         cylinder = Cylinder(
             geometry=geometry.Cylinder(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    *cylinder_center
+                    x=cylinder_center[0], y=cylinder_center[1], z=cylinder_center[2]
                 ),
                 width=0.08,
                 height=0.12,
@@ -407,7 +408,7 @@ class TestNewObjects:
             Cylinder(
                 geometry=geometry.Cylinder(
                     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        *cylinder_center
+                        x=cylinder_center[0], y=cylinder_center[1], z=cylinder_center[2]
                     ),
                     width=0.08,
                     height=0.12,
@@ -436,7 +437,7 @@ class TestNewObjects:
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[Color.BLUE]
-        assert shape.color == geometry.Color.from_rgba(
+        assert shape.color == krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 

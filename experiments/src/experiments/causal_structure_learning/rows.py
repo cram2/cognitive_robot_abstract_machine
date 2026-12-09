@@ -24,6 +24,7 @@ from enum import StrEnum
 
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EquivalenceClassTooLarge,
+    LearnedGraphViolatesEdgeConstraints,
 )
 
 from experiments.experiment_definitions import ExperimentResult, RunStatus
@@ -39,6 +40,13 @@ class RefusalReason(StrEnum):
     EQUIVALENCE_CLASS_TOO_LARGE = EquivalenceClassTooLarge.__name__
     """
     The learned graph stands for more directed graphs than identification enumerates.
+    """
+
+    LEARNED_GRAPH_VIOLATES_EDGE_CONSTRAINTS = (
+        LearnedGraphViolatesEdgeConstraints.__name__
+    )
+    """
+    The graph the learner's search found breaks the required or forbidden edges.
     """
 
     @classmethod

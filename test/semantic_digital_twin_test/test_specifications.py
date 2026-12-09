@@ -111,7 +111,11 @@ from semantic_digital_twin.world_description.connection_properties import JointD
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
 )
-from semantic_digital_twin.world_description.geometry import Color, Scale, Box
+from semantic_digital_twin.world_description.geometry import (
+    Scale,
+    Box,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
@@ -2517,7 +2521,9 @@ def _door_on_hinge(world: World, name: str) -> Door:
         name=name,
         root_specification=Door.get_default_root_kinematic_structure_entity_specification(),
         parent_connection_specification=ScrewAxisConnectionSpecification(
-            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3Dimensional.Z()),
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z()
+            ),
             connection_T_child=_hinge_T_door(),
         ),
     ).spawn(world=world)
@@ -2626,7 +2632,7 @@ def test_entry_way_is_coextensive_with_the_door_leaf(empty_world):
 def test_entry_way_geometry_is_translucent_white(empty_world):
     with empty_world.modify_world():
         door = Door.create_with_new_body_in_world(name="door", world=empty_world)
-    assert door.entry_way.root.area[0].color == Color.from_rgba(
+    assert door.entry_way.root.area[0].color == Color.from_red_green_blue(
         red=1.0, green=1.0, blue=1.0, opacity=0.2
     )
 

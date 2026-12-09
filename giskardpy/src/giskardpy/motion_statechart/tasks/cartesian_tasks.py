@@ -63,7 +63,7 @@ from krrood_spatial_math.spatial_types import (
     Vector3Dimensional,
     SymbolicSpatialType,
 )
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -91,14 +91,14 @@ class CartesianTask(
         """
         :return: The color of the goal debug expression marker (green).
         """
-        return Color.from_rgba(red=0.0, green=1.0, blue=0.0, opacity=1.0)
+        return Color.from_red_green_blue(red=0.0, green=1.0, blue=0.0, opacity=1.0)
 
     @classproperty
     def CURRENT_COLOR(cls) -> Color:
         """
         :return: The color of the current debug expression marker (red).
         """
-        return Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0)
+        return Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0, opacity=1.0)
 
     @property
     def goal_binding_root(self) -> KinematicStructureEntity:
@@ -611,7 +611,7 @@ class CartesianPositionStraight(
         # scale normalizes in place, so the length has to be read before it
         line_length = root_V_line.norm()
         root_V_line.scale(a=1)
-        root_R_line = RotationMatrix.from_x_axis(root_V_line)
+        root_R_line = RotationMatrix.from_x_axis(x_vector=root_V_line)
         line_V_travelled = root_R_line.inverse().to_coordinate_change() @ (
             root_P_tip - root_P_line_start
         )
@@ -700,7 +700,7 @@ class CartesianOrientation(
             current=root_T_current,
         )
 
-        artifacts.error = sm.abs(root_R_current.rotational_distance(root_R_goal))
+        artifacts.error = sm.abs(root_R_current.rotational_distance(other=root_R_goal))
         return artifacts
 
 
@@ -838,7 +838,8 @@ class HoldLink(Task, HasKinematicChainParameter, ABC):
             name="orientation",
         )
         return (
-            sm.abs(root_R_tip.rotational_distance(root_R_tip_when_started)) <= threshold
+            sm.abs(root_R_tip.rotational_distance(other=root_R_tip_when_started))
+            <= threshold
         )
 
     def _hold_position(

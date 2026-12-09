@@ -7,6 +7,7 @@ from __future__ import annotations
 # %% Imports
 import logging
 from dataclasses import dataclass, replace
+from functools import partial
 from inspect import Parameter, signature
 from unittest.mock import Mock
 
@@ -21,7 +22,7 @@ from robokudo.annotators.collection_reader import (
     CollectionReaderParameters,
 )
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
-from robokudo.cas import CAS
+from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
@@ -74,6 +75,9 @@ def reader_pipeline() -> ReaderPipeline:
     Construct a single-reader pipeline without external camera services.
     """
     camera_interface = Mock(spec=CameraInterface)
+    camera_interface.read_new_frame.side_effect = partial(
+        CameraInterface.read_new_frame, camera_interface
+    )
     descriptor = CollectionReaderAnnotator.descriptor_type(
         parameters=CollectionReaderParameters.from_defaults(
             camera_configuration=BaseCameraConfig(interface_type="test"),
@@ -282,14 +286,45 @@ def test_collection_reader_reports_wait_threshold(
     ]
 
 
+def test_collection_reader_does_not_count_a_rejected_frame_as_missing_data(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    A frame the camera rejected arrived, so it does not bring the warning about missing
+    sensor data closer.
+    """
+    reader_pipeline.camera_interface.has_new_data.return_value = True
+    reader_pipeline.camera_interface.set_data.return_value = False
+
+    assert reader_pipeline.reader.update() == Status.RUNNING
+
+    assert reader_pipeline.reader.iterations_since_last_data == 0
+
+
 def test_collection_reader_requires_pipeline(reader_pipeline: ReaderPipeline) -> None:
     """
-    Acquisition without an owning pipeline fails before writing sensor data.
+    Acquisition without an owning pipeline fails without asking the camera for data.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = True
     reader_pipeline.pipeline.remove_child(reader_pipeline.reader)
     assert reader_pipeline.reader.update() == Status.FAILURE
-    reader_pipeline.camera_interface.set_data.assert_not_called()
+    reader_pipeline.camera_interface.read_new_frame.assert_not_called()
+
+
+def test_collection_reader_keeps_the_query_of_its_acquisition(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    A query the acquisition brought, such as a replayed one, wins over the current one.
+    """
+    acquired_query = Query()
+    reader_pipeline.camera_interface.has_new_data.return_value = True
+    reader_pipeline.camera_interface.set_data.side_effect = lambda cas, world: (
+        cas.set_ref(view_name=CASViews.QUERY, value=acquired_query)
+    )
+    reader_pipeline.pipeline.cas.query = Query()
+    assert reader_pipeline.reader.update() == Status.SUCCESS
+    assert reader_pipeline.pipeline.cas.query is acquired_query
 
 
 # %% Behavior-tree initialization

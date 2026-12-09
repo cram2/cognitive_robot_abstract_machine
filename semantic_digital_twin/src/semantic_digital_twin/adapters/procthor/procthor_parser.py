@@ -154,7 +154,7 @@ class ProcthorDoor:
         # In unity, doors are defined as holes in the wall, so we express them as children of walls.
         # This means we just need to translate them, and can assume no rotation
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            Point3Dimensional(0, -width_origin_center, height_origin_center)
+            point=Point3Dimensional(0, -width_origin_center, height_origin_center)
         )
 
     def _add_double_door_to_world(self, *, world: World) -> DoubleDoor:
@@ -410,7 +410,7 @@ class ProcthorWall:
         z_center = (self.z_coords[0] + self.z_coords[-1]) * 0.5
 
         world_T_wall = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x_center, 0, z_center, 0.0, yaw, 0
+            x=x_center, y=0, z=z_center, roll=0.0, pitch=yaw, yaw=0
         )
 
         return unity_to_semantic_digital_twin_transform(world_T_wall)
@@ -501,7 +501,7 @@ class ProcthorRoom:
         world_P_room = Point3Dimensional(self.z_center, -self.x_center, self.y_center)
 
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-            world_P_room
+            point=world_P_room
         )
 
     def add_to_world(self, *, world: World):
@@ -558,12 +558,12 @@ class ProcthorObject:
         obj_position = self.object_dict["position"]
         obj_rotation = self.object_dict["rotation"]
         world_T_obj = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            obj_position["x"],
-            obj_position["y"],
-            obj_position["z"],
-            math.radians(obj_rotation["x"]),
-            math.radians(obj_rotation["y"]),
-            math.radians(obj_rotation["z"]),
+            x=obj_position["x"],
+            y=obj_position["y"],
+            z=obj_position["z"],
+            roll=math.radians(obj_rotation["x"]),
+            pitch=math.radians(obj_rotation["y"]),
+            yaw=math.radians(obj_rotation["z"]),
         )
 
         return HomogeneousTransformationMatrix3Dimensional(

@@ -14,8 +14,7 @@ import cv2
 import numpy
 import py_trees
 import torch
-
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color, NamedColor
 from transformers import Owlv2ForObjectDetection, Owlv2Processor
 from typing_extensions import TYPE_CHECKING
 from ultralytics import SAM as SegmentAnythingModel
@@ -331,15 +330,15 @@ class OpenVocabularyObjectDetectionAnnotator(
         if not self.descriptor.parameters.precision_mode:
             return visualization
         palette = (
-            Color.BLUE(),
-            Color.GREEN(),
-            Color.RED(),
-            Color.MAGENTA(),
-            Color.CYAN(),
+            NamedColor.BLUE.color,
+            NamedColor.GREEN.color,
+            NamedColor.RED.color,
+            NamedColor.MAGENTA.color,
+            NamedColor.CYAN.color,
         )
         # Convert normalized RGB colors to OpenCV's byte-valued BGR.
         mask_colors = numpy.rint(
-            numpy.array([color.to_rgb()[::-1] for color in palette])
+            numpy.array([color.to_red_green_blue()[::-1] for color in palette])
             * numpy.iinfo(numpy.uint8).max
         ).astype(numpy.uint8)
         for index, object_hypothesis in enumerate(object_hypotheses):

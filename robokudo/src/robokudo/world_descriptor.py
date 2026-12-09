@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from krrood_image.color import Color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
@@ -20,7 +21,6 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     Scale,
@@ -59,10 +59,13 @@ class ObjectSpec:
     cylinder_height: float | None = None
     center_mesh: bool = True
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(
+        default_factory=lambda: Color.from_red_green_blue(
             red=0.1, green=0.2, blue=0.8, opacity=1.0
         )
     )
+    """
+    The color of the object's shapes.
+    """
 
 
 @dataclass(kw_only=True)
@@ -147,7 +150,7 @@ class BaseWorldDescriptor:
         center_y = (bb.min_y + bb.max_y) / 2
         center_z = (bb.min_z + bb.max_z) / 2
         mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -center_x, -center_y, -center_z, 0, 0, 0
+            x=-center_x, y=-center_y, z=-center_z, roll=0, pitch=0, yaw=0
         )
 
     def build_objects(

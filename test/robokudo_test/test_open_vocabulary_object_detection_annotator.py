@@ -9,6 +9,7 @@ import cv2
 import numpy
 import pytest
 import torch
+from krrood_image.color import Color, NamedColor
 from py_trees.common import Status
 from robokudo.annotators.open_vocabulary_object_detection_annotator import (
     DetectionResultField,
@@ -22,7 +23,6 @@ from robokudo.types.annotation import Classification
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.cv_helper import crop_image_roi
-from semantic_digital_twin.world_description.geometry import Color
 
 # %% NumPy image inputs
 
@@ -285,12 +285,12 @@ def test_predict_mask_returns_full_color_resolution_byte_mask(
     list(
         enumerate(
             (
-                Color.BLUE(),
-                Color.GREEN(),
-                Color.RED(),
-                Color.MAGENTA(),
-                Color.CYAN(),
-                Color.BLUE(),
+                NamedColor.BLUE.color,
+                NamedColor.GREEN.color,
+                NamedColor.RED.color,
+                NamedColor.MAGENTA.color,
+                NamedColor.CYAN.color,
+                NamedColor.BLUE.color,
             )
         )
     ),
@@ -317,7 +317,9 @@ def test_visualize_objects_draws_roi_mask_without_mutating_source(
     image_region = crop_image_roi(visualization, object_hypothesis.roi)
     numpy.testing.assert_array_equal(
         image_region[foreground] / numpy.iinfo(numpy.uint8).max,
-        numpy.broadcast_to(color.to_rgb()[::-1], image_region[foreground].shape),
+        numpy.broadcast_to(
+            color.to_red_green_blue()[::-1], image_region[foreground].shape
+        ),
     )
     numpy.testing.assert_array_equal(image, original_image)
 

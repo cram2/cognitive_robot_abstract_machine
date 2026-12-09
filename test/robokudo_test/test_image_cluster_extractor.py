@@ -6,12 +6,12 @@ from __future__ import annotations
 
 # %% Imports
 import numpy as np
+from krrood_image.color import Color
 from robokudo.annotators.image_cluster_extractor import (
     ColorName,
     ColorRangeBound,
     ImageClusterExtractor,
 )
-from semantic_digital_twin.world_description.geometry import Color
 
 # %% Normalized color bounds
 

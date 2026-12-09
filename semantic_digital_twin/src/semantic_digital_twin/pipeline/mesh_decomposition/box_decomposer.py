@@ -657,9 +657,9 @@ class BoxDecomposer(MeshDecomposer):
         return [
             Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    box.x,
-                    box.y,
-                    box.z,
+                    x=box.x,
+                    y=box.y,
+                    z=box.z,
                     reference_frame=mesh.origin.reference_frame,
                 ),
                 scale=box.scale,

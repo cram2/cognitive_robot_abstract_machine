@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 import trimesh
 from pathlib import Path
+from typing_extensions import Any
 
 from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.collision_checking import pybullet_collision_detector
@@ -220,7 +221,7 @@ def test_create_shape_from_geometry_shared_shape_does_not_leak_pose_between_worl
 
     box_a.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            5, 5, 5, reference_frame=box_a.parent_kinematic_structure_entity
+            x=5, y=5, z=5, reference_frame=box_a.parent_kinematic_structure_entity
         )
     )
     world_a.notify_state_change()
@@ -315,6 +316,34 @@ def test_mesh_in_a_file_bullet_cannot_read_collides_like_the_same_mesh_in_obj(
     ]
 
     assert bounds_of(glb_shape) == bounds_of(obj_shape)
+
+
+def test_a_collada_mesh_reaches_bullet_as_a_copy_in_obj(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Bullet's own COLLADA loader hangs on some files, such as a box of the AWS small
+    warehouse world, so it is never handed one.
+    """
+    monkeypatch.setattr(pybullet_collision_detector, "_shape_cache", {})
+    mesh = Mesh.from_trimesh(
+        mesh=trimesh.creation.box(extents=(1.0, 2.0, 3.0)),
+        file_type=MeshFileFormat.DAE,
+    )
+    loaded_files = []
+    load_convex_shape = pybullet_collision_detector.bullet.load_convex_shape
+
+    def record_loaded_file(file_name: str, **kwargs: Any) -> pb.CollisionShape:
+        loaded_files.append(file_name)
+        return load_convex_shape(file_name, **kwargs)
+
+    monkeypatch.setattr(
+        pybullet_collision_detector.bullet, "load_convex_shape", record_loaded_file
+    )
+
+    create_shape_from_geometry(geometry=mesh)
+
+    assert loaded_files == [convert_to_obj_and_save_in_tmp(mesh=mesh)]
 
 
 def test_a_cached_copy_of_a_mesh_is_not_taken_for_its_decomposition(

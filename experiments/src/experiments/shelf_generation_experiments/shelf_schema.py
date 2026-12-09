@@ -124,9 +124,9 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
         footprint_center_x = (minimum_bound[0] + maximum_bound[0]) / 2
         footprint_center_y = (minimum_bound[1] + maximum_bound[1]) / 2
         mesh.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            -footprint_center_x,
-            -footprint_center_y,
-            -minimum_bound[2],
+            x=-footprint_center_x,
+            y=-footprint_center_y,
+            z=-minimum_bound[2],
             reference_frame=body,
         )
         return mesh
@@ -184,9 +184,9 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
             )
         else:
             root_T_body = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                self.pose.x if x is None else x,
-                self.pose.y if y is None else y,
-                z,
+                x=self.pose.x if x is None else x,
+                y=self.pose.y if y is None else y,
+                z=z,
                 yaw=self.pose.yaw,
                 reference_frame=_parent,
                 child_frame=body,
@@ -252,9 +252,9 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
         half_x = (cos_yaw * footprint.x + sin_yaw * footprint.y) / 2
         half_y = (sin_yaw * footprint.x + cos_yaw * footprint.y) / 2
         origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            float(self.pose.x),
-            float(self.pose.y),
-            0.0,
+            x=float(self.pose.x),
+            y=float(self.pose.y),
+            z=0.0,
             reference_frame=reference_frame,
         )
         return VolumetricBoundingBox(
@@ -555,9 +555,9 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         origin_z = slab_top_z - mesh_bottom - 0.005
         body.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                object_.pose.x,
-                object_.pose.y,
-                origin_z,
+                x=object_.pose.x,
+                y=object_.pose.y,
+                z=origin_z,
                 yaw=object_.pose.yaw,
                 reference_frame=corpus,
             )
@@ -872,9 +872,9 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
                     world=world,
                     parent=corpus_body,
                     parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        object_.pose.x,
-                        object_.pose.y,
-                        slab_top_z,
+                        x=object_.pose.x,
+                        y=object_.pose.y,
+                        z=slab_top_z,
                         yaw=object_.pose.yaw,
                         reference_frame=corpus_body,
                     ),

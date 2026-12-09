@@ -150,7 +150,7 @@ plan = Sequence(
             arm=pr2.right_arm,
             graspable=milk,
             goal_pose=Pose3Dimensional.from_xyz_rpy(
-                4.2, 4.0, 1.0, reference_frame=world.root
+                x=4.2, y=4.0, z=1.0, reference_frame=world.root
             ),
         ),
     ]

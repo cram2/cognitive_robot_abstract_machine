@@ -696,7 +696,7 @@ def test_a_transformation_turns_a_vector_on_a_plane_without_shifting_it(
 
     vector_on_floor = Vector2Dimensional(
         1, 0, reference_frame=robot_base_frame
-    ).transform(floor_T_robot_base)
+    ).transform(target_frame_T_reference_frame=floor_T_robot_base)
 
     assert vector_on_floor.reference_frame is floor_frame
     assert np.allclose(coordinates(vector_on_floor.x, vector_on_floor.y), [0, 1])

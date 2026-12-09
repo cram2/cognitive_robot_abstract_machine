@@ -12,10 +12,9 @@ from timeit import default_timer
 import cv2
 import numpy as np
 import open3d
-
 from krrood.patterns.field_metadata import JSONMetadata
+from krrood_image.color import Color
 from py_trees.common import Status
-from semantic_digital_twin.world_description.geometry import Color
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator

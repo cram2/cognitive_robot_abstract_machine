@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from pytest import MonkeyPatch
 
 import numpy as np
+from krrood_image.color import NamedColor
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
@@ -30,7 +31,6 @@ from semantic_digital_twin.datastructures.camera_rendering import (
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color
 from sensor_msgs.msg import CameraInfo
 
 # %% Interface integration
@@ -145,7 +145,9 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
         depth_in_millimeters=np.full((2, 3), 1000, dtype=np.uint16),
         segmentation=np.full((2, 3), context.camera.root.index, dtype=np.int32),
         body_colors=[
-            BodyColorAssignment(color=Color.RED(), bodies=[context.camera.root])
+            BodyColorAssignment(
+                color=NamedColor.RED.color, bodies=[context.camera.root]
+            )
         ],
         camera_model=context.camera.camera_model,
     )
