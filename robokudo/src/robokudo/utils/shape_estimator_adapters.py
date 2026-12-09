@@ -4,6 +4,7 @@ Shape-specific adapters for fitted primitive results.
 
 from __future__ import annotations
 
+# %% Imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -24,7 +25,6 @@ from semantic_digital_twin.world_description.geometry import (
 from semantic_digital_twin.world_description.geometry import (
     Sphere as SemDTSphere,
 )
-from typing_extensions import Union
 
 from robokudo.types.annotation import Cuboid, Cylinder, Shape, Sphere
 from robokudo.utils.shape_fitting import (
@@ -46,12 +46,39 @@ class SphereFitParameters:
     """
 
     distance_threshold: float
+    """
+    Maximum point-to-surface distance for accepting an inlier.
+    """
+
     robust_loss: str
-    max_radius: float
-    max_radius_to_bbox_diagonal_ratio: float
-    max_radius_to_observed_extent_ratio: float
-    max_center_distance_to_bbox_diagonal_ratio: float
-    min_inlier_ratio: float
+    """
+    Loss applied to surface residuals during numerical fitting.
+    """
+
+    maximum_radius: float
+    """
+    Largest accepted radius of a fitted primitive.
+    """
+
+    maximum_radius_to_bounding_box_diagonal_ratio: float
+    """
+    Largest accepted radius relative to the observed bounding-box diagonal.
+    """
+
+    maximum_radius_to_observed_extent_ratio: float
+    """
+    Largest accepted sphere radius relative to the observed extent.
+    """
+
+    maximum_center_distance_to_bounding_box_diagonal_ratio: float
+    """
+    Largest accepted sphere-center offset relative to the bounding-box diagonal.
+    """
+
+    minimum_inlier_ratio: float
+    """
+    Smallest fraction of observed points a candidate must explain.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,16 +88,59 @@ class CylinderFitParameters:
     """
 
     distance_threshold: float
+    """
+    Maximum point-to-surface distance for accepting an inlier.
+    """
+
     robust_loss: str
-    max_radius: float
-    max_height: float
-    max_radius_to_bbox_diagonal_ratio: float
-    max_radius_to_cross_section_extent_ratio: float
-    max_axis_center_distance_to_bbox_diagonal_ratio: float
-    min_inlier_ratio: float
-    max_initializations: int
+    """
+    Loss applied to surface residuals during numerical fitting.
+    """
+
+    maximum_radius: float
+    """
+    Largest accepted radius of a fitted primitive.
+    """
+
+    maximum_height: float
+    """
+    Largest accepted cylinder height.
+    """
+
+    maximum_radius_to_bounding_box_diagonal_ratio: float
+    """
+    Largest accepted radius relative to the observed bounding-box diagonal.
+    """
+
+    maximum_radius_to_cross_section_extent_ratio: float
+    """
+    Largest accepted cylinder radius relative to the observed cross section.
+    """
+
+    maximum_axis_center_distance_to_bounding_box_diagonal_ratio: float
+    """
+    Largest accepted cylinder-axis offset relative to the bounding-box diagonal.
+    """
+
+    minimum_inlier_ratio: float
+    """
+    Smallest fraction of observed points a candidate must explain.
+    """
+
+    maximum_initializations: int
+    """
+    Upper limit on initial cylinder models considered during fitting.
+    """
+
     consensus_trials: int
+    """
+    Number of point subsets considered for cylinder consensus fitting.
+    """
+
     inlier_polishing_iterations: int
+    """
+    Number of refinements using the currently accepted cylinder inliers.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -80,15 +150,22 @@ class CuboidFitParameters:
     """
 
     distance_threshold: float
-    max_extent: float
-    min_inlier_ratio: float
+    """
+    Maximum point-to-surface distance for accepting an inlier.
+    """
+
+    maximum_extent: float
+    """
+    Largest accepted side length of a fitted cuboid.
+    """
+
+    minimum_inlier_ratio: float
+    """
+    Smallest fraction of observed points a candidate must explain.
+    """
 
 
-ShapeFitParameters = Union[
-    SphereFitParameters,
-    CylinderFitParameters,
-    CuboidFitParameters,
-]
+ShapeFitParameters = SphereFitParameters | CylinderFitParameters | CuboidFitParameters
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -207,6 +284,7 @@ class CuboidFitSummary(ShapeFitSummary):
         return (("extents", self.extents, None),)
 
 
+# %% Shape adapters
 class ShapeFitAdapter(ABC):
     """
     Shape-specific behavior for one fitted primitive type.
@@ -279,17 +357,17 @@ class SphereFitAdapter(ShapeFitAdapter):
             points=points,
             distance_threshold=fit_parameters.distance_threshold,
             robust_loss=fit_parameters.robust_loss,
-            max_radius=fit_parameters.max_radius,
+            max_radius=fit_parameters.maximum_radius,
             max_radius_to_bbox_diagonal_ratio=(
-                fit_parameters.max_radius_to_bbox_diagonal_ratio
+                fit_parameters.maximum_radius_to_bounding_box_diagonal_ratio
             ),
             max_radius_to_observed_extent_ratio=(
-                fit_parameters.max_radius_to_observed_extent_ratio
+                fit_parameters.maximum_radius_to_observed_extent_ratio
             ),
             max_center_distance_to_bbox_diagonal_ratio=(
-                fit_parameters.max_center_distance_to_bbox_diagonal_ratio
+                fit_parameters.maximum_center_distance_to_bounding_box_diagonal_ratio
             ),
-            min_inlier_ratio=fit_parameters.min_inlier_ratio,
+            min_inlier_ratio=fit_parameters.minimum_inlier_ratio,
         )
 
     def to_annotation(self, *, fit_result: FittedShape) -> Sphere:
@@ -374,19 +452,19 @@ class CylinderFitAdapter(ShapeFitAdapter):
             points=points,
             distance_threshold=fit_parameters.distance_threshold,
             robust_loss=fit_parameters.robust_loss,
-            max_radius=fit_parameters.max_radius,
-            max_height=fit_parameters.max_height,
+            max_radius=fit_parameters.maximum_radius,
+            max_height=fit_parameters.maximum_height,
             max_radius_to_bbox_diagonal_ratio=(
-                fit_parameters.max_radius_to_bbox_diagonal_ratio
+                fit_parameters.maximum_radius_to_bounding_box_diagonal_ratio
             ),
             max_radius_to_cross_section_extent_ratio=(
-                fit_parameters.max_radius_to_cross_section_extent_ratio
+                fit_parameters.maximum_radius_to_cross_section_extent_ratio
             ),
             max_axis_center_distance_to_bbox_diagonal_ratio=(
-                fit_parameters.max_axis_center_distance_to_bbox_diagonal_ratio
+                fit_parameters.maximum_axis_center_distance_to_bounding_box_diagonal_ratio
             ),
-            min_inlier_ratio=fit_parameters.min_inlier_ratio,
-            max_initializations=fit_parameters.max_initializations,
+            min_inlier_ratio=fit_parameters.minimum_inlier_ratio,
+            max_initializations=fit_parameters.maximum_initializations,
             consensus_trials=fit_parameters.consensus_trials,
             inlier_polishing_iterations=(fit_parameters.inlier_polishing_iterations),
         )
@@ -481,8 +559,8 @@ class CuboidFitAdapter(ShapeFitAdapter):
         return fit_cuboid(
             points=points,
             distance_threshold=fit_parameters.distance_threshold,
-            max_extent=fit_parameters.max_extent,
-            min_inlier_ratio=fit_parameters.min_inlier_ratio,
+            max_extent=fit_parameters.maximum_extent,
+            min_inlier_ratio=fit_parameters.minimum_inlier_ratio,
         )
 
     def to_annotation(self, *, fit_result: FittedShape) -> Cuboid:

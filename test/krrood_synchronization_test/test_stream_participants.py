@@ -16,27 +16,7 @@ from krrood_synchronization.stream_participants import LostMessages
 
 from .dataset.counter_peers import CounterPeer, CounterReading
 
-# %% fixtures
-
-
-@pytest.fixture
-def sender() -> CounterPeer:
-    """
-    A process that publishes counter readings.
-    """
-    return CounterPeer(
-        own_origin=MessageOrigin(sender=Sender(node_name="sender", process_id=1))
-    )
-
-
-@pytest.fixture
-def receiver() -> CounterPeer:
-    """
-    A process that receives the readings of others.
-    """
-    return CounterPeer(
-        own_origin=MessageOrigin(sender=Sender(node_name="receiver", process_id=2))
-    )
+# %% helpers
 
 
 def stream_position(*, publisher: CounterPeer, sequence_number: int) -> StreamPosition:

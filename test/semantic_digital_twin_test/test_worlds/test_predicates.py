@@ -1,3 +1,8 @@
+"""
+Tests for predicates over a world: contact, support, visibility from a camera and
+occlusion.
+"""
+
 from __future__ import annotations
 
 # %% Imports
@@ -56,11 +61,11 @@ from semantic_digital_twin.world_description.connections import (
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Scale,
-    Color,
     Mesh,
     Sphere,
     VolumetricBoundingBox,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.semantic_annotations.mixins import TKinematicStructureEntity
 from semantic_digital_twin.world_description.world_entity import (
@@ -151,7 +156,7 @@ def test_in_contact() -> None:
             yaw=0,
             reference_frame=b1,
         ),
-        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
+        color=Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0),
     )
     b1.collision = ShapeCollection(shapes=[collision1])
 
@@ -161,7 +166,7 @@ def test_in_contact() -> None:
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=0.9, y=0, z=0.0, roll=0, pitch=0, yaw=0, reference_frame=b2
         ),
-        color=Color.from_rgba(red=0.0, green=1.0, blue=0.0),
+        color=Color.from_red_green_blue(red=0.0, green=1.0, blue=0.0),
     )
     b2.collision = ShapeCollection(shapes=[collision2])
 
@@ -171,7 +176,7 @@ def test_in_contact() -> None:
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1.8, y=0, z=0.0, roll=0, pitch=0, yaw=0, reference_frame=b3
         ),
-        color=Color.from_rgba(red=0.0, green=0.0, blue=1.0),
+        color=Color.from_red_green_blue(red=0.0, green=0.0, blue=1.0),
     )
     b3.collision = ShapeCollection(shapes=[collision3])
 
@@ -201,7 +206,7 @@ def test_robot_in_contact(pr2_world_copy: World) -> None:
             z=0.5,
             reference_frame=body,
         ),
-        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
+        color=Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0),
     )
     body.collision = ShapeCollection(shapes=[collision1])
 
@@ -234,7 +239,7 @@ def test_get_visible_objects(pr2_world_copy: World) -> None:
             z=1.0,
             reference_frame=body,
         ),
-        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
+        color=Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0),
     )
     body.collision = ShapeCollection(shapes=[collision1])
 
@@ -550,7 +555,7 @@ def test_is_body_in_gripper(pr2_world_copy) -> None:
         origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             reference_frame=test_box
         ),
-        color=Color.from_rgba(red=1.0, green=0.0, blue=0.0),
+        color=Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0),
     )
     test_box.collision = ShapeCollection(shapes=[box_collision])
 

@@ -10,31 +10,30 @@ anything even when the camera-to-world transform was available.
 """
 
 # %% Imports
+from dataclasses import replace
 
 import numpy as np
 import open3d
 import pytest
-from dataclasses import replace
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
-
-# robokudo.pipeline must be imported before robokudo.annotators.outputs: importing
-# outputs first trips a circular import between it and robokudo.annotators.core.
-from robokudo.types.cv import ColorToDepthRatio
-import robokudo.pipeline
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.cas import CAS, CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.camera import CameraObservation
-from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+
+# robokudo.pipeline must be imported before robokudo.annotators.outputs: importing
+# outputs first trips a circular import between it and robokudo.annotators.core.
+from robokudo.types.cv import ColorToDepthRatio
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% Camera behavior
@@ -112,14 +111,14 @@ def crop_annotator_in_pipeline(cas_with_cloud_at_world_origin: CAS):
     A ``PointcloudCropAnnotator`` configured to crop relative to the world frame, wired
     up with just enough pipeline/blackboard state for ``update()`` to run.
     """
-    descriptor = PointcloudCropAnnotator.Descriptor()
+    descriptor = PointcloudCropAnnotator.descriptor_type()
     descriptor.parameters.relative_to_world = True
-    descriptor.parameters.min_x = -1.0
-    descriptor.parameters.max_x = 1.0
-    descriptor.parameters.min_y = -1.0
-    descriptor.parameters.max_y = 1.0
-    descriptor.parameters.min_z = 0.0
-    descriptor.parameters.max_z = 2.0
+    descriptor.parameters.minimum_x = -1.0
+    descriptor.parameters.maximum_x = 1.0
+    descriptor.parameters.minimum_y = -1.0
+    descriptor.parameters.maximum_y = 1.0
+    descriptor.parameters.minimum_z = 0.0
+    descriptor.parameters.maximum_z = 2.0
 
     pipeline = Pipeline("TestPipeline")
     pipeline.cas = cas_with_cloud_at_world_origin

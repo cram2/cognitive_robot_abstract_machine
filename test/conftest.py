@@ -40,6 +40,7 @@ try:
     from semantic_digital_twin.robots.garmi import Garmi
 except ImportError:
     Garmi = None
+from semantic_digital_twin.robots.franka_mobile_fr3_duo import FrankaMobileFR3Duo
 
 from .sampling import SAMPLING_SEED
 
@@ -131,8 +132,8 @@ from semantic_digital_twin.world_description.geometry import (
     Scale,
     Cylinder,
     Sphere,
-    Color,
 )
+from krrood_image.color import NamedColor
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
     Body,
@@ -486,6 +487,13 @@ def supported_abstract_robots():
         MMPDresden,
         DAiSy,
         Garmi,
+        # Its description is cloned by .github/docker/setup_workspace.py, so an image
+        # built before that clone was added does not have it.
+        *(
+            [FrankaMobileFR3Duo]
+            if FrankaMobileFR3Duo.is_description_installed()
+            else []
+        ),
     ]
 
 
@@ -1294,7 +1302,7 @@ def kitchen_environment_fixture():
             scale=Scale(x=0.10, y=0.10, z=0.10),
         )
         for color in apple.bodies[0].visual.shapes:
-            color.color = Color.RED()
+            color.color = NamedColor.RED.color
 
         orange = Orange.create_with_new_body_in_world(
             world=world,
@@ -1305,7 +1313,7 @@ def kitchen_environment_fixture():
             scale=Scale(x=0.10, y=0.10, z=0.10),
         )
         for color in orange.bodies[0].visual.shapes:
-            color.color = Color.ORANGE()
+            color.color = NamedColor.ORANGE.color
 
         banana1 = Banana.create_with_new_body_in_world(
             world=world,
@@ -1316,7 +1324,7 @@ def kitchen_environment_fixture():
             scale=Scale(x=0.10, y=0.10, z=0.60),
         )
         for color in banana1.bodies[0].visual.shapes:
-            color.color = Color.YELLOW()
+            color.color = NamedColor.YELLOW.color
 
         carrot = Carrot.create_with_new_body_in_world(
             world=world,
@@ -1327,7 +1335,7 @@ def kitchen_environment_fixture():
             scale=Scale(x=0.05, y=0.05, z=0.20),
         )
         for color in carrot.bodies[0].visual.shapes:
-            color.color = Color.ORANGE()
+            color.color = NamedColor.ORANGE.color
 
         lettuce = Lettuce.create_with_new_body_in_world(
             world=world,
@@ -1338,7 +1346,7 @@ def kitchen_environment_fixture():
             scale=Scale(x=0.15, y=0.15, z=0.10),
         )
         for color in lettuce.bodies[0].visual.shapes:
-            color.color = Color.GREEN()
+            color.color = NamedColor.GREEN.color
 
         banana = Banana.create_with_new_body_in_world(
             world=world,
@@ -1349,7 +1357,7 @@ def kitchen_environment_fixture():
             scale=Scale(x=0.20, y=0.05, z=0.05),
         )
         for color in banana.bodies[0].visual.shapes:
-            color.color = Color.YELLOW()
+            color.color = NamedColor.YELLOW.color
 
     fake_robot = Cylinder(width=0.45, height=1.5)
     shape_geometry = ShapeCollection(shapes=[fake_robot])

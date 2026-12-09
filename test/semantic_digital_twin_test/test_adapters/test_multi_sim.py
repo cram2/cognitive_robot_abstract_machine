@@ -45,12 +45,12 @@ from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Scale,
-    Color,
     Cylinder,
     Mesh,
     MeshFileFormat,
     Texture,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
@@ -234,7 +234,7 @@ def test_world_multi_sim_with_change(test_urdf_1_world):
         box = Box(
             origin=box_origin,
             scale=Scale(x=1.0, y=1.5, z=0.5),
-            color=Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0),
+            color=Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0, opacity=1.0),
         )
         new_body.collision = ShapeCollection(shapes=[box], reference_frame=new_body)
 
@@ -259,7 +259,7 @@ def test_world_multi_sim_with_change(test_urdf_1_world):
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=region
             ),
-            color=Color.from_rgba(red=0.0, green=1.0, blue=0.0, opacity=0.8),
+            color=Color.from_red_green_blue(red=0.0, green=1.0, blue=0.0, opacity=0.8),
         )
         region.area = ShapeCollection(shapes=[region_box], reference_frame=region)
 
@@ -985,7 +985,7 @@ def test_spawn_body_with_connections():
         box = Box(
             origin=box_origin,
             scale=Scale(x=0.4, y=0.4, z=1.0),
-            color=Color.from_rgba(red=0.9, green=0.9, blue=0.9, opacity=1.0),
+            color=Color.from_red_green_blue(red=0.9, green=0.9, blue=0.9, opacity=1.0),
         )
         spawn_body.collision = ShapeCollection(shapes=[box], reference_frame=spawn_body)
 
@@ -1001,7 +1001,7 @@ def test_spawn_body_with_connections():
         cylinder = Cylinder(
             width=0.2,
             height=0.1,
-            color=Color.from_rgba(red=0.9, green=0.1, blue=0.1, opacity=1.0),
+            color=Color.from_red_green_blue(red=0.9, green=0.1, blue=0.1, opacity=1.0),
         )
         spawn_left_shoulder_body.collision = ShapeCollection(
             shapes=[cylinder], reference_frame=spawn_left_shoulder_body
@@ -1040,7 +1040,7 @@ def test_spawn_body_with_connections():
         cylinder = Cylinder(
             width=0.2,
             height=0.1,
-            color=Color.from_rgba(red=0.9, green=0.1, blue=0.1, opacity=1.0),
+            color=Color.from_red_green_blue(red=0.9, green=0.1, blue=0.1, opacity=1.0),
         )
         spawn_right_shoulder_body.collision = ShapeCollection(
             shapes=[cylinder], reference_frame=spawn_right_shoulder_body
@@ -1203,7 +1203,9 @@ def test_world_sim_state_sync():
                         reference_frame=plane_body
                     ),
                     scale=Scale(x=2.0, y=2.0, z=plane_half_thickness * 2),
-                    color=Color.from_rgba(red=1.0, green=1.0, blue=0.0, opacity=1.0),
+                    color=Color.from_red_green_blue(
+                        red=1.0, green=1.0, blue=0.0, opacity=1.0
+                    ),
                 )
             ],
             reference_frame=plane_body,
@@ -1219,7 +1221,9 @@ def test_world_sim_state_sync():
                     scale=Scale(
                         x=box_half_size * 2, y=box_half_size * 2, z=box_half_size * 2
                     ),
-                    color=Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0),
+                    color=Color.from_red_green_blue(
+                        red=1.0, green=0.0, blue=0.0, opacity=1.0
+                    ),
                 )
             ],
             reference_frame=falling_box,
@@ -1594,6 +1598,45 @@ def test_a_collada_mesh_converted_by_an_earlier_build_is_not_reused_for_another_
     assert _compiled_mesh_extents(builder) == [pytest.approx([0.1] * 3)] * 2
 
 
+def _collada_resource(file_name: str) -> str:
+    """
+    :param file_name: The name of a COLLADA file among semantic_digital_twin's resources.
+    :return: The absolute path of that file.
+    """
+    return os.path.join(mjcf_dir, "..", "collada", file_name)
+
+
+def test_a_collada_mesh_declaring_its_unit_compiles_in_metres(tmp_path):
+    """
+    A Collada file measuring its cube as 100 across in centimetres compiles as a cube of
+    one metre, as the world reads it; MuJoCo reads the STL copy made of it, which states
+    no unit.
+    """
+    centimeter_cube = _collada_resource("centimeter_cube.dae")
+    world = _world_with_meshes(
+        visual_file=centimeter_cube, collision_file=centimeter_cube
+    )
+
+    builder = MujocoBuilder()
+    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+
+    assert _compiled_mesh_extents(builder) == [pytest.approx([1.0] * 3)] * 2
+
+
+def test_a_collada_mesh_declaring_no_unit_compiles_as_it_is_written(tmp_path):
+    """
+    A Collada file stating no unit has nothing to convert from, so its copy keeps the
+    numbers it is written in.
+    """
+    unitless_cube = _collada_resource("unitless_cube.dae")
+    world = _world_with_meshes(visual_file=unitless_cube, collision_file=unitless_cube)
+
+    builder = MujocoBuilder()
+    builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
+
+    assert _compiled_mesh_extents(builder) == [pytest.approx([100.0] * 3)] * 2
+
+
 @dataclass(kw_only=True)
 class BoxOnPlaneWorld:
     """
@@ -1637,7 +1680,9 @@ def _build_box_on_plane_world() -> BoxOnPlaneWorld:
                         reference_frame=ground_plane
                     ),
                     scale=Scale(x=2.0, y=2.0, z=0.1),
-                    color=Color.from_rgba(red=1.0, green=1.0, blue=0.0, opacity=1.0),
+                    color=Color.from_red_green_blue(
+                        red=1.0, green=1.0, blue=0.0, opacity=1.0
+                    ),
                 )
             ],
             reference_frame=ground_plane,
@@ -1654,7 +1699,9 @@ def _build_box_on_plane_world() -> BoxOnPlaneWorld:
                         reference_frame=box
                     ),
                     scale=Scale(x=0.2, y=0.2, z=0.2),
-                    color=Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0),
+                    color=Color.from_red_green_blue(
+                        red=1.0, green=0.0, blue=0.0, opacity=1.0
+                    ),
                 )
             ],
             reference_frame=box,
@@ -1872,7 +1919,9 @@ def test_prebuilt_world_multiple_free_bodies_start_at_authored_poses():
                         reference_frame=ground_plane
                     ),
                     scale=Scale(x=2.0, y=2.0, z=0.1),
-                    color=Color.from_rgba(red=1.0, green=1.0, blue=0.0, opacity=1.0),
+                    color=Color.from_red_green_blue(
+                        red=1.0, green=1.0, blue=0.0, opacity=1.0
+                    ),
                 )
             ],
             reference_frame=ground_plane,
@@ -1900,7 +1949,7 @@ def test_prebuilt_world_multiple_free_bodies_start_at_authored_poses():
                             y=box_half_size * 2,
                             z=box_half_size * 2,
                         ),
-                        color=Color.from_rgba(
+                        color=Color.from_red_green_blue(
                             red=0.9, green=0.3, blue=0.3, opacity=1.0
                         ),
                     )
@@ -2058,3 +2107,55 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
 
     fallen = 0.5 * 9.81 * duration.total_seconds() ** 2
     assert height == pytest.approx(1.0 - fallen, abs=0.01)
+
+
+# %% meshes over MuJoCo's face limit
+
+
+def _build_body_with_meshes(tmp_path, visual_mesh: str, collision_mesh: str):
+    """
+    :return: The model compiled from :func:`_world_with_meshes`.
+    """
+    builder = MujocoBuilder()
+    builder.build_world(
+        world=_world_with_meshes(visual_file=visual_mesh, collision_file=collision_mesh),
+        file_path=str(tmp_path / "scene.xml"),
+    )
+    return builder.spec.compile()
+
+
+def _write_sphere_mesh(directory, file_name: str, subdivisions: int) -> str:
+    """
+    :return: The path of a sphere mesh with ``20 * 4 ** subdivisions`` faces.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    mesh_file = str(directory / file_name)
+    trimesh.creation.icosphere(subdivisions=subdivisions).export(mesh_file)
+    return mesh_file
+
+
+def test_a_visual_mesh_over_mujocos_face_limit_is_decimated_below_it(tmp_path):
+    """
+    MuJoCo refuses an STL file with more faces than its limit; a visual mesh that has
+    more is drawn from a decimated copy, its collision mesh stays as it is.
+    """
+    visual = _write_sphere_mesh(tmp_path / "visual", "dense.stl", subdivisions=7)
+    collision = _write_sphere_mesh(tmp_path / "collision", "coarse.stl", 2)
+
+    model = _build_body_with_meshes(tmp_path, visual, collision)
+
+    face_counts = sorted(int(count) for count in model.mesh_facenum)
+    assert face_counts[0] == len(trimesh.load(collision).faces)
+    assert face_counts[1] <= MujocoBuilder.mesh_face_limit
+    assert face_counts[1] > MujocoBuilder.mesh_face_limit // 2
+
+
+def test_a_visual_mesh_within_mujocos_face_limit_is_left_as_it_is(tmp_path):
+    visual = _write_sphere_mesh(tmp_path / "visual", "fine.stl", subdivisions=5)
+    collision = _write_sphere_mesh(tmp_path / "collision", "coarse.stl", 2)
+
+    model = _build_body_with_meshes(tmp_path, visual, collision)
+
+    assert sorted(int(count) for count in model.mesh_facenum) == sorted(
+        [len(trimesh.load(collision).faces), len(trimesh.load(visual).faces)]
+    )

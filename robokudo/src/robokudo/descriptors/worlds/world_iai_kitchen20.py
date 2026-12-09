@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from robokudo.world_descriptor import BaseWorldDescriptor, ObjectSpec, RegionSpec
-from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.adapters.package_resolver import PackageUriResolver
 from semantic_digital_twin.world_description.geometry import Scale
+
+from robokudo.world_descriptor import BaseWorldDescriptor, ObjectSpec, RegionSpec
 
 
 class WorldDescriptor(BaseWorldDescriptor):

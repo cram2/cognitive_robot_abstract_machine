@@ -5,14 +5,13 @@ Configuration for rectified ROS stereo depth from any upstream processor.
 from __future__ import annotations
 
 # %% imports
-
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
 
+from krrood.patterns.classproperty import classproperty
 from rclpy.qos import ReliabilityPolicy
 
-from krrood.patterns.classproperty import classproperty
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import (
     StaticCameraTransformComponent,
