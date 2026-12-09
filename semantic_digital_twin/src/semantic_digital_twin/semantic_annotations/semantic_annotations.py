@@ -3194,12 +3194,11 @@ class Airplane(
     HasCockpitWindows,
 ):
     """
-    An aircraft with fixed wings, built from parts that are attached to its upper body or
-    to one another.
+    An aircraft with fixed wings, built from parts attached to its upper body or to one
+    another.
 
-    Its root is the upper shell of its hull, with the upright fin at its tail, which on
-    its own already is an airplane; a piece becomes one of its parts only once it is
-    attached.
+    Its root is the upper shell of its hull with the upright fin at its tail, which
+    alone already is an airplane; a piece becomes one of its parts only once attached.
     """
 
 
