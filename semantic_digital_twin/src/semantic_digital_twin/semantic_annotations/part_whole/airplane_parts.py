@@ -44,8 +44,7 @@ class HasWings(HasParts, Mixin):
         metadata=IsPartWholeRelationship().as_dict(),
     )
     """
-    The wings attached to the semantic annotation, at whichever height each of them
-    sits; its rear wings are never among them.
+    The wings attached to the semantic annotation, at whichever height each of them sits.
     """
 
 
