@@ -19,6 +19,8 @@ The pipeline implements the following functionality:
     perception capabilities as needed.
 """
 
+from __future__ import annotations
+
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.cluster_pose_pca import ClusterPosePCAAnnotator
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
@@ -27,12 +29,12 @@ from robokudo.annotators.plane import PlaneAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import PointCloudClusterExtractor
 from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.annotators.query import GenerateQueryResult, QueryAnnotator
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
-from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -91,20 +93,16 @@ class AnalysisEngine(AnalysisEngineInterface):
             camera="tiago"
         )
 
-        # pc_crop_config = PointcloudCropAnnotator.Descriptor()
-        # pc_crop_config.parameters.
-
         seq = Pipeline("ContPipeline")
         seq.add_children(
             [
                 pipeline_init(),
                 QueryAnnotator(),
                 CollectionReaderAnnotator(descriptor=tiago_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(),
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
-                # ClusterPoseBBAnnotator(),
                 ClusterPosePCAAnnotator(),
                 WorldUpdatingAnnotator(),
                 GenerateQueryResult(),

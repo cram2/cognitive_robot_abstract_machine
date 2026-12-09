@@ -1,12 +1,14 @@
 """
-Fixtures of the RoboKudo tests: ROS nodes, shared worlds, a clean blackboard and Mongo
-storage, and recorded RGB-D frames.
+Provide isolated RoboKudo state, recorded frames, and storage preservation checks.
 """
 
 from __future__ import annotations
 
-# %% Imports
+from ._perception_world import world_with_a_head_camera as world_with_a_head_camera
 
+from ._perception_world import SharedWorld as SharedWorld
+
+# %% Imports
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -16,22 +18,21 @@ from threading import Thread
 import py_trees
 import pytest
 import rclpy
+import robokudo.defs
+from py_trees.blackboard import Blackboard
 from pymongo import MongoClient
 from pymongo.errors import ServerSelectionTimeoutError
-from py_trees.blackboard import Blackboard
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
-from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.world_entity import Body
-
-import robokudo.defs
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 from robokudo.descriptors.camera_configs.config_mongodb_playback import (
     MongoCameraConfig,
 )
 from robokudo.identifier import BBIdentifier
+from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_entity import Body
 
 from ._perception_world import FrameName, SharedWorld, world_with_a_head_camera
 from .dataset.cup_on_counter import CupOnCounterRecording
@@ -81,7 +82,7 @@ class MongoStoragePreservationCheck:
             port=int(os.getenv("RK_MONGO_PORT", 27017)),
             serverSelectionTimeoutMS=self.connection_timeout_milliseconds,
         )
-        database_name = MongoCameraConfig().db_name
+        database_name = MongoCameraConfig().database_name
         try:
             if database_name not in mongo_client.list_database_names():
                 return MongoStorageSnapshot(

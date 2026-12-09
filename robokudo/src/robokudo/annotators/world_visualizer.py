@@ -4,14 +4,16 @@ World visualization for RoboKudo.
 This annotator visualizes predefined objects and regions from a world descriptor.
 """
 
+# %% Imports
 from __future__ import annotations
 
-import logging
+from dataclasses import dataclass, field
 from timeit import default_timer
 
 import numpy as np
 import open3d
 import py_trees
+
 from semantic_digital_twin.world_description.world_entity import Body, Region
 
 import robokudo.annotators.core
@@ -19,31 +21,48 @@ import robokudo.utils.annotator_helper
 import robokudo.utils.error_handling
 import robokudo.utils.o3d_helper
 from robokudo.cas import CASViews
+from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
+from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.utils.region import region_obb_in_camera_coordinates
 from robokudo.world_descriptor import PredefinedObject
 
-logger = logging.getLogger(__name__)
+# %% WorldVisualizer parameters
 
 
-class WorldVisualizer(robokudo.annotators.core.ThreadedAnnotator):
+@dataclass(kw_only=True)
+class WorldVisualizerParameters(AnnotatorParameters):
+    """Settings specific to this annotation operation."""
+
+    visualize_objects: bool = True
+    """Whether predefined object bounds are drawn in camera coordinates."""
+
+    visualize_regions: bool = True
+    """Whether semantic region bounds are drawn in camera coordinates."""
+
+
+# %% WorldVisualizer descriptor
+
+
+@dataclass(kw_only=True)
+class WorldVisualizerDescriptor(AnnotatorDescriptor[WorldVisualizerParameters]):
+    """Declarative configuration of :class:`WorldVisualizer`."""
+
+    parameters: WorldVisualizerParameters = field(
+        default_factory=WorldVisualizerParameters.from_defaults
+    )
+    """Effective settings initialized from application and annotator defaults."""
+
+
+# %% WorldVisualizer annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class WorldVisualizer(
+    robokudo.annotators.core.ThreadedAnnotator[WorldVisualizerDescriptor]
+):
     """
     Visualize predefined objects and regions from the shared world.
     """
-
-    class Descriptor(robokudo.annotators.core.BaseAnnotator.Descriptor):
-        class Parameters:
-            def __init__(self) -> None:
-                self.visualize_objects: bool = True
-                self.visualize_regions: bool = True
-
-        parameters = Parameters()
-
-    def __init__(
-        self,
-        name: str = "WorldVisualizer",
-        descriptor: WorldVisualizer.Descriptor | None = None,
-    ) -> None:
-        super().__init__(name=name, descriptor=descriptor)
 
     @staticmethod
     def _body_size(*, body: Body) -> np.ndarray | None:
@@ -84,7 +103,7 @@ class WorldVisualizer(robokudo.annotators.core.ThreadedAnnotator):
                 )
             )
         except KeyError as err:
-            logger.warning(
+            self.rk_logger.warning(
                 f"Couldn't find viewpoint in the common analysis structure: {err}"
             )
             return py_trees.common.Status.FAILURE

@@ -13,29 +13,30 @@ import logging
 from abc import ABC, abstractmethod
 
 from builtin_interfaces.msg import Time
-from geometry_msgs.msg import Vector3, PoseStamped
-from typing_extensions import TYPE_CHECKING, TypeVar, Generic
-
+from geometry_msgs.msg import PoseStamped, Vector3
 from robokudo_msgs.msg import ShapeSize
-from robokudo.utils.annotator_helper import transform_pose_from_camera_to_world
+from typing_extensions import TYPE_CHECKING, Generic, TypeVar
+
 from robokudo.types.annotation import (
-    PoseAnnotation,
-    StampedPoseAnnotation,
     Classification,
-    PositionAnnotation,
-    SemanticColor,
-    LocationAnnotation,
-    Sphere,
     Cuboid,
     Cylinder,
+    LocationAnnotation,
+    PoseAnnotation,
+    PositionAnnotation,
+    SemanticColor,
     Shape,
+    Sphere,
+    StampedPoseAnnotation,
     StampedPositionAnnotation,
 )
-from robokudo.types.cv import BoundingBox3D
 from robokudo.types.core import Annotation
+from robokudo.types.cv import BoundingBox3D
+from robokudo.utils.annotator_helper import transform_pose_from_camera_to_world
 
 if TYPE_CHECKING:
     from robokudo_msgs.msg import ObjectDesignator
+
     from robokudo.cas import CAS
 
 logger = logging.getLogger(__name__)

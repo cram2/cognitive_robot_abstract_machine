@@ -5,7 +5,6 @@ ROS image encoding names shared by RoboKudo sensor interfaces.
 from __future__ import annotations
 
 # %% Imports
-
 from enum import StrEnum
 
 # %% ROS image encodings
