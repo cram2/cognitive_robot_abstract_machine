@@ -20,6 +20,7 @@ from cramph.composites import (
     CompositeNodeChoosingItsChild,
 )
 from cramph.context import StatechartContext
+from cramph.data_types import ObservationStateValue
 from cramph.executor import Executor, ExecutorExtension, StatechartExecutor
 from cramph.monitors import CountTicks
 from cramph.node import EndStatechart, StatechartNode
@@ -213,6 +214,12 @@ class ServerAskingForAChild:
     document, so the states published name a node the client's copy does not hold.
     """
 
+    publishes_a_change_after_each_feedback: bool = False
+    """
+    Whether every feedback names a change that is published only after it, so the copy
+    lacks what each feedback reports while it receives every change.
+    """
+
     feedback_period: timedelta = timedelta(seconds=1)
     """
     How long the feedback is repeated before the goal is aborted.
@@ -270,24 +277,41 @@ class ServerAskingForAChild:
         [choosing_node] = running.get_nodes_by_type(
             node_type=CompositeNodeChoosingItsChild
         )
-        position = StreamPosition(
-            origin=synchronizer.origin,
-            sequence_number=synchronizer.published_sequence_number + self.updates_lost,
+        changes_ahead = self.updates_lost + int(
+            self.publishes_a_change_after_each_feedback
         )
-        feedback = JsonAction.Feedback(
-            feedback=json.dumps(
-                {
-                    StatechartPayloadKey.GOAL_ID: self.action_server.goal_id,
-                    MotionStatechartPayloadKey.WAITING_FOR_CHILD: {
-                        choosing_node._node_id: len(choosing_node.children)
-                    },
-                    MotionStatechartPayloadKey.STATECHART_POSITION: to_json(position),
-                }
-            )
-        )
+        feedback_count = 0
         feedback_deadline = monotonic() + self.feedback_period.total_seconds()
         while monotonic() < feedback_deadline:
-            self.action_server.send_feedback(message=feedback)
+            position = StreamPosition(
+                origin=synchronizer.origin,
+                sequence_number=synchronizer.published_sequence_number + changes_ahead,
+            )
+            self.action_server.send_feedback(
+                message=JsonAction.Feedback(
+                    feedback=json.dumps(
+                        {
+                            StatechartPayloadKey.GOAL_ID: self.action_server.goal_id,
+                            MotionStatechartPayloadKey.WAITING_FOR_CHILD: {
+                                choosing_node._node_id: len(choosing_node.children)
+                            },
+                            MotionStatechartPayloadKey.STATECHART_POSITION: to_json(
+                                position
+                            ),
+                        }
+                    )
+                )
+            )
+            feedback_count += 1
+            sleep(self.feedback_interval.total_seconds())
+            if not self.publishes_a_change_after_each_feedback:
+                continue
+            running.observation_state[choosing_node] = (
+                ObservationStateValue.TRUE
+                if feedback_count % 2
+                else ObservationStateValue.FALSE
+            )
+            synchronizer.publish_changes(tick_count=feedback_count)
             sleep(self.feedback_interval.total_seconds())
         self.action_server.outcome = GoalOutcome.ABORTED
         self.action_server.result_message = JsonAction.Result(result=json.dumps({}))
@@ -577,6 +601,30 @@ def test_a_copy_that_does_not_catch_up_with_what_giskard_reports_fails_the_goal(
     )
 
     with pytest.raises(GiskardStatechartUpdateNotReceivedError):
+        client_with_a_choosing_node.executor.execute()
+    server.close()
+
+
+def test_a_copy_that_receives_every_change_after_its_feedback_keeps_the_goal_running(
+    giskard_command_server: ActionServerHandler,
+    client_with_a_choosing_node: ClientWithAChoosingNode,
+) -> None:
+    """
+    While Giskard keeps changing the statechart, each feedback may name a change that is
+    still on its way, so the copy can lack what every feedback reports without lagging.
+    """
+    client_with_a_choosing_node.executor.statechart_update_timeout = timedelta(
+        seconds=0.5
+    )
+    server = ServerAskingForAChild(
+        action_server=giskard_command_server,
+        statechart=client_with_a_choosing_node.executor.statechart,
+        publishes_a_change_after_each_feedback=True,
+        feedback_period=timedelta(seconds=2),
+        feedback_interval=timedelta(seconds=0.1),
+    )
+
+    with pytest.raises(ExecutionAbortedException):
         client_with_a_choosing_node.executor.execute()
     server.close()
 
