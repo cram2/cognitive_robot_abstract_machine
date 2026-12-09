@@ -16,28 +16,28 @@ if TYPE_CHECKING:
     from semantic_digital_twin.robots.robot_part_mixins import RobotPartMixin
     from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
-# %% spheres saved with a robot
+# %% collision spheres of a robot
 
 
 @dataclass(kw_only=True)
 class MissingCollisionSpheresError(UsageError):
     """
-    Raised when the spheres of a robot are needed, but none are saved for it.
+    Raised when the collision spheres of a robot are needed, but none of its links has
+    any.
     """
 
     robot: AbstractRobot
     """
-    The robot without saved spheres.
+    The robot without collision spheres.
     """
 
     def error_message(self) -> str:
-        return f"No collision spheres are saved for {type(self.robot).__name__}."
+        return f"No link of {type(self.robot).__name__} has collision spheres."
 
     def suggest_correction(self) -> str:
         return (
             "Save spheres for its links in an SRDF file and return its path from "
-            "srdf_file, or add a SubstituteSpheresInExternalChecks rule with your own "
-            "spheres."
+            "srdf_file, or give its links spheres with Body.update_collision_spheres."
         )
 
 

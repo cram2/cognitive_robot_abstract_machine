@@ -21,7 +21,6 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
 from semantic_digital_twin.collision_checking.collision_spheres import (
-    CollisionSphere,
     SphereSubstitution,
 )
 from semantic_digital_twin.exceptions import (
@@ -170,8 +169,7 @@ class CollisionMatrix:
 
     sphere_substitutions: list[SphereSubstitution] = field(default_factory=list)
     """
-    The spheres standing in for bodies, where a later substitution takes precedence over
-    an earlier one.
+    The checks in which bodies are checked by their collision spheres.
 
     .. note:: A detector that cannot check spheres checks the exact shapes instead.
     """
@@ -179,22 +177,21 @@ class CollisionMatrix:
     def __post_init__(self):
         self.sort_bodies()
 
-    def find_spheres(
+    def is_checked_by_spheres(
         self, *, body: Body, collision_check: CollisionCheck
-    ) -> list[CollisionSphere]:
+    ) -> bool:
         """
         :param body: One of the two bodies of `collision_check`.
         :param collision_check: A check of this matrix.
-        :return: The spheres standing in for `body` in this check, empty if it keeps its
-            exact shape.
+        :return: Whether the collision spheres of `body` stand in for its exact shape in
+            this check.
         """
-        for substitution in reversed(self.sphere_substitutions):
-            spheres = substitution.find_spheres(
+        return any(
+            substitution.is_checked_by_spheres(
                 body=body, collision_check=collision_check
             )
-            if spheres:
-                return spheres
-        return []
+            for substitution in self.sphere_substitutions
+        )
 
     def sort_bodies(self):
         for collision in self.collision_checks:

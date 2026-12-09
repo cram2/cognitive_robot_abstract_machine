@@ -125,6 +125,7 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedom,
 )
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.geometry import (
     Scale,
     VolumetricBoundingBox,
@@ -1431,7 +1432,8 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
     def srdf_file(cls) -> Path | None:
         """
         :return: The SRDF file holding the :class:`RobotCollisionSpheres` of this robot,
-            or None if no spheres are saved for it.
+            which its links are given when it is created, or None if no spheres are
+            saved for it.
         """
         return None
 
@@ -1439,37 +1441,47 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         self, *, max_avoided_collisions: int = 4
     ) -> None:
         """
-        Check the links of this robot that have saved spheres by these spheres, wherever
-        they are checked against bodies outside of it.
+        Check the links of this robot that have collision spheres by these spheres,
+        wherever they are checked against bodies outside of it.
 
         :param max_avoided_collisions: How many collisions each of these links avoids at
             once. This also applies to collisions of the robot with itself.
-        :raises MissingCollisionSpheresError: If no spheres are saved for this robot.
+        :raises MissingCollisionSpheresError: If no link of this robot has collision
+            spheres.
         """
-        if self.srdf_file is None:
-            raise MissingCollisionSpheresError(robot=self)
-        saved_spheres = RobotCollisionSpheres.from_srdf(path=self.srdf_file)
-        if not saved_spheres.spheres_of_links:
-            raise MissingCollisionSpheresError(robot=self)
-        spheres_of_bodies = {
-            self._world.get_body_in_branch_by_name(
-                branch_root=self.root, name=link_name
-            ): spheres
-            for link_name, spheres in saved_spheres.spheres_of_links.items()
+        bodies_with_spheres = {
+            body for body in self.bodies_with_collision if body.collision_spheres
         }
+        if not bodies_with_spheres:
+            raise MissingCollisionSpheresError(robot=self)
         collision_manager = self._world.collision_manager
         collision_manager.add_default_rule(
-            rule=SubstituteSpheresInExternalChecks(
-                robot=self, spheres_of_bodies=spheres_of_bodies
-            )
+            rule=SubstituteSpheresInExternalChecks(robot=self)
         )
         collision_manager.extend_max_avoided_bodies_rules(
             rules=[
                 MaxAvoidedCollisionsOverride(
-                    value=max_avoided_collisions, bodies=set(spheres_of_bodies)
+                    value=max_avoided_collisions, bodies=bodies_with_spheres
                 )
             ]
         )
+
+    def _setup_collision_spheres(self) -> None:
+        """
+        Give the links of this robot the collision spheres its :attr:`srdf_file` saves
+        for them.
+        """
+        if self.srdf_file is None:
+            return
+        saved_spheres = RobotCollisionSpheres.from_srdf(path=self.srdf_file)
+        for link_name, spheres in saved_spheres.spheres_of_links.items():
+            self._world.get_body_in_branch_by_name(
+                branch_root=self.root, name=link_name
+            ).update_collision_spheres(
+                collision_spheres=ShapeCollection(
+                    shapes=[sphere.to_sphere() for sphere in spheres]
+                )
+            )
 
     @classmethod
     def from_description(cls) -> Self:
@@ -1535,6 +1547,7 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
                     joint_states=robot_part.setup_joint_states()
                 )
                 robot_part._setup_servos()
+            self._setup_collision_spheres()
             self._setup_collision_rules()
             self._setup_velocity_limits()
             return self

@@ -82,7 +82,6 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
     SubstituteSpheresInExternalChecks,
 )
-from semantic_digital_twin.collision_checking.collision_spheres import CollisionSphere
 from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -109,6 +108,7 @@ from semantic_digital_twin.world_description.geometry import (
     Cylinder,
     Box,
     Scale,
+    Sphere,
 )
 from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
@@ -207,21 +207,20 @@ def test_external_collision_avoidance(
 @pytest.fixture()
 def wide_sphere_rule(cylinder_bot_world: World) -> SubstituteSpheresInExternalChecks:
     """
-    :return: A rule putting one sphere in place of the bot that reaches further out than
-        its exact shape.
+    :return: A rule checking the bot by its collision sphere, after giving it one that
+        reaches further out than its exact shape.
     """
     bot = cylinder_bot_world.get_body_by_name(name="bot")
+    with cylinder_bot_world.modify_world():
+        bot.update_collision_spheres(
+            collision_spheres=ShapeCollection(
+                shapes=[Sphere(radius=2 * bot.collision.shapes[0].radius)]
+            )
+        )
     return SubstituteSpheresInExternalChecks(
         robot=cylinder_bot_world.get_semantic_annotations_by_type(
             semantic_annotation_type=AbstractRobot
-        )[0],
-        spheres_of_bodies={
-            bot: [
-                CollisionSphere(
-                    x=0.0, y=0.0, z=0.0, radius=2 * bot.collision.shapes[0].radius
-                )
-            ]
-        },
+        )[0]
     )
 
 
@@ -281,7 +280,7 @@ def test_external_collision_avoidance_keeps_spheres_out_of_the_buffer_zone(
     """
     bot = cylinder_bot_world.get_body_by_name(name="bot")
     avoidance_rule = environment_rule(cylinder_bot_world)
-    (sphere,) = wide_sphere_rule.spheres_of_bodies[bot]
+    (sphere,) = bot.collision_spheres
     reach = sphere.radius - bot.collision.shapes[0].radius
 
     drive_bot_at_environment(
@@ -308,7 +307,7 @@ def test_a_sphere_in_collision_cancels_the_motion(
     """
     surface_of_environment = 0.75
     bot = cylinder_bot_world.get_body_by_name(name="bot")
-    (sphere,) = wide_sphere_rule.spheres_of_bodies[bot]
+    (sphere,) = bot.collision_spheres
     between_sphere_and_exact_shape = (
         sphere.radius + bot.collision.shapes[0].radius
     ) / 2

@@ -1,5 +1,6 @@
 """
-Spheres that stand in for the collision shapes of bodies.
+Spheres that stand in for the collision shapes of bodies, and the SRDF elements that
+save them.
 """
 
 from __future__ import annotations
@@ -8,8 +9,13 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from lxml import etree
 from typing_extensions import TYPE_CHECKING, Self
+
+from semantic_digital_twin.world_description.geometry import Sphere
 
 if TYPE_CHECKING:
     from semantic_digital_twin.collision_checking.collision_matrix import (
@@ -57,13 +63,14 @@ class SphereAttribute(StrEnum):
     """
 
 
-# %% spheres of one body
+# %% spheres of one link, as an SRDF file saves them
 
 
 @dataclass(kw_only=True, frozen=True)
 class CollisionSphere:
     """
-    A sphere that stands in for a part of a body.
+    A sphere that stands in for a part of a link, as a :attr:`SphereElement.SPHERE` of
+    an SRDF file saves it.
     """
 
     x: float
@@ -104,15 +111,26 @@ class CollisionSphere:
         element.set(SphereAttribute.RADIUS, str(self.radius))
         return element
 
+    def to_sphere(self) -> Sphere:
+        """
+        :return: The sphere as a shape, whose origin has no reference frame yet.
+        """
+        return Sphere(
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=self.x, y=self.y, z=self.z
+            ),
+            radius=self.radius,
+        )
 
-# %% spheres in place of the bodies of a group
+
+# %% checks in which spheres stand in for bodies
 
 
 @dataclass(kw_only=True)
 class SphereSubstitution:
     """
-    Spheres that stand in for bodies of a group when these are checked against bodies
-    outside of that group.
+    Checks bodies of a group by their :attr:`~...world_entity.Body.collision_spheres`
+    when these are checked against bodies outside of that group.
     """
 
     group: set[Body] = field(default_factory=set)
@@ -120,23 +138,20 @@ class SphereSubstitution:
     The bodies that are checked against one another by their exact shapes.
     """
 
-    spheres_of_bodies: dict[Body, list[CollisionSphere]] = field(default_factory=dict)
-    """
-    The spheres standing in for each body; a body that is missing keeps its exact shape.
-    """
-
-    def find_spheres(
+    def is_checked_by_spheres(
         self, *, body: Body, collision_check: CollisionCheck
-    ) -> list[CollisionSphere]:
+    ) -> bool:
         """
         :param body: One of the two bodies of `collision_check`.
         :param collision_check: The check `body` is part of.
-        :return: The spheres standing in for `body` in this check, empty if it keeps its
-            exact shape.
+        :return: Whether its spheres stand in for `body` in this check, which a body
+            without spheres never does.
         """
-        if self.group.issuperset(collision_check.bodies()) or body not in self.group:
-            return []
-        return self.spheres_of_bodies.get(body, [])
+        return (
+            body in self.group
+            and not self.group.issuperset(collision_check.bodies())
+            and len(body.collision_spheres) > 0
+        )
 
 
 # %% spheres saved with a robot

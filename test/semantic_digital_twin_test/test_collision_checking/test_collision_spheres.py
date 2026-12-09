@@ -1,6 +1,6 @@
 """
-Spheres that stand in for the bodies of a robot when these are checked against bodies
-outside of it.
+Collision spheres of bodies, and the rule that checks a robot by them when its bodies
+are checked against bodies outside of it.
 """
 
 from __future__ import annotations
@@ -64,38 +64,43 @@ def lower_sphere() -> CollisionSphere:
 
 
 @pytest.fixture()
-def sphere_rule(
-    cylinder_bot_world: World,
-    upper_sphere: CollisionSphere,
-    lower_sphere: CollisionSphere,
-) -> SubstituteSpheresInExternalChecks:
+def sphere_rule(cylinder_bot_world: World) -> SubstituteSpheresInExternalChecks:
     """
-    :return: The rule putting both spheres in place of the robot of
-        `cylinder_bot_world`, which is not in force yet.
+    :return: The rule checking the robot of `cylinder_bot_world` by its collision
+        spheres, which is not in force yet.
     """
     robot = cylinder_bot_world.get_semantic_annotations_by_type(
         semantic_annotation_type=MinimalRobot
     )[0]
-    return SubstituteSpheresInExternalChecks(
-        robot=robot,
-        spheres_of_bodies={
-            cylinder_bot_world.get_body_by_name(name="bot"): [
-                upper_sphere,
-                lower_sphere,
-            ]
-        },
+    return SubstituteSpheresInExternalChecks(robot=robot)
+
+
+def update_collision_spheres(world: World, *, spheres: list[CollisionSphere]) -> None:
+    """
+    Give the robot body of `world` these collision spheres.
+    """
+    world.get_body_by_name(name="bot").update_collision_spheres(
+        collision_spheres=ShapeCollection(
+            shapes=[sphere.to_sphere() for sphere in spheres]
+        )
     )
 
 
 @pytest.fixture()
 def sphere_world(
-    cylinder_bot_world: World, sphere_rule: SubstituteSpheresInExternalChecks
+    cylinder_bot_world: World,
+    sphere_rule: SubstituteSpheresInExternalChecks,
+    upper_sphere: CollisionSphere,
+    lower_sphere: CollisionSphere,
 ) -> World:
     """
-    :return: `cylinder_bot_world` with everything within 10 m of the robot checked, and
-        `sphere_rule` in force.
+    :return: `cylinder_bot_world` with both spheres on the robot body, everything within
+        10 m of the robot checked, and `sphere_rule` in force.
     """
     with cylinder_bot_world.modify_world():
+        update_collision_spheres(
+            cylinder_bot_world, spheres=[upper_sphere, lower_sphere]
+        )
         cylinder_bot_world.collision_manager.extend_default_rules(
             rules=[
                 AvoidExternalCollisions(
@@ -288,6 +293,45 @@ def test_rolling_back_the_rule_restores_the_exact_shapes(sphere_world: World):
     assert collision_manager.collision_matrix.sphere_substitutions == []
 
 
+def test_rolling_back_collision_spheres_removes_them(cylinder_bot_world: World):
+    """
+    Collision spheres given to a body are part of the world's modification history.
+    """
+    with cylinder_bot_world.modify_world():
+        update_collision_spheres(
+            cylinder_bot_world, spheres=[CollisionSphere(x=0, y=0, z=0, radius=0.1)]
+        )
+
+    cylinder_bot_world.rollback_modification_blocks()
+
+    assert len(cylinder_bot_world.get_body_by_name(name="bot").collision_spheres) == 0
+
+
+def test_changed_collision_spheres_are_checked(
+    sphere_world: World, upper_sphere: CollisionSphere
+):
+    """
+    Replacing the collision spheres of a body changes the contacts to those of the new
+    spheres.
+    """
+    surface_of_environment = 0.75
+    wider_sphere = CollisionSphere(
+        x=upper_sphere.x,
+        y=upper_sphere.y,
+        z=upper_sphere.z,
+        radius=2 * upper_sphere.radius,
+    )
+
+    with sphere_world.modify_world():
+        update_collision_spheres(sphere_world, spheres=[wider_sphere])
+
+    assert np.allclose(
+        [c.distance for c in contacts_with(sphere_world, "environment")],
+        [surface_of_environment - wider_sphere.radius],
+        atol=2e-3,
+    )
+
+
 def test_updating_the_collision_matrix_adds_no_bullet_objects(sphere_world: World):
     """
     The Bullet objects of the spheres are used again when the collision matrix is
@@ -377,11 +421,11 @@ def test_a_held_body_is_checked_exactly_against_the_robot(pr2_world_copy: World)
     ]
 
     assert checks_of_held_body
-    assert [
-        collision_matrix.find_spheres(body=body, collision_check=check)
+    assert not any(
+        collision_matrix.is_checked_by_spheres(body=body, collision_check=check)
         for check in checks_of_held_body
         for body in check.bodies()
-    ] == [[]] * (2 * len(checks_of_held_body))
+    )
 
 
 def test_self_collisions_are_checked_exactly(pr2_world_copy: World):
@@ -502,20 +546,27 @@ def test_a_robot_without_saved_spheres_cannot_substitute_them(
         robot.substitute_spheres_in_external_checks()
 
 
-def test_an_srdf_file_without_spheres_cannot_substitute_them(
-    cylinder_bot_world: World, pr2_srdf_copy: Path, monkeypatch: pytest.MonkeyPatch
-):
-    robot = cylinder_bot_world.get_semantic_annotations_by_type(
-        semantic_annotation_type=MinimalRobot
-    )[0]
-    RobotCollisionSpheres().save_to_srdf(path=pr2_srdf_copy)
-    monkeypatch.setattr(MinimalRobot, "srdf_file", pr2_srdf_copy, raising=False)
+def test_the_pr2_links_have_the_spheres_of_its_srdf_file(pr2_world_copy: World):
+    """
+    Every link of the PR2 has the centers and radii of the spheres its SRDF file saves
+    for it.
+    """
+    pr2 = pr2_world_copy.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[
+        0
+    ]
+    saved_spheres = RobotCollisionSpheres.from_srdf(path=pr2.srdf_file)
 
-    with (
-        pytest.raises(MissingCollisionSpheresError),
-        cylinder_bot_world.modify_world(),
-    ):
-        robot.substitute_spheres_in_external_checks()
+    for link_name, spheres in saved_spheres.spheres_of_links.items():
+        collision_spheres = pr2_world_copy.get_body_by_name(
+            name=link_name
+        ).collision_spheres
+        assert np.allclose(
+            [
+                [*sphere.origin.to_np()[:3, 3], sphere.radius]
+                for sphere in collision_spheres
+            ],
+            [[sphere.x, sphere.y, sphere.z, sphere.radius] for sphere in spheres],
+        )
 
 
 def test_every_link_with_saved_spheres_is_checked_against_obstacles(
