@@ -47,8 +47,10 @@ def test_grasp_markers_follow_carton_and_only_highlight_success(
     world = demo.build_simulated_world()
     carton = demo.target_carton(world=world)
     unreachable = GraspCandidate(
-        carton,
-        Pose3Dimensional.from_xyz_rpy(x=100, y=100, z=100, reference_frame=carton.root),
+        graspable=carton,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
+            x=100, y=100, z=100, reference_frame=carton.root
+        ),
     )
     valid = carton.grasp_candidates()[0]
     ranked = [RankedGrasp(candidate=unreachable, quality=0.9, is_force_closure=False)]
