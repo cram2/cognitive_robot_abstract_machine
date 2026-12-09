@@ -29,7 +29,12 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
-from semantic_digital_twin.world_description.geometry import Box, Sphere, Scale, Color
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Sphere,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.exceptions import ExerciseVerificationFailed
@@ -63,7 +68,7 @@ body: Body = ...
 collision_box = Box(
     origin=HomogeneousTransformationMatrix3Dimensional(),
     scale=Scale(x=0.2, y=0.2, z=0.2),
-    color=Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0),
+    color=Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0, opacity=1.0),
 )
 visual_sphere = Sphere(
     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(y=0.3),

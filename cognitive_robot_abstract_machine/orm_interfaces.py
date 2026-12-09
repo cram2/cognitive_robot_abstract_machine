@@ -44,7 +44,7 @@ Name every package's generator writes its interface to.
 """
 
 
-class OrmScriptFileName(StrEnum):
+class ObjectRelationalMappingScriptFileName(StrEnum):
     """
     The names of the scripts every package with an ORM interface keeps in its
     ``scripts`` folder.
@@ -173,8 +173,8 @@ class BuildProgress:
 # %% a single package's interface
 
 
-@dataclass
-class OrmInterface:
+@dataclass(kw_only=True)
+class ObjectRelationalMappingInterface:
     """
     The ORM interface a single package generates.
     """
@@ -187,6 +187,12 @@ class OrmInterface:
     repository_root: Path
     """
     Root of the checkout the package lives in.
+    """
+
+    further_source_folders: tuple[Path, ...] = ()
+    """
+    Source folders of other packages, relative to :attr:`repository_root`, whose modules
+    this interface also maps.
     """
 
     member_directory: Path | None = None
@@ -234,7 +240,9 @@ class OrmInterface:
         """
         The script that generates this interface.
         """
-        return self.directory / "scripts" / OrmScriptFileName.GENERATOR
+        return (
+            self.directory / "scripts" / ObjectRelationalMappingScriptFileName.GENERATOR
+        )
 
     @property
     def path(self) -> Path:
@@ -251,6 +259,13 @@ class OrmInterface:
         return self.directory.joinpath("src", *self.package_name.split("."))
 
     @property
+    def further_sources(self) -> list[Path]:
+        """
+        The source folders of other packages whose modules this interface also maps.
+        """
+        return [self.repository_root / folder for folder in self.further_source_folders]
+
+    @property
     def mapping_engine_sources(self) -> list[Path]:
         """
         The folders of the library that maps this package's classes and of the module
@@ -264,14 +279,18 @@ class OrmInterface:
     def inputs(self) -> list[Path]:
         """
         The files this package contributes to a build: its generator, the modules of its
-        source folder, and those of the mapping engine.
+        source folder and of its further source folders, and those of the mapping engine.
 
         The interface itself is written by a build rather than read by one, so it is not
         among them.
         """
         modules = [
             module
-            for source_folder in (self.sources, *self.mapping_engine_sources)
+            for source_folder in (
+                self.sources,
+                *self.further_sources,
+                *self.mapping_engine_sources,
+            )
             for module in source_folder.rglob(SOURCE_FILE_PATTERN)
             if module != self.path
         ]
@@ -372,24 +391,24 @@ class GenerationOutput:
 
 
 @dataclass
-class WorkspaceOrmInterfaces:
+class WorkspaceObjectRelationalMappingInterfaces:
     """
     The ORM interfaces of a checkout, as one unit.
     """
 
-    interfaces: Sequence[OrmInterface]
+    interfaces: Sequence[ObjectRelationalMappingInterface]
     """
     The interfaces, in any order.
     """
 
     @cached_property
-    def interfaces_in_build_order(self) -> tuple[OrmInterface, ...]:
+    def interfaces_in_build_order(self) -> tuple[ObjectRelationalMappingInterface, ...]:
         """
         :return: The interfaces, each after every interface it builds on, and otherwise
             in the order of :attr:`interfaces`.
         :raises UnorderableOrmInterfacesError: If no such order exists.
         """
-        ordered: list[OrmInterface] = []
+        ordered: list[ObjectRelationalMappingInterface] = []
         placed_package_names: set[str] = set()
         remaining = list(self.interfaces)
         while remaining:
@@ -410,7 +429,9 @@ class WorkspaceOrmInterfaces:
             remaining.remove(buildable)
         return tuple(ordered)
 
-    def interfaces_needed_by_package(self, package_name: str) -> WorkspaceOrmInterfaces:
+    def interfaces_needed_by_package(
+        self, *, package_name: str
+    ) -> WorkspaceObjectRelationalMappingInterfaces:
         """
         :param package_name: The package whose ORM model is read.
         :return: The package's interface and every interface it builds on.
@@ -427,7 +448,7 @@ class WorkspaceOrmInterfaces:
             visited = unvisited_package_names.pop()
             needed_package_names.add(visited)
             unvisited_package_names.extend(interfaces_by_package[visited].dependencies)
-        return WorkspaceOrmInterfaces(
+        return WorkspaceObjectRelationalMappingInterfaces(
             tuple(
                 interface
                 for interface in self.interfaces
@@ -544,7 +565,7 @@ class WorkspaceOrmInterfaces:
 # %% the packages of this repository that generate an ORM interface
 
 
-class OrmPackage(StrEnum):
+class ObjectRelationalMappingPackage(StrEnum):
     """
     The packages of this repository that generate an ORM interface.
     """
@@ -585,19 +606,40 @@ class OrmPackage(StrEnum):
     """
 
 
-WORKSPACE_ORM_INTERFACES = WorkspaceOrmInterfaces(
+WORKSPACE_ORM_INTERFACES = WorkspaceObjectRelationalMappingInterfaces(
     (
-        OrmInterface(
-            OrmPackage.PROBABILISTIC_MODELS,
-            REPOSITORY_ROOT,
-            Path("krrood", "krrood-probabilistic-models"),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+            repository_root=REPOSITORY_ROOT,
+            member_directory=Path("krrood", "krrood-probabilistic-models"),
         ),
-        OrmInterface(OrmPackage.SEMANTIC_DIGITAL_TWIN, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.CRAMPH, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.SEGMIND, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.GISKARDPY, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.CORAPLEX, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.EXPERIMENTS, REPOSITORY_ROOT),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            repository_root=REPOSITORY_ROOT,
+            further_source_folders=(
+                Path("domain_models") / "krrood_image" / "src" / "krrood_image",
+            ),
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.CRAMPH,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.SEGMIND,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.GISKARDPY,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.CORAPLEX,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.EXPERIMENTS,
+            repository_root=REPOSITORY_ROOT,
+        ),
     )
 )
 """

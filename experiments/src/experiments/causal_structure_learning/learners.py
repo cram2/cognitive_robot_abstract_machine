@@ -11,6 +11,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
     CausalStructureLearner,
     FastCausalInferenceStructureLearner,
     GreedyEquivalenceSearchStructureLearner,
+    GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
     PeterClarkStructureLearner,
 )
 
@@ -60,6 +61,12 @@ class BenchmarkLearner(StrEnum):
     """
     Greedy equivalence search :cite:p:`chickering2002optimal` with the BDeu score on
     discretized columns.
+    """
+
+    GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET = "GRaSP (BDeu)"
+    """
+    Greedy relaxations of the sparsest permutation :cite:p:`lam2022greedy` with the BDeu
+    score on discretized columns.
     """
 
     FAST_CAUSAL_INFERENCE_G_SQUARED = "FCI (G²)"
@@ -127,6 +134,7 @@ class BenchmarkLearner(StrEnum):
         return self not in (
             BenchmarkLearner.PETER_CLARK_G_SQUARED,
             BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET,
+            BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET,
         )
 
     def learner(self) -> CausalStructureLearner:
@@ -138,6 +146,8 @@ class BenchmarkLearner(StrEnum):
                 return PeterClarkStructureLearner()
             case BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET:
                 return GreedyEquivalenceSearchStructureLearner()
+            case BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET:
+                return GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
             case BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED:
                 return FastCausalInferenceStructureLearner()
             case BenchmarkLearner.TETRAD_FAST_CAUSAL_INFERENCE:

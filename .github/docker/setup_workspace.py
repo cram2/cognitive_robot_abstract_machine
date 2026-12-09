@@ -1,3 +1,10 @@
+"""
+Sets up the CI image's ROS 2 workspace: installs the system packages and clones and
+builds the ROS packages the workspace's tests need.
+"""
+
+from __future__ import annotations
+
 import subprocess
 import os
 import shutil
@@ -127,7 +134,16 @@ class GitManager:
                 subprocess.run(
                     ["git", "-C", repo_path, "checkout", "--", edit.path], check=True
                 )
-            subprocess.run(["git", "-C", repo_path, "pull"], check=True)
+            on_a_branch = (
+                subprocess.run(
+                    ["git", "-C", repo_path, "symbolic-ref", "--quiet", "HEAD"],
+                    stdout=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            )
+            # A checkout of a tag stays at the tag; only a branch has anything to pull.
+            if on_a_branch:
+                subprocess.run(["git", "-C", repo_path, "pull"], check=True)
         else:
             print(f"{bcolors.OKGREEN}Cloning {repo.name}...{bcolors.ENDC}")
             subprocess.run(
@@ -314,6 +330,13 @@ def main():
             "main",
             "garmi_description",
         ),
+        # Pinned to a release tag, so the link names the Mobile FR3 Duo's annotation
+        # is anchored on stay as they are.
+        Repository(
+            "https://github.com/frankarobotics/franka_description.git",
+            "2.9.0",
+            "franka_description",
+        ),
         Repository(
             "https://github.com/pal-robotics/pmb2_robot.git",
             "humble-devel",
@@ -335,6 +358,23 @@ def main():
             "https://gitlab.informatik.uni-bremen.de/robokudo/robokudo_msgs.git",
             "ros2_jazzy",
             "robokudo_msgs",
+        ),
+        Repository(
+            "https://github.com/pr2-config-iai/pr2_controllers.git",
+            "ros-jazzy-main",
+            "pr2_controllers",
+            # exclude everything except pr2_controllers_msgs, the gripper action of the PR2
+            [
+                "ethercat_trigger_controllers",
+                "joint_trajectory_action",
+                "pr2_calibration_controllers",
+                "pr2_controllers",
+                "pr2_gripper_action",
+                "pr2_head_action",
+                "pr2_mechanism_controllers",
+                "robot_mechanism_controllers",
+                "single_joint_position_action",
+            ],
         ),
         Repository(
             "https://github.com/cram2/cram_ros2_packages.git",

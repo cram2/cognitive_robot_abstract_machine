@@ -13,7 +13,11 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
-from semantic_digital_twin.world_description.geometry import Box, Color, Scale
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -47,22 +51,22 @@ WIPE_MOUNT = {"pitch": math.pi / 2}
 Sponge mount transform on the right gripper's tool frame.
 """
 
-BREAD_COLOR = Color.from_rgba(red=0.55, green=0.35, blue=0.17)
+BREAD_COLOR = Color.from_red_green_blue(red=0.55, green=0.35, blue=0.17)
 """
 Brownish color for the bread.
 """
 
-CUP_COLOR = Color.from_rgba(red=0.3, green=0.5, blue=0.9)
+CUP_COLOR = Color.from_red_green_blue(red=0.3, green=0.5, blue=0.9)
 """
 Blueish color for the cup.
 """
 
-BOWL_COLOR = Color.from_rgba(red=0.8, green=0.2, blue=0.2)
+BOWL_COLOR = Color.from_red_green_blue(red=0.8, green=0.2, blue=0.2)
 """
 Redish color for the bowl.
 """
 
-SPONGE_COLOR = Color.from_rgba(red=0.95, green=0.85, blue=0.3)
+SPONGE_COLOR = Color.from_red_green_blue(red=0.95, green=0.85, blue=0.3)
 """
 Yellowish color for the sponge.
 """

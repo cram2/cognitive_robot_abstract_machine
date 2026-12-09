@@ -72,6 +72,12 @@ If you also want the development dependencies, run:
 uv sync --extra dev --active 
 ```
 
+To build a ROS 2 workspace (`colcon build`) with the virtualenv active, add the `ros` extra. It provides the Python build tools (`catkin_pkg`, `empy`, ...) that otherwise only exist in the system's apt packages. `lark-parser` is already a core dependency. Repeat `--extra` to combine extras:
+
+```bash
+uv sync --extra dev --extra ros --active
+```
+
 `semantic_digital_twin`'s Drake-based IRIS/GCS features (and their tests, `test/semantic_digital_twin_test/test_worlds/test_gcs_polygons.py`) need the optional `iris` extra on top of that - it is layered on separately since Drake is a large, `semantic_digital_twin`-specific dependency:
 
 ```bash

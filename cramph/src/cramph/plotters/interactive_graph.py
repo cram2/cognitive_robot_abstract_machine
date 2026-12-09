@@ -81,7 +81,7 @@ class StatechartGraphVisualizer:
             graph=self._parent_child_graph(),
             label_getter=lambda node: node.unique_name,
             information_getter=self._node_details,
-            color_getter=lambda node: node.life_cycle_state.color.to_hex(),
+            color_getter=lambda node: node.life_cycle_state.color.to_hexadecimal(),
             layout=layout,
             title=f"Statechart with {len(self.statechart.nodes)} nodes",
         )

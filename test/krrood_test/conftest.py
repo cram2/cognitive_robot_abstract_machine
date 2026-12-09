@@ -9,11 +9,13 @@ from __future__ import annotations
 # Built before generate_sqlalchemy_interface below imports it: the test interface builds
 # on the interface of krrood.probabilistic_models, so circuits and the test classes are
 # stored together. The build runs once per process and never on an xdist worker.
-from cognitive_robot_abstract_machine.orm_interfaces import OrmPackage
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingPackage,
+)
 
 from ..orm_interface_build import regenerate_orm_interfaces
 
-regenerate_orm_interfaces(OrmPackage.PROBABILISTIC_MODELS)
+regenerate_orm_interfaces(ObjectRelationalMappingPackage.PROBABILISTIC_MODELS)
 
 import logging
 import os

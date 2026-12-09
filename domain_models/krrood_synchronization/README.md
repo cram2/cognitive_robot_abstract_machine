@@ -10,9 +10,12 @@ ROS.
   the base of every message of a stream; and `ReceivedMessage`, a message as it arrived,
   with its position read and the rest still JSON.
 - `krrood_synchronization.stream_participants`: `StreamPublisher`, which numbers the
-  messages it publishes, and `StreamReceiver`, which remembers per publisher how far it
+  messages it publishes; `StreamReceiver`, which remembers per publisher how far it
   received and applied that stream, which messages were lost and which message it could
-  not apply.
+  not apply; `StreamParticipant`, which does both and knows which positions its copy
+  contains; and `HeldBackMessages`, which holds received messages back until the
+  participants of the process caught up with the positions of other streams a message
+  requires (`Message.required_positions`).
 - `krrood_synchronization.exceptions`: `DivergedFromPublisherError`, raised for a message
   that could not be applied.
 - `krrood_synchronization.ros.topic_synchronizer`: `TopicSynchronizer`, which carries the

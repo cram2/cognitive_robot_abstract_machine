@@ -24,6 +24,9 @@ from krrood.parametrization.model_registries import UniformPriorRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.parametrization.trials.campaigns import TrialCampaign
+from krrood.probabilistic_models.causal_structure.learning import (
+    GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
+)
 from krrood.parametrization.trials.exceptions import (
     InformedFieldMissing,
     NoSuccessfulTrials,
@@ -565,6 +568,25 @@ def test_only_the_features_joined_to_success_are_its_causes(model_in_the_wind):
     height, which do not change whether a throw lands, are not.
     """
     causes = model_in_the_wind.causal_backend.rank_causes(expression=landing())
+    throw = variable(Throw, domain=[])
+    assert {found.cause_variable.name for found in causes} == {
+        throw.parameters.angle._name_,
+        throw.measurements.reached_angle._name_,
+    }
+
+
+def test_greedy_relaxations_find_the_same_causes_of_landing(throws_in_the_wind):
+    """
+    Learned with greedy relaxations under the trials' tiers, the aimed and the reached
+    angle are the causes of landing.
+    """
+    model = ModelOfThrows(
+        trials=throws_in_the_wind,
+        structure_learner=GreedyRelaxationsOfTheSparsestPermutationStructureLearner(),
+    )
+
+    causes = model.causal_backend.rank_causes(expression=landing())
+
     throw = variable(Throw, domain=[])
     assert {found.cause_variable.name for found in causes} == {
         throw.parameters.angle._name_,

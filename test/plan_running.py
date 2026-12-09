@@ -15,6 +15,7 @@ from coraplex.plans.executors import (
     RealRobotPlanExecutor,
     KinematicallySimulatedPlanExecutor,
 )
+from coraplex.pr2_grippers import DrivePR2GrippersThroughTheirActionServers
 from cramph.context import ContextExtension, StatechartContext
 from cramph.executor import SimulationPacer
 from cramph.node import StatechartNode
@@ -86,6 +87,24 @@ def robot_executor(
             world=world_of(extensions), extensions=extensions
         ),
         **options,
+    )
+
+
+def robot_executor_moving_fingers_with_goals(
+    extensions: list[ContextExtension],
+) -> RealRobotPlanExecutor:
+    """
+    :return: An executor sending plans to the real robot in `extensions` with its
+        default plan adaptations, except that a PR2 moves its fingers with goals instead
+        of through its gripper action servers.
+    """
+    return robot_executor(
+        extensions,
+        plan_adaptations=[
+            adaptation
+            for adaptation in robot_executor(extensions).plan_adaptations
+            if not isinstance(adaptation, DrivePR2GrippersThroughTheirActionServers)
+        ],
     )
 
 

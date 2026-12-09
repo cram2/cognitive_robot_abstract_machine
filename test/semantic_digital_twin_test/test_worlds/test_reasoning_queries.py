@@ -22,7 +22,7 @@ from semantic_digital_twin.reasoning.reasoner import CaseReasoner
 from semantic_digital_twin.reasoning.world_reasoner import WorldReasoner
 from semantic_digital_twin.semantic_annotations.semantic_annotations import *
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import NamedColor
 
 
 def test_load_environment_returns_world():
@@ -221,23 +221,27 @@ def test_filter_annotations_by_color(kitchen_environment_fixture):
     orange = kitchen_environment_fixture.get_semantic_annotation_by_name(name="orange")
     carrot = kitchen_environment_fixture.get_semantic_annotation_by_name(name="carrot")
 
-    assert filter_annotations_by_color(Color.RED(), [apple, orange]).tolist() == [apple]
-    assert filter_annotations_by_color(Color.ORANGE(), [apple, orange]).tolist() == [
-        orange
-    ]
+    assert filter_annotations_by_color(
+        NamedColor.RED.color, [apple, orange]
+    ).tolist() == [apple]
+    assert filter_annotations_by_color(
+        NamedColor.ORANGE.color, [apple, orange]
+    ).tolist() == [orange]
     assert (
-        filter_annotations_by_color(Color.BLUE(), [apple, orange, carrot]).tolist()
+        filter_annotations_by_color(
+            NamedColor.BLUE.color, [apple, orange, carrot]
+        ).tolist()
         == []
     )
     assert filter_annotations_by_color(
-        Color.ORANGE(),
+        NamedColor.ORANGE.color,
         (
             semantic_annotations_on_surfaces(
                 [table1, table2], kitchen_environment_fixture
             )
         ),
     ).tolist() == [orange, carrot]
-    assert filter_annotations_by_color(Color.YELLOW(), []).tolist() == []
+    assert filter_annotations_by_color(NamedColor.YELLOW.color, []).tolist() == []
 
 
 def test_annotation_class_by_label():

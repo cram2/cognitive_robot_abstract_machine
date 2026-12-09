@@ -15,6 +15,7 @@ import logging
 import numpy as np
 import open3d as o3d
 import pytest
+import krrood_image.color
 from rclpy.node import Node
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
@@ -438,7 +439,7 @@ class TestNewObjects:
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[Color.BLUE]
-        assert shape.color == geometry.Color.from_rgba(
+        assert shape.color == krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 

@@ -114,8 +114,8 @@ from semantic_digital_twin.world_description.connections import (
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
     Scale,
-    Color,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
@@ -422,7 +422,8 @@ class EntryWay(Aperture):
         return RegionSpecification.box(
             name=name,
             scale=scale or Scale(),
-            color=color or Color.from_rgba(red=1.0, green=1.0, blue=1.0, opacity=0.2),
+            color=color
+            or Color.from_red_green_blue(red=1.0, green=1.0, blue=1.0, opacity=0.2),
             connection_specification=connection_specification,
         )
 

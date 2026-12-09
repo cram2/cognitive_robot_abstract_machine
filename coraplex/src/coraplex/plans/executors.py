@@ -43,6 +43,7 @@ from coraplex.robot_plans.robot_specific_plan_transformations import (
     KeepTheTorsoUprightWhileUsingATool,
     MoveStretchToolCenterPointInAStraightLine,
 )
+from coraplex.pr2_grippers import DrivePR2GrippersThroughTheirActionServers
 from coraplex.robotiq_grippers import DriveRobotiqGrippersThroughTheirActionServers
 from cramph.composites import ChildChooserAccess, StatementNode
 from cramph.context import ContextExtension
@@ -643,12 +644,17 @@ class RealRobotPlanExecutor(PlanExecutor):
 
     plan_adaptations: list[PlanTransformation] = field(
         default_factory=lambda: [
+            DrivePR2GrippersThroughTheirActionServers(),
             DriveRobotiqGrippersThroughTheirActionServers(),
             CloseFingersToObjectWidth(),
             DetectWithRoboKudo(),
         ],
         kw_only=True,
     )
+    """
+    The plan transformations adapting every plan to the real robot's drivers: grippers
+    driven through their action servers and objects perceived by RoboKudo.
+    """
 
     def compile(self, *, statechart: Statechart) -> None:
         """
