@@ -13,11 +13,11 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Airplane,
+    LandingGear,
     MotorGrill,
     Propeller,
     RearWing,
     UnderBody,
-    UpperBody,
     Wheel,
     Window,
     Wing,
@@ -36,23 +36,25 @@ def world_with_root() -> World:
     return World.create_with_root_body(root_body_name="root")
 
 
-# %% An airplane of its chassis alone
+# %% An airplane of its upper body alone
 
 
-def test_an_airplane_of_its_chassis_alone_has_no_parts(world_with_root: World) -> None:
+def test_an_airplane_of_its_upper_body_alone_has_no_parts(
+    world_with_root: World,
+) -> None:
     """
-    Verify an :class:`Airplane` built on its chassis body alone is valid and has none of
+    Verify an :class:`Airplane` built on its upper body alone is valid and has none of
     its parts yet.
     """
     with world_with_root.modify_world():
         airplane = Airplane.create_with_new_body_in_world(
-            name="chassis", world=world_with_root
+            name="upper_body", world=world_with_root
         )
 
     assert airplane.wings == []
     assert airplane.rear_wings == []
     assert airplane.motor_grills == []
-    assert airplane.upper_body is None
+    assert airplane.landing_gear is None
     assert airplane.under_body is None
     assert airplane.wheels == []
     assert airplane.propellers == []
@@ -73,8 +75,8 @@ def test_each_attached_part_lands_in_the_field_of_its_kind(
     [airplane] = world.get_semantic_annotations_by_type(
         semantic_annotation_type=Airplane
     )
-    [upper_body] = world.get_semantic_annotations_by_type(
-        semantic_annotation_type=UpperBody
+    [landing_gear] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=LandingGear
     )
     [under_body] = world.get_semantic_annotations_by_type(
         semantic_annotation_type=UnderBody
@@ -89,7 +91,7 @@ def test_each_attached_part_lands_in_the_field_of_its_kind(
     assert airplane.motor_grills == world.get_semantic_annotations_by_type(
         semantic_annotation_type=MotorGrill
     )
-    assert airplane.upper_body is upper_body
+    assert airplane.landing_gear is landing_gear
     assert airplane.under_body is under_body
     assert airplane.wheels == world.get_semantic_annotations_by_type(
         semantic_annotation_type=Wheel
@@ -102,11 +104,11 @@ def test_each_attached_part_lands_in_the_field_of_its_kind(
     )
 
 
-def test_every_attached_part_hangs_from_the_chassis(
+def test_every_attached_part_hangs_from_the_upper_body(
     assembled_airplane_world: World,
 ) -> None:
     """
-    Verify every attached part becomes a kinematic child of the chassis, so that it
+    Verify every attached part becomes a kinematic child of the upper body, so that it
     moves with the airplane.
     """
     [airplane] = assembled_airplane_world.get_semantic_annotations_by_type(
@@ -127,7 +129,7 @@ def test_an_attached_part_keeps_its_pose(world_with_root: World) -> None:
     )
     with world_with_root.modify_world():
         airplane = Airplane.create_with_new_body_in_world(
-            name="chassis",
+            name="upper_body",
             world=world_with_root,
             world_root_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=1.0, yaw=1.0
@@ -150,42 +152,42 @@ def test_the_grasp_surface_of_an_airplane_covers_its_attached_parts(
     world_with_root: World,
 ) -> None:
     """
-    Verify the grasp surface of an :class:`Airplane` spans its chassis and the parts
-    attached to it, in the frame of the chassis.
+    Verify the grasp surface of an :class:`Airplane` spans its upper body and the parts
+    attached to it, in the frame of the upper body.
     """
-    chassis_scale = Scale(x=0.2, y=0.06, z=0.06)
+    upper_body_scale = Scale(x=0.2, y=0.06, z=0.06)
     wing_scale = Scale(x=0.06, y=0.3, z=0.01)
-    world_root_T_chassis = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+    world_root_T_upper_body = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=1.0
     )
-    chassis_T_wing = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+    upper_body_T_wing = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         x=0.02, z=0.05
     )
     with world_with_root.modify_world():
         airplane = Airplane.create_with_new_body_in_world(
-            name="chassis",
+            name="upper_body",
             world=world_with_root,
-            scale=chassis_scale,
-            world_root_T_self=world_root_T_chassis,
+            scale=upper_body_scale,
+            world_root_T_self=world_root_T_upper_body,
         )
         wing = Wing.create_with_new_body_in_world(
             name="wing",
             world=world_with_root,
             scale=wing_scale,
-            world_root_T_self=world_root_T_chassis @ chassis_T_wing,
+            world_root_T_self=world_root_T_upper_body @ upper_body_T_wing,
         )
         airplane.add(part=wing)
 
-    chassis_half_extent = (
-        np.array([chassis_scale.x, chassis_scale.y, chassis_scale.z]) / 2
+    upper_body_half_extent = (
+        np.array([upper_body_scale.x, upper_body_scale.y, upper_body_scale.z]) / 2
     )
     wing_half_extent = np.array([wing_scale.x, wing_scale.y, wing_scale.z]) / 2
-    chassis_P_wing = chassis_T_wing.position.to_np()[:3]
+    upper_body_P_wing = upper_body_T_wing.position.to_np()[:3]
     np.testing.assert_allclose(
         airplane.grasp_surface().bounds,
         [
-            np.minimum(-chassis_half_extent, chassis_P_wing - wing_half_extent),
-            np.maximum(chassis_half_extent, chassis_P_wing + wing_half_extent),
+            np.minimum(-upper_body_half_extent, upper_body_P_wing - wing_half_extent),
+            np.maximum(upper_body_half_extent, upper_body_P_wing + wing_half_extent),
         ],
         atol=1e-9,
     )

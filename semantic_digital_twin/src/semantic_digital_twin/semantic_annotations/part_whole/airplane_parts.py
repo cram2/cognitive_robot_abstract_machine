@@ -1,6 +1,6 @@
 """
-Mixins for the parts of an airplane, such as its wings, its rear wing and the two shells
-of its hull.
+Mixins for the parts of an airplane, such as its wings, its rear wing, its landing gear
+and the under shell of its hull.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
 
 if TYPE_CHECKING:
     from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+        LandingGear,
         MotorGrill,
         RearWing,
         UnderBody,
-        UpperBody,
         Wing,
     )
 
@@ -81,18 +81,18 @@ class HasMotorGrills(HasParts, Mixin):
 
 
 @dataclass(eq=False, kw_only=True)
-class HasUpperBody(HasParts, Mixin):
+class HasLandingGear(HasParts, Mixin):
     """
-    A mixin class for semantic annotations whose hull has an upper shell.
+    A mixin class for semantic annotations that stand on a landing gear.
     """
 
-    upper_body: UpperBody | None = field(
+    landing_gear: LandingGear | None = field(
         default=None,
         hash=False,
         metadata=IsPartWholeRelationship().as_dict(),
     )
     """
-    The upper shell of the hull, once it is attached.
+    The landing gear, once it is attached.
     """
 
 

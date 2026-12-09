@@ -83,10 +83,10 @@ from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasYolk,
 )
 from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import (
+    HasLandingGear,
     HasMotorGrills,
     HasRearWings,
     HasUnderBody,
-    HasUpperBody,
     HasWings,
 )
 from semantic_digital_twin.semantic_annotations.part_whole.vehicle_parts import (
@@ -3187,17 +3187,19 @@ class Airplane(
     HasWings,
     HasRearWings,
     HasMotorGrills,
-    HasUpperBody,
+    HasLandingGear,
     HasUnderBody,
     HasWheels,
     HasPropellers,
     HasWindows,
 ):
     """
-    An aircraft with fixed wings, built from parts that are attached to its chassis.
+    An aircraft with fixed wings, built from parts that are attached to its upper body or
+    to one another.
 
-    Its root is the chassis body, which on its own already is an airplane; a piece
-    becomes one of its parts only once it is attached.
+    Its root is the upper shell of its hull, with the upright fin at its tail, which on
+    its own already is an airplane; a piece becomes one of its parts only once it is
+    attached.
     """
 
 
@@ -3224,16 +3226,17 @@ class MotorGrill(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class UpperBody(IsGraspable):
+class UnderBody(IsGraspable):
     """
-    The upper shell of the hull of an airplane.
+    The under shell of the hull of an airplane.
     """
 
 
 @dataclass(eq=False, kw_only=True)
-class UnderBody(IsGraspable):
+class LandingGear(IsGraspable):
     """
-    The under shell of the hull of an airplane.
+    The frame under the nose of an airplane whose legs carry the axle of its front
+    wheels.
     """
 
 

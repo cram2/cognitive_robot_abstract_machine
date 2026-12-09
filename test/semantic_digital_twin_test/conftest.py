@@ -41,11 +41,11 @@ from semantic_digital_twin.adapters.package_resolver import (  # noqa: E402
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Airplane,
+    LandingGear,
     MotorGrill,
     Propeller,
     RearWing,
     UnderBody,
-    UpperBody,
     Wheel,
     Window,
     Wing,
@@ -180,13 +180,13 @@ def installed_mesh_file(mesh_package_installer, tmp_path) -> Path:
 def assembled_airplane_world() -> World:
     """
     :return: A world holding an :class:`Airplane` with two wings, two wheels and one of
-        every other kind of part attached to its chassis, each part a small box.
+        every other kind of part attached to its upper body, each part a small box.
     """
     world = World.create_with_root_body(root_body_name="root")
     part_scale = Scale(x=0.05, y=0.05, z=0.05)
     with world.modify_world():
         airplane = Airplane.create_with_new_body_in_world(
-            name="chassis", world=world, scale=Scale(x=0.2, y=0.06, z=0.06)
+            name="upper_body", world=world, scale=Scale(x=0.2, y=0.06, z=0.06)
         )
         for index, part_type in enumerate(
             [
@@ -194,7 +194,7 @@ def assembled_airplane_world() -> World:
                 Wing,
                 RearWing,
                 MotorGrill,
-                UpperBody,
+                LandingGear,
                 UnderBody,
                 Wheel,
                 Wheel,
