@@ -202,12 +202,17 @@ class OdometrySynchronizer(TopicInputSynchronizer[Odometry]):
     connection: Union[OmniDrive, DifferentialDrive] = field(kw_only=True)
     """
     The drive connection whose origin follows the odometry.
+
+    The odometry reports the base relative to the frame of this connection, which sits
+    at :attr:`~Connection.parent_T_connection_expression` from its parent; moving the
+    base under another parent, such as an elevator cabin, places that frame there.
     """
 
     def apply_message(self, *, message: Odometry) -> None:
         pose = message.pose.pose
         self.connection.origin = (
-            HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
+            self.connection.parent_T_connection_expression
+            @ HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
                 pos_x=pose.position.x,
                 pos_y=pose.position.y,
                 pos_z=pose.position.z,

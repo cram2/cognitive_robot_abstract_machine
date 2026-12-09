@@ -123,6 +123,7 @@ from semantic_digital_twin.world_description.world_modification import (
     AddKinematicStructureEntityModification,
     RemoveKinematicStructureEntityModification,
     AddConnectionModification,
+    MoveBranchModification,
     RemoveConnectionModification,
     AddSemanticAnnotationModification,
     RemoveSemanticAnnotationModification,
@@ -1319,6 +1320,36 @@ class World(HasSimulatorProperties, EuclideanSpace):
                 pass
         connection.remove_from_world()
 
+    @atomic_world_modification(modification=MoveBranchModification)
+    def _move_connection(
+        self,
+        *,
+        connection: Connection,
+        new_parent: KinematicStructureEntity,
+        parent_T_connection: HomogeneousTransformationMatrix3Dimensional,
+    ) -> None:
+        """
+        The atomic method that moves ``connection``, and the branch below it, under
+        ``new_parent``, keeping the connection itself. Do not call this function
+        directly, use :meth:`move_branch` instead.
+
+        :param connection: The connection above the branch to move.
+        :param new_parent: The entity the connection is attached to from now on.
+        :param parent_T_connection: The pose of the connection relative to
+            ``new_parent``; it must be constant.
+        """
+        self._world_entity_hash_table.pop(hash(connection), None)
+        self.kinematic_structure.remove_edge(
+            connection.parent.index, connection.child.index
+        )
+        connection._change_parent(
+            new_parent=new_parent, parent_T_connection=parent_T_connection
+        )
+        self.kinematic_structure.add_edge(
+            new_parent.index, connection.child.index, connection
+        )
+        self._world_entity_hash_table[hash(connection)] = connection
+
     def remove_kinematic_structure_entity(
         self, *, kinematic_structure_entity: KinematicStructureEntity
     ) -> None:
@@ -1717,6 +1748,18 @@ class World(HasSimulatorProperties, EuclideanSpace):
         )
 
     @memoize
+    def get_parent_connection_by_child_id(self, *, child_id: UUID) -> Connection:
+        """
+        :param child_id: The id of an entity of this world.
+        :return: The connection attaching that entity to its parent, wherever it was
+            moved.
+        :raises WorldEntityWithIDNotFoundError: If this world holds no entity with that
+            id.
+        """
+        return self.get_kinematic_structure_entity_by_id(
+            entity_id=child_id
+        ).parent_connection
+
     def get_connection_by_name(self, *, name: str | PrefixedName) -> Connection:
         """
         :return: The connection with the given name.
@@ -2283,24 +2326,24 @@ class World(HasSimulatorProperties, EuclideanSpace):
         enable_unsafe_inside_world_block: bool = False,
     ) -> None:
         """
-        Move ``branch_root`` under ``new_parent``, recreating its parent connection so
-        the connection type (and, for active joints, the degree of freedom) is preserved
-        and the branch keeps its world pose. No-op if ``branch_root`` is already a child
-        of ``new_parent``.
+        Move ``branch_root`` under ``new_parent``, moving its parent connection along,
+        so the branch keeps its world pose and whoever holds the connection still holds
+        the connection of the branch. No-op if ``branch_root`` is already a child of
+        ``new_parent``.
 
-        Every connection keeps its degrees of freedom
-        (see :meth:`~...world_entity.Connection.copy_with_new_parent`), so the world state
-        layout is unchanged and memory views bound to it stay valid. A
-        :class:`Connection6DoF` carries its pose in those degrees of freedom, so instead of
-        recomputing a parent offset its origin is set to the world-preserving pose and its
-        derivatives are cleared.
+        The connection keeps its type and its degrees of freedom, so the world state
+        layout is unchanged and memory views bound to it stay valid; its id follows the
+        new parent. A :class:`Connection6DoF` carries its pose in those degrees of
+        freedom, so instead of recomputing a parent offset its origin is set to the
+        world-preserving pose and its derivatives are cleared.
 
         :param branch_root: The root of the branch to be moved.
         :param new_parent: The new parent of the branch.
-        :param enable_unsafe_inside_world_block: If ``True``, compute the preserved pose with
-            :meth:`_manually_compute_world_root_T_self` instead of the forward kinematics manager. This
-            skips the FK recompile and lets the move happen within a single still-open ``modify_world``
-            block (used when attaching freshly created entities). It is slower than the FK manager.
+        :param enable_unsafe_inside_world_block: If ``True``, compute the preserved pose
+            with :meth:`_manually_compute_world_root_T_self` instead of the forward
+            kinematics manager. This skips the FK recompile and lets the move happen
+            within a single still-open ``modify_world`` block (used when attaching
+            freshly created entities). It is slower than the FK manager.
         """
         if branch_root._world != new_parent._world:
             raise MismatchingWorld(
@@ -2315,9 +2358,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
             # problematic in a large merge-world block, which is what the manual path is for.
             self.update_forward_kinematics()
 
-        old_connection = branch_root.parent_connection
+        connection = branch_root.parent_connection
 
-        if isinstance(old_connection, Connection6DoF):
+        if isinstance(connection, Connection6DoF):
             new_parent_T_branch_root = self.compute_forward_kinematics(
                 root=new_parent,
                 tip=branch_root,
@@ -2325,36 +2368,31 @@ class World(HasSimulatorProperties, EuclideanSpace):
             )
             # The pose lives entirely in the degrees of freedom, so the connection sits
             # right on the new parent and the offset below is set from it afterwards.
-            new_connection = old_connection.copy_with_new_parent(
-                new_parent=new_parent,
-                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(),
-            )
+            new_parent_T_connection = HomogeneousTransformationMatrix3Dimensional()
         else:
-            # Relocate the connection frame so the branch keeps its world pose, then let the connection
-            # copy itself under the new parent (preserving its type and degree of freedom).
+            # Relocate the connection frame so the branch keeps its world pose.
             new_parent_T_connection = HomogeneousTransformationMatrix3Dimensional(
                 (
                     self.compute_forward_kinematics(
                         root=new_parent,
-                        tip=old_connection.parent,
+                        tip=connection.parent,
                         enable_unsafe_inside_world_block=enable_unsafe_inside_world_block,
                     )
-                    @ old_connection.parent_T_connection_expression
+                    @ connection.parent_T_connection_expression
                 ).evaluate()
             )
-            new_connection = old_connection.copy_with_new_parent(
-                new_parent=new_parent,
-                parent_T_connection_expression=new_parent_T_connection,
-            )
         with self.modify_world():
-            self.add_connection(connection=new_connection)
-            self.remove_connection(connection=old_connection)
+            self._move_connection(
+                connection=connection,
+                new_parent=new_parent,
+                parent_T_connection=new_parent_T_connection,
+            )
 
-        if isinstance(old_connection, Connection6DoF):
-            new_connection.origin = new_parent_T_branch_root
-            # The re-used degrees of freedom describe the pose relative to the old parent,
-            # so any motion they still carry is meaningless under the new one.
-            for degree_of_freedom in new_connection.passive_dofs:
+        if isinstance(connection, Connection6DoF):
+            connection.origin = new_parent_T_branch_root
+            # The degrees of freedom describe the pose relative to the old parent, so any
+            # motion they still carry is meaningless under the new one.
+            for degree_of_freedom in connection.passive_dofs:
                 self.state[degree_of_freedom.id].velocity = 0
                 self.state[degree_of_freedom.id].acceleration = 0
                 self.state[degree_of_freedom.id].jerk = 0

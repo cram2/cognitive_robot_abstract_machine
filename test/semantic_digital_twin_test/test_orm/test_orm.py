@@ -20,6 +20,7 @@ from semantic_digital_twin.orm.utils import semantic_digital_twin_sessionmaker
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.pr2 import PR2, PR2RightArm
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
+from semantic_digital_twin.testing import world_setup  # noqa: F401
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -408,6 +409,31 @@ def test_door_swings_about_its_hinge_after_orm_round_trip(session):
     np.testing.assert_allclose(
         reconstructed_door.movable_joint.connection_T_child_expression.to_np(),
         hinge_T_door.to_np(),
+    )
+
+
+# %% a world whose history moved a branch
+
+
+def test_a_moved_branch_stays_moved_through_a_round_trip(session, world_setup):
+    """
+    A world is stored with the history it was built from, so the move of a branch has to
+    come back from the database as well.
+    """
+    from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO
+
+    world, l1, l2, bf, r1, r2 = world_setup
+    with world.modify_world():
+        world.move_branch(branch_root=r2, new_parent=bf)
+
+    session.add(to_dao(world))
+    session.commit()
+    reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
+
+    moved = reconstructed.get_kinematic_structure_entity_by_id(entity_id=r2.id)
+    assert moved.parent_kinematic_structure_entity.id == bf.id
+    np.testing.assert_allclose(
+        moved.global_transform.to_np(), r2.global_transform.to_np()
     )
 
 
