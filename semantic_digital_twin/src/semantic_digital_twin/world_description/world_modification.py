@@ -210,24 +210,9 @@ class RemoveKinematicStructureEntityModification(WorldModification):
         )
 
 
-class PlacesConnection(ABC):
-    """
-    A modification after which the world holds a connection at a new place, so whoever
-    mirrors the world, such as a simulator, has to place it there too.
-    """
-
-    @abstractmethod
-    def current_connection(self, *, world: World) -> Connection:
-        """
-        :param world: A world this modification was applied to.
-        :return: The connection of ``world`` this modification placed, wherever it has
-            moved since.
-        """
-
-
 @dataclass(kw_only=True)
 class AddConnectionModification(
-    WorldModificationWithWorldEntityReference, PlacesConnection, SubclassJSONSerializer
+    WorldModificationWithWorldEntityReference, SubclassJSONSerializer
 ):
     """
     Addition of a connection to the world.
@@ -283,15 +268,12 @@ class AddConnectionModification(
         )
 
     def revert(self, *, world: World) -> None:
-        world.remove_connection(connection=self.current_connection(world=world))
+        world.remove_connection(connection=self.connection)
 
     def update_reference_for_world(self, *, world: World) -> Self:
         return self.__class__(
             connection=self.connection_as_added().copy_for_world(world=world)
         )
-
-    def current_connection(self, *, world: World) -> Connection:
-        return world.get_parent_connection_by_child_id(child_id=self.original_child_id)
 
     def connection_as_added(self) -> Connection:
         """
@@ -363,7 +345,7 @@ class RemoveConnectionModification(WorldModification):
 
 
 @dataclass(kw_only=True)
-class MoveBranchModification(WorldModification, PlacesConnection):
+class MoveBranchModification(WorldModification):
     """
     Moving the connection above a branch, and the branch with it, under another parent.
 
@@ -426,9 +408,6 @@ class MoveBranchModification(WorldModification, PlacesConnection):
             parent_T_connection=self.old_parent_T_connection,
         )
 
-    def current_connection(self, *, world: World) -> Connection:
-        return world.get_parent_connection_by_child_id(child_id=self.child_id)
-
     def _move_connection(
         self,
         *,
@@ -445,7 +424,7 @@ class MoveBranchModification(WorldModification, PlacesConnection):
         :param parent_T_connection: The pose of the connection relative to that entity.
         """
         world._move_connection(
-            connection=self.current_connection(world=world),
+            connection=world.get_parent_connection_by_child_id(child_id=self.child_id),
             new_parent=world.get_kinematic_structure_entity_by_id(entity_id=parent_id),
             parent_T_connection=parent_T_connection,
         )
