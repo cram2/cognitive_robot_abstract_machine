@@ -3213,8 +3213,9 @@ class Wing(IsGraspable):
 @dataclass(eq=False, kw_only=True)
 class RearWing(IsGraspable):
     """
-    The tail piece of an airplane as one part: its flat tail surface, its upright fin and
-    the sleeve it is mounted by. It keeps the airplane stable instead of lifting it.
+    The tail piece of an airplane as one part: its flat tail surface and the strut below
+    it that carries the axle of the rear wheels. It keeps the airplane stable instead of
+    lifting it.
     """
 
 
