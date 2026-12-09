@@ -83,6 +83,7 @@ from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasYolk,
 )
 from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import (
+    HasCockpitWindows,
     HasLandingGear,
     HasMotorGrills,
     HasRearWings,
@@ -92,7 +93,6 @@ from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import
 from semantic_digital_twin.semantic_annotations.part_whole.vehicle_parts import (
     HasPropellers,
     HasWheels,
-    HasWindows,
 )
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
@@ -3191,7 +3191,7 @@ class Airplane(
     HasUnderBody,
     HasWheels,
     HasPropellers,
-    HasWindows,
+    HasCockpitWindows,
 ):
     """
     An aircraft with fixed wings, built from parts that are attached to its upper body or
@@ -3241,6 +3241,13 @@ class LandingGear(IsGraspable):
     """
 
 
+@dataclass(eq=False, kw_only=True)
+class CockpitWindow(IsGraspable):
+    """
+    The clear dome over the cockpit of an airplane, to look through.
+    """
+
+
 # %% Vehicle parts
 
 
@@ -3257,12 +3264,4 @@ class Propeller(IsGraspable):
     """
     A part with blades that turns about its hub to push air or water, and so drives what
     it belongs to.
-    """
-
-
-@dataclass(eq=False, kw_only=True)
-class Window(IsGraspable):
-    """
-    A pane set into the outer wall of something to look through; not the opening it
-    fills, which is an :class:`Aperture`.
     """

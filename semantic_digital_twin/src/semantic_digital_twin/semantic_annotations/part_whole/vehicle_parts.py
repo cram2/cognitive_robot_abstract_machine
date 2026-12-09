@@ -1,6 +1,6 @@
 """
-Mixins for the parts of vehicles that other things may have too, such as wheels,
-propellers and windows.
+Mixins for the parts of vehicles that other things may have too, such as wheels and
+propellers.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from semantic_digital_twin.semantic_annotations.semantic_annotations import (
         Propeller,
         Wheel,
-        Window,
     )
 
 # %% Parts of vehicles
@@ -58,20 +57,4 @@ class HasPropellers(HasParts, Mixin):
     )
     """
     The propellers attached to the semantic annotation.
-    """
-
-
-@dataclass(eq=False, kw_only=True)
-class HasWindows(HasParts, Mixin):
-    """
-    A mixin class for semantic annotations that have windows set into their outer wall.
-    """
-
-    windows: list[Window] = field(
-        default_factory=list,
-        hash=False,
-        metadata=IsPartWholeRelationship().as_dict(),
-    )
-    """
-    The window panes attached to the semantic annotation.
     """

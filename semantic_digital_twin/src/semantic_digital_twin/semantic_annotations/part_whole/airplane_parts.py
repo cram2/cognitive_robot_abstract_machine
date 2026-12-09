@@ -21,6 +21,7 @@ from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
 
 if TYPE_CHECKING:
     from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+        CockpitWindow,
         LandingGear,
         MotorGrill,
         RearWing,
@@ -109,4 +110,20 @@ class HasUnderBody(HasParts, Mixin):
     )
     """
     The under shell of the hull, once it is attached.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasCockpitWindows(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations whose cockpits are covered by windows.
+    """
+
+    cockpit_windows: list[CockpitWindow] = field(
+        default_factory=list,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The cockpit windows attached to the semantic annotation.
     """

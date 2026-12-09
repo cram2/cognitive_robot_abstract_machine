@@ -446,8 +446,8 @@ def test_an_airplane_keeps_its_attached_parts_through_an_orm_round_trip(
     assert [part.name for part in reconstructed_airplane.propellers] == [
         part.name for part in airplane.propellers
     ]
-    assert [part.name for part in reconstructed_airplane.windows] == [
-        part.name for part in airplane.windows
+    assert [part.name for part in reconstructed_airplane.cockpit_windows] == [
+        part.name for part in airplane.cockpit_windows
     ]
 
 

@@ -13,13 +13,13 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Airplane,
+    CockpitWindow,
     LandingGear,
     MotorGrill,
     Propeller,
     RearWing,
     UnderBody,
     Wheel,
-    Window,
     Wing,
 )
 from semantic_digital_twin.world import World
@@ -58,7 +58,7 @@ def test_an_airplane_of_its_upper_body_alone_has_no_parts(
     assert airplane.under_body is None
     assert airplane.wheels == []
     assert airplane.propellers == []
-    assert airplane.windows == []
+    assert airplane.cockpit_windows == []
 
 
 # %% Attaching parts
@@ -99,8 +99,8 @@ def test_each_attached_part_lands_in_the_field_of_its_kind(
     assert airplane.propellers == world.get_semantic_annotations_by_type(
         semantic_annotation_type=Propeller
     )
-    assert airplane.windows == world.get_semantic_annotations_by_type(
-        semantic_annotation_type=Window
+    assert airplane.cockpit_windows == world.get_semantic_annotations_by_type(
+        semantic_annotation_type=CockpitWindow
     )
 
 

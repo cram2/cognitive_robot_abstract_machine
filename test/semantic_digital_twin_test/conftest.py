@@ -41,13 +41,13 @@ from semantic_digital_twin.adapters.package_resolver import (  # noqa: E402
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Airplane,
+    CockpitWindow,
     LandingGear,
     MotorGrill,
     Propeller,
     RearWing,
     UnderBody,
     Wheel,
-    Window,
     Wing,
 )
 
@@ -199,7 +199,7 @@ def assembled_airplane_world() -> World:
                 Wheel,
                 Wheel,
                 Propeller,
-                Window,
+                CockpitWindow,
             ]
         ):
             airplane.add(
