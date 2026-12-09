@@ -166,6 +166,19 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
             right=Bound[data["right"]],
         )
 
+    def verbalize(self, *, unit: str = "", significant_digits: int = 4) -> str:
+        """
+        :param unit: The unit the bounds are measured in, written after them.
+        :param significant_digits: How many significant digits each bound is written
+            with.
+        :return: The interval in words: its single value for a singleton, else its
+            bounds as "lower to upper", followed by ``unit``.
+        """
+        lower = f"{self.lower:.{significant_digits}g}"
+        upper = f"{self.upper:.{significant_digits}g}"
+        numbers = lower if lower == upper else f"{lower} to {upper}"
+        return f"{numbers} {unit}" if unit else numbers
+
     def center(self) -> float:
         """
         :return: The center point of the interval

@@ -23,6 +23,7 @@ from typing_extensions import (
 )
 
 
+import krrood.symbolic_math.symbolic_math as sm
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import (
     SubClassSafeGeneric,
@@ -225,8 +226,39 @@ class Fingertips:
             for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
         )
         return float(
-            (tool_P_thumb - tool_P_finger).dot(other=self.tool_V_finger_to_thumb)
+            self.separation_between(
+                tool_P_finger=tool_P_finger, tool_P_thumb=tool_P_thumb
+            )
+            .to_np()
+            .item()
         )
+
+    @property
+    def separation_expression(self) -> sm.Scalar:
+        """
+        :attr:`separation` as an expression of the degrees of freedom between the tips
+        and :attr:`tool_frame`, which reads it in whatever state they stand.
+        """
+        tool_P_finger, tool_P_thumb = (
+            self._world.compose_forward_kinematics_expression(
+                root=self.tool_frame, tip=point.reference_frame
+            )
+            @ point
+            for point in (self.finger_P_facing_point, self.thumb_P_facing_point)
+        )
+        return self.separation_between(
+            tool_P_finger=tool_P_finger, tool_P_thumb=tool_P_thumb
+        )
+
+    def separation_between(
+        self, *, tool_P_finger: Point3Dimensional, tool_P_thumb: Point3Dimensional
+    ) -> sm.Scalar:
+        """
+        :param tool_P_finger: The finger's facing point in :attr:`tool_frame`.
+        :param tool_P_thumb: The thumb's facing point in :attr:`tool_frame`.
+        :return: How far apart the two stand along :attr:`tool_V_finger_to_thumb`.
+        """
+        return (tool_P_thumb - tool_P_finger) @ self.tool_V_finger_to_thumb
 
     @property
     def tool_V_finger_to_thumb(self) -> Vector3Dimensional:
