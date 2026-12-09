@@ -15,10 +15,12 @@ from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 from experiments.circuit_learning.datasets import DatasetName
 from experiments.circuit_learning.methods import LearningMethod
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     Device,
     EdgeRepresentation,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
     FloatingPointType,
 )
 from experiments.experiment_definitions import (

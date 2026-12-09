@@ -113,7 +113,7 @@ def test_features_extraction():
 def test_feature_extraction_with_aggregations(scenario):
     room, room2, feature_extractor = scenario
     relational_probabilistic_circuit = RelationalProbabilisticCircuit()
-    relational_probabilistic_circuit.fit([room, room2])
+    relational_probabilistic_circuit.fit(instances=[room, room2])
 
     room_query = a(SceneRoom)(
         position=a(KRROODPosition)(x=..., y=..., z=...),

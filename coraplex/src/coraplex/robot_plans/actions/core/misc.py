@@ -220,5 +220,7 @@ class MoveToReach(
             )
         )
         reference_T_robot = reference_T_target @ target_T_robot
-        world_T_robot = self.world.transform(reference_T_robot.pose, self.world.root)
+        world_T_robot = self.world.transform(
+            spatial_object=reference_T_robot.pose, target_frame=self.world.root
+        )
         return Pose2Dimensional.from_pose(pose=world_T_robot)

@@ -11,6 +11,10 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import cached_property
 
+from causallearn.graph.Edge import Edge as CausalLearnEdge
+from causallearn.graph.Endpoint import Endpoint
+from causallearn.graph.GeneralGraph import GeneralGraph
+from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from krrood.adapters.json_serializer import (
     DataclassJSONSerializer,
     SubclassJSONSerializer,
@@ -23,7 +27,6 @@ from typing_extensions import Any, Iterable, Self, TypeVar
 
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph, Graph
 from krrood.probabilistic_models.causal_structure.exceptions import (
-    CyclicGraph,
     EquivalenceClassTooLarge,
     InconsistentGraph,
     NotADirectedEdge,
@@ -603,6 +606,24 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
             edge for _, _, edge in self.graph.out_edges(index)
         ]
 
+    def to_causal_learn_graph(self) -> GeneralGraph:
+        """
+        :return: The same graph as causal-learn holds it, its nodes named as here and in
+            the same order.
+        """
+        node_of = {name: CausalLearnNode(name) for name in self.node_names}
+        translated = GeneralGraph(list(node_of.values()))
+        for edge in self.edges():
+            translated.add_edge(
+                CausalLearnEdge(
+                    node_of[edge.first.name],
+                    node_of[edge.second.name],
+                    Endpoint[edge.mark_at_first.name],
+                    Endpoint[edge.mark_at_second.name],
+                )
+            )
+        return translated
+
     @abstractmethod
     def possible_ancestors(self, *, node: GraphNode) -> set[GraphNode]:
         """
@@ -672,7 +693,6 @@ class CausalGraph(EdgeMarkedGraph):
             colliders.
         :raises EquivalenceClassTooLarge: If the graph stands for more than
             :attr:`maximum_member_graphs` directed acyclic graphs.
-        :raises CyclicGraph: If the graph has no undirected edges and a directed cycle.
         :raises InconsistentGraph: If no orientation qualifies.
         """
         if not self.has_member_graphs:
@@ -686,10 +706,10 @@ class CausalGraph(EdgeMarkedGraph):
         """
         :return: Whether some orientation of the undirected edges qualifies as a member
             graph, as :meth:`member_graphs` describes them. A graph learned from a
-            finite sample may have none.
+            finite sample may have none, for instance when its directed edges already
+            form a cycle.
         :raises EquivalenceClassTooLarge: If the graph stands for more than
             :attr:`maximum_member_graphs` directed acyclic graphs.
-        :raises CyclicGraph: If the graph has no undirected edges and a directed cycle.
         """
         return bool(self._member_graphs)
 
@@ -705,9 +725,9 @@ class CausalGraph(EdgeMarkedGraph):
         directed.add_edges_from(
             (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
         )
+        if not directed.is_acyclic:
+            return []
         if not undirected:
-            if not directed.is_acyclic:
-                raise CyclicGraph(directed.cycle())
             return [directed]
         colliders = self.unshielded_colliders()
         members = []

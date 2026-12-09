@@ -29,7 +29,7 @@ from semantic_digital_twin.world_description.world_entity import (
 logger = logging.getLogger(__name__)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Segmind:
     """
     SegMind segmenting a run into events while it goes on.
@@ -84,19 +84,23 @@ class Segmind:
     """
 
     def __post_init__(self) -> None:
+        """
+        Compiles :attr:`executor` with the statechart that runs :attr:`detectors`.
+        """
         self.executor = StatechartExecutor(
             context=StatechartContext(world=self.world),
             extensions=[EpisodeSegmentation()],
         )
         self.executor.compile(
-            statechart=DetectorStatechartBuilder(self.detectors).build(
-                self.executor.context
+            statechart=DetectorStatechartBuilder(detectors=self.detectors).build(
+                context=self.executor.context
             )
         )
 
     @classmethod
     def create_for_bodies(
         cls,
+        *,
         world: World,
         bodies: Sequence[Body],
         detector_types: Sequence[type[AbstractDetector]] = (),
@@ -112,15 +116,15 @@ class Segmind:
             to be detected is enough. Without any, every kind SegMind defines.
         """
         selection = (
-            DetectorSelection.of(*detector_types)
+            DetectorSelection.from_detector_types(*detector_types)
             if detector_types
-            else DetectorSelection.of_every_kind()
+            else DetectorSelection.from_all_detector_types()
         )
         detectors: list[AbstractDetector] = [
             detector
             for detector_type in selection.detector_types
             for detector in detector_type.create_for_run(
-                bodies, selection.detector_types
+                watched_bodies=bodies, detector_types=selection.detector_types
             )
         ]
         return cls(world=world, detectors=detectors)
@@ -128,6 +132,7 @@ class Segmind:
     @classmethod
     def create_for_semantic_annotation_types(
         cls,
+        *,
         world: World,
         semantic_annotation_types: Sequence[type[SemanticAnnotation]],
         detector_types: Sequence[type[AbstractDetector]] = (),
@@ -146,14 +151,20 @@ class Segmind:
         bodies = []
         for semantic_annotation_type in semantic_annotation_types:
             annotations = world.get_semantic_annotations_by_type(
-                semantic_annotation_type
+                semantic_annotation_type=semantic_annotation_type
             )
             if not annotations:
-                raise NoSemanticAnnotationToWatch(semantic_annotation_type)
+                raise NoSemanticAnnotationToWatch(
+                    semantic_annotation_type=semantic_annotation_type
+                )
             bodies.extend(
                 body for annotation in annotations for body in annotation.bodies
             )
-        return cls.create_for_bodies(world, list(dict.fromkeys(bodies)), detector_types)
+        return cls.create_for_bodies(
+            world=world,
+            bodies=list(dict.fromkeys(bodies)),
+            detector_types=detector_types,
+        )
 
     @property
     def watched_bodies(self) -> list[Body]:

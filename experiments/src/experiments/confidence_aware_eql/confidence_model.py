@@ -138,7 +138,7 @@ class PerClassConfidenceModel:
         :return: A fitted per-class confidence model.
         """
         circuit = RelationalProbabilisticCircuit()
-        circuit.fit(instances)
+        circuit.fit(instances=instances)
         model = cls(circuit, threshold=-np.inf)
         training_log_likelihoods = [
             model.log_likelihood_of(instance) for instance in instances

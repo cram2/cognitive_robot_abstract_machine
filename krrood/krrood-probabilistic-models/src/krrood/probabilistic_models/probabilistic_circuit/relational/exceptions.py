@@ -370,3 +370,67 @@ class InstanceNotOfClassError(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Pass a class that every instance is an instance of."
+
+
+@dataclass(kw_only=True)
+class SeveralPartClassesError(ProbabilisticModelException):
+    """
+    Raised when the one template of a relation is asked for, but its parts are of
+    several concrete classes, each with a template of its own.
+    """
+
+    relation_name: str
+    """
+    The field name of the relation.
+    """
+
+    part_classes: list[type]
+    """
+    The concrete classes of the parts of the relation.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The parts of the relation {self.relation_name} are of several classes, "
+            f"{[part_class.__name__ for part_class in self.part_classes]}, so it has no "
+            f"single template."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Ask for the template of one part class instead."
+
+
+@dataclass(kw_only=True)
+class UnknownPartClassError(ProbabilisticModelException):
+    """
+    Raised when a template is asked for a class of parts that no training instance held
+    in the relation.
+    """
+
+    relation_name: str
+    """
+    The field name of the relation.
+    """
+
+    part_class: type
+    """
+    The class asked for.
+    """
+
+    fitted_part_classes: list[type]
+    """
+    The classes of the parts the relation was fitted on.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"No part of class {self.part_class.__name__} was in the relation "
+            f"{self.relation_name} when it was fitted; it was fitted on "
+            f"{[part_class.__name__ for part_class in self.fitted_part_classes]}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Fit the circuit on instances that hold parts of this class, or ask only "
+            "for parts of the fitted classes."
+        )

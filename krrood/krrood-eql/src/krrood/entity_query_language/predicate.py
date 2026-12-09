@@ -49,6 +49,8 @@ from krrood.entity_query_language.core.base_expressions import (
 )
 from krrood.entity_query_language.core.base_expressions import Selectable
 from krrood.entity_query_language.core.bound_value import HasBoundValue
+from krrood.entity_query_language.evaluation_context import EvaluationContext
+from krrood.entity_query_language.ground_term import CallTerm
 from krrood.entity_query_language.utils import camel_case_to_words
 from krrood.entity_query_language.exceptions import ResultTypeCannotBeDetermined
 from krrood.entity_query_language.property_return_statement import (
@@ -324,11 +326,14 @@ class Predicate(SymbolicCallable, ABC):
         Evaluate the predicate for the supplied values.
         """
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         """
-        Bool casting a predicate evaluates it.
+        Bool casting a predicate evaluates it, once per evaluation of a query.
         """
-        return bool(self.__call__())
+        truth = EvaluationContext.current_value_of_term(
+            term=CallTerm.from_call(callee=self.__call__, arguments=CallArguments())
+        )
+        return bool(truth.value)
 
 
 @dataclass(kw_only=True, eq=False)

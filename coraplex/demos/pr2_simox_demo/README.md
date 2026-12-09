@@ -1,6 +1,6 @@
-# PR2 Simox demonstration
+# Simox carton demonstration
 
-Simox runs as an external ROS 2 `/plan_grasp` service. This demo exports the cereal's
+Simox runs as an external ROS 2 `/plan_grasp` service. This demo exports the carton's
 actual geometry, requests ranked grasps, converts them to upstream `GraspCandidate`
 objects, and uses the standard `PickUpAction` and `PlaceAction` in simulation.
 The upstream `PickAndPlaceAction` trials the complete pickup and placement before
@@ -8,35 +8,72 @@ selecting a grasp, rejecting grasps that cannot complete either step.
 
 ## Run
 
-Start the separately built `grasp_planner_service` on the same machine. Source ROS 2,
-the workspace containing CoraPlex, and the service workspace containing
-`grasp_planner_msgs` in both terminals. The simulation also uses
-`iai_pr2_description` and the Jazzy maps overlay with `iai_apartment` and
-`iai_objects`. With the appropriate Python environment active:
+Use three terminals in the same ROS domain. On a standalone laptop, the
+standard ROS domain is sufficient. The simulation uses `iai_pr2_description`
+and the Jazzy maps overlay with `iai_apartment` and `iai_objects`.
 
 ```bash
+# Terminal 1
+source ~/grasp_planner/install/setup.bash
 ros2 run grasp_planner_service grasp_planner_service_node
 ```
 
-In another terminal, from the monorepo root:
+```bash
+# Terminal 2
+rviz2
+```
+
+In Terminal 3, activate your CoraPlex Python environment and source the Simox
+workspace for `grasp_planner_msgs`. Run from the monorepo root after the
+service has started.
+
+```bash
+source ~/grasp_planner/install/setup.bash
+python coraplex/demos/pr2_simox_demo/demo.py
+```
+
+The default PR2 demo uses the cereal carton, displays the calculated grasps,
+and loads the portable model from
+`~/grasp_planner/grasp_test_files/resources/robots/pr2/pr2.xml`. Use
+`--robot-xml` to select an installed model at another location. The XML must
+be the PR2 Simox model whose right tool joint is at
+`xyz="0.13 0 0"`, `rpy="0 1.5707963 0"`. The adapter's calibration maps this to
+CoraPlex's PR2 tool frame. Use the matching model bundle for each profile. The client and service must share
+a filesystem because the service reads the exported XML and STL by absolute path.
+ROS positions and exported mesh coordinates use metres.
+
+## Run another robot or carton
+
+Use `--robot` to select the collision-checked profile and `--object` to select
+`cereal` or `milk`. Supply the corresponding audited Simox XML with `--robot-xml`.
+The XML can reference meshes and metadata next to it, so keep its bundle intact.
+
+| `--robot` | Scene and bundle |
+| --- | --- |
+| `pr2` | PR2 description, apartment scene, and matching PR2 Simox XML |
+| `tracy` | Tracy description and right-gripper bundle. Use the pad-centred Tracy XML and `assets.json` for cereal. Use the original Tracy bundle for milk. |
+| `tiago` | TIAGo++ description and matching dual-arm Simox bundle |
+| `stretch` | Stretch XML with the matching `.urdf` and meshes beside it |
+
+Start the service with `-p centered_box_sampling:=true` for TIAGo++ and Tracy
+cereal. Use the service's default sampler for the other profiles. Start the
+service and RViz before running the PR2 milk command.
 
 ```bash
 python coraplex/demos/pr2_simox_demo/demo.py \
-  --robot-xml /absolute/path/to/grasp_test_files/resources/robots/pr2.xml \
-  --num-grasps 15 --timeout-ms 30000
+  --robot pr2 --object milk --robot-xml /absolute/path/to/pr2/pr2.xml \
+  --surface-fallback
 ```
 
-The robot XML must be the PR2 Simox model whose right tool joint is at
-`xyz="0.13 0 0"`, `rpy="0 1.5707963 0"`. The adapter's calibration maps this to
-CoraPlex's PR2 tool frame. Other models require an explicit `SimoxConfiguration`
-with their own calibration; do not reuse this default without checking the model.
+`--surface-fallback` adds local surface candidates after the first three Simox
+candidates. On a valid empty search, it tries the surface candidates alone.
+Service timeouts, missing models, and invalid responses stop the run. Enable it
+for PR2 cereal or milk, Tracy milk, or Stretch to use the tested profile policy.
+The live command requests fresh grasps on every run. Model packages and exported
+bundles come from the corresponding robot and Simox deployments.
 
-The client and service must share a filesystem: the service reads temporary XML/STL
-files by absolute path. Geometry and ROS positions are in metres. The Simox STL
-loader converts mesh coordinates to its internal millimetres.
-
-This replaces the previous demo CLI, custom Simox pickup action, and pose replay.
-The command above runs simulation only. It is not a real-robot execution command.
+The demos report the final translation and rotation error and whether
+placement released the object. Success requires release within 10 mm and 2°.
 
 ## Motion and ROS ownership
 
@@ -50,18 +87,17 @@ borrows the session's node and the demo stops RViz publishing before the session
 closes. The transport can also borrow a node owned by another application,
 provided its executor is already spinning.
 
-This entry point demonstrates cereal manipulation in simulation. It does not preserve
-the old bowl-specific sequence or Docker-based hardware replay. A physical robot run
-needs the standard Giskard controller path and measured scene; that integration is
-outside this demo and has not been validated here. The repository's existing bowl mesh
-is unchanged by the Simox integration.
+This command uses kinematic simulation. Physical operation requires a separate
+controller setup and measured scene.
 
 ## Tests
 
 ```bash
 CRAM_ORM_BUILD=never python -m pytest test/coraplex_test/test_simox_candidates.py \
   test/coraplex_test/test_simox_grasp_planner.py \
-  test/coraplex_test/test_simox_demo.py -q
+  test/coraplex_test/test_simox_demo.py \
+  test/coraplex_test/test_simox_service_reliability.py \
+  test/coraplex_test/test_simox_multi_robot_demo.py -q
 ```
 
 These tests mock the external service and include a complete simulated pick-and-place.
@@ -80,6 +116,26 @@ Physical robot execution and contact behavior remain unverified.
 
 ## RViz
 
-Start `rviz2` in the same ROS domain before running the demo. Set Fixed Frame to
-`apartment/apartment_root` and add a MarkerArray display on `/semworld/viz_marker`.
+Start `rviz2` in the same ROS domain before running the demo. The robot, carton,
+and scene are published before Simox starts planning. The standard
+pick-and-place starts after the candidates are available.
+
+Add a MarkerArray display on `/semworld/viz_marker` and use the fixed frame
+printed by the visualization publisher. The PR2 apartment uses
+`apartment/apartment_root`.
 The demo stops its visualization publisher and executor when it finishes or fails.
+
+### Display the calculated grasps
+
+Add a second MarkerArray display on `/coraplex/grasp_markers` and set its
+Durability Policy to **Transient Local**. Use `--no-show-grasps` to hide the
+grasp overlay.
+
+Each label shows the source, rank, and Simox quality when available. The red
+axis shows the approach, the green axis shows the closing direction, and the
+blue axis completes the grasp frame. The axes follow the carton as it moves.
+After a successful pick-and-place, the demo keeps the completed grasp in gold
+for four seconds and clears the markers before closing ROS.
+
+The external Simox `/grasp_markers` display is also available for inspecting the
+service's own scene using its `world` frame.

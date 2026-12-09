@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that simulates the HSR in place, without hardware.
+"""
+
 from rclpy.node import Node
 
 from giskardpy.middleware.ros2.giskard import Giskard
@@ -18,7 +22,9 @@ def create_giskard(node: Node) -> Giskard:
     """
     return Giskard.standalone(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(HSRB)]
+            robots=[
+                RobotSpecification.specify_real_robot(semantic_annotation_type=HSRB)
+            ]
         ),
         qp_controller_config=QPControllerConfig(target_frequency=20),
     )

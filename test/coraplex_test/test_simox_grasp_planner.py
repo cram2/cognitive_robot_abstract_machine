@@ -93,14 +93,14 @@ def test_service_uses_shared_converters_and_explicit_robot_configuration() -> No
         kinematic_chain_name="custom_arm",
     )
     expected_pose = Pose3Dimensional.from_xyz_rpy(
-        0.6, -0.2, 0.9, roll=0.3, pitch=-0.7, yaw=1.1
+        x=0.6, y=-0.2, z=0.9, roll=0.3, pitch=-0.7, yaw=1.1
     )
     request = SimoxRequest(
         configuration=configuration,
         object_model_path=Path("custom_object.xml"),
         object_pose=expected_pose,
     )
-    response_message = PoseToRos2Converter.convert(expected_pose)
+    response_message = PoseToRos2Converter.convert(data=expected_pose)
     response = Mock(
         success=True,
         grasp_poses=[response_message],
@@ -148,7 +148,7 @@ def test_export_preserves_object_mesh_scale(
     pr2_apartment_context: tuple, tmp_path: Path
 ) -> None:
     world, _, _ = pr2_apartment_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     original = milk.grasp_surface()
     xml_path = SimoxGraspPlanner.export_object(graspable=milk, directory=tmp_path)
     mesh_name = parse(xml_path).find("CollisionModel/File").text
@@ -172,7 +172,7 @@ def test_service_unavailable_or_timeout_cleans_up(available: bool) -> None:
     configuration = SimoxConfiguration.from_pr2_model(
         robot_model_path=Path("robot.xml")
     )
-    configuration.timeout_ms = 0
+    configuration.timeout_ms = 100
     request = SimoxRequest(
         configuration=configuration,
         object_model_path=Path("object.xml"),

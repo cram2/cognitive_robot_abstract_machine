@@ -63,7 +63,7 @@ class RecordsHowItWasSampled(Location):
 # The drive is an OmniDrive, which represents x, y and yaw only, so the odom offset stays
 # in that plane.
 _ODOM = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-    0.5, 0.5, 0, yaw=np.pi / 2
+    x=0.5, y=0.5, z=0, yaw=np.pi / 2
 )
 
 
@@ -95,13 +95,13 @@ def _single_robot_world_setup() -> World:
 @pytest.fixture
 def single_robot_world(_single_robot_world_setup):
     world = deepcopy(_single_robot_world_setup)
-    robot = world.get_semantic_annotations_by_type(PR2)[0]
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
     return world, robot, robot_extensions(robot)
 
 
 def _candidate(world: World) -> Pose3Dimensional:
     return Pose3Dimensional.from_xyz_rpy(
-        1.3, 2.0, 0.0, yaw=0.25, reference_frame=world.root
+        x=1.3, y=2.0, z=0.0, yaw=0.25, reference_frame=world.root
     )
 
 
@@ -176,7 +176,10 @@ def test_a_ring_from_the_arm_reach_distance_stands_off_by_the_reach_fraction(
     """
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     # approximate_length returns a symbolic scalar, and so does the distance derived
     # from it, which compares as unequal to a float under pytest.approx no matter the
@@ -223,7 +226,10 @@ def test_a_reachability_location_stands_around_the_reach_fraction_of_the_arm(
     """
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     arm = robot.right_arm
     location = ReachabilityLocation(
@@ -260,7 +266,10 @@ def test_a_reachability_location_offers_no_standing_pose_farther_than_the_arm_is
     """
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     arm = robot.right_arm
     location = ReachabilityLocation(
@@ -293,7 +302,10 @@ def test_a_reachability_location_offers_the_poses_in_reach_in_the_order_sampled(
     """
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     arm = robot.right_arm
     location = ReachabilityLocation(
@@ -327,13 +339,13 @@ def _box_in(world: World) -> Milk:
     A graspable box with collision geometry, standing away from the robot.
     """
     body = Body(
-        name=PrefixedName("box"),
-        collision=ShapeCollection([Box(scale=Scale(0.1, 0.1, 0.2))]),
+        name=PrefixedName(name="box"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.2))]),
     )
     graspable = Milk(root=body)
     with world.modify_world():
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=world.root,
                 child=body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -341,14 +353,17 @@ def _box_in(world: World) -> Milk:
                 ),
             )
         )
-        world.add_semantic_annotation(graspable)
+        world.add_semantic_annotation(semantic_annotation=graspable)
     return graspable
 
 
 def test_a_reachability_location_is_sampled_around_its_target(single_robot_world):
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
 
     location = ReachabilityLocation(
@@ -423,7 +438,9 @@ def test_a_target_given_in_a_body_frame_follows_the_body(single_robot_world):
     with world.modify_world():
         box.parent_connection.update_parent_T_connection(
             parent_T_connection=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                *REACHABILITY_TARGET_POSITION
+                x=REACHABILITY_TARGET_POSITION[0],
+                y=REACHABILITY_TARGET_POSITION[1],
+                z=REACHABILITY_TARGET_POSITION[2],
             )
         )
 
@@ -442,7 +459,10 @@ def test_a_visibility_location_offers_poses_facing_its_target(single_robot_world
     """
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     location = VisibilityLocation(target_pose=target, context=context_of(extensions))
 
@@ -463,7 +483,10 @@ def test_a_costmap_location_samples_with_the_seed_of_its_plan(single_robot_world
     world, robot, extensions = single_robot_world
     sampling_seed = SAMPLING_SEED + 1
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     location = VisibilityLocation(
         target_pose=target,
@@ -491,7 +514,10 @@ def test_a_plan_without_a_seed_of_its_own_samples_the_same_candidates_every_run(
     """
     world, robot, extensions = single_robot_world
     target = Pose3Dimensional.from_xyz_rpy(
-        *REACHABILITY_TARGET_POSITION, reference_frame=world.root
+        x=REACHABILITY_TARGET_POSITION[0],
+        y=REACHABILITY_TARGET_POSITION[1],
+        z=REACHABILITY_TARGET_POSITION[2],
+        reference_frame=world.root,
     )
     context = context_of([RobotAccess(robot=robot), StatementGrounding()])
 

@@ -255,10 +255,10 @@ class HomogeneousTransformationMatrix2Dimensional(
             y=y,
             yaw=yaw,
             reference_frame=cls._parse_optional_frame_from_json(
-                data, frame=SpatialFrameKey.REFERENCE, **kwargs
+                data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
             ),
             child_frame=cls._parse_optional_frame_from_json(
-                data, frame=SpatialFrameKey.CHILD, **kwargs
+                data=data, frame=SpatialFrameKey.CHILD, **kwargs
             ),
         )
 
@@ -357,7 +357,7 @@ class Vector2Dimensional(
     @classmethod
     def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         x, y = data["data"][:2]
         return cls(x=x, y=y, reference_frame=reference_frame)
@@ -514,7 +514,7 @@ class Point2Dimensional(
     @classmethod
     def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         x, y = data["data"][:2]
         return cls(x=x, y=y, reference_frame=reference_frame)
@@ -834,7 +834,7 @@ class Pose2Dimensional(
     @classmethod
     def _from_constant_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         reference_frame = cls._parse_optional_frame_from_json(
-            data, frame=SpatialFrameKey.REFERENCE, **kwargs
+            data=data, frame=SpatialFrameKey.REFERENCE, **kwargs
         )
         x, y, yaw = data["data"]
         return cls.from_xy_yaw(x=x, y=y, yaw=yaw, reference_frame=reference_frame)

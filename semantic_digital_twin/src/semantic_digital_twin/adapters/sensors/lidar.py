@@ -1,3 +1,7 @@
+"""
+Lidars a robot carries and the sources their readings come from.
+"""
+
 # %% Imports
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ from semantic_digital_twin.robots.robot_part_mixins import (
     TGenericInputSource,
 )
 from semantic_digital_twin.robots.robot_parts import AbstractRobotPart, Sensor
+from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -25,32 +30,48 @@ from semantic_digital_twin.world_description.world_entity import (
 if TYPE_CHECKING:
     from rclpy.node import Node
 
+    from semantic_digital_twin.datastructures.camera_rendering import RayIntersections
+
 
 # %% where readings come from
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LidarSource(InputSource, ABC):
     """
     Where the readings of a lidar come from, either the world or a real scanner.
     """
 
     @abstractmethod
-    def get_lidar_reading(self, lidar: Lidar) -> LidarReading:
+    def get_lidar_reading(self, *, lidar: Lidar) -> LidarReading:
         """
         :param lidar: The lidar whose beams are read.
         :return: The most recent sweep of that lidar.
         """
 
+    @property
+    @abstractmethod
+    def has_reading(self) -> bool:
+        """
+        :return: Whether :meth:`get_lidar_reading` has a sweep to hand back.
+        """
 
-@dataclass
+
+@dataclass(kw_only=True)
 class SimulatedLidarSource(LidarSource):
     """
     A source that measures the world's collision geometry by casting a ray along every
     beam of the lidar's scan pattern.
+
+    The lidar's :attr:`Lidar.mounting_bodies` are invisible to it, as a real scanner is
+    built not to see the body it is mounted on.
     """
 
-    def get_lidar_reading(self, lidar: Lidar) -> LidarReading:
+    @property
+    def has_reading(self) -> bool:
+        return True
+
+    def get_lidar_reading(self, *, lidar: Lidar) -> LidarReading:
         world_T_lidar = lidar.root.global_transform.to_np()
         world_V_beams = lidar.scan_pattern.beam_directions @ world_T_lidar[:3, :3].T
         world_P_lidar = np.tile(
@@ -58,25 +79,46 @@ class SimulatedLidarSource(LidarSource):
         )
 
         ray_intersections = lidar.root._world.ray_tracer.ray_test(
-            world_P_lidar,
-            world_P_lidar + world_V_beams * lidar.scan_pattern.maximum_range,
+            origin_points=world_P_lidar,
+            target_points=world_P_lidar
+            + world_V_beams * lidar.scan_pattern.maximum_range,
             multiple_hits=True,
             min_distance=lidar.scan_pattern.minimum_range,
             max_distance=lidar.scan_pattern.maximum_range,
         )
-        hit_points = ray_intersections.hit_points
-        ray_indices = ray_intersections.ray_indices
+        seen = self._hits_beside_mounting(
+            lidar=lidar, ray_intersections=ray_intersections
+        )
 
         return LidarReading(
             reference_frame=lidar.root,
             scan_pattern=lidar.scan_pattern,
             ranges=self._nearest_hit_per_beam(
-                hit_points, ray_indices, world_P_lidar, lidar.scan_pattern.beam_count
+                points=ray_intersections.hit_points[seen],
+                index_ray=ray_intersections.ray_indices[seen],
+                world_P_lidar=world_P_lidar,
+                beam_count=lidar.scan_pattern.beam_count,
             ),
+        )
+
+    def _hits_beside_mounting(
+        self, *, lidar: Lidar, ray_intersections: RayIntersections
+    ) -> npt.NDArray[np.bool_]:
+        """
+        :param lidar: The lidar whose beams were cast.
+        :param ray_intersections: Every surface the beams met.
+        :return: For every intersection, whether it lies on something other than the
+            lidar's :attr:`Lidar.mounting_bodies`.
+        """
+        mounting_bodies = lidar.mounting_bodies
+        return np.array(
+            [body not in mounting_bodies for body in ray_intersections.bodies],
+            dtype=bool,
         )
 
     def _nearest_hit_per_beam(
         self,
+        *,
         points: npt.NDArray[np.float64],
         index_ray: npt.NDArray[np.int_],
         world_P_lidar: npt.NDArray[np.float64],
@@ -92,7 +134,7 @@ class SimulatedLidarSource(LidarSource):
         :return: The distance of the closest hit per beam, and ``numpy.inf`` for beams
             that hit nothing.
 
-        ..note:: A beam can meet several surfaces, and the ray test does not order its
+        .. note:: A beam can meet several surfaces, and the ray test does not order its
             hits, so the closest one is picked explicitly.
         """
         distances = np.full(beam_count, np.inf)
@@ -104,7 +146,7 @@ class SimulatedLidarSource(LidarSource):
 # %% the lidar a robot carries
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
     """
     A lidar is a sensor that measures the distance to the surfaces around it along a fan
@@ -126,6 +168,31 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
     Where the readings of this lidar come from.
     """
 
+    @property
+    def mounting_bodies(self) -> set[KinematicStructureEntity]:
+        """
+        :return: The mount of this lidar and the bodies it hangs from through fixed
+            connections, up to the root of its robot and below the world root; empty for
+            a lidar no robot carries.
+
+        .. note:: Bodies beside the mount, and bodies behind a movable connection such
+            as an arm and what it holds, are not mounting bodies.
+        """
+        robot = self._robot
+        if robot is None:
+            return set()
+        world_root = self.root._world.root
+        body = self.root
+        mounting_bodies = {body}
+        while (
+            body is not robot.root
+            and isinstance(body.parent_connection, FixedConnection)
+            and body.parent_connection.parent is not world_root
+        ):
+            body = body.parent_connection.parent
+            mounting_bodies.add(body)
+        return mounting_bodies
+
     def get_lidar_reading(self) -> LidarReading:
         """
         :return: The most recent sweep of this lidar.
@@ -133,7 +200,7 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
         """
         if self.source is None:
             raise MissingInputSourceError(robot_part=self)
-        return self.source.get_lidar_reading(self)
+        return self.source.get_lidar_reading(lidar=self)
 
     def setup_hardware_interfaces(self):
         pass
@@ -145,15 +212,15 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
     def simulated_source(cls) -> LidarSource:
         return SimulatedLidarSource()
 
-    def real_source(self, node: Node) -> LidarSource:
+    def real_source(self, *, node: Node) -> LidarSource:
         from semantic_digital_twin.adapters.ros.lidar import SubscribedLidarSource
 
         return SubscribedLidarSource(node=node, topic_name=self.topic_name)
 
     @classmethod
     @abstractmethod
-    def with_source(
-        cls, robot_root: KinematicStructureEntity, source: LidarSource
+    def from_source(
+        cls, *, robot_root: KinematicStructureEntity, source: LidarSource
     ) -> Self:
         """
         :param robot_root: The root of the robot carrying this lidar.
@@ -163,15 +230,15 @@ class Lidar(Sensor, AbstractRobotPart, HasInputSource[LidarSource], ABC):
         """
 
     @classmethod
-    def with_simulated_source(cls, robot_root: KinematicStructureEntity) -> Self:
+    def from_simulated_source(cls, *, robot_root: KinematicStructureEntity) -> Self:
         """
         :param robot_root: The root of the robot carrying this lidar.
         :return: This lidar, measuring the world it stands in.
         """
-        return cls.with_source(robot_root, cls.simulated_source())
+        return cls.from_source(robot_root=robot_root, source=cls.simulated_source())
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
-        return cls.with_simulated_source(robot_root)
+        return cls.from_simulated_source(robot_root=robot_root)

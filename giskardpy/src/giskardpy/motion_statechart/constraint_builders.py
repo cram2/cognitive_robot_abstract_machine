@@ -249,7 +249,7 @@ class GeometricConstraintBuilder:
         # the sign determines in which direction the robot moves when in singularity.
         # -0.0001 preserves the old behavior from before this goal was refactored
         hack = RotationMatrix.from_axis_angle(
-            AxisAngle(Vector3Dimensional.Z(), -0.0001)
+            axis_angle=AxisAngle(Vector3Dimensional.Z(), -0.0001)
         )
         frame_R_current = frame_R_current.to_coordinate_change() @ hack
         current_quaternion = frame_R_current.quaternion
@@ -260,4 +260,4 @@ class GeometricConstraintBuilder:
             -goal_quaternion,
             goal_quaternion,
         )
-        return current_quaternion.diff(goal_quaternion)
+        return current_quaternion.diff(q=goal_quaternion)

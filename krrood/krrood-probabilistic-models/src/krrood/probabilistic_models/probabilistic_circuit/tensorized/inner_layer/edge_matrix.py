@@ -361,6 +361,35 @@ class EdgeMatrix(ABC):
             )
         return self.reduce_by_row(values=edge_values, reduction=reduction)
 
+    @functools.cached_property
+    def transposed(self) -> SparseEdgeMatrix:
+        """
+        :return: The matrix whose rows are the columns of this one, with the ``k``-th
+            edge of this matrix as its ``k``-th edge.
+        """
+        return SparseEdgeMatrix(
+            self.columns,
+            self.rows,
+            MatrixShape2D(
+                number_of_rows=self.shape.number_of_columns,
+                number_of_columns=self.shape.number_of_rows,
+            ),
+        )
+
+    def reduce_by_column(
+        self, *, values: EdgeValues, reduction: RowReduction
+    ) -> BackendArray:
+        """
+        Combine the values along the edges into every column, giving the identity of the
+        reduction to a column without edges.
+
+        :param values: One value per edge, in the order of this matrix.
+        :param reduction: How the values along the edges into a column are combined.
+        :return: The combined values with the columns in the last axis, an array of the
+            backend of ``values``.
+        """
+        return self.transposed.reduce_by_row(values=values, reduction=reduction)
+
     @property
     def number_of_edges(self) -> int:
         """

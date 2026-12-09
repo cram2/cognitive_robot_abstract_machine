@@ -14,6 +14,9 @@ import pytest
 from typing_extensions import Callable
 
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
+)
 from krrood.probabilistic_models.causal_structure.exceptions import InvalidAdjustmentSet
 from krrood.probabilistic_models.causal_structure.graph import EdgeMark, GraphEdge
 from krrood.probabilistic_models.causal_structure.identification import (
@@ -33,7 +36,6 @@ from krrood.probabilistic_models.causal_structure.identification import (
 )
 
 from .ancestral_graphs import (
-    TrueGraph,
     agrees_with,
     bare_confounded,
     declared_confounder_of_covariates,
@@ -41,7 +43,6 @@ from .ancestral_graphs import (
     hidden_confounder_of_covariates,
     instrument_with_hidden_confounder,
     measured_confounder,
-    node_named,
     pure_hidden_confounding,
     random_true_graph,
     two_parents,
@@ -66,7 +67,9 @@ def adjustment_of(*names: str) -> AdjustmentSet:
     :param names: The names of the nodes to adjust for.
     :return: The adjustment set of those nodes.
     """
-    return AdjustmentSet(frozenset(node_named(name) for name in names))
+    return AdjustmentSet(
+        frozenset(DirectedGraphWithHiddenNodes.node_named(name=name) for name in names)
+    )
 
 
 # %% the oracle cases
@@ -104,7 +107,7 @@ def test_an_amenable_graph_identifies_the_effect_by_its_best_valid_set(
     ],
 )
 def test_a_possibly_causal_edge_that_may_hide_a_confounder_leaves_it_unidentified(
-    truth: TrueGraph,
+    truth: DirectedGraphWithHiddenNodes,
 ):
     """
     A possibly causal edge that may hide a confounder leaves it unidentified.
@@ -113,7 +116,9 @@ def test_a_possibly_causal_edge_that_may_hide_a_confounder_leaves_it_unidentifie
 
     assert (
         identification.reason,
-        identification.unsettled_edge.mark_at(node=node_named("X")),
+        identification.unsettled_edge.mark_at(
+            node=DirectedGraphWithHiddenNodes.node_named(name="X")
+        ),
     ) == (UnidentifiedReason.NOT_AMENABLE, EdgeMark.CIRCLE)
 
 
@@ -145,7 +150,7 @@ def test_a_selection_bias_edge_leaves_the_effect_unidentified():
     """
     A selection bias edge leaves the effect unidentified.
     """
-    x, y, z = (node_named(name) for name in "XYZ")
+    x, y, z = (DirectedGraphWithHiddenNodes.node_named(name=name) for name in "XYZ")
     graph = AncestralGraph.from_edges(
         nodes=[x, y, z],
         edges=[
@@ -163,7 +168,7 @@ def test_a_graph_without_a_representative_leaves_the_effect_unidentified():
     """
     A graph without a representative leaves the effect unidentified.
     """
-    a, b, x, y = (node_named(name) for name in "ABXY")
+    a, b, x, y = (DirectedGraphWithHiddenNodes.node_named(name=name) for name in "ABXY")
     graph = AncestralGraph.from_edges(
         nodes=[a, b, x, y],
         edges=[
@@ -300,7 +305,7 @@ def test_repair_in_a_graph_that_identifies_nothing_refuses():
 # %% soundness against the true graph
 
 
-def graphs_standing_for(truth: TrueGraph) -> list[AncestralGraph]:
+def graphs_standing_for(truth: DirectedGraphWithHiddenNodes) -> list[AncestralGraph]:
     """
     :param truth: A directed acyclic graph with hidden nodes.
     :return: Its maximal ancestral graph, and the partial ancestral graph causal-learn

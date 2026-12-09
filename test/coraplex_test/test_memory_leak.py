@@ -43,7 +43,7 @@ def test_ref_chain_after_copy_with_execute(pr2_apartment_context):
     copy_world.name = "copy_world"
 
     copy_extensions = robot_extensions(
-        copy_world.get_semantic_annotation_by_id(view.id)
+        copy_world.get_semantic_annotation_by_id(entity_id=view.id)
     )
 
     plan = Sequence(
@@ -67,14 +67,21 @@ def test_ref_chain_after_copy_with_execute_complex_plan(pr2_apartment_context):
     copy_world = deepcopy(world)
     copy_world.name = "copy_world"
 
-    copy_robot = copy_world.get_semantic_annotation_by_id(view.id)
+    copy_robot = copy_world.get_semantic_annotation_by_id(entity_id=view.id)
     copy_extensions = robot_extensions(copy_robot)
 
-    milk = copy_world.get_semantic_annotations_by_type(Milk)[0]
+    milk = copy_world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     description = TransportAction.from_graspable_by_closest_grasps(
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_quaternion(
-            3.1, 2.2, 0.95, 0.0, 0.0, 1.0, 0.0, world.root
+            pos_x=3.1,
+            pos_y=2.2,
+            pos_z=0.95,
+            quat_x=0.0,
+            quat_y=0.0,
+            quat_z=1.0,
+            quat_w=0.0,
+            reference_frame=world.root,
         ),
         arm=copy_robot.right_arm,
         context=context_of(copy_extensions),

@@ -1,3 +1,10 @@
+"""
+Runs Giskard as a ROS node that commands the real DAiSy through its velocity
+controllers.
+"""
+
+from __future__ import annotations
+
 from datetime import timedelta
 
 from giskardpy.middleware.ros2.giskard import Giskard
@@ -24,7 +31,8 @@ def create_giskard(node: Node) -> Giskard:
         world_source=WorldSpecification(
             robots=[
                 RobotSpecification.specify_real_robot(
-                    DAiSy, urdf=RosGraph(node).robot_description()
+                    semantic_annotation_type=DAiSy,
+                    urdf=RosGraph(node=node).robot_description(),
                 )
             ]
         ),

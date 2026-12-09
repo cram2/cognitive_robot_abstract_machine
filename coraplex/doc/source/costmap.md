@@ -34,7 +34,7 @@ occupancy = OccupancyCostmap(
     resolution=0.02,
     width=200,
     height=200,
-    origin=Pose3Dimensional.from_xyz_rpy(1, 0.3, 0, reference_frame=world.root),
+    origin=Pose3Dimensional.from_xyz_rpy(x=1, y=0.3, z=0, reference_frame=world.root),
     world=world,
     robot_view=robot,
     distance_to_obstacle=0.2,
@@ -69,7 +69,7 @@ visibility = VisibilityCostmap(
     resolution=0.02,
     width=200,
     height=200,
-    origin=Pose3Dimensional.from_xyz_rpy(1, 0.3, 0, reference_frame=world.root),
+    origin=Pose3Dimensional.from_xyz_rpy(x=1, y=0.3, z=0, reference_frame=world.root),
     world=world,
 )
 ```
@@ -91,7 +91,7 @@ gauss = GaussianCostmap(
     mean=200,
     sigma=15,
     resolution=0.02,
-    origin=Pose3Dimensional.from_xyz_rpy(1, 0.3, 0, reference_frame=world.root),
+    origin=Pose3Dimensional.from_xyz_rpy(x=1, y=0.3, z=0, reference_frame=world.root),
     world=world,
 )
 ```
@@ -114,7 +114,7 @@ ring = RingCostmap(
     resolution=0.02,
     width=200,
     height=200,
-    origin=Pose3Dimensional.from_xyz_rpy(1, 0.3, 0, reference_frame=world.root),
+    origin=Pose3Dimensional.from_xyz_rpy(x=1, y=0.3, z=0, reference_frame=world.root),
     world=world,
 )
 ```

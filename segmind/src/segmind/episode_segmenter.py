@@ -1,3 +1,7 @@
+"""
+Segments an episode into events, in a world loaded from the episode's scene.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -41,12 +45,16 @@ class EpisodeSegmentation(TickingExecutorExtension):
         context.ensure_extension(extension=SegmindContext())
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
-        self.detect_holes(executor.context)
+        """
+        Also marks the holes of the world and starts :attr:`player`, see
+        :meth:`TickingExecutorExtension.after_compile`.
+        """
+        self.detect_holes(context=executor.context)
         if self.player:
             self.player.start()
 
     @staticmethod
-    def detect_holes(context: StatechartContext) -> None:
+    def detect_holes(*, context: StatechartContext) -> None:
         """
         Collects the bodies of the world that have "hole" in their name as the holes of
         the :class:`~segmind.detectors.base.SegmindContext`.
@@ -60,7 +68,7 @@ class EpisodeSegmentation(TickingExecutorExtension):
                 segmind_context.holes.append(body)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EpisodeSceneLoader:
     """
     Loads the models of an episode's scene into a world.
@@ -81,7 +89,9 @@ class EpisodeSceneLoader:
     Names of the models that are fixed to the root of the world.
     """
 
-    def spawn_scene(self, models_dir, file_resolver: FileUriResolver | None = None):
+    def spawn_scene(
+        self, *, models_dir: str | Path, file_resolver: FileUriResolver | None = None
+    ) -> None:
         """
         Spawns the scene from the given directory.
 
@@ -90,11 +100,13 @@ class EpisodeSceneLoader:
         """
         directory = Path(models_dir)
         for file in directory.glob("*.urdf"):
-            self._load_urdf(file, file_resolver)
+            self._load_urdf(file=file, file_resolver=file_resolver)
         for file in directory.glob("*.stl"):
-            self._load_stl(file)
+            self._load_stl(file=file)
 
-    def _load_urdf(self, file: Path, file_resolver: FileUriResolver | None = None):
+    def _load_urdf(
+        self, *, file: Path, file_resolver: FileUriResolver | None = None
+    ) -> None:
         """
         Loads an URDF file into the simulation world.
 
@@ -109,26 +121,28 @@ class EpisodeSceneLoader:
             if file_resolver is not None
             else {}
         )
-        obj_world = URDFParser.from_file(str(file), **resolver_kwargs).create_world()
+        obj_world = URDFParser.from_file(
+            file_path=str(file), **resolver_kwargs
+        ).create_world()
         connection = (
             FixedConnection(parent=self.world.root, child=obj_world.root)
             if obj_name in self.fixed_objects
             else None
         )
         with self.world.modify_world():
-            self.world.merge_world(obj_world, *([connection] if connection else []))
+            self.world.merge_world(other=obj_world, root_connection=connection)
 
-    def _load_stl(self, file: Path):
+    def _load_stl(self, *, file: Path) -> None:
         """
         Loads an STL file into the simulation world.
 
         :param file: The path to the STL file to load.
         """
-        mesh = Mesh.from_file(str(file))
+        mesh = Mesh.from_file(file_path=str(file))
         new_body = Body(
-            name=PrefixedName(file.stem),
-            visual=ShapeCollection([mesh]),
-            collision=ShapeCollection([mesh]),
+            name=PrefixedName(name=file.stem),
+            visual=ShapeCollection(shapes=[mesh]),
+            collision=ShapeCollection(shapes=[mesh]),
         )
         with self.world.modify_world():
             connection = Connection6DoF.create_with_dofs(
@@ -136,4 +150,4 @@ class EpisodeSceneLoader:
                 parent=self.world.root,
                 child=new_body,
             )
-            self.world.add_connection(connection)
+            self.world.add_connection(connection=connection)

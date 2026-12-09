@@ -22,9 +22,6 @@ from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_d
 from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
     JaxGradientDescent,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions import (
-    HostOnlyQueryError,
-)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
     HasParameterArrays,
 )
@@ -163,28 +160,6 @@ def test_a_circuit_in_single_precision_computes_in_single_precision(
     np.testing.assert_allclose(
         result, circuit.log_likelihood(events=case.events(np)), rtol=1e-5
     )
-
-
-# %% host only queries
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        lambda circuit: circuit.sample(3),
-        lambda circuit: circuit.support,
-        lambda circuit: circuit.simplify(),
-    ],
-    ids=["sample", "support", "simplify"],
-)
-def test_a_structural_query_of_a_jax_circuit_raises(mixture_of_products_case, query):
-    """
-    Structural queries and sampling need numpy parameters.
-    """
-    with jax.enable_x64(True):
-        circuit = mixture_of_products_case.circuit(jnp)
-        with pytest.raises(HostOnlyQueryError):
-            query(circuit)
 
 
 # %% projection onto valid parameters

@@ -62,7 +62,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BoundingBoxAdjacency(Generic[BoxT]):
     """
     Edge payload connecting two adjacent bounding boxes in a
@@ -83,7 +83,7 @@ class BoundingBoxAdjacency(Generic[BoxT]):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GraphOfBoundingBoxes(
     Generic[BoxT, PointT],
     GraphOfConvexSets[PointT, BoundingBoxCollection[BoxT, PointT]],
@@ -139,27 +139,27 @@ class GraphOfBoundingBoxes(
         """
         return self.box_type().dimensionality()
 
-    def create_subgraph(self, nodes: Sequence[int]) -> Self:
+    def create_subgraph(self, *, nodes: Sequence[int]) -> Self:
         """
         Create a subgraph of the current graph containing only the given nodes.
 
         :param nodes: The nodes to include in the subgraph.
         :return: The subgraph.
         """
-        subgraph = type(self)(self.world, self.search_space)
+        subgraph = type(self)(world=self.world, search_space=self.search_space)
         subgraph.graph = self.graph.subgraph(nodes)
         subgraph.box_to_index_map = {
             box: index for box, index in self.box_to_index_map.items() if index in nodes
         }
         return subgraph
 
-    def add_node(self, box: BoxT):
+    def add_node(self, *, box: BoxT) -> None:
         """
         :param box: The box to add as a node.
         """
         self.box_to_index_map[box] = self.graph.add_node(box)
 
-    def calculate_connectivity(self, tolerance: float = 0.001):
+    def calculate_connectivity(self, *, tolerance: float = 0.001) -> None:
         """
         Calculate the connectivity of the graph by checking for intersections between
         the bounding boxes of the nodes. This uses an R-tree for efficient spatial
@@ -208,9 +208,9 @@ class GraphOfBoundingBoxes(
                 lower = np.maximum(bounds_i.lower, bounds_j.lower)
                 upper = np.minimum(bounds_i.upper, bounds_j.upper)
                 box = type(node_list[i]).from_array_bounds(
-                    lower,
-                    upper,
-                    HomogeneousTransformationMatrix3Dimensional(
+                    lower=lower,
+                    upper=upper,
+                    origin=HomogeneousTransformationMatrix3Dimensional(
                         reference_frame=self.search_space.reference_frame
                     ),
                 )
@@ -220,7 +220,9 @@ class GraphOfBoundingBoxes(
                 u = self.box_to_index_map[node_list[i]]
                 v = self.box_to_index_map[node_list[j]]
 
-                self.graph.add_edge(u, v, BoundingBoxAdjacency(box, distance))
+                self.graph.add_edge(
+                    u, v, BoundingBoxAdjacency(intersection=box, distance=distance)
+                )
 
     def draw(self):
         import rustworkx.visualization
@@ -258,7 +260,7 @@ class GraphOfBoundingBoxes(
 
         go.Figure(self.plot_occupied_space()).show()
 
-    def _node_of_point(self, point: PointT) -> BoxT | None:
+    def _node_of_point(self, *, point: PointT) -> BoxT | None:
         """
         Find the node that contains a point, without checking the search space.
 
@@ -269,7 +271,7 @@ class GraphOfBoundingBoxes(
                 return node
         return None
 
-    def node_of_point(self, point: PointT) -> BoxT:
+    def node_of_point(self, *, point: PointT) -> BoxT:
         """
         Find the free-space node that contains a point.
 
@@ -282,10 +284,12 @@ class GraphOfBoundingBoxes(
         """
         point_in_search_space = self._express_in_search_space(point=point)
         if not self.search_space.contains(point=point_in_search_space):
-            raise PointOutsideSearchSpaceError(point, self.search_space.bounding_box())
-        node = self._node_of_point(point_in_search_space)
+            raise PointOutsideSearchSpaceError(
+                point=point, search_space=self.search_space.bounding_box()
+            )
+        node = self._node_of_point(point=point_in_search_space)
         if node is None:
-            raise PointOccupiedError(point)
+            raise PointOccupiedError(point=point)
         return node
 
     def is_free(self, *, point: PointT) -> bool:
@@ -297,7 +301,7 @@ class GraphOfBoundingBoxes(
         point_in_search_space = self._express_in_search_space(point=point)
         return (
             self.search_space.contains(point=point_in_search_space)
-            and self._node_of_point(point_in_search_space) is not None
+            and self._node_of_point(point=point_in_search_space) is not None
         )
 
     def nearest_free_point(self, *, point: PointT) -> PointT:
@@ -322,7 +326,7 @@ class GraphOfBoundingBoxes(
         )
         return type(point)(*nearest, reference_frame=reference_frame)
 
-    def path_from_to(self, start: PointT, goal: PointT) -> list[PointT] | None:
+    def path_from_to(self, *, start: PointT, goal: PointT) -> list[PointT] | None:
         """
         Calculate a connected path from a start point to a goal point.
 
@@ -351,8 +355,8 @@ class GraphOfBoundingBoxes(
         start = self._express_in_search_space(point=start)
         goal = self._express_in_search_space(point=goal)
 
-        start_node = self.node_of_point(start)
-        goal_node = self.node_of_point(goal)
+        start_node = self.node_of_point(point=start)
+        goal_node = self.node_of_point(point=goal)
 
         if start_node == goal_node:
             return [start, goal]
@@ -379,9 +383,9 @@ class GraphOfBoundingBoxes(
             waypoints.append(intersection.center)
         waypoints.append(goal)
 
-        return self._shortcut_waypoints(waypoints)
+        return self._shortcut_waypoints(waypoints=waypoints)
 
-    def _shortcut_waypoints(self, waypoints: list[PointT]) -> list[PointT]:
+    def _shortcut_waypoints(self, *, waypoints: list[PointT]) -> list[PointT]:
         """
         Drop waypoints that a straight line can bypass without leaving free space.
 
@@ -404,7 +408,9 @@ class GraphOfBoundingBoxes(
         anchor_index = 0
         for index in range(2, len(waypoints)):
             if not self._segment_is_collision_free(
-                waypoints[anchor_index], waypoints[index], node_bounds
+                start=waypoints[anchor_index],
+                end=waypoints[index],
+                node_bounds=node_bounds,
             ):
                 result.append(waypoints[index - 1])
                 anchor_index = index - 1
@@ -412,7 +418,7 @@ class GraphOfBoundingBoxes(
         return result
 
     def _segment_is_collision_free(
-        self, start: PointT, end: PointT, node_bounds: list[CoordinateBounds]
+        self, *, start: PointT, end: PointT, node_bounds: list[CoordinateBounds]
     ) -> bool:
         """
         Check whether a straight-line segment stays entirely within free space.
@@ -431,7 +437,8 @@ class GraphOfBoundingBoxes(
         covered_intervals = [
             interval
             for bounds in node_bounds
-            if (interval := bounds.clip_segment(coordinates, deltas)) is not None
+            if (interval := bounds.clip_segment(start=coordinates, direction=deltas))
+            is not None
         ]
         if not covered_intervals:
             return False
@@ -444,7 +451,7 @@ class GraphOfBoundingBoxes(
             *[node.simple_event for node in self.graph.nodes()]
         )
 
-    def constrain_to_free_space(self, variable: MappedVariable) -> ConditionType:
+    def constrain_to_free_space(self, *, variable: MappedVariable) -> ConditionType:
         """
         Add a where condition to ``variable``'s query, restricting it to lie within this
         graph's free space: an ``OR`` over one ``AND`` per box of a lower and an upper
@@ -458,7 +465,7 @@ class GraphOfBoundingBoxes(
         chain_root = (
             variable._chain_root_ if isinstance(variable, MappedVariable) else variable
         )
-        selected_variable = GraphOfBoundingBoxes._selected_variable_of(chain_root)
+        selected_variable = GraphOfBoundingBoxes._selected_variable_of(root=chain_root)
         if selected_variable is not None:
             variable = (
                 variable._reroot_on_(root=selected_variable, replaced=chain_root)
@@ -477,7 +484,9 @@ class GraphOfBoundingBoxes(
         simple_event_conditions = [
             and_(
                 *(
-                    self._axis_condition(fields[name], simple_event[name].simple_sets)
+                    self._axis_condition(
+                        field=fields[name], intervals=simple_event[name].simple_sets
+                    )
                     for name in fields
                 )
             )
@@ -490,7 +499,7 @@ class GraphOfBoundingBoxes(
 
     @staticmethod
     def _axis_condition(
-        field: MappedVariable, intervals: Sequence[SimpleInterval]
+        *, field: MappedVariable, intervals: Sequence[SimpleInterval]
     ) -> ConditionType:
         """
         Build the condition constraining one coordinate to a union of intervals.
@@ -526,7 +535,9 @@ class GraphOfBoundingBoxes(
         )
 
     @staticmethod
-    def _selected_variable_of(root) -> CanBehaveLikeAVariable | None:
+    def _selected_variable_of(
+        *, root: CanBehaveLikeAVariable
+    ) -> CanBehaveLikeAVariable | None:
         """
         :param root: The chain root of an eql variable.
         :return: The single variable ``root`` selects, or None if ``root`` is not a
@@ -540,11 +551,13 @@ class GraphOfBoundingBoxes(
             return None
         selected_variable_count = len(root._selected_variables_)
         if selected_variable_count != 1:
-            raise AmbiguousSelectedVariableError(root, selected_variable_count)
+            raise AmbiguousSelectedVariableError(
+                query=root, selected_variable_count=selected_variable_count
+            )
         return root._selected_variables_[0]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class VolumetricGraphOfBoundingBoxes(
     GraphOfBoundingBoxes[VolumetricBoundingBox, Point3Dimensional]
 ):
@@ -556,7 +569,9 @@ class VolumetricGraphOfBoundingBoxes(
     def _express_in_search_space(
         self, *, point: Point3Dimensional
     ) -> Point3Dimensional:
-        return self.world.transform(point, self.search_space.reference_frame)
+        return self.world.transform(
+            spatial_object=point, target_frame=self.search_space.reference_frame
+        )
 
     def _default_search_space(
         self,
@@ -585,6 +600,7 @@ class VolumetricGraphOfBoundingBoxes(
     @classmethod
     def free_space_from_bounding_boxes(
         cls,
+        *,
         bounding_boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         search_space_event: Event,
     ) -> Event:
@@ -661,7 +677,9 @@ class VolumetricGraphOfBoundingBoxes(
 
         start_time = time.time_ns()
         # compute free space via bounded incremental subtraction (avoids complement in ℝ³)
-        free_space = cls.free_space_from_bounding_boxes(bloated_obstacles, search_event)
+        free_space = cls.free_space_from_bounding_boxes(
+            bounding_boxes=bloated_obstacles, search_space_event=search_event
+        )
         logger.info(
             f"Free space calculated in {(time.time_ns() - start_time) / 1e6} ms"
         )
@@ -671,16 +689,16 @@ class VolumetricGraphOfBoundingBoxes(
             search_space=search_space, world=semantic_obstacle_annotation._world
         )
         [
-            result.add_node(bounding_box)
+            result.add_node(box=bounding_box)
             for bounding_box in BoundingBoxCollection.from_event(
-                cls.box_type(),
+                box_type=cls.box_type(),
                 reference_frame=search_space.reference_frame,
                 event=free_space,
             )
         ]
 
         start_time = time.time_ns()
-        result.calculate_connectivity(tolerance)
+        result.calculate_connectivity(tolerance=tolerance)
         logger.info(
             f"Connectivity calculated in {(time.time_ns() - start_time) / 1e6} ms"
         )
@@ -727,7 +745,7 @@ class VolumetricGraphOfBoundingBoxes(
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlanarGraphOfBoundingBoxes(
     GraphOfBoundingBoxes[PlanarBoundingBox, Point2Dimensional]
 ):
@@ -746,7 +764,8 @@ class PlanarGraphOfBoundingBoxes(
             return point
         return Point2Dimensional.from_point_3_dimensional(
             point=self.world.transform(
-                point.to_point_3_dimensional(), self.search_space.reference_frame
+                spatial_object=point.to_point_3_dimensional(),
+                target_frame=self.search_space.reference_frame,
             )
         )
 
@@ -775,6 +794,7 @@ class PlanarGraphOfBoundingBoxes(
     @classmethod
     def free_space_from_bounding_boxes(
         cls,
+        *,
         bounding_boxes: BoundingBoxCollection[VolumetricBoundingBox, Point3Dimensional],
         search_space_event: Event,
     ) -> Event:
@@ -856,9 +876,9 @@ class PlanarGraphOfBoundingBoxes(
         """
         world = search_space.reference_frame._world
         floor_search_space = BoundingBoxCollection.from_event(
-            cls.box_type(),
-            search_space.reference_frame,
-            search_space.event.marginal(variables=SpatialVariables.xy),
+            box_type=cls.box_type(),
+            reference_frame=search_space.reference_frame,
+            event=search_space.event.marginal(variables=SpatialVariables.xy),
         )
 
         nav_obstacles = semantic_obstacle_annotation.build_bloated_obstacle_collection(
@@ -874,22 +894,25 @@ class PlanarGraphOfBoundingBoxes(
             return cls(world=world, search_space=floor_search_space)
 
         free_space = cls.free_space_from_bounding_boxes(
-            nav_obstacles, search_space.event
+            bounding_boxes=nav_obstacles, search_space_event=search_space.event
         )
 
         # create a connectivity graph from the free space and calculate the edges
         result = cls(world=world, search_space=floor_search_space)
         free_space_boxes = BoundingBoxCollection.from_event(
-            cls.box_type(), search_space.reference_frame, free_space
+            box_type=cls.box_type(),
+            reference_frame=search_space.reference_frame,
+            event=free_space,
         )
-        [result.add_node(bounding_box) for bounding_box in free_space_boxes]
-        result.calculate_connectivity(tolerance)
+        [result.add_node(box=bounding_box) for bounding_box in free_space_boxes]
+        result.calculate_connectivity(tolerance=tolerance)
 
         return result
 
     @classmethod
     def navigation_map_from_world(
         cls,
+        *,
         world: World,
         tolerance=0.001,
         search_space: (
@@ -929,6 +952,7 @@ class PlanarGraphOfBoundingBoxes(
     @classmethod
     def navigation_map_at_target(
         cls,
+        *,
         target: Body,
         search_range_x: float = 2.0,
         search_range_y: float = 2.0,
@@ -950,7 +974,7 @@ class PlanarGraphOfBoundingBoxes(
         :return: The navigation map.
         """
         search_space = BoundingBoxCollection.from_simple_event(
-            VolumetricBoundingBox,
+            box_type=VolumetricBoundingBox,
             reference_frame=target,
             simple_event=SimpleEvent.from_data(
                 {

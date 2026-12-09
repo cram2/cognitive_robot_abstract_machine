@@ -1,5 +1,6 @@
 """
-Abstract base classes declaring a classproperty, and a class implementing it.
+Abstract base classes declaring a classproperty, a class implementing it, and one
+inheriting it without a value.
 """
 
 from __future__ import annotations
@@ -32,3 +33,9 @@ class ImplementedDescription(AbstractDescription):
     @classproperty
     def describe(cls) -> str:
         return "implemented"
+
+
+class InheritedAbstractDescription(AbstractDescription):
+    """
+    A class inheriting the abstract classproperty without giving it a value.
+    """

@@ -1,5 +1,6 @@
 """
 Tests for :mod:`krrood.probabilistic_models.probabilistic_circuit.relational.causal`:
+
 the bridge from ``RelationalProbabilisticCircuit`` grounding to ``CausalCircuit``
 construction.
 """
@@ -319,7 +320,7 @@ def test_fit_stratifies_the_class_circuit_by_the_given_variable(many_chair_count
             variables=[chair_count_variable._name_], method=JointProbabilityTree()
         ),
     )
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
     resolved_chair_count = next(
         v
         for v in model.class_probabilistic_circuit.variables
@@ -360,7 +361,7 @@ def test_verify_support_determinism_survives_a_stratified_partitions_own_further
         ),
     )
     relational_causal_circuit = RelationalCausalCircuit()
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
 
     np.random.seed(0)
     grounded = model.ground(correlated_room_query, grounding_mode=GroundingMode.SAMPLED)
@@ -407,7 +408,7 @@ def test_fit_stratifies_the_class_circuit_by_every_given_variable(
             method=JointProbabilityTree(),
         ),
     )
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
     joint_values = {
         (
             SceneRoomAggregations(role_taker=room).chair_count(),
@@ -439,7 +440,7 @@ def test_fit_stratifies_an_exchangeable_parts_template_by_the_given_variable(
             JointProbabilityTree(),
         ),
     )
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
     object_types = {
         scene_object.type
         for room in many_chair_count_rooms
@@ -472,7 +473,7 @@ def test_plain_fit_honours_the_minimum_samples_per_leaf(many_chair_count_rooms):
             minimum_samples_per_leaf=len(many_chair_count_rooms)
         ),
     )
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
 
     assert _tree_leaf_count(model.class_probabilistic_circuit.root) == 1
 
@@ -489,7 +490,7 @@ def test_stratified_fit_honours_the_minimum_samples_per_leaf(many_chair_count_ro
             method=JointProbabilityTree(minimum_samples_per_leaf=20),
         ),
     )
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
 
     partitions = model.class_probabilistic_circuit.root.subcircuits
     assert [_tree_leaf_count(partition) for partition in partitions] == [1, 1]
@@ -509,7 +510,7 @@ def test_minimum_samples_per_leaf_reaches_an_exchangeable_parts_template(
             JointProbabilityTree(),
         ),
     )
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
 
     template_circuit = model.exchangeable_distribution_templates[
         "objects"
@@ -537,7 +538,7 @@ def test_sampled_grounding_gives_every_stratum_its_own_latent_value(
         ),
     )
     relational_causal_circuit = RelationalCausalCircuit()
-    model.fit(many_chair_count_rooms)
+    model.fit(instances=many_chair_count_rooms)
 
     np.random.seed(0)
     grounded = model.ground(correlated_room_query, grounding_mode=GroundingMode.SAMPLED)
@@ -594,7 +595,7 @@ def _part_attribute_causal_circuit(rooms, correlated_room_query) -> CausalCircui
             JointProbabilityTree(),
         ),
     )
-    model.fit(rooms)
+    model.fit(instances=rooms)
 
     np.random.seed(0)
     grounded = model.ground(correlated_room_query, grounding_mode=GroundingMode.SAMPLED)

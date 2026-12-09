@@ -38,6 +38,7 @@ from krrood.probabilistic_models.causal_structure.learning import AdjacencyMatri
 from .graphs import (
     collider_with_an_undirected_child,
     confounded,
+    directed_cycle,
     mediated,
     undirected_chain,
     undirected_parent,
@@ -105,6 +106,10 @@ def test_more_member_graphs_than_listed_raises():
 def test_graph_without_member_graphs_raises():
     with pytest.raises(InconsistentGraph):
         without_member_graphs().member_graphs()
+
+
+def test_a_graph_whose_directed_edges_form_a_cycle_has_no_member_graphs():
+    assert not directed_cycle().has_member_graphs
 
 
 # %% building a graph
@@ -355,6 +360,43 @@ def test_graph_round_trips_through_json():
     graph = confounded()
 
     assert from_json(to_json(graph)) == graph
+
+
+# %% the graph as causal-learn holds it
+
+
+def test_causal_learn_holds_the_same_nodes_and_marks():
+    """
+    A → C ← B, C — D reads in causal-learn with the same nodes, in the same order, and
+    the same mark at each end of each edge.
+    """
+    graph = collider_with_an_undirected_child()
+
+    translated = graph.to_causal_learn_graph()
+
+    assert (
+        [node.get_name() for node in translated.get_nodes()],
+        {
+            (
+                edge.get_node1().get_name(),
+                edge.get_endpoint1().name,
+                edge.get_endpoint2().name,
+                edge.get_node2().get_name(),
+            )
+            for edge in translated.get_graph_edges()
+        },
+    ) == (
+        graph.node_names,
+        {
+            (
+                edge.first.name,
+                edge.mark_at_first.name,
+                edge.mark_at_second.name,
+                edge.second.name,
+            )
+            for edge in graph.edges()
+        },
+    )
 
 
 # %% the nodes of a relational graph

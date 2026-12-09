@@ -30,8 +30,11 @@ from krrood.adapters.json_serializer import (
     shallow_diff_json,
     DataclassJSONSerializer,
     JSONSerializableTypeRegistry,
+    WrappedFieldJSONSerializer,
 )
+from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.leaf_kind import LeafKind
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.utils import get_full_class_name
 
 
@@ -584,6 +587,11 @@ def test_timedelta_field_of_a_dataclass_roundtrips():
 
 
 STANDARD_LIBRARY_VALUES = [
+    datetime.datetime(2026, 11, 29, 8, 30, 15, 123456),
+    datetime.datetime(2026, 11, 29, 8, 30, tzinfo=datetime.timezone.utc),
+    datetime.datetime(
+        2026, 11, 29, 8, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=-3))
+    ),
     datetime.timezone(datetime.timedelta(hours=2)),
     datetime.timezone(datetime.timedelta(hours=-3), "BRT"),
     pathlib.PurePosixPath("/a/b"),
@@ -612,6 +620,33 @@ def test_timezone_keeps_its_name():
     result = from_json(to_json(zone))
 
     assert result.tzname(None) == zone.tzname(None)
+
+
+def test_datetime_keeps_its_offset_from_utc():
+    moment = datetime.datetime(
+        2026, 11, 29, 8, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=2))
+    )
+
+    result = from_json(to_json(moment))
+
+    assert result.utcoffset() == moment.utcoffset()
+
+
+@dataclass(kw_only=True)
+class HasMoment:
+    """
+    A dataclass carrying a point in time, as recorded events do.
+    """
+
+    occurred_at: datetime.datetime
+
+
+def test_datetime_field_of_a_dataclass_roundtrips():
+    instance = HasMoment(
+        occurred_at=datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
+    )
+
+    assert from_json(to_json(instance)) == instance
 
 
 # %% dictionaries
@@ -714,3 +749,19 @@ class TestListDiffWithRepeatedItems:
         dog.update_from_json_diff(diffs=shallow_diff_json(original_json, new_json))
 
         assert dog.owners == new_json["owners"]
+
+
+# %% fields of classes
+
+
+def test_a_field_of_a_class_comes_back_as_that_field():
+    breed = WrappedClass(clazz=Dog).get_field(name="breed")
+
+    assert from_json(json.loads(json.dumps(to_json(breed)))) == breed
+
+
+def test_a_serializer_for_exactly_a_dataclass_comes_before_the_dataclass_serializer():
+    assert (
+        JSONSerializableTypeRegistry().get_external_serializer(clazz=WrappedField)
+        is WrappedFieldJSONSerializer
+    )

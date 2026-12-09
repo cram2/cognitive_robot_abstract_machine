@@ -1,0 +1,58 @@
+name: Label pull requests
+
+# workflow_run gets a token that can label pull requests from forks, which pull_request does
+# not, and GitHub blocks pull_request_target on public repositories by default. This workflow
+# never checks out or runs the pull request's code: the labeler reads the changed files
+# through the API and .github/labeler.yml from the default branch. A fork runs its own copy
+# of the check workflow, so the pull request is looked up from the commit the check ran on,
+# and a fork can only ever label its own pull request.
+on:
+  workflow_run:
+    workflows: ["Find API breaks in pull requests"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    # a cancelled check was superseded by a newer commit, whose own run labels the pull request
+    if: contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the pull request the check ran on
+        id: pull-request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pull_request_number="$(gh pr list --repo "${{ github.repository }}" --state open \
+            --search "$HEAD_SHA" --json number --jq '.[0].number')"
+          if [ -z "$pull_request_number" ]; then
+            echo "No open pull request has head commit $HEAD_SHA"
+          fi
+          echo "number=$pull_request_number" >> "$GITHUB_OUTPUT"
+
+      # sync-labels stays false, so labels set by hand are never removed
+      - uses: actions/labeler@v7
+        if: steps.pull-request.outputs.number != ''
+        with:
+          pr-number: ${{ steps.pull-request.outputs.number }}
+
+      - uses: actions/download-artifact@v4
+        if: steps.pull-request.outputs.number != '' && github.event.workflow_run.conclusion == 'success'
+        continue-on-error: true
+        with:
+          name: api-break
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # like the labeler, this only adds the label, never removes it
+      - name: Add the api-break label
+        if: steps.pull-request.outputs.number != '' && hashFiles('api-break-found') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PULL_REQUEST_NUMBER: ${{ steps.pull-request.outputs.number }}
+        run: gh pr edit "$PULL_REQUEST_NUMBER" --repo "${{ github.repository }}" --add-label api-break

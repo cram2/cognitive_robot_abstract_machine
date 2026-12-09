@@ -47,7 +47,7 @@ def stationed_robot_circuit() -> RelationalProbabilisticCircuit:
         random_state, RobotStation.FACTORY, 20
     )
     model = RelationalProbabilisticCircuit()
-    model.fit(robots)
+    model.fit(instances=robots)
     return model
 
 

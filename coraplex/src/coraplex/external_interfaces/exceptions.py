@@ -29,6 +29,13 @@ class SimoxPlanningFailed(DataclassException):
 
 
 @dataclass(kw_only=True)
+class NoSimoxCandidates(SimoxPlanningFailed):
+    """
+    The external planner completed the request without a candidate.
+    """
+
+
+@dataclass(kw_only=True)
 class InvalidSimoxResponse(DataclassException):
     """
     The service returned inconsistent candidate data.

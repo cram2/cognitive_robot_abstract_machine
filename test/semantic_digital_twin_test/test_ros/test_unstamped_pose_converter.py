@@ -22,11 +22,11 @@ def test_unstamped_pose_round_trip_without_world() -> None:
     A pose without a header round-trips without creating a digital twin.
     """
     expected = Pose3Dimensional.from_xyz_rpy(
-        0.6, -0.2, 0.9, roll=0.3, pitch=-0.7, yaw=1.1
+        x=0.6, y=-0.2, z=0.9, roll=0.3, pitch=-0.7, yaw=1.1
     )
-    message = PoseToRos2Converter.convert(expected)
+    message = PoseToRos2Converter.convert(data=expected)
 
-    result = PoseToSemDTConverter.convert(message)
+    result = PoseToSemDTConverter.convert(data=message)
 
     assert result.to_np() == pytest.approx(expected.to_np())
     assert result.reference_frame is None

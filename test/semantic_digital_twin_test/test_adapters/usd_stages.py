@@ -1,7 +1,11 @@
+"""
+In-memory USD stages, each laid out like one case the USD parser tests exercise.
+"""
+
 from __future__ import annotations
 
 try:
-    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
+    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, Vt
 
     PXR_AVAILABLE = True
 except ImportError:
@@ -134,16 +138,44 @@ def build_stage_with_mesh_targeted_body0() -> Usd.Stage:
     return stage
 
 
+def _define_textured_material(
+    stage: Usd.Stage, path: str, texture_file_path: str
+) -> UsdShade.Material:
+    """
+    Define a UsdPreviewSurface material at ``path`` whose ``diffuseColor`` is driven by
+    a texture read from ``texture_file_path``.
+    """
+    material = UsdShade.Material.Define(stage, path)
+    pbr_shader = UsdShade.Shader.Define(stage, f"{path}/PBRShader")
+    pbr_shader.CreateIdAttr("UsdPreviewSurface")
+    material.CreateSurfaceOutput().ConnectToSource(
+        pbr_shader.ConnectableAPI(), "surface"
+    )
+    texture_shader = UsdShade.Shader.Define(stage, f"{path}/diffuseTexture")
+    texture_shader.CreateIdAttr("UsdUVTexture")
+    texture_shader.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(texture_file_path)
+    pbr_shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(
+        texture_shader.ConnectableAPI(), "rgb"
+    )
+    return material
+
+
+def _bind(prim: Usd.Prim, material: UsdShade.Material) -> None:
+    """
+    Bind ``material`` to ``prim``, a mesh or one of its face subsets.
+    """
+    UsdShade.MaterialBindingAPI.Apply(prim)
+    UsdShade.MaterialBindingAPI(prim).Bind(material)
+
+
 def build_stage_with_textured_mesh(texture_file_path: str) -> Usd.Stage:
     """
-    A minimal in-memory stage with a single quad mesh, per-point ``st`` UV.
+    A minimal in-memory stage with a single quad mesh, per-point ``st`` UV coordinates,
+    and a material whose ``diffuseColor`` is driven by a texture read from
+    ``texture_file_path``.
 
-    coordinates, and a material whose ``diffuseColor`` is driven by a texture read
-    from ``texture_file_path`` - the layout
-    ``USDParser._diffuse_texture_path``/``_uv_coordinates`` read.
-
-    :param texture_file_path: Path to the texture image the material's
-        ``UsdUVTexture`` node reads.
+    :param texture_file_path: Path to the texture image the material's ``UsdUVTexture``
+        node reads.
     :return: The built in-memory stage.
     """
     stage = Usd.Stage.CreateInMemory()
@@ -155,24 +187,76 @@ def build_stage_with_textured_mesh(texture_file_path: str) -> Usd.Stage:
         "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.varying
     )
     st.Set([(0, 0), (1, 0), (1, 1), (0, 1)])
+    material = _define_textured_material(stage, "/object/material", texture_file_path)
+    _bind(mesh.GetPrim(), material)
+    return stage
 
-    material = UsdShade.Material.Define(stage, "/object/material")
-    pbr_shader = UsdShade.Shader.Define(stage, "/object/material/PBRShader")
-    pbr_shader.CreateIdAttr("UsdPreviewSurface")
-    material.CreateSurfaceOutput().ConnectToSource(
-        pbr_shader.ConnectableAPI(), "surface"
+
+def build_stage_with_a_face_varying_uv_seam(texture_file_path: str) -> Usd.Stage:
+    """
+    A minimal in-memory stage with a textured quad of two triangles whose
+    ``faceVarying`` ``st`` UVs give the two shared corners a different UV in each
+    triangle, as an exporter writes a UV seam.
+
+    :param texture_file_path: Path to the texture image the material reads.
+    :return: The built in-memory stage.
+    """
+    stage = Usd.Stage.CreateInMemory()
+    mesh = UsdGeom.Mesh.Define(stage, "/object/mesh")
+    mesh.CreatePointsAttr([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
+    mesh.CreateFaceVertexCountsAttr([3, 3])
+    mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 0, 2, 3])
+    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+        "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.faceVarying
     )
+    st.Set([(0, 0), (1, 0), (1, 1), (5, 5), (6, 6), (5, 6)])
+    material = _define_textured_material(stage, "/object/material", texture_file_path)
+    _bind(mesh.GetPrim(), material)
+    return stage
 
-    texture_shader = UsdShade.Shader.Define(stage, "/object/material/diffuseTexture")
-    texture_shader.CreateIdAttr("UsdUVTexture")
-    texture_shader.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(texture_file_path)
-    pbr_shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(
-        texture_shader.ConnectableAPI(), "rgb"
+
+def build_stage_with_two_material_subsets(
+    *,
+    left_texture_file_path: str,
+    right_texture_file_path: str,
+    bind_left_on_the_mesh: bool = False,
+) -> Usd.Stage:
+    """
+    A minimal in-memory stage with a mesh of two side-by-side unit quads, the left one
+    spanning x 0 to 1 and the right one x 1 to 2, with per-point ``st`` UVs equal to the
+    points' x and y. The right quad's face subset is bound to a material reading
+    ``right_texture_file_path``.
+
+    :param left_texture_file_path: The texture of the left quad's material.
+    :param right_texture_file_path: The texture of the right quad's material.
+    :param bind_left_on_the_mesh: Whether the left quad's material is bound on the mesh
+        itself, leaving the left quad in no subset, instead of on a subset of its own.
+    :return: The built in-memory stage.
+    """
+    stage = Usd.Stage.CreateInMemory()
+    mesh = UsdGeom.Mesh.Define(stage, "/object/mesh")
+    points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0), (2, 1, 0)]
+    mesh.CreatePointsAttr(points)
+    mesh.CreateFaceVertexCountsAttr([4, 4])
+    mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3, 1, 4, 5, 2])
+    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+        "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex
     )
-
-    UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim())
-    UsdShade.MaterialBindingAPI(mesh.GetPrim()).Bind(material)
-
+    st.Set([(x, y) for x, y, _ in points])
+    left_material = _define_textured_material(
+        stage, "/object/left_material", left_texture_file_path
+    )
+    right_material = _define_textured_material(
+        stage, "/object/right_material", right_texture_file_path
+    )
+    binding_api = UsdShade.MaterialBindingAPI(mesh.GetPrim())
+    if bind_left_on_the_mesh:
+        _bind(mesh.GetPrim(), left_material)
+    else:
+        left = binding_api.CreateMaterialBindSubset("left", Vt.IntArray([0]))
+        _bind(left.GetPrim(), left_material)
+    right = binding_api.CreateMaterialBindSubset("right", Vt.IntArray([1]))
+    _bind(right.GetPrim(), right_material)
     return stage
 
 
@@ -266,6 +350,26 @@ def build_jointless_stage_with_unsupported_geometry() -> Usd.Stage:
     stage.SetDefaultPrim(root.GetPrim())
     UsdGeom.Cone.Define(stage, "/prop/cone")
 
+    return stage
+
+
+def build_jointless_stage_with_a_mesh_without_surface_area() -> Usd.Stage:
+    """
+    A minimal in-memory stage with a default prim holding a quad mesh and a mesh of two
+    triangles whose points lie on only two distinct positions, so it encloses no area.
+
+    :return: The built in-memory stage.
+    """
+    stage = Usd.Stage.CreateInMemory()
+    root = UsdGeom.Xform.Define(stage, "/prop")
+    stage.SetDefaultPrim(root.GetPrim())
+    _define_link(stage, "/prop/panel")
+    edge = UsdGeom.Mesh.Define(stage, "/prop/edge")
+    edge.CreatePointsAttr(
+        [(0, 0, -0.1), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, -0.1), (0, 0, -0.1)]
+    )
+    edge.CreateFaceVertexCountsAttr([3, 3])
+    edge.CreateFaceVertexIndicesAttr([4, 3, 2, 3, 4, 5])
     return stage
 
 

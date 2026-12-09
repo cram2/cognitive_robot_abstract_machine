@@ -7,25 +7,13 @@ from __future__ import annotations
 from abc import ABC
 from dataclasses import dataclass
 
-from typing_extensions import TYPE_CHECKING
-
 from krrood.entity_query_language.query.match import AbstractMatchExpression, Match
-
-if TYPE_CHECKING:
-    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-        RelationalProbabilisticCircuit,
-    )
 
 
 @dataclass
 class RelationalDistributionTemplate(ABC):
     """
     A fitted distribution template of one relation, grounded once per query part.
-    """
-
-    template_distribution: RelationalProbabilisticCircuit
-    """
-    The fitted ``RelationalProbabilisticCircuit`` shared by every grounded part.
     """
 
     @staticmethod

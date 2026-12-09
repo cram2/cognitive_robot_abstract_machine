@@ -1,3 +1,7 @@
+"""
+Publishes the shapes of a world as RViz markers.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -10,6 +14,7 @@ import numpy as np
 from krrood.patterns.classproperty import classproperty
 from rclpy.publisher import Publisher
 from rclpy.qos import QoSProfile, DurabilityPolicy
+from typing_extensions import TYPE_CHECKING
 from visualization_msgs.msg import MarkerArray
 
 from semantic_digital_twin.adapters.ros.msg_converter import SemDTToRos2Converter
@@ -21,6 +26,9 @@ from semantic_digital_twin.adapters.ros.visualization.collision_viz_marker impor
 from semantic_digital_twin.callbacks.callback import ModelChangeCallback
 from semantic_digital_twin.exceptions import WorldHasMultipleTfPublishersError
 from semantic_digital_twin.world_description.geometry import Mesh, Shape
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.world_entity import Body
 
 logger = logging.getLogger(__name__)
 
@@ -216,7 +224,9 @@ class VizMarkerPublisher(ModelChangeCallback, HasROS2Node):
         :return: the publisher of the world's tf tree, started here while nothing
             publishes it.
         """
-        publishers = TFPublisher.all_callbacks_of_this_type_from_world(self._world)
+        publishers = TFPublisher.all_callbacks_of_this_type_from_world(
+            world=self._world
+        )
         if len(publishers) > 1:
             raise WorldHasMultipleTfPublishersError(
                 world=self._world, publisher_count=len(publishers)
@@ -249,7 +259,11 @@ class VizMarkerPublisher(ModelChangeCallback, HasROS2Node):
             node=self.node, world=self._world, **kwargs
         )
 
-    def _select_shapes(self, body):
+    def _select_shapes(self, *, body: Body) -> list[Shape]:
+        """
+        :return: The shapes of ``body`` to draw, as :attr:`shape_source` selects them.
+        :raises ValueError: If :attr:`shape_source` is not a known source.
+        """
         if self.shape_source is ShapeSource.VISUAL_ONLY:
             return body.visual.shapes
         if self.shape_source is ShapeSource.COLLISION_ONLY:
@@ -263,15 +277,15 @@ class VizMarkerPublisher(ModelChangeCallback, HasROS2Node):
         frame_names = self.tf_publisher.tf_model_callback.frame_names
         for body in self._world.bodies:
             self._add_markers_for_shapes(
-                shapes=self._select_shapes(body),
-                marker_ns=frame_names.assign(body),
+                shapes=self._select_shapes(body=body),
+                marker_ns=frame_names.assign(entity=body),
                 frame_names=frame_names,
             )
 
         for region in self._world.regions:
             self._add_markers_for_shapes(
                 shapes=region.area.shapes,
-                marker_ns=frame_names.assign(region),
+                marker_ns=frame_names.assign(entity=region),
                 frame_names=frame_names,
                 force_alpha=self.region_alpha,
             )
@@ -297,8 +311,10 @@ class VizMarkerPublisher(ModelChangeCallback, HasROS2Node):
         """
         loadable_shapes = self._rviz_loadable_meshes.loadable_shapes(shapes=shapes)
         for i, shape in enumerate(loadable_shapes):
-            marker = SemDTToRos2Converter.convert(shape)
-            marker.header.frame_id = frame_names.assign(shape.origin.reference_frame)
+            marker = SemDTToRos2Converter.convert(data=shape)
+            marker.header.frame_id = frame_names.assign(
+                entity=shape.origin.reference_frame
+            )
             if force_alpha is not None:
                 marker.color.a = force_alpha
             elif not marker.mesh_use_embedded_materials:

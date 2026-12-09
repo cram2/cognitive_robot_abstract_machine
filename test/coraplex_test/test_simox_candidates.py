@@ -62,11 +62,13 @@ def test_candidate_preserves_tool_goal_and_follows_object(
     pr2_apartment_context: tuple, configuration: SimoxConfiguration
 ) -> None:
     world, robot, _ = pr2_apartment_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     arm = robot.get_right_arm_if_specified()
-    base_T_object = world.transform(milk.root.global_pose, robot.root)
+    base_T_object = world.transform(
+        spatial_object=milk.root.global_pose, target_frame=robot.root
+    )
     base_T_simox = Pose3Dimensional.from_xyz_rpy(
-        0.6, -0.2, 0.9, roll=0.4, pitch=0.7, yaw=-0.3
+        x=0.6, y=-0.2, z=0.9, roll=0.4, pitch=0.7, yaw=-0.3
     )
     response = SimoxResponse(
         grasp_poses=[base_T_simox], qualities=[0.7], are_force_closure=[False]
@@ -98,7 +100,7 @@ def test_candidate_preserves_tool_goal_and_follows_object(
     with world.modify_world():
         milk.root.parent_connection.origin = (
             HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                1.0, 0.5, 0.8, yaw=1.2, reference_frame=world.root
+                x=1.0, y=0.5, z=0.8, yaw=1.2, reference_frame=world.root
             )
         )
     np.testing.assert_allclose(result.candidate.grasp_pose.to_np(), relative_pose)
@@ -112,7 +114,7 @@ def test_response_ranking_preserves_metadata(
     pr2_apartment_context: tuple, configuration: SimoxConfiguration
 ) -> None:
     world, robot, _ = pr2_apartment_context
-    milk = world.get_semantic_annotations_by_type(Milk)[0]
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     response = SimoxResponse(
         grasp_poses=[Pose3Dimensional(), Pose3Dimensional()],
         qualities=[0.2, 0.9],
@@ -152,7 +154,9 @@ def test_malformed_response_is_rejected(
     )
     with pytest.raises(InvalidSimoxResponse):
         planner.plan_grasps_for_body(
-            graspable=world.get_semantic_annotations_by_type(Milk)[0],
+            graspable=world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Milk
+            )[0],
             arm=robot.get_right_arm_if_specified(),
             robot_frame=robot.root,
         )
@@ -170,7 +174,9 @@ def test_empty_response_is_rejected(
     )
     with pytest.raises(SimoxPlanningFailed):
         planner.plan_grasps_for_body(
-            graspable=world.get_semantic_annotations_by_type(Milk)[0],
+            graspable=world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Milk
+            )[0],
             arm=robot.get_right_arm_if_specified(),
             robot_frame=robot.root,
         )

@@ -44,9 +44,9 @@ def _build_world_with_body(*, name: str) -> tuple[World, Body]:
     root = Body(name=PrefixedName(name="world"))
     body = Body(name=PrefixedName(name=name))
     with world.modify_world():
-        world.add_kinematic_structure_entity(root)
-        world.add_kinematic_structure_entity(body)
-        world.add_connection(FixedConnection(parent=root, child=body))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+        world.add_connection(connection=FixedConnection(parent=root, child=body))
     return world, body
 
 
@@ -104,10 +104,10 @@ def test_bolt_models_head_and_shaft_as_part_whole_relationships() -> None:
     head_body = Body(name=PrefixedName(name="bolt_head"))
     shaft_body = Body(name=PrefixedName(name="bolt_shaft"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(head_body)
-        world.add_kinematic_structure_entity(shaft_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=head_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=shaft_body)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=bolt_body,
                 child=head_body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -115,11 +115,13 @@ def test_bolt_models_head_and_shaft_as_part_whole_relationships() -> None:
                 ),
             )
         )
-        world.add_connection(FixedConnection(parent=bolt_body, child=shaft_body))
+        world.add_connection(
+            connection=FixedConnection(parent=bolt_body, child=shaft_body)
+        )
         bolt = Bolt(root=bolt_body)
         head = BoltHead(root=head_body)
         shaft = BoltShaft(root=shaft_body)
-        world.add_semantic_annotations([bolt, head, shaft])
+        world.add_semantic_annotations(semantic_annotations=[bolt, head, shaft])
         bolt.add(part=head)
         bolt.add(part=shaft)
 
@@ -137,9 +139,9 @@ def test_bolt_grasp_candidates_delegate_to_bolt_head() -> None:
     world, bolt_body = _build_world_with_body(name="bolt")
     head_body = Body(name=PrefixedName(name="bolt_head"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(head_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=head_body)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=bolt_body,
                 child=head_body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -149,7 +151,7 @@ def test_bolt_grasp_candidates_delegate_to_bolt_head() -> None:
         )
         bolt = Bolt(root=bolt_body)
         head = BoltHead(root=head_body)
-        world.add_semantic_annotations([bolt, head])
+        world.add_semantic_annotations(semantic_annotations=[bolt, head])
         bolt.add(part=head)
 
     assert bolt.grasped_part() is head
@@ -169,7 +171,7 @@ def test_bolt_head_default_grasp_candidates_follow_grasp_candidate_count() -> No
     world, head_body = _build_world_with_body(name="bolt_head")
     head = BoltHead(root=head_body, grasp_candidate_count=6)
     with world.modify_world():
-        world.add_semantic_annotations([head])
+        world.add_semantic_annotations(semantic_annotations=[head])
 
     _assert_axial_top_down_candidates(
         candidates=head.default_grasp_candidates(),
@@ -187,7 +189,7 @@ def test_bolt_falls_back_to_own_root_when_head_is_missing() -> None:
     world, body = _build_world_with_body(name="bolt")
     bolt = Bolt(root=body, grasp_candidate_count=6)
     with world.modify_world():
-        world.add_semantic_annotations([bolt])
+        world.add_semantic_annotations(semantic_annotations=[bolt])
 
     assert bolt.grasped_part() is bolt
     _assert_axial_top_down_candidates(
@@ -207,14 +209,18 @@ def test_bolt_with_head_and_shaft_survives_json_round_trip() -> None:
     head_body = Body(name=PrefixedName(name="bolt_head"))
     shaft_body = Body(name=PrefixedName(name="bolt_shaft"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(head_body)
-        world.add_kinematic_structure_entity(shaft_body)
-        world.add_connection(FixedConnection(parent=bolt_body, child=head_body))
-        world.add_connection(FixedConnection(parent=bolt_body, child=shaft_body))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=head_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=shaft_body)
+        world.add_connection(
+            connection=FixedConnection(parent=bolt_body, child=head_body)
+        )
+        world.add_connection(
+            connection=FixedConnection(parent=bolt_body, child=shaft_body)
+        )
         bolt = Bolt(root=bolt_body)
         head = BoltHead(root=head_body)
         shaft = BoltShaft(root=shaft_body)
-        world.add_semantic_annotations([bolt, head, shaft])
+        world.add_semantic_annotations(semantic_annotations=[bolt, head, shaft])
         bolt.add(part=head)
         bolt.add(part=shaft)
 
@@ -225,7 +231,9 @@ def test_bolt_with_head_and_shaft_survives_json_round_trip() -> None:
         with other_world.modify_world():
             sent.apply(world=other_world)
 
-    [arrived_bolt] = other_world.get_semantic_annotations_by_type(Bolt)
+    [arrived_bolt] = other_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Bolt
+    )
     assert isinstance(arrived_bolt.head, BoltHead)
     assert isinstance(arrived_bolt.shaft, BoltShaft)
 
@@ -247,7 +255,7 @@ def test_screwdriver_default_grasp_candidates_rotate_about_axis_at_grasp_height(
     grasp_height = 0.03
     screwdriver = Screwdriver(root=body, grasp_height=grasp_height)
     with world.modify_world():
-        world.add_semantic_annotations([screwdriver])
+        world.add_semantic_annotations(semantic_annotations=[screwdriver])
 
     candidates = screwdriver.default_grasp_candidates()
     assert len(candidates) == screwdriver.grasp_candidate_count
@@ -281,7 +289,7 @@ def test_screwdriver_default_grasp_candidates_follow_grasp_candidate_count() -> 
     world, body = _build_world_with_body(name="screwdriver")
     screwdriver = Screwdriver(root=body, grasp_candidate_count=6)
     with world.modify_world():
-        world.add_semantic_annotations([screwdriver])
+        world.add_semantic_annotations(semantic_annotations=[screwdriver])
 
     candidates = screwdriver.default_grasp_candidates()
     assert len(candidates) == 6
@@ -304,9 +312,9 @@ def test_screwdriver_tool_alignment_uses_tip_body_and_target_frame() -> None:
     tip_body = Body(name=PrefixedName(name="screwdriver_end_effector"))
     target_body = Body(name=PrefixedName(name="bolt"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(tip_body)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=tip_body)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=handle_body,
                 child=tip_body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -314,10 +322,12 @@ def test_screwdriver_tool_alignment_uses_tip_body_and_target_frame() -> None:
                 ),
             )
         )
-        world.add_kinematic_structure_entity(target_body)
-        world.add_connection(FixedConnection(parent=world.root, child=target_body))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=target_body)
+        world.add_connection(
+            connection=FixedConnection(parent=world.root, child=target_body)
+        )
         screwdriver = Screwdriver(root=handle_body)
-        world.add_semantic_annotations([screwdriver])
+        world.add_semantic_annotations(semantic_annotations=[screwdriver])
 
     assert screwdriver.get_tool_frame() is tip_body
 
@@ -342,10 +352,12 @@ def test_screwdriver_tool_alignment_falls_back_to_root_without_tip_body() -> Non
     world, handle_body = _build_world_with_body(name="screwdriver")
     target_body = Body(name=PrefixedName(name="target"))
     with world.modify_world():
-        world.add_kinematic_structure_entity(target_body)
-        world.add_connection(FixedConnection(parent=world.root, child=target_body))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=target_body)
+        world.add_connection(
+            connection=FixedConnection(parent=world.root, child=target_body)
+        )
         screwdriver = Screwdriver(root=handle_body)
-        world.add_semantic_annotations([screwdriver])
+        world.add_semantic_annotations(semantic_annotations=[screwdriver])
 
     assert screwdriver.get_tool_frame() is handle_body
     pairs = screwdriver.tool_alignment(target=target_body)

@@ -96,7 +96,9 @@ class MeshMeasurements:
         world_T_local = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             yaw=math.radians(yaw_degrees)
         )
-        world_offset = local_offset.transform(world_T_local)
+        world_offset = local_offset.transform(
+            target_frame_T_reference_frame=world_T_local
+        )
         return CorrectedPosition(
             position=Point2Dimensional(
                 x=position.x + world_offset.x, y=position.y + world_offset.y

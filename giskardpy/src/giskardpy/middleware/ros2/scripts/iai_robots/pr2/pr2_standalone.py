@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that simulates the PR2 in place, without hardware.
+"""
+
 from rclpy.node import Node
 
 from giskardpy.middleware.ros2.giskard import Giskard
@@ -18,7 +22,7 @@ def create_giskard(node: Node) -> Giskard:
     """
     return Giskard.standalone(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(PR2)]
+            robots=[RobotSpecification.specify_real_robot(semantic_annotation_type=PR2)]
         ),
         qp_controller_config=QPControllerConfig(target_frequency=20),
     )

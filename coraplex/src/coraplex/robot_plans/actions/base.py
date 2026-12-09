@@ -107,7 +107,7 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
                 name: (
                     value.rebound_to(world=world)
                     if isinstance(value, Action)
-                    else world.rebind_world_entities(value)
+                    else world.rebind_world_entities(obj=value)
                 )
                 for name, value in self.designator_parameter.items()
             }
@@ -186,10 +186,14 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
         return []
 
     def on_start(self) -> None:
+        """
+        Like :meth:`~cramph.node.StatechartNode.on_start`; also puts
+        :attr:`temporary_collision_rules` in force.
+        """
         super().on_start()
         if self.temporary_collision_rules:
             self.context.world.collision_manager.put_temporary_rules_in_force(
-                self.temporary_collision_rules
+                rules=self.temporary_collision_rules
             )
 
     def on_end(self) -> None:
@@ -215,7 +219,7 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
         """
         if self.temporary_collision_rules:
             self.context.world.collision_manager.take_temporary_rules_out_of_force(
-                self.temporary_collision_rules
+                rules=self.temporary_collision_rules
             )
 
     @abstractmethod

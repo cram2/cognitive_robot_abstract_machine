@@ -484,7 +484,7 @@ class PouringAction(
         """
         tool_frame = self.arm.end_effector.tool_frame
         tool_frame_T_source = self.world.compute_forward_kinematics_np(
-            tool_frame, self.source_container.root
+            root=tool_frame, tip=self.source_container.root
         )
         bounding_box = (
             self.source_container.root.visual.bounding_box_collection_in_frame(

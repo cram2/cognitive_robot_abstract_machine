@@ -98,7 +98,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         """
         return RelationalProbabilisticCircuit(
             self.trial_type, learning_method=self.learning_method
-        ).fit(self.trials)
+        ).fit(instances=self.trials)
 
     @cached_property
     def registry(self) -> DictRegistry:

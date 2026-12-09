@@ -19,6 +19,7 @@ from giskardpy.qp.constraint_collection import ConstraintCollection
 from giskardpy.qp.qp_controller import QPController
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
 from semantic_digital_twin.world_description.world_state_trajectory_plotter import (
     WorldStateTrajectoryPlotter,
 )
@@ -58,6 +59,27 @@ class MotionControl(TickingExecutorExtension):
     node of it and the controller brings the robot to rest.
     """
 
+    _degrees_of_freedom_moved_by_the_commands: list[DegreeOfFreedom] = field(
+        default_factory=list, init=False
+    )
+    """
+    Every degree of freedom of a connection the controller commands, the passive ones
+    included, which carry the motion of a drive commanded in velocities.
+    """
+
+    _positions_at_tick_start: np.ndarray | None = field(default=None, init=False)
+    """
+    The position of every degree of freedom of the world when the current tick started,
+    None until the first tick after a compile.
+    """
+
+    _measured_velocities: np.ndarray | None = field(default=None, init=False)
+    """
+    The velocity of every degree of freedom of the world over the last tick, measured
+    from how far its position moved, so a simulation that holds a joint back shows it at
+    rest; None until two ticks started after a compile.
+    """
+
     _compiled_world_state_data: np.ndarray | None = field(default=None, init=False)
     """
     The world state array the motion statechart was compiled against.
@@ -82,33 +104,59 @@ class MotionControl(TickingExecutorExtension):
         down within its limits, since no command is computed while the statechart blocks
         its tick.
 
-        :return: Whether every degree of freedom the controller commands is at rest.
+        :return: Whether every degree of freedom in
+            :attr:`_degrees_of_freedom_moved_by_the_commands` moved no faster than
+            :attr:`speed_at_rest` over the last tick, or, before a velocity was
+            measured, every degree of freedom the controller commands is commanded no
+            faster.
         """
         self._holding_still = True
         if self.qp_controller is None:
             return True
         state = executor.context.world.state
+        if self._measured_velocities is None:
+            velocities = state.velocities
+            degrees_of_freedom = self.qp_controller.active_degrees_of_freedom
+        else:
+            velocities = self._measured_velocities
+            degrees_of_freedom = self._degrees_of_freedom_moved_by_the_commands
         return all(
-            abs(state[degree_of_freedom.id].velocity) <= self.speed_at_rest
-            for degree_of_freedom in self.qp_controller.active_degrees_of_freedom
+            abs(velocities[state._index[degree_of_freedom.id]]) <= self.speed_at_rest
+            for degree_of_freedom in degrees_of_freedom
         )
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
+        """
+        Builds the controller and forgets the motion measured so far, which may belong
+        to other degrees of freedom than the ones now compiled.
+        """
         self._holding_still = False
+        self._positions_at_tick_start = None
+        self._measured_velocities = None
         world = executor.context.world
         self._compiled_world_state_data = world.state._data
         self._compile_qp_controller(executor=executor)
         world.collision_manager.update_collision_matrix()
 
     def before_tick(self, *, executor: StatechartExecutor) -> None:
+        """
+        Follows the statechart again, measures how far the world moved over the last
+        tick and computes the collisions the nodes need, see
+        :meth:`~cramph.executor.TickingExecutorExtension.before_tick`.
+        """
         self._holding_still = False
         self._raise_if_world_state_array_was_replaced(world=executor.context.world)
+        self._measure_velocities(executor=executor)
         if executor.context.require_extension(
             extension_type=MotionControlContext
         ).requires_collision_checking:
             executor.context.world.collision_manager.compute_collisions()
 
     def after_tick(self, *, executor: StatechartExecutor) -> None:
+        """
+        Computes the next command of :attr:`qp_controller` and applies it to the world;
+        does nothing without a controller.
+        """
         if self.qp_controller is None:
             return
         world = executor.context.world
@@ -118,9 +166,9 @@ class MotionControl(TickingExecutorExtension):
             float_variables=executor.context.float_variable_data.data,
         )
         world.apply_control_commands(
-            next_command,
-            self.qp_controller.config.control_time_step.total_seconds(),
-            self.qp_controller.config.max_derivative,
+            commands=next_command,
+            dt=self.qp_controller.config.control_time_step.total_seconds(),
+            derivative=self.qp_controller.config.max_derivative,
         )
 
     def _life_cycle_state_followed(self, *, executor: StatechartExecutor) -> np.ndarray:
@@ -133,6 +181,20 @@ class MotionControl(TickingExecutorExtension):
         if not self._holding_still:
             return life_cycle_state
         return np.full_like(life_cycle_state, LifeCycleValue.NOT_STARTED)
+
+    def _measure_velocities(self, *, executor: StatechartExecutor) -> None:
+        """
+        Sets :attr:`_measured_velocities` from how far every degree of freedom moved
+        since the previous tick started.
+        """
+        positions = executor.context.world.state.positions
+        previous_positions = self._positions_at_tick_start
+        self._positions_at_tick_start = positions.copy()
+        if previous_positions is None:
+            return
+        self._measured_velocities = (
+            positions - previous_positions
+        ) / executor.context.require_tick_duration()
 
     def after_run(self, *, executor: StatechartExecutor) -> None:
         self.set_velocity_acceleration_jerk_to_zero(world=executor.context.world)
@@ -168,7 +230,8 @@ class MotionControl(TickingExecutorExtension):
 
     def _compile_qp_controller(self, *, executor: StatechartExecutor) -> None:
         """
-        Builds :attr:`qp_controller` from the constraints of the compiled statechart.
+        Builds :attr:`qp_controller` from the constraints of the compiled statechart,
+        and :attr:`_degrees_of_freedom_moved_by_the_commands` from what it commands.
 
         :param executor: The executor whose statechart was compiled.
         :raises EmptyProblemException: If the constraints do not depend on any degree of
@@ -193,6 +256,15 @@ class MotionControl(TickingExecutorExtension):
             world_state_symbols=world.state.get_variables(),
             life_cycle_variables=executor.statechart.life_cycle_state.life_cycle_symbols(),
             float_variables=executor.context.float_variable_data.variables,
+        )
+        commanded = set(self.qp_controller.active_degrees_of_freedom)
+        self._degrees_of_freedom_moved_by_the_commands = list(
+            {
+                degree_of_freedom: None
+                for connection in world.connections
+                if commanded.intersection(connection.active_dofs)
+                for degree_of_freedom in connection.dofs
+            }
         )
 
     @staticmethod
@@ -246,7 +318,9 @@ class WorldStateTrajectoryRecording(TickingExecutorExtension):
         Drops the recorded trajectory and starts a new one with the current world state,
         whether or not :attr:`appends_every_tick` is on.
         """
-        self.plotter.reset(executor.context.world.state, executor.time)
+        self.plotter.reset(
+            initial_state=executor.context.world.state, time=executor.time
+        )
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
         """
@@ -270,8 +344,8 @@ class WorldStateTrajectoryRecording(TickingExecutorExtension):
             return
         state = executor.context.world.state
         trajectory = self.plotter.world_state_trajectory
-        if not trajectory.records_degrees_of_freedom_of(state):
-            self.plotter.reset(state, executor.time)
+        if not trajectory.records_degrees_of_freedom_of(state=state):
+            self.plotter.reset(initial_state=state, time=executor.time)
             return
-        trajectory.adopt_world_model_of(state)
-        trajectory.append(state, executor.time)
+        trajectory.adopt_world_model_of(state=state)
+        trajectory.append(state=state, time=executor.time)

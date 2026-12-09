@@ -7,14 +7,11 @@ the total log-likelihood, and the maximization step that updates the layer from 
 from __future__ import annotations
 
 # %% imports
-import inspect
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
-from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.utils import recursive_subclasses
-from typing_extensions import Generic, Self, TypeVar
+from typing_extensions import Self
 
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.exceptions import (
     UnsupportedLayerError,
@@ -27,8 +24,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     NodeStateValues,
     NodeValues,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
-    Layer,
+from krrood.probabilistic_models.learning.parameters.layer_rule import (
+    DenseTableLayerRule,
+    LayerRule,
+    RuledLayerType,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     RowReduction,
@@ -42,14 +41,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.di
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
     GaussianLayer,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.probability_table import (
-    DenseProbabilityTable,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.probability_array import (
+    ProbabilityArray,
 )
-
-LearnedLayerType = TypeVar("LearnedLayerType", bound=Layer)
-"""
-The type of layer whose parameters a :class:`LayerMaximization` learns.
-"""
 
 # %% sufficient statistics
 
@@ -174,7 +168,7 @@ class StateCounts(SufficientStatistics):
 
 
 @dataclass(kw_only=True)
-class LayerMaximization(Generic[LearnedLayerType], SubClassSafeGeneric, ABC):
+class LayerMaximization(LayerRule[RuledLayerType], ABC):
     """
     How expectation maximization learns the parameters of one layer.
 
@@ -182,31 +176,9 @@ class LayerMaximization(Generic[LearnedLayerType], SubClassSafeGeneric, ABC):
     the log-value of the node, the expected number of rows the node explains.
     """
 
-    layer: LearnedLayerType
-    """
-    The layer whose parameters are learned.
-    """
-
     @classmethod
-    def from_layer(cls, *, layer: Layer) -> LayerMaximization:
-        """
-        :param layer: A layer with parameters.
-        :return: The rule of the closest type of the layer that a rule is declared for.
-        :raises UnsupportedLayerError: If no rule is declared for any type of the layer.
-        """
-        rules = [
-            rule
-            for rule in recursive_subclasses(LayerMaximization)
-            if not inspect.isabstract(rule)
-        ]
-        for layer_type in type(layer).__mro__:
-            for rule in rules:
-                if (
-                    rule.get_type_of_generic_parameter(parameter=LearnedLayerType)
-                    is layer_type
-                ):
-                    return rule(layer=layer)
-        raise UnsupportedLayerError(layer_type=type(layer))
+    def unsupported_layer_error(cls, *, layer_type: type) -> UnsupportedLayerError:
+        return UnsupportedLayerError(layer_type=layer_type)
 
     @abstractmethod
     def expected_statistics(
@@ -334,18 +306,11 @@ class GaussianLayerMaximization(LayerMaximization[GaussianLayer]):
 
 
 @dataclass(kw_only=True)
-class DiscreteLayerMaximization(LayerMaximization[DiscreteLayer]):
+class DiscreteLayerMaximization(LayerMaximization[DiscreteLayer], DenseTableLayerRule):
     """
     Expectation maximization of the probabilities of a discrete layer whose table is a
     :class:`DenseProbabilityTable`.
     """
-
-    def __post_init__(self) -> None:
-        """
-        :raises UnsupportedLayerError: If the table of the layer is not dense.
-        """
-        if not isinstance(self.layer.table, DenseProbabilityTable):
-            raise UnsupportedLayerError(layer_type=type(self.layer.table))
 
     def expected_statistics(
         self, *, parameter_gradients: list[BackendArray], node_counts: NodeValues
@@ -373,10 +338,10 @@ class DiscreteLayerMaximization(LayerMaximization[DiscreteLayer]):
         probabilities = (1.0 - step_size) * table.normalized_probabilities + (
             step_size * counts / namespace.where(is_reached, totals, 1.0)
         )
-        is_possible = probabilities > 0
-        log_probabilities = namespace.where(
-            is_possible,
-            namespace.log(namespace.where(is_possible, probabilities, 1.0)),
-            -np.inf,
-        )
-        return [namespace.where(is_reached, log_probabilities, table.log_probabilities)]
+        return [
+            namespace.where(
+                is_reached,
+                ProbabilityArray(probabilities=probabilities).logarithms,
+                table.log_probabilities,
+            )
+        ]

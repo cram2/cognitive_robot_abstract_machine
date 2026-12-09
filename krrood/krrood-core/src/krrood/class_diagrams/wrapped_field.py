@@ -44,6 +44,7 @@ from krrood.class_diagrams.utils import (
 )
 from krrood.class_diagrams.collection_kind import CollectionKind, DeclaredValueKind
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import module_and_class_name, is_builtin_type
 
 if TYPE_CHECKING:
@@ -65,10 +66,15 @@ class TypeResolutionError(TypeError):
         super().__init__(f"Could not resolve type for {self.name}")
 
 
+FieldValue = TypeVar("FieldValue")
+
+
 @dataclass(kw_only=True)
-class WrappedField:
+class WrappedField(Generic[FieldValue], SubClassSafeGeneric):
     """
     A class that wraps a field of dataclass and provides some utility functions.
+
+    Its parameter is the type of the values the field holds.
     """
 
     clazz: WrappedClass

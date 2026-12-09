@@ -477,7 +477,9 @@ class ShelfExtractor:
         shelf_T_world = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             yaw=-float(shelf.pose.yaw)
         )
-        local_offset = world_offset.transform(shelf_T_world)
+        local_offset = world_offset.transform(
+            target_frame_T_reference_frame=shelf_T_world
+        )
         return (
             abs(float(local_offset.x)) <= maximum_relative_x
             and abs(float(local_offset.y)) <= maximum_relative_y
@@ -525,7 +527,9 @@ class ShelfExtractor:
         content_T_world = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             yaw=-content_frame_yaw_radians
         )
-        local_offset = world_offset.transform(content_T_world)
+        local_offset = world_offset.transform(
+            target_frame_T_reference_frame=content_T_world
+        )
         yaw_radians = ShelfExtractor._wrap_angle_radians(
             float(object_.pose.yaw) - content_frame_yaw_radians
         )

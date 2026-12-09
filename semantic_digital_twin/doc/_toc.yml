@@ -35,7 +35,7 @@ parts:
 - caption: Concepts
   chapters:
     - file: kinematic_world
-    - file: semantic_annotations
+    - file: semantic_annotation
     - file: world_reasoner
     - file: world_synchronization
     - file: style_guide

@@ -1,3 +1,9 @@
+"""
+Runs Giskard as a ROS node that simulates DAiSy in place, without hardware.
+"""
+
+from __future__ import annotations
+
 import argparse
 
 from rclpy.node import Node
@@ -25,7 +31,9 @@ def create_giskard(node: Node) -> Giskard:
     """
     return Giskard.standalone(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(DAiSy)]
+            robots=[
+                RobotSpecification.specify_real_robot(semantic_annotation_type=DAiSy)
+            ]
         ),
         qp_controller_config=QPControllerConfig(target_frequency=33),
     )

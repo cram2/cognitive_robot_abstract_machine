@@ -50,13 +50,15 @@ from experiments.circuit_learning.records import (
     BenchmarkRun,
     RunKind,
     RunRecord,
-    RunStatus,
 )
 from experiments.circuit_learning.rows import BenchmarkConfiguration
+from experiments.experiment_definitions import RunStatus
 from experiments.circuit_learning.settings import (
-    ArrayLibrary,
     ComputationSetting,
     Device,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
 )
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,

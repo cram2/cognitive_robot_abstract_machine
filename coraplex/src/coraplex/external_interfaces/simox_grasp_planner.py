@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import ExitStack
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
@@ -10,6 +11,7 @@ from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from time import monotonic
 from xml.etree.ElementTree import Element, ElementTree, SubElement
 
 import numpy as np
@@ -21,6 +23,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from coraplex.external_interfaces.exceptions import (
     InvalidSimoxResponse,
+    NoSimoxCandidates,
     SimoxPlanningFailed,
 )
 from semantic_digital_twin.adapters.ros.ros2_to_semdt_converters import (
@@ -33,6 +36,8 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 
 if TYPE_CHECKING:
     from geometry_msgs.msg import Pose as RosPose
+    from grasp_planner_msgs.srv import PlanGrasp
+    from rclpy.client import Client
     from rclpy.node import Node
     from semantic_digital_twin.robots.robot_parts import Arm
     from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
@@ -46,6 +51,13 @@ class SimoxInterface(StrEnum):
 
     MODULE = "grasp_planner_msgs.srv"
     TOPIC = "/plan_grasp"
+
+
+class SimoxEmptySearch(StrEnum):
+    """Empty search outcomes from the existing ROS response contract."""
+
+    EXHAUSTED = "No valid grasps found"
+    BUDGET_EXHAUSTED = "No valid grasps found before the search budget expired"
 
 
 class SimoxObjectFormat(StrEnum):
@@ -79,7 +91,7 @@ class SimoxConfiguration:
     quality_threshold: float = 0.001
     """Minimum quality requested from Simox."""
     timeout_ms: int = 30000
-    """Planner time budget in milliseconds."""
+    """Whole ROS call budget in milliseconds, including discovery and conversion."""
 
     @classmethod
     def from_pr2_model(cls, *, robot_model_path: Path) -> SimoxConfiguration:
@@ -152,15 +164,55 @@ class RosSimoxService(SimoxService):
     availability_timeout: float = 3.0
     """Seconds to wait for discovery."""
     response_grace_period: float = 5.0
-    """Additional seconds allowed for serialization and transport."""
+    """Deprecated compatibility field. The configured deadline includes transport."""
 
     def plan(self, *, request: SimoxRequest) -> SimoxResponse:
+        timeout_ms = request.configuration.timeout_ms
+        if timeout_ms <= 0:
+            raise SimoxPlanningFailed(
+                reason="A positive service call budget is required"
+            )
+        deadline = monotonic() + timeout_ms / 1000
         service_type = import_module(SimoxInterface.MODULE).PlanGrasp
-        client = self.node.create_client(service_type, self.service_name)
-        if not client.wait_for_service(timeout_sec=self.availability_timeout):
-            self.node.destroy_client(client)
-            raise SimoxPlanningFailed(reason="Service is unavailable")
-        message = service_type.Request()
+        with ExitStack() as cleanup:
+            client = self.node.create_client(service_type, self.service_name)
+            cleanup.callback(self.node.destroy_client, client)
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise SimoxPlanningFailed(reason="Service call timed out during setup")
+            available = client.wait_for_service(
+                timeout_sec=min(self.availability_timeout, remaining)
+            )
+            if monotonic() >= deadline:
+                raise SimoxPlanningFailed(
+                    reason="Service call timed out during discovery"
+                )
+            if not available:
+                raise SimoxPlanningFailed(reason="Service is unavailable")
+            response = self._request_grasps(
+                client=client,
+                message=service_type.Request(),
+                request=request,
+                deadline=deadline,
+            )
+        if monotonic() >= deadline:
+            raise SimoxPlanningFailed(reason="Service response timed out")
+        result = self._convert_response(response=response)
+        if monotonic() >= deadline:
+            raise SimoxPlanningFailed(
+                reason="Service response timed out during conversion"
+            )
+        return result
+
+    @staticmethod
+    def _request_grasps(
+        *,
+        client: Client,
+        message: PlanGrasp.Request,
+        request: SimoxRequest,
+        deadline: float,
+    ) -> PlanGrasp.Response | None:
+        """Wait for the external service within the remaining call budget."""
         configuration = request.configuration
         message.robot_model_path = str(configuration.robot_model_path)
         message.object_model_path = str(request.object_model_path)
@@ -169,31 +221,39 @@ class RosSimoxService(SimoxService):
         message.preshape_name = configuration.preshape_name
         message.num_grasps_to_plan = configuration.num_grasps_to_plan
         message.quality_threshold = configuration.quality_threshold
-        message.timeout_ms = configuration.timeout_ms
-        message.object_pose = PoseToRos2Converter.convert(request.object_pose)
+        message.object_pose = PoseToRos2Converter.convert(data=request.object_pose)
+        remaining_ms = int((deadline - monotonic()) * 1000)
+        if remaining_ms <= 0:
+            raise SimoxPlanningFailed(reason="Service call timed out before dispatch")
+        message.timeout_ms = min(configuration.timeout_ms, remaining_ms)
         completion = Event()
         future = client.call_async(message)
         future.add_done_callback(lambda completed: completion.set())
-        completed = completion.wait(
-            configuration.timeout_ms / 1000 + self.response_grace_period
-        )
-        if not completed:
+        if not completion.wait(max(0.0, deadline - monotonic())):
             future.cancel()
-        self.node.destroy_client(client)
-        if not completed:
             raise SimoxPlanningFailed(reason="Service response timed out")
-        response = future.result()
-        if response is None or not response.success:
-            raise SimoxPlanningFailed(
-                reason="No response" if response is None else response.error_message
+        return future.result()
+
+    def _convert_response(
+        self, *, response: PlanGrasp.Response | None
+    ) -> SimoxResponse:
+        """Decode the service reply and distinguish a valid empty search from errors."""
+        if response is None:
+            raise SimoxPlanningFailed(reason="No response")
+        if response.success:
+            return SimoxResponse(
+                grasp_poses=[
+                    self.pose_from_message(message=pose)
+                    for pose in response.grasp_poses
+                ],
+                qualities=list(response.qualities),
+                are_force_closure=list(response.are_force_closure),
             )
-        return SimoxResponse(
-            grasp_poses=[
-                self.pose_from_message(message=pose) for pose in response.grasp_poses
-            ],
-            qualities=list(response.qualities),
-            are_force_closure=list(response.are_force_closure),
-        )
+        if response.error_message not in SimoxEmptySearch:
+            raise SimoxPlanningFailed(reason=response.error_message)
+        if response.grasp_poses or response.qualities or response.are_force_closure:
+            raise InvalidSimoxResponse(reason="Empty search included candidate data")
+        raise NoSimoxCandidates(reason=response.error_message)
 
     @staticmethod
     def pose_from_message(*, message: RosPose) -> Pose3Dimensional:
@@ -220,7 +280,7 @@ class RosSimoxService(SimoxService):
             normalized_message.orientation.z,
             normalized_message.orientation.w,
         ) = map(float, quaternion / quaternion_norm)
-        return PoseToSemDTConverter.convert(normalized_message)
+        return PoseToSemDTConverter.convert(data=normalized_message)
 
 
 # %% object export and candidate conversion
@@ -267,7 +327,7 @@ class SimoxGraspPlanner:
                 reason="Pose, quality and force-closure counts differ"
             )
         if count == 0:
-            raise SimoxPlanningFailed(reason="No grasp candidates returned")
+            raise NoSimoxCandidates(reason="No grasp candidates returned")
         if not np.isfinite(response.qualities).all():
             raise InvalidSimoxResponse(reason="Non-finite quality")
         results = []

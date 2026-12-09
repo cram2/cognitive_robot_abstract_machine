@@ -21,7 +21,7 @@ from semantic_digital_twin.semantic_annotations.mixins import HasMovableJoint
 from semantic_digital_twin.world_description.world_entity import Body
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class OpeningDetector(AbstractDetector):
     """
     Reports a moving part, such as a door or a drawer, coming to stand open or closed.
@@ -51,6 +51,7 @@ class OpeningDetector(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -65,7 +66,7 @@ class OpeningDetector(AbstractDetector):
         events: list[DetectionEvent] = []
         tracked = set(tracked_objects)
         for moving_part in self.context.world.get_semantic_annotations_by_type(
-            HasMovableJoint
+            semantic_annotation_type=HasMovableJoint
         ):
             body = moving_part.root
             if body not in tracked or moving_part.movable_joint is None:

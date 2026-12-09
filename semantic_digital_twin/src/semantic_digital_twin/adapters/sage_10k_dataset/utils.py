@@ -1,3 +1,7 @@
+"""
+Sage10k scenes for demonstrations, and a helper to add an HSR to a scene.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -33,8 +37,13 @@ class Sage10kActionableScenes(StrEnum):
     AMERICAN_BUFFET_RESTAURANT = "https://huggingface.co/datasets/nvidia/SAGE-10k/resolve/main/scenes/20251213_172548_layout_edf26267.zip"
 
 
-def create_hsrb_in_world(world: World):
+def create_hsrb_in_world(world: World) -> HSRB:
+    """
+    Adds an HSRB to ``world``, its base moved by an omnidirectional drive below an
+    ``odom_combined`` body.
 
+    :return: The HSRB in ``world``.
+    """
     urdf_dir = os.path.join(
         Path(files("semantic_digital_twin")).parent.parent.parent,
         "coraplex",
@@ -47,14 +56,16 @@ def create_hsrb_in_world(world: World):
     world_with_hsrb = hsrb_parser.create_world()
     with world_with_hsrb.modify_world():
         hsrb_root = world_with_hsrb.root
-        localization_body = Body(name=PrefixedName("odom_combined"))
-        world_with_hsrb.add_kinematic_structure_entity(localization_body)
+        localization_body = Body(name=PrefixedName(name="odom_combined"))
+        world_with_hsrb.add_kinematic_structure_entity(
+            kinematic_structure_entity=localization_body
+        )
         c_root_bf = OmniDrive.create_with_dofs(
             parent=localization_body, child=hsrb_root, world=world_with_hsrb
         )
-        world_with_hsrb.add_connection(c_root_bf)
+        world_with_hsrb.add_connection(connection=c_root_bf)
 
-    world.merge_world(world_with_hsrb)
+    world.merge_world(other=world_with_hsrb)
 
-    hsrb = HSRB.from_world(world)
+    hsrb = HSRB.from_world(world=world)
     return hsrb

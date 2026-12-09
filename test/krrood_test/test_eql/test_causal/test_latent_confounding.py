@@ -494,7 +494,7 @@ def structure_of_pours(
     :return: The relational circuit fitted on them, and the structure fast causal
         inference learns from its tables.
     """
-    circuit = RelationalProbabilisticCircuit().fit(pours)
+    circuit = RelationalProbabilisticCircuit().fit(instances=pours)
     structure = RelationalCausalStructureLearner(
         class_diagram=ClassDiagram(classes=[ConfoundedPour, PouredDrop]),
         learner=FastCausalInferenceStructureLearner(),
@@ -652,7 +652,7 @@ def test_an_example_to_part_check_is_refused_with_a_learner_per_scope():
     An example to part check is refused with a learner per scope.
     """
     pours = confounded_pours(pour_count=200)
-    circuit = RelationalProbabilisticCircuit().fit(pours)
+    circuit = RelationalProbabilisticCircuit().fit(instances=pours)
 
     with pytest.raises(UnsupportedKnowledgeUnderLatentConfounding) as refusal:
         RelationalCausalStructureLearner(

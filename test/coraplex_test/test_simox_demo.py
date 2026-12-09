@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from coraplex.demonstrations import RobotDemonstrationRosSession
+from coraplex.external_interfaces.exceptions import NoSimoxCandidates
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.external_interfaces.simox_grasp_planner import (
     SimoxConfiguration,
@@ -57,19 +58,24 @@ def test_simox_candidates_execute_pick_and_place(simox_demo_module: ModuleType) 
     world = demonstration.build_simulated_world()
     executor = demonstration.create_executor(world=world)
     context = executor.context
-    cereal = world.get_semantic_annotations_by_type(Cereal)[0]
+    cereal = world.get_semantic_annotations_by_type(semantic_annotation_type=Cereal)[0]
     robot = context.require_extension(extension_type=RobotAccess).robot
     arm = robot.get_right_arm_if_specified()
     grasp = cereal.grasp_candidates()[0]
     base_T_tool = world.transform(
-        arm.end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp.grasp_pose),
-        robot.root,
+        spatial_object=arm.end_effector.tool_frame_goal_for_grasp(
+            grasp_pose=grasp.grasp_pose
+        ),
+        target_frame=robot.root,
     )
     base_T_simox = (
         base_T_tool.to_coordinate_change() @ configuration.simox_T_tool.inverse()
     )
     service.response = SimoxResponse(
-        grasp_poses=[Pose3Dimensional.from_xyz_rpy(100, 100, 100), base_T_simox.pose],
+        grasp_poses=[
+            Pose3Dimensional.from_xyz_rpy(x=100, y=100, z=100),
+            base_T_simox.pose,
+        ],
         qualities=[0.9, 0.7],
         are_force_closure=[False, True],
     )
@@ -96,19 +102,19 @@ def test_recorded_grasps_complete_placement(simox_demo_module: ModuleType) -> No
     )
     world = demonstration.build_simulated_world()
     executor = demonstration.create_executor(world=world)
-    cereal = world.get_semantic_annotations_by_type(Cereal)[0]
+    cereal = world.get_semantic_annotations_by_type(semantic_annotation_type=Cereal)[0]
     with Path(__file__).with_name("simox_recorded_grasps.csv").open() as stream:
         rows = list(csv.DictReader(stream))
     service.response = SimoxResponse(
         grasp_poses=[
             Pose3Dimensional.from_xyz_quaternion(
-                float(row["PositionX"]),
-                float(row["PositionY"]),
-                float(row["PositionZ"]),
-                float(row["OrientationX"]),
-                float(row["OrientationY"]),
-                float(row["OrientationZ"]),
-                float(row["OrientationW"]),
+                pos_x=float(row["PositionX"]),
+                pos_y=float(row["PositionY"]),
+                pos_z=float(row["PositionZ"]),
+                quat_x=float(row["OrientationX"]),
+                quat_y=float(row["OrientationY"]),
+                quat_z=float(row["OrientationZ"]),
+                quat_w=float(row["OrientationW"]),
             )
             for row in rows
         ],
@@ -127,6 +133,30 @@ def test_recorded_grasps_complete_placement(simox_demo_module: ModuleType) -> No
 
 
 # %% ROS lifecycle
+
+
+def test_scene_is_published_before_simox_request(simox_demo_module: ModuleType) -> None:
+    """
+    Show the scene in RViz while Simox searches for grasps.
+    """
+    visualization = Mock()
+    planner = Mock()
+    planner.plan_grasps_for_body.return_value = []
+    demonstration = simox_demo_module.SimoxDemonstration(
+        planner=planner, visualization=visualization
+    )
+    world = demonstration.build_simulated_world()
+    executor = demonstration.create_executor(world=world)
+    events = Mock()
+    events.attach_mock(visualization.start, "show_scene")
+    events.attach_mock(planner.plan_grasps_for_body, "request_grasps")
+
+    with pytest.raises(NoSimoxCandidates):
+        demonstration.build_statechart(context=executor.context)
+    executor.close()
+
+    assert [event[0] for event in events.mock_calls] == ["show_scene", "request_grasps"]
+    visualization.start.assert_called_once_with(world=world)
 
 
 @pytest.mark.parametrize("fails", [False, True])

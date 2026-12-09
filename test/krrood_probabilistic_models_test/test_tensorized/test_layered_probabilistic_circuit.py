@@ -20,15 +20,20 @@ answers them incorrectly for circuits in which a subcircuit has more than one pa
 
 The values asserted below are derived by hand in the test that uses them and confirmed by
 numerically integrating the joint density.
+
+The structural queries and the sampling of circuits whose parameters are jax or torch
+arrays are compared with the same queries of the numpy circuit instead.
 """
 
 from __future__ import annotations
 
 import math
 from enum import Enum, IntEnum
+from types import ModuleType
 
 import numpy as np
 import pytest
+from array_api_compat import array_namespace
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.set import Set
@@ -97,6 +102,7 @@ from krrood.probabilistic_models.query_results import Truncation
 from krrood.probabilistic_models.utils import MissingDict
 
 from ..circuit_building import uniform_layer_of, uniform_leaf
+from .array_backend_comparison import assert_result_of_backend_equals
 
 
 class Letter(IntEnum):
@@ -1664,3 +1670,239 @@ def test_every_region_of_the_support_of_point_masses_agrees_with_rustworkx(
             mixture_of_point_masses.probability(simple_set.as_composite_set()),
             abs=1e-9,
         )
+
+
+# %% structural queries on every array backend
+
+
+def layered_on_backend(
+    rx_circuit: RxCircuit, namespace: ModuleType
+) -> LayeredProbabilisticCircuit:
+    """
+    :param rx_circuit: A circuit of units.
+    :param namespace: An array namespace.
+    :return: The layered circuit converted from it, with parameters of that namespace.
+    """
+    return RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit).to_namespace(
+        namespace
+    )
+
+
+def assert_parameters_belong_to(
+    circuit: LayeredProbabilisticCircuit, namespace: ModuleType
+) -> None:
+    """
+    :param circuit: The result of a structural query.
+    :param namespace: The array namespace of the circuit the query was asked of.
+    """
+    expected = array_namespace(namespace.asarray(0.0))
+    for parameter in circuit.parameters:
+        assert array_namespace(parameter) is expected
+
+
+def assert_same_distribution_on_backend(
+    result: LayeredProbabilisticCircuit,
+    expected: LayeredProbabilisticCircuit,
+    namespace: ModuleType,
+) -> None:
+    """
+    Assert that the circuit a query returned on a backend keeps the backend of its
+    parameters and has the likelihoods of the circuit the query returned on numpy, at
+    samples of the latter.
+
+    :param result: The circuit returned on the backend.
+    :param expected: The circuit returned on numpy.
+    :param namespace: The array namespace of the backend.
+    """
+    assert_parameters_belong_to(result, namespace)
+    samples = expected.sample(100)
+    assert_result_of_backend_equals(
+        result.log_likelihood(events=namespace.asarray(samples)),
+        expected.log_likelihood(events=samples),
+        namespace,
+    )
+
+
+def test_truncation_to_a_simple_event_on_every_backend(any_circuit, array_backend, x):
+    """
+    Truncating a circuit with parameters of a backend gives the probability and the
+    circuit that numpy gives, and the circuit keeps the backend.
+    """
+    event = SimpleEvent.from_data({x: closed(0.5, 2.5)}).as_composite_set()
+    expected = RustworkxCircuitToLayeredCircuitConverter.convert(
+        any_circuit
+    ).log_truncated(event.__deepcopy__())
+    truncation = layered_on_backend(any_circuit, array_backend).log_truncated(
+        event.__deepcopy__()
+    )
+    assert truncation.log_probability == pytest.approx(expected.log_probability)
+    assert_same_distribution_on_backend(
+        truncation.distribution, expected.distribution, array_backend
+    )
+
+
+def test_truncation_to_disjoint_simple_events_on_every_backend(
+    any_circuit, array_backend, x
+):
+    """
+    Truncating a circuit with parameters of a backend to an event of several simple sets
+    gives the probability and the circuit that numpy gives.
+    """
+    event = (
+        SimpleEvent.from_data({x: closed(0.2, 0.8)}).as_composite_set()
+        | SimpleEvent.from_data({x: closed(1.5, 2.5)}).as_composite_set()
+    )
+    expected = RustworkxCircuitToLayeredCircuitConverter.convert(
+        any_circuit
+    ).log_truncated(event.__deepcopy__())
+    truncation = layered_on_backend(any_circuit, array_backend).log_truncated(
+        event.__deepcopy__()
+    )
+    assert truncation.log_probability == pytest.approx(expected.log_probability)
+    assert_same_distribution_on_backend(
+        truncation.distribution, expected.distribution, array_backend
+    )
+
+
+def test_conditioning_on_every_backend(any_circuit, array_backend, x):
+    """
+    Conditioning a circuit with parameters of a backend gives the density and the
+    circuit that numpy gives, and the circuit keeps the backend.
+    """
+    point = {x: 0.5}
+    expected = RustworkxCircuitToLayeredCircuitConverter.convert(
+        any_circuit
+    ).log_conditional(point)
+    conditioning = layered_on_backend(any_circuit, array_backend).log_conditional(point)
+    assert conditioning.log_likelihood == pytest.approx(expected.log_likelihood)
+    assert_same_distribution_on_backend(
+        conditioning.distribution, expected.distribution, array_backend
+    )
+
+
+def test_marginal_on_every_backend(any_circuit, array_backend, x):
+    """
+    The marginal of a circuit with parameters of a backend is the numpy marginal, and
+    keeps the backend.
+    """
+    assert_same_distribution_on_backend(
+        layered_on_backend(any_circuit, array_backend).marginal([x]),
+        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit).marginal([x]),
+        array_backend,
+    )
+
+
+def test_simplification_on_every_backend(any_circuit, array_backend):
+    """
+    Simplifying a circuit with parameters of a backend keeps its distribution and its
+    backend.
+    """
+    assert_same_distribution_on_backend(
+        layered_on_backend(any_circuit, array_backend).simplify(),
+        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit),
+        array_backend,
+    )
+
+
+def test_folding_on_every_backend(any_circuit, array_backend):
+    """
+    Folding a circuit with parameters of a backend keeps its distribution and its
+    backend.
+    """
+    assert_same_distribution_on_backend(
+        layered_on_backend(any_circuit, array_backend).folded(),
+        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit),
+        array_backend,
+    )
+
+
+def test_support_and_determinism_on_every_backend(any_circuit, array_backend):
+    """
+    A circuit with parameters of a backend has the support and the determinism of the
+    numpy circuit.
+    """
+    expected = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    circuit = layered_on_backend(any_circuit, array_backend)
+    assert circuit.support == expected.support
+    assert circuit.is_deterministic() == expected.is_deterministic()
+
+
+def test_mode_on_every_backend(deterministic_mixture, array_backend):
+    """
+    A deterministic circuit with parameters of a backend has the mode of the numpy
+    circuit.
+    """
+    expected = RustworkxCircuitToLayeredCircuitConverter.convert(
+        deterministic_mixture
+    ).log_mode()
+    mode = layered_on_backend(deterministic_mixture, array_backend).log_mode()
+    assert mode.event == expected.event
+    assert mode.log_likelihood == pytest.approx(expected.log_likelihood)
+
+
+def test_samples_on_every_backend_are_arrays_of_the_backend(
+    continuous_circuit, array_backend
+):
+    """
+    The samples of a circuit over continuous variables with parameters of a backend are
+    an array of that backend with the shape numpy gives, and lie in the support.
+    """
+    circuit = layered_on_backend(continuous_circuit, array_backend)
+    samples = circuit.sample(200)
+    assert array_namespace(samples) is array_namespace(array_backend.asarray(0.0))
+    assert tuple(samples.shape) == (200, len(circuit.variables))
+    assert np.all(np.asarray(circuit.log_likelihood(events=samples)) > -np.inf)
+
+
+def test_a_structural_query_keeps_the_floating_point_type(
+    gaussian_circuit, array_backend, x
+):
+    """
+    The circuit a structural query returns computes in the floating point type of the
+    circuit it was asked of.
+    """
+    single = RustworkxCircuitToLayeredCircuitConverter.convert(
+        gaussian_circuit
+    ).to_namespace(array_backend, floating_point_type=array_backend.float32)
+    truncated = single.log_truncated(
+        SimpleEvent.from_data({x: closed(0.5, 2.5)}).as_composite_set()
+    ).distribution
+    for parameter in truncated.parameters:
+        assert parameter.dtype == array_backend.float32
+
+
+class InterruptedStructuralQuery(RuntimeError):
+    """
+    Raised inside a structural query to interrupt it.
+    """
+
+
+def test_an_interrupted_structural_query_keeps_the_backend(
+    gaussian_circuit, array_backend
+) -> None:
+    """
+    A circuit whose structural query raises keeps its parameters in its backend.
+    """
+    circuit = layered_on_backend(gaussian_circuit, array_backend)
+
+    with pytest.raises(InterruptedStructuralQuery):
+        with circuit.parameters_moved_to_host():
+            raise InterruptedStructuralQuery()
+
+    assert_parameters_belong_to(circuit, array_backend)
+
+
+def test_the_storage_of_a_circuit_is_read_from_its_floating_point_parameters(
+    gaussian_circuit, array_backend
+) -> None:
+    """
+    An integer parameter in front of the floating point ones does not decide where a
+    circuit's parameters are stored.
+    """
+    circuit = layered_on_backend(gaussian_circuit, array_backend)
+    expected = circuit.array_storage
+    with_integer_first = circuit.copy_with_parameters(
+        parameters=[np.arange(len(circuit.parameters[0]))] + circuit.parameters[1:]
+    )
+
+    assert with_integer_first.array_storage == expected

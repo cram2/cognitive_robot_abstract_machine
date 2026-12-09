@@ -33,6 +33,7 @@ from krrood.probabilistic_models.causal_structure.identification import (
 from .graphs import (
     cause_with_a_child,
     confounded,
+    directed_cycle,
     effect_with_a_child,
     m_bias,
     mediated,
@@ -241,6 +242,12 @@ def test_graph_without_member_graphs_leaves_the_effect_unidentified():
     identification = identify(
         without_member_graphs(), {"C", "D"}, cause="A", effect="B"
     )
+
+    assert identification == UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
+
+
+def test_graph_whose_directed_edges_form_a_cycle_leaves_the_effect_unidentified():
+    identification = identify(directed_cycle(), {"C"}, cause="A", effect="B")
 
     assert identification == UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
 

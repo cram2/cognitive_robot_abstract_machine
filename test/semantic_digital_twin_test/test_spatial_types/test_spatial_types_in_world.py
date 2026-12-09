@@ -44,8 +44,8 @@ def tilted_world() -> World:
     """
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("root"))
-        tip = Body(name=PrefixedName("tip"))
+        root = Body(name=PrefixedName(name="root"))
+        tip = Body(name=PrefixedName(name="tip"))
         connection = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=root,
@@ -54,7 +54,7 @@ def tilted_world() -> World:
                 axis=Vector3Dimensional.X()
             ),
         )
-        world.add_connection(connection)
+        world.add_connection(connection=connection)
     connection.position = math.pi / 2
     return world
 
@@ -105,7 +105,7 @@ class TestPose2DimensionalFromPoseInWorld:
         mini_world.connections[0].position = math.pi / 2
         root, tip = mini_world.root, mini_world.bodies[1]
         tip_pose = Pose3Dimensional.from_xyz_rpy(
-            1, 0, 2, 0, 0, 0.3, reference_frame=tip
+            x=1, y=0, z=2, roll=0, pitch=0, yaw=0.3, reference_frame=tip
         )
 
         p2 = Pose2Dimensional.from_pose(pose=tip_pose, plane_frame=root)
@@ -114,7 +114,7 @@ class TestPose2DimensionalFromPoseInWorld:
         np.testing.assert_allclose(
             p2.to_np(),
             Pose2Dimensional.from_pose(
-                pose=mini_world.transform(tip_pose, root)
+                pose=mini_world.transform(spatial_object=tip_pose, target_frame=root)
             ).to_np(),
             atol=1e-12,
         )
@@ -122,11 +122,13 @@ class TestPose2DimensionalFromPoseInWorld:
 
 class TestOrthogonalProjectionInWorld:
     def test_transforms_a_point_of_another_frame_into_the_plane_frame(
-        self, tilted_world: World
+        self, *, tilted_world: World
     ):
         root, tip = tilted_world.root, tilted_world.bodies[1]
         tip_P_point = Point3Dimensional(1, 0, 2, reference_frame=tip)
-        root_P_point = tilted_world.transform(tip_P_point, root)
+        root_P_point = tilted_world.transform(
+            spatial_object=tip_P_point, target_frame=root
+        )
 
         projected = EmbeddedPlaneProjection(plane_frame=root).project(point=tip_P_point)
 

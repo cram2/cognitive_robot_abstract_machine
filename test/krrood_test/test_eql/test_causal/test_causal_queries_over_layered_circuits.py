@@ -58,7 +58,7 @@ def units_model() -> RelationalProbabilisticCircuit:
     """
     The relational circuit fitted as graphs of units.
     """
-    return RelationalProbabilisticCircuit(SceneRoom).fit(_correlated_rooms())
+    return RelationalProbabilisticCircuit(SceneRoom).fit(instances=_correlated_rooms())
 
 
 @pytest.fixture
@@ -72,7 +72,7 @@ def layers_model() -> RelationalProbabilisticCircuit:
         part_learning_methods=PartLearningMethods(
             LayeredLearning(JointProbabilityTree())
         ),
-    ).fit(_correlated_rooms())
+    ).fit(instances=_correlated_rooms())
 
 
 def cause_query() -> Match[SceneRoom]:

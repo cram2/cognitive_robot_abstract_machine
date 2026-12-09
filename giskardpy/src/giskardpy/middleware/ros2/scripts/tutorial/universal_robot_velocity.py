@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""
+Tutorial that runs Giskard as a ROS node commanding a Universal Robots arm through its
+ros2_control velocity controllers.
+"""
+
 from dataclasses import dataclass
 
 from giskardpy.middleware.ros2.giskard import Giskard
@@ -36,7 +41,8 @@ def create_giskard(node: Node) -> Giskard:
         world_source=WorldSpecification(
             robots=[
                 RobotSpecification.specify_real_robot(
-                    MinimalRobot, urdf=RosGraph(node).robot_description()
+                    semantic_annotation_type=MinimalRobot,
+                    urdf=RosGraph(node=node).robot_description(),
                 )
             ]
         ),

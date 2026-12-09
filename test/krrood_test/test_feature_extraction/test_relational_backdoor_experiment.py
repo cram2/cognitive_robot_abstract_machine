@@ -60,7 +60,7 @@ def confounded_model() -> RelationalProbabilisticCircuit:
     rng = np.random.default_rng(0)
     robots = [_sample_confounded_robot(rng) for _ in range(TRAINING_ROBOT_COUNT)]
     model = RelationalProbabilisticCircuit()
-    model.fit(robots)
+    model.fit(instances=robots)
     return model
 
 

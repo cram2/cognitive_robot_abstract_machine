@@ -41,6 +41,20 @@ Malformed array lengths, non-finite poses/qualities and invalid quaternions are
 rejected. No candidates, unavailable service and timeout raise explicit planning
 errors. Quality is not a probability, and force closure is not a collision guarantee.
 
+`timeout_ms` now covers ROS client setup, discovery, dispatch, response waiting
+and response conversion. The client sends the remaining search time to Simox,
+cancels a pending local future on expiry and releases its ROS client on every
+exit. Increase `timeout_ms` if the installation needs more time. The previous
+`response_grace_period` argument is accepted for compatibility and has no effect.
+Synchronous work can finish after the deadline; the client discards a late
+reply. Cancelling the local future does not interrupt work on the server.
+
+`NoSimoxCandidates` is a `SimoxPlanningFailed` subclass. It covers a valid
+empty list or either exact empty-search message from the paired service. A
+failure response that claims an empty search while carrying candidates is
+invalid. A caller can handle only `NoSimoxCandidates` to opt into another grasp
+source while allowing transport, model and response errors to propagate.
+
 ## PR2 demonstration
 
 See [the demo instructions](../coraplex/demos/pr2_simox_demo/README.md).

@@ -25,6 +25,12 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.la
     LayerMaximization,
     SufficientStatistics,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.data_softening import (
+    DataSoftening,
+)
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
+    EntropyRegularization,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
     SampleArray,
@@ -91,6 +97,19 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
     )
     """
     How the maximization step keeps the learned weights and variances away from zero.
+    """
+
+    data_softening: DataSoftening | None = None
+    """
+    The softening of the rows the statistics are counted on, none if ``None``.
+    """
+
+    entropy_regularization: EntropyRegularization | None = None
+    """
+    The regularization of the maximized weights by the entropy of the circuit, none if
+    ``None``.
+
+    It needs a root that is a sum layer with one node.
     """
 
     layer_maximization_types: list[type[LayerMaximization]] = field(init=False)
@@ -167,10 +186,13 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
         :param node_offsets: An offset for every node of every learned layer, zero to
             compute node counts.
         :param data: The rows of a batch.
-        :return: The sum of the log-likelihoods of the rows under the circuit with these
-            parameters, each learned node's log-likelihood shifted by its offset.
+        :return: The sum of the log-likelihoods of the rows, softened if
+            :attr:`data_softening` is set, under the circuit with these parameters, each
+            learned node's log-likelihood shifted by its offset.
         """
         root = self.layer.copy_with_circuit_parameters(parameters=parameters)
+        if self.data_softening is not None:
+            root = self.data_softening.softened_root(root=root)
         cache = NodeCountQueryCache(
             node_offsets={
                 QueryCacheKey.from_query(
@@ -222,9 +244,14 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
             statistics were computed with.
         :param statistics: The sufficient statistics of every learned layer since the
             last update.
-        :return: The updated parameter arrays.
+        :return: The updated parameter arrays, the weights regularized if
+            :attr:`entropy_regularization` is set.
         """
         root = self.layer.copy_with_circuit_parameters(parameters=parameters)
+        if self.entropy_regularization is not None:
+            statistics = self.entropy_regularization.regularized_statistics(
+                root=root, layers=self.learned_layers(root=root), statistics=statistics
+            )
         return [
             parameter
             for layer_maximization, layer_statistics in zip(

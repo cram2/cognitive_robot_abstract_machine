@@ -20,6 +20,9 @@ from scipy.special import logsumexp
 from sortedcontainers import SortedSet
 from typing_extensions import Any
 
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
+    MatrixShape2D,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     InnerLayer,
 )
@@ -376,6 +379,37 @@ def test_reduce_by_row_on_every_backend(
             reduction=reduction,
         ),
         reduced_by_definition(values, edges, reduction),
+        array_backend,
+    )
+
+
+@pytest.mark.parametrize("reduction", list(RowReduction))
+def test_reduce_by_column_on_every_backend(edge_matrix_type, reduction, array_backend):
+    """
+    Reducing the values along the edges into every column gives an array of the backend
+    of the values, and the identity of the reduction for a column without edges.
+    """
+    rows, columns = np.array([0, 0, 1, 2, 2]), np.array([0, 1, 1, 1, 3])
+    edges = edge_matrix_type.from_edge_positions(
+        rows=rows,
+        columns=columns,
+        shape=MatrixShape2D(number_of_rows=3, number_of_columns=4),
+    )
+    values = np.array([[0.5, -1.0, 2.0, 0.25, -0.5], [1.0, 2.0, -3.0, 0.5, 0.75]])
+    combine = {
+        RowReduction.SUM: np.sum,
+        RowReduction.PRODUCT: np.prod,
+        RowReduction.LOG_SUM_EXP: logsumexp,
+    }[reduction]
+    expected = np.stack(
+        [combine(values[:, edges.columns == column], axis=-1) for column in range(4)],
+        axis=-1,
+    )
+    assert_result_of_backend_equals(
+        edges.reduce_by_column(
+            values=array_backend.asarray(values), reduction=reduction
+        ),
+        expected,
         array_backend,
     )
 

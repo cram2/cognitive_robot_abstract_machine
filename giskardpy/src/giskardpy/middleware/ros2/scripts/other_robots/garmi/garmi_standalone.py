@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that simulates GARMI in place, without hardware.
+"""
+
 import argparse
 
 from semantic_digital_twin.adapters.ros import background_node
@@ -16,6 +20,10 @@ from semantic_digital_twin.specifications.robots import RobotSpecification
 
 
 def main() -> None:
+    """
+    Run the GARMI Giskard as a ROS node until ROS shuts down; ``--interactive-marker``
+    also starts the interactive marker server for Cartesian control in RViz.
+    """
     parser = argparse.ArgumentParser(description="GARMI Giskard standalone controller.")
     parser.add_argument(
         "--interactive-marker",
@@ -29,7 +37,9 @@ def main() -> None:
 
     giskard = Giskard.standalone(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(Garmi)]
+            robots=[
+                RobotSpecification.specify_real_robot(semantic_annotation_type=Garmi)
+            ]
         ),
         qp_controller_config=QPControllerConfig(target_frequency=20),
     )

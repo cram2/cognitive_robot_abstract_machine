@@ -136,6 +136,14 @@ def without_member_graphs() -> CausalGraph:
     return graph_of([("A", "B"), ("C", "D"), ("D", "A")], [("B", "C")])
 
 
+def directed_cycle() -> CausalGraph:
+    """
+    :return: A → B → C → A, every edge directed, as a structure learned from a finite
+        sample can orient them.
+    """
+    return graph_of([("A", "B"), ("B", "C"), ("C", "A")], [])
+
+
 def undirected_chain(length: int) -> CausalGraph:
     """
     :param length: How many undirected edges the chain has.

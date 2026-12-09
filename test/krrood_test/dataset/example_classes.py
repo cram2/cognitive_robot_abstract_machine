@@ -158,8 +158,8 @@ class KRROODPosition5D(KRROODPosition4D):
 
 
 @dataclass(kw_only=True)
-class Node(Symbol):
-    parent: Optional[Node] = None
+class TreeNode(Symbol):
+    parent: Optional[TreeNode] = None
 
 
 @dataclass(kw_only=True)

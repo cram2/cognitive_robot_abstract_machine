@@ -108,8 +108,12 @@ class JustinJoint(JointName):
     RIGHT_RING_3 = "right_4ring3_joint"
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinLeftThumb(Finger):
+    """
+    The thumb of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -118,20 +122,24 @@ class JustinLeftThumb(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_1thumb_base"
+                branch_root=robot_root, name="left_1thumb_base"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_1thumb4"
+                branch_root=robot_root, name="left_1thumb4"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinLeftIndexFinger(Finger):
+    """
+    The index finger of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -140,18 +148,24 @@ class JustinLeftIndexFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_2tip_base"
+                branch_root=robot_root, name="left_2tip_base"
             ),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "left_2tip4"),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="left_2tip4"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinLeftMiddleFinger(Finger):
+    """
+    The middle finger of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -160,20 +174,24 @@ class JustinLeftMiddleFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_3middle_base"
+                branch_root=robot_root, name="left_3middle_base"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_3middle4"
+                branch_root=robot_root, name="left_3middle4"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinLeftRingFinger(Finger):
+    """
+    The ring finger of Justin's left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -182,18 +200,24 @@ class JustinLeftRingFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "left_4ring_base"
+                branch_root=robot_root, name="left_4ring_base"
             ),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "left_4ring4"),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="left_4ring4"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinRightThumb(Finger):
+    """
+    The thumb of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -202,20 +226,24 @@ class JustinRightThumb(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_1thumb_base"
+                branch_root=robot_root, name="right_1thumb_base"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_1thumb4"
+                branch_root=robot_root, name="right_1thumb4"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinRightIndexFinger(Finger):
+    """
+    The index finger of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -224,18 +252,24 @@ class JustinRightIndexFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_2tip_base"
+                branch_root=robot_root, name="right_2tip_base"
             ),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "right_2tip4"),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="right_2tip4"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinRightMiddleFinger(Finger):
+    """
+    The middle finger of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -244,20 +278,24 @@ class JustinRightMiddleFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_3middle_base"
+                branch_root=robot_root, name="right_3middle_base"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_3middle4"
+                branch_root=robot_root, name="right_3middle4"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinRightRingFinger(Finger):
+    """
+    The ring finger of Justin's right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         pass
 
@@ -266,19 +304,19 @@ class JustinRightRingFinger(Finger):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_4ring_base"
+                branch_root=robot_root, name="right_4ring_base"
             ),
             tip=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "right_4ring4"
+                branch_root=robot_root, name="right_4ring4"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinLeftHand(
     EndEffector,
     HasFingers[
@@ -299,13 +337,13 @@ class JustinLeftHand(
         gripper_joints = self.active_connections
 
         gripper_open = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_open", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_open", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [0.0] * len(gripper_joints))),
             state_type=GripperState.OPEN,
         )
 
         gripper_close = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_close", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_close", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [1.0] * len(gripper_joints))),
             state_type=GripperState.CLOSE,
         )
@@ -322,17 +360,19 @@ class JustinLeftHand(
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "left_arm7"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="left_arm7"
+            ),
             tool_frame=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "l_gripper_tool_frame"
+                branch_root=robot_root, name="l_gripper_tool_frame"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinRightHand(
     EndEffector,
     HasFingers[
@@ -353,13 +393,13 @@ class JustinRightHand(
         gripper_joints = self.active_connections
 
         gripper_open = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_open", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_open", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [0.0] * len(gripper_joints))),
             state_type=GripperState.OPEN,
         )
 
         gripper_close = JointState.from_mapping(
-            name=PrefixedName(f"{self.name.name}_close", prefix=self.name.name),
+            name=PrefixedName(name=f"{self.name.name}_close", prefix=self.name.name),
             mapping=dict(zip(gripper_joints, [1.0] * len(gripper_joints))),
             state_type=GripperState.CLOSE,
         )
@@ -376,24 +416,30 @@ class JustinRightHand(
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "right_arm7"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="right_arm7"
+            ),
             tool_frame=robot_root._world.get_body_in_branch_by_name(
-                robot_root, "r_gripper_tool_frame"
+                branch_root=robot_root, name="r_gripper_tool_frame"
             ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinLeftArm(Arm[JustinLeftHand]):
+    """
+    The left arm of Justin, ending in its left hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
-            name=PrefixedName("left_arm_park", prefix=self.name.name),
+            name=PrefixedName(name="left_arm_park", prefix=self.name.name),
             mapping=dict(
                 zip(self.active_connections, [0.0] * len(self.active_connections))
             ),
@@ -403,22 +449,30 @@ class JustinLeftArm(Arm[JustinLeftHand]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "base_link"),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "left_arm7"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="base_link"
+            ),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="left_arm7"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinRightArm(Arm[JustinRightHand]):
+    """
+    The right arm of Justin, ending in its right hand.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
     def setup_joint_states(self) -> list[JointState]:
         arm_park = JointState.from_mapping(
-            name=PrefixedName("right_arm_park", prefix=self.name.name),
+            name=PrefixedName(name="right_arm_park", prefix=self.name.name),
             mapping=dict(
                 zip(self.active_connections, [0.0] * len(self.active_connections))
             ),
@@ -428,15 +482,19 @@ class JustinRightArm(Arm[JustinRightHand]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "base_link"),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "right_arm7"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="base_link"
+            ),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="right_arm7"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
     """
     The camera in Justin's head.
@@ -444,12 +502,14 @@ class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
             root=cls.create_optical_body(
-                robot_root._world.get_body_in_branch_by_name(robot_root, "head2"),
-                HomogeneousTransformationMatrix3Dimensional(),
+                mounting_body=robot_root._world.get_body_in_branch_by_name(
+                    branch_root=robot_root, name="head2"
+                ),
+                parent_T_optical=HomogeneousTransformationMatrix3Dimensional(),
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
@@ -468,8 +528,12 @@ class JustinCamera(RobotCamera[FieldOfViewCameraModel]):
         return []
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinNeck(Neck[JustinCamera]):
+    """
+    The neck of Justin, carrying its camera.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -478,18 +542,26 @@ class JustinNeck(Neck[JustinCamera]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "torso4"),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "head2"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="torso4"
+            ),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="head2"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinTorso(
     Torso, HasLeftRightArm[JustinLeftArm, JustinRightArm], HasNeck[JustinNeck]
 ):
+    """
+    The torso of Justin, carrying its arms and its neck.
+    """
+
     def setup_hardware_interfaces(self) -> None:
         self._setup_hardware_interfaces_for_active_connections()
 
@@ -498,15 +570,19 @@ class JustinTorso(
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "base_link"),
-            tip=robot_root._world.get_body_in_branch_by_name(robot_root, "torso4"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="base_link"
+            ),
+            tip=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="torso4"
+            ),
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JustinMobileBase(MobileBase[OmniDrive], HasTorso[JustinTorso]):
     """
     The omnidirectional base of Justin, with its torso.
@@ -518,10 +594,12 @@ class JustinMobileBase(MobileBase[OmniDrive], HasTorso[JustinTorso]):
 
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
-        cls, robot_root: KinematicStructureEntity
+        cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(robot_root, "base_link"),
+            root=robot_root._world.get_body_in_branch_by_name(
+                branch_root=robot_root, name="base_link"
+            ),
         )
 
     def setup_hardware_interfaces(self) -> None:
@@ -531,7 +609,7 @@ class JustinMobileBase(MobileBase[OmniDrive], HasTorso[JustinTorso]):
         return []
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class Justin(AbstractRobot, HasMobileBase[JustinMobileBase]):
     """
     The Justin robot built by the DLR.

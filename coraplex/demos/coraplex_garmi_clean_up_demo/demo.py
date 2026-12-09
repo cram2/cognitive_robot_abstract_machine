@@ -186,7 +186,7 @@ class ScenePlacement:
         :return: The placement as a transform.
         """
         return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            self.x, self.y, self.z, pitch=self.pitch, yaw=self.yaw
+            x=self.x, y=self.y, z=self.z, pitch=self.pitch, yaw=self.yaw
         )
 
     def pose(self, *, reference_frame: KinematicStructureEntity) -> Pose3Dimensional:
@@ -195,9 +195,9 @@ class ScenePlacement:
         :return: The placement as a pose in `reference_frame`.
         """
         return Pose3Dimensional.from_xyz_rpy(
-            self.x,
-            self.y,
-            self.z,
+            x=self.x,
+            y=self.y,
+            z=self.z,
             pitch=self.pitch,
             yaw=self.yaw,
             reference_frame=reference_frame,
@@ -289,7 +289,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         geom has to stand in for it.
         """
         return WorldSpecification.from_mjcf(
-            SceneFile.APARTMENT, use_visual_as_collision_backup=True
+            file_path=SceneFile.APARTMENT, use_visual_as_collision_backup=True
         )
 
     def robot_specification(self) -> RobotSpecification:
@@ -303,7 +303,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
 
     def is_scene_populated(self, *, world: World) -> bool:
         return world.is_kinematic_structure_entity_in_world_by_name(
-            SceneBody.APARTMENT.value
+            name=SceneBody.APARTMENT.value
         )
 
     def populate_scene(self, *, world: World) -> None:
@@ -313,28 +313,30 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         The furniture is annotated first, so the reasoner describes the apartment the
         plan navigates rather than the objects the plan already knows.
         """
-        world_reasoner = WorldReasoner(world)
+        world_reasoner = WorldReasoner(world=world)
         inferred = world_reasoner.infer_semantic_annotations()
         with world.modify_world():
-            world.add_semantic_annotations(inferred)
+            world.add_semantic_annotations(semantic_annotations=inferred)
 
         # The milk is picked up and carried, and a pose can only be written to a
         # connection that has the degrees of freedom to carry it, so it hangs off a 6DoF
         # connection rather than the default fixed one.
         Milk.get_annotation_specification(
-            SceneBody.MILK.value,
-            BodySpecification.mesh(
-                SceneBody.MILK.value,
-                SceneFile.MILK,
+            name=SceneBody.MILK.value,
+            root_specification=BodySpecification.mesh(
+                name=SceneBody.MILK.value,
+                filename=SceneFile.MILK,
                 parent_T_self=ScenePose.MILK_START.value.transform,
             ),
             parent_connection_specification=Connection6DoFSpecification(),
-        ).spawn(world, parent=world.root)
+        ).spawn(world=world, parent=world.root)
 
     def build_context_extensions(self, *, world: World) -> list[ContextExtension]:
         return [
             RobotAccess(
-                robot=world.get_semantic_annotations_by_type(self.used_robot)[0]
+                robot=world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=self.used_robot
+                )[0]
             ),
         ]
 
@@ -349,17 +351,19 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
         left_arm = robot.get_left_arm_if_specified()
         right_arm = robot.get_right_arm_if_specified()
         left_hand = left_arm.end_effector
-        storage_drawer = world.get_body_by_name(SceneBody.STORAGE_DRAWER.value)
-        apartment = world.get_body_by_name(SceneBody.APARTMENT.value)
+        storage_drawer = world.get_body_by_name(name=SceneBody.STORAGE_DRAWER.value)
+        apartment = world.get_body_by_name(name=SceneBody.APARTMENT.value)
         [drawer] = [
             drawer
-            for drawer in world.get_semantic_annotations_by_type(Drawer)
+            for drawer in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Drawer
+            )
             if drawer.root is storage_drawer
         ]
         drawer_mechanism = drawer.handle.root.get_first_parent_connection_of_type(
-            ActiveConnection1DOF
+            connection_type=ActiveConnection1DOF
         )
-        [milk] = world.get_semantic_annotations_by_type(Milk)
+        [milk] = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)
         milk_grasp = GraspCandidate(
             graspable=milk,
             grasp_pose=Pose3Dimensional.from_xyz_quaternion(
@@ -411,7 +415,7 @@ class GarmiCleanUpDemonstration(RobotDemonstration):
                                     ),
                                     SetGripperAction(
                                         gripper_configuration=left_hand.default_configuration(
-                                            GripperState.OPEN
+                                            state_type=GripperState.OPEN
                                         )
                                     ),
                                 ]

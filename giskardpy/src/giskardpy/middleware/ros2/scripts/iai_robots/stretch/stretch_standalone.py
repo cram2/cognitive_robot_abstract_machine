@@ -1,4 +1,8 @@
 #!/usr/bin/env python
+"""
+Runs Giskard as a ROS node that simulates the Stretch in place, without hardware.
+"""
+
 from datetime import timedelta
 
 from rclpy.node import Node
@@ -20,7 +24,9 @@ def create_giskard(node: Node) -> Giskard:
     """
     return Giskard.standalone(
         world_source=WorldSpecification(
-            robots=[RobotSpecification.specify_real_robot(Stretch)]
+            robots=[
+                RobotSpecification.specify_real_robot(semantic_annotation_type=Stretch)
+            ]
         ),
         qp_controller_config=QPControllerConfig(
             # reproduces the braking of the former prediction_horizon=30

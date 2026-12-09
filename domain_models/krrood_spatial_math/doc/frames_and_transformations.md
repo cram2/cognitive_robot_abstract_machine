@@ -586,7 +586,7 @@ assert np.allclose(b_T_a.position.vector3, -(a_T_b.rotation_matrix.T.to_coordina
 
 # for a plain 4x4 array of numbers, without building an expression:
 numeric = HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-    np.asarray(a_T_b)
+    f1_T_f2=np.asarray(a_T_b)
 )
 assert np.allclose(numeric, b_T_a)
 ```
@@ -607,7 +607,7 @@ three numbers (see [Rates of motion](rates_of_motion.md)).
 
 ### Roll, pitch and yaw
 
-`RotationMatrix.from_rpy(roll, pitch, yaw)` rotates first by `roll` about the x axis,
+`RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)` rotates first by `roll` about the x axis,
 then by `pitch` about the y axis, then by `yaw` about the z axis, all three axes of the
 fixed reference frame:
 
@@ -622,7 +622,7 @@ turned y axis, then about its twice-turned x axis: the ZYX Euler angles
 
 ```{code-cell} ipython3
 roll, pitch, yaw = 0.3, 0.4, 0.5
-matrix = RotationMatrix.from_rpy(roll, pitch, yaw)
+matrix = RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
 assert np.allclose(
     matrix[:3, :3], Rotation.from_euler("xyz", [roll, pitch, yaw]).as_matrix()
 )
@@ -677,7 +677,9 @@ angle_colors = dict(roll="#d62728", pitch="#2ca02c", yaw="#1f77b4")
 
 def oriented(angles):
     return RotationMatrix.from_rpy(
-        *(math.radians(angles[name]) for name in ("roll", "pitch", "yaw"))
+        roll=math.radians(angles["roll"]),
+        pitch=math.radians(angles["pitch"]),
+        yaw=math.radians(angles["yaw"]),
     )
 
 
@@ -917,10 +919,10 @@ show(lock_figure, lock_script)
 In code, at a pitch of exactly 90°:
 
 ```{code-cell} ipython3
-locked = RotationMatrix.from_rpy(0.3, math.pi / 2, 0.5)
+locked = RotationMatrix.from_rpy(roll=0.3, pitch=math.pi / 2, yaw=0.5)
 print("read back:", [round(float(angle), 3) for angle in locked.rpy])
 assert np.allclose(
-    locked, RotationMatrix.from_rpy(0.3 + 1, math.pi / 2, 0.5 + 1)
+    locked, RotationMatrix.from_rpy(roll=0.3 + 1, pitch=math.pi / 2, yaw=0.5 + 1)
 )
 ```
 
@@ -943,11 +945,11 @@ therefore call two equal rotations different. `rotational_distance` compares the
 rotations instead:
 
 ```{code-cell} ipython3
-q = Quaternion.from_rpy(0.3, 0.4, 0.5)
+q = Quaternion.from_rpy(roll=0.3, pitch=0.4, yaw=0.5)
 print("q: ", [round(value, 3) for value in q.to_list()])
 print("-q:", [round(value, 3) for value in (-q).to_list()])
 assert np.allclose(q.to_coordinate_change(), (-q).to_coordinate_change())
-assert abs(float(q.rotational_distance(-q))) < 1e-6
+assert abs(float(q.rotational_distance(other=-q))) < 1e-6
 ```
 
 ## From a displacement to a transformation
@@ -974,8 +976,11 @@ screw = ScrewAxis(
 position = 2.0
 displacement = screw.to_displacement(position=position)
 rotation_vector = displacement.rotation_vector
+translation = displacement.translation
 end_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_axis_angle(
-    *displacement.translation[:3],
+    x=translation[0],
+    y=translation[1],
+    z=translation[2],
     axis=rotation_vector / rotation_vector.norm(),
     angle=rotation_vector.norm(),
 )

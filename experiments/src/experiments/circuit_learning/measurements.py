@@ -39,7 +39,7 @@ from experiments.circuit_learning.rows import (
     TrainingResult,
     TruncationSpeedResult,
 )
-from experiments.circuit_learning.settings import ArrayLibrary, ComputationSetting
+from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import (
     ExperimentResult,
     MeanAndStandardDeviation,
@@ -208,8 +208,8 @@ class QueryTiming:
 @dataclass(kw_only=True)
 class QueryMeasurement(DependsOnSeedSequence):
     """
-    Measures the queries of a stored circuit in one setting: the likelihood in every
-    setting, and sampling, conditioning, truncation and exactness on the host.
+    Measures the queries of a stored circuit in one setting: the likelihood, sampling,
+    conditioning and truncation in every setting, and exactness on the host.
     """
 
     dataset: BenchmarkDataset
@@ -276,8 +276,6 @@ class QueryMeasurement(DependsOnSeedSequence):
         :return: The rows of every query measured in :attr:`setting`.
         """
         rows: list[ExperimentResult] = [self.likelihood_speed()]
-        if self.setting.array_library is not ArrayLibrary.NUMPY:
-            return rows
         circuit = self.setting.placed(circuit=self.circuit)
         rows.append(self.sampling_speed(circuit=circuit))
         rows.extend(self.conditioning_speeds(circuit=circuit))

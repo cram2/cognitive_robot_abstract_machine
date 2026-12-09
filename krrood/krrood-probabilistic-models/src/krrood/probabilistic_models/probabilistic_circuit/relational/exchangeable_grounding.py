@@ -14,9 +14,6 @@ from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
 
-from krrood.parametrization.feature_extraction.aggregations import (
-    compute_aggregation_statistics,
-)
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
@@ -69,7 +66,7 @@ class GroundingMode(enum.IntEnum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GroundedPartTemplate(Generic[CircuitType], SubClassSafeGeneric):
     """
     The grounded template of one child object.
@@ -88,6 +85,11 @@ class GroundedPartTemplate(Generic[CircuitType], SubClassSafeGeneric):
     prefix: str
     """
     The namespace of the child object.
+    """
+
+    template_distribution: RelationalProbabilisticCircuit
+    """
+    The fitted template of the class of the child object.
     """
 
 
@@ -260,7 +262,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         """
         self.circuit.multiply_nodes_by_mixtures(
             self.product_nodes_to_extend,
-            self.instances([self.determined_statistics]),
+            self.instances(statistics=[self.determined_statistics]),
             None,
         )
 
@@ -272,7 +274,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param mixture: The sampled assignments with their weights at every mounting
             node.
         """
-        instances = self.instances(self.statistics_of(mixture))
+        instances = self.instances(statistics=self.statistics_of(mixture))
         instances.point_masses = {
             variable: [assignment[variable] for assignment in mixture.assignments]
             for variable in self.undetermined_latents
@@ -288,7 +290,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
         :param mixture: The branches with their weights at every mounting node.
         """
-        instances = self.instances(self.statistics_of(mixture))
+        instances = self.instances(statistics=self.statistics_of(mixture))
         instances.components = mixture.branches
         self.circuit.multiply_nodes_by_mixtures(
             self.product_nodes_to_extend, instances, mixture.log_weights
@@ -304,7 +306,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             for assignment in mixture.assignments
         ]
 
-    def instances(self, statistics: list[PartialPointType]) -> ProductsOfCopies:
+    def instances(self, *, statistics: list[PartialPointType]) -> ProductsOfCopies:
         """
         :param statistics: The values of every aggregation statistic, one assignment per
             instance.
@@ -321,15 +323,15 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                 if variable not in self.template.latent_variables
             )
             if not variables:
-                raise PartCircuitGroundingFailedError(
-                    self.template.template_distribution.class_
-                )
+                raise PartCircuitGroundingFailedError(part.template_distribution.class_)
             conditioned_copies.append(
                 ConditionedCopies(
                     part.circuit,
                     variables,
                     {
-                        variable: self.template.variable_of_part(variable, part)
+                        variable: self.template.variable_of_part(
+                            variable=variable, part=part
+                        )
                         for variable in variables
                     },
                 )
@@ -580,12 +582,17 @@ class RelationalGrounding:
             template,
         ) in relational_circuit.exchangeable_distribution_templates.items():
             self.part_grounder(
-                circuit, exchangeable_part_name, template, query, instance
+                circuit=circuit,
+                exchangeable_part_name=exchangeable_part_name,
+                template=template,
+                query=query,
+                instance=instance,
             ).ground(self.grounding_mode)
         return circuit
 
     def part_grounder(
         self,
+        *,
         circuit: GroundableCircuit,
         exchangeable_part_name: str,
         template: ExchangeableDistributionTemplate,
@@ -601,12 +608,11 @@ class RelationalGrounding:
         :return: The grounder of the part, with the templates of its child objects
             grounded.
         """
-        aggregation_statistics = compute_aggregation_statistics(
-            instance, exchangeable_part_name, template.latent_variables
-        )
         determined_statistics = {
             variable: value
-            for variable, value in aggregation_statistics.items()
+            for variable, value in template.aggregation_statistic_values(
+                instance=instance
+            ).items()
             if self._is_concrete_statistic(variable, value)
         }
         undetermined_latents = SortedSet(
@@ -614,19 +620,30 @@ class RelationalGrounding:
             for variable in template.latent_variables
             if variable not in determined_statistics
         )
-        nested_grounding = replace(
-            self, relational_circuit=template.template_distribution
-        )
         return ExchangeablePartGrounder(
             circuit=circuit,
             template=template,
             part_templates=template.grounded_templates_of_parts(
-                query._kwargs_[exchangeable_part_name], nested_grounding.ground
+                parts=query._kwargs_[exchangeable_part_name],
+                ground=lambda part: self.ground_part(template=template, part=part),
             ),
             determined_statistics=determined_statistics,
             undetermined_latents=undetermined_latents,
             monte_carlo_sample_count=self.relational_circuit.monte_carlo_sample_count,
         )
+
+    def ground_part(
+        self, *, template: ExchangeableDistributionTemplate, part: Match
+    ) -> GroundableCircuit:
+        """
+        :param template: The fitted template of the relation the part is in.
+        :param part: A query part of the relation.
+        :return: The template of the class of the part, grounded for it.
+        """
+        return replace(
+            self,
+            relational_circuit=template.template_of_part_class(part_class=part._type_),
+        ).ground(part)
 
     @staticmethod
     def _is_concrete_statistic(variable: Variable, value: Any) -> bool:

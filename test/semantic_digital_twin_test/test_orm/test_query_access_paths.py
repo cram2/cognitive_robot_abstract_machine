@@ -63,7 +63,9 @@ spatial_types = pytest.mark.parametrize(
     [
         (
             RotationMatrix,
-            lambda axis, angle: RotationMatrix.from_axis_angle(AxisAngle(axis, angle)),
+            lambda axis, angle: RotationMatrix.from_axis_angle(
+                axis_angle=AxisAngle(axis, angle)
+            ),
         ),
         (
             HomogeneousTransformationMatrix3Dimensional,

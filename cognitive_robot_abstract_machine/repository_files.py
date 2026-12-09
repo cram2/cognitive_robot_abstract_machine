@@ -36,6 +36,13 @@ class RepositoryFile(PathEnumeration):
     The CI jobs that run the tests of several libraries together.
     """
 
+    SEMANTIC_ANNOTATION_GUIDE = (
+        Path("semantic_digital_twin") / "doc" / "semantic_annotation.md"
+    )
+    """
+    What a semantic annotation is and how to design one.
+    """
+
     PYPROJECT = Path("pyproject.toml")
     """
     The metadata of a package, at the root of its directory; the repository's own
