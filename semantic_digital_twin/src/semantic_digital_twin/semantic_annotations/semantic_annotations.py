@@ -3183,7 +3183,7 @@ class CoffeeMachine(HasRootBody):
 
 @dataclass(eq=False, kw_only=True)
 class Airplane(
-    IsGraspable,
+    HasDrawnGraspsByDefault,
     HasWings,
     HasRearWings,
     HasMotorGrills,
@@ -3204,14 +3204,14 @@ class Airplane(
 
 
 @dataclass(eq=False, kw_only=True)
-class Wing(IsGraspable):
+class Wing(HasDrawnGraspsByDefault):
     """
     A surface of an airplane that lifts it, whether it sits at the top or at the bottom.
     """
 
 
 @dataclass(eq=False, kw_only=True)
-class RearWing(IsGraspable):
+class RearWing(HasDrawnGraspsByDefault):
     """
     The tail piece of an airplane as one part: its flat tail surface and the strut below
     it that carries the axle of the rear wheels. It keeps the airplane stable instead of
@@ -3220,21 +3220,21 @@ class RearWing(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class MotorGrill(IsGraspable):
+class MotorGrill(HasDrawnGraspsByDefault):
     """
     The grill in front of the motor of an airplane.
     """
 
 
 @dataclass(eq=False, kw_only=True)
-class UnderBody(IsGraspable):
+class UnderBody(HasDrawnGraspsByDefault):
     """
     The under shell of the hull of an airplane.
     """
 
 
 @dataclass(eq=False, kw_only=True)
-class LandingGear(IsGraspable):
+class LandingGear(HasDrawnGraspsByDefault):
     """
     The frame under the nose of an airplane whose legs carry the axle of its front
     wheels.
@@ -3242,7 +3242,7 @@ class LandingGear(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class CockpitWindow(IsGraspable):
+class CockpitWindow(HasDrawnGraspsByDefault):
     """
     The clear dome over the cockpit of an airplane, to look through.
     """
@@ -3252,7 +3252,7 @@ class CockpitWindow(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class Wheel(IsGraspable):
+class Wheel(HasDrawnGraspsByDefault):
     """
     A round part that turns about its axle so that what it belongs to can roll, wherever
     it sits.
@@ -3260,7 +3260,7 @@ class Wheel(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class Propeller(IsGraspable):
+class Propeller(HasDrawnGraspsByDefault):
     """
     A part with blades that turns about its hub to push air or water, and so drives what
     it belongs to.

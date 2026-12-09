@@ -11,6 +11,7 @@ import pytest
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Airplane,
     CockpitWindow,
@@ -191,3 +192,40 @@ def test_the_grasp_surface_of_an_airplane_covers_its_attached_parts(
         ],
         atol=1e-9,
     )
+
+
+@pytest.mark.parametrize(
+    "annotation_type",
+    [
+        Airplane,
+        Wing,
+        RearWing,
+        MotorGrill,
+        LandingGear,
+        UnderBody,
+        CockpitWindow,
+        Wheel,
+        Propeller,
+    ],
+)
+def test_an_airplane_annotation_is_grasped_at_its_surface_while_no_model_is_given(
+    world_with_root: World, annotation_type: type[IsGraspable]
+) -> None:
+    """
+    Verify the airplane and each of its parts offer grasps drawn from their surface
+    instead of grasps at their origin, which a hollow shell or a frame leaves empty.
+    """
+    scale = Scale(x=0.2, y=0.06, z=0.06)
+    with world_with_root.modify_world():
+        annotation = annotation_type.create_with_new_body_in_world(
+            name=annotation_type.__name__, world=world_with_root, scale=scale
+        )
+    half_extents = scale.to_np()[:3] / 2
+
+    grasps = annotation.grasp_candidates()
+
+    assert len(grasps) == annotation.grasp_candidate_count
+    for grasp in grasps:
+        position = grasp.grasp_pose.to_np()[:3, 3]
+        assert np.all(np.abs(position) <= half_extents + 1e-9)
+        assert not np.allclose(position, 0.0)
