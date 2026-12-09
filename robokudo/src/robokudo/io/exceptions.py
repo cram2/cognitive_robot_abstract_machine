@@ -6,11 +6,12 @@ from __future__ import annotations
 
 # %% Imports
 from dataclasses import dataclass, field
+
+from semantic_digital_twin.datastructures.camera_model import CameraDistortionModel
+
+from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.exceptions import InvalidCameraObservation, RoboKudoError
 from robokudo.types.image import ImageRotation
-from semantic_digital_twin.datastructures.camera_model import CameraDistortionModel
-from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
-
 
 # %% Compressed depth
 

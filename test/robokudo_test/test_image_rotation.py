@@ -7,10 +7,10 @@ from __future__ import annotations
 # %% Imports
 import numpy
 import pytest
+from robokudo.io.exceptions import UnsupportedImageRotation
 from robokudo.io.ros_camera_without_depth_interface import (
     ROSCameraWithoutDepthInterface,
 )
-from robokudo.io.exceptions import UnsupportedImageRotation
 from robokudo.types.image import ImageRotation
 from semantic_digital_twin.datastructures.camera_model import CameraDistortionModel
 

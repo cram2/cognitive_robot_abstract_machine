@@ -4,25 +4,28 @@ frames they receive.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
-from unittest.mock import Mock
-from geometry_msgs.msg import TransformStamped
-from rclpy.time import Time as ROSClockTime
-from tf2_ros import LookupException
+
 import logging
+from dataclasses import dataclass, field
 from threading import Lock
+from unittest.mock import Mock
 
 import cv2
 import numpy as np
 import pytest
 from builtin_interfaces.msg import Time
-from sensor_msgs.msg import CameraInfo
-
-from robokudo.types.cv import ColorToDepthRatio
+from geometry_msgs.msg import TransformStamped
+from krrood.patterns.called_positionally import called_positionally
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from rclpy.time import Time as ROSClockTime
 from robokudo.cas import CAS
-from robokudo.types.image import ImageRotation
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.descriptors.camera_configs.components import TfComponent
+from robokudo.descriptors.camera_configs.config_cv_camera_without_depth import (
+    OpenCVCameraConfig,
+)
 from robokudo.exceptions import CameraPoseMissing, InvalidCameraObservation
 from robokudo.io.camera_interface import (
     CameraFrame,
@@ -31,12 +34,17 @@ from robokudo.io.camera_interface import (
     ROSCameraInterface,
 )
 from robokudo.io.camera_model_adapters import RosCameraModelAdapter
-from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.io.camera_without_depth_interface import (
     OpenCVCameraWithoutDepthInterface,
 )
 from robokudo.io.ros_camera_without_depth_interface import (
     ROSCameraWithoutDepthInterface,
+)
+from robokudo.types.cv import ColorToDepthRatio
+from robokudo.types.image import ImageRotation
+from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
+from semantic_digital_twin.adapters.ros.ros2_to_semdt_converters import (
+    TransformToSemDTConverter,
 )
 from semantic_digital_twin.datastructures.camera_model import (
     CameraDistortionModel,
@@ -44,20 +52,15 @@ from semantic_digital_twin.datastructures.camera_model import (
     PinholeCameraModel,
     RationalPolynomialCameraDistortion,
 )
-from semantic_digital_twin.adapters.ros.ros2_to_semdt_converters import (
-    TransformToSemDTConverter,
-)
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
-from krrood.patterns.called_positionally import called_positionally
+from sensor_msgs.msg import CameraInfo
+from tf2_ros import LookupException
 
 
 @dataclass(kw_only=True)
@@ -71,7 +74,7 @@ class SynchronizedImageConfiguration(TfComponent):
     Camera optical frame used when the message does not declare one.
     """
 
-    hi_res_mode: bool = False
+    high_resolution_mode: bool = False
     """
     Whether the legacy high-resolution crop is active.
     """
@@ -96,48 +99,6 @@ class LiveColorCameraConfig:
     rotate_image: ImageRotation | None = None
     """
     Optional rotation applied before publishing the frame to the CAS.
-    """
-
-
-@dataclass(kw_only=True)
-class OpenCVCameraTestConfig:
-    """
-    Provide the options consumed by one OpenCV frame conversion.
-    """
-
-    camera_info: CameraInfo
-    """
-    Calibration for the configured capture resolution.
-    """
-
-    camera_frame: str = "opencv_optical_frame"
-    """
-    Fallback optical frame when the calibration declares no frame.
-    """
-
-    normalize_rgb: bool = False
-    """
-    Whether to normalize the captured color values.
-    """
-
-    depth: np.ndarray | None = None
-    """
-    Optional static depth image.
-    """
-
-    camera_intrinsic: object | None = None
-    """
-    Legacy intrinsic value replaced from the declared calibration.
-    """
-
-    color_to_depth_ratio: ColorToDepthRatio = field(default_factory=ColorToDepthRatio)
-    """
-    Scale from color resolution to optional depth resolution.
-    """
-
-    update_global_with_depth_parameter: bool = False
-    """
-    Whether to change the process-wide depth setting.
     """
 
 
@@ -200,6 +161,40 @@ def camera_info() -> CameraInfo:
     message.distortion_model = CameraDistortionModel.RATIONAL_POLYNOMIAL.value
     message.d = [0.1, -0.2, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06]
     return message
+
+
+@pytest.fixture
+def opencv_configuration(camera_info: CameraInfo) -> OpenCVCameraConfig:
+    """Configure calibrated frame acquisition without contrast normalization or looping."""
+    return OpenCVCameraConfig(
+        camera_info=camera_info, normalize_color_image=False, loop_mode=0
+    )
+
+
+@pytest.fixture
+def captured_color_image(camera_info: CameraInfo) -> np.ndarray:
+    """Provide three distinct channel intensities for detecting contrast normalization."""
+    return np.broadcast_to(
+        np.array([20, 60, 100], dtype=np.uint8),
+        (camera_info.height, camera_info.width, 3),
+    ).copy()
+
+
+@pytest.fixture
+def opencv_capture_factory(
+    monkeypatch: pytest.MonkeyPatch, captured_color_image: np.ndarray
+) -> Mock:
+    """Replace physical capture with an opened device delivering a controlled frame."""
+    metadata = SeekableImageSequence()
+    capture = Mock(spec=cv2.VideoCapture)
+    capture.isOpened.return_value = True
+    capture.get.side_effect = metadata.get
+    capture.set.side_effect = metadata.set
+    capture.grab.return_value = True
+    capture.retrieve.return_value = (True, captured_color_image)
+    factory = Mock(return_value=capture)
+    monkeypatch.setattr(cv2, "VideoCapture", factory)
+    return factory
 
 
 # %% Camera model conversion
@@ -523,7 +518,7 @@ def test_live_reader_rejects_tf_source_for_a_different_optical_frame(
     Reject a configured TF source that is not the image optical frame.
     """
     interface = object.__new__(KinectCameraInterface)
-    interface.camera_config = SynchronizedImageConfiguration()
+    interface.camera_configuration = SynchronizedImageConfiguration()
     interface._has_new_data = True
     interface.lookup_viewpoint = True
     interface.tf_from = "another_optical_frame"
@@ -554,7 +549,7 @@ def test_live_reader_uses_robot_optical_body_for_tf_pose(
     camera_info.header.frame_id = "/color_optical_frame"
     original_parent = camera_body.parent_connection
     interface = object.__new__(KinectCameraInterface)
-    interface.camera_config = SynchronizedImageConfiguration()
+    interface.camera_configuration = SynchronizedImageConfiguration()
     interface._has_new_data = True
     interface.lookup_viewpoint = True
     interface.tf_from = "color_optical_frame"
@@ -595,7 +590,7 @@ def test_live_reader_creates_isolated_camera_mount_for_tf_pose(
     An isolated live camera gets a world reference and sampled mount.
     """
     interface = object.__new__(KinectCameraInterface)
-    interface.camera_config = SynchronizedImageConfiguration()
+    interface.camera_configuration = SynchronizedImageConfiguration()
     interface._has_new_data = True
     interface.lookup_viewpoint = True
     interface.tf_from = "color_optical_frame"
@@ -635,7 +630,7 @@ def test_rgbd_reader_stores_camera_observation(
     The live RGB-D reader publishes semantic metadata with each CAS frame.
     """
     interface = object.__new__(KinectCameraInterface)
-    interface.camera_config = SynchronizedImageConfiguration()
+    interface.camera_configuration = SynchronizedImageConfiguration()
     interface._has_new_data = True
     interface.lookup_viewpoint = False
     interface.latest_frame = CameraFrame(
@@ -673,7 +668,7 @@ def test_rgb_only_reader_stores_camera_observation(
     The live RGB-only reader publishes the same semantic metadata contract.
     """
     interface = object.__new__(ROSCameraWithoutDepthInterface)
-    interface.camera_config = LiveColorCameraConfig()
+    interface.camera_configuration = LiveColorCameraConfig()
     interface._has_new_data = True
     interface.lookup_viewpoint = False
     interface.latest_frame = CameraFrame(
@@ -714,7 +709,7 @@ def test_rgb_only_rotation_updates_effective_calibration(
     original_tangential_x = camera_info.d[2]
     original_tangential_y = camera_info.d[3]
     interface = object.__new__(ROSCameraWithoutDepthInterface)
-    interface.camera_config = LiveColorCameraConfig(
+    interface.camera_configuration = LiveColorCameraConfig(
         rotate_image=ImageRotation.COUNTERCLOCKWISE_90
     )
     interface._has_new_data = True
@@ -779,7 +774,9 @@ def test_rgbd_high_resolution_crop_updates_effective_resolution(
     camera_info.height = 1024
     camera_info.k = [900.0, 0.0, 640.0, 0.0, 910.0, 512.0, 0.0, 0.0, 1.0]
     interface = object.__new__(KinectCameraInterface)
-    interface.camera_config = SynchronizedImageConfiguration(hi_res_mode=True)
+    interface.camera_configuration = SynchronizedImageConfiguration(
+        high_resolution_mode=True
+    )
     interface._has_new_data = True
     interface.lookup_viewpoint = False
     interface.latest_frame = CameraFrame(
@@ -813,20 +810,15 @@ def test_opencv_reader_stores_camera_observation(
     runtime_world: World,
     camera_info: CameraInfo,
     monkeypatch: pytest.MonkeyPatch,
+    opencv_configuration: OpenCVCameraConfig,
+    opencv_capture_factory: Mock,
 ) -> None:
     """
     The physical OpenCV reader publishes the common camera metadata contract.
     """
-    interface = object.__new__(OpenCVCameraWithoutDepthInterface)
-    interface.camera_config = OpenCVCameraTestConfig(camera_info=camera_info)
-    interface.video_capture = SeekableImageSequence()
-    interface.device_driver_flag = 0
-    interface.stream_type = 1
-    interface._loop_counter = 0
-    interface._backup_color = np.zeros(
-        (camera_info.height, camera_info.width, 3), dtype=np.uint8
+    interface = OpenCVCameraWithoutDepthInterface(
+        camera_configuration=opencv_configuration
     )
-    interface._has_new_data = True
     cas = CAS()
     timestamp_nanoseconds = 123_456_789
     monkeypatch.setattr(
@@ -845,6 +837,50 @@ def test_opencv_reader_stores_camera_observation(
     assert cas.camera_observation.world_T_camera is None
     assert cas.camera_observation.timestamp_nanoseconds == timestamp_nanoseconds
     assert not any(isinstance(view, CameraInfo) for view in cas.views.values())
+
+
+# %% OpenCV capture configuration
+
+
+def test_opencv_reader_uses_configured_capture_backend(
+    opencv_configuration: OpenCVCameraConfig, opencv_capture_factory: Mock
+) -> None:
+    """The selected device and backend are passed to OpenCV when opening capture."""
+    opencv_configuration.device = 7
+    opencv_configuration.capture_backend = cv2.CAP_FFMPEG
+
+    OpenCVCameraWithoutDepthInterface(camera_configuration=opencv_configuration)
+
+    opencv_capture_factory.assert_called_once_with(
+        opencv_configuration.device, opencv_configuration.capture_backend
+    )
+
+
+@pytest.mark.parametrize("normalize_color_image", [False, True])
+def test_opencv_reader_applies_configured_color_normalization(
+    runtime_world: World,
+    opencv_configuration: OpenCVCameraConfig,
+    opencv_capture_factory: Mock,
+    captured_color_image: np.ndarray,
+    normalize_color_image: bool,
+) -> None:
+    """Captured intensities are preserved or stretched to the full range as configured."""
+    opencv_configuration.normalize_color_image = normalize_color_image
+    expected_color_image = (
+        np.broadcast_to(
+            np.array([0, 128, 255], dtype=np.uint8), captured_color_image.shape
+        )
+        if normalize_color_image
+        else captured_color_image.copy()
+    )
+    interface = OpenCVCameraWithoutDepthInterface(
+        camera_configuration=opencv_configuration
+    )
+    cas = CAS()
+
+    interface.set_data(cas=cas, world=runtime_world)
+
+    np.testing.assert_array_equal(cas.color_image, expected_color_image)
 
 
 # %% Camera-root world binding
@@ -886,7 +922,9 @@ def transform_camera() -> ROSCameraInterface:
     camera.lookup_viewpoint = True
     camera.tf_from = "camera_optical_frame"
     camera.tf_to = "map"
-    camera.camera_config = TfComponent(tf_from=camera.tf_from, tf_to=camera.tf_to)
+    camera.camera_configuration = TfComponent(
+        tf_from=camera.tf_from, tf_to=camera.tf_to
+    )
     camera.tf_wrapper = Mock()
     camera.tf_wrapper.wait_for_transform.return_value = False
     camera._world_T_camera = None
@@ -977,7 +1015,9 @@ def robot_camera() -> ROSCameraInterface:
     camera.lookup_viewpoint = True
     camera.tf_from = "color_optical_frame"
     camera.tf_to = "map"
-    camera.camera_config = TfComponent(tf_from=camera.tf_from, tf_to=camera.tf_to)
+    camera.camera_configuration = TfComponent(
+        tf_from=camera.tf_from, tf_to=camera.tf_to
+    )
     camera.tf_wrapper = Mock()
     return camera
 
@@ -1038,7 +1078,7 @@ def test_world_placing_the_camera_beyond_tolerance_logs_a_warning(
     A robot camera the world places farther from TF than tolerated raises a warning.
     """
     _mounted_camera_bodies(runtime_world)
-    distance = 2 * robot_camera.camera_config.tolerated_camera_pose_distance
+    distance = 2 * robot_camera.camera_configuration.tolerated_camera_pose_distance
 
     warnings = warnings_after_comparing_with_tf(
         camera=robot_camera,
@@ -1061,7 +1101,7 @@ def test_world_turning_the_camera_beyond_tolerance_logs_a_warning(
     reference, camera_body = _mounted_camera_bodies(runtime_world)
     head_connection = camera_body.parent_connection.parent.parent_connection
     head_connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        yaw=2 * robot_camera.camera_config.tolerated_camera_pose_angle,
+        yaw=2 * robot_camera.camera_configuration.tolerated_camera_pose_angle,
         reference_frame=reference,
     )
 

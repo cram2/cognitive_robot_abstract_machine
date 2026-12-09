@@ -12,10 +12,10 @@ for RoboKudo pipeline visualization. It implements:
 
 from __future__ import annotations
 
-
 from py_trees.blackboard import Blackboard
 from typing_extensions import Any
 
+from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.outputs import AnnotatorOutputs
 from robokudo.pipeline import Pipeline
 
@@ -91,7 +91,7 @@ class Visualizer(object):
             """Initialize shared state."""
             super().__init__()
 
-            self.active_annotator: robokudo.annotators.core.BaseAnnotator | None = None
+            self.active_annotator: BaseAnnotator | None = None
             """ Currently active annotator."""
 
             self.active_annotator_i: int = 0

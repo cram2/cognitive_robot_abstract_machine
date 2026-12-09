@@ -8,14 +8,12 @@ thread of its own without holding up the ticks.
 from __future__ import annotations
 
 # %% Imports
-
 import threading
 
 import pytest
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.node import StatechartNode
-
 from robokudo.statechart.nodes import PerceptionPipeline
 
 from ._annotator_mimics import (

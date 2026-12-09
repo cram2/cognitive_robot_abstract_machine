@@ -5,7 +5,6 @@ Tests of the camera model utilities.
 from __future__ import annotations
 
 import pytest
-
 from robokudo.utils.camera_model import (
     pinhole_camera_parameters_from_horizontal_field_of_view,
 )

@@ -19,8 +19,13 @@ The module uses:
    Requires at least 10 points per object hypothesis.
 """
 
-import logging
+# %% Imports
+from __future__ import annotations
+
 import copy
+import logging
+
+from dataclasses import dataclass
 from timeit import default_timer
 
 import numpy as np
@@ -33,13 +38,14 @@ from robokudo.cas import CASViews
 from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.transform import (
-    get_transform_matrix,
     get_quaternion_from_rotation_matrix,
+    get_transform_matrix,
 )
 
 logger = logging.getLogger(__name__)
 
 
+@dataclass(kw_only=True, eq=False)
 class ClusterPosePCAAnnotator(BaseAnnotator):
     """
     3D pose estimation using principal component analysis.
@@ -55,15 +61,6 @@ class ClusterPosePCAAnnotator(BaseAnnotator):
     .. note::
        Requires minimum 10 points per object hypothesis.
     """
-
-    def __init__(self, name: str = "ClusterPosePCAAnnotator") -> None:
-        """
-        Initialize the PCA pose estimator.
-
-        :param name: Name of this annotator instance
-        """
-        super().__init__(name)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
 
     def update(self) -> Status:
         """

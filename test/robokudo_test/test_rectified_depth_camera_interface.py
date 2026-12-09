@@ -5,7 +5,6 @@ Contracts for interchangeable ROS stereo depth producers.
 from __future__ import annotations
 
 # %% Imports
-
 from copy import deepcopy
 from unittest.mock import Mock
 
@@ -14,16 +13,12 @@ import pytest
 from py_trees.common import Status
 from rclpy.node import Node
 from rclpy.time import Time
-from sensor_msgs.msg import CameraInfo
-from semantic_digital_twin.world import World
-from typing_extensions import TYPE_CHECKING
-
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.cas import CAS, CASViews
-from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 from robokudo.descriptors.camera_configs.config_foundation_stereo import (
     FoundationStereoCameraConfig,
 )
+from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 from robokudo.descriptors.camera_configs.config_zed import ZedCameraConfig
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
@@ -37,6 +32,9 @@ from robokudo.io.rectified_depth_camera_interface import (
 )
 from robokudo.pipeline import Pipeline
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
+from semantic_digital_twin.world import World
+from sensor_msgs.msg import CameraInfo
+from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
@@ -78,7 +76,7 @@ def test_rectified_depth_uses_projection_and_millimeters(
     Consumers receive rectified calibration and sanitized millimeter depth.
     """
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(lookup_viewpoint=False), node=node
+        camera_configuration=StereoCameraConfig(lookup_viewpoint=False), node=node
     )
     original = deepcopy(stereo_frame.calibration)
     interface.receive_frame(stereo_frame.images, stereo_frame.calibration)
@@ -104,7 +102,7 @@ def test_rectified_depth_preprocessor_preserves_metric_pointcloud(
     Floating-point and unsigned millimeter depths produce correctly scaled points.
     """
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(lookup_viewpoint=False), node=node
+        camera_configuration=StereoCameraConfig(lookup_viewpoint=False), node=node
     )
     preprocessor = ImagePreprocessorAnnotator()
     pipeline = Pipeline(children=[preprocessor])
@@ -142,7 +140,7 @@ def test_rectified_depth_keeps_newest_frame(
     A repeated acquisition cannot overwrite pending newer data.
     """
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(lookup_viewpoint=False), node=node
+        camera_configuration=StereoCameraConfig(lookup_viewpoint=False), node=node
     )
     interface.receive_frame(stereo_frame.images, stereo_frame.calibration)
     interface.receive_frame(stereo_frame.images, stereo_frame.calibration)
@@ -162,7 +160,9 @@ def test_rectified_depth_records_configured_static_pose(
     configuration = StereoCameraConfig(
         lookup_viewpoint=False, static_camera_transform_enabled=True
     )
-    interface = RectifiedDepthCameraInterface(camera_config=configuration, node=node)
+    interface = RectifiedDepthCameraInterface(
+        camera_configuration=configuration, node=node
+    )
     interface.receive_frame(stereo_frame.images, stereo_frame.calibration)
     cas = CAS()
     assert interface.set_data(cas=cas, world=World()) is True
@@ -187,7 +187,7 @@ def test_rectified_depth_matches_delayed_depth_exactly(
     Only depth with the original color acquisition stamp completes a frame.
     """
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(lookup_viewpoint=False), node=node
+        camera_configuration=StereoCameraConfig(lookup_viewpoint=False), node=node
     )
     other_depth = deepcopy(stereo_frame.images.depth)
     other_depth.header.stamp.sec -= 1
@@ -213,7 +213,7 @@ def test_rectified_depth_accepts_old_acquisition(
     ):
         message.header.stamp = Time().to_msg()
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(lookup_viewpoint=False), node=node
+        camera_configuration=StereoCameraConfig(lookup_viewpoint=False), node=node
     )
     interface.receive_frame(stereo_frame.images, stereo_frame.calibration)
     assert interface.has_new_data() is True
@@ -229,7 +229,7 @@ def test_rectified_depth_accepts_delayed_consumption(
     Waiting before consumption preserves a valid pending acquisition.
     """
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(lookup_viewpoint=False), node=node
+        camera_configuration=StereoCameraConfig(lookup_viewpoint=False), node=node
     )
     interface.receive_frame(stereo_frame.images, stereo_frame.calibration)
     clock = Mock()
@@ -251,7 +251,7 @@ def test_rectified_depth_waits_for_acquisition_transform(
     Missing acquisition-time TF drops a frame instead of using a later pose.
     """
     interface = RectifiedDepthCameraInterface(
-        camera_config=StereoCameraConfig(), node=node
+        camera_configuration=StereoCameraConfig(), node=node
     )
     lookup = Mock(return_value=False)
     monkeypatch.setattr(interface, "lookup_transform", lookup)
@@ -279,8 +279,8 @@ def test_stereo_sources_share_interface(
     descriptor = CollectionReaderDescriptorFactory.create_descriptor(
         camera=configuration_type.registry_name, lookup_viewpoint=False
     )
-    assert type(descriptor.parameters.camera_interface) is RectifiedDepthCameraInterface
-    assert type(descriptor.parameters.camera_config) is configuration_type
+    assert descriptor.parameters.camera_interface_type is RectifiedDepthCameraInterface
+    assert type(descriptor.parameters.camera_configuration) is configuration_type
 
 
 def test_stereo_configuration_rejects_conflicting_pose_sources() -> None:
