@@ -5,7 +5,6 @@ Tests of the shape estimator adapters.
 from __future__ import annotations
 
 import numpy as np
-
 from robokudo.utils.shape_estimator_adapters import (
     CUBOID_FIT_ADAPTER,
     CYLINDER_FIT_ADAPTER,

@@ -5,6 +5,8 @@ world.
 
 from __future__ import annotations
 
+from ._perception_world import place_camera_of as place_camera_of
+
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -12,7 +14,6 @@ from py_trees.behaviour import Behaviour
 from py_trees.behaviours import Success
 from py_trees.common import Status
 from rclpy.node import Node
-
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator

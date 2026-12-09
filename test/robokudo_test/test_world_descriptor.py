@@ -2,17 +2,17 @@
 Tests for the objects a RoboKudo world descriptor predefines in its world.
 """
 
-from robokudo.world_descriptor import BaseWorldDescriptor, PredefinedObject
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from krrood_image.color import Color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from robokudo.world_descriptor import BaseWorldDescriptor, PredefinedObject
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Scale,
 )
-from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 

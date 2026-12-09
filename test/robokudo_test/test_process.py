@@ -4,70 +4,64 @@ Tests of the RoboKudo perception process of :mod:`robokudo.process`.
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
-import threading
-import time
 from threading import RLock, Thread, Timer
 from uuid import UUID
 
 import numpy as np
 import pytest
 import rclpy
-from py_trees.behaviour import Behaviour
-from py_trees.blackboard import Blackboard
-from py_trees.behaviours import Failure, Running, Success
-from py_trees.common import Status
-from rclpy.context import Context
-from rclpy.node import Node
-from semantic_digital_twin.adapters.ros.messages import WorldUpdate
-from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
-from semantic_digital_twin.adapters.ros.tf_publisher import TFPublisher
-from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
-    VizMarkerPublisher,
-)
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
-from semantic_digital_twin.semantic_annotations.semantic_annotations import (
-    Cup,
-    UnknownObject,
-)
 from krrood.exceptions import DataclassException
 from krrood.patterns.called_positionally import called_positionally
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
-from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import Connection6DoF
-from semantic_digital_twin.world_description.world_entity import Body
-from std_srvs.srv import Trigger
-
+from py_trees.behaviour import Behaviour
+from py_trees.behaviours import Failure, Running, Success
+from py_trees.blackboard import Blackboard
+from py_trees.common import Status
+from rclpy.context import Context
+from rclpy.node import Node
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.exceptions import (
     EngineRootIsNotAPipelineError,
     RoboKudoAlreadyRunningError,
 )
 from robokudo.identifier import BBIdentifier
-from robokudo.pipeline import Pipeline
 from robokudo.process import RoboKudo
 from robokudo.types.annotation import BoundingBox3DAnnotation
+from semantic_digital_twin.adapters.ros.messages import WorldUpdate
+from semantic_digital_twin.adapters.ros.tf_publisher import TFPublisher
+from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
+    VizMarkerPublisher,
+)
+from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Cup,
+    UnknownObject,
+)
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import Connection6DoF
+from semantic_digital_twin.world_description.world_entity import Body
+from std_srvs.srv import Trigger
 
 from ._object_hypotheses import make_object_hypothesis
-from ._perception_process import (
-    EngineFindingAnObject,
-    EngineRunningABehaviour,
-    FindsAnObjectInView,
-    put_pass_into_world,
-    robokudo_of_its_own,
-)
-from ._perception_world import (
-    FrameName,
-    SharedWorld,
-    camera_pose,
-    cas_seen_from,
-    wait_until,
-)
+from ._perception_process import EngineFindingAnObject as EngineFindingAnObject
+from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
+from ._perception_process import FindsAnObjectInView as FindsAnObjectInView
+from ._perception_process import put_pass_into_world as put_pass_into_world
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
+from ._perception_world import FrameName as FrameName
+from ._perception_world import SharedWorld as SharedWorld
+from ._perception_world import camera_pose as camera_pose
+from ._perception_world import cas_seen_from as cas_seen_from
+from ._perception_world import wait_until as wait_until
 
 
 @dataclass(kw_only=True)

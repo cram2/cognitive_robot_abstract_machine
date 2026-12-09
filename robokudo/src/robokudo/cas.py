@@ -37,9 +37,8 @@ if TYPE_CHECKING:
     from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
     from semantic_digital_twin.world import World
 
-    from robokudo.types.core import Annotation
     from robokudo.types.camera import CameraObservation
-
+    from robokudo.types.core import Annotation
     from robokudo.types.cv import ColorToDepthRatio
 
 

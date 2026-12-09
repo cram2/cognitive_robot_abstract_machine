@@ -10,12 +10,16 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 
-from rclpy.node import Node
-from semantic_digital_twin.adapters.ros.world_fetcher import FetchWorldServer
-from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from rclpy.node import Node
+from robokudo.cas import CAS
+from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
+from robokudo.descriptors.camera_configs.components import TfComponent
+from robokudo.io.camera_interface import CameraInterface, ROSCameraInterface
+from semantic_digital_twin.adapters.ros.world_fetcher import FetchWorldServer
+from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.datastructures.camera_model import (
     CameraModality,
     PinholeCameraModel,
@@ -29,11 +33,6 @@ from semantic_digital_twin.world_description.connections import (
     FixedConnection,
 )
 from semantic_digital_twin.world_description.world_entity import Body
-
-from robokudo.cas import CAS
-from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
-from robokudo.descriptors.camera_configs.components import TfComponent
-from robokudo.io.camera_interface import CameraInterface, ROSCameraInterface
 
 # %% frames
 
@@ -142,7 +141,7 @@ def ros_camera_interface(*, lookup_viewpoint: bool) -> ROSCameraInterface:
         test frames.
     """
     interface = object.__new__(ROSCameraInterface)
-    interface.camera_config = TfComponent(
+    interface.camera_configuration = TfComponent(
         tf_from=FrameName.CAMERA,
         tf_to=FrameName.WORLD,
         lookup_viewpoint=lookup_viewpoint,

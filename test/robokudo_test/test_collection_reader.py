@@ -6,8 +6,9 @@ from __future__ import annotations
 
 # %% Imports
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
+from inspect import Parameter, signature
 from unittest.mock import Mock
 
 import numpy as np
@@ -16,17 +17,10 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from py_trees.common import Status
-from semantic_digital_twin.datastructures.camera_model import (
-    CameraModality,
-    PinholeCameraModel,
+from robokudo.annotators.collection_reader import (
+    CollectionReaderAnnotator,
+    CollectionReaderParameters,
 )
-from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
-from semantic_digital_twin.datastructures.field_of_view import FieldOfView
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.world_entity import Body
-
-from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.exceptions import InvalidCollectionReaderParent
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
@@ -37,8 +31,19 @@ from robokudo.exceptions import UnknownWorldFrameError
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.pipeline import Pipeline
 from robokudo.types.core import Query
+from semantic_digital_twin.datastructures.camera_model import (
+    CameraModality,
+    PinholeCameraModel,
+)
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from semantic_digital_twin.datastructures.field_of_view import FieldOfView
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_entity import Body
 
-from ._perception_world import FrameName, camera_pose
+from ._perception_world import FrameName
+from ._perception_world import camera_pose as camera_pose
+from .dataset.generic_annotators import DeclarativeCollectionReader
 
 
 # %% Acquisition fixture
@@ -73,11 +78,15 @@ def reader_pipeline() -> ReaderPipeline:
     camera_interface.read_new_frame.side_effect = partial(
         CameraInterface.read_new_frame, camera_interface
     )
-    descriptor = CollectionReaderAnnotator.Descriptor(
-        camera_config=BaseCameraConfig(interface_type="test"),
-        camera_interface=camera_interface,
+    descriptor = CollectionReaderAnnotator.descriptor_type(
+        parameters=CollectionReaderParameters.from_defaults(
+            camera_configuration=BaseCameraConfig(interface_type="test"),
+            camera_interface_type=CameraInterface,
+        ),
     )
-    reader = CollectionReaderAnnotator(descriptor)
+    reader = CollectionReaderAnnotator(
+        descriptor=descriptor, camera_interface=camera_interface
+    )
     pipeline = Pipeline(children=[reader])
     return ReaderPipeline(
         reader=reader, pipeline=pipeline, camera_interface=camera_interface
@@ -87,14 +96,77 @@ def reader_pipeline() -> ReaderPipeline:
 # %% Single-reader configuration
 
 
-def test_collection_reader_descriptor_uses_configured_camera_interface(
+def test_collection_reader_requires_a_descriptor_argument() -> None:
+    """
+    Camera selection remains mandatory in the generated constructor signature.
+    """
+    assert (
+        signature(CollectionReaderAnnotator).parameters["descriptor"].default
+        is Parameter.empty
+    )
+
+
+def test_declarative_reader_initializes_acquisition_state(
     reader_pipeline: ReaderPipeline,
 ) -> None:
     """
-    The reader parameters retain the configured camera interface.
+    A reader with a generated constructor obtains the shared runtime defaults.
     """
-    parameters = reader_pipeline.reader.descriptor.parameters
-    assert parameters.camera_interface is reader_pipeline.camera_interface
+    reader = DeclarativeCollectionReader(
+        descriptor=reader_pipeline.reader.descriptor,
+        camera_interface=reader_pipeline.camera_interface,
+    )
+
+    assert reader.start_timer is None
+    assert reader.iterations_since_last_data == 0
+    assert (
+        reader.iterations_since_last_data_warning_threshold
+        == reader_pipeline.reader.iterations_since_last_data_warning_threshold
+    )
+
+
+def test_collection_reader_uses_configured_camera_interface(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    The reader retains the explicitly supplied acquisition implementation.
+    """
+    assert reader_pipeline.reader.camera_interface is reader_pipeline.camera_interface
+
+
+def test_collection_reader_defaults_to_its_qualified_class_name(
+    reader_pipeline: ReaderPipeline,
+) -> None:
+    """
+    The generated constructor uses the shared annotator naming rule.
+    """
+    reader = reader_pipeline.reader
+
+    assert reader.name == type(reader).__qualname__
+    assert reader.qualified_name == f"{type(reader).__qualname__}/{reader.name}"
+
+
+@pytest.mark.parametrize("configured_name", ["CameraForAE", ""])
+def test_collection_reader_preserves_explicit_name(
+    reader_pipeline: ReaderPipeline,
+    configured_name: str,
+) -> None:
+    """
+    Explicit reader labels survive initialization and dataclass copying.
+    """
+    original = reader_pipeline.reader
+    reader = CollectionReaderAnnotator(
+        descriptor=original.descriptor,
+        name=configured_name,
+        camera_interface=original.camera_interface,
+    )
+    copied = replace(reader)
+
+    assert reader.name == configured_name
+    assert reader.qualified_name == f"{type(reader).__qualname__}/{configured_name}"
+    assert copied.name == configured_name
+    assert copied.camera_interface is reader.camera_interface
+    assert copied.id != reader.id
 
 
 # %% Acquisition lifecycle
@@ -204,7 +276,7 @@ def test_collection_reader_reports_wait_threshold(
     Reaching the wait threshold emits a warning and resets the counter.
     """
     reader_pipeline.camera_interface.has_new_data.return_value = False
-    reader_pipeline.reader.iterations_since_last_data_warn_threshold = 1
+    reader_pipeline.reader.iterations_since_last_data_warning_threshold = 1
     with caplog.at_level(logging.WARNING):
         assert reader_pipeline.reader.update() == Status.RUNNING
     assert reader_pipeline.reader.iterations_since_last_data == 0
@@ -317,7 +389,7 @@ def fixed_camera_at(
         ``world_T_camera`` against the test frames.
     """
     return PlacesItsFixedCamera(
-        camera_config=FileReaderCameraConfig(
+        camera_configuration=FileReaderCameraConfig(
             static_camera_transform_enabled=True,
             static_world_frame=FrameName.WORLD,
             static_world_T_camera=world_T_camera,
@@ -333,10 +405,13 @@ def pipeline_reading(camera_interface: CameraInterface) -> Pipeline:
     pipeline = Pipeline("Pipeline")
     pipeline.add_child(
         CollectionReaderAnnotator(
-            descriptor=CollectionReaderAnnotator.Descriptor(
-                camera_config=camera_interface.camera_config,
-                camera_interface=camera_interface,
-            )
+            descriptor=CollectionReaderAnnotator.descriptor_type(
+                parameters=CollectionReaderParameters.from_defaults(
+                    camera_configuration=camera_interface.camera_configuration,
+                    camera_interface_type=type(camera_interface),
+                ),
+            ),
+            camera_interface=camera_interface,
         )
     )
     return pipeline
@@ -360,7 +435,7 @@ class TestCameraPoseOfAFrame:
         )
         assert np.allclose(
             world_T_camera.to_np(),
-            camera_interface.camera_config.static_world_T_camera.to_np(),
+            camera_interface.camera_configuration.static_world_T_camera.to_np(),
         )
 
     def test_camera_measured_against_a_frame_the_world_lacks_is_not_placed(
@@ -383,7 +458,9 @@ class TestCameraWithoutAFixedPose:
     """
 
     def test_camera_whose_configuration_fixes_no_pose_has_no_pose(self) -> None:
-        camera_interface = PlacesItsFixedCamera(camera_config=FileReaderCameraConfig())
+        camera_interface = PlacesItsFixedCamera(
+            camera_configuration=FileReaderCameraConfig()
+        )
         cas = CAS()
 
         camera_interface.set_data(cas=cas, world=World())

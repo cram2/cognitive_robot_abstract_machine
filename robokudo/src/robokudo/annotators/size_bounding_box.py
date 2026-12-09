@@ -1,11 +1,14 @@
 """
-Size estimation of object hypotheses from 3D oriented bounding boxes.
+Estimate object dimensions from oriented bounding boxes of their point clouds.
 """
 
+# %% Imports
 from __future__ import annotations
 
-import logging
 import copy
+import logging
+
+from dataclasses import dataclass
 from timeit import default_timer
 
 import cv2
@@ -18,15 +21,15 @@ from robokudo.cas import CASViews
 from robokudo.types.cv import BoundingBox3D
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.annotator_helper import (
-    transform_cloud_from_camera_to_world,
     get_world_to_camera_transform_matrix,
+    transform_cloud_from_camera_to_world,
 )
 from robokudo.utils.transform import get_transform_matrix
 
 """
 Robokudo Size Annotator on Bounding Boxes 3D
 
-:class:`SizeBBAnnotator` performs an analysis of the 3D point cloud from any object hypothesis to 
+:class:`SizeBoundingBoxAnnotator` performs an analysis of the 3D point cloud from any object hypothesis to 
 derive the size of the objects from 3D oriented bounding boxes and annotates
 the information found for later processing steps.
 
@@ -45,7 +48,8 @@ Processing steps:
 logger = logging.getLogger(__name__)
 
 
-class SizeBBAnnotator(BaseAnnotator):
+@dataclass(kw_only=True, eq=False)
+class SizeBoundingBoxAnnotator(BaseAnnotator):
     """
     A class to analyze 3D point clouds and compute oriented bounding box sizes.
 
@@ -54,29 +58,12 @@ class SizeBBAnnotator(BaseAnnotator):
     transformations and uses minimum area rectangles to determine object dimensions.
     """
 
-    def __init__(self, name: str = "SizeBBAnnotator") -> None:
-        """
-        Default construction.
-
-        Minimal one-time init!
-        """
-        super().__init__(name)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
-
     def update(self) -> Status:
         """
-        Process object hypotheses to compute and annotate their 3D bounding box sizes.
+        Annotate object cluster dimensions and display their oriented bounding boxes.
 
-        For each object hypothesis with sufficient points:
-
-        * Transforms point cloud to world coordinates
-        * Projects points to 2D and finds minimum area rectangle
-        * Computes 3D oriented bounding box
-        * Annotates size information
-        * Updates visualization
-
-        :return: SUCCESS if processing completed, FAILURE if camera viewpoint not found
-        :raises Exception: If camera viewpoint transform cannot be found in CAS
+        :return: Success after processing, or failure when a camera transform is
+            unavailable.
         """
         start_timer = default_timer()
         vis_geometries = [self.get_cas().get_copy(view_name=CASViews.CLOUD)]
@@ -97,8 +84,8 @@ class SizeBBAnnotator(BaseAnnotator):
                     self.get_cas(), cluster_cloud, transform_inplace=True
                 )
             except Exception as e:
-                logger.warning(
-                    f"Couldn't find camera viewpoint in the common analysis structure. Error: {e}"
+                self.rk_logger.warning(
+                    f"Couldn't find camera viewpoint in the CAS.Fail. Error: {e}"
                 )
                 return Status.FAILURE
 
@@ -170,6 +157,7 @@ class SizeBBAnnotator(BaseAnnotator):
             size_annotation.y_length = y
             size_annotation.z_length = z
 
+            # self.rk_logger.info(
             oh.annotations.append(size_annotation)
             vis_geometries.extend([cluster_obb, pcd])
 

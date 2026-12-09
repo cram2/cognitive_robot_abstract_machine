@@ -10,27 +10,24 @@ import pytest
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from robokudo.cas import CAS
+from robokudo.exceptions import UnknownWorldFrameError
+from robokudo.io.exceptions import CameraAnnotationAmbiguous
 from semantic_digital_twin.datastructures.camera_model import CameraModality
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
-from robokudo.cas import CAS
-from robokudo.exceptions import UnknownWorldFrameError
-from robokudo.io.exceptions import CameraAnnotationAmbiguous
-
-from ._perception_world import (
-    FrameName,
-    RobotName,
-    SharedWorld,
-    camera_interface,
-    camera_model,
-    camera_pose,
-    place_camera_of,
-    ros_camera_interface,
-    world_with_a_head_camera,
-)
+from ._perception_world import FrameName as FrameName
+from ._perception_world import RobotName as RobotName
+from ._perception_world import SharedWorld as SharedWorld
+from ._perception_world import camera_interface as camera_interface
+from ._perception_world import camera_model as camera_model
+from ._perception_world import camera_pose as camera_pose
+from ._perception_world import place_camera_of as place_camera_of
+from ._perception_world import ros_camera_interface as ros_camera_interface
+from ._perception_world import world_with_a_head_camera as world_with_a_head_camera
 
 
 def bound_pose(

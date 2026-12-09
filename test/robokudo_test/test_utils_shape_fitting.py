@@ -1,7 +1,6 @@
 import math
 
 import numpy as np
-
 from robokudo.utils.shape_fitting import (
     CuboidFit,
     CylinderFit,

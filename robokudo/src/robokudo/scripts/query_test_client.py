@@ -4,28 +4,30 @@ Action client that sends test queries to the RoboKudo query action server.
 
 from __future__ import annotations
 
+# %% Imports
 import argparse
 import json
 import logging
 import time
 from dataclasses import dataclass, field
 from queue import Queue
-from typing_extensions import TYPE_CHECKING, Any, Protocol
+from threading import Event
 
 import rclpy
 from action_msgs.msg import GoalStatus
+from krrood.patterns.called_positionally import called_positionally
 from rclpy import Context
 from rclpy.action import ActionClient
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
+from robokudo_msgs.action import Query
 from rosidl_runtime_py.convert import message_to_ordereddict
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
-
-from robokudo_msgs.action import Query
-from krrood.patterns.called_positionally import called_positionally
-
+from typing_extensions import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from multiprocessing.queues import Queue as MultiprocessingQueue
+    from multiprocessing.synchronize import Event as MultiprocessingEvent
     from rclpy.action.client import ClientGoalHandle
     from rclpy.task import Future
     from rclpy.timer import Timer
@@ -34,29 +36,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class ResultQueue(Protocol):
-    """
-    Queue-like object receiving the action client's final result dictionary.
-    """
-
-    @called_positionally
-    def put(self, item: dict[str, Any]) -> None:
-        """
-        Store one result dictionary.
-        """
-        ...
-
-
-class ReadinessSignal(Protocol):
-    """
-    Signal that the action client is ready to discover its server.
-    """
-
-    def set(self) -> None:
-        """
-        Report that client construction has completed.
-        """
-        ...
+# %% Query results
 
 
 class PrettyResultPrinter:
@@ -70,6 +50,9 @@ class PrettyResultPrinter:
         """
         result_dict = message_to_ordereddict(result)
         return json.dumps(result_dict, indent=2)
+
+
+# %% Query action client
 
 
 @dataclass(eq=False, kw_only=True)
@@ -271,6 +254,9 @@ class RoboKudoActionClient:
         self._action_client.destroy()
 
 
+# %% Client entry points
+
+
 def main_cli(args: list[str] | None = None) -> None:
     """
     Send one test query from the command line and wait until it is done;
@@ -313,8 +299,8 @@ def main_cli(args: list[str] | None = None) -> None:
 
 def main(
     timeout_seconds: float = 20.0,
-    result: ResultQueue | None = None,
-    readiness: ReadinessSignal | None = None,
+    result: Queue[dict[str, Any]] | MultiprocessingQueue | None = None,
+    readiness: Event | MultiprocessingEvent | None = None,
 ) -> None:
     """
     Send one query and report its result.
