@@ -16,15 +16,19 @@ This module provides an annotator for:
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from timeit import default_timer
 
 import cv2
 import open3d
+
 from py_trees.common import Status
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.cas import CASViews
+from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
+from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.utils.annotator_helper import (
     transform_cloud_from_camera_to_world,
     transform_cloud_from_world_to_camera,
@@ -38,8 +42,53 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-# %% Point cloud cropping
-class PointcloudCropAnnotator(BaseAnnotator):
+# %% PointcloudCrop parameters
+
+
+@dataclass(kw_only=True)
+class PointcloudCropParameters(AnnotatorParameters):
+    """Parameters for configuring point cloud cropping."""
+
+    minimum_x: float = -2.0
+    """Minimum X coordinate"""
+
+    minimum_y: float = -2.0
+    """Minimum Y coordinate"""
+
+    minimum_z: float = -9.0
+    """Minimum Z coordinate"""
+
+    maximum_x: float = 2.0
+    """Maximum X coordinate"""
+
+    maximum_y: float = 2.0
+    """Maximum Y coordinate"""
+
+    maximum_z: float = 3.0
+    """Maximum Z coordinate"""
+
+    relative_to_world: bool = False
+    """Whether to crop the PC in camera/sensor coordinates or whether it shoudl be transformed to world coordinates beforehand."""
+
+
+# %% PointcloudCrop descriptor
+
+
+@dataclass(kw_only=True)
+class PointcloudCropDescriptor(AnnotatorDescriptor[PointcloudCropParameters]):
+    """Declarative configuration of :class:`PointcloudCropAnnotator`."""
+
+    parameters: PointcloudCropParameters = field(
+        default_factory=PointcloudCropParameters.from_defaults
+    )
+    """Effective settings initialized from application and annotator defaults."""
+
+
+# %% PointcloudCrop annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class PointcloudCropAnnotator(BaseAnnotator[PointcloudCropDescriptor]):
     """
     Point cloud cropping using axis-aligned bounding boxes.
 
@@ -50,73 +99,8 @@ class PointcloudCropAnnotator(BaseAnnotator):
        When using world coordinates, requires valid camera-to-world transform in CAS.
     """
 
-    class Descriptor(BaseAnnotator.Descriptor):
-        """
-        Configuration descriptor for point cloud cropping.
-        """
-
-        class Parameters:
-            """
-            Parameters for configuring point cloud cropping.
-            """
-
-            def __init__(self) -> None:
-                self.min_x: float = -2.0
-                """
-                Minimum X coordinate
-                """
-
-                self.min_y: float = -2.0
-                """
-                Minimum Y coordinate
-                """
-
-                self.min_z: float = -9.0
-                """
-                Minimum Z coordinate
-                """
-
-                self.max_x: float = 2.0
-                """
-                Maximum X coordinate
-                """
-
-                self.max_y: float = 2.0
-                """
-                Maximum Y coordinate
-                """
-
-                self.max_z: float = 3.0
-                """
-                Maximum Z coordinate
-                """
-
-                self.relative_to_world: bool = False
-                """
-                Whether to crop the PC in camera/sensor coordinates or whether it shoudl be transformed to world coordinates beforehand.
-                """
-
-        # Overwrite the parameters explicitly to enable auto-completion
-        parameters = Parameters()
-
-    def __init__(
-        self,
-        name: str = "PointcloudCropAnnotator",
-        descriptor: PointcloudCropAnnotator.Descriptor | None = None,
-    ) -> None:
-        """
-        Initialize the point cloud cropper.
-
-        :param name: Name of this annotator instance
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name, descriptor)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
-
-        self.color: npt.NDArray | None = None
-        """
-        A copy of the color image currently being worked with.
-        """
+    color: npt.NDArray | None = field(default=None, init=False, repr=False)
+    """A copy of the color image currently being worked with."""
 
     @catch_and_raise_to_blackboard
     def update(self) -> Status:
@@ -138,14 +122,14 @@ class PointcloudCropAnnotator(BaseAnnotator):
 
         bounding_box = open3d.geometry.AxisAlignedBoundingBox(
             [
-                self.descriptor.parameters.min_x,
-                self.descriptor.parameters.min_y,
-                self.descriptor.parameters.min_z,
+                self.descriptor.parameters.minimum_x,
+                self.descriptor.parameters.minimum_y,
+                self.descriptor.parameters.minimum_z,
             ],
             [
-                self.descriptor.parameters.max_x,
-                self.descriptor.parameters.max_y,
-                self.descriptor.parameters.max_z,
+                self.descriptor.parameters.maximum_x,
+                self.descriptor.parameters.maximum_y,
+                self.descriptor.parameters.maximum_z,
             ],
         )
 

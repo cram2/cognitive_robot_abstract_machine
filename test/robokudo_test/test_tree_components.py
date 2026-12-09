@@ -1,25 +1,19 @@
 """
-Tests of RoboKudo's behaviour tree components.
+Verify task scheduling and pipeline execution in behavior trees.
 """
 
 from __future__ import annotations
 
-from typing_extensions import Any
-
 import py_trees
-import pytest
 from py_trees.blackboard import Blackboard
-from py_trees.composites import Sequence
-
 from robokudo.cas import CASViews
 from robokudo.identifier import BBIdentifier
 from robokudo.pipeline import Pipeline
 from robokudo.tree_components.query_based_task_scheduler import QueryBasedScheduler
 from robokudo.tree_components.task_scheduler import (
-    TaskSchedulerBase,
     IterativeTaskScheduler,
 )
-from robokudo_msgs.action import Query
+from typing_extensions import Any
 
 
 class DummyBehaviour(py_trees.behaviour.Behaviour):
@@ -36,7 +30,7 @@ class DummyBehaviour(py_trees.behaviour.Behaviour):
 
 class TestTreeComponents:
     """
-    Tests of RoboKudo's task schedulers.
+    Check task scheduling and completion through behavior trees.
     """
 
     def test_iterative_task_scheduler(self):
@@ -92,7 +86,7 @@ class TestTreeComponents:
                 "detect": par1,
                 "track": par2,
             },
-            filter_fn=lambda query: query["query"],
+            filter_function=lambda query: query["query"],
         )
         pipe = Pipeline("Seq", memory=True, children=[scheduler])
 

@@ -1,21 +1,20 @@
 """
-Tests of the camera configuration registry.
+Verify registered camera configurations can be discovered and constructed.
 """
 
 from __future__ import annotations
 
+import pytest
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
 from robokudo.descriptors.camera_configs.config_mongodb_playback import (
     MongoCameraConfig,
 )
-import pytest
-
 from robokudo.descriptors.camera_configs.registry import CameraConfigRegistry
 
 
 class TestCameraConfigRegistry(object):
     """
-    Tests of creating camera configurations from :class:`CameraConfigRegistry`.
+    Check registered camera names resolve to their declared configuration types.
     """
 
     def test_camera_registry_valid_camera_name(self) -> None:
@@ -37,17 +36,17 @@ class TestCameraConfigRegistry(object):
         Test passing of valid additional config parameters to the camera config.
         """
         loop = False
-        db_name = "other_db_name"
+        database_name = "other_db_name"
 
         config: MongoCameraConfig = CameraConfigRegistry.create_config(
             config_type="mongo",
             loop=loop,
-            db_name=db_name,
+            database_name=database_name,
         )
 
         assert type(config) == MongoCameraConfig
         assert config.loop == loop
-        assert config.db_name == db_name
+        assert config.database_name == database_name
 
     def test_camera_registry_invalid_additional_config(self) -> None:
         """

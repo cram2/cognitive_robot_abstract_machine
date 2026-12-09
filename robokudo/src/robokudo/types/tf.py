@@ -13,7 +13,9 @@ The module supports:
 """
 
 from dataclasses import dataclass, field
+
 from builtin_interfaces.msg import Time
+
 from robokudo.types.core import Type
 
 

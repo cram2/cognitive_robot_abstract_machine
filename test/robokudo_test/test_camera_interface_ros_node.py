@@ -8,7 +8,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pytest
-
 from robokudo.descriptors.camera_configs.components import TfComponent
 from robokudo.io import camera_interface
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry

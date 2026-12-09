@@ -5,7 +5,12 @@ This module provides an annotator for visualizing the poses of detected objects 
 2D (image overlays) and 3D (coordinate frames) representations.
 """
 
+# %% Imports
+from __future__ import annotations
+
 import logging
+
+from dataclasses import dataclass
 from timeit import default_timer
 
 import numpy as np
@@ -22,6 +27,7 @@ from robokudo.utils.transform import get_transform_matrix_from_q
 logger = logging.getLogger(__name__)
 
 
+@dataclass(kw_only=True, eq=False)
 class ObjectPoseVisualizer(BaseAnnotator):
     """
     Annotator for visualizing object poses in the CAS.
@@ -32,15 +38,6 @@ class ObjectPoseVisualizer(BaseAnnotator):
     * Creating 3D coordinate frames at each object's pose
     * Displaying the coordinate frames alongside the point cloud
     """
-
-    def __init__(self, name: str = "ObjectPoseVisualizer"):
-        """
-        Initialize the object pose visualizer.
-
-        :param name: Name of the annotator instance
-        """
-        super().__init__(name)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
 
     @catch_and_raise_to_blackboard
     def update(self) -> Status:
@@ -79,7 +76,10 @@ class ObjectPoseVisualizer(BaseAnnotator):
                     cluster_frame.transform(pose_transform)
 
                     geometries_to_visualize.append(
-                        {"name": f"Pose-Obj-{object_id}", "geometry": cluster_frame}
+                        {
+                            "name": f"Pose3Dimensional-Obj-{object_id}",
+                            "geometry": cluster_frame,
+                        }
                     )
 
             object_id += 1
