@@ -118,3 +118,12 @@ def test_a_run_ending_with_a_known_refusal_is_read_as_refused():
         RefusalReason.found_in(output=output)
         is RefusalReason.EQUIVALENCE_CLASS_TOO_LARGE
     )
+
+
+def test_a_run_whose_graph_breaks_the_edge_constraints_is_read_as_refused():
+    output = "LearnedGraphViolatesEdgeConstraints: V1 → V0: directed a forbidden way\n"
+
+    assert (
+        RefusalReason.found_in(output=output)
+        is RefusalReason.LEARNED_GRAPH_VIOLATES_EDGE_CONSTRAINTS
+    )
