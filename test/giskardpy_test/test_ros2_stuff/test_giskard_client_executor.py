@@ -560,6 +560,27 @@ def test_the_client_chooses_no_child_while_its_copy_lacks_what_giskard_reports(
     assert client_with_a_choosing_node.chooser.children == children_before
 
 
+def test_a_copy_that_does_not_catch_up_with_what_giskard_reports_fails_the_goal(
+    giskard_command_server: ActionServerHandler,
+    client_with_a_choosing_node: ClientWithAChoosingNode,
+) -> None:
+    """
+    Otherwise the node would wait for its child for as long as the goal runs.
+    """
+    client_with_a_choosing_node.executor.statechart_update_timeout = timedelta(
+        seconds=0.2
+    )
+    server = ServerAskingForAChild(
+        action_server=giskard_command_server,
+        statechart=client_with_a_choosing_node.executor.statechart,
+        updates_lost=1,
+    )
+
+    with pytest.raises(GiskardStatechartUpdateNotReceivedError):
+        client_with_a_choosing_node.executor.execute()
+    server.close()
+
+
 def test_a_copy_that_diverged_from_giskard_fails_the_goal_with_the_divergence(
     giskard_command_server: ActionServerHandler,
     client_with_a_choosing_node: ClientWithAChoosingNode,

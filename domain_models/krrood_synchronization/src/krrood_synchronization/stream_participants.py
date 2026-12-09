@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import threading
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+
+from typing_extensions import Iterator
 
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import (
@@ -84,11 +87,22 @@ class StreamPublisher(PublicationProgress, ABC):
 
         Call it right before ``message`` is sent, in the order the messages are sent.
         """
+        with self.numbering_as_next(message=message):
+            pass
+
+    @contextmanager
+    def numbering_as_next(self, *, message: Message) -> Iterator[None]:
+        """
+        Give ``message`` the position after the message numbered last, and count it as
+        numbered only once the block ends without raising, so that a message that could
+        not be sent leaves its position to the next one.
+        """
         with self._publication_lock:
-            self.published_sequence_number += 1
             message.position = replace(
-                message.position, sequence_number=self.published_sequence_number
+                message.position, sequence_number=self.published_sequence_number + 1
             )
+            yield
+            self.published_sequence_number = message.position.sequence_number
 
 
 # %% receiving
@@ -251,6 +265,14 @@ class StreamReceiver:
         """
         with self._reception_lock:
             self._divergences.pop(publisher, None)
+
+    def forget_divergences(self) -> None:
+        """
+        Count every publisher as caught up with again, once this copy was replaced by
+        one that every publisher holds as well.
+        """
+        with self._reception_lock:
+            self._divergences.clear()
 
     def forget_divergences_from_same_model(self, *, publisher: MessageOrigin) -> None:
         """

@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import timedelta
-from time import sleep
+from time import monotonic, sleep
 
 from typing_extensions import Any
 
@@ -52,6 +52,54 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.world import World
+
+
+# %% a copy lagging behind Giskard
+
+
+@dataclass(kw_only=True)
+class StatechartLag:
+    """
+    How long the client's copy of the statechart of a goal has lagged behind the changes
+    Giskard reports in the feedback of the goal.
+    """
+
+    timeout: timedelta
+    """
+    How long the copy may lag behind before the goal fails.
+    """
+
+    behind_since: float | None = field(default=None, init=False)
+    """
+    The :func:`time.monotonic` time of the first feedback the copy lagged behind since
+    it last held what a feedback reported; ``None`` while it holds it.
+    """
+
+    def record_caught_up(self) -> None:
+        """
+        Record that the copy holds the changes the latest feedback reports.
+        """
+        self.behind_since = None
+
+    def record_behind(self, *, position: StreamPosition) -> None:
+        """
+        Record that the copy lacks the changes the latest feedback reports.
+
+        :param position: The position the feedback reports.
+        :raises GiskardStatechartUpdateNotReceivedError: If the copy has lagged behind
+            for :attr:`timeout`.
+        """
+        now = monotonic()
+        if self.behind_since is None:
+            self.behind_since = now
+        if now - self.behind_since < self.timeout.total_seconds():
+            return
+        raise GiskardStatechartUpdateNotReceivedError(
+            awaited_sequence_number=position.sequence_number, timeout=self.timeout
+        )
+
+
+# %% the executor
 
 
 @dataclass(kw_only=True)
@@ -99,7 +147,8 @@ class GiskardClientExecutor(Executor):
     )
     """
     How long to wait, once a goal ended, for the changes Giskard published to its
-    statechart to reach the compiled one.
+    statechart to reach the compiled one, and how long the compiled one may lag behind
+    what the feedback of a running goal reports.
     """
 
     statechart_topic: StatechartTopic | None = field(init=False, default=None)
@@ -283,6 +332,7 @@ class GiskardClientExecutor(Executor):
         publisher = self.node_handle.create_publisher(
             String, child_choices_topic(self.giskard_node_name), 10
         )
+        lag = StatechartLag(timeout=self.statechart_update_timeout)
 
         def answer(feedback_message: JsonAction_FeedbackMessage) -> None:
             """
@@ -290,7 +340,7 @@ class GiskardClientExecutor(Executor):
             statechart caught up with the changes the feedback reports.
             """
             feedback = json.loads(feedback_message.feedback.feedback)
-            if not self._holds_reported_changes(report=feedback):
+            if not self._holds_reported_changes(report=feedback, lag=lag):
                 return
             with self.statechart_synchronizer.holding_updates_back():
                 choices = client.answer(feedback=feedback)
@@ -302,13 +352,18 @@ class GiskardClientExecutor(Executor):
         finally:
             self.node_handle.destroy_publisher(publisher)
 
-    def _holds_reported_changes(self, *, report: dict[str, Any]) -> bool:
+    def _holds_reported_changes(
+        self, *, report: dict[str, Any], lag: StatechartLag
+    ) -> bool:
         """
         :param report: A feedback of the running goal.
+        :param lag: Records how long the statechart has lagged behind the feedback.
         :return: Whether the compiled statechart holds the changes Giskard reports to
             have published to it.
         :raises DivergedFromPublisherError: If a change Giskard published could not be
             applied to the statechart.
+        :raises GiskardStatechartUpdateNotReceivedError: If the statechart has lagged
+            behind the feedback for :attr:`statechart_update_timeout`.
         """
         position_json = report.get(MotionStatechartPayloadKey.STATECHART_POSITION)
         if position_json is None:
@@ -320,7 +375,11 @@ class GiskardClientExecutor(Executor):
         )
         if divergence is not None:
             raise divergence
-        return self.statechart_synchronizer.has_caught_up_with(position=position)
+        if not self.statechart_synchronizer.has_caught_up_with(position=position):
+            lag.record_behind(position=position)
+            return False
+        lag.record_caught_up()
+        return True
 
     def _wait_for_statechart_update(self, *, position: StreamPosition | None) -> bool:
         """

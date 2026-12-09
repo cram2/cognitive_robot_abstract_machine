@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 import pytest
 from rclpy.node import Node
+
+from krrood.adapters.exceptions import ClassNotSerializableError
 from typing_extensions import Iterator
 
 from cramph.composites import (
@@ -22,8 +24,11 @@ from cramph.monitors import CountTicks
 from cramph.nodes_for_testing import ConstTrueNode
 from cramph.ros.statechart_topic import StatechartSynchronizerOnTopic, StatechartTopic
 from cramph.statechart import Statechart
-from krrood_synchronization.messages import Sender
+from krrood_synchronization.messages import Sender, StreamPosition
 
+from ...krrood_synchronization_test.dataset.counter_peers import (
+    ReadingNoSerializerKnows,
+)
 from ...krrood_synchronization_test.test_topic_synchronizer import (
     unique_topic,
     wait_until,
@@ -217,3 +222,28 @@ def test_an_update_that_cannot_be_applied_counts_as_a_divergence(
             is not None
         )
     )
+
+
+# %% an update that cannot be sent
+
+
+def test_an_update_that_cannot_be_sent_leaves_its_position_to_the_next(
+    two_processes: TwoProcessesOnTheTopic, statechart_context: StatechartContext
+) -> None:
+    """
+    Otherwise the following process would count the update as lost.
+    """
+    follow_and_compile(
+        processes=two_processes,
+        statechart=running_statechart(context=statechart_context),
+    )
+    published_before = two_processes.running.latest_published_position
+
+    with pytest.raises(ClassNotSerializableError):
+        two_processes.running.publish(
+            message=ReadingNoSerializerKnows(
+                position=StreamPosition(origin=two_processes.running.origin)
+            )
+        )
+
+    assert two_processes.running.latest_published_position == published_before

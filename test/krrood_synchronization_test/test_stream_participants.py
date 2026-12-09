@@ -7,12 +7,15 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import pytest
+
+from krrood.adapters.exceptions import ClassNotSerializableError
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from krrood_synchronization.stream_participants import LostMessages
 
-from .dataset.counter_peers import CounterPeer
+from .dataset.counter_peers import CounterPeer, ReadingNoSerializerKnows
 
 # %% helpers
 
@@ -114,6 +117,20 @@ def test_latest_published_position_is_the_last_numbered_message(sender):
     last = sender.read_counter(reading=2)
 
     assert sender.latest_published_position == last.position
+
+
+def test_a_message_that_could_not_be_sent_leaves_its_position_to_the_next(sender):
+    """
+    Otherwise every receiver would count the message as lost.
+    """
+    unsent = ReadingNoSerializerKnows(position=StreamPosition(origin=sender.origin))
+    with pytest.raises(ClassNotSerializableError):
+        with sender.numbering_as_next(message=unsent):
+            to_json(unsent)
+
+    sent = sender.read_counter(reading=1)
+
+    assert sent.position == unsent.position
 
 
 # %% receiving and applying
@@ -326,6 +343,25 @@ def test_forgotten_divergence_counts_the_publisher_as_caught_up(sender, receiver
     receiver.forget_divergence_from(publisher=sender.origin)
 
     assert receiver.has_applied(position=reading.position)
+
+
+def test_forgetting_every_divergence_counts_every_publisher_as_caught_up(receiver):
+    publishers = [
+        MessageOrigin(sender=Sender(node_name=node_name, process_id=1))
+        for node_name in ["first", "second"]
+    ]
+    for publisher in publishers:
+        receiver.record_divergence(
+            divergence=DivergedFromPublisherError(
+                position=StreamPosition(origin=publisher, sequence_number=1)
+            )
+        )
+
+    receiver.forget_divergences()
+
+    assert [
+        receiver.divergence_from(publisher=publisher) for publisher in publishers
+    ] == [None, None]
 
 
 def test_replaced_model_forgets_divergences_from_every_publisher_of_it(receiver):

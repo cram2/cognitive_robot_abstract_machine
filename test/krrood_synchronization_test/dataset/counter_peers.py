@@ -36,6 +36,18 @@ class CounterReading(Message):
     """
 
 
+@dataclass(kw_only=True)
+class ReadingNoSerializerKnows(Message):
+    """
+    A message that cannot be sent, because no serializer knows the value it carries.
+    """
+
+    value: object = field(default_factory=object)
+    """
+    A value of a type no serializer knows.
+    """
+
+
 # %% participants
 
 

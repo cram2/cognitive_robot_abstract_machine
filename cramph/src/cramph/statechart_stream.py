@@ -169,7 +169,7 @@ class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC
         left to the document it was handed over in.
 
         It continues the stream of its id where an earlier run left it, and drops the
-        updates held back for the previous statechart.
+        updates held back and the divergences of the previous statechart.
         """
         with self._publication_lock, self._application_lock:
             if self.statechart is not None:
@@ -187,6 +187,7 @@ class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC
             )
             self.published_node_states = None
             self._drop_held_back_messages()
+            self.forget_divergences()
 
     @property
     def origin(self) -> MessageOrigin:
@@ -304,12 +305,13 @@ class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC
     # %% applying the updates of the other copies
 
     def receive(self, *, received: ReceivedMessage) -> None:
-        if (
-            self.statechart is None
-            or received.position.origin.model_id != self.statechart.statechart_id
-        ):
-            return
-        self._held_back_messages.hold(received=received)
+        with self._application_lock:
+            if (
+                self.statechart is None
+                or received.position.origin.model_id != self.statechart.statechart_id
+            ):
+                return
+            self._held_back_messages.hold(received=received)
         self.apply_ready_messages()
 
     @contextmanager

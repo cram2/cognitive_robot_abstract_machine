@@ -156,7 +156,6 @@ class TopicConnection(ABC):
         :return: Whether this connection sent `content`, decided without building any
             part of it.
         """
-        raise NotImplementedError
 
     @abstractmethod
     def _receive(self, *, received: ReceivedMessage) -> None:
@@ -165,7 +164,6 @@ class TopicConnection(ABC):
 
         :param received: The message, not yet built against a model.
         """
-        raise NotImplementedError
 
     def _hand_over(
         self,

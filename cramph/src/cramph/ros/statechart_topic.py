@@ -76,6 +76,5 @@ class StatechartSynchronizerOnTopic(StatechartSynchronizer):
         self.topic.log_divergence(divergence=divergence)
 
     def publish(self, *, message: Message) -> None:
-        with self._publication_lock:
-            self.assign_next_sequence_number(message=message)
+        with self.numbering_as_next(message=message):
             self.topic.send(message=message)

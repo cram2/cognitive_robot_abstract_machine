@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 import pytest
@@ -30,6 +30,7 @@ from semantic_digital_twin.world import World
 
 from ..dataset.statechart_stream_mimics import (
     ParticipantOfAnotherStream,
+    StatechartIdReplacingTheStatechart,
     SynchronizerPublishingIntoList,
 )
 from .test_composite_node_choosing_its_child import ChooserAnsweringInTurn
@@ -697,6 +698,58 @@ def test_a_copy_that_published_follows_the_next_statechart(
     assert structure(statechart=client.statechart) == structure(
         statechart=next_statechart
     )
+
+
+def test_a_copy_handed_over_again_forgets_the_updates_it_could_not_apply(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    """
+    A statechart compiled again is handed over to every copy as a whole, which makes the
+    copies equal again.
+    """
+    client = update_failing_before_another.client
+    server = update_failing_before_another.server
+    client.apply_ready_messages()
+
+    client.start_synchronizing(
+        statechart=copy_from_document(statechart=server.statechart)
+    )
+
+    assert client.divergence_from(publisher=server.origin) is None
+
+
+def test_an_update_arriving_while_the_next_statechart_is_followed_is_not_applied_to_it(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    The update names the statechart followed before, so it must not reach the next one,
+    however the two threads interleave.
+    """
+    first = Statechart(context=statechart_context)
+    server = synchronizer_of(statechart=first)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=first), node_name="client"
+    )
+    first.add_node(node=node_arriving_at_once(name="added to the first"))
+    server.publish_changes(tick_count=0)
+    [content] = server.take_published()
+    received = ReceivedMessage.from_json(content=content)
+    second = Statechart(context=statechart_context)
+    next_statechart = copy_from_document(statechart=second)
+    statechart_id = StatechartIdReplacingTheStatechart(
+        statechart_id=first.statechart_id,
+        synchronizer=client,
+        next_statechart=next_statechart,
+    )
+    origin = replace(received.position.origin, model_id=statechart_id)
+
+    client.receive(
+        received=replace(received, position=replace(received.position, origin=origin))
+    )
+    statechart_id.replacing.join()
+
+    assert client.statechart is next_statechart
+    assert structure(statechart=next_statechart) == structure(statechart=second)
 
 
 # %% waiting for the updates of another copy

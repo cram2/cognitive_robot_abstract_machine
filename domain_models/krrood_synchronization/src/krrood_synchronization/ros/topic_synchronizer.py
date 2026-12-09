@@ -47,7 +47,6 @@ class TopicSynchronizer(TopicConnection, StreamParticipant, ABC):
         """
         The id of the model whose copy this synchronizer keeps in step.
         """
-        raise NotImplementedError
 
     @cached_property
     def origin(self) -> MessageOrigin:
@@ -68,10 +67,10 @@ class TopicSynchronizer(TopicConnection, StreamParticipant, ABC):
     def publish(self, *, message: Message) -> None:
         """
         Publish ``message`` on the topic, stamped with its position in the stream of
-        this synchronizer, once its turn in :meth:`publishing_in_order` has come.
+        this synchronizer, once its turn in :meth:`publishing_in_order` has come; a
+        message that could not be sent leaves its position to the next one.
         """
-        with self.publishing_in_order():
-            self.assign_next_sequence_number(message=message)
+        with self.publishing_in_order(), self.numbering_as_next(message=message):
             self.send(message=message)
 
     # %% receiving
@@ -93,4 +92,3 @@ class TopicSynchronizer(TopicConnection, StreamParticipant, ABC):
         :param received: The message, not yet built against the model.
         :raises DataclassException: If the message cannot be applied to this copy.
         """
-        raise NotImplementedError
