@@ -243,7 +243,11 @@ class AddConnectionModification(
     The pose of the connection relative to :attr:`original_parent` when it was added.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Records where :attr:`connection` is added, unless the modification already
+        carries it, as one read back from JSON or the database does.
+        """
         if self.original_parent is not None:
             return
         self.original_child_id = self.connection.child.id
@@ -288,7 +292,7 @@ class AddConnectionModification(
             parent_T_connection_expression=self.original_parent_T_connection,
         )
 
-    def to_json(self, **kwargs) -> dict[str, Any]:
+    def to_json(self, **kwargs: Any) -> dict[str, Any]:
         """
         Differs from :meth:`SubclassJSONSerializer.to_json` in writing
         :meth:`connection_as_added`, so a reader replaying the history in order finds
@@ -299,7 +303,11 @@ class AddConnectionModification(
         )
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Implements :meth:`SubclassJSONSerializer._from_json` for what :meth:`to_json`
+        writes, keeping the recorded original parent and offset.
+        """
         return DataclassJSONSerializer.from_json(data=data, clazz=cls, **kwargs)
 
 

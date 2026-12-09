@@ -2326,16 +2326,10 @@ class World(HasSimulatorProperties, EuclideanSpace):
         enable_unsafe_inside_world_block: bool = False,
     ) -> None:
         """
-        Move ``branch_root`` under ``new_parent``, moving its parent connection along,
-        so the branch keeps its world pose and whoever holds the connection still holds
-        the connection of the branch. No-op if ``branch_root`` is already a child of
-        ``new_parent``.
-
-        The connection keeps its type and its degrees of freedom, so the world state
-        layout is unchanged and memory views bound to it stay valid; its id follows the
-        new parent. A :class:`Connection6DoF` carries its pose in those degrees of
-        freedom, so instead of recomputing a parent offset its origin is set to the
-        world-preserving pose and its derivatives are cleared.
+        Move ``branch_root`` with its parent connection under ``new_parent``, keeping
+        the branch's world pose; a no-op if it already is a child of ``new_parent``. The
+        connection stays the same object with the same degrees of freedom, and its id
+        follows the new parent. A :class:`Connection6DoF` is given that pose as origin.
 
         :param branch_root: The root of the branch to be moved.
         :param new_parent: The new parent of the branch.
