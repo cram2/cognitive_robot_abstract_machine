@@ -1760,6 +1760,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
             entity_id=child_id
         ).parent_connection
 
+    @memoize
     def get_connection_by_name(self, *, name: str | PrefixedName) -> Connection:
         """
         :return: The connection with the given name.
