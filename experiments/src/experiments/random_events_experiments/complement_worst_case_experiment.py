@@ -128,7 +128,7 @@ def shared_dimension_event(number_of_clauses: int) -> Event:
     return Event.from_simple_sets(*simple_events)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ComplementWorstCaseExperimentResult(ExperimentResult):
     """
     One measurement of :meth:`~krrood.random_events.product_algebra.Event.complement` on
@@ -182,12 +182,15 @@ def measure_complement(
     )
 
 
-def main():
+def main() -> None:
+    """
+    Print the complement's cost on both worst-case constructions of events.
+    """
     disjoint_clause_counts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     shared_dimension_clause_counts = [1, 2, 4, 8, 16, 32, 64, 128, 256]
 
     disjoint_table = ExperimentsTable(
-        [
+        experiments=[
             measure_complement(
                 ComplementWorstCaseConstruction.DISJOINT_CLAUSES,
                 disjoint_clause_event(number_of_clauses),
@@ -198,7 +201,7 @@ def main():
         ]
     )
     shared_table = ExperimentsTable(
-        [
+        experiments=[
             measure_complement(
                 ComplementWorstCaseConstruction.SHARED_DIMENSIONS,
                 shared_dimension_event(number_of_clauses),
@@ -210,8 +213,8 @@ def main():
     )
 
     print(
-        TypstRenderer(disjoint_table).render_figure(
-            "Complement of n mutually independent clauses, each pinning its own "
+        TypstRenderer(experiments_table=disjoint_table).render_figure(
+            caption="Complement of n mutually independent clauses, each pinning its own "
             "private pair of fresh binary variables to 1 and leaving every other "
             "variable unconstrained. Because no two clauses share a variable, no two "
             "candidate complement terms can ever merge, so the minimal complement "
@@ -221,8 +224,8 @@ def main():
     )
     print()
     print(
-        TypstRenderer(shared_table).render_figure(
-            "Control: the same number of clauses as the table above, but every "
+        TypstRenderer(experiments_table=shared_table).render_figure(
+            caption="Control: the same number of clauses as the table above, but every "
             "clause constrains the SAME two shared variables instead of private "
             "ones. Because clauses can now interact along shared axes, later clauses "
             "split and absorb earlier clauses' leftover pieces instead of "

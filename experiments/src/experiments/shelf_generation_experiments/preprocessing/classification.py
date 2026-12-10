@@ -1,3 +1,8 @@
+"""
+Classifying the raw Sage10k object types into :class:`ObjectType` categories and shelf
+membership.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,7 +11,7 @@ from experiments.shelf_generation_experiments.utils import ObjectType
 
 
 # %% object type classification
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ClassificationRule:
     """
     Maps one :class:`ObjectType` category onto the keywords that identify it in a raw
@@ -25,7 +30,7 @@ class ClassificationRule:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ObjectTypeClassifier:
     """
     Maps the free-form, near-instance-specific ``object_type`` strings found in the raw
@@ -44,41 +49,55 @@ class ObjectTypeClassifier:
 
     rules: tuple[ClassificationRule, ...] = (
         # -- Furniture -----------------------------------------------------
-        ClassificationRule(ObjectType.WORKBENCH, ("workbench",)),
-        ClassificationRule(ObjectType.DISPLAYCASE, ("displaycase", "showcase")),
-        ClassificationRule(ObjectType.WARDROBE, ("wardrobe", "closet")),
-        ClassificationRule(ObjectType.DRESSER, ("dresser",)),
-        ClassificationRule(ObjectType.LOCKER, ("locker",)),
-        ClassificationRule(ObjectType.PANTRY, ("pantry",)),
-        ClassificationRule(ObjectType.VANITY, ("vanity",)),
-        ClassificationRule(ObjectType.NIGHTSTAND, ("nightstand",)),
-        ClassificationRule(ObjectType.SIDEBOARD, ("sideboard", "console", "credenza")),
-        ClassificationRule(ObjectType.SHELF, ("shelf", "shelv", "rack", "bookcase")),
-        ClassificationRule(ObjectType.CABINET, ("cabinet",)),
-        ClassificationRule(ObjectType.DESK, ("desk",)),
-        ClassificationRule(ObjectType.COUNTER, ("counter", "countertop")),
-        ClassificationRule(ObjectType.SOFA, ("sofa", "couch")),
-        ClassificationRule(ObjectType.BENCH, ("bench",)),
-        ClassificationRule(ObjectType.BED, ("bed", "crib")),
+        ClassificationRule(object_type=ObjectType.WORKBENCH, keywords=("workbench",)),
         ClassificationRule(
-            ObjectType.CHAIR,
-            ("chair", "stool", "armchair", "ottoman", "pouf", "barstool"),
+            object_type=ObjectType.DISPLAYCASE, keywords=("displaycase", "showcase")
         ),
-        ClassificationRule(ObjectType.TABLE, ("table", "island")),
-        ClassificationRule(ObjectType.CART, ("cart", "trolley")),
-        ClassificationRule(ObjectType.CRATE, ("crate", "pallet")),
-        ClassificationRule(ObjectType.TOOLBOX, ("toolbox",)),
-        ClassificationRule(ObjectType.PEDESTAL, ("pedestal", "podium", "plinth")),
         ClassificationRule(
-            ObjectType.STAND,
-            ("stand", "holder", "hanger", "easel", "coatrack", "clothingrack"),
+            object_type=ObjectType.WARDROBE, keywords=("wardrobe", "closet")
+        ),
+        ClassificationRule(object_type=ObjectType.DRESSER, keywords=("dresser",)),
+        ClassificationRule(object_type=ObjectType.LOCKER, keywords=("locker",)),
+        ClassificationRule(object_type=ObjectType.PANTRY, keywords=("pantry",)),
+        ClassificationRule(object_type=ObjectType.VANITY, keywords=("vanity",)),
+        ClassificationRule(object_type=ObjectType.NIGHTSTAND, keywords=("nightstand",)),
+        ClassificationRule(
+            object_type=ObjectType.SIDEBOARD,
+            keywords=("sideboard", "console", "credenza"),
+        ),
+        ClassificationRule(
+            object_type=ObjectType.SHELF,
+            keywords=("shelf", "shelv", "rack", "bookcase"),
+        ),
+        ClassificationRule(object_type=ObjectType.CABINET, keywords=("cabinet",)),
+        ClassificationRule(object_type=ObjectType.DESK, keywords=("desk",)),
+        ClassificationRule(
+            object_type=ObjectType.COUNTER, keywords=("counter", "countertop")
+        ),
+        ClassificationRule(object_type=ObjectType.SOFA, keywords=("sofa", "couch")),
+        ClassificationRule(object_type=ObjectType.BENCH, keywords=("bench",)),
+        ClassificationRule(object_type=ObjectType.BED, keywords=("bed", "crib")),
+        ClassificationRule(
+            object_type=ObjectType.CHAIR,
+            keywords=("chair", "stool", "armchair", "ottoman", "pouf", "barstool"),
+        ),
+        ClassificationRule(object_type=ObjectType.TABLE, keywords=("table", "island")),
+        ClassificationRule(object_type=ObjectType.CART, keywords=("cart", "trolley")),
+        ClassificationRule(object_type=ObjectType.CRATE, keywords=("crate", "pallet")),
+        ClassificationRule(object_type=ObjectType.TOOLBOX, keywords=("toolbox",)),
+        ClassificationRule(
+            object_type=ObjectType.PEDESTAL, keywords=("pedestal", "podium", "plinth")
+        ),
+        ClassificationRule(
+            object_type=ObjectType.STAND,
+            keywords=("stand", "holder", "hanger", "easel", "coatrack", "clothingrack"),
         ),
         # -- Plants (checked early: "pot" and "table" are common substrings of
         # "pottedplant"/"planttable"-style compounds, and the plant is the more
         # useful category for those) --------------------------------------
         ClassificationRule(
-            ObjectType.PLANT,
-            (
+            object_type=ObjectType.PLANT,
+            keywords=(
                 "plant",
                 "succulent",
                 "fern",
@@ -92,77 +111,113 @@ class ObjectTypeClassifier:
             ),
         ),
         # -- Kitchen / dining ------------------------------------------------
-        ClassificationRule(ObjectType.CUTTING_BOARD, ("cuttingboard", "cutting_board")),
-        ClassificationRule(ObjectType.DISHWASHER, ("dishwasher",)),
         ClassificationRule(
-            ObjectType.REFRIGERATOR, ("fridge", "refrigerator", "freezer")
+            object_type=ObjectType.CUTTING_BOARD,
+            keywords=("cuttingboard", "cutting_board"),
         ),
-        ClassificationRule(ObjectType.SINK, ("sink",)),
-        ClassificationRule(ObjectType.OVEN, ("oven", "stove")),
-        ClassificationRule(ObjectType.MICROWAVE, ("microwave",)),
+        ClassificationRule(object_type=ObjectType.DISHWASHER, keywords=("dishwasher",)),
         ClassificationRule(
-            ObjectType.SMALL_APPLIANCE,
-            ("toaster", "coffeemaker", "kettle", "blender"),
+            object_type=ObjectType.REFRIGERATOR,
+            keywords=("fridge", "refrigerator", "freezer"),
         ),
-        ClassificationRule(ObjectType.DISPENSER, ("dispenser",)),
+        ClassificationRule(object_type=ObjectType.SINK, keywords=("sink",)),
+        ClassificationRule(object_type=ObjectType.OVEN, keywords=("oven", "stove")),
+        ClassificationRule(object_type=ObjectType.MICROWAVE, keywords=("microwave",)),
         ClassificationRule(
-            ObjectType.CUTLERY, ("cutlery", "fork", "spoon", "spatula", "rollingpin")
+            object_type=ObjectType.SMALL_APPLIANCE,
+            keywords=("toaster", "coffeemaker", "kettle", "blender"),
         ),
-        ClassificationRule(ObjectType.KNIFE, ("knife",)),
-        ClassificationRule(ObjectType.CUP, ("cup", "mug", "tumbler", "teacup")),
-        ClassificationRule(ObjectType.GLASS, ("glass", "wineglass")),
-        ClassificationRule(ObjectType.PLATE, ("plate",)),
-        ClassificationRule(ObjectType.BOWL, ("bowl",)),
-        ClassificationRule(ObjectType.BOTTLE, ("bottle",)),
-        ClassificationRule(ObjectType.JAR, ("jar", "shaker", "spicejar")),
-        ClassificationRule(ObjectType.UTENSIL, ("utensil",)),
-        ClassificationRule(ObjectType.POT, ("pot", "peppergrinder")),
-        ClassificationRule(ObjectType.TRAY, ("tray",)),
+        ClassificationRule(object_type=ObjectType.DISPENSER, keywords=("dispenser",)),
+        ClassificationRule(
+            object_type=ObjectType.CUTLERY,
+            keywords=("cutlery", "fork", "spoon", "spatula", "rollingpin"),
+        ),
+        ClassificationRule(object_type=ObjectType.KNIFE, keywords=("knife",)),
+        ClassificationRule(
+            object_type=ObjectType.CUP, keywords=("cup", "mug", "tumbler", "teacup")
+        ),
+        ClassificationRule(
+            object_type=ObjectType.GLASS, keywords=("glass", "wineglass")
+        ),
+        ClassificationRule(object_type=ObjectType.PLATE, keywords=("plate",)),
+        ClassificationRule(object_type=ObjectType.BOWL, keywords=("bowl",)),
+        ClassificationRule(object_type=ObjectType.BOTTLE, keywords=("bottle",)),
+        ClassificationRule(
+            object_type=ObjectType.JAR, keywords=("jar", "shaker", "spicejar")
+        ),
+        ClassificationRule(object_type=ObjectType.UTENSIL, keywords=("utensil",)),
+        ClassificationRule(
+            object_type=ObjectType.POT, keywords=("pot", "peppergrinder")
+        ),
+        ClassificationRule(object_type=ObjectType.TRAY, keywords=("tray",)),
         # -- Lighting --------------------------------------------------------
-        ClassificationRule(ObjectType.CHANDELIER, ("chandelier",)),
-        ClassificationRule(ObjectType.NEON_SIGN, ("neon",)),
+        ClassificationRule(object_type=ObjectType.CHANDELIER, keywords=("chandelier",)),
+        ClassificationRule(object_type=ObjectType.NEON_SIGN, keywords=("neon",)),
         ClassificationRule(
-            ObjectType.CANDLE, ("candle", "candelabra", "candlestick", "lantern")
+            object_type=ObjectType.CANDLE,
+            keywords=("candle", "candelabra", "candlestick", "lantern"),
         ),
-        ClassificationRule(ObjectType.LAMP, ("lamp",)),
+        ClassificationRule(object_type=ObjectType.LAMP, keywords=("lamp",)),
         ClassificationRule(
-            ObjectType.LIGHT_FIXTURE,
-            ("light", "sconce", "fixture", "pendant", "ledstrip", "lightstrip"),
+            object_type=ObjectType.LIGHT_FIXTURE,
+            keywords=(
+                "light",
+                "sconce",
+                "fixture",
+                "pendant",
+                "ledstrip",
+                "lightstrip",
+            ),
         ),
         # -- Electronics (checked before decor/art: "printer" and
         # "smartphone" would otherwise match ART's "print"/"art" substrings)
         # ---------------------------------------------------------------
-        ClassificationRule(ObjectType.TELEVISION, ("tv", "television")),
-        ClassificationRule(ObjectType.PROJECTOR, ("projector",)),
-        ClassificationRule(ObjectType.COMPUTER, ("computer", "laptop")),
-        ClassificationRule(ObjectType.KEYBOARD, ("keyboard",)),
-        ClassificationRule(ObjectType.MOUSE, ("mouse",)),
-        ClassificationRule(ObjectType.MONITOR, ("monitor", "screen")),
-        ClassificationRule(ObjectType.CAMERA, ("camera",)),
-        ClassificationRule(ObjectType.SPEAKER, ("speaker",)),
-        ClassificationRule(ObjectType.PHONE, ("phone", "smartphone")),
-        ClassificationRule(ObjectType.PRINTER, ("printer",)),
-        ClassificationRule(ObjectType.REMOTE_CONTROL, ("remote", "controller")),
+        ClassificationRule(
+            object_type=ObjectType.TELEVISION, keywords=("tv", "television")
+        ),
+        ClassificationRule(object_type=ObjectType.PROJECTOR, keywords=("projector",)),
+        ClassificationRule(
+            object_type=ObjectType.COMPUTER, keywords=("computer", "laptop")
+        ),
+        ClassificationRule(object_type=ObjectType.KEYBOARD, keywords=("keyboard",)),
+        ClassificationRule(object_type=ObjectType.MOUSE, keywords=("mouse",)),
+        ClassificationRule(
+            object_type=ObjectType.MONITOR, keywords=("monitor", "screen")
+        ),
+        ClassificationRule(object_type=ObjectType.CAMERA, keywords=("camera",)),
+        ClassificationRule(object_type=ObjectType.SPEAKER, keywords=("speaker",)),
+        ClassificationRule(
+            object_type=ObjectType.PHONE, keywords=("phone", "smartphone")
+        ),
+        ClassificationRule(object_type=ObjectType.PRINTER, keywords=("printer",)),
+        ClassificationRule(
+            object_type=ObjectType.REMOTE_CONTROL, keywords=("remote", "controller")
+        ),
         # -- Decor / art -------------------------------------------------------
-        ClassificationRule(ObjectType.MIRROR, ("mirror",)),
-        ClassificationRule(ObjectType.CLOCK, ("clock",)),
+        ClassificationRule(object_type=ObjectType.MIRROR, keywords=("mirror",)),
+        ClassificationRule(object_type=ObjectType.CLOCK, keywords=("clock",)),
         ClassificationRule(
-            ObjectType.SCULPTURE,
-            ("sculpture", "figurine", "statue", "bust", "mannequin"),
-        ),
-        ClassificationRule(ObjectType.VASE, ("vase", "urn", "planter")),
-        ClassificationRule(
-            ObjectType.TAPESTRY, ("tapestry", "wallhanging", "banner", "flag")
-        ),
-        ClassificationRule(ObjectType.FRAME, ("frame", "pictureframe")),
-        ClassificationRule(ObjectType.PEGBOARD, ("pegboard",)),
-        ClassificationRule(
-            ObjectType.SIGN,
-            ("sign", "menuboard", "whiteboard", "blackboard", "chart", "map"),
+            object_type=ObjectType.SCULPTURE,
+            keywords=("sculpture", "figurine", "statue", "bust", "mannequin"),
         ),
         ClassificationRule(
-            ObjectType.ART,
-            (
+            object_type=ObjectType.VASE, keywords=("vase", "urn", "planter")
+        ),
+        ClassificationRule(
+            object_type=ObjectType.TAPESTRY,
+            keywords=("tapestry", "wallhanging", "banner", "flag"),
+        ),
+        ClassificationRule(
+            object_type=ObjectType.FRAME, keywords=("frame", "pictureframe")
+        ),
+        ClassificationRule(object_type=ObjectType.PEGBOARD, keywords=("pegboard",)),
+        ClassificationRule(
+            object_type=ObjectType.SIGN,
+            keywords=("sign", "menuboard", "whiteboard", "blackboard", "chart", "map"),
+        ),
+        ClassificationRule(
+            object_type=ObjectType.ART,
+            keywords=(
                 "art",
                 "painting",
                 "poster",
@@ -180,8 +235,8 @@ class ObjectTypeClassifier:
         ),
         # -- Food --------------------------------------------------------------
         ClassificationRule(
-            ObjectType.FOOD,
-            (
+            object_type=ObjectType.FOOD,
+            keywords=(
                 "apple",
                 "fig",
                 "pastry",
@@ -198,8 +253,8 @@ class ObjectTypeClassifier:
         ),
         # -- Reading / office --------------------------------------------------
         ClassificationRule(
-            ObjectType.BOOK,
-            (
+            object_type=ObjectType.BOOK,
+            keywords=(
                 "book",
                 "notebook",
                 "magazine",
@@ -214,10 +269,12 @@ class ObjectTypeClassifier:
                 "codex",
             ),
         ),
-        ClassificationRule(ObjectType.PEN, ("pen", "pencil", "crayon", "quill")),
         ClassificationRule(
-            ObjectType.OFFICE_SUPPLY,
-            (
+            object_type=ObjectType.PEN, keywords=("pen", "pencil", "crayon", "quill")
+        ),
+        ClassificationRule(
+            object_type=ObjectType.OFFICE_SUPPLY,
+            keywords=(
                 "stapler",
                 "paperclip",
                 "ruler",
@@ -229,12 +286,14 @@ class ObjectTypeClassifier:
             ),
         ),
         # -- Bath / personal care ----------------------------------------------
-        ClassificationRule(ObjectType.TOILET, ("toilet",)),
-        ClassificationRule(ObjectType.BATHTUB, ("bathtub", "shower")),
-        ClassificationRule(ObjectType.TOWEL, ("towel", "napkin")),
+        ClassificationRule(object_type=ObjectType.TOILET, keywords=("toilet",)),
         ClassificationRule(
-            ObjectType.PERSONAL_CARE_PRODUCT,
-            (
+            object_type=ObjectType.BATHTUB, keywords=("bathtub", "shower")
+        ),
+        ClassificationRule(object_type=ObjectType.TOWEL, keywords=("towel", "napkin")),
+        ClassificationRule(
+            object_type=ObjectType.PERSONAL_CARE_PRODUCT,
+            keywords=(
                 "soap",
                 "shampoo",
                 "lotion",
@@ -256,8 +315,8 @@ class ObjectTypeClassifier:
         ),
         # -- Tools / hardware ----------------------------------------------------
         ClassificationRule(
-            ObjectType.TOOL,
-            (
+            object_type=ObjectType.TOOL,
+            keywords=(
                 "tool",
                 "wrench",
                 "hammer",
@@ -270,8 +329,8 @@ class ObjectTypeClassifier:
             ),
         ),
         ClassificationRule(
-            ObjectType.HARDWARE,
-            (
+            object_type=ObjectType.HARDWARE,
+            keywords=(
                 "gear",
                 "wire",
                 "pipe",
@@ -288,28 +347,29 @@ class ObjectTypeClassifier:
                 "button",
             ),
         ),
-        ClassificationRule(ObjectType.LADDER, ("ladder",)),
+        ClassificationRule(object_type=ObjectType.LADDER, keywords=("ladder",)),
         ClassificationRule(
-            ObjectType.SAFETY_EQUIPMENT, ("extinguisher", "smokedetector", "firealarm")
+            object_type=ObjectType.SAFETY_EQUIPMENT,
+            keywords=("extinguisher", "smokedetector", "firealarm"),
         ),
         # -- Containers ----------------------------------------------------------
-        ClassificationRule(ObjectType.TRASH, ("trash", "waste")),
-        ClassificationRule(ObjectType.BASKET, ("basket",)),
-        ClassificationRule(ObjectType.BIN, ("bin",)),
-        ClassificationRule(ObjectType.BOX, ("box",)),
-        ClassificationRule(ObjectType.BUCKET, ("bucket",)),
+        ClassificationRule(object_type=ObjectType.TRASH, keywords=("trash", "waste")),
+        ClassificationRule(object_type=ObjectType.BASKET, keywords=("basket",)),
+        ClassificationRule(object_type=ObjectType.BIN, keywords=("bin",)),
+        ClassificationRule(object_type=ObjectType.BOX, keywords=("box",)),
+        ClassificationRule(object_type=ObjectType.BUCKET, keywords=("bucket",)),
         ClassificationRule(
-            ObjectType.CONTAINER,
-            ("container", "case", "can", "barrel", "tub", "trunk", "caddy"),
+            object_type=ObjectType.CONTAINER,
+            keywords=("container", "case", "can", "barrel", "tub", "trunk", "caddy"),
         ),
         # -- Structural / architectural --------------------------------------
-        ClassificationRule(ObjectType.WINDOW, ("window",)),
-        ClassificationRule(ObjectType.DOOR, ("door",)),
-        ClassificationRule(ObjectType.FIREPLACE, ("fireplace",)),
-        ClassificationRule(ObjectType.VENT, ("vent", "radiator")),
+        ClassificationRule(object_type=ObjectType.WINDOW, keywords=("window",)),
+        ClassificationRule(object_type=ObjectType.DOOR, keywords=("door",)),
+        ClassificationRule(object_type=ObjectType.FIREPLACE, keywords=("fireplace",)),
+        ClassificationRule(object_type=ObjectType.VENT, keywords=("vent", "radiator")),
         ClassificationRule(
-            ObjectType.PANEL,
-            (
+            object_type=ObjectType.PANEL,
+            keywords=(
                 "panel",
                 "tile",
                 "wallpaper",
@@ -322,20 +382,27 @@ class ObjectTypeClassifier:
             ),
         ),
         # -- Textiles --------------------------------------------------------
-        ClassificationRule(ObjectType.PILLOW, ("pillow", "cushion")),
         ClassificationRule(
-            ObjectType.TEXTILE, ("textile", "fabric", "rug", "carpet", "blanket")
+            object_type=ObjectType.PILLOW, keywords=("pillow", "cushion")
+        ),
+        ClassificationRule(
+            object_type=ObjectType.TEXTILE,
+            keywords=("textile", "fabric", "rug", "carpet", "blanket"),
         ),
         # -- Misc ---------------------------------------------------------------
-        ClassificationRule(ObjectType.APPAREL, ("shoe", "watch", "glasses")),
         ClassificationRule(
-            ObjectType.SPORTS_EQUIPMENT,
-            ("dumbbell", "treadmill", "elliptical", "kettlebell"),
+            object_type=ObjectType.APPAREL, keywords=("shoe", "watch", "glasses")
         ),
-        ClassificationRule(ObjectType.VEHICLE, ("car", "bike", "tire")),
         ClassificationRule(
-            ObjectType.RETAIL_FIXTURE,
-            (
+            object_type=ObjectType.SPORTS_EQUIPMENT,
+            keywords=("dumbbell", "treadmill", "elliptical", "kettlebell"),
+        ),
+        ClassificationRule(
+            object_type=ObjectType.VEHICLE, keywords=("car", "bike", "tire")
+        ),
+        ClassificationRule(
+            object_type=ObjectType.RETAIL_FIXTURE,
+            keywords=(
                 "cashregister",
                 "register",
                 "checkout",
@@ -347,16 +414,19 @@ class ObjectTypeClassifier:
                 "booth",
             ),
         ),
-        ClassificationRule(ObjectType.TOY, ("toy",)),
-        ClassificationRule(ObjectType.WASHING_MACHINE, ("washingmachine", "washer")),
-        ClassificationRule(ObjectType.DRYER, ("dryer",)),
+        ClassificationRule(object_type=ObjectType.TOY, keywords=("toy",)),
+        ClassificationRule(
+            object_type=ObjectType.WASHING_MACHINE,
+            keywords=("washingmachine", "washer"),
+        ),
+        ClassificationRule(object_type=ObjectType.DRYER, keywords=("dryer",)),
     )
     """
     The rules tested in order against a raw type string; the first rule with a matching
     keyword decides the category.
     """
 
-    def classify(self, raw_type: str) -> ObjectType:
+    def classify(self, *, raw_type: str) -> ObjectType:
         """
         Return the :class:`ObjectType` category whose keywords best match *raw_type*.
 
@@ -373,7 +443,7 @@ class ObjectTypeClassifier:
 
 
 # %% shelf membership classification
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ShelfMembershipClassifier:
     """
     Decides whether a free-form furniture name from the raw sage10k dataset (e.g.
@@ -407,7 +477,7 @@ class ShelfMembershipClassifier:
     Keywords identifying shelf-like furniture, matched as substrings of the raw name.
     """
 
-    def is_shelf_like(self, raw_type: str) -> bool:
+    def is_shelf_like(self, *, raw_type: str) -> bool:
         """
         Decide whether a raw furniture name describes shelf-like storage furniture.
 

@@ -1,3 +1,8 @@
+"""
+Aggregation statistics over the shelves and shelf layers of the relational circuit
+experiment.
+"""
+
 from __future__ import annotations
 
 import math
@@ -17,7 +22,7 @@ from krrood.parametrization.feature_extraction.aggregations import (
 )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RelationalCircuitExperimentShelfLayerAggregations(
     AggregationStatistic[RelationalCircuitExperimentShelfLayer]
 ):
@@ -41,7 +46,7 @@ class RelationalCircuitExperimentShelfLayerAggregations(
         return object_count
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class RelationalCircuitExperimentShelfAggregations(
     AggregationStatistic[RelationalCircuitExperimentShelf]
 ):

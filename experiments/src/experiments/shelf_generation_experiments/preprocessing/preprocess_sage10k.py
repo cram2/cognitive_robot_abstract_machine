@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 
 
 # %% preprocessing's own raw-object representation
-@dataclass
+@dataclass(kw_only=True)
 class PreprocessedObject:
     """
     An object of a SAGE-10k scene, with the measurements of its mesh and the shelf it
@@ -132,6 +132,7 @@ class PreprocessedObject:
 
     @staticmethod
     def from_sage10k_object(
+        *,
         sage10k_object: Sage10kObjectDAO,
         classifier: ObjectTypeClassifier,
         measurements: MeshMeasurements,
@@ -159,7 +160,7 @@ class PreprocessedObject:
             id=sage10k_object.id,
             room_id=sage10k_object.room_id,
             place_id=sage10k_object.place_id,
-            object_type=classifier.classify(sage10k_object.type),
+            object_type=classifier.classify(raw_type=sage10k_object.type),
             scale=Scale(
                 x=sage10k_object.dimensions.length,
                 y=sage10k_object.dimensions.width,
@@ -180,7 +181,7 @@ class PreprocessedObject:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShelfContents:
     """
     Holds back the objects that layer extraction reads -- the shelves and whatever
@@ -215,6 +216,7 @@ class ShelfContents:
     @classmethod
     def from_raw_objects(
         cls,
+        *,
         session: Session,
         classifier: ShelfMembershipClassifier,
         stream_chunk_size: int = 2000,
@@ -248,7 +250,9 @@ class ShelfContents:
                 ).execution_options(yield_per=stream_chunk_size)
             )
         )
-        shelf_ids = {row.id for row in rows if classifier.is_shelf_like(row.type)}
+        shelf_ids = {
+            row.id for row in rows if classifier.is_shelf_like(raw_type=row.type)
+        }
         relevant_source_ids = {
             row.source_id
             for row in rows
@@ -256,7 +260,7 @@ class ShelfContents:
         }
         return cls(shelf_ids=shelf_ids, relevant_source_ids=relevant_source_ids)
 
-    def collect(self, processed_object: PreprocessedObject) -> None:
+    def collect(self, *, processed_object: PreprocessedObject) -> None:
         """
         Keep *processed_object* when it is a shelf or stands on one.
 
@@ -269,7 +273,7 @@ class ShelfContents:
             self.objects.append(processed_object)
 
     def shelf_bounds(
-        self, measurements: MeshMeasurements
+        self, *, measurements: MeshMeasurements
     ) -> dict[str, VolumetricBoundingBox]:
         """
         Measure the kept shelves' meshes, which is what locates their base and top.
@@ -288,11 +292,11 @@ class ShelfContents:
         return {
             source_id: bounds
             for source_id in shelf_source_ids
-            if (bounds := measurements.bounds(source_id)) is not None
+            if (bounds := measurements.bounds(source_id=source_id)) is not None
         }
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObjectPassShardResult:
     """
     What one worker's slice of the read-convert-write object pass produced.
@@ -328,7 +332,7 @@ class ObjectPassShardResult:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PreprocessingSummary:
     """
     The object pass's totals across every shard, and the run's overall progress report
@@ -418,7 +422,7 @@ class PreprocessingSummary:
 
 
 # %% shelf layer extraction
-@dataclass
+@dataclass(kw_only=True)
 class ShelfExtractor:
     """
     Groups the objects standing on each shelf into the shelf's horizontal layers, each
@@ -440,7 +444,7 @@ class ShelfExtractor:
     """
 
     @staticmethod
-    def _wrap_angle_radians(angle: float) -> float:
+    def _wrap_angle_radians(*, angle: float) -> float:
         """
         Wrap *angle* into the half-open interval (-pi, pi] radians.
 
@@ -451,6 +455,7 @@ class ShelfExtractor:
 
     @staticmethod
     def _is_within_shelf_footprint(
+        *,
         position: Point2Dimensional,
         shelf: PreprocessedObject,
         maximum_relative_x: float,
@@ -486,7 +491,7 @@ class ShelfExtractor:
         )
 
     @staticmethod
-    def _dominant_object_type(objects: Iterable[PreprocessedObject]) -> ObjectType:
+    def _dominant_object_type(*, objects: Iterable[PreprocessedObject]) -> ObjectType:
         """
         The object type that occurs most often among *objects*.
 
@@ -503,7 +508,7 @@ class ShelfExtractor:
 
     @staticmethod
     def _object_in_content_frame(
-        shelf: PreprocessedObject, object_: PreprocessedObject
+        *, shelf: PreprocessedObject, object_: PreprocessedObject
     ) -> RelationalCircuitExperimentObject2D:
         """
         Express *object_*'s pose relative to *shelf* in the shelf's content frame.
@@ -519,7 +524,7 @@ class ShelfExtractor:
         :return: The object with a shelf-relative, content-frame pose.
         """
         content_frame_yaw_radians = RelationalCircuitExperimentShelf.content_frame_yaw(
-            float(shelf.pose.yaw)
+            shelf_yaw_radians=float(shelf.pose.yaw)
         )
         world_offset = Point2Dimensional(
             x=object_.pose.x - shelf.pose.x, y=object_.pose.y - shelf.pose.y
@@ -531,7 +536,7 @@ class ShelfExtractor:
             target_frame_T_reference_frame=content_T_world
         )
         yaw_radians = ShelfExtractor._wrap_angle_radians(
-            float(object_.pose.yaw) - content_frame_yaw_radians
+            angle=float(object_.pose.yaw) - content_frame_yaw_radians
         )
         return RelationalCircuitExperimentObject2D(
             object_type=object_.object_type,
@@ -544,7 +549,7 @@ class ShelfExtractor:
 
     @staticmethod
     def _object_bottom(
-        object_: PreprocessedObject, measurements: MeshMeasurements
+        *, object_: PreprocessedObject, measurements: MeshMeasurements
     ) -> float:
         """
         Height at which *object_* rests, which is the height of the slab beneath it.
@@ -556,14 +561,14 @@ class ShelfExtractor:
         :param measurements: Supplies the mesh's measurements.
         :return: The height of the object's underside.
         """
-        bounds = measurements.bounds(object_.source_id)
+        bounds = measurements.bounds(source_id=object_.source_id)
         if bounds is None:
             return float(object_.pose.z)
         return float(object_.pose.z) + bounds.min_z
 
     @staticmethod
     def _relative_height(
-        slab_height: float, base_height: float, shelf_height: float
+        *, slab_height: float, base_height: float, shelf_height: float
     ) -> float:
         """
         Where a slab sits between its shelf's base and top, as a fraction.
@@ -582,7 +587,7 @@ class ShelfExtractor:
 
     @staticmethod
     def _vertical_clearance(
-        index: int, slab_heights: list[float], top_height: float
+        *, index: int, slab_heights: list[float], top_height: float
     ) -> float:
         """
         Space above the slab at *index*, up to the next slab or, for the topmost, the
@@ -600,6 +605,7 @@ class ShelfExtractor:
 
     def _layers_of_shelf(
         self,
+        *,
         shelf: PreprocessedObject,
         members: list[PreprocessedObject],
         shelf_bounds: VolumetricBoundingBox,
@@ -638,16 +644,18 @@ class ShelfExtractor:
             for object_ in members
             if object_.position_is_mesh_corrected
             and ShelfExtractor._is_within_shelf_footprint(
-                Point2Dimensional(x=object_.pose.x, y=object_.pose.y),
-                shelf,
-                maximum_relative_x,
-                maximum_relative_y,
+                position=Point2Dimensional(x=object_.pose.x, y=object_.pose.y),
+                shelf=shelf,
+                maximum_relative_x=maximum_relative_x,
+                maximum_relative_y=maximum_relative_y,
             )
         ]
         if not within_bounds:
             return []
 
-        theme_dominant_type = ShelfExtractor._dominant_object_type(within_bounds)
+        theme_dominant_type = ShelfExtractor._dominant_object_type(
+            objects=within_bounds
+        )
         heights = np.array(
             [float(object_.pose.z) for object_ in within_bounds]
         ).reshape(-1, 1)
@@ -675,7 +683,9 @@ class ShelfExtractor:
         # here, that error compounds on each extract-and-regenerate round trip.
         slab_heights = [
             sum(
-                ShelfExtractor._object_bottom(object_, measurements)
+                ShelfExtractor._object_bottom(
+                    object_=object_, measurements=measurements
+                )
                 for object_ in objects
             )
             / len(objects)
@@ -685,16 +695,20 @@ class ShelfExtractor:
         return [
             RelationalCircuitExperimentShelfLayer(
                 objects=[
-                    ShelfExtractor._object_in_content_frame(shelf, object_)
+                    ShelfExtractor._object_in_content_frame(
+                        shelf=shelf, object_=object_
+                    )
                     for object_ in layer_objects
                 ],
                 theme_dominant_type=theme_dominant_type,
                 height_above_shelf_base=slab_height - base_height,
                 relative_height=ShelfExtractor._relative_height(
-                    slab_height, base_height, shelf_bounds.height
+                    slab_height=slab_height,
+                    base_height=base_height,
+                    shelf_height=shelf_bounds.height,
                 ),
                 vertical_clearance=ShelfExtractor._vertical_clearance(
-                    index, slab_heights, top_height
+                    index=index, slab_heights=slab_heights, top_height=top_height
                 ),
             )
             for index, (layer_objects, slab_height) in enumerate(
@@ -704,6 +718,7 @@ class ShelfExtractor:
 
     def extract(
         self,
+        *,
         objects: list[PreprocessedObject],
         bounds_by_source_id: dict[str, VolumetricBoundingBox],
         shelf_ids: set[str],
@@ -752,10 +767,10 @@ class ShelfExtractor:
             if shelf_bounds is None:
                 continue
             layers = self._layers_of_shelf(
-                shelf,
-                objects_by_place_id[shelf.id],
-                shelf_bounds,
-                measurements,
+                shelf=shelf,
+                members=objects_by_place_id[shelf.id],
+                shelf_bounds=shelf_bounds,
+                measurements=measurements,
             )
             if not layers:
                 continue
@@ -774,7 +789,7 @@ class ShelfExtractor:
 
 
 # %% preprocessing run
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kPreprocessingRun:
     """
     Orchestrates one run of the sage10k preprocessing pipeline against a pair of
@@ -841,7 +856,7 @@ class Sage10kPreprocessingRun:
     """
 
     @staticmethod
-    def _available_worker_count(cap: int) -> int:
+    def _available_worker_count(*, cap: int) -> int:
         """
         How many worker processes to use for a parallel pass, bounded by *cap*.
 
@@ -914,10 +929,10 @@ class Sage10kPreprocessingRun:
             cap=self.object_pass_worker_cap
         )
         shard_results = self._process_objects(
-            room_ids,
-            relevant_source_id_to_path,
-            shelf_contents.shelf_ids,
-            object_pass_worker_count,
+            room_ids=room_ids,
+            source_id_to_path=relevant_source_id_to_path,
+            shelf_ids=shelf_contents.shelf_ids,
+            worker_count=object_pass_worker_count,
         )
         PreprocessingSummary(
             shard_results=shard_results,
@@ -955,8 +970,8 @@ class Sage10kPreprocessingRun:
         sage10k_engine = create_engine(self.sage10k_database_uri)
         sage10k_session = Session(sage10k_engine)
         shelf_contents = ShelfContents.from_raw_objects(
-            sage10k_session,
-            ShelfMembershipClassifier(),
+            session=sage10k_session,
+            classifier=ShelfMembershipClassifier(),
             stream_chunk_size=self.stream_chunk_size,
         )
         room_ids = list(
@@ -970,6 +985,7 @@ class Sage10kPreprocessingRun:
 
     def _process_objects(
         self,
+        *,
         room_ids: list[str],
         source_id_to_path: dict[str, Path],
         shelf_ids: set[str],
@@ -981,14 +997,14 @@ class Sage10kPreprocessingRun:
         :return: One result per shard.
         """
         return self._process_objects_in_parallel(
-            room_ids,
-            source_id_to_path,
-            shelf_ids,
-            worker_count,
+            room_ids=room_ids,
+            source_id_to_path=source_id_to_path,
+            shelf_ids=shelf_ids,
+            worker_count=worker_count,
         )
 
     def _streamed_raw_objects(
-        self, session: Session, room_ids: list[str] | None = None
+        self, *, session: Session, room_ids: list[str] | None = None
     ) -> Iterator[Sage10kObjectDAO]:
         """
         Walk raw objects, in chunks, with the pose relationships already loaded.
@@ -1015,7 +1031,7 @@ class Sage10kPreprocessingRun:
 
     @staticmethod
     def _partition_round_robin(
-        items: list[str], partition_count: int
+        *, items: list[str], partition_count: int
     ) -> list[list[str]]:
         """
         Split *items* into *partition_count* roughly equal, interleaved groups.
@@ -1034,6 +1050,7 @@ class Sage10kPreprocessingRun:
 
     def _process_room_shard(
         self,
+        *,
         room_ids: list[str],
         source_id_to_path: dict[str, Path],
         shelf_ids: set[str],
@@ -1076,26 +1093,30 @@ class Sage10kPreprocessingRun:
             session=processed_session, label=f"objects[{shard_label}]"
         )
         corrected_count = 0
-        for sage10k_object in self._streamed_raw_objects(sage10k_session, room_ids):
+        for sage10k_object in self._streamed_raw_objects(
+            session=sage10k_session, room_ids=room_ids
+        ):
             processed_object = PreprocessedObject.from_sage10k_object(
-                sage10k_object, classifier, measurements
+                sage10k_object=sage10k_object,
+                classifier=classifier,
+                measurements=measurements,
             )
             corrected_count += processed_object.position_is_mesh_corrected
-            shelf_contents.collect(processed_object)
-            object_writer.store(processed_object)
+            shelf_contents.collect(processed_object=processed_object)
+            object_writer.store(record=processed_object)
         object_writer.finish()
 
         shelves = self.shelf_extractor.extract(
-            shelf_contents.objects,
-            shelf_contents.shelf_bounds(measurements),
-            shelf_contents.shelf_ids,
-            measurements,
+            objects=shelf_contents.objects,
+            bounds_by_source_id=shelf_contents.shelf_bounds(measurements=measurements),
+            shelf_ids=shelf_contents.shelf_ids,
+            measurements=measurements,
         )
         # Layers are stored through their shelf, so the grouping and the
         # bottom-to-top order survive; they remain queryable in their own right.
         BatchedRecordWriter(
             session=processed_session, label=f"shelves[{shard_label}]"
-        ).store_all(shelves)
+        ).store_all(records=shelves)
 
         return ObjectPassShardResult(
             stored_count=object_writer.stored_count,
@@ -1107,6 +1128,7 @@ class Sage10kPreprocessingRun:
 
     def _process_objects_in_parallel(
         self,
+        *,
         room_ids: list[str],
         source_id_to_path: dict[str, Path],
         shelf_ids: set[str],
@@ -1131,7 +1153,7 @@ class Sage10kPreprocessingRun:
         shards = [
             shard
             for shard in Sage10kPreprocessingRun._partition_round_robin(
-                room_ids, worker_count
+                items=room_ids, partition_count=worker_count
             )
             if shard
         ]
@@ -1141,10 +1163,10 @@ class Sage10kPreprocessingRun:
             futures = [
                 pool.submit(
                     self._process_room_shard,
-                    shard,
-                    source_id_to_path,
-                    shelf_ids,
-                    f"shard {index + 1}/{len(shards)}",
+                    room_ids=shard,
+                    source_id_to_path=source_id_to_path,
+                    shelf_ids=shelf_ids,
+                    shard_label=f"shard {index + 1}/{len(shards)}",
                 )
                 for index, shard in enumerate(shards)
             ]

@@ -89,6 +89,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
 
     @staticmethod
     def _mesh_centered_on_footprint(
+        *,
         ply_file_path: Path,
         texture_file_path: Path,
         body: KinematicStructureEntity,
@@ -192,7 +193,9 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
                 child_frame=body,
             )
 
-        mesh = self._mesh_centered_on_footprint(ply_file, texture_file, body)
+        mesh = self._mesh_centered_on_footprint(
+            ply_file_path=ply_file, texture_file_path=texture_file, body=body
+        )
 
         geometry = ShapeCollection(shapes=[mesh], reference_frame=body)
         body.visual = geometry
@@ -223,7 +226,7 @@ class RelationalCircuitExperimentObject2D(SpawnSpecification[Body]):
         return body
 
     def local_bounding_box(
-        self, footprint: Scale, reference_frame: KinematicStructureEntity
+        self, *, footprint: Scale, reference_frame: KinematicStructureEntity
     ) -> VolumetricBoundingBox:
         """
         This object's axis-aligned footprint in *reference_frame*, from *footprint*'s
@@ -460,7 +463,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
 
     @staticmethod
     def content_frame_yaw(
-        shelf_yaw_radians: float = 0.0, offset_degrees: float = 90.0
+        *, shelf_yaw_radians: float = 0.0, offset_degrees: float = 90.0
     ) -> float:
         """
         Absolute yaw, in radians, of the frame a shelf's layers are stored in.
@@ -507,7 +510,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         """
         return None if self.annotation is None else self.annotation.root
 
-    def corpus_footprint(self, corpus_wall_thickness: float) -> Scale:
+    def corpus_footprint(self, *, corpus_wall_thickness: float) -> Scale:
         """
         The footprint the spawned corpus occupies, in the shelf's own frame.
 
@@ -532,6 +535,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
 
     @staticmethod
     def _seat_object_on_layer(
+        *,
         object_: RelationalCircuitExperimentObject2D,
         body: Body,
         slab_top_z: float,
@@ -565,6 +569,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
 
     def _rests_on_top(
         self,
+        *,
         layer: RelationalCircuitExperimentShelfLayer,
         max_allowed_layer_height: float = 1.6,
     ) -> bool:
@@ -587,7 +592,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         highest = max(self.layers, key=lambda candidate: candidate.relative_height)
         return layer is highest and layer.relative_height >= 1.0
 
-    def _layer_heights(self, corpus_height: float) -> list[float]:
+    def _layer_heights(self, *, corpus_height: float) -> list[float]:
         """
         Height of each layer's slab in the parent frame, aligned to :attr:`layers`.
 
@@ -603,7 +608,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         :return: One height per layer, in the order of :attr:`layers`.
         """
         interior_layers = [
-            layer for layer in self.layers if not self._rests_on_top(layer)
+            layer for layer in self.layers if not self._rests_on_top(layer=layer)
         ]
         step = corpus_height / (len(interior_layers) + 1)
         heights_bottom_up = iter(
@@ -611,7 +616,9 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         )
         height_by_layer = {
             id(layer): (
-                corpus_height if self._rests_on_top(layer) else next(heights_bottom_up)
+                corpus_height
+                if self._rests_on_top(layer=layer)
+                else next(heights_bottom_up)
             )
             for layer in sorted(self.layers, key=lambda layer: layer.relative_height)
         }
@@ -619,6 +626,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
 
     def _surface_above_height(
         self,
+        *,
         layer: RelationalCircuitExperimentShelfLayer,
         own_height: float,
         layer_heights: list[float],
@@ -640,7 +648,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         :return: The next slab's underside, the corpus interior ceiling, or infinity
             for a layer resting on the shelf's top, which has open air above it.
         """
-        if self._rests_on_top(layer):
+        if self._rests_on_top(layer=layer):
             return math.inf
         heights_above = [height for height in layer_heights if height > own_height]
         if not heights_above:
@@ -648,7 +656,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         return (min(heights_above) - corpus_height / 2) - slab_thickness / 2
 
     def layers_with_geometry(
-        self, slab_thickness: float = 0.02, corpus_wall_thickness: float = 0.03
+        self, *, slab_thickness: float = 0.02, corpus_wall_thickness: float = 0.03
     ) -> list[RelationalCircuitExperimentShelfLayer]:
         """
         Copies of :attr:`layers`, each with
@@ -663,18 +671,20 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         :param corpus_wall_thickness: Thickness, in metres, of the corpus walls.
         :return: One geometry-populated layer per entry in :attr:`layers`.
         """
-        corpus_height = self.corpus_footprint(corpus_wall_thickness).z
-        layer_heights = self._layer_heights(corpus_height)
+        corpus_height = self.corpus_footprint(
+            corpus_wall_thickness=corpus_wall_thickness
+        ).z
+        layer_heights = self._layer_heights(corpus_height=corpus_height)
         result = []
         for layer, height in zip(self.layers, layer_heights):
             slab_top_height = (height - corpus_height / 2) + slab_thickness / 2
             surface_above_height = self._surface_above_height(
-                layer,
-                height,
-                layer_heights,
-                corpus_height,
-                slab_thickness,
-                corpus_wall_thickness,
+                layer=layer,
+                own_height=height,
+                layer_heights=layer_heights,
+                corpus_height=corpus_height,
+                slab_thickness=slab_thickness,
+                corpus_wall_thickness=corpus_wall_thickness,
             )
             result.append(
                 dataclasses.replace(
@@ -689,7 +699,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
             )
         return result
 
-    def layer_named(self, name: str) -> RelationalCircuitExperimentShelfLayer:
+    def layer_named(self, *, name: str) -> RelationalCircuitExperimentShelfLayer:
         """
         Resolve one of :attr:`layers` by the name its spawned annotation carries.
 
@@ -704,11 +714,11 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
 
     def _spawn_corpus_and_slabs(
         self,
+        *,
         world: World,
         name: str | None = None,
         parent: KinematicStructureEntity | None = None,
         parent_T_self: HomogeneousTransformationMatrix3Dimensional | None = None,
-        *,
         slab_thickness: float,
         corpus_wall_thickness: float,
     ) -> tuple[Body, list[RelationalCircuitExperimentShelfLayer]]:
@@ -735,7 +745,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         """
         _parent = parent if parent is not None else world.root
 
-        footprint = self.corpus_footprint(corpus_wall_thickness)
+        footprint = self.corpus_footprint(corpus_wall_thickness=corpus_wall_thickness)
         # Contents are stored in the shelf's content frame, so the corpus and its
         # slabs are built in that same frame -- see content_frame_yaw.
         yaw_radians = self.content_frame_yaw()
@@ -764,7 +774,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         corpus_body = corpus_annotation.root
         self.annotation = corpus_annotation
 
-        layer_heights = self._layer_heights(footprint.z)
+        layer_heights = self._layer_heights(corpus_height=footprint.z)
 
         # Every slab is created before any object is spawned onto any of them: a
         # later pass measuring a layer's own clearance against its neighbours'
@@ -796,11 +806,11 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
             )
 
         return corpus_body, self.layers_with_geometry(
-            slab_thickness, corpus_wall_thickness
+            slab_thickness=slab_thickness, corpus_wall_thickness=corpus_wall_thickness
         )
 
     def match_meshes(
-        self, layers: list[RelationalCircuitExperimentShelfLayer]
+        self, *, layers: list[RelationalCircuitExperimentShelfLayer]
     ) -> dict[int, dict[int, MeshCandidate]]:
         """
         Pick a real mesh candidate for every constant-pose object this shelf's layers
@@ -826,7 +836,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
                 if not object_.pose.x.is_constant():
                     continue
                 candidate = mesh_matcher.random_match(
-                    object_.object_type,
+                    object_type=object_.object_type,
                     max_extents=max_object_extents,
                     target_extents=object_.scale,
                 )
@@ -841,6 +851,7 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
 
     @staticmethod
     def spawn_objects(
+        *,
         world: World,
         corpus_body: Body,
         layers: list[RelationalCircuitExperimentShelfLayer],
@@ -881,7 +892,10 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
                     mesh_path=candidate.scene_directory,
                 )
                 RelationalCircuitExperimentShelf._seat_object_on_layer(
-                    object_, body, slab_top_z, corpus_body
+                    object_=object_,
+                    body=body,
+                    slab_top_z=slab_top_z,
+                    corpus=corpus_body,
                 )
 
     def spawn(
@@ -917,15 +931,15 @@ class RelationalCircuitExperimentShelf(SpawnSpecification[Cabinet]):
         :return: The spawned corpus annotation.
         """
         corpus_body, layers = self._spawn_corpus_and_slabs(
-            world,
-            name,
-            parent,
-            parent_T_self,
+            world=world,
+            name=name,
+            parent=parent,
+            parent_T_self=parent_T_self,
             slab_thickness=slab_thickness,
             corpus_wall_thickness=corpus_wall_thickness,
         )
-        matches = self.match_meshes(layers)
+        matches = self.match_meshes(layers=layers)
         RelationalCircuitExperimentShelf.spawn_objects(
-            self.world, corpus_body, layers, matches
+            world=self.world, corpus_body=corpus_body, layers=layers, matches=matches
         )
         return self.annotation

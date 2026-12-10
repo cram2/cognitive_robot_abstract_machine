@@ -80,9 +80,9 @@ def test_the_largest_number_of_simple_sets_is_the_most_any_truncation_has(
     rustworkx_circuit, layered
 ):
     truncations = [
-        StaircaseTruncation(3),
-        StaircaseTruncation(7),
-        StaircaseTruncation(2),
+        StaircaseTruncation(number_of_simple_sets=3),
+        StaircaseTruncation(number_of_simple_sets=7),
+        StaircaseTruncation(number_of_simple_sets=2),
     ]
     scaling = measure_truncation_scaling(rustworkx_circuit, layered, truncations)
     assert scaling.largest_number_of_simple_sets == max(

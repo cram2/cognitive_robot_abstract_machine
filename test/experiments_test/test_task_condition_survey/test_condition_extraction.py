@@ -55,7 +55,7 @@ def extracted_condition(
     function = ast.parse(source).body[0]
     return ConditionExtractor(
         vocabulary=RoboCasaPredicateVocabulary(), outcome=outcome or ReturnedValue()
-    ).extract(function)
+    ).extract(function=function)
 
 
 def names_stated_by(condition: StatedTaskCondition) -> set[str]:

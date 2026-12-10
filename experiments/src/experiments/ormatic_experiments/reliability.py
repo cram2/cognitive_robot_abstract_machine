@@ -120,7 +120,7 @@ def create_plan(world: World, n_actions: int) -> Sequence:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ORMaticReliabilityExperimentResult(ExperimentResult):
     """
     Raw timings from a single plan-creation, execution and DB-write cycle.
@@ -162,7 +162,7 @@ class ORMaticReliabilityExperimentResult(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ORMaticReliabilityAggregateResult(ExperimentResult):
     """
     Aggregated timings across multiple reliability experiment runs.
@@ -304,22 +304,22 @@ def run_reliability_experiment(
     aggregate = ORMaticReliabilityAggregateResult(
         plan_size=plan_size,
         world_building_duration=MeanAndStandardDeviation.from_measurements(
-            [r.world_building_duration for r in raw]
+            measurements=[r.world_building_duration for r in raw]
         ),
         plan_execution_duration=MeanAndStandardDeviation.from_measurements(
-            [r.plan_execution_duration for r in raw]
+            measurements=[r.plan_execution_duration for r in raw]
         ),
         to_data_access_object_duration=MeanAndStandardDeviation.from_measurements(
-            [r.to_data_access_object_duration for r in raw]
+            measurements=[r.to_data_access_object_duration for r in raw]
         ),
         writing_to_database_duration=MeanAndStandardDeviation.from_measurements(
-            [r.writing_to_database_duration for r in raw]
+            measurements=[r.writing_to_database_duration for r in raw]
         ),
         reading_from_database_duration=MeanAndStandardDeviation.from_measurements(
-            [r.reading_from_database_duration for r in raw]
+            measurements=[r.reading_from_database_duration for r in raw]
         ),
         reconstruction_duration=MeanAndStandardDeviation.from_measurements(
-            [r.reconstruction_duration for r in raw]
+            measurements=[r.reconstruction_duration for r in raw]
         ),
     )
     return aggregate, raw
@@ -365,7 +365,11 @@ def plot_reliability(
     return fig
 
 
-def main():
+def main() -> None:
+    """
+    Run the reliability experiment for plans of 1 and 3 actions, print its table and
+    show its plot.
+    """
     aggregate_results = []
     all_raw: list[ORMaticReliabilityExperimentResult] = []
     for plan_size in tqdm.tqdm(
@@ -378,8 +382,8 @@ def main():
         aggregate_results.append(aggregate)
         all_raw.extend(raw)
 
-    table = ExperimentsTable(aggregate_results)
-    print(TypstRenderer(table).render_table())
+    table = ExperimentsTable(experiments=aggregate_results)
+    print(TypstRenderer(experiments_table=table).render_table())
     plot_reliability(all_raw).show()
 
 

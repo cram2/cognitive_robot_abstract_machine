@@ -44,7 +44,7 @@ from experiments.random_events_experiments.task_condition_survey.task_conditions
 # %% conditions outside the propositional algebra
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionNotFullyRead(DataclassException):
     """
     Raised when a condition containing a part the survey could not read is asked to be
@@ -71,7 +71,7 @@ class ConditionNotFullyRead(DataclassException):
 # %% representing a condition as a random event
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionEventTranslator:
     """
     Represents an EQL condition as a random event over one boolean variable per
@@ -93,7 +93,7 @@ class ConditionEventTranslator:
         one boolean variable per proposition is enough.
     """
 
-    def translate(self, condition: StatedTaskCondition) -> Event:
+    def translate(self, *, condition: StatedTaskCondition) -> Event:
         """
         :param condition: The condition to represent.
         :return: The event holding exactly where the condition holds.
@@ -103,18 +103,18 @@ class ConditionEventTranslator:
         unread = condition.unread_parts()
         if unread:
             raise ConditionNotFullyRead(unread=", ".join(unread))
-        variables = self.variables_of(condition)
-        return self.event_of(condition.expression, variables)
+        variables = self.variables_of(condition=condition)
+        return self.event_of(expression=condition.expression, variables=variables)
 
-    def simple_set_count(self, condition: StatedTaskCondition) -> int:
+    def simple_set_count(self, *, condition: StatedTaskCondition) -> int:
         """
         :param condition: The condition to represent.
         :return: Number of terms the condition's disjunctive normal form needs.
         """
-        return len(self.translate(condition).simple_sets)
+        return len(self.translate(condition=condition).simple_sets)
 
     @staticmethod
-    def variables_of(condition: StatedTaskCondition) -> list[Symbolic]:
+    def variables_of(*, condition: StatedTaskCondition) -> list[Symbolic]:
         """
         :param condition: A propositional condition.
         :return: One boolean variable per proposition the condition states, in first
@@ -134,7 +134,7 @@ class ConditionEventTranslator:
         ]
 
     def event_of(
-        self, expression: SymbolicExpression, variables: list[Symbolic]
+        self, *, expression: SymbolicExpression, variables: list[Symbolic]
     ) -> Event:
         """
         :param expression: A propositional EQL condition.
@@ -142,34 +142,38 @@ class ConditionEventTranslator:
         :return: The event holding exactly where the condition holds.
         """
         if isinstance(expression, AND):
-            return self.event_of(expression.left, variables) & self.event_of(
-                expression.right, variables
-            )
+            return self.event_of(
+                expression=expression.left, variables=variables
+            ) & self.event_of(expression=expression.right, variables=variables)
         if isinstance(expression, OR):
-            return self.event_of(expression.left, variables) | self.event_of(
-                expression.right, variables
-            )
+            return self.event_of(
+                expression=expression.left, variables=variables
+            ) | self.event_of(expression=expression.right, variables=variables)
         if isinstance(expression, Not):
-            return self.event_of(expression._child_, variables).complement()
+            return self.event_of(
+                expression=expression._child_, variables=variables
+            ).complement()
         if isinstance(expression, QuantifiedConditional):
             raise WhereExpressionIsFirstOrder(where_expression=expression)
 
-        constant = ConstantCondition.stated_by(expression)
+        constant = ConstantCondition.stated_by(expression=expression)
         if constant is not None:
             return (
-                self.everything(variables)
+                self.everything(variables=variables)
                 if constant is ConstantCondition.ALWAYS
-                else self.nothing(variables)
+                else self.nothing(variables=variables)
             )
 
-        proposition = StatedProposition.stated_by(expression)
+        proposition = StatedProposition.stated_by(expression=expression)
         if proposition is not None:
-            return self.proposition_holds(proposition.variable_name, variables)
+            return self.proposition_holds(
+                variable_name=proposition.variable_name, variables=variables
+            )
 
         raise ConditionNotFullyRead(unread=type(expression).__name__)
 
     @staticmethod
-    def proposition_holds(variable_name: str, variables: list[Symbolic]) -> Event:
+    def proposition_holds(*, variable_name: str, variables: list[Symbolic]) -> Event:
         """
         :param variable_name: What the proposition constrains.
         :param variables: The variables the event is represented over.
@@ -187,7 +191,7 @@ class ConditionEventTranslator:
         ).as_composite_set()
 
     @staticmethod
-    def everything(variables: list[Symbolic]) -> Event:
+    def everything(*, variables: list[Symbolic]) -> Event:
         """
         :param variables: The variables the event is represented over.
         :return: The event holding everywhere, the identity of intersection.
@@ -197,9 +201,9 @@ class ConditionEventTranslator:
         ).as_composite_set()
 
     @classmethod
-    def nothing(cls, variables: list[Symbolic]) -> Event:
+    def nothing(cls, *, variables: list[Symbolic]) -> Event:
         """
         :param variables: The variables the event is represented over.
         :return: The event holding nowhere, the identity of union.
         """
-        return cls.everything(variables).complement()
+        return cls.everything(variables=variables).complement()

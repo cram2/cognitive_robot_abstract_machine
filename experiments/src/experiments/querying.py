@@ -75,7 +75,7 @@ from cramph.statechart import Statechart
 _DATABASE_PATH = Path(__file__).parent / "querying.db"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BehaviourQuery:
     """
     A natural-language question paired with the EQL query that answers it.
@@ -103,7 +103,7 @@ class BehaviourQuery:
         return f"BehaviourQuery({self.question!r})"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BehaviourQueryResult(ExperimentResult):
     """
     One row of the behaviour-query experiment table.
@@ -554,7 +554,7 @@ def run_experiment(
                 sql_number_of_results=sql_count,
             )
         )
-    return ExperimentsTable(rows)
+    return ExperimentsTable(experiments=rows)
 
 
 # ---------------------------------------------------------------------------
@@ -607,7 +607,7 @@ def main() -> None:
         session.close()
         engine.dispose()
 
-    print(TypstRenderer(table).render_table())
+    print(TypstRenderer(experiments_table=table).render_table())
 
 
 if __name__ == "__main__":
