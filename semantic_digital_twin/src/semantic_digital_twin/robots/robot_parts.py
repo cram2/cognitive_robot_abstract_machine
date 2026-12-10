@@ -36,7 +36,7 @@ from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
 from semantic_digital_twin.collision_checking.collision_spheres import (
-    RobotCollisionSpheres,
+    SRDFCollisionSpheres,
 )
 from semantic_digital_twin.datastructures.camera_model import (
     CameraModel,
@@ -118,7 +118,6 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedom,
 )
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
-from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.geometry import (
     Scale,
     VolumetricBoundingBox,
@@ -1424,7 +1423,7 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
     @classproperty
     def srdf_file(cls) -> Path | None:
         """
-        :return: The SRDF file holding the :class:`RobotCollisionSpheres` of this robot,
+        :return: The SRDF file holding the collision spheres of this robot,
             which its links are given when it is created, or None if no spheres are
             saved for it.
         """
@@ -1437,15 +1436,9 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         """
         if self.srdf_file is None:
             return
-        saved_spheres = RobotCollisionSpheres.from_srdf(path=self.srdf_file)
-        for link_name, spheres in saved_spheres.spheres_of_links.items():
-            self._world.get_body_in_branch_by_name(
-                branch_root=self.root, name=link_name
-            ).update_collision_spheres(
-                collision_spheres=ShapeCollection(
-                    shapes=[sphere.to_sphere() for sphere in spheres]
-                )
-            )
+        SRDFCollisionSpheres(srdf_file=self.srdf_file).load_collision_spheres(
+            bodies=self.bodies
+        )
 
     @classmethod
     def from_description(cls) -> Self:

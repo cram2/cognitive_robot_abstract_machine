@@ -50,7 +50,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
 )
 from semantic_digital_twin.collision_checking.collision_spheres import (
-    RobotCollisionSpheres,
+    SRDFCollisionSpheres,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
@@ -106,12 +106,6 @@ class SelfCollisionMatrixInterface:
     """
     SelfCollisionMatrixRule instance for computing self-collision matrix.
     """
-    collision_spheres: RobotCollisionSpheres = field(
-        init=False, default_factory=RobotCollisionSpheres
-    )
-    """
-    The spheres of the SRDF file loaded last, which are saved with the matrix.
-    """
     robot: AbstractRobot = field(init=False)
     """
     MinimalRobot instance for computing self-collision matrix.
@@ -133,7 +127,6 @@ class SelfCollisionMatrixInterface:
         """
         robot_world = URDFParser.from_file(file_path=urdf_path).create_world()
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
-        self.collision_spheres = RobotCollisionSpheres()
         with self.world.modify_world():
             self.world.clear()
             self.world.add_body(body=(map_body := Body(name=PrefixedName(name="map"))))
@@ -222,7 +215,10 @@ class SelfCollisionMatrixInterface:
 
         :param srdf_path: The SRDF file that holds them.
         """
-        self.collision_spheres = RobotCollisionSpheres.from_srdf(path=Path(srdf_path))
+        with self.world.modify_world():
+            SRDFCollisionSpheres(srdf_file=Path(srdf_path)).load_collision_spheres(
+                bodies=self.robot.bodies
+            )
         self.self_collision_matrix_rule = SelfCollisionMatrixRule.from_collision_srdf(
             file_path=srdf_path, world=self.world
         )
@@ -243,7 +239,9 @@ class SelfCollisionMatrixInterface:
         self.self_collision_matrix_rule.save_self_collision_matrix(
             robot_name=self.robot.name.name, file_name=file_path
         )
-        self.collision_spheres.save_to_srdf(path=Path(file_path))
+        SRDFCollisionSpheres(srdf_file=Path(file_path)).save_collision_spheres(
+            bodies=self.robot.bodies
+        )
 
     def _sync_reasons_to_collision_pairs(self):
         """
