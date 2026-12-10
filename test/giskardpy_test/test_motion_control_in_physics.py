@@ -1,6 +1,6 @@
 """
-Motion control of a world a physics moves, which leaves every degree of freedom outside
-the robots to the physics.
+Motion control of a world a physics moves, which leaves every joint without a servo
+outside the robots to the physics.
 """
 
 from __future__ import annotations

@@ -4445,6 +4445,13 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     drift apart while an obstacle holds the joint back.
     """
 
+    physics_moves_environment_joints: bool = False
+    """
+    Whether only the physics moves the joints without an actuator outside the robots,
+    such as a door hinge, so a position the world gives them is not written into the
+    simulation but replaced by the physics' own on the next read back.
+    """
+
     def __post_init__(self):
         super().__post_init__()
         self.simulator.read_data_from_simulator = self._sim_to_world
@@ -4620,16 +4627,8 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     ) -> None:
         """
         Push ``world.state`` into ``_mj_data.qpos`` for every joint-backed
-        connection whose DoF values differ from ``previous_positions``.
-
-        ``_model_lock`` is what serialises access to ``_mj_data`` against the
-        physics thread, and holding it here is not just about torn reads: the
-        model integrates with RK4, and ``mj_step`` writes the integrated qpos
-        back from state it saved at the top of the step, so a write that lands
-        mid-step is overwritten and vanishes. The body then simply carries on
-        from its old pose, with nothing raised anywhere. Acquired inside
-        ``_world_lock`` to match the order ``modify_world`` already
-        establishes.
+        connection whose DoF values differ from ``previous_positions``, except a
+        joint :attr:`physics_moves_environment_joints` leaves to the physics.
 
         :param positions: The current ``world.state`` positions.
         :param previous_positions: The positions as of the last notification,
@@ -4637,6 +4636,13 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         """
         state_index = self._world.state._index
         actuator_name_by_dof_id = self._actuator_names_by_degree_of_freedom()
+        robot_bodies = (
+            self._world.robot_body_to_robot_mapping
+            if self.physics_moves_environment_joints
+            else {}
+        )
+        # The integrator overwrites a qpos write that lands mid-step, so the write holds
+        # the model lock, taken inside the world lock in the order modify_world uses.
         with self.simulator._model_lock:
             for joint_backed in self._joint_backed_connections():
                 connection = joint_backed.connection
@@ -4653,6 +4659,11 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                         # An actuated joint is commanded by
                         # :meth:`_command_actuators` instead.
                         if connection.raw_dof.id in actuator_name_by_dof_id:
+                            continue
+                        if (
+                            self.physics_moves_environment_joints
+                            and connection.child not in robot_bodies
+                        ):
                             continue
                         self._write_1dof_to_qpos(
                             connection=connection,
@@ -5219,12 +5230,15 @@ class MujocoSim(MultiSim):
 
         Every servo is handed the position its joint currently holds in the world, so
         nothing rushes towards zero the moment the physics starts.
+        Only the physics moves the environment's joints, see
+        :attr:`MujocoSynchronizer.physics_moves_environment_joints`.
 
         :raises SimulationAlreadyRunningError: If the simulation is already running.
         """
         if self.simulator.state == SimulatorState.RUNNING:
             raise SimulationAlreadyRunningError(world_name=self.world.root.name.name)
         self.synchronizer.sync_rate_hz = MujocoSynchronizer.UNTHROTTLED_SYNC_RATE_HZ
+        self.synchronizer.physics_moves_environment_joints = True
         self.simulator.start(simulate_in_thread=False, render_in_thread=False)
         self.synchronizer.command_actuators_from_world_state()
 
