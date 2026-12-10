@@ -226,7 +226,9 @@ def grasp_actions_in(pick: PickUpAction) -> list[TouchesTheSupportOfItsGrasp]:
 # %% when the grasp is changed
 
 
-def test_a_grasp_reaching_into_the_support_ends_with_the_fingers_on_it(pr2_at_a_table):
+def test_a_grasp_reaching_into_the_support_ends_with_the_fingers_just_above_it(
+    pr2_at_a_table,
+):
     world, pr2, extensions = pr2_at_a_table
     arm = left_or_only_arm(pr2)
     low = bar(world, height=LOW_BAR)
@@ -238,7 +240,7 @@ def test_a_grasp_reaching_into_the_support_ends_with_the_fingers_on_it(pr2_at_a_
     for action in grasp_actions_in(pick):
         assert lowest_finger_point_at_the_grasp(
             arm, action.grasp_candidate
-        ) == pytest.approx(TABLE_HEIGHT - 0.001, abs=DEPTH_TOLERANCE)
+        ) == pytest.approx(TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE)
 
 
 def test_the_table_a_robot_is_bolted_onto_is_a_support_its_fingers_stop_at(
@@ -270,7 +272,7 @@ def test_the_table_a_robot_is_bolted_onto_is_a_support_its_fingers_stop_at(
 
     assert pick.support_the_fingers_touch is table
     assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
-        tracy.table.top_z - 0.001, abs=DEPTH_TOLERANCE
+        tracy.table.top_z + 0.0005, abs=DEPTH_TOLERANCE
     )
 
 
@@ -289,7 +291,9 @@ def test_a_grasp_raised_to_the_support_still_comes_straight_down(pr2_at_a_table)
     assert raised[2, 3] > planned[2, 3]
 
 
-def test_the_press_in_sets_how_deep_the_fingers_end_below_the_support(pr2_at_a_table):
+def test_the_fingertip_clearance_sets_how_far_above_the_support_the_fingers_stop(
+    pr2_at_a_table,
+):
     world, pr2, extensions = pr2_at_a_table
     arm = left_or_only_arm(pr2)
     low = bar(world, height=LOW_BAR)
@@ -298,11 +302,11 @@ def test_the_press_in_sets_how_deep_the_fingers_end_below_the_support(pr2_at_a_t
         extensions,
         from_above(low, height=LOW_BAR),
         arm,
-        GraspAtTheSupport(press_in=0.003),
+        GraspAtTheSupport(fingertip_clearance=0.003),
     )
 
     assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
-        TABLE_HEIGHT - 0.003, abs=DEPTH_TOLERANCE
+        TABLE_HEIGHT + 0.003, abs=DEPTH_TOLERANCE
     )
 
 
@@ -315,7 +319,7 @@ def test_a_slanted_approach_within_the_limit_is_raised_along_itself(pr2_at_a_tab
     pick = pick_up_rewritten(extensions, grasp, arm, GraspAtTheSupport())
 
     assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
-        TABLE_HEIGHT - 0.001, abs=DEPTH_TOLERANCE
+        TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE
     )
     raised = pick.grasp_candidate.grasp_pose.to_np()
     planned = grasp.grasp_pose.to_np()
@@ -392,7 +396,7 @@ def test_a_grasp_holding_little_of_the_object_is_still_tried(pr2_at_a_table):
     )
 
     assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
-        TABLE_HEIGHT - 0.001, abs=DEPTH_TOLERANCE
+        TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE
     )
 
 
@@ -425,7 +429,7 @@ def test_a_grasp_holding_at_least_the_minimum_grip_depth_is_raised(pr2_at_a_tabl
     )
 
     assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
-        TABLE_HEIGHT - 0.001, abs=DEPTH_TOLERANCE
+        TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE
     )
 
 

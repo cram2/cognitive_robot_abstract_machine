@@ -694,14 +694,17 @@ class GraspGeometry:
             vertices.append(mesh.vertices)
         return np.concatenate(vertices)
 
-    def overreach(self, *, press_in: float) -> float:
+    def overreach(self, *, fingertip_clearance: float) -> float:
         """
-        :param press_in: How far below the object's underside the fingers may end.
+        :param fingertip_clearance: How far above the object's underside the fingers
+            end.
         :return: How far the lowest finger point ends below that, in metres; negative
             where it ends above.
         """
         return float(
-            self.object_points[:, 2].min() - press_in - self.finger_points[:, 2].min()
+            self.object_points[:, 2].min()
+            + fingertip_clearance
+            - self.finger_points[:, 2].min()
         )
 
     @property
@@ -741,9 +744,10 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
     whole gripper touching anything.
     """
 
-    press_in: float = 0.001
+    fingertip_clearance: float = 0.0005
     """
-    How far below the object's underside the lowest finger point ends, in metres.
+    How far above the object's underside the lowest finger point ends, in metres, so the
+    fingers close without dragging along the support.
     """
 
     max_approach_angle: float = np.pi / 6
@@ -761,8 +765,9 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
     @classproperty
     def depth_tolerance(cls) -> float:
         """
-        How far, in metres, the fingers may end above :attr:`press_in` and still count
-        as standing on the support, so a grasp already stopped there is kept.
+        How far, in metres, the fingers may end above :attr:`fingertip_clearance` and
+        still count as standing on the support, so a grasp already stopped there is
+        kept.
         """
         return 1e-4
 
@@ -776,7 +781,10 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
         )
         if geometry.approach_angle > self.max_approach_angle:
             return False
-        if geometry.overreach(press_in=self.press_in) < -self.depth_tolerance:
+        if (
+            geometry.overreach(fingertip_clearance=self.fingertip_clearance)
+            < -self.depth_tolerance
+        ):
             return False
         return self.support_body(graspable=graspable, gripper=gripper) is not None
 
@@ -785,7 +793,7 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             grasp_candidate=plan_node.grasp_candidate,
             gripper=plan_node.arm.end_effector,
         )
-        overreach = geometry.overreach(press_in=self.press_in)
+        overreach = geometry.overreach(fingertip_clearance=self.fingertip_clearance)
         if overreach > 0:
             raised = GraspGeometry(
                 grasp_candidate=geometry.raised_grasp(height=overreach),
