@@ -1747,7 +1747,6 @@ class World(HasSimulatorProperties, EuclideanSpace):
             name=name, world_entity_iterable=self.degrees_of_freedom
         )
 
-    @memoize
     def get_parent_connection_by_child_id(self, *, child_id: UUID) -> Connection:
         """
         :param child_id: The id of an entity of this world.
@@ -2329,8 +2328,8 @@ class World(HasSimulatorProperties, EuclideanSpace):
         """
         Move ``branch_root`` with its parent connection under ``new_parent``, keeping
         the branch's world pose; a no-op if it already is a child of ``new_parent``. The
-        connection stays the same object with the same degrees of freedom, and its id
-        follows the new parent. A :class:`Connection6DoF` is given that pose as origin.
+        connection keeps its degrees of freedom at their positions, and its id follows
+        the new parent; those of a :class:`Connection6DoF` come to rest.
 
         :param branch_root: The root of the branch to be moved.
         :param new_parent: The new parent of the branch.
@@ -2354,28 +2353,17 @@ class World(HasSimulatorProperties, EuclideanSpace):
             self.update_forward_kinematics()
 
         connection = branch_root.parent_connection
-
-        if isinstance(connection, Connection6DoF):
-            new_parent_T_branch_root = self.compute_forward_kinematics(
-                root=new_parent,
-                tip=branch_root,
-                enable_unsafe_inside_world_block=enable_unsafe_inside_world_block,
-            )
-            # The pose lives entirely in the degrees of freedom, so the connection sits
-            # right on the new parent and the offset below is set from it afterwards.
-            new_parent_T_connection = HomogeneousTransformationMatrix3Dimensional()
-        else:
-            # Relocate the connection frame so the branch keeps its world pose.
-            new_parent_T_connection = HomogeneousTransformationMatrix3Dimensional(
-                (
-                    self.compute_forward_kinematics(
-                        root=new_parent,
-                        tip=connection.parent,
-                        enable_unsafe_inside_world_block=enable_unsafe_inside_world_block,
-                    )
-                    @ connection.parent_T_connection_expression
-                ).evaluate()
-            )
+        # Relocate the connection frame so the branch keeps its world pose.
+        new_parent_T_connection = HomogeneousTransformationMatrix3Dimensional(
+            (
+                self.compute_forward_kinematics(
+                    root=new_parent,
+                    tip=connection.parent,
+                    enable_unsafe_inside_world_block=enable_unsafe_inside_world_block,
+                )
+                @ connection.parent_T_connection_expression
+            ).evaluate()
+        )
         with self.modify_world():
             self._move_connection(
                 connection=connection,
@@ -2384,9 +2372,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
             )
 
         if isinstance(connection, Connection6DoF):
-            connection.origin = new_parent_T_branch_root
-            # The degrees of freedom describe the pose relative to the old parent, so any
-            # motion they still carry is meaningless under the new one.
+            # A leftover velocity would make the branch drift away from its new parent.
             for degree_of_freedom in connection.passive_dofs:
                 self.state[degree_of_freedom.id].velocity = 0
                 self.state[degree_of_freedom.id].acceleration = 0

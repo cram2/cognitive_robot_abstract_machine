@@ -283,9 +283,12 @@ class AddConnectionModification(
         """
         :return: :attr:`connection` under :attr:`original_parent` at
             :attr:`original_parent_T_connection`, with every other change made to it
-            since; the connection itself if it was never moved away.
+            since; the connection itself if it is still where it was added.
         """
-        if self.connection.parent.id == self.original_parent.id:
+        if self.connection.parent.id == self.original_parent.id and np.allclose(
+            self.connection.parent_T_connection_expression.to_np(),
+            self.original_parent_T_connection.to_np(),
+        ):
             return self.connection
         return self.connection.copy_with_new_parent(
             new_parent=self.original_parent,

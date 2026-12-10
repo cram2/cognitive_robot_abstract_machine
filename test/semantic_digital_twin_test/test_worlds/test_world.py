@@ -2733,6 +2733,22 @@ def test_move_branch_keeps_world_state_array_identity():
     assert world.state._data is state_data_before_move
 
 
+def test_rolling_back_a_move_returns_a_free_floating_branch_to_its_pose():
+    """
+    Rolling back the move of a free-floating branch puts it where it was, not at the
+    pose its degrees of freedom hold relative to the new parent.
+    """
+    world, free_child, new_parent = create_world_with_free_floating_child()
+    global_pose = free_child.global_transform.to_np()
+    version = world.get_world_model_manager().version
+
+    with world.modify_world():
+        world.move_branch(branch_root=free_child, new_parent=new_parent)
+    world.rollback_to_version(version=version)
+
+    np.testing.assert_allclose(free_child.global_transform.to_np(), global_pose)
+
+
 def test_move_branch_resets_free_connection_derivatives():
     """
     move_branch leaves the re-used degrees of freedom without any residual motion.
@@ -3380,6 +3396,60 @@ def test_a_world_with_a_moved_branch_replays_from_its_history(world_setup):
         world.move_branch(branch_root=r2, new_parent=bf)
 
     assert_rebuilds_to_same_structure(world, World(name="other"))
+
+
+def test_rolling_back_a_block_that_moves_a_replaced_connection_again(world_setup):
+    """
+    A block may move a branch, replace the connection above it and move it again; its
+    rollback moves each of the two connections, not the one it looked up first.
+    """
+    world, l1, l2, bf, r1, r2 = world_setup
+    connection = r2.parent_connection
+    version = world.get_world_model_manager().version
+
+    with world.modify_world():
+        world.move_branch(
+            branch_root=r2, new_parent=bf, enable_unsafe_inside_world_block=True
+        )
+        world.remove_connection(connection=connection)
+        world.add_connection(connection=FixedConnection(parent=l1, child=r2))
+        world.move_branch(
+            branch_root=r2, new_parent=l2, enable_unsafe_inside_world_block=True
+        )
+    world.rollback_to_version(version=version)
+
+    assert r2.parent_connection is connection
+    assert connection.parent is r1
+
+
+def test_a_connection_moved_away_and_back_is_replayed_with_its_original_offset(
+    world_setup,
+):
+    """
+    A connection that returns to the parent it was added under, at another offset, is
+    still added at the offset it was added with; the later moves set the new one.
+    """
+    world, l1, l2, bf, r1, r2 = world_setup
+    parent_T_connection = r1.parent_connection.parent_T_connection_expression.to_np()
+    [add] = [
+        modification
+        for block in world.modification_history
+        for modification in block
+        if isinstance(modification, AddConnectionModification)
+        and modification.connection.child is r1
+    ]
+    with world.modify_world():
+        world.move_branch(branch_root=r1, new_parent=l2)
+    [degree_of_freedom] = l2.parent_connection.dofs
+    world.state[degree_of_freedom.id].position = 0.7
+    world.notify_state_change()
+    with world.modify_world():
+        world.move_branch(branch_root=r1, new_parent=bf)
+
+    np.testing.assert_allclose(
+        add.connection_as_added().parent_T_connection_expression.to_np(),
+        parent_T_connection,
+    )
 
 
 # %% moving a branch keeps both worlds replayable
