@@ -105,14 +105,14 @@ def test_values_past_each_requirement_on_its_safe_side_leave_nothing_unmet(tmp_p
     past["FRAGMENT_LIFETIME"] = TUNED["FRAGMENT_LIFETIME"] - 1
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **past)
 
-    assert LargeMessageReceiver(machine).unmet_requirements().tolist() == []
+    assert LargeMessageReceiver(machine=machine).unmet_requirements().tolist() == []
 
 
 def test_a_setting_one_below_its_required_value_is_unmet(tmp_path):
     lowered = {**TUNED, "DEVICE_BACKLOG": TUNED["DEVICE_BACKLOG"] - 1}
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **lowered)
 
-    assert LargeMessageReceiver(machine).unmet_requirements().tolist() == [
+    assert LargeMessageReceiver(machine=machine).unmet_requirements().tolist() == [
         requirement_for(KernelSetting.DEVICE_BACKLOG)
     ]
 
@@ -121,7 +121,7 @@ def test_a_fragment_lifetime_one_above_its_required_value_is_unmet(tmp_path):
     raised = {**TUNED, "FRAGMENT_LIFETIME": TUNED["FRAGMENT_LIFETIME"] + 1}
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **raised)
 
-    assert LargeMessageReceiver(machine).unmet_requirements().tolist() == [
+    assert LargeMessageReceiver(machine=machine).unmet_requirements().tolist() == [
         requirement_for(KernelSetting.FRAGMENT_LIFETIME)
     ]
 
@@ -138,13 +138,16 @@ def test_the_default_route_names_the_interface_it_leaves_over(tmp_path):
 def test_an_interface_with_no_wireless_entry_is_wired(tmp_path):
     machine = build_machine(tmp_path, WIRED_ROUTE, wireless=False, **TUNED)
 
-    assert not machine.is_wireless("eth0")
+    assert not machine.is_wireless(interface="eth0")
 
 
 def test_a_setting_is_read_as_the_number_the_kernel_reports(tmp_path):
     machine = build_machine(tmp_path, WIRED_ROUTE, wireless=False, **TUNED)
 
-    assert machine.read(KernelSetting.FRAGMENT_LIFETIME) == TUNED["FRAGMENT_LIFETIME"]
+    assert (
+        machine.read(setting=KernelSetting.FRAGMENT_LIFETIME)
+        == TUNED["FRAGMENT_LIFETIME"]
+    )
 
 
 # %% the check
@@ -155,7 +158,9 @@ def test_stock_limits_are_reported_as_unmet(tmp_path):
 
     unmet = {
         requirement.setting
-        for requirement in LargeMessageReceiver(machine).unmet_requirements().tolist()
+        for requirement in LargeMessageReceiver(machine=machine)
+        .unmet_requirements()
+        .tolist()
     }
 
     assert unmet == {
@@ -167,32 +172,32 @@ def test_stock_limits_are_reported_as_unmet(tmp_path):
 def test_tuned_limits_leave_nothing_unmet(tmp_path):
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **TUNED)
 
-    assert LargeMessageReceiver(machine).unmet_requirements().tolist() == []
+    assert LargeMessageReceiver(machine=machine).unmet_requirements().tolist() == []
 
 
 def test_a_wireless_machine_with_stock_limits_is_refused(tmp_path):
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **UNTUNED)
 
     with pytest.raises(LargeMessagesCannotArrive):
-        LargeMessageReceiver(machine).check_messages_can_arrive()
+        LargeMessageReceiver(machine=machine).check_messages_can_arrive()
 
 
 def test_a_wired_machine_is_left_alone_whatever_its_limits(tmp_path):
     machine = build_machine(tmp_path, WIRED_ROUTE, wireless=False, **UNTUNED)
 
-    LargeMessageReceiver(machine).check_messages_can_arrive()
+    LargeMessageReceiver(machine=machine).check_messages_can_arrive()
 
 
 def test_a_tuned_wireless_machine_is_allowed_through(tmp_path):
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **TUNED)
 
-    LargeMessageReceiver(machine).check_messages_can_arrive()
+    LargeMessageReceiver(machine=machine).check_messages_can_arrive()
 
 
 def test_the_refusal_names_the_command_that_raises_the_limits(tmp_path):
     machine = build_machine(tmp_path, WIRELESS_ROUTE, wireless=True, **UNTUNED)
 
-    receiver = LargeMessageReceiver(machine)
+    receiver = LargeMessageReceiver(machine=machine)
 
     with pytest.raises(LargeMessagesCannotArrive) as refusal:
         receiver.check_messages_can_arrive()

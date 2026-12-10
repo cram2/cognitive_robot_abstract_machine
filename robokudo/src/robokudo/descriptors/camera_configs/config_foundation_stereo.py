@@ -5,11 +5,11 @@ Topic defaults for an external FoundationStereo ROS depth producer.
 from __future__ import annotations
 
 # %% Imports
-
 from dataclasses import dataclass
 from enum import StrEnum
 
 from krrood.patterns.classproperty import classproperty
+
 from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 
 # %% FoundationStereo source

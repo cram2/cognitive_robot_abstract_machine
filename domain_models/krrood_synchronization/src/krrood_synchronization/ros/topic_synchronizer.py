@@ -30,20 +30,18 @@ from krrood_synchronization.messages import (
     MessageOrigin,
     ReceivedMessage,
     Sender,
-    StreamPosition,
 )
 from krrood_synchronization.ros.exceptions import SynchronizerNotConnectedError
 from krrood_synchronization.stream_participants import (
     LostMessages,
-    StreamPublisher,
-    StreamReceiver,
+    StreamParticipant,
 )
 
 # %% the synchronizer
 
 
 @dataclass(kw_only=True)
-class TopicSynchronizer(StreamPublisher, StreamReceiver, ABC):
+class TopicSynchronizer(StreamParticipant, ABC):
     """
     Publishes the changes of one copy of a model on a ROS topic as json, and hands the
     messages of the other copies on that topic to :meth:`_handle_received_message`.
@@ -258,17 +256,6 @@ class TopicSynchronizer(StreamPublisher, StreamReceiver, ABC):
             f"from the one of the publisher.",
             throttle_duration_sec=warning_throttle_period,
         )
-
-    @property
-    def contained_positions(self) -> list[StreamPosition]:
-        """
-        The position of the last change of each publisher this copy contains: its own
-        publications and what it applied of the others.
-        """
-        positions = self.applied_positions
-        if self.published_sequence_number > 0:
-            positions.append(self.latest_published_position)
-        return positions
 
     # %% closing
 

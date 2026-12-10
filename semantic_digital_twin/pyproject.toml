@@ -39,6 +39,7 @@ dependencies = [
     "embreex",  # Hardware acceleration for trimesh raycasting
     "rtree",  # For spatial indexing in trimesh
     "xxhash",  # Fast hashing for trimesh, which hashes meshes to check its caches
+    "fast_simplification",  # trimesh's decimation, for meshes over MuJoCo's face limit
     "krrood-random-events>=26.11.0",
     "plotly",
     "pathlib",

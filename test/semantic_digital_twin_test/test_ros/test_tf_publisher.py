@@ -144,13 +144,13 @@ def test_tf_publisher_ignore_robot(rclpy_node, pr2_world_copy):
 def test_tf_publisher_kitchen(rclpy_node, pr2_apartment_world, ros_publishers):
     tf_wrapper = TFWrapper(node=rclpy_node)
     tf_publisher = ros_publishers.adopt(
-        TFPublisher(
+        publisher=TFPublisher(
             node=rclpy_node,
             _world=pr2_apartment_world,
         )
     )
     ros_publishers.adopt(
-        VizMarkerPublisher(_world=pr2_apartment_world, node=rclpy_node)
+        publisher=VizMarkerPublisher(_world=pr2_apartment_world, node=rclpy_node)
     )
 
     milk = pr2_apartment_world.get_kinematic_structure_entities_by_name(
@@ -435,7 +435,9 @@ def test_only_moving_transforms_are_republished_on_a_state_change(
 ) -> None:
     world, fixed, moving = world_with_a_fixed_and_a_moving_body()
 
-    tf_publisher = ros_publishers.adopt(TFPublisher(node=rclpy_node, _world=world))
+    tf_publisher = ros_publishers.adopt(
+        publisher=TFPublisher(node=rclpy_node, _world=world)
+    )
 
     assert {
         transform.child_frame_id
@@ -447,7 +449,7 @@ def test_a_listener_joining_later_still_receives_the_fixed_transforms(
     rclpy_node, ros_publishers
 ) -> None:
     world, fixed, moving = world_with_a_fixed_and_a_moving_body()
-    ros_publishers.adopt(TFPublisher(node=rclpy_node, _world=world))
+    ros_publishers.adopt(publisher=TFPublisher(node=rclpy_node, _world=world))
 
     tf_wrapper = TFWrapper(node=rclpy_node)
 
@@ -464,7 +466,7 @@ def test_a_fixed_body_added_later_reaches_a_listener_joining_afterwards(
     rclpy_node, ros_publishers
 ) -> None:
     world, fixed, moving = world_with_a_fixed_and_a_moving_body()
-    ros_publishers.adopt(TFPublisher(node=rclpy_node, _world=world))
+    ros_publishers.adopt(publisher=TFPublisher(node=rclpy_node, _world=world))
     shelf = attach_body(world, "shelf")
 
     tf_wrapper = TFWrapper(node=rclpy_node)
@@ -660,7 +662,7 @@ def test_a_body_named_after_a_path_keeps_its_slashes_in_its_frame(
             name=PrefixedName(name="Meshes/Assets/Chair/Actor_0003", prefix="clinic")
         )
         world.add_connection(connection=FixedConnection(parent=scene, child=chair))
-    ros_publishers.adopt(TFPublisher(node=rclpy_node, _world=world))
+    ros_publishers.adopt(publisher=TFPublisher(node=rclpy_node, _world=world))
 
     tf_wrapper = TFWrapper(node=rclpy_node)
 

@@ -5,7 +5,9 @@ relations between classes.
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
+from enum import StrEnum
 from dataclasses import dataclass
 
 from krrood.probabilistic_models.causal_structure.exceptions import UnknownGraphNode
@@ -16,7 +18,7 @@ from krrood.probabilistic_models.causal_structure.graph import (
     GraphEdge,
     GraphNode,
 )
-from typing_extensions import Iterable
+from typing_extensions import Any, Iterable
 
 from krrood.class_diagrams.class_diagram import (
     ClassDiagram,
@@ -51,19 +53,98 @@ class CausalEndpoint(ABC):
 
 
 @dataclass(kw_only=True, frozen=True)
-class AttributeEndpoint(CausalEndpoint):
+class FieldChainEndpoint(CausalEndpoint, ABC):
     """
-    An attribute reached from the class through a chain of fields.
+    A variable read from an instance of the class along a chain of fields.
+    """
+
+    fields: tuple[WrappedField, ...]
+    """
+    The fields from the class on, the first one declared by the class itself.
+    """
+
+    @staticmethod
+    def read_chain(*, instance: Any, fields: tuple[WrappedField, ...]) -> Any:
+        """
+        :param instance: An object.
+        :param fields: A chain of fields, the first one declared by the class of
+            ``instance`` and each next one by the class of the value before it.
+        :return: The value at the end of the chain: for the fields ``carton`` and
+            ``density``, ``instance.carton.density``.
+        """
+        reached = instance
+        for wrapped_field in fields:
+            # a field known only by its name can only be read with getattr
+            reached = getattr(reached, wrapped_field.name)
+        return reached
+
+    @staticmethod
+    def from_access_path(
+        *, class_diagram: ClassDiagram, access_path: Iterable[MappedVariable]
+    ) -> FieldChainEndpoint:
+        """
+        :param class_diagram: The diagram holding every class whose field the path
+            reads.
+        :param access_path: The steps of a symbolic attribute, from the class on.
+        :return: The value a property computes if the last step reads one, else the
+            attribute the steps reach.
+        """
+        steps = [step for step in access_path if isinstance(step, Attribute)]
+        last = steps[-1]
+        # a member known only by its name can only be looked up by it
+        member = inspect.getattr_static(last._owner_class_, last._attribute_name_, None)
+        if not isinstance(member, property):
+            return AttributeEndpoint.along(
+                class_diagram=class_diagram, access_path=steps
+            )
+        return PropertyEndpoint(
+            fields=AttributeEndpoint.along(
+                class_diagram=class_diagram, access_path=steps[:-1]
+            ).fields,
+            computed=member,
+        )
+
+    @abstractmethod
+    def read_value(self, *, instance: Any) -> Any:
+        """
+        :param instance: An instance of the class.
+        :return: The value of this variable for it.
+        """
+
+    @property
+    @abstractmethod
+    def variable_name(self) -> str:
+        """
+        :return: The name of the variable on the object that bears it.
+        """
+
+    @abstractmethod
+    def read_bearer(self, *, instance: Any) -> Any:
+        """
+        :param instance: An instance of the class.
+        :return: The object whose variable this is, reached from ``instance``.
+        """
+
+
+@dataclass(kw_only=True, frozen=True)
+class AttributeEndpoint(FieldChainEndpoint):
+    """
+    An attribute reached from the class through a chain of fields, the last one the
+    attribute itself.
 
     Through a field that holds a collection, it is that attribute of every part in the
     collection.
     """
 
-    fields: tuple[WrappedField, ...]
-    """
-    The fields from the class to the attribute, the first one declared by the class
-    itself.
-    """
+    def read_value(self, *, instance: Any) -> Any:
+        return self.read_chain(instance=instance, fields=self.fields)
+
+    @property
+    def variable_name(self) -> str:
+        return self.fields[-1].name
+
+    def read_bearer(self, *, instance: Any) -> Any:
+        return self.read_chain(instance=instance, fields=self.fields[:-1])
 
     @classmethod
     def along(
@@ -163,6 +244,70 @@ class PartClassCountEndpoint(AggregationStatisticEndpoint):
         return self.relation.count_name(part_class=self.part_class)
 
 
+@dataclass(kw_only=True, frozen=True)
+class PropertyEndpoint(FieldChainEndpoint):
+    """
+    A value a property computes rather than stores: of the class itself, or of the
+    object a chain of fields reaches from it.
+    """
+
+    fields: tuple[WrappedField, ...] = ()
+    """
+    The fields from the class to the object whose property computes the value, the first
+    one declared by the class itself; empty for a property of the class.
+    """
+
+    computed: property
+    """
+    The property computing the value.
+    """
+
+    @property
+    def name(self) -> str:
+        owner = (
+            self.fields[0].clazz.name
+            if self.fields
+            else self.computed.fget.__qualname__.split(".")[0]
+        )
+        return ".".join(
+            [owner]
+            + [wrapped_field.name for wrapped_field in self.fields]
+            + [self.computed.fget.__name__]
+        )
+
+    def read_value(self, *, instance: Any) -> Any:
+        """
+        :return: What the property named as :attr:`computed` computes for the object
+            :attr:`fields` reach from ``instance``, as that object's class computes it.
+        """
+        # a property known only by its name can only be read with getattr
+        return getattr(self.read_bearer(instance=instance), self.variable_name)
+
+    @property
+    def variable_name(self) -> str:
+        return self.computed.fget.__name__
+
+    def read_bearer(self, *, instance: Any) -> Any:
+        return self.read_chain(instance=instance, fields=self.fields)
+
+
+@dataclass(kw_only=True, frozen=True)
+class OutcomeEndpoint(CausalEndpoint):
+    """
+    An outcome of running the class, such as whether an action kept the object it
+    grasped.
+    """
+
+    outcome: StrEnum
+    """
+    The outcome, a member of the enumeration of the class's outcomes.
+    """
+
+    @property
+    def name(self) -> str:
+        return self.outcome.value
+
+
 # %% the relation
 
 
@@ -198,6 +343,59 @@ class CausalRelation(ClassRelation):
     The name of the collection whose table the relation was learned from, for a
     structure learned one graph per collection; ``None`` for the class table.
     """
+
+    @classmethod
+    def directed(
+        cls, *, owner: WrappedClass, cause: CausalEndpoint, effect: CausalEndpoint
+    ) -> CausalRelation:
+        """
+        :param owner: The class whose variables the relation connects.
+        :param cause: The variable that acts on ``effect``.
+        :param effect: The variable it acts on.
+        :return: The relation that ``cause`` causes ``effect``.
+        """
+        return cls(
+            source=owner,
+            target=owner,
+            first=cause,
+            second=effect,
+            mark_at_first=EdgeMark.TAIL,
+            mark_at_second=EdgeMark.ARROW,
+        )
+
+    @classmethod
+    def between(
+        cls,
+        *,
+        class_diagram: ClassDiagram,
+        cause: Attribute,
+        effect: Attribute | StrEnum,
+    ) -> CausalRelation:
+        """
+        :param class_diagram: The diagram holding every class whose field the
+            attributes read.
+        :param cause: A symbolic attribute of a variable of the class, as an entity
+            query reads it.
+        :param effect: Another symbolic attribute of that variable, or an outcome of
+            running the class.
+        :return: The relation that ``cause`` causes ``effect``.
+        """
+        owner = class_diagram.get_wrapped_class(
+            clazz=cause._access_path_[0]._owner_class_
+        )
+        return cls.directed(
+            owner=owner,
+            cause=FieldChainEndpoint.from_access_path(
+                class_diagram=class_diagram, access_path=cause._access_path_
+            ),
+            effect=(
+                OutcomeEndpoint(outcome=effect)
+                if isinstance(effect, StrEnum)
+                else FieldChainEndpoint.from_access_path(
+                    class_diagram=class_diagram, access_path=effect._access_path_
+                )
+            ),
+        )
 
     def edge_among(self, *, node_of: dict[str, GraphNode]) -> GraphEdge:
         """

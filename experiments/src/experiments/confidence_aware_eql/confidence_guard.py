@@ -29,14 +29,16 @@ from typing_extensions import Any, Iterator
 from experiments.confidence_aware_eql.confidence_model import ConfidenceModel
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnfamiliarInstanceError(DataclassException):
     """
     Raised when a rule concludes on an instance the confidence model judges unfamiliar.
     """
 
     instance: Any
-    """The instance a rule's conclusion bound that was judged unfamiliar."""
+    """
+    The instance a rule's conclusion bound that was judged unfamiliar.
+    """
 
     log_likelihood: float
     """
@@ -44,7 +46,9 @@ class UnfamiliarInstanceError(DataclassException):
     """
 
     threshold: float
-    """The familiarity threshold the log-likelihood fell below."""
+    """
+    The familiarity threshold the log-likelihood fell below.
+    """
 
     def error_message(self) -> str:
         return (
@@ -56,7 +60,7 @@ class UnfamiliarInstanceError(DataclassException):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConfidenceGuardObserver(EvaluationObserver):
     """
     Raises :class:`UnfamiliarInstanceError` for any conclusion bound to an unfamiliar
@@ -64,7 +68,9 @@ class ConfidenceGuardObserver(EvaluationObserver):
     """
 
     confidence_model: ConfidenceModel
-    """The fitted confidence model every concluded instance is checked against."""
+    """
+    The fitted confidence model every concluded instance is checked against.
+    """
 
     def on_conclusions_processed(
         self, *, expression: SymbolicExpression, result: OperationResult
@@ -81,10 +87,14 @@ class ConfidenceGuardObserver(EvaluationObserver):
             instance = result.bindings.get(conclusion.variable._id_)
             if instance is None:
                 continue
-            log_likelihood = self.confidence_model.log_likelihood_of(instance)
-            threshold = self.confidence_model.threshold_for(instance)
+            log_likelihood = self.confidence_model.log_likelihood_of(instance=instance)
+            threshold = self.confidence_model.threshold_for(instance=instance)
             if log_likelihood < threshold:
-                raise UnfamiliarInstanceError(instance, log_likelihood, threshold)
+                raise UnfamiliarInstanceError(
+                    instance=instance,
+                    log_likelihood=log_likelihood,
+                    threshold=threshold,
+                )
 
 
 def evaluate_with_confidence_guard(
@@ -108,7 +118,7 @@ def evaluate_with_confidence_guard(
     """
     previous_context = get_evaluation_context()
     context = create_default_evaluation_context()
-    context.observers.append(ConfidenceGuardObserver(confidence_model))
+    context.observers.append(ConfidenceGuardObserver(confidence_model=confidence_model))
     context.active_conditions_root.set_active_root_if_not_set(
         root=expression._conditions_root_, has_condition=expression._has_condition_
     )

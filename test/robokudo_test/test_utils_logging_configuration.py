@@ -9,7 +9,6 @@ import tempfile
 
 import pytest
 import yaml
-
 from robokudo.utils.logging_configuration import (
     DynamicCompactFormatter,
     configure_logging,

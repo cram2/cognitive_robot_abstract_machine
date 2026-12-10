@@ -51,6 +51,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Floor,
     Handle,
     Milk,
+    MilkCarton,
     Mug,
     Rim,
     ShapeSortingPiece,
@@ -589,6 +590,44 @@ def test_an_object_without_its_handle_is_grasped_as_it_offers_otherwise():
     for grasp in grasps:
         assert grasp.graspable is mug
     assert mug.grasped_part() is mug
+
+
+# %% grasping milk at its carton
+
+
+def _milk(*, in_a_carton: bool) -> Milk:
+    """
+    :param in_a_carton: Whether the milk is given the carton it is sold in.
+    :return: Milk on a body of its own, which it shares with its carton if it has one.
+    """
+    world = World.create_with_root_body(root_body_name="root")
+    with world.modify_world():
+        if not in_a_carton:
+            return Milk.create_with_new_body_in_world(name="milk", world=world)
+        carton = MilkCarton.create_with_new_body_in_world(name="carton", world=world)
+        milk = Milk(root=carton.root, carton=carton)
+        world.add_semantic_annotation(semantic_annotation=milk)
+    return milk
+
+
+def test_milk_is_grasped_at_its_carton():
+    milk = _milk(in_a_carton=True)
+
+    grasps = milk.grasp_candidates()
+
+    assert {grasp.graspable for grasp in grasps} == {milk.carton}
+
+
+def test_the_grasped_part_of_milk_is_its_carton():
+    milk = _milk(in_a_carton=True)
+
+    assert milk.grasped_part() is milk.carton
+
+
+def test_milk_without_a_carton_is_grasped_itself():
+    milk = _milk(in_a_carton=False)
+
+    assert milk.grasped_part() is milk
 
 
 def test_a_handle_is_grasped_along_its_bar_and_around_it_as_far_as_asked():

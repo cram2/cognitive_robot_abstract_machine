@@ -75,7 +75,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             [
                 ClearAnnotatorOutputs(),
                 CollectionReaderAnnotator(descriptor=cr_storage_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 FileWriter(),
                 WorldUpdatingAnnotator(),
             ]

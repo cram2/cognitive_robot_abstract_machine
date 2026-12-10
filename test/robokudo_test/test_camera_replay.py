@@ -7,22 +7,23 @@ from __future__ import annotations
 # %% Imports
 import json
 from dataclasses import dataclass, replace
-from typing_extensions import Any
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_mongodb_playback import MongoReplayMode
-from robokudo.exceptions import InvalidCameraObservation, CameraObservationMissing
+from robokudo.exceptions import CameraObservationMissing, InvalidCameraObservation
 from robokudo.io.cas_view_codecs import CameraObservationCodec, ViewPayload
+from robokudo.io.exceptions import RecordedViewMissing
 from robokudo.io.sensor_world import RecordedCameraWorld
 from robokudo.io.storage import Storage, StorageDocumentField
-from robokudo.io.exceptions import RecordedViewMissing
 from robokudo.io.storage_reader_interface import StorageReaderInterface
 from robokudo.types.camera import CameraObservation
-from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.adapters.ros.messages import WorldModelSnapshot
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
@@ -37,12 +38,10 @@ from semantic_digital_twin.datastructures.camera_resolution import CameraResolut
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
+from typing_extensions import Any
 
 # %% Recorded scene
 
@@ -404,7 +403,7 @@ def test_storage_reader_keeps_camera_identity_in_cas() -> None:
         }
 
     reader.storage = Mock(load_views_from_mongo_in_cas=Mock(side_effect=load_views))
-    reader.camera_config = Mock(
+    reader.camera_configuration = Mock(
         restore_annotations=False, replay_mode=MongoReplayMode.SENSOR_CONTEXT
     )
     cas = CAS()
@@ -423,7 +422,7 @@ def test_sensor_replay_skips_recorded_nonsensor_views() -> None:
     collection.find_one.return_value = Storage.encode_view_document(
         view_name=CASViews.COLOR_IMAGE, view_value=7
     )
-    storage.db = {Storage.VIEW_COLLECTION_NAME: collection}
+    storage.database = {Storage.VIEW_COLLECTION_NAME: collection}
     frame = {
         StorageDocumentField.VIEW_IDS: {
             CASViews.COLOR_IMAGE: 1,
@@ -451,7 +450,7 @@ def test_explicit_full_world_replay_restores_recorded_objects() -> None:
     reasoning_world = World()
     reader = StorageReaderInterface.__new__(StorageReaderInterface)
     reader._recorded_camera_id = None
-    reader.camera_config = Mock(
+    reader.camera_configuration = Mock(
         restore_annotations=False, replay_mode=MongoReplayMode.FULL_WORLD
     )
     frame = {
@@ -588,7 +587,7 @@ def test_storage_reports_missing_view_document() -> None:
     storage = Storage.__new__(Storage)
     collection = Mock()
     collection.find_one.return_value = None
-    storage.db = {Storage.VIEW_COLLECTION_NAME: collection}
+    storage.database = {Storage.VIEW_COLLECTION_NAME: collection}
     with pytest.raises(RecordedViewMissing):
         storage.load_view_document(
             cas_document={StorageDocumentField.VIEW_IDS: {CASViews.COLOR_IMAGE: 42}},
