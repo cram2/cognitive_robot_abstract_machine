@@ -374,6 +374,11 @@ class ShaderInput:
         )
 
 
+UsdValue = TypeVar("UsdValue")
+"""
+The kind of value USD stores for a shader input.
+"""
+
 InputValue = TypeVar("InputValue")
 """
 The kind of value a shader input holds.
@@ -382,7 +387,7 @@ The kind of value a shader input holds.
 
 @dataclass(kw_only=True)
 class ShaderInputWithDefault(
-    ShaderInput, Generic[InputValue], SubClassSafeGeneric, ABC
+    ShaderInput, Generic[UsdValue, InputValue], SubClassSafeGeneric, ABC
 ):
     """
     A shader input the shader gives a value where the file leaves it unauthored.
@@ -404,7 +409,7 @@ class ShaderInputWithDefault(
         return self._convert_usd_value(usd_value=usd_value)
 
     @abstractmethod
-    def _convert_usd_value(self, *, usd_value: Any) -> InputValue:
+    def _convert_usd_value(self, *, usd_value: UsdValue) -> InputValue:
         """
         :param usd_value: The value as USD stores it.
         :return: The value as the parser reads it.
@@ -412,12 +417,12 @@ class ShaderInputWithDefault(
 
 
 @dataclass(kw_only=True)
-class ColorInput(ShaderInputWithDefault[Color]):
+class ColorInput(ShaderInputWithDefault[Sequence[float], Color]):
     """
     A ``color3f`` input, whose red, green and blue light USD states linearly.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> Color:
+    def _convert_usd_value(self, *, usd_value: Sequence[float]) -> Color:
         red, green, blue = usd_value
         return Color.from_linear_red_green_blue(
             red=float(red), green=float(green), blue=float(blue)
@@ -425,32 +430,34 @@ class ColorInput(ShaderInputWithDefault[Color]):
 
 
 @dataclass(kw_only=True)
-class TextureAxisValuesInput(ShaderInputWithDefault[TextureAxisValues]):
+class TextureAxisValuesInput(
+    ShaderInputWithDefault[Sequence[float], TextureAxisValues]
+):
     """
     A ``float2`` input holding one value per texture axis.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> TextureAxisValues:
+    def _convert_usd_value(self, *, usd_value: Sequence[float]) -> TextureAxisValues:
         return TextureAxisValues.from_usd_value(usd_value=usd_value)
 
 
 @dataclass(kw_only=True)
-class NumberInput(ShaderInputWithDefault[float]):
+class NumberInput(ShaderInputWithDefault[float, float]):
     """
     A ``float`` input.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> float:
+    def _convert_usd_value(self, *, usd_value: float) -> float:
         return float(usd_value)
 
 
 @dataclass(kw_only=True)
-class SwitchInput(ShaderInputWithDefault[bool]):
+class SwitchInput(ShaderInputWithDefault[bool, bool]):
     """
     A ``bool`` input that turns a feature of the shader on or off.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> bool:
+    def _convert_usd_value(self, *, usd_value: bool) -> bool:
         return bool(usd_value)
 
 
