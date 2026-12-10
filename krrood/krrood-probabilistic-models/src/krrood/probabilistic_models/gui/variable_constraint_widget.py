@@ -375,6 +375,9 @@ class VariableConstraintWidget(QFrame):
         self.constraint_widget = None
 
     def on_variable_changed(self):
+        """
+        Replace the constraint input by one for the selected variable.
+        """
         # Clear previous constraint widgets
         self.constraint_layout.setEnabled(False)
         try:
@@ -432,6 +435,12 @@ class VariableConstraintWidget(QFrame):
                 item.setEnabled(not should_disable)
 
     def create_constraint_widget(self, *, variable: Variable) -> None:
+        """
+        Create the input for a constraint: intervals for a numeric variable, a choice of
+        values otherwise.
+
+        :param variable: The variable to constrain.
+        """
         if variable.is_numeric:
             # Container for interval rows
             self.intervals_container = QWidget()

@@ -81,6 +81,9 @@ class InnerLayerEdges:
         return len(self.nodes)
 
     def __iter__(self) -> Iterator[InnerLayerEdge]:
+        """
+        :return: The edges, one at a time.
+        """
         for node, child_layer_index, child_node in zip(
             self.nodes, self.child_layer_indices, self.child_nodes
         ):

@@ -79,12 +79,21 @@ class PartLearningMethods(SubclassJSONSerializer):
         return ".".join(reversed(reversed_names))
 
     def __getitem__(self, part: Attribute) -> LearningMethod:
+        """
+        :return: The learning method of the part, as :meth:`method_of_path` gives it.
+        """
         return self.method_of_path(path=self.path_of(part=part))
 
     def __setitem__(self, part: Attribute, method: LearningMethod):
+        """
+        Set the learning method of the part.
+        """
         self.methods_by_path[self.path_of(part=part)] = method
 
     def __contains__(self, part: Attribute) -> bool:
+        """
+        :return: Whether the part has a learning method of its own.
+        """
         return self.path_of(part=part) in self.methods_by_path
 
     def method_of_path(self, *, path: str) -> LearningMethod:
@@ -128,6 +137,9 @@ class PartLearningMethods(SubclassJSONSerializer):
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+        """
+        :return: The learning methods of the serialized parts and their default.
+        """
         result = cls(default=from_json(data["default"], **kwargs))
         result.methods_by_path = {
             path: from_json(method, **kwargs)

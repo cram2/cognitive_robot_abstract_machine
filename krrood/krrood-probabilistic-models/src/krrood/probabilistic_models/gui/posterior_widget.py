@@ -232,6 +232,9 @@ class PosteriorWidget(QWidget):
         return section
 
     def add_evidence_row(self):
+        """
+        Add a row for one more evidence constraint, if a model is loaded.
+        """
         if not self.controller.model:
             return
 
@@ -251,6 +254,12 @@ class PosteriorWidget(QWidget):
     def remove_evidence_row(
         self, *, row_widget: QWidget, var_widget: VariableConstraintWidget
     ):
+        """
+        Remove a row of evidence.
+
+        :param row_widget: The widget of the row.
+        :param var_widget: The constraint of the row.
+        """
         self.evidence_widgets.remove(var_widget)
         row_widget.deleteLater()
         self.update_variable_options()
@@ -268,6 +277,9 @@ class PosteriorWidget(QWidget):
             w.update_available_variables(excluded_variables=selected_vars)
 
     def on_calculate(self):
+        """
+        Compute the posterior under the evidence and plot the selected variables.
+        """
         if not self.controller.model:
             return
 
@@ -288,6 +300,11 @@ class PosteriorWidget(QWidget):
         self.update_plot()
 
     def build_event(self, *, widgets_list: list[VariableConstraintWidget]) -> Event:
+        """
+        :param widgets_list: The constraints.
+        :return: The event of the constraints, uniting those on one variable. It is empty
+            without constraints.
+        """
         simple_event = SimpleEvent()
         for widget in widgets_list:
             constraint = widget.get_constraint()
@@ -305,6 +322,9 @@ class PosteriorWidget(QWidget):
         return Event.from_simple_sets(simple_event)
 
     def update_plot(self):
+        """
+        Plot the marginal of the current query variable under the posterior.
+        """
         if not self.current_posterior_model or not self.query_vars:
             self.plot_title.setText("")
             # Maybe show a placeholder or clear the chart

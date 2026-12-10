@@ -52,6 +52,12 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
         return np.full((len(x),), self.log_probability_density_function_value())
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`ContinuousDistribution.cumulative_distribution_function`.
+
+        :param events: The events, one per row.
+        :return: The cumulative probability of every event.
+        """
         result = (events - self.lower) / (self.upper - self.lower)
         result = np.minimum(1, np.maximum(0, result))
         return result[:, 0]
@@ -78,7 +84,13 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
         return -np.log(self.upper - self.lower)
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
+        """
+        See :meth:`ProbabilisticModel.moment`.
 
+        :param order: The order of the moment of the variable.
+        :param center: The center of the moment of the variable.
+        :return: The moment of the variable.
+        """
         order = order[self.variable]
         center = center[self.variable]
 
@@ -174,6 +186,11 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
         return cumulative_density_trace
 
     def plot(self, **kwargs) -> List:
+        """
+        See :meth:`ProbabilisticModel.plot`.
+
+        Density, cumulative distribution, mode and expectation are drawn.
+        """
         probability_density_trace = self.probability_density_function_trace()
         cumulative_density_trace = self.cumulative_density_function_trace()
 

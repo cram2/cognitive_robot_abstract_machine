@@ -63,6 +63,12 @@ class GaussianDistribution(ContinuousDistribution):
         return norm.logpdf(events[:, 0], loc=self.location, scale=self.scale)
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`ContinuousDistribution.cumulative_distribution_function`.
+
+        :param events: The events, one per row.
+        :return: The cumulative probability of every event.
+        """
         return norm.cdf(events[:, 0], loc=self.location, scale=self.scale)
 
     def univariate_log_mode(self) -> UnivariateLogMode:
@@ -75,6 +81,10 @@ class GaussianDistribution(ContinuousDistribution):
         return norm.rvs(loc=self.location, scale=self.scale, size=(amount, 1))
 
     def probability_point(self, *, value: float) -> float:
+        """
+        :param value: A probability.
+        :return: The point below which the distribution has that probability.
+        """
         return norm.ppf(value, loc=self.location, scale=self.scale)
 
     def raw_moment(self, *, order: int) -> float:
@@ -217,9 +227,19 @@ class TruncatedGaussianDistribution(
         return self.truncated_normal.logpdf(x[:, 0])
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`GaussianDistribution.cumulative_distribution_function`, here within
+        the truncation interval.
+
+        :param events: The events, one per row.
+        :return: The cumulative probability of every event.
+        """
         return self.truncated_normal.cdf(events[:, 0])
 
     def univariate_log_mode(self) -> UnivariateLogMode:
+        """
+        :return: The point of the interval closest to the location, with its log-likelihood.
+        """
         if self.interval.contains(item=self.location):
             value = self.location
         elif self.location < self.lower:
@@ -238,6 +258,10 @@ class TruncatedGaussianDistribution(
         )
 
     def sample(self, *, amount: int) -> npt.NDArray:
+        """
+        :param amount: The number of samples.
+        :return: Samples within the truncation interval, one per row.
+        """
         return self.truncated_normal.rvs(size=(amount, 1))
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:

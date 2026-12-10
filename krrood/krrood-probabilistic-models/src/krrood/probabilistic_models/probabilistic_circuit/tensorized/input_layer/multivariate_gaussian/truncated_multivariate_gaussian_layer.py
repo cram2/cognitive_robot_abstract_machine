@@ -101,6 +101,12 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         )
 
     def validate_own(self):
+        """
+        Also require an interval and its bounds for every node and variable of the
+        scope.
+
+        :raises ShapeMismatchError: If the hyperrectangles do not have that shape.
+        """
         super().validate_own()
         expected = (self.number_of_nodes, self.number_of_scope_variables, 2)
         if self.hyperrectangles.interval.shape != expected:
@@ -449,6 +455,11 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         raise NoClosedFormError(asked_type=type(self), query=type(self).marginal)
 
     def reorder_scope(self, *, order: NodeIndices) -> None:
+        """
+        See :meth:`AbstractMultivariateGaussianLayer.reorder_scope`.
+
+        The hyperrectangles are reordered too.
+        """
         super().reorder_scope(order=order)
         self.hyperrectangles = self.hyperrectangles.over(positions=order)
 

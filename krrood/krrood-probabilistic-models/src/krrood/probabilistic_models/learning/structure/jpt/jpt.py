@@ -165,6 +165,10 @@ class JointProbabilityTree(
     """
 
     def __post_init__(self):
+        """
+        Sort the variables, split them into targets and features, and let every feature
+        depend on all targets unless dependencies are given.
+        """
         self.annotated_variables = tuple(sorted(self.annotated_variables))
         self.set_targets_and_features(targets=self.targets, features=self.features)
 

@@ -88,6 +88,11 @@ class ProbabilisticModel(Interface):
         return self.__class__.__name__
 
     def get_variable_by_name(self, *, name: str) -> Variable:
+        """
+        :param name: The name of a variable of this model.
+        :return: The variable.
+        :raises ValueError: If not exactly one variable has the name.
+        """
         [variable] = [v for v in self.variables if v.name == name]
         return variable
 
@@ -447,6 +452,9 @@ class ProbabilisticModel(Interface):
             )
 
     def plot_1d_symbolic(self) -> list:
+        """
+        :return: Traces of the probability of every value of the model's only variable.
+        """
         variable: Symbolic = self.variables[0]
 
         # calculate probabilities of every element in the domain
@@ -578,6 +586,11 @@ class ProbabilisticModel(Interface):
     def univariate_mode_traces(
         self, *, mode: Event | None, height: float
     ) -> list[go.Scatter]:
+        """
+        :param mode: The mode, or ``None`` if there is none to draw.
+        :param height: The height of the traces.
+        :return: The traces that fill the mode.
+        """
         if mode is None:
             return []
 
@@ -708,6 +721,10 @@ class ProbabilisticModel(Interface):
         return traces
 
     def expectation_trace_2d_surface(self, *, height: float) -> go.Scatter3d:
+        """
+        :param height: The height of the trace.
+        :return: A vertical line at the expectation of the two variables.
+        """
         expectation = self.expectation(variables=self.variables)
         x = expectation[self.variables[0]]
         y = expectation[self.variables[1]]
@@ -761,6 +778,11 @@ class ProbabilisticModel(Interface):
     def plot_2d_surface_of_simple_event(
         self, *, simple_event: SimpleEvent, samples: npt.NDArray
     ):
+        """
+        :param simple_event: An event over the two variables.
+        :param samples: Samples of the model, one per row.
+        :return: The surface of the likelihood over the event, empty without samples in it.
+        """
         # filter samples by this event
         samples_of_this_event = [s for s in samples if simple_event.contains(item=s)]
 

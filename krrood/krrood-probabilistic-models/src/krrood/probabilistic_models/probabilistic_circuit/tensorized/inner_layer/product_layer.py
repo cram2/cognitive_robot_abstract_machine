@@ -538,6 +538,11 @@ class ProductLayer(InnerLayer):
     def required_child_nodes(
         self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
     ) -> list[tuple[Layer, NodeMask]]:
+        """
+        See :meth:`Layer.required_child_nodes`.
+
+        A child node is required if an edge from a live node reaches it.
+        """
         edges = self.inner_layer_edges
         kept_edges = alive[edges.nodes]
         result = []
@@ -643,6 +648,11 @@ class ProductLayer(InnerLayer):
 
     @memoized
     def simplify(self, *, cache: QueryCache | None = None) -> Layer:
+        """
+        See :meth:`Layer.simplify`.
+
+        An identity layer is replaced by its only child.
+        """
         simplified_children = [
             child_layer.simplify(cache=cache) for child_layer in self.child_layers
         ]

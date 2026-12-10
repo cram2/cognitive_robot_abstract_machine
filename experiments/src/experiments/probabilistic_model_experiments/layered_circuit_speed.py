@@ -614,6 +614,9 @@ def measure_conditioning(
 
 
 def main():
+    """
+    Print how long queries and truncations take on a circuit and on its layered form.
+    """
     rustworkx_circuit = CorrelatedNormalTreeFactory().learn_circuit()
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=rustworkx_circuit)
 

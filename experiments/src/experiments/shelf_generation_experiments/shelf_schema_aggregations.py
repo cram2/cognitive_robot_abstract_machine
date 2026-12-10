@@ -1,3 +1,7 @@
+"""
+Aggregation statistics over the classes of the shelf experiment's schema.
+"""
+
 from __future__ import annotations
 
 import math

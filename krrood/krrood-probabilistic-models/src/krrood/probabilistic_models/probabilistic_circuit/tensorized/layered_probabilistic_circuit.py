@@ -524,6 +524,13 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         return array_storage.stored_copy(array=samples)
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
+        """
+        See :meth:`ProbabilisticModel.moment`.
+
+        :param order: The order of the moment of every queried variable.
+        :param center: The center of the moment of every queried variable.
+        :return: The moment of every variable.
+        """
         result = self.root.moment_of_nodes(
             query=MomentQuery.from_maps(
                 order=order, center=center, variables=self.variables
@@ -865,6 +872,14 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         self.variables = variables
 
     def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
+        """
+        See :meth:`ProbabilisticModel.marginal`.
+
+        This circuit is left unchanged.
+
+        :param variables: The variables to keep.
+        :return: The marginal, or ``None`` if the circuit models none of the variables.
+        """
         result = copy.deepcopy(self)
         if result.marginal_in_place(variables=variables) is None:
             return None
@@ -882,6 +897,12 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         return self.simplify()
 
     def restrict_to_variables(self, *, variables: Iterable[Variable]) -> Self | None:
+        """
+        Restrict a copy of this circuit, as :meth:`restrict_to_variables_in_place` does.
+
+        :param variables: The variables to keep.
+        :return: The copy, or ``None`` if the circuit models none of the variables.
+        """
         result = copy.deepcopy(self)
         return result.restrict_to_variables_in_place(variables=variables)
 

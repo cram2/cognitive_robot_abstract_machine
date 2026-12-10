@@ -77,10 +77,19 @@ class RustworkxCircuitBuilder:
 class SumLayerToSumUnitsConverter(
     TensorizedToRustworkxConverter[SumLayer, List[SumUnit]]
 ):
+    """
+    Converts a sum layer into sum units.
+    """
+
     @classmethod
     def convert(
         cls, *, data: SumLayer, builder: RustworkxCircuitBuilder
     ) -> list[SumUnit]:
+        """
+        :param data: The sum layer.
+        :param builder: Builds the circuit the units belong to.
+        :return: One sum unit per node of the layer.
+        """
         units = [
             SumUnit(probabilistic_circuit=builder.circuit)
             for _ in range(data.number_of_nodes)
@@ -101,10 +110,19 @@ class SumLayerToSumUnitsConverter(
 class ProductLayerToProductUnitsConverter(
     TensorizedToRustworkxConverter[ProductLayer, List[ProductUnit]]
 ):
+    """
+    Converts a product layer into product units.
+    """
+
     @classmethod
     def convert(
         cls, *, data: ProductLayer, builder: RustworkxCircuitBuilder
     ) -> list[ProductUnit]:
+        """
+        :param data: The product layer.
+        :param builder: Builds the circuit the units belong to.
+        :return: One product unit per node of the layer.
+        """
         units = [
             ProductUnit(probabilistic_circuit=builder.circuit)
             for _ in range(data.number_of_nodes)
@@ -129,6 +147,12 @@ class UnivariateInputLayerToLeavesConverter(
 
     @classmethod
     def can_convert(cls, *, data: Any) -> bool:
+        """
+        See :meth:`Converter.can_convert`.
+
+        :param data: Anything.
+        :return: Whether the data is a layer of distributions over one variable.
+        """
         return isinstance(data, UnivariateInputLayer)
 
     @classmethod
@@ -154,6 +178,12 @@ class MultivariateGaussianLayerToLeavesConverter(
 
     @classmethod
     def can_convert(cls, *, data: Any) -> bool:
+        """
+        See :meth:`Converter.can_convert`.
+
+        :param data: Anything.
+        :return: Whether the data is a layer of multivariate Gaussians.
+        """
         return isinstance(data, AbstractMultivariateGaussianLayer)
 
     @classmethod
@@ -175,8 +205,16 @@ class MultivariateGaussianLayerToLeavesConverter(
 class LayeredCircuitToRustworkxCircuitConverter(
     TensorizedToRustworkxConverter[LayeredProbabilisticCircuit, ProbabilisticCircuit]
 ):
+    """
+    Converts a layered circuit into a circuit of units.
+    """
+
     @classmethod
     def convert(cls, *, data: LayeredProbabilisticCircuit) -> ProbabilisticCircuit:
+        """
+        :param data: The layered circuit.
+        :return: The circuit of the same distribution.
+        """
         builder = RustworkxCircuitBuilder(variables=data.variables)
         builder.units_of(layer=data.root)
         return builder.circuit

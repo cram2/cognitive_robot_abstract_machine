@@ -308,6 +308,12 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return dataclasses.replace(self, log_weights=log_weights)
 
     def validate_own(self):
+        """
+        Also require one log-weight for every stored edge.
+
+        :raises ShapeMismatchError: If the log-weights do not have the shape of the
+            edges.
+        """
         super().validate_own()
         if tuple(self.log_weights.shape) != self.edges.stored_shape:
             raise ShapeMismatchError(
@@ -325,6 +331,11 @@ class SumLayer(HasParameterArrays, InnerLayer):
     def component_supports(
         self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[NodeComponentSupports]:
+        """
+        See :meth:`Layer.component_supports`.
+
+        The components of a node are the child nodes its edges lead to.
+        """
         child_supports = [
             child_layer.support_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
@@ -360,6 +371,11 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return np.concatenate(child_results, axis=-1)[..., self.edges.columns]
 
     def has_equal_edges(self, *, other: Self) -> bool:
+        """
+        See :meth:`InnerLayer.has_equal_edges`.
+
+        The log-weights have to be equal too.
+        """
         return super().has_equal_edges(other=other) and np.array_equal(
             self.edge_log_weights, other.edge_log_weights
         )
@@ -853,6 +869,11 @@ class SumLayer(HasParameterArrays, InnerLayer):
     def required_child_nodes(
         self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
     ) -> list[tuple[Layer, NodeMask]]:
+        """
+        See :meth:`Layer.required_child_nodes`.
+
+        A child node is required if an edge that survives :meth:`live_edges` reaches it.
+        """
         live = self.live_edges(alive=alive, log_probabilities=log_probabilities)
         edges = self.inner_layer_edges
         result = []
@@ -951,6 +972,11 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
     @memoized
     def simplify(self, *, cache: QueryCache | None = None) -> Layer:
+        """
+        See :meth:`Layer.simplify`.
+
+        An identity layer is replaced by its only child.
+        """
         simplified_children = [
             child_layer.simplify(cache=cache) for child_layer in self.child_layers
         ]

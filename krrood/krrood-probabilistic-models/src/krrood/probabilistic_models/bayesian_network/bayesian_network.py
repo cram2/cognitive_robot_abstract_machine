@@ -55,6 +55,9 @@ class Node:
     """
 
     def __post_init__(self):
+        """
+        Add this node to its network, if it names one.
+        """
         if self.bayesian_network is not None:
             self.bayesian_network.add_node(node=self)
 
@@ -66,6 +69,9 @@ class Node:
 
     @property
     def parent(self) -> Node:
+        """
+        :return: The parent of this node in its tree.
+        """
         return self.bayesian_network.predecessors(node=self)[0]
 
     @property
@@ -96,6 +102,9 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
 
     @property
     def leaves(self) -> list[Node]:
+        """
+        :return: The nodes without successors.
+        """
         return [node for node in self.nodes() if len(self.successors(node=node)) == 0]
 
     def is_valid(self) -> bool:
@@ -114,6 +123,14 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
         )
 
     def add_node(self, *, node: Node) -> None:
+        """
+        Add a node to this network.
+
+        A node already in this network is left as it is.
+
+        :param node: The node.
+        :raises NotImplementedError: If the node belongs to another network.
+        """
         if node.bayesian_network is self and node.index is not None:
             return
         elif node.bayesian_network is not None and node.bayesian_network is not self:
@@ -128,6 +145,10 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
         self.indices[node] = node.index
 
     def in_edges(self, *, node: Node) -> list[tuple[Node, Node, float | None]]:
+        """
+        :param node: A node of this network.
+        :return: Parent, node and edge data of every edge that ends at the node.
+        """
         return [
             (
                 self.graph.get_node_data(parent_index),
@@ -196,6 +217,10 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
 
 @dataclass(kw_only=True)
 class Root(Node):
+    """
+    A node without a parent, with an unconditional distribution.
+    """
+
     distribution: SymbolicDistribution
 
     root: SumUnit | None = field(init=False, repr=False, default=None)
@@ -214,6 +239,13 @@ class Root(Node):
         return self.distribution.variables
 
     def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
+        """
+        See :meth:`Node.as_probabilistic_circuit`.
+
+        The root becomes a sum unit over one product unit per value of its variable.
+
+        :param result: The circuit to add the units to.
+        """
         self.root = SumUnit(probabilistic_circuit=result)
         for value, probability in self.distribution.probabilities.items():
             prod = ProductUnit(probabilistic_circuit=result)
@@ -283,6 +315,13 @@ class ConditionalProbabilityTable(Node):
         return table
 
     def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
+        """
+        See :meth:`Node.as_probabilistic_circuit`.
+
+        Every value of the parent gets the distribution of this node under that value.
+
+        :param result: The circuit to add the units to.
+        """
         for value in self.variable.domain:
             prod = ProductUnit(probabilistic_circuit=result)
             distribution = leaf(
@@ -336,6 +375,13 @@ class ConditionalProbabilisticCircuit(Node):
         return f"P({', '.join([v.name for v in self.variables])} | {self.parent.variable.name})"
 
     def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
+        """
+        See :meth:`Node.as_probabilistic_circuit`.
+
+        Every value of the parent gets the circuit of this node under that value.
+
+        :param result: The circuit to add the units to.
+        """
         parent = self.parent
 
         for (

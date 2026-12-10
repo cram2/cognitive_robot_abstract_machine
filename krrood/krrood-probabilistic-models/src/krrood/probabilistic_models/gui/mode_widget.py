@@ -199,6 +199,9 @@ class ModeWidget(QWidget):
         return section
 
     def add_evidence_row(self):
+        """
+        Add a row for one more evidence constraint, if a model is loaded.
+        """
         if not self.controller.model:
             return
 
@@ -218,6 +221,12 @@ class ModeWidget(QWidget):
     def remove_evidence_row(
         self, *, row_widget: QWidget, var_widget: VariableConstraintWidget
     ):
+        """
+        Remove a row of evidence.
+
+        :param row_widget: The widget of the row.
+        :param var_widget: The constraint of the row.
+        """
         self.evidence_widgets.remove(var_widget)
         row_widget.deleteLater()
         self.update_variable_options()
@@ -252,6 +261,9 @@ class ModeWidget(QWidget):
         return Event.from_simple_sets(simple_event)
 
     def on_calculate(self):
+        """
+        Compute the modes of the model under the evidence and show them.
+        """
         if not self.controller.model:
             self.mode_info_label.setText("No model loaded")
             return
@@ -274,6 +286,9 @@ class ModeWidget(QWidget):
         self.update_mode_display()
 
     def update_mode_display(self):
+        """
+        Show the selected mode, its position among the modes and the likelihood.
+        """
         if not self.modes:
             return
 
@@ -293,6 +308,11 @@ class ModeWidget(QWidget):
                 widget.deleteLater()
 
     def display_mode(self, *, simple_event: SimpleEvent) -> None:
+        """
+        Show what the event allows for every variable, in place of the shown mode.
+
+        :param simple_event: One part of the mode.
+        """
         self.clear_mode_details()
 
         # Display each variable and its restriction

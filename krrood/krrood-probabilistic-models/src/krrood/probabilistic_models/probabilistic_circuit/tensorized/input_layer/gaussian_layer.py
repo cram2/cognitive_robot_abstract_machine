@@ -296,6 +296,11 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
     def type_of_layer_truncated_to_interval(
         self, *, interval: SimpleInterval
     ) -> type[Layer]:
+        """
+        See :meth:`ContinuousLayerWithDensity.type_of_layer_truncated_to_interval`.
+
+        A truncation to all real numbers stays Gaussian.
+        """
         if interval.as_composite_set() == reals():
             return GaussianLayer
         return TruncatedGaussianLayer

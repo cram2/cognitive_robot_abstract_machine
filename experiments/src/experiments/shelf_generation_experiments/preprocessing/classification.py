@@ -1,3 +1,7 @@
+"""
+Classification of sage10k object types into the shelf experiment's categories.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

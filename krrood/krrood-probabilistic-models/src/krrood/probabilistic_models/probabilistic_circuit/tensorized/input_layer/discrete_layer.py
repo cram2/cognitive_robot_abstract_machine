@@ -486,6 +486,11 @@ class SymbolicLayer(DiscreteLayer):
     def probabilities_by_state_of(
         cls, *, distribution: SymbolicDistribution
     ) -> dict[int, float]:
+        """
+        See :meth:`DiscreteLayer.probabilities_by_state_of`.
+
+        The states are the indices of the variable's values in its encoding.
+        """
         encoding = SymbolicEncoding(variable=distribution.variable)
         return {
             encoding.index_of_hash(hash_value=hash_value): probability

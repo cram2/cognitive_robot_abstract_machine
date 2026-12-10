@@ -452,6 +452,9 @@ class GaussianMixtureBenchmark:
 
 
 def main():
+    """
+    Print the query durations on Gaussian mixtures with a growing number of components.
+    """
     factory = ClusteredSamplesFactory()
     results = []
     for configuration in GaussianMixtureConfiguration.variants():

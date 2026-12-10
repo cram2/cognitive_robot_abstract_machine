@@ -100,6 +100,12 @@ class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         raise NotImplementedError
 
     def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
+        """
+        See :meth:`ProbabilisticModel.marginal`.
+
+        :param variables: The variables to keep.
+        :return: This distribution, or ``None`` if its variable is not among them.
+        """
         if self.variable in variables:
             return self
         else:
@@ -590,6 +596,16 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     def log_truncated(
         self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[DiscreteDistribution]:
+        """
+        See :meth:`ContinuousDistribution.log_truncated`.
+
+        The result keeps a probability per integer, as
+        :meth:`DiscreteDistribution.log_truncated` does.
+
+        :param event: The event to truncate to.
+        :param singleton_allowed: Whether a single value in the event is conditioned on.
+        :return: The truncated distribution and the log-probability of the event.
+        """
         return DiscreteDistribution.log_truncated(
             self, event=event, singleton_allowed=singleton_allowed
         )
@@ -619,6 +635,12 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         return result
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`ContinuousDistribution.cumulative_distribution_function`.
+
+        :param events: The events, one per row.
+        :return: The probability of a value up to that of every event.
+        """
         result = np.zeros((len(events),))
         maximum_value = max(events)
         for value, p in self.probabilities.items():
@@ -630,6 +652,10 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         return result
 
     def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
+        """
+        :param event: The event.
+        :return: The summed probability of the integers the event contains.
+        """
         interval: Interval = event[self.variable]
         result = 0
 
@@ -644,6 +670,13 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         return f"Ordinal({self.variable.name})"
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
+        """
+        See :meth:`ProbabilisticModel.moment`.
+
+        :param order: The order of the moment of the variable.
+        :param center: The center of the moment of the variable.
+        :return: The moment of the variable.
+        """
         order = order[self.variable]
         center = center[self.variable]
         result = sum(
@@ -652,6 +685,11 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         return VariableMap({self.variable: result})
 
     def plot(self, **kwargs) -> list[go.Bar]:
+        """
+        See :meth:`DiscreteDistribution.plot`.
+
+        The expectation is drawn too.
+        """
         height = (
             max(self.probabilities.values()) * SCALING_FACTOR_FOR_EXPECTATION_IN_PLOT
         )
@@ -716,6 +754,13 @@ class DiracDeltaDistribution(ContinuousDistribution):
         return result
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`ContinuousDistribution.cumulative_distribution_function`.
+
+        :param events: The events, one per row.
+        :return: One for every event at or above the location within the tolerance, else
+            zero.
+        """
         result = np.zeros((len(events),))
         result[events[:, 0] >= self.location - self.tolerance] = 1.0
         return result
@@ -737,6 +782,10 @@ class DiracDeltaDistribution(ContinuousDistribution):
             return LogTruncation.impossible()
 
     def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
+        """
+        :param event: The event.
+        :return: One if the event reaches the location within the tolerance, else zero.
+        """
         return 1.0 if self._reaches(interval=event[self.variable]) else 0.0
 
     def _reaches(self, *, interval: Interval) -> bool:
@@ -757,6 +806,13 @@ class DiracDeltaDistribution(ContinuousDistribution):
         return np.full((amount, 1), self.location)
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
+        """
+        See :meth:`ProbabilisticModel.moment`.
+
+        :param order: The order of the moment of the variable.
+        :param center: The center of the moment of the variable.
+        :return: The moment of the variable.
+        """
         order = order[self.variable]
         center = center[self.variable]
 

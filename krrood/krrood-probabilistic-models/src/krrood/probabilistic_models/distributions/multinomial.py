@@ -52,6 +52,12 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     """
 
     def __post_init__(self):
+        """
+        Make all outcomes equally likely if no probabilities are given.
+
+        :raises ShapeMismatchError: If the probabilities do not match the variable
+            domains.
+        """
         shape = tuple(len(variable.domain.simple_sets) for variable in self.variables)
 
         if self.probabilities is None:
@@ -75,7 +81,12 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         return None
 
     def marginal(self, *, variables: Iterable[Symbolic]) -> Self:
+        """
+        See :meth:`ProbabilisticModel.marginal`.
 
+        :param variables: The variables to keep.
+        :return: The distribution over those variables.
+        """
         # calculate which variables to marginalize over as the difference between variables and self.variables
         axis = tuple(
             self.variables.index(variable)

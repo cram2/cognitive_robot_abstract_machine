@@ -252,6 +252,12 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         return np.atleast_1d(self.scipy_distribution.logpdf(events))
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`ProbabilisticModel.cumulative_distribution_function`.
+
+        :param events: The events, one per row.
+        :return: The cumulative probability of every event.
+        """
         return np.atleast_1d(self.scipy_distribution.cdf(events))
 
     def probability_of_simple_event(self, *, event: SimpleEvent) -> float:

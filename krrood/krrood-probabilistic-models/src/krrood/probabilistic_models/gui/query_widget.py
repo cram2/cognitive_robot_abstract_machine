@@ -69,6 +69,9 @@ class QueryWidget(QWidget):
         self.init_ui()
 
     def init_ui(self):
+        """
+        Lay out the query section, the evidence section and the result.
+        """
         main_layout = QVBoxLayout(self)
 
         # Content Area
@@ -109,6 +112,11 @@ class QueryWidget(QWidget):
     def create_section(
         self, *, title: str, widgets_list: list[VariableConstraintWidget]
     ) -> QWidget:
+        """
+        :param title: The heading of the section.
+        :param widgets_list: The list the constraints added in the section are kept in.
+        :return: A section with a button that adds a constraint row.
+        """
         section = QWidget()
         layout = QVBoxLayout(section)
 
@@ -146,6 +154,12 @@ class QueryWidget(QWidget):
     def add_variable_row(
         self, *, widgets_list: list[VariableConstraintWidget], container: QWidget
     ):
+        """
+        Add a constraint row to a section, if a model is loaded.
+
+        :param widgets_list: The constraints of the section.
+        :param container: The widget that holds the rows of the section.
+        """
         if not self.controller.model:
             return
 
@@ -176,6 +190,13 @@ class QueryWidget(QWidget):
         var_widget: VariableConstraintWidget,
         widgets_list: list[VariableConstraintWidget],
     ):
+        """
+        Remove a constraint row and recalculate.
+
+        :param row_widget: The widget of the row.
+        :param var_widget: The constraint of the row.
+        :param widgets_list: The constraints of the section.
+        """
         widgets_list.remove(var_widget)
         row_widget.deleteLater()
         self.update_variable_options(widgets_list=widgets_list)
@@ -196,6 +217,9 @@ class QueryWidget(QWidget):
             w.update_available_variables(excluded_variables=selected_vars)
 
     def on_calculate(self):
+        """
+        Show the probability of the query given the evidence.
+        """
         if not self.controller.model:
             self.result_label.setText("No model loaded")
             return
@@ -213,6 +237,11 @@ class QueryWidget(QWidget):
         self.result_label.setText(f"P(Q | E) = {prob:.5f}")
 
     def build_event(self, *, widgets_list: list[VariableConstraintWidget]) -> Event:
+        """
+        :param widgets_list: The constraints.
+        :return: The event of the constraints, uniting those on one variable. It is empty
+            without constraints.
+        """
         simple_event = SimpleEvent.from_data()
         for widget in widgets_list:
             constraint = widget.get_constraint()

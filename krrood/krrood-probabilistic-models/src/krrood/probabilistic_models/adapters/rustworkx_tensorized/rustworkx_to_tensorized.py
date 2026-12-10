@@ -143,6 +143,13 @@ class UnitsToLayerConverter(RustworkxToTensorizedConverter[InputType, OutputType
 
     @classmethod
     def can_convert(cls, *, data: Any) -> bool:
+        """
+        See :meth:`Converter.can_convert`.
+
+        :param data: Anything.
+        :return: Whether the data is a non-empty list that starts with a unit of the
+            input type.
+        """
         return (
             isinstance(data, list)
             and len(data) > 0
@@ -151,10 +158,19 @@ class UnitsToLayerConverter(RustworkxToTensorizedConverter[InputType, OutputType
 
 
 class SumUnitsToSumLayerConverter(UnitsToLayerConverter[SumUnit, SumLayer]):
+    """
+    Converts sum units into one sum layer.
+    """
+
     @classmethod
     def convert(
         cls, *, data: list[SumUnit], converted_layers: list[ConvertedLayer]
     ) -> ConvertedLayer:
+        """
+        :param data: The sum units, over the same variables.
+        :param converted_layers: The layers converted from their subcircuits.
+        :return: The sum layer, with the node of every unit.
+        """
         variables = np.array(
             [
                 data[0].probabilistic_circuit.variables.index(variable)
@@ -194,10 +210,19 @@ class SumUnitsToSumLayerConverter(UnitsToLayerConverter[SumUnit, SumLayer]):
 class ProductUnitsToProductLayerConverter(
     UnitsToLayerConverter[ProductUnit, ProductLayer]
 ):
+    """
+    Converts product units into one product layer.
+    """
+
     @classmethod
     def convert(
         cls, *, data: list[ProductUnit], converted_layers: list[ConvertedLayer]
     ) -> ConvertedLayer:
+        """
+        :param data: The product units, over the same variables.
+        :param converted_layers: The layers converted from their subcircuits.
+        :return: The product layer, with the node of every unit.
+        """
         used_layers: list[ConvertedLayer] = []
         row_of_layer: dict[int, int] = {}
         rows, columns, values = [], [], []
@@ -377,6 +402,12 @@ class RustworkxCircuitToLayeredCircuitConverter(
 
     @classmethod
     def convert(cls, *, data: ProbabilisticCircuit) -> LayeredProbabilisticCircuit:
+        """
+        See :meth:`Converter.convert`.
+
+        :param data: The circuit.
+        :return: The layered circuit of the same distribution.
+        """
         return cls.convert_with_layers(data=data).circuit
 
     @classmethod

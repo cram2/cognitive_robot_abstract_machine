@@ -62,6 +62,10 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
     """
 
     def __post_init__(self):
+        """
+        :raises ShapeMismatchError: If the transition model is not over two variables with
+            the domain of the starting distribution.
+        """
         state_domain = self.starting_distribution.variable.domain
         transition_domains = tuple(
             variable.domain for variable in self.transition_model.variables
@@ -77,9 +81,18 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         return len(self.starting_distribution.variable.domain.simple_sets)
 
     def _starting_probability(self, *, state: int) -> float:
+        """
+        :param state: A state of the chain.
+        :return: The probability that the chain starts in the state.
+        """
         return self.starting_distribution.probabilities[hash(state)]
 
     def _transition_probability(self, *, state: int, next_state: int) -> float:
+        """
+        :param state: The state the chain is in.
+        :param next_state: A state of the chain.
+        :return: The probability of moving from the state to the next state.
+        """
         return self.transition_model.probabilities[state, next_state]
 
     def ground(self, *, parts_to_ground: list[Match]) -> ProbabilisticCircuit:
