@@ -40,6 +40,7 @@ try:
     from semantic_digital_twin.robots.garmi import Garmi
 except ImportError:
     Garmi = None
+from semantic_digital_twin.robots.franka_mobile_fr3_duo import FrankaMobileFR3Duo
 
 from .sampling import SAMPLING_SEED
 
@@ -486,6 +487,13 @@ def supported_abstract_robots():
         MMPDresden,
         DAiSy,
         Garmi,
+        # Its description is cloned by .github/docker/setup_workspace.py, so an image
+        # built before that clone was added does not have it.
+        *(
+            [FrankaMobileFR3Duo]
+            if FrankaMobileFR3Duo.is_description_installed()
+            else []
+        ),
     ]
 
 
@@ -1139,7 +1147,7 @@ def pr2_apartment_state_reset(pr2_apartment_world):
 ###############################
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RosPublishers:
     """
     Keeps the ros publishers a test started and stops them when the test ends.
@@ -1153,7 +1161,7 @@ class RosPublishers:
     The publishers started so far, in the order they were started.
     """
 
-    def adopt(self, publisher: CallbackT) -> CallbackT:
+    def adopt(self, *, publisher: CallbackT) -> CallbackT:
         """
         :param publisher: The publisher whose lifetime ends with the test.
         :return: the publisher itself, so it can be adopted where it is created.

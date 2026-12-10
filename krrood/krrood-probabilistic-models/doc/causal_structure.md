@@ -68,6 +68,19 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   with the Bayesian Dirichlet equivalent uniform score instead; it needs at least three
   columns that vary, and the domain causal knowledge only orients the edges it leaves
   undirected.
+  `learning.GreedyRelaxationsOfTheSparsestPermutationStructureLearner` searches over
+  orders of the variables with GRaSP (Lam, Andrews and Ramsey, 2022) and the same score.
+  It assumes no hidden common cause and is pointwise consistent under assumptions
+  weaker than faithfulness; causal-learn tucks any edge at the first level of its
+  search and only covered edges deeper, shuffling with a seeded `random`.
+  `learning.BestOrderScoreSearchStructureLearner` runs BOSS (Andrews et al., 2023):
+  causal-learn's order search followed by `learning.BackwardEquivalenceSearch`, the
+  backward phase of greedy equivalence search, which the paper's proof of asymptotic
+  correctness needs and causal-learn leaves out. The three score-based learners apply
+  tiers, required and forbidden edges after the search, giving the maximally oriented
+  graph, and raise `LearnedGraphViolatesEdgeConstraints` where the found graph breaks
+  them: a forbidden directed edge, a required edge missing or reversed, or an adjacency
+  forbidden both ways.
   `learning.FastCausalInferenceStructureLearner` allows hidden confounders, see
   {ref}`section:hidden-confounders`.
   `learning.RelationalCausalStructureLearner` does the same with any learner on a

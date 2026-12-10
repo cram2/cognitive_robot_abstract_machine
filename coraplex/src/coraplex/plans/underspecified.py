@@ -102,7 +102,7 @@ class CandidateHandOver(PlanChildChooser[StatementNode]):
     statements leave it alone.
     """
 
-    candidate: Action
+    candidate: StatechartNode
     """
     The candidate the statement runs.
     """
@@ -203,7 +203,7 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
     The node rebuilt with everything below it.
     """
 
-    candidates: dict[StatementNode, Action]
+    candidates: dict[StatementNode, StatechartNode]
     """
     The candidate each statement of :attr:`root` runs once rebuilt; the branch of a
     statement without one ends before it.
@@ -253,7 +253,7 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
 
     @classmethod
     def unfinished_nodes(
-        cls, *, root: StatechartNode, proposals: dict[StatementNode, Action]
+        cls, *, root: StatechartNode, proposals: dict[StatementNode, StatechartNode]
     ) -> SubtreeRebuild:
         """
         :param root: A running node of a plan.
@@ -344,14 +344,14 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
 
     def _rebuild_statement(self, *, statement: StatementNode) -> StatechartNode | None:
         """
-        :return: The candidate of `statement` from :attr:`candidates`, or None if it
-            has none, which cuts the branch.
+        :return: The candidate of `statement` from :attr:`candidates`, rebuilt like any
+            other node, or None if it has none, which cuts the branch.
         """
         candidate = self.candidates.get(statement)
         if candidate is None:
             self._cut = True
             return None
-        return candidate.rebound_to(world=self._world)
+        return self.rebuilt(node=candidate)
 
     def _rebuild_running_child(
         self, *, node: CompositeNodeChoosingItsChild

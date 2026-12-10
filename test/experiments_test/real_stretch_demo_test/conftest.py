@@ -26,7 +26,7 @@ Suffix of the service a controller announces once it is serving its world.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StandaloneControllerProcess:
     """
     A standalone Giskard controller running in its own process, as on the robot.

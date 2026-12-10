@@ -18,12 +18,12 @@ The module is used for:
 * Experiment logging
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
-import logging
 import copy
 import json
+from dataclasses import dataclass, field
 from timeit import default_timer
 
 from py_trees.common import Status
@@ -31,12 +31,42 @@ from semantic_digital_twin.adapters.ros.messages import WorldModelSnapshot
 from typing_extensions import Any
 
 from robokudo.annotators.core import BaseAnnotator
+from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
+from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.io.storage import Storage, StorageDocumentField
 
-logger = logging.getLogger(__name__)
+# %% StorageWriter parameters
 
 
-class StorageWriter(BaseAnnotator):
+@dataclass(kw_only=True)
+class StorageWriterParameters(AnnotatorParameters):
+    """Parameter container for storage configuration."""
+
+    database_name: str = "rk_scenes"
+    """Database name"""
+
+    drop_database_on_storage: bool = True
+    """Whether to clear database before recording"""
+
+
+# %% StorageWriter descriptor
+
+
+@dataclass(kw_only=True)
+class StorageWriterDescriptor(AnnotatorDescriptor[StorageWriterParameters]):
+    """Declarative configuration of :class:`StorageWriter`."""
+
+    parameters: StorageWriterParameters = field(
+        default_factory=StorageWriterParameters.from_defaults
+    )
+    """Effective settings initialized from application and annotator defaults."""
+
+
+# %% StorageWriter annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class StorageWriter(BaseAnnotator[StorageWriterDescriptor]):
     """
     Annotator for storing sensor data in MongoDB.
 
@@ -44,48 +74,17 @@ class StorageWriter(BaseAnnotator):
     allowing for data recording and offline processing without using ROS bag files.
     """
 
-    class Descriptor(BaseAnnotator.Descriptor):
-        """
-        Configuration descriptor for storage writer.
-        """
+    storage: Storage = field(init=False, repr=False)
+    """Storage connection used to persist pipeline data."""
 
-        class Parameters:
-            """
-            Parameter container for storage configuration.
-            """
+    storage_preparation_completed: bool = field(default=False, init=False, repr=False)
+    """Whether storage setup has already run for this writer."""
 
-            def __init__(self) -> None:
-                self.db_name: str = "rk_scenes"
-                """
-                Database name
-                """
-
-                self.drop_database_on_storage: bool = True
-                """
-                Whether to clear database before recording
-                """
-
-        # Overwrite the parameters explicitly to enable auto-completion
-        parameters = Parameters()
-
-    def __init__(
-        self,
-        name: str = "StorageWriter",
-        descriptor: StorageWriter.Descriptor | None = None,
-    ) -> None:
-        """
-        Initialize the storage writer. Minimal one-time init!
-
-        :param name: Annotator name
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name, descriptor)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
-        self.storage = Storage(self.descriptor.parameters.db_name)
-        self.storage_preparation_completed: bool = False
-        """
-        Whether storage setup has already run for this writer.
-        """
+    def __post_init__(self) -> None:
+        """Initialize annotator resources after :meth:`robokudo.annotators.core.BaseAnnotator.__post_init__`."""
+        super().__post_init__()
+        self.rk_logger.debug("%s.__init__()" % self.__class__.__name__)
+        self.storage = Storage(self.descriptor.parameters.database_name)
 
     def setup(self, **kwargs: Any) -> bool:
         """
@@ -142,7 +141,7 @@ class StorageWriter(BaseAnnotator):
         del flat_cas["views"]
         result = self.storage.store_cas_dict(cas_dict=flat_cas)
         if not result.acknowledged:
-            logger.error(
+            self.rk_logger.error(
                 "MongoDB error when trying to store the common analysis structure"
             )
             return Status.FAILURE

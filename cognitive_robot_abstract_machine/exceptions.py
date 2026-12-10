@@ -10,7 +10,7 @@ from pathlib import Path
 from krrood.exceptions import DataclassException
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingORMGeneratorError(DataclassException, FileNotFoundError):
     """
     Raised when the script that generates a package's ORM interface is not there.
@@ -36,7 +36,7 @@ class MissingORMGeneratorError(DataclassException, FileNotFoundError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OrmGenerationFailedError(DataclassException, RuntimeError):
     """
     Raised when a package's ORM interface generator exits without having built it.
@@ -65,7 +65,7 @@ class OrmGenerationFailedError(DataclassException, RuntimeError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingORMBuildChoiceError(DataclassException, ValueError):
     """
     Raised when a test run names the option that says when to build the ORM interfaces
@@ -89,7 +89,7 @@ class MissingORMBuildChoiceError(DataclassException, ValueError):
         return f"Follow it with one of {', '.join(self.choices)}."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownORMBuildChoiceError(DataclassException, ValueError):
     """
     Raised when a test run says to build the ORM interfaces at a time that does not
@@ -122,7 +122,7 @@ class UnknownORMBuildChoiceError(DataclassException, ValueError):
         return f"State one of {', '.join(self.choices)}."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownOrmPackageError(DataclassException, KeyError):
     """
     Raised when the ORM interfaces of a package are asked for, but no interface of the
@@ -146,7 +146,7 @@ class UnknownOrmPackageError(DataclassException, KeyError):
         return f"Name one of {', '.join(self.known_package_names)}."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnorderableOrmInterfacesError(DataclassException):
     """
     Raised when ORM interfaces build on each other in a cycle, or on an interface their

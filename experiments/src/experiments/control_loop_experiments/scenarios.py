@@ -305,7 +305,7 @@ class BenchmarkScenarioName(StrEnum):
     DEEPLY_NESTED_CASCADE = "deeply_nested_cascade"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BenchmarkScenario(ABC):
     """
     One motion whose control loop is measured.
@@ -319,7 +319,7 @@ class BenchmarkScenario(ABC):
         """
 
     @abstractmethod
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         """
         The configuration the robot is teleported into before the motion starts.
 
@@ -327,7 +327,7 @@ class BenchmarkScenario(ABC):
         :return: Target position for each connection, by connection name.
         """
 
-    def prepare(self, robot: BenchmarkRobot) -> None:
+    def prepare(self, *, robot: BenchmarkRobot) -> None:
         """
         Put everything the motion needs into the world before it is measured.
 
@@ -335,7 +335,7 @@ class BenchmarkScenario(ABC):
         """
 
     @abstractmethod
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         """
         Describe the motion that is measured.
 
@@ -344,7 +344,7 @@ class BenchmarkScenario(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CartesianGoalScenario(BenchmarkScenario):
     """
     Moves one gripper backwards, with nothing else active.
@@ -357,10 +357,10 @@ class CartesianGoalScenario(BenchmarkScenario):
     def name(cls) -> BenchmarkScenarioName:
         return BenchmarkScenarioName.CARTESIAN_GOAL_ONE_END_EFFECTOR
 
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         return robot.default_joint_state
 
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         tip = robot.get_kinematic_structure_entity(name="r_gripper_tool_frame")
         motion_statechart = Statechart(context=robot.api.context)
         motion_statechart.add_node(
@@ -382,7 +382,7 @@ class CartesianGoalScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CollisionAvoidanceScenario(BenchmarkScenario):
     """
     Reaches around a table sized box, so collisions are checked in every cycle.
@@ -392,10 +392,13 @@ class CollisionAvoidanceScenario(BenchmarkScenario):
     def name(cls) -> BenchmarkScenarioName:
         return BenchmarkScenarioName.AVOID_COLLISION_GO_AROUND_CORNER
 
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         return robot.pocky_pose
 
-    def prepare(self, robot: BenchmarkRobot) -> None:
+    def prepare(self, *, robot: BenchmarkRobot) -> None:
+        """
+        Put a 1 m box in front of the robot, see :meth:`BenchmarkScenario.prepare`.
+        """
         robot.add_box_to_world(
             name="box",
             size=(1.0, 1.0, 1.0),
@@ -406,7 +409,7 @@ class CollisionAvoidanceScenario(BenchmarkScenario):
             ),
         )
 
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         motion_statechart = Statechart(context=robot.api.context)
         motion_statechart.add_node(
             node=CartesianPose(
@@ -445,7 +448,7 @@ class CollisionAvoidanceScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ApartmentDrivingScenario(BenchmarkScenario):
     """
     Drives the base two meters through a fully loaded apartment.
@@ -455,10 +458,13 @@ class ApartmentDrivingScenario(BenchmarkScenario):
     def name(cls) -> BenchmarkScenarioName:
         return BenchmarkScenarioName.DRIVE_INTO_APARTMENT
 
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         return robot.better_pose
 
-    def prepare(self, robot: BenchmarkRobot) -> None:
+    def prepare(self, *, robot: BenchmarkRobot) -> None:
+        """
+        Load the IAI apartment, see :meth:`BenchmarkScenario.prepare`.
+        """
         robot.add_environment(
             name="iai_apartment",
             package_path="package://iai_apartment/urdf/apartment.urdf",
@@ -467,7 +473,7 @@ class ApartmentDrivingScenario(BenchmarkScenario):
             ),
         )
 
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         base = robot.get_kinematic_structure_entity(name="base_footprint")
         motion_statechart = Statechart(context=robot.api.context)
         motion_statechart.add_node(
@@ -486,7 +492,7 @@ class ApartmentDrivingScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KitchenPointingScenario(BenchmarkScenario):
     """
     Drives through a kitchen while keeping the camera on a fridge handle and folding the
@@ -497,10 +503,13 @@ class KitchenPointingScenario(BenchmarkScenario):
     def name(cls) -> BenchmarkScenarioName:
         return BenchmarkScenarioName.POINTING_KITCHEN
 
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         return robot.better_pose
 
-    def prepare(self, robot: BenchmarkRobot) -> None:
+    def prepare(self, *, robot: BenchmarkRobot) -> None:
+        """
+        Load the IAI kitchen, see :meth:`BenchmarkScenario.prepare`.
+        """
         robot.add_environment(
             name="iai_kitchen",
             package_path="package://iai_kitchen/urdf_obj/iai_kitchen_python.urdf.xacro",
@@ -509,7 +518,7 @@ class KitchenPointingScenario(BenchmarkScenario):
             ),
         )
 
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         camera = robot.get_kinematic_structure_entity(name="head_mount_kinect_rgb_link")
         map_frame = robot.get_kinematic_structure_entity(name="map")
         pointing_axis = Vector3Dimensional.X(reference_frame=camera)
@@ -572,7 +581,7 @@ class KitchenPointingScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LongSequenceScenario(BenchmarkScenario):
     """
     Reaches a chain of waypoints with both grippers while avoiding self collisions.
@@ -586,7 +595,7 @@ class LongSequenceScenario(BenchmarkScenario):
     def name(cls) -> BenchmarkScenarioName:
         return BenchmarkScenarioName.LONG_SEQUENCE
 
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         return robot.better_pose
 
     waypoint_offsets: ClassVar[list[float]] = [-0.15, 0.15, -0.2, 0.2, -0.1, 0.1]
@@ -594,7 +603,7 @@ class LongSequenceScenario(BenchmarkScenario):
     How far along x each waypoint moves the gripper, relative to the one before.
     """
 
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         tips = [
             robot.get_kinematic_structure_entity(name="l_gripper_tool_frame"),
             robot.get_kinematic_structure_entity(name="r_gripper_tool_frame"),
@@ -618,7 +627,7 @@ class LongSequenceScenario(BenchmarkScenario):
         return motion_statechart
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DeeplyNestedCascadeScenario(BenchmarkScenario):
     """
     Reaches a chain of waypoints, each buried under many nested sequences behind steps
@@ -650,15 +659,15 @@ class DeeplyNestedCascadeScenario(BenchmarkScenario):
     How far along x each waypoint moves the gripper, relative to the one before.
     """
 
-    def seed_joint_state(self, robot: BenchmarkRobot) -> dict[str, float]:
+    def seed_joint_state(self, *, robot: BenchmarkRobot) -> dict[str, float]:
         return robot.default_joint_state
 
-    def build_motion_statechart(self, robot: BenchmarkRobot) -> Statechart:
+    def build_motion_statechart(self, *, robot: BenchmarkRobot) -> Statechart:
         tip = robot.get_kinematic_structure_entity(name="r_gripper_tool_frame")
         stages = []
         for offset in self.waypoint_offsets:
             instant_steps = [
-                self._nested(CheckTickCount(threshold=-1))
+                self._nested(step=CheckTickCount(threshold=-1))
                 for _ in range(self.instant_steps_per_waypoint)
             ]
             waypoint = CartesianPose(
@@ -671,14 +680,16 @@ class DeeplyNestedCascadeScenario(BenchmarkScenario):
                 ),
             )
             stages.append(
-                self._nested(Sequence(nodes=instant_steps + [self._nested(waypoint)]))
+                self._nested(
+                    step=Sequence(nodes=instant_steps + [self._nested(step=waypoint)])
+                )
             )
         motion_statechart = Statechart(context=robot.api.context)
         motion_statechart.add_node(node=(sequence := Sequence(nodes=stages)))
         motion_statechart.add_node(node=EndMotion.when_true(node=sequence))
         return motion_statechart
 
-    def _nested(self, step: StatechartNode) -> Sequence:
+    def _nested(self, *, step: StatechartNode) -> Sequence:
         """
         :param step: The node to bury.
         :return: :attr:`nesting_depth` sequences, each holding only the next, with
@@ -708,7 +719,7 @@ Every scenario the control loop can be measured on, by name.
 # %% running a scenario
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IsolatedBenchmarkSession(AbstractContextManager):
     """
     Gives one measurement a ros node and a symbol graph of its own.
@@ -776,20 +787,20 @@ class ScenarioRunner:
         robot = BenchmarkRobot(target_frequency=self.target_frequency)
         try:
             robot.teleport_to_configuration(
-                joint_state=scenario.seed_joint_state(robot)
+                joint_state=scenario.seed_joint_state(robot=robot)
             )
-            scenario.prepare(robot)
-            motion_statechart = scenario.build_motion_statechart(robot)
+            scenario.prepare(robot=robot)
+            motion_statechart = scenario.build_motion_statechart(robot=robot)
             profiler = ControlLoopProfiler(
                 scenario_name=scenario.name, control_dt=robot.control_delta_time
             )
             with profiler:
-                self._execute(robot, motion_statechart)
+                self._execute(robot=robot, motion_statechart=motion_statechart)
             return profiler.profile
         finally:
             robot.close()
 
-    def _execute(self, robot: BenchmarkRobot, motion_statechart: Statechart) -> None:
+    def _execute(self, *, robot: BenchmarkRobot, motion_statechart: Statechart) -> None:
         """
         Run the motion, with the python profiler active if one was given.
 

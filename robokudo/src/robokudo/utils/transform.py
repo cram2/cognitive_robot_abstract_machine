@@ -22,12 +22,11 @@ Dependencies:
 from __future__ import annotations
 
 import math
-from typing_extensions import Iterable
 
 import numpy as np
 from geometry_msgs.msg import Pose
 from scipy.spatial.transform import Rotation
-from typing_extensions import TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Iterable
 
 if TYPE_CHECKING:
     import numpy.typing as npt

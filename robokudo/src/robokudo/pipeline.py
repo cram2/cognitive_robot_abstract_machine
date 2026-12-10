@@ -7,10 +7,10 @@ visualizes the outputs of its annotators and can be nested.
 from __future__ import annotations
 
 # %% Imports
-
 import logging
 import timeit
 
+from krrood.patterns.called_positionally import called_positionally
 from py_trees.behaviour import Behaviour
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
@@ -22,7 +22,6 @@ import robokudo.annotators.core
 import robokudo.annotators.outputs
 import robokudo.cas as cas
 import robokudo.utils.tree
-from krrood.patterns.called_positionally import called_positionally
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +118,9 @@ class Pipeline(Sequence):
 
     @world.setter
     def world(self, world: World) -> None:
+        """
+        Set the world used when this pipeline has no enclosing pipeline.
+        """
         self._world = world
 
     def get_cas(self) -> cas.CAS:

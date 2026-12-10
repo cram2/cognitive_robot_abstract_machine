@@ -20,8 +20,8 @@ from robokudo.exceptions import (
     CVBridgeROSImagePayloadError,
     CVBridgeROSImageShapeError,
     CVBridgeROSImageStepError,
-    CVBridgeUnsupportedImageData,
     CVBridgeUnsupportedEncoding,
+    CVBridgeUnsupportedImageData,
     CVBridgeUnsupportedTargetEncoding,
 )
 

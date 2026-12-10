@@ -63,6 +63,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world_description.geometry import Mesh
+from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import (
     ShapeCollection,
@@ -741,6 +742,25 @@ class Body(KinematicStructureEntity):
             if shape.mesh.area > surface_threshold:
                 return True
         return False
+
+    @property
+    def sliding_friction(self) -> float | None:
+        """
+        :return: The smallest sliding friction the contact parameters of this body's
+            collision shapes declare, the least a grasp of it can rely on; ``None`` if
+            none declares one.
+        """
+        frictions = [
+            parameters.friction.sliding
+            for shape in self.collision
+            if (
+                parameters := shape.get_simulator_property_of_type(
+                    property_type=ContactParameters
+                )
+            )
+            is not None
+        ]
+        return min(frictions, default=None)
 
     def get_semantic_annotations_by_type(
         self, *, type_: type[GenericSemanticAnnotation]
@@ -1422,10 +1442,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
         name: PrefixedName | None = None,
-        parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
-        connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
+        parent_T_connection_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
+        connection_T_child_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
     ) -> Self:
         """
         Generates the degrees of freedom for this connection into the given world and
