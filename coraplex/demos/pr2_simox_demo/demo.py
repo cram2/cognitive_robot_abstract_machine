@@ -32,8 +32,14 @@ from coraplex.robot_plans.actions.core.pick_up import PickUpAction
 from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.robot_body import MoveTorsoAction, ParkArmsAction
 from coraplex.simox_demo_profiles import Carton, DemoRobot, TabletopScene
+from coraplex.simox_grasp_approach import (
+    CartonGraspOrder,
+    CartonGraspScore,
+    GraspApproach,
+)
 from coraplex.simox_grasp_visualization import GraspOverlay
 from cramph.composites import Sequence, StatementNode
+from cramph.data_types import LifeCycleValue
 from cramph.statechart import Statechart
 from krrood.entity_query_language.factories import a, variable_from
 from krrood.patterns.path_enumeration import PathEnumeration
@@ -175,6 +181,11 @@ class SimoxDemonstration(RobotDemonstration):
     Enable additional grasps on the upper part of the carton.
     """
 
+    grasp_approach: GraspApproach = GraspApproach.AUTO
+    """
+    Direction to try before the remaining candidates.
+    """
+
     simox_prefix_count: int = 3
     """
     Number of ranked Simox candidates tried before the surface grasps.
@@ -198,6 +209,18 @@ class SimoxDemonstration(RobotDemonstration):
     _grasp_overlay: GraspOverlay | None = field(init=False, default=None)
     """
     The grasp visualization attached to the live executor for this run.
+    """
+
+    _grasp_scores: dict[GraspCandidate, CartonGraspScore] = field(
+        init=False, default_factory=dict
+    )
+    """
+    Scores of the poses offered to the manipulation statement.
+    """
+
+    _pick_and_place: StatementNode | None = field(init=False, default=None)
+    """
+    The statement whose completed candidate identifies the executed grasp.
     """
 
     @property
@@ -337,8 +360,9 @@ class SimoxDemonstration(RobotDemonstration):
         self, *, graspable: IsGraspable, arm: Arm, robot_root: Body
     ) -> list[GraspCandidate]:
         """
-        Choose candidates from Simox and the explicitly enabled supplement.
+        Return the candidates in the order they will be tried for placement.
         """
+        self._grasp_scores.clear()
         try:
             ranked = self.grasp_planner.plan_grasps_for_body(
                 graspable=graspable, arm=arm, robot_frame=robot_root
@@ -359,7 +383,44 @@ class SimoxDemonstration(RobotDemonstration):
         if self._grasp_overlay is not None:
             self._grasp_overlay.set_candidates(ranked=ranked, surface=supplement)
         count = self.simox_prefix_count
-        return grasps[:count] + supplement + grasps[count:]
+        offered = grasps[:count] + supplement + grasps[count:]
+        if self.grasp_approach is GraspApproach.ANY or len(offered) < 2:
+            return offered
+        order = CartonGraspOrder.from_scene(
+            graspable=graspable, robot_root=robot_root, approach=self.grasp_approach
+        )
+        self._grasp_scores = {
+            candidate: order.score(candidate=candidate) for candidate in offered
+        }
+        return sorted(offered, key=self._grasp_scores.__getitem__)
+
+    def report_grasp_selection(self) -> None:
+        """
+        Log whether the completed placement used the requested direction or a fallback.
+        """
+        task = self._pick_and_place
+        if task is None or task.life_cycle_state is not LifeCycleValue.SUCCEEDED:
+            return
+        completed = task.grounded_nodes[-1]
+        if not isinstance(completed, PickAndPlaceAction):
+            return
+        score = self._grasp_scores.get(completed.pick_up.grasp_candidate)
+        if score is None:
+            return
+        preferred = (
+            GraspApproach.FRONT
+            if self.grasp_approach is GraspApproach.AUTO
+            else self.grasp_approach
+        )
+        if score.outside_preferred_direction:
+            getLogger(__name__).info(
+                "Placement used a fallback grasp after trying the %s preference.",
+                preferred,
+            )
+        else:
+            getLogger(__name__).info(
+                "Placement used the preferred %s approach.", preferred
+            )
 
     def surface_grasps(
         self, *, graspable: IsGraspable, arm: Arm, robot_root: Body
@@ -446,6 +507,7 @@ class SimoxDemonstration(RobotDemonstration):
                 ),
             )
         )
+        self._pick_and_place = pick_and_place
         if self._grasp_overlay is not None:
             self._grasp_overlay.task = pick_and_place
         actions = [ParkArmsAction(arms=robot.all_arms)]
@@ -534,6 +596,7 @@ def profile_demo(
     carton: Carton,
     configuration: SimoxConfiguration,
     surface_fallback: bool,
+    grasp_approach: GraspApproach = GraspApproach.AUTO,
 ) -> SimoxDemonstration:
     """
     Configure a collision-checked simulation matching the selected tabletop task.
@@ -544,6 +607,7 @@ def profile_demo(
         robot_profile=robot,
         carton=carton,
         surface_grasp_supplement=surface_fallback,
+        grasp_approach=grasp_approach,
         collision_avoidance=True,
         event_segmentation=False,
     )
@@ -586,6 +650,13 @@ def main() -> None:
         "--object", type=Carton, choices=list(Carton), default=Carton.CEREAL
     )
     parser.add_argument(
+        "--approach",
+        type=GraspApproach,
+        choices=list(GraspApproach),
+        default=GraspApproach.AUTO,
+        help="Prefer a grasp direction, with automatic fallback (default: auto)",
+    )
+    parser.add_argument(
         "--surface-fallback",
         action="store_true",
         help="Include local surface candidates",
@@ -619,9 +690,11 @@ def main() -> None:
         carton=arguments.object,
         configuration=configuration,
         surface_fallback=arguments.surface_fallback,
+        grasp_approach=arguments.approach,
     )
     demo.show_grasps = arguments.show_grasps
     world = demo.run()
+    demo.report_grasp_selection()
     result = PlacementResult.measure(
         goal=demo.placement_goal, carton=demo.target_carton(world=world), world=world
     )

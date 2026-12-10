@@ -42,6 +42,28 @@ CoraPlex's PR2 tool frame. Use the matching model bundle for each profile. The c
 a filesystem because the service reads the exported XML and STL by absolute path.
 ROS positions and exported mesh coordinates use metres.
 
+## Choose an approach
+
+The default `--approach auto` tries the robot-facing side of an upright carton first.
+The demo measures that side from wherever the robot is standing. Rotating the carton
+doesn't rotate the preferred direction with the printed front of the box.
+
+```bash
+python coraplex/demos/pr2_simox_demo/demo.py --object milk --approach front
+python coraplex/demos/pr2_simox_demo/demo.py --object cereal --approach top
+```
+
+`top` prefers a downward approach. `left`, `right`, and `back` name the side
+of the carton as viewed from the robot. Within the preferred direction, the demo
+prioritizes square approaches near the center of the face. Grasp quality breaks
+ties between Simox candidates. The robot still trials the complete pickup and
+placement and can use a fallback if the preferred candidates fail. The terminal
+reports whether the selected grasp matched the preference.
+
+Use `--approach any` to try Simox candidates in their original quality order. If
+`--surface-fallback` is enabled in that mode, the existing ordering of
+surface candidates between the first three Simox candidates and the rest applies.
+
 ## Run another robot or carton
 
 Use `--robot` to select the collision-checked profile and `--object` to select
@@ -65,8 +87,8 @@ python coraplex/demos/pr2_simox_demo/demo.py \
   --surface-fallback
 ```
 
-`--surface-fallback` adds local surface candidates after the first three Simox
-candidates. On a valid empty search, it tries the surface candidates alone.
+`--surface-fallback` adds local surface candidates. On a valid empty search,
+it tries the surface candidates alone.
 Service timeouts, missing models, and invalid responses stop the run. Enable it
 for PR2 cereal or milk, Tracy milk, or Stretch to use the tested profile policy.
 The live command requests fresh grasps on every run. Model packages and exported
