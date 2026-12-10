@@ -46,38 +46,28 @@ from krrood.probabilistic_models.distributions.uniform import UniformDistributio
 from krrood.probabilistic_models.distributions.distributions import SymbolicDistribution
 from krrood.probabilistic_models.utils import MissingDict
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
-    ProductUnit,
-    SumUnit,
-    leaf,
+    ProbabilisticCircuit, ProductUnit, SumUnit, leaf,
 )
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
-    CausalCircuit,
-    MarginalDeterminismTreeNode,
+    CausalCircuit, MarginalDeterminismTreeNode,
 )
 from enum import Enum, auto
-
 
 class Season(Enum):
     WARM = auto()
     COLD = auto()
 
-
 class DrowningLevel(Enum):
     HIGH = auto()
     LOW = auto()
 
-
 # Named "SummerStatistics.<field>" up front so this same circuit can later be handed
 # to a DictRegistry keyed on the SummerStatistics class defined below -- DictRegistry
 # looks a query's fields up by this qualified name, unlike CausalCircuitRegistry.
-season = Symbolic(
-    name="SummerStatistics.season", domain=Set.from_iterable(iterable=Season)
-)
+season = Symbolic(name="SummerStatistics.season", domain=Set.from_iterable(iterable=Season))
 ice_cream_sales = Continuous(name="SummerStatistics.ice_cream_sales")
 drowning_incidents = Symbolic(
-    name="SummerStatistics.drowning_incidents",
-    domain=Set.from_iterable(iterable=DrowningLevel),
+    name="SummerStatistics.drowning_incidents", domain=Set.from_iterable(iterable=DrowningLevel)
 )
 
 circuit = ProbabilisticCircuit()
@@ -93,71 +83,42 @@ branches = [
 ]
 for season_value, ice_cream_range, drowning_value, weight in branches:
     branch = ProductUnit(probabilistic_circuit=circuit)
-    branch.add_subcircuit(
-        subcircuit=leaf(
-            SymbolicDistribution(
-                variable=season,
-                probabilities=MissingDict(float, {hash(season_value): 1.0}),
-            ),
-            circuit,
-        )
-    )
-    branch.add_subcircuit(
-        subcircuit=leaf(
-            UniformDistribution(
-                variable=ice_cream_sales,
-                interval=closed(*ice_cream_range).simple_sets[0],
-            ),
-            circuit,
-        )
-    )
-    branch.add_subcircuit(
-        subcircuit=leaf(
-            SymbolicDistribution(
-                variable=drowning_incidents,
-                probabilities=MissingDict(float, {hash(drowning_value): 1.0}),
-            ),
-            circuit,
-        )
-    )
+    branch.add_subcircuit(subcircuit=leaf(
+        SymbolicDistribution(variable=season, probabilities=MissingDict(float, {hash(season_value): 1.0})),
+        circuit,
+    ))
+    branch.add_subcircuit(subcircuit=leaf(
+        UniformDistribution(variable=ice_cream_sales, interval=closed(*ice_cream_range).simple_sets[0]),
+        circuit,
+    ))
+    branch.add_subcircuit(subcircuit=leaf(
+        SymbolicDistribution(variable=drowning_incidents, probabilities=MissingDict(float, {hash(drowning_value): 1.0})),
+        circuit,
+    ))
     root.add_subcircuit(subcircuit=branch, log_weight=math.log(weight))
 
 causal_circuit = CausalCircuit.from_probabilistic_circuit(
     circuit=circuit,
-    marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
-        causal_variables=[ice_cream_sales]
-    ),
+    marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(causal_variables=[ice_cream_sales]),
     causal_variables=[ice_cream_sales],
     effect_variables=[drowning_incidents],
 )
 
-high_ice_cream = SimpleEvent.from_data(
-    {ice_cream_sales: closed(9, 10).simple_sets[0]}
-).as_composite_set()
-high_drowning = SimpleEvent.from_data(
-    {drowning_incidents: Set.from_iterable(iterable=[DrowningLevel.HIGH])}
-).as_composite_set()
+high_ice_cream = SimpleEvent.from_data({ice_cream_sales: closed(9, 10).simple_sets[0]}).as_composite_set()
+high_drowning = SimpleEvent.from_data({drowning_incidents: Set.from_iterable(iterable=[DrowningLevel.HIGH])}).as_composite_set()
 
 # Conditioning: observe high ice cream sales, ask about drowning incidents.
-conditioned = circuit.truncated(
-    event=high_ice_cream.fill_missing_variables_pure(variables=circuit.variables)
-).distribution
+conditioned = circuit.truncated(event=high_ice_cream.fill_missing_variables_pure(variables=circuit.variables)).distribution
 
-conditioned.probability(
-    event=high_drowning.fill_missing_variables_pure(variables=conditioned.variables)
-)
+conditioned.probability(event=high_drowning.fill_missing_variables_pure(variables=conditioned.variables))
 # 0.7 -- conditioning picks up the confound: high sales lean warm, which leans toward
 # high drowning incidents.
 
 # do(): backdoor_adjustment reconstructs P(drowning | do(ice cream sales = v)) for
 # every v at once, as one joint circuit -- probability() over the whole thing (not
 # narrowed to any one v) reads off its average over every possible intervention.
-interventional = causal_circuit.backdoor_adjustment(
-    cause_variable=ice_cream_sales, effect_variable=drowning_incidents
-)
-interventional.probability(
-    event=high_drowning.fill_missing_variables_pure(variables=interventional.variables)
-)
+interventional = causal_circuit.backdoor_adjustment(cause_variable=ice_cream_sales, effect_variable=drowning_incidents)
+interventional.probability(event=high_drowning.fill_missing_variables_pure(variables=interventional.variables))
 # 0.5 -- back to the unconfounded baseline: unlike conditioning, this number does not
 # shift toward "high" just because ice cream sales does.
 ```
@@ -201,9 +162,7 @@ class SummerStatistics:
 backend = ProbabilisticBackend(
     model_registry=DictRegistry({SummerStatistics: circuit}), number_of_samples=1000
 )
-high_ice_cream = a(SummerStatistics)(
-    season=..., ice_cream_sales=..., drowning_incidents=...
-)
+high_ice_cream = a(SummerStatistics)(season=..., ice_cream_sales=..., drowning_incidents=...)
 high_ice_cream.where(high_ice_cream.ice_cream_sales >= 9.0)
 results = high_ice_cream.tolist(backend=backend)
 sum(r.drowning_incidents == DrowningLevel.HIGH for r in results) / len(results)
@@ -246,9 +205,7 @@ backend.rank_causes(naive)[0].effect_probability_given_region
 # 0.7 -- spurious, the same number plain conditioning on ice_cream_sales gave above.
 
 # With confounder: season is summed back out, recovering the causal truth.
-adjusted = a(SummerStatistics)(
-    season=confounder, ice_cream_sales=cause, drowning_incidents=...
-)
+adjusted = a(SummerStatistics)(season=confounder, ice_cream_sales=cause, drowning_incidents=...)
 adjusted.causes_effect(adjusted.drowning_incidents == DrowningLevel.HIGH)
 backend.rank_causes(adjusted)[0].effect_probability_given_region
 # 0.5 -- back to the unconfounded baseline, correctly showing ice_cream_sales has no
@@ -302,9 +259,7 @@ circuit = RelationalProbabilisticCircuit(
         variables=["SceneRoom.position.x"], method=JointProbabilityTree()
     ),
 ).fit(instances=rooms)
-class_diagram = ClassDiagram(
-    [SceneRoom, SceneObject, KRROODPosition, KRROODOrientation]
-)
+class_diagram = ClassDiagram([SceneRoom, SceneObject, KRROODPosition, KRROODOrientation])
 structure = RelationalCausalStructureLearner(class_diagram=class_diagram).learn(
     circuit=circuit,
     instances=rooms,
@@ -460,9 +415,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 model = RelationalProbabilisticCircuit(
     class_=SceneRoom,
     learning_method=LayeredLearning(method=JointProbabilityTree()),
-    part_learning_methods=PartLearningMethods(
-        default=LayeredLearning(method=JointProbabilityTree())
-    ),
+    part_learning_methods=PartLearningMethods(default=LayeredLearning(method=JointProbabilityTree())),
 ).fit(instances=rooms)
 
 backend = ProbabilisticBackend(model_registry=RelationalCircuitRegistry(model))

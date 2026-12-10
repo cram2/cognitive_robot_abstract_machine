@@ -22,7 +22,6 @@ are answered from it.
 ```python
 from dataclasses import dataclass
 
-
 @dataclass
 class Robot:
     temperature: float
@@ -49,9 +48,7 @@ that knows how to reach it:
 ```python
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
-    ProductUnit,
-    leaf,
+    ProbabilisticCircuit, ProductUnit, leaf,
 )
 from krrood.random_events.interval import closed
 from krrood.random_events.variable import Continuous
@@ -65,26 +62,9 @@ var_charge = Continuous(name="Robot.charge")
 
 circuit = ProbabilisticCircuit()
 root = ProductUnit(probabilistic_circuit=circuit)
-root.add_subcircuit(
-    subcircuit=leaf(
-        UniformDistribution(
-            variable=var_temperature, interval=closed(0, 1).simple_sets[0]
-        ),
-        circuit,
-    )
-)
-root.add_subcircuit(
-    subcircuit=leaf(
-        UniformDistribution(variable=var_speed, interval=closed(0, 2).simple_sets[0]),
-        circuit,
-    )
-)
-root.add_subcircuit(
-    subcircuit=leaf(
-        UniformDistribution(variable=var_charge, interval=closed(0, 3).simple_sets[0]),
-        circuit,
-    )
-)
+root.add_subcircuit(subcircuit=leaf(UniformDistribution(variable=var_temperature, interval=closed(0, 1).simple_sets[0]), circuit))
+root.add_subcircuit(subcircuit=leaf(UniformDistribution(variable=var_speed, interval=closed(0, 2).simple_sets[0]), circuit))
+root.add_subcircuit(subcircuit=leaf(UniformDistribution(variable=var_charge, interval=closed(0, 3).simple_sets[0]), circuit))
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import (
@@ -159,11 +139,7 @@ condition *given* another. `probability_of` takes that second condition as
 
 ```python
 x = variable(Robot)
-print(
-    probability_of(x.temperature > 0.75, evidence=x.temperature > 0.5).first(
-        backend=backend
-    )
-)
+print(probability_of(x.temperature > 0.75, evidence=x.temperature > 0.5).first(backend=backend))
 # 0.5
 ```
 
@@ -212,9 +188,7 @@ speed_range = SimpleEvent.from_data({var_speed: closed(0.2, 2)}).as_composite_se
 print(result.probability(event=speed_range))
 # 1.0 -- everything left satisfies speed > 0.2, by construction
 
-temperature_range = SimpleEvent.from_data(
-    {var_temperature: closed(0, 0.5)}
-).as_composite_set()
+temperature_range = SimpleEvent.from_data({var_temperature: closed(0, 0.5)}).as_composite_set()
 print(result.probability(event=temperature_range))
 # 0.5 -- unchanged: temperature never depended on speed or charge to begin with
 ```
@@ -222,9 +196,7 @@ print(result.probability(event=temperature_range))
 To narrow down to temperature specifically:
 
 ```python
-narrowed = distribution_of(match, marginalize_for=(match.temperature,)).first(
-    backend=backend
-)
+narrowed = distribution_of(match, marginalize_for=(match.temperature,)).first(backend=backend)
 print({v.name for v in narrowed.variables})
 # {'Robot.temperature'}
 ```
