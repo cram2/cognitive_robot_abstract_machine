@@ -61,7 +61,6 @@ class RegularizedNegativeLogLikelihood(AverageNegativeLogLikelihood[LayerType]):
             raise NegativeEntropyStrengthError(strength=self.entropy_strength)
 
     @called_positionally
-    @called_positionally
     def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
         """
         :meth:`AverageNegativeLogLikelihood.evaluate` of the softened data, minus the
