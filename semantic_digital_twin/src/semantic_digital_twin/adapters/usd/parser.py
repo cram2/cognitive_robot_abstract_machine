@@ -319,7 +319,7 @@ class ShaderInputDefinition:
     the input is not authored.
     """
 
-    identifier: str
+    base_name: str
     """
     The input's name in the file, without its ``inputs:`` namespace.
     """
@@ -623,7 +623,7 @@ class SurfaceShaderReader(Generic[ShaderInput], SubClassSafeGeneric, ABC):
         :return: The value authored on the shader input, or the input's default.
         """
         value = self._input_value(
-            usd_input=self.shader.GetInput(shader_input.identifier)
+            usd_input=self.shader.GetInput(shader_input.base_name)
         )
         return shader_input.default if value is None else value
 
@@ -706,7 +706,7 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
 
     def read_diffuse_color(self) -> DiffuseColor:
         diffuse_input = self.shader.GetInput(
-            PreviewSurfaceInput.DIFFUSE_COLOR.identifier
+            PreviewSurfaceInput.DIFFUSE_COLOR.base_name
         )
         texture_outputs = (
             diffuse_input.GetValueProducingAttributes(shaderOutputsOnly=True)
@@ -727,7 +727,7 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
             )
         texture_shader = UsdShade.Shader(texture_outputs[0].GetPrim())
         texture_file_path = self._resolved_texture_path(
-            texture_input=texture_shader.GetInput(UVTextureInput.FILE.identifier)
+            texture_input=texture_shader.GetInput(UVTextureInput.FILE.base_name)
         )
         if texture_file_path is None:
             return UnstatedDiffuseColor()
@@ -747,7 +747,7 @@ class OmniPBRShaderReader(SurfaceShaderReader[OmniPBRInput]):
 
     def read_diffuse_color(self) -> DiffuseColor:
         texture_file_path = self._resolved_texture_path(
-            texture_input=self.shader.GetInput(OmniPBRInput.DIFFUSE_TEXTURE.identifier)
+            texture_input=self.shader.GetInput(OmniPBRInput.DIFFUSE_TEXTURE.base_name)
         )
         if texture_file_path is None:
             return self._create_flat_diffuse_color(

@@ -964,9 +964,7 @@ def author_color(
 
     :return: The sRGB-encoded colour a shape of the material shows.
     """
-    color_input = shader.CreateInput(
-        shader_input.identifier, Sdf.ValueTypeNames.Color3f
-    )
+    color_input = shader.CreateInput(shader_input.base_name, Sdf.ValueTypeNames.Color3f)
     color_input.Set(Gf.Vec3f(0.9, 0.5, 0.1))
     red, green, blue = linear_to_srgb(color_input.Get())
     return Color.from_red_green_blue(red=red, green=green, blue=blue)
@@ -1004,7 +1002,7 @@ def test_create_mesh_shape_applies_the_diffuse_texture_of_an_omni_pbr_material(
         OmniPBRShaderReader.shader_identifier
     )
     material_shader(stage).CreateInput(
-        OmniPBRInput.DIFFUSE_TEXTURE.identifier, Sdf.ValueTypeNames.Asset
+        OmniPBRInput.DIFFUSE_TEXTURE.base_name, Sdf.ValueTypeNames.Asset
     ).Set(red_texture.file_path)
 
     [shape] = build_subset_mesh_shapes(stage)
@@ -1025,14 +1023,14 @@ def test_create_mesh_shape_scales_then_translates_the_uvs_as_omni_pbr_does(
     )
     shader = material_shader(stage)
     shader.CreateInput(
-        OmniPBRInput.DIFFUSE_TEXTURE.identifier, Sdf.ValueTypeNames.Asset
+        OmniPBRInput.DIFFUSE_TEXTURE.base_name, Sdf.ValueTypeNames.Asset
     ).Set(red_texture.file_path)
     scale = shader.CreateInput(
-        OmniPBRInput.TEXTURE_SCALE.identifier, Sdf.ValueTypeNames.Float2
+        OmniPBRInput.TEXTURE_SCALE.base_name, Sdf.ValueTypeNames.Float2
     )
     scale.Set(Gf.Vec2f(8.0, 2.0))
     translation = shader.CreateInput(
-        OmniPBRInput.TEXTURE_TRANSLATE.identifier, Sdf.ValueTypeNames.Float2
+        OmniPBRInput.TEXTURE_TRANSLATE.base_name, Sdf.ValueTypeNames.Float2
     )
     translation.Set(Gf.Vec2f(4.5, 0.25))
 
@@ -1136,7 +1134,7 @@ def author_value(
 
     :return: The value as the stage stores it.
     """
-    authored_input = shader.CreateInput(shader_input.identifier, value_type)
+    authored_input = shader.CreateInput(shader_input.base_name, value_type)
     authored_input.Set(value)
     return authored_input.Get()
 
@@ -1308,10 +1306,10 @@ def connect_to_material_interface(
     :return: The value as the stage stores it.
     """
     material = UsdShade.Material(stage.GetPrimAtPath("/object/material"))
-    interface_input = material.CreateInput(shader_input.identifier, value_type)
+    interface_input = material.CreateInput(shader_input.base_name, value_type)
     interface_input.Set(value)
     material_shader(stage).CreateInput(
-        shader_input.identifier, value_type
+        shader_input.base_name, value_type
     ).ConnectToSource(interface_input)
     return interface_input.Get()
 
