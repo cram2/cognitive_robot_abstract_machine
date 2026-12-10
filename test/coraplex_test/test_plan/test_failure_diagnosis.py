@@ -540,7 +540,7 @@ def test_a_goal_out_of_reach_from_anywhere_is_blamed_on_no_other_node(
             MoveManipulatorAction(
                 arm=robot.right_arm,
                 goal_pose=Pose3Dimensional.from_xyz_rpy(
-                    2.0, 2.4, 3.0, reference_frame=world.root
+                    x=2.0, y=2.4, z=3.0, reference_frame=world.root
                 ),
             ),
         ]
@@ -625,7 +625,7 @@ def test_a_place_depends_on_the_pick_up_that_attached_its_object(
         arm=robot.right_arm,
         graspable=milk,
         goal_pose=Pose3Dimensional.from_xyz_rpy(
-            2.4, 2.2, 1.0, reference_frame=world.root
+            x=2.4, y=2.2, z=1.0, reference_frame=world.root
         ),
     )
     plan = Sequence(

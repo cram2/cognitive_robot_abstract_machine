@@ -156,7 +156,7 @@ def top_down_grasp_of_a_box(extensions: list[ContextExtension]) -> GraspCandidat
                 parent=world.root,
                 child=box,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    0.6, 1.0, 0.9
+                    x=0.6, y=1.0, z=0.9
                 ),
             )
         )
@@ -767,7 +767,7 @@ def stretch_reaching_milk_from(
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
     milk.root.parent_connection.origin = (
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            1, -2, 0.8, reference_frame=world.root
+            x=1, y=-2, z=0.8, reference_frame=world.root
         )
     )
     drive = robot.root.parent_connection
@@ -809,8 +809,8 @@ def assert_kept_its_heading(
 @pytest.mark.parametrize(
     "root_T_base",
     [
-        Pose3Dimensional.from_xyz_rpy(0.33, -1.98, 0, yaw=np.pi / 2),
-        Pose3Dimensional.from_xyz_rpy(0.33, -2.2, 0, yaw=np.pi / 2),
+        Pose3Dimensional.from_xyz_rpy(x=0.33, y=-1.98, z=0, yaw=np.pi / 2),
+        Pose3Dimensional.from_xyz_rpy(x=0.33, y=-2.2, z=0, yaw=np.pi / 2),
     ],
     ids=["where its arm reaches the milk", "short of the milk along its heading"],
 )
@@ -849,7 +849,7 @@ def test_a_simulated_stretch_facing_away_fails_to_reach_rather_than_turning(
         world,
         robot,
         extensions,
-        Pose3Dimensional.from_xyz_rpy(0.4, -2.3, 0, reference_frame=world.root),
+        Pose3Dimensional.from_xyz_rpy(x=0.4, y=-2.3, z=0, reference_frame=world.root),
     )
 
     with pytest.raises(MotionMadeNoProgress) as failure:

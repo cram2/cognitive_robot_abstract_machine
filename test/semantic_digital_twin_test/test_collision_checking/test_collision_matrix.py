@@ -1543,3 +1543,46 @@ class TestRuleListedAgain:
         cylinder_bot_world.rollback_modification_blocks()
 
         assert default_rule_distances(cylinder_bot_world) == distances_before
+
+
+# %% default state of the robot
+
+
+class TestDefaultStateOfRobot:
+    """
+    The default state the default-in-collision rule checks places every degree of
+    freedom in the centre of its position limits, or at zero without them.
+    """
+
+    def test_every_degree_of_freedom_is_centred_in_its_position_limits(
+        self, pr2_world_state_reset
+    ):
+        robot = pr2_world_state_reset.get_semantic_annotations_by_type(
+            semantic_annotation_type=PR2
+        )[0]
+        rule = AllowDefaultInCollision(
+            robot=robot, bodies=pr2_world_state_reset.bodies_with_collision
+        )
+
+        rule.set_robot_to_default_state(world=pr2_world_state_reset)
+
+        degrees_of_freedom = robot.degrees_of_freedom_with_hardware_interface
+        positions = {
+            degree_of_freedom.name: pr2_world_state_reset.state[
+                degree_of_freedom.id
+            ].position
+            for degree_of_freedom in degrees_of_freedom
+        }
+        expected_positions = {
+            degree_of_freedom.name: (
+                (
+                    degree_of_freedom.limits.lower.position
+                    + degree_of_freedom.limits.upper.position
+                )
+                / 2
+                if degree_of_freedom.has_position_limits()
+                else 0.0
+            )
+            for degree_of_freedom in degrees_of_freedom
+        }
+        assert positions == pytest.approx(expected_positions)

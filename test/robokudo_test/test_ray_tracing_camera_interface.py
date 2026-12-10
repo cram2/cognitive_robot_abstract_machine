@@ -1,20 +1,19 @@
 """
-Tests that the ray tracing camera interface renders and publishes RGB-D frames of the
-world.
+Verify rendered camera observations preserve calibration and spatial placement.
 """
 
 from __future__ import annotations
 
 # %% Imports
 from unittest.mock import Mock
+
 from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pytest import MonkeyPatch
 
 import numpy as np
-from sensor_msgs.msg import CameraInfo
-
+from krrood_image.color import NamedColor
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
@@ -24,15 +23,15 @@ from robokudo.io.ray_tracing_camera_interface import (
     RayTracingCameraInterface,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
-from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.camera_rendering import (
     BodyColorAssignment,
-    RenderedRGBDFrame,
     BodyColorRenderingMode,
+    RenderedRGBDFrame,
 )
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color
+from sensor_msgs.msg import CameraInfo
 
 # %% Interface integration
 
@@ -146,7 +145,9 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
         depth_in_millimeters=np.full((2, 3), 1000, dtype=np.uint16),
         segmentation=np.full((2, 3), context.camera.root.index, dtype=np.int32),
         body_colors=[
-            BodyColorAssignment(color=Color.RED(), bodies=[context.camera.root])
+            BodyColorAssignment(
+                color=NamedColor.RED.color, bodies=[context.camera.root]
+            )
         ],
         camera_model=context.camera.camera_model,
     )
@@ -157,9 +158,12 @@ def test_interface_publishes_shared_rendered_frame(monkeypatch: MonkeyPatch) -> 
     interface.set_data(cas=cas, world=world)
 
     render.assert_called_once_with(
-        camera=context.camera, rgb_mode=interface.camera_config.rgb_mode
+        camera=context.camera,
+        rgb_mode=interface.camera_configuration.color_rendering_mode,
     )
-    assert interface.camera_config.rgb_mode == BodyColorRenderingMode()
+    assert (
+        interface.camera_configuration.color_rendering_mode == BodyColorRenderingMode()
+    )
     np.testing.assert_array_equal(cas.color_image, frame.color_bgr.swapaxes(0, 1))
     np.testing.assert_array_equal(
         cas.depth_image, frame.depth_in_millimeters.swapaxes(0, 1)

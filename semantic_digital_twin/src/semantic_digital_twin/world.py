@@ -2972,14 +2972,16 @@ class World(HasSimulatorProperties, EuclideanSpace):
         :return: The spatial object, of the same type, expressed in the target frame.
         """
         if spatial_object.reference_frame is None:
-            raise MissingReferenceFrameError(spatial_object)
+            raise MissingReferenceFrameError(spatial_type=spatial_object)
         if spatial_object.reference_frame == target_frame:
             return spatial_object
         target_frame_T_reference_frame = self.compute_forward_kinematics(
             root=target_frame, tip=spatial_object.reference_frame
         )
 
-        return spatial_object.transform(target_frame_T_reference_frame)
+        return spatial_object.transform(
+            target_frame_T_reference_frame=target_frame_T_reference_frame
+        )
 
     def __deepcopy__(self, memo: dict[int, Any] | None) -> World:
         """
@@ -3172,10 +3174,13 @@ class World(HasSimulatorProperties, EuclideanSpace):
         self.state._apply_control_commands(
             commands=commands, dt=dt, derivative=derivative
         )
-        for connection in self.connections:
-            match connection:
-                case HasUpdateState():
-                    connection.update_state(dt=dt)
-                case _:
-                    pass
+        connections_with_state = [
+            connection
+            for connection in self.connections
+            if isinstance(connection, HasUpdateState)
+        ]
+        for connection in connections_with_state:
+            connection.prepare_state_update()
+        for connection in connections_with_state:
+            connection.update_state(dt=dt)
         self.notify_state_change()

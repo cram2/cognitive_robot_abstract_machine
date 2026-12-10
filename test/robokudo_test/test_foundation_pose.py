@@ -1,7 +1,4 @@
-"""
-Tests of the FoundationPose annotator against a scripted pose estimator: class meshes,
-matching across frames, pose update modes and visualization.
-"""
+"""Validate mesh preparation, pose tracking, annotations, and visualization."""
 
 from __future__ import annotations
 
@@ -55,7 +52,11 @@ from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Color, Mesh, Scale
+from semantic_digital_twin.world_description.geometry import (
+    Mesh,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% Scripted pose estimation
@@ -143,6 +144,7 @@ class PoseEstimatorWithoutMeshes(ObjectPoseEstimator):
 
 
 def test_pose_estimator_can_exist_without_meshes() -> None:
+    """An estimator may implement pose inference without exposing mesh operations."""
     estimator = PoseEstimatorWithoutMeshes()
 
     assert not isinstance(estimator, MeshBasedPoseEstimator)
@@ -151,6 +153,7 @@ def test_pose_estimator_can_exist_without_meshes() -> None:
 
 
 def test_mesh_based_pose_estimator_has_to_load_and_select_meshes() -> None:
+    """Mesh estimators must implement both resource loading and mesh selection."""
     assert MeshBasedPoseEstimator.__abstractmethods__ == {
         ObjectPoseEstimator.estimate_pose.__name__,
         ObjectPoseEstimator.track_pose.__name__,
@@ -311,8 +314,8 @@ def annotator(
     An annotator for the class of the scene, in a pipeline whose CAS holds a frame of
     it.
     """
-    descriptor = FoundationPoseAnnotator.Descriptor()
-    descriptor.parameters = descriptor.Parameters()
+    descriptor = FoundationPoseAnnotator.descriptor_type()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.class_meshes = [scene.class_mesh(mesh_file=box_mesh_file)]
     annotator = FoundationPoseAnnotator(
         descriptor=descriptor, pose_estimator=pose_estimator
@@ -365,11 +368,8 @@ def annotation_matrix(pose_annotation: PoseAnnotation) -> numpy.ndarray:
 def test_unscaled_single_mesh_is_estimated_from_its_own_file(
     scene: FlatSurfaceScene,
     box_mesh_file: Path,
-):
-    """
-    A class mesh that needs no conversion hands the pose estimator the file it was
-    given.
-    """
+) -> None:
+    """A mesh already expressed in meters retains its original estimator file."""
     class_mesh = scene.class_mesh(mesh_file=box_mesh_file)
 
     assert class_mesh.estimator_mesh_file == box_mesh_file
@@ -378,10 +378,8 @@ def test_unscaled_single_mesh_is_estimated_from_its_own_file(
 def test_scaled_mesh_is_rewritten_in_meters(
     scene: FlatSurfaceScene,
     box_mesh_file: Path,
-):
-    """
-    A scaled class mesh hands the pose estimator a new file with the scale applied.
-    """
+) -> None:
+    """Exported estimator geometry incorporates the configured uniform scale."""
     scale = 0.5
 
     class_mesh = scene.class_mesh(mesh_file=box_mesh_file, scale=scale)
@@ -395,10 +393,8 @@ def test_scaled_mesh_is_rewritten_in_meters(
 def test_mesh_file_declaring_its_unit_is_rewritten_in_meters(
     scene: FlatSurfaceScene,
     tmp_path: Path,
-):
-    """
-    A mesh file that declares millimeters as its unit is converted into meters.
-    """
+) -> None:
+    """Declared millimeter units become meter coordinates in both mesh representations."""
     box = trimesh.creation.box(extents=(100.0, 100.0, 100.0))
     box.units = "millimeters"
     mesh_file = tmp_path / "millimeters.glb"
@@ -418,10 +414,8 @@ def test_mesh_file_declaring_its_unit_is_rewritten_in_meters(
 def test_multi_part_mesh_is_rewritten_as_one_mesh(
     scene: FlatSurfaceScene,
     tmp_path: Path,
-):
-    """
-    A mesh file with several parts is converted into one mesh holding every vertex.
-    """
+) -> None:
+    """Combining scene parts preserves all vertices in the estimator geometry."""
     parts = [
         trimesh.creation.box(extents=(0.1, 0.1, 0.1)),
         trimesh.creation.box(extents=(0.1, 0.1, 0.1)).apply_translation((0.3, 0, 0)),
@@ -437,10 +431,8 @@ def test_multi_part_mesh_is_rewritten_as_one_mesh(
 
 def test_single_mesh_scene_is_estimated_from_its_own_file(
     scene: FlatSurfaceScene, tmp_path: Path
-):
-    """
-    A scene file holding a single mesh is handed to the pose estimator unchanged.
-    """
+) -> None:
+    """A scene with one unchanged geometry needs no replacement estimator file."""
     mesh_file = tmp_path / "single.glb"
     trimesh.Scene([trimesh.creation.box(extents=(0.1, 0.1, 0.1))]).export(mesh_file)
 
@@ -453,12 +445,10 @@ def test_two_meshes_of_one_class_are_rejected(
     scene: FlatSurfaceScene,
     box_mesh_file: Path,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    Two meshes configured for one object class raise :class:`DuplicateObjectClassMesh`.
-    """
-    descriptor = FoundationPoseAnnotator.Descriptor()
-    descriptor.parameters = descriptor.Parameters()
+) -> None:
+    """Ambiguous class-to-mesh configuration fails during annotator construction."""
+    descriptor = FoundationPoseAnnotator.descriptor_type()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.class_meshes = [
         scene.class_mesh(mesh_file=box_mesh_file),
         scene.class_mesh(mesh_file=box_mesh_file),
@@ -470,7 +460,8 @@ def test_two_meshes_of_one_class_are_rejected(
 
 def test_estimator_loads_every_class_mesh(
     annotator: FoundationPoseAnnotator, pose_estimator: ScriptedPoseEstimator
-):
+) -> None:
+    """Initialization hands the estimator the complete configured mesh collection."""
     assert (
         pose_estimator.loaded_mesh_files == annotator.class_meshes.estimator_mesh_files
     )
@@ -481,7 +472,8 @@ def test_estimator_loads_every_class_mesh(
 
 def test_frame_rejects_images_of_different_resolutions(
     annotator: FoundationPoseAnnotator,
-):
+) -> None:
+    """Color and depth images must share pixel coordinates within an observation."""
     frame = annotator.color_and_depth_frame()
 
     with pytest.raises(ImageResolutionMismatch):
@@ -495,11 +487,10 @@ def test_frame_rejects_images_of_different_resolutions(
 # %% Matching across frames
 
 
-def test_match_takes_the_most_overlapping_object_of_the_class(scene: FlatSurfaceScene):
-    """
-    Of the previous frame's objects of the class, the one whose mask overlaps most is
-    matched.
-    """
+def test_match_takes_the_most_overlapping_object_of_the_class(
+    scene: FlatSurfaceScene,
+) -> None:
+    """Matching consumes only the candidate with the greatest mask intersection."""
     overlapping = PosedObject(
         class_name=scene.class_name,
         pose=object_pose_at_depth(0.5),
@@ -522,10 +513,8 @@ def test_match_takes_the_most_overlapping_object_of_the_class(scene: FlatSurface
     assert previous_frame_poses.unmatched_objects == [distant]
 
 
-def test_match_ignores_objects_of_other_classes(scene: FlatSurfaceScene):
-    """
-    An object of another class is never matched, however much it overlaps.
-    """
+def test_match_ignores_objects_of_other_classes(scene: FlatSurfaceScene) -> None:
+    """Spatial overlap cannot match objects assigned different mesh classes."""
     other_class = PosedObject(
         class_name="other",
         pose=object_pose_at_depth(0.5),
@@ -543,10 +532,8 @@ def test_match_ignores_objects_of_other_classes(scene: FlatSurfaceScene):
     )
 
 
-def test_match_requires_the_minimum_overlap(scene: FlatSurfaceScene):
-    """
-    An object that overlaps less than the minimum overlap is not matched.
-    """
+def test_match_requires_the_minimum_overlap(scene: FlatSurfaceScene) -> None:
+    """Candidates below the overlap threshold remain available for later matching."""
     distant = PosedObject(
         class_name=scene.class_name,
         pose=object_pose_at_depth(0.5),
@@ -581,11 +568,8 @@ def test_mode_leaves_object_without_pose(
     mode: PoseUpdateMode,
     is_posed: bool,
     scene: FlatSurfaceScene,
-):
-    """
-    Estimating only unposed objects leaves a posed object alone, and tracking only posed
-    objects leaves an unposed one alone.
-    """
+) -> None:
+    """Excluded hypotheses retain their annotations and trigger no estimator calls."""
     annotator.descriptor.parameters.pose_update_mode = mode
     object_hypothesis = scene.add_object_hypothesis(annotator=annotator)
     if is_posed:
@@ -612,10 +596,8 @@ def test_mode_estimates_object_without_pose(
     pose_estimator: ScriptedPoseEstimator,
     mode: PoseUpdateMode,
     scene: FlatSurfaceScene,
-):
-    """
-    Every mode that estimates objects without a pose annotates the estimated pose.
-    """
+) -> None:
+    """Estimation modes annotate unposed hypotheses without supplying a prior pose."""
     annotator.descriptor.parameters.pose_update_mode = mode
     object_hypothesis = scene.add_object_hypothesis(annotator=annotator)
 
@@ -634,10 +616,8 @@ def test_mode_tracks_object_from_its_pose_annotation(
     pose_estimator: ScriptedPoseEstimator,
     mode: PoseUpdateMode,
     scene: FlatSurfaceScene,
-):
-    """
-    Every mode that tracks starts tracking from the pose the object already carries.
-    """
+) -> None:
+    """Tracking modes pass the annotated pose to the estimator and append its result."""
     annotator.descriptor.parameters.pose_update_mode = mode
     object_hypothesis = scene.add_object_hypothesis(annotator=annotator)
     known_pose = object_pose_at_depth(0.4)
@@ -657,10 +637,8 @@ def test_estimate_all_objects_ignores_existing_pose(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    Estimating all objects estimates anew instead of tracking from an existing pose.
-    """
+) -> None:
+    """Forced estimation supplies no prior pose despite an existing annotation."""
     annotator.descriptor.parameters.pose_update_mode = EstimateAllObjects()
     object_hypothesis = scene.add_object_hypothesis(annotator=annotator)
     add_pose_annotation(object_hypothesis, object_pose_at_depth(0.4))
@@ -674,7 +652,8 @@ def test_estimate_all_objects_ignores_existing_pose(
     )
 
 
-def test_compute_records_its_duration(annotator: FoundationPoseAnnotator):
+def test_compute_records_its_duration(annotator: FoundationPoseAnnotator) -> None:
+    """Processing contributes a positive duration to the timing measurements."""
     annotator.compute()
 
     assert annotator._times["compute"] > 0
@@ -684,10 +663,8 @@ def test_object_of_unknown_class_is_not_posed(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    An object whose class has no configured mesh is neither estimated nor annotated.
-    """
+) -> None:
+    """A hypothesis without a configured class mesh triggers no estimation."""
     object_hypothesis = scene.add_object_hypothesis(
         annotator=annotator, class_name="unknown"
     )
@@ -705,12 +682,8 @@ def test_pose_annotation_reaches_the_world_through_the_camera_pose_of_the_cas(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    The pose annotation is in the camera frame, so that the CAS's camera pose turns it
-    into
-    the estimated pose in the world.
-    """
+) -> None:
+    """Camera-frame estimates transform into the world using the recorded camera pose."""
     world_T_camera = get_transform_matrix_from_q(
         [0.0, 0.0, numpy.sin(numpy.pi / 4), numpy.cos(numpy.pi / 4)], [1.0, 2.0, 3.0]
     )
@@ -748,10 +721,8 @@ def test_tracked_pose_overwrites_its_annotation_when_configured(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    Configured to update existing annotations, tracking overwrites the tracked one.
-    """
+) -> None:
+    """Replacement mode updates the existing annotation without appending another."""
     annotator.descriptor.parameters.pose_update_mode = EstimateAndTrack(
         update_existing_pose_annotations=True
     )
@@ -770,10 +741,8 @@ def test_object_without_estimated_pose_gets_no_annotation(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    An object the estimator finds no pose for gets no pose annotation.
-    """
+) -> None:
+    """An unsuccessful estimate leaves the hypothesis without a pose annotation."""
     pose_estimator.estimated_pose = None
     object_hypothesis = scene.add_object_hypothesis(annotator=annotator)
 
@@ -789,10 +758,8 @@ def test_object_is_tracked_from_its_latest_pose_annotation(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    An object with several pose annotations is tracked from the last one.
-    """
+) -> None:
+    """The most recently appended annotation supplies the tracking prior."""
     object_hypothesis = scene.add_object_hypothesis(annotator=annotator)
     add_pose_annotation(object_hypothesis, object_pose_at_depth(0.4))
     latest_pose = object_pose_at_depth(0.45)
@@ -808,10 +775,8 @@ def test_object_is_tracked_from_the_previous_frame(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    An object matched to one of the previous frame is tracked from that object's pose.
-    """
+) -> None:
+    """A matching hypothesis inherits its tracking prior from the preceding frame."""
     scene.add_object_hypothesis(annotator=annotator)
     annotator.compute()
     scene.next_frame(annotator=annotator)
@@ -833,10 +798,8 @@ def test_object_is_not_tracked_across_frames_when_disabled(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    With tracking across frames disabled, the next frame's object is estimated anew.
-    """
+) -> None:
+    """Disabling frame matching forces a fresh estimate for each unposed hypothesis."""
     annotator.descriptor.parameters.pose_update_mode = EstimateAndTrack(
         track_across_frames=False
     )
@@ -855,10 +818,8 @@ def test_track_leaving_the_mask_is_estimated_anew(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    A tracked pose that leaves the object's mask is discarded and estimated anew.
-    """
+) -> None:
+    """An implausible tracking result is replaced by a fresh pose estimate."""
     pose_estimator.tracked_pose = Pose3Dimensional.from_xyz_quaternion(
         pos_x=0.5, pos_z=0.5
     )
@@ -881,11 +842,8 @@ def test_object_mask_is_placed_at_depth_image_resolution(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
     pose_estimator: ScriptedPoseEstimator,
-):
-    """
-    With a depth image at half the color resolution, the mask handed to the estimator
-    matches the depth image and covers the object region scaled to it.
-    """
+) -> None:
+    """Resizing a color mask preserves its region and coverage in depth pixels."""
     cas = annotator.get_cas()
     color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
     cas.color_to_depth_ratio = color_to_depth_ratio
@@ -926,10 +884,8 @@ def visualization_of(
 
 def test_mesh_frame_bounding_box_spans_the_mesh(
     scene: FlatSurfaceScene, annotator: FoundationPoseAnnotator
-):
-    """
-    In the mesh frame, the drawn bounding box has the extent of the mesh.
-    """
+) -> None:
+    """Mesh-aligned visualization preserves the mesh extents."""
     shape = annotator.class_meshes.meshes_by_class_name[scene.class_name].shape
     visualization = visualization_of(annotator, VisualizationFrame.MESH)
 
@@ -943,10 +899,8 @@ def test_mesh_frame_bounding_box_spans_the_mesh(
 def test_smallest_bounding_box_frame_uses_the_oriented_box(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
-):
-    """
-    In the smallest bounding box frame, the drawn box is the mesh's oriented box.
-    """
+) -> None:
+    """Oriented visualization takes its extents from the minimum bounding box."""
     shape = annotator.class_meshes.meshes_by_class_name[scene.class_name].shape
     visualization = visualization_of(
         annotator, VisualizationFrame.SMALLEST_BOUNDING_BOX
@@ -984,10 +938,8 @@ def test_axes_centered_on_the_bounding_box_start_at_its_center_in_the_mesh_orien
 
 def test_nothing_is_drawn_for_an_object_behind_the_camera(
     scene: FlatSurfaceScene, annotator: FoundationPoseAnnotator
-):
-    """
-    An object behind the camera leaves the image untouched.
-    """
+) -> None:
+    """Geometry wholly behind the camera leaves the color image unchanged."""
     shape = annotator.class_meshes.meshes_by_class_name[scene.class_name].shape
     visualization = visualization_of(annotator, VisualizationFrame.MESH)
 
@@ -1000,12 +952,8 @@ def test_nothing_is_drawn_for_an_object_behind_the_camera(
 
 def test_axes_are_drawn_in_color_image_pixels_from_the_depth_image_calibration(
     annotator: FoundationPoseAnnotator,
-):
-    """
-    Axes are projected with the color image calibration derived from the depth image's,
-    so
-    they end at the expected color image pixels.
-    """
+) -> None:
+    """Depth calibration is rescaled before projecting colored axes into the image."""
     color_camera_model = annotator.color_and_depth_frame().camera_model
     color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
     visualization = PoseVisualization(
@@ -1037,13 +985,11 @@ def test_axes_are_drawn_in_color_image_pixels_from_the_depth_image_calibration(
 
 def test_axes_reaching_behind_the_camera_are_not_drawn(
     annotator: FoundationPoseAnnotator,
-):
-    """
-    Axes that point from the object behind the camera leave the image untouched.
-    """
+) -> None:
+    """An axis crossing the camera plane suppresses the entire axes drawing."""
     visualization = visualization_of(annotator, VisualizationFrame.MESH)
     pose_facing_the_camera = Pose3Dimensional.from_xyz_quaternion(
-        0.0, 0.0, 0.05, 1.0, 0.0, 0.0, 0.0
+        pos_x=0.0, pos_y=0.0, pos_z=0.05, quat_x=1.0, quat_y=0.0, quat_z=0.0, quat_w=0.0
     )
 
     visualization.draw_axes(axes_pose=pose_facing_the_camera.to_coordinate_change())
@@ -1054,10 +1000,8 @@ def test_axes_reaching_behind_the_camera_are_not_drawn(
 def test_posed_objects_are_drawn_and_named_in_the_3d_view(
     scene: FlatSurfaceScene,
     annotator: FoundationPoseAnnotator,
-):
-    """
-    Each posed object's geometries reach the 3D view under distinct names.
-    """
+) -> None:
+    """Visualization supplies a painted image and uniquely named mesh, box, and axes."""
     annotator.descriptor.parameters.visualize_object_mesh = True
     scene.add_object_hypothesis(annotator=annotator)
 

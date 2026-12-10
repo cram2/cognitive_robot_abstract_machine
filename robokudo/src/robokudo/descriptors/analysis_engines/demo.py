@@ -92,14 +92,10 @@ class AnalysisEngine(AnalysisEngineInterface):
             [
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=kinect_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(),
                 PlaneAnnotator(),
-                # SlowAnnotator(sleep_in_s=3),
                 PointCloudClusterExtractor(),
-                # ClusterColorAnnotator(),
-                # ClusterColorHistogramAnnotator(),
-                # ClusterPositionAnnotator(),
                 # Additional annotators (e.g., QueryAnnotator, ActionServerCheck) can be added if needed.
                 WorldUpdatingAnnotator(),
             ]

@@ -198,12 +198,12 @@ class SteppedSimulationPacer(Pacer):
             return
         simulator = self.simulation.simulator
         standstill_travel = self.standstill_velocity / self.target_frequency
-        previous = simulator.get_actuators_lengths(servo_names).result
+        previous = simulator.get_actuators_lengths(actuator_names=servo_names).result
         for _ in range(
             int(self.standstill_time_limit.total_seconds() * self.target_frequency)
         ):
             self.sleep()
-            current = simulator.get_actuators_lengths(servo_names).result
+            current = simulator.get_actuators_lengths(actuator_names=servo_names).result
             travelled = max(
                 abs(current[servo_name] - previous[servo_name])
                 for servo_name in servo_names
@@ -232,6 +232,15 @@ class ExecutorExtension:
         lets its pacer read the tick duration of `context`.
 
         :param context: The context handed to every node of the executed statecharts.
+        """
+        return None
+
+    def before_compile(self, *, executor: Executor) -> None:
+        """
+        Called once the executor took the statechart it is about to compile, see
+        :attr:`Executor.statechart`.
+
+        :param executor: The executor this extension belongs to.
         """
         return None
 
@@ -373,7 +382,7 @@ class Executor(ABC):
 
     def compile(self, *, statechart: Statechart) -> None:
         """
-        Takes `statechart` as the one :meth:`execute` runs.
+        Takes `statechart` as the one :meth:`execute` runs, and tells every extension.
 
         :param statechart: The statechart to execute.
         :raises StatechartOfDifferentContextError: If `statechart` was not built in
@@ -382,6 +391,8 @@ class Executor(ABC):
         if statechart.context is not self.context:
             raise StatechartOfDifferentContextError()
         self.statechart = statechart
+        for extension in self.extensions:
+            extension.before_compile(executor=self)
 
     def _notify_compiled(self) -> None:
         """

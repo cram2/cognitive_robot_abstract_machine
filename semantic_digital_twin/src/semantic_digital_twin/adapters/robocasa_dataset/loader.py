@@ -440,8 +440,12 @@ class RoboCasaDatasetLoader:
             instruction=episode_metadata["lang"],
             manipulated_objects=manipulated_objects,
             robot_base_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                *episode_metadata["init_robot_base_pos"],
-                *episode_metadata["init_robot_base_ori"],
+                x=episode_metadata["init_robot_base_pos"][0],
+                y=episode_metadata["init_robot_base_pos"][1],
+                z=episode_metadata["init_robot_base_pos"][2],
+                roll=episode_metadata["init_robot_base_ori"][0],
+                pitch=episode_metadata["init_robot_base_ori"][1],
+                yaw=episode_metadata["init_robot_base_ori"][2],
             ),
             referenced_fixtures=self._find_referenced_fixtures(
                 world=world, environment=environment

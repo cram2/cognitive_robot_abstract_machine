@@ -5,7 +5,13 @@ This module provides an annotator for visualizing camera viewpoints and referenc
 in 3D space using Open3D.
 """
 
+# %% Imports
+from __future__ import annotations
+
 import logging
+
+from dataclasses import dataclass
+
 import open3d as o3d
 from py_trees.common import Status
 
@@ -16,6 +22,7 @@ from robokudo.cas import CASViews
 logger = logging.getLogger(__name__)
 
 
+@dataclass(kw_only=True, eq=False)
 class CameraViewpointVisualizer(BaseAnnotator):
     """
     Annotator for visualizing camera viewpoints and reference frames.
@@ -27,15 +34,6 @@ class CameraViewpointVisualizer(BaseAnnotator):
     The annotator will fail if the required viewpoint transform cannot be found in the
     CAS.
     """
-
-    def __init__(self, name: str = "CameraViewpointVisualizer") -> None:
-        """
-        Initialize the camera viewpoint visualizer.
-
-        :param name: Name of the annotator instance
-        """
-        super().__init__(name)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
 
     def update(self) -> Status:
         """

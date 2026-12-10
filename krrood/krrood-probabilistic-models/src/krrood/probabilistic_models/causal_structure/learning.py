@@ -1,6 +1,7 @@
 """
 Learning a causal graph from the rows a model is fitted on, with the Peter-Clark
-algorithm, greedy equivalence search or fast causal inference of causal-learn
+algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation,
+best order score search or fast causal inference of causal-learn
 :cite:p:`zheng2024causal`, from a flat table or from the tables a relational circuit is
 fitted on.
 """
@@ -9,8 +10,11 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
+import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from enum import IntEnum, StrEnum
 
 import numpy as np
@@ -21,7 +25,22 @@ from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
+from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
+from causallearn.search.PermutationBased.GRaSP import (
+    grasp as greedy_relaxations_of_the_sparsest_permutation,
+)
 from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
+from causallearn.score.LocalScoreFunction import local_score_BDeu
+from causallearn.score.LocalScoreFunctionClass import LocalScoreClass
+from causallearn.utils.DAG2CPDAG import dag2cpdag
+from causallearn.utils.GESUtils import (
+    Combinatorial,
+    check_clique_fast,
+    delete,
+    delete_changed_score_fast,
+    precompute_graph_info,
+)
+from causallearn.utils.PDAG2DAG import pdag2dag
 from causallearn.utils.PCUtils.BackgroundKnowledge import (
     BackgroundKnowledge as CausalLearnKnowledge,
 )
@@ -29,19 +48,23 @@ from causallearn.utils.PCUtils.BackgroundKnowledgeOrientUtils import (
     orient_by_background_knowledge,
 )
 from causallearn.utils.PCUtils.Meek import meek
-from typing_extensions import Any, Generic
+from typing_extensions import Any, Callable, Generic
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
     CausalEndpoint,
     CausalRelation,
     CausalRelationsOfClass,
+    PartClassCountEndpoint,
     StatisticEndpoint,
 )
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.parametrization.feature_extraction.exchangeable_relation import (
+    ExchangeableRelation,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
@@ -52,6 +75,9 @@ from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import
 )
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.causal_structure.exceptions import (
+    EdgeConstraintViolation,
+    EdgeConstraintViolationKind,
+    LearnedGraphViolatesEdgeConstraints,
     QuerySpansSeveralParts,
     TooFewVariablesToScore,
     UnsupportedKnowledgeUnderLatentConfounding,
@@ -100,14 +126,23 @@ class ConditionalIndependenceTest(StrEnum):
 
 class GraphScore(StrEnum):
     """
-    The scores greedy equivalence search can rate a graph of discretized columns by, by
-    the name causal-learn gives them.
+    The scores a score-based search rates a graph of discretized columns by, by the name
+    causal-learn gives them.
     """
 
     BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM = "local_score_BDeu"
     """
     The Bayesian Dirichlet equivalent uniform score :cite:p:`heckerman1995learning`.
     """
+
+    @property
+    def local_score_function(self) -> Callable[..., float]:
+        """
+        :return: causal-learn's function scoring one node given its parents.
+        """
+        match self:
+            case GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM:
+                return local_score_BDeu
 
 
 class AdjacencyMatrixMark(IntEnum):
@@ -315,12 +350,79 @@ class DiscretizedTableStructureLearner(
         :param nodes: Its nodes, in its order.
         :param domain_knowledge: What is known about them in advance.
         :return: Its edges, those it leaves undirected oriented by the knowledge, followed
-            by the orientations they imply :cite:p:`meek1995causal`.
+            by the orientations they imply: the maximally oriented graph
+            :cite:p:`meek1995causal,perkovic2017interpreting`.
+        :raises LearnedGraphViolatesEdgeConstraints: If the graph breaks the required
+            or forbidden edges, so that it stands for no directed graph that keeps them.
         """
         graph = CausalLearnGraph(len(nodes), [node.name for node in nodes])
         graph.G = equivalence_class
         orient_by_background_knowledge(graph, domain_knowledge)
-        return cls.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+        edges = cls.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+        violations = cls.edge_constraint_violations(
+            edges=edges, nodes=nodes, domain_knowledge=domain_knowledge
+        )
+        if violations:
+            raise LearnedGraphViolatesEdgeConstraints(violations=violations)
+        return edges
+
+    @staticmethod
+    def edge_constraint_violations(
+        *,
+        edges: list[GraphEdge],
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[EdgeConstraintViolation]:
+        """
+        :param edges: Edges oriented by the required and forbidden edges.
+        :param nodes: The nodes they join.
+        :param domain_knowledge: The required and forbidden edges, the tiers among
+            them.
+        :return: Every directed edge that is forbidden, every required edge that is
+            missing or reversed, and every adjacent pair forbidden both ways.
+        """
+        node_of = {node.name: CausalLearnNode(node.name) for node in nodes}
+        violations = []
+        for edge in edges:
+            first, second = node_of[edge.first.name], node_of[edge.second.name]
+            if edge.is_directed and domain_knowledge.is_forbidden(
+                node_of[edge.parent.name], node_of[edge.child.name]
+            ):
+                violations.append(
+                    EdgeConstraintViolation(
+                        kind=EdgeConstraintViolationKind.FORBIDDEN_DIRECTION,
+                        first=edge.parent.name,
+                        second=edge.child.name,
+                    )
+                )
+            if domain_knowledge.is_forbidden(
+                first, second
+            ) and domain_knowledge.is_forbidden(second, first):
+                violations.append(
+                    EdgeConstraintViolation(
+                        kind=EdgeConstraintViolationKind.ADJACENCY_FORBIDDEN_BOTH_WAYS,
+                        first=edge.first.name,
+                        second=edge.second.name,
+                    )
+                )
+        directed = {
+            (edge.parent.name, edge.child.name) for edge in edges if edge.is_directed
+        }
+        adjacent = {frozenset((edge.first.name, edge.second.name)) for edge in edges}
+        violations.extend(
+            EdgeConstraintViolation(
+                kind=EdgeConstraintViolationKind.REQUIRED_EDGE_MISSING,
+                first=parent.get_name(),
+                second=child.get_name(),
+            )
+            for parent, child in sorted(
+                domain_knowledge.required_rules_specs,
+                key=lambda pair: (pair[0].get_name(), pair[1].get_name()),
+            )
+            if frozenset((parent.get_name(), child.get_name())) not in adjacent
+            or (child.get_name(), parent.get_name()) in directed
+        )
+        return violations
 
     @staticmethod
     def read_adjacency_matrix(
@@ -379,18 +481,16 @@ class PeterClarkStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
         return self.read_adjacency_matrix(graph, nodes)
 
 
-@dataclass
-class GreedyEquivalenceSearchStructureLearner(
-    DiscretizedTableStructureLearner[CausalGraph]
-):
+@dataclass(kw_only=True)
+class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], ABC):
     """
-    Greedy equivalence search :cite:p:`chickering2002optimal`, which moves between
-    equivalence classes while that raises their score.
+    Searches for the equivalence class of the best score, then orients it by the
+    required and forbidden edges, the tiers among them.
 
     .. note::
-        The domain causal knowledge does not restrict the search. It orients the edges
-        the search leaves undirected, followed by the orientations they imply
-        :cite:p:`meek1995causal`.
+        These edges do not restrict the search. They orient the edges the search leaves
+        undirected, followed by the orientations they imply :cite:p:`meek1995causal`; a
+        found graph that breaks them raises.
     """
 
     score: GraphScore = GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM
@@ -415,16 +515,209 @@ class GreedyEquivalenceSearchStructureLearner(
         """
         :raises TooFewVariablesToScore: If there are fewer than
             :attr:`minimum_variable_count` nodes.
+        :raises LearnedGraphViolatesEdgeConstraints: If the found graph breaks the
+            required or forbidden edges.
         """
         if len(nodes) < self.minimum_variable_count:
             raise TooFewVariablesToScore(len(nodes), self.minimum_variable_count)
-        names = [node.name for node in nodes]
         return self.edges_oriented_by_knowledge(
-            equivalence_class=greedy_equivalence_search(
-                levels, self.score, node_names=names
-            )["G"],
+            equivalence_class=self.search(
+                levels=levels, names=[node.name for node in nodes]
+            ),
             nodes=nodes,
             domain_knowledge=domain_knowledge,
+        )
+
+    @abstractmethod
+    def search(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        """
+        :param levels: The discretized columns, one per name.
+        :param names: The names of the columns.
+        :return: The completed partially directed graph of the best score found.
+        """
+
+
+@dataclass(kw_only=True)
+class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
+    """
+    Greedy equivalence search :cite:p:`chickering2002optimal`, which moves between
+    equivalence classes while that raises their score.
+    """
+
+    def search(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        return greedy_equivalence_search(levels, self.score, node_names=names)["G"]
+
+
+@dataclass(kw_only=True)
+class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
+    """
+    Searches over orders of the variables for the one whose graph scores best.
+
+    .. note::
+        causal-learn shuffles the orders with Python's global :mod:`random`, which the
+        learner seeds before each search, so that one seed always learns one graph.
+    """
+
+    seed: int = 0
+    """
+    The seed Python's :mod:`random` is set to before each search.
+    """
+
+    def search(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        random.seed(self.seed)
+        return self.search_orders(levels=levels, names=names)
+
+    @abstractmethod
+    def search_orders(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        """
+        :param levels: The discretized columns, one per name.
+        :param names: The names of the columns.
+        :return: The completed partially directed graph of the best order found.
+        """
+
+
+@dataclass(kw_only=True)
+class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
+    PermutationBasedStructureLearner
+):
+    """
+    Greedy relaxations of the sparsest permutation (GRaSP) :cite:p:`lam2022greedy`,
+    which searches over orders of the variables by tucks, keeping an order while it
+    raises the score, and returns the order's equivalence class.
+
+    .. note::
+        It assumes no hidden common cause, an acyclic graph, independent rows and a
+        consistent score, and is pointwise consistent under assumptions weaker than
+        faithfulness. causal-learn tucks any edge at the first level of its depth-first
+        search and only covered edges deeper.
+    """
+
+    maximum_tuck_depth: int = 3
+    """
+    How deep the depth-first search over tucks goes.
+    """
+
+    def search_orders(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        return greedy_relaxations_of_the_sparsest_permutation(
+            levels,
+            score_func=self.score,
+            depth=self.maximum_tuck_depth,
+            verbose=False,
+            node_names=names,
+        )
+
+
+@dataclass(kw_only=True)
+class BackwardEquivalenceSearch:
+    """
+    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`:
+
+    removes from an equivalence class, one edge at a time, the edge whose removal raises
+    the score most, while one does.
+    """
+
+    levels: npt.NDArray[np.integer]
+    """
+    The discretized columns the score is computed on, one per node.
+    """
+
+    score: GraphScore
+    """
+    The score of a graph.
+    """
+
+    cached_local_scores: dict[Any, float] = field(default_factory=dict, init=False)
+    """
+    The score of each node given each set of parents computed so far, keyed as
+    causal-learn keys them.
+    """
+
+    @cached_property
+    def local_score(self) -> LocalScoreClass:
+        """
+        :return: causal-learn's score of one node given its parents on :attr:`levels`.
+        """
+        return LocalScoreClass(
+            data=self.levels,
+            local_score_fun=self.score.local_score_function,
+            parameters=None,
+        )
+
+    def improve(self, *, equivalence_class: GeneralGraph) -> GeneralGraph:
+        """
+        :param equivalence_class: A completed partially directed graph over the
+            columns, as causal-learn holds it.
+        :return: The completed partially directed graph the backward phase ends at,
+            which has no edge the given one lacks and scores at least as well.
+        """
+        graph = equivalence_class
+        while (deletion := self.best_deletion(graph=graph)) is not None:
+            graph = dag2cpdag(pdag2dag(delete(graph, *deletion)))
+        return graph
+
+    def best_deletion(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
+        :param graph: A completed partially directed graph over the columns.
+        :return: The deletion of an edge, with the neighbours it leaves pointing into
+            its second node, that raises the score most, as causal-learn's ``delete``
+            takes it; ``None`` if no deletion raises the score.
+        """
+        node_count = self.levels.shape[1]
+        neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
+        best_change, best_deletion = 0.0, None
+        for first, second in itertools.permutations(range(node_count), 2):
+            if second not in neighbours[first] and first not in parents[second]:
+                continue
+            common = neighbours[second] & adjacent[first]
+            for kept in Combinatorial(sorted(common)):
+                if not check_clique_fast(graph, common - set(kept)):
+                    continue
+                change, deletion, self.cached_local_scores = delete_changed_score_fast(
+                    Data=self.levels,
+                    i=first,
+                    j=second,
+                    H=kept,
+                    NA_set=common,
+                    Paj_set=parents[second],
+                    record_local_score=self.cached_local_scores,
+                    score_func=self.local_score,
+                    parameters=None,
+                )
+                if change > best_change:
+                    best_change, best_deletion = change, deletion
+        return best_deletion
+
+
+@dataclass(kw_only=True)
+class BestOrderScoreSearchStructureLearner(PermutationBasedStructureLearner):
+    """
+    Best order score search (BOSS) :cite:p:`andrews2023fast`, which moves one variable
+    at a time to the place in the order that raises the score most, followed by the
+    backward phase of greedy equivalence search, :class:`BackwardEquivalenceSearch`.
+
+    .. note::
+        It assumes no hidden common cause, an acyclic graph, independent rows and a
+        consistent score; with the backward phase it returns the true equivalence class
+        in the large sample limit under faithfulness.
+    """
+
+    def search_orders(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        return BackwardEquivalenceSearch(levels=levels, score=self.score).improve(
+            equivalence_class=best_order_score_search(
+                levels, score_func=self.score, verbose=False, node_names=names
+            )
         )
 
 
@@ -716,7 +1009,7 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances)
+        tables = circuit.training_tables(instances=instances)
         statistic_names = {
             variable.name
             for template in circuit.exchangeable_distribution_templates.values()
@@ -871,11 +1164,16 @@ class RelationalCausalStructureLearner:
             class_diagram=self.class_diagram,
             owner=self.class_diagram.get_wrapped_class(clazz=circuit.class_),
         )
-        endpoints = self.create_endpoints(circuit.feature_extractor, None)
+        endpoints = self.create_endpoints(
+            extractor=circuit.feature_extractor,
+            relations=circuit.exchangeable_relations,
+            collection=None,
+        )
         for part, template in circuit.exchangeable_distribution_templates.items():
             endpoints += self.create_endpoints(
-                template.template_distribution.feature_extractor,
-                relations.owner.get_field(name=part),
+                extractor=template.template_distribution.feature_extractor,
+                relations=template.template_distribution.exchangeable_relations,
+                collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
         relations.replace_relations(
@@ -896,17 +1194,30 @@ class RelationalCausalStructureLearner:
         return relations
 
     def create_endpoints(
-        self, extractor: FeatureExtractor, collection: WrappedField | None
+        self,
+        *,
+        extractor: FeatureExtractor,
+        relations: list[ExchangeableRelation],
+        collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
+        :param relations: The exchangeable relations of the circuit's class, or of the
+            parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
-        :return: The variable of the class each feature is.
+        :return: The variable of the class each feature and each count is.
         """
         prefix = () if collection is None else (collection,)
-        return [
+        count_endpoints: list[CausalEndpoint] = [
+            PartClassCountEndpoint(
+                relation=relation, part_class=part_class, collection=collection
+            )
+            for relation in relations
+            for part_class in relation.counted_part_classes
+        ]
+        return count_endpoints + [
             (
                 StatisticEndpoint(statistic=feature, collection=collection)
                 if feature in extractor.aggregation_features

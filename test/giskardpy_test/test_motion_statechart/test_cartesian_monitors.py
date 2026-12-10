@@ -140,7 +140,7 @@ def test_orientation_reached(pr2_world_state_reset: World):
         name="odom_combined"
     )
     goal_orientation = RotationMatrix.from_axis_angle(
-        AxisAngle(Vector3Dimensional.Z(reference_frame=root), 0.3)
+        axis_angle=AxisAngle(Vector3Dimensional.Z(reference_frame=root), 0.3)
     )
     goal_orientation.reference_frame = root
 

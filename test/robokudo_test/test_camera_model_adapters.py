@@ -5,22 +5,19 @@ Tests of converting camera models to and from ROS camera infos and Open3D intrin
 # %% Imports
 
 from __future__ import annotations
-import pytest
 
 import numpy as np
-from sensor_msgs.msg import CameraInfo
-
-from robokudo.io.exceptions import (
-    CameraDistortionModelMissing,
-    UnsupportedCameraDistortionModel,
-)
+import pytest
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from robokudo.exceptions import InvalidCameraObservation
-
 from robokudo.io.camera_model_adapters import (
     Open3DCameraModelAdapter,
     RosCameraModelAdapter,
 )
-from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from robokudo.io.exceptions import (
+    CameraDistortionModelMissing,
+    UnsupportedCameraDistortionModel,
+)
 from semantic_digital_twin.datastructures.camera_model import (
     CameraDistortionModel,
     NoCameraDistortion,
@@ -28,6 +25,7 @@ from semantic_digital_twin.datastructures.camera_model import (
     PlumbBobCameraDistortion,
 )
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from sensor_msgs.msg import CameraInfo
 
 
 # %% Camera model conversion

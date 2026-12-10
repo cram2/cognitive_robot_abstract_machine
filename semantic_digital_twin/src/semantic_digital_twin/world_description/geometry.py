@@ -4,13 +4,14 @@ The shapes of bodies, with their colors, textures, meshes and scales.
 
 from __future__ import annotations
 
+import hashlib
 import itertools
-from colorsys import hsv_to_rgb, rgb_to_hsv
 import logging
 import math
 import os
 import re
 import shutil
+import weakref
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, Field
@@ -24,8 +25,9 @@ import trimesh
 import trimesh.exchange.stl
 from PIL import Image
 from plyfile import PlyData
+from trimesh.visual.material import Material, PBRMaterial
 from trimesh.visual.texture import TextureVisuals, SimpleMaterial
-from typing_extensions import Any, Self, TYPE_CHECKING, TypeVar, Sequence
+from typing_extensions import Any, ClassVar, Self, TYPE_CHECKING, TypeVar, Sequence
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.bounds import Bounds, BoundsInterface
@@ -33,8 +35,9 @@ from krrood.patterns.classproperty import classproperty
 from krrood.random_events.interval import SimpleInterval, Bound, closed
 from krrood.random_events.product_algebra import SimpleEvent
 from semantic_digital_twin.datastructures.variables import SpatialVariables
-from semantic_digital_twin.exceptions import MalformedHexColor
+from krrood_image.color import Color
 from semantic_digital_twin.mixin import HasSimulatorProperties
+from krrood_spatial_math.exceptions import ReferenceFrameMismatchError
 from krrood_spatial_math.point import Point
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -43,8 +46,8 @@ from krrood_spatial_math.spatial_types import (
 )
 from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.world_description.exceptions import (
-    InvalidColorChannelCount,
     MeshFileNotPlaceableByAPose,
+    TooFewRegionPointsError,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import (
     MeshFileSources,
@@ -63,265 +66,6 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
-
-# %% Color representation
-
-
-@dataclass(unsafe_hash=True, kw_only=True)
-class Color:
-    """
-    A color stored in HSV with RGB channel access and independent opacity.
-
-    Channel values are normalized from zero to one. The default color is opaque white.
-    Equality and hashing compare the stored hue, saturation, value, and opacity.
-    """
-
-    hue: float = 0.0
-    """
-    Position around the hue wheel, from zero inclusive to one exclusive.
-    """
-
-    saturation: float = 0.0
-    """
-    Color saturation from zero to one inclusive.
-    """
-
-    value: float = 1.0
-    """
-    Color value from zero to one inclusive.
-    """
-
-    opacity: float = 1.0
-    """
-    Opacity from zero to one inclusive.
-    """
-
-    def set_rgb(self, *, red: float, green: float, blue: float) -> None:
-        """
-        Replace the color's RGB channels while preserving opacity.
-        """
-        self.hue, self.saturation, self.value = rgb_to_hsv(
-            float(red), float(green), float(blue)
-        )
-
-    @property
-    def R(self) -> float:
-        """
-        Red intensity in the RGB representation.
-        """
-        return self.to_rgb()[0]
-
-    @property
-    def G(self) -> float:
-        """
-        Green intensity in the RGB representation.
-        """
-        return self.to_rgb()[1]
-
-    @property
-    def B(self) -> float:
-        """
-        Blue intensity in the RGB representation.
-        """
-        return self.to_rgb()[2]
-
-    @property
-    def A(self) -> float:
-        """
-        Opacity of the color.
-        """
-        return self.opacity
-
-    def to_rgba(self) -> tuple[float, float, float, float]:
-        """
-        Return RGB channels followed by opacity.
-        """
-        return (*self.to_rgb(), self.opacity)
-
-    def to_rgb(self) -> tuple[float, float, float]:
-        """
-        Return RGB channels converted from the stored HSV coordinates.
-        """
-        return hsv_to_rgb(self.hue, self.saturation, self.value)
-
-    @classproperty
-    def opencv_maximum_channel_value(cls) -> int:
-        """Largest channel value in an 8-bit OpenCV HSV_FULL image."""
-        return np.iinfo(np.uint8).max
-
-    @classproperty
-    def opencv_hue_channel_count(cls) -> int:
-        """Number of hue steps in one turn of an 8-bit OpenCV HSV_FULL image."""
-        return cls.opencv_maximum_channel_value + 1
-
-    @classmethod
-    def from_opencv_hue_saturation_value_full(
-        cls, *, hue: int, saturation: int, value: int
-    ) -> Self:
-        """Create a color from OpenCV's 8-bit HSV_FULL channels."""
-        return cls(
-            hue=hue / cls.opencv_hue_channel_count,
-            saturation=saturation / cls.opencv_maximum_channel_value,
-            value=value / cls.opencv_maximum_channel_value,
-        )
-
-    def to_opencv_hue_saturation_value_full(self) -> tuple[int, int, int]:
-        """Return OpenCV's 8-bit HSV_FULL channels, excluding opacity."""
-        return (
-            int(self.hue * self.opencv_hue_channel_count),
-            round(self.saturation * self.opencv_maximum_channel_value),
-            round(self.value * self.opencv_maximum_channel_value),
-        )
-
-    def to_hex(self, *, prefix: str = "#") -> str:
-        """
-        Return two hexadecimal digits per RGB channel, excluding opacity.
-        """
-        return prefix + "".join(
-            f"{round(channel * 255):02X}" for channel in self.to_rgb()
-        )
-
-    @classmethod
-    def from_list(cls, *, color: Sequence[float]) -> Self:
-        """
-        Create a color from three RGB or four RGBA channels.
-        """
-        if len(color) not in (3, 4):
-            raise InvalidColorChannelCount(channel_count=len(color))
-        red, green, blue = color[:3]
-        if len(color) == 3:
-            return cls.from_rgba(red=red, green=green, blue=blue)
-        return cls.from_rgba(red=red, green=green, blue=blue, opacity=color[3])
-
-    @classmethod
-    def from_rgba(
-        cls,
-        *,
-        red: float = 1.0,
-        green: float = 1.0,
-        blue: float = 1.0,
-        opacity: float = 1.0,
-    ) -> Self:
-        """
-        Create a color from normalized RGB channels and independent opacity.
-        """
-        color = cls(opacity=float(opacity))
-        color.set_rgb(red=red, green=green, blue=blue)
-        return color
-
-    @classmethod
-    def from_hex(
-        cls,
-        *,
-        hex_color: str,
-        prefix: str = "#",
-        pattern: str = "(?:[0-9a-fA-F]{2}){3,4}",
-    ) -> Self:
-        """
-        Read RGB or RGBA hexadecimal pairs, with an optional prefix.
-
-        :raises MalformedHexColor: If the supplied text is not hexadecimal color data.
-        """
-        digits = hex_color.removeprefix(prefix)
-        if re.fullmatch(pattern, digits) is None:
-            raise MalformedHexColor(hex_color=hex_color)
-        return cls.from_list(
-            color=[
-                int(digits[index : index + 2], 16) / 255
-                for index in range(0, len(digits), 2)
-            ]
-        )
-
-    @classmethod
-    def PINK(cls) -> Self:
-        """
-        Create an opaque pink color.
-        """
-        return cls.from_rgba(red=1, green=0, blue=1, opacity=1)
-
-    @classmethod
-    def BLACK(cls) -> Self:
-        """
-        Create an opaque black color.
-        """
-        return cls.from_rgba(red=0, green=0, blue=0, opacity=1)
-
-    @classmethod
-    def WHITE(cls) -> Self:
-        """
-        Create an opaque white color.
-        """
-        return cls.from_rgba(red=1, green=1, blue=1, opacity=1)
-
-    @classmethod
-    def RED(cls) -> Self:
-        """
-        Create an opaque red color.
-        """
-        return cls.from_rgba(red=1, green=0, blue=0, opacity=1)
-
-    @classmethod
-    def GREEN(cls) -> Self:
-        """
-        Create an opaque green color.
-        """
-        return cls.from_rgba(red=0, green=1, blue=0, opacity=1)
-
-    @classmethod
-    def BLUE(cls) -> Self:
-        """
-        Create an opaque blue color.
-        """
-        return cls.from_rgba(red=0, green=0, blue=1, opacity=1)
-
-    @classmethod
-    def YELLOW(cls) -> Self:
-        """
-        Create an opaque yellow color.
-        """
-        return cls.from_rgba(red=1, green=1, blue=0, opacity=1)
-
-    @classmethod
-    def CYAN(cls) -> Self:
-        """
-        Create an opaque cyan color.
-        """
-        return cls.from_rgba(red=0, green=1, blue=1, opacity=1)
-
-    @classmethod
-    def MAGENTA(cls) -> Self:
-        """
-        Create an opaque magenta color.
-        """
-        return cls.from_rgba(red=1, green=0, blue=1, opacity=1)
-
-    @classmethod
-    def GREY(cls) -> Self:
-        """
-        Create an opaque middle gray color.
-        """
-        return cls.from_rgba(red=0.5, green=0.5, blue=0.5, opacity=1)
-
-    @classmethod
-    def GRAY(cls) -> Self:
-        """
-        Create an opaque gray color.
-        """
-        return cls.from_rgba(red=0.498, green=0.498, blue=0.498, opacity=1)
-
-    @classmethod
-    def BEIGE(cls) -> Self:
-        """
-        Create an opaque beige color.
-        """
-        return cls.from_rgba(red=1, green=0.827, blue=0.6078, opacity=1)
-
-    @classmethod
-    def ORANGE(cls) -> Self:
-        """
-        Create an opaque orange color.
-        """
-        return cls.from_rgba(red=1, green=0.647, blue=0, opacity=1)
 
 
 @dataclass(kw_only=True)
@@ -480,6 +224,13 @@ class Scale:
         self.x = float(self.x)
         self.y = float(self.y)
         self.z = float(self.z)
+
+    @property
+    def volume(self) -> float:
+        """
+        Volume of the box these extents span.
+        """
+        return self.x * self.y * self.z
 
     def to_simple_event(
         self,
@@ -737,12 +488,77 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         )
 
 
+# %% texture images shared between meshes
+
+
+@dataclass(kw_only=True)
+class DecodedTextureImages:
+    """
+    The decoded texture images of loaded meshes, one per distinct image content, kept
+    only while a mesh uses it.
+    """
+
+    images_by_content: weakref.WeakValueDictionary[bytes, Image.Image] = field(
+        default_factory=weakref.WeakValueDictionary
+    )
+    """
+    Each image in use, keyed by a digest of its mode, size, palette, transparent colour
+    and pixels.
+    """
+
+    def share_textures(self, *, material: Material) -> None:
+        """
+        Replaces every texture image of the material with the image in use that has the
+        same content, so meshes painted with one texture hold it once. A material that
+        is neither a :class:`SimpleMaterial` nor a :class:`PBRMaterial` stays as it is.
+
+        :param material: The material of a loaded mesh, changed in place.
+        """
+        if isinstance(material, SimpleMaterial):
+            material.image = self.image_in_use(image=material.image)
+            return
+        if not isinstance(material, PBRMaterial):
+            return
+        material.baseColorTexture = self.image_in_use(image=material.baseColorTexture)
+        material.metallicRoughnessTexture = self.image_in_use(
+            image=material.metallicRoughnessTexture
+        )
+        material.normalTexture = self.image_in_use(image=material.normalTexture)
+        material.emissiveTexture = self.image_in_use(image=material.emissiveTexture)
+        material.occlusionTexture = self.image_in_use(image=material.occlusionTexture)
+
+    def image_in_use(self, *, image: Image.Image | None) -> Image.Image | None:
+        """
+        :param image: A decoded texture image, or ``None`` for a texture slot the
+            material leaves empty.
+        :return: The image in use with the content of ``image``, which becomes that
+            image if none is in use yet; ``None`` if ``image`` is ``None``.
+        """
+        if image is None:
+            return None
+        content = hashlib.sha1(image.tobytes())
+        # a palette image's pixels are palette indices, so equal pixels can differ in colour
+        content.update(
+            f"{image.mode}{image.size}{image.getpalette()}"
+            f"{image.info.get('transparency')}".encode()
+        )
+        return self.images_by_content.setdefault(content.digest(), image)
+
+
+# %% meshes
+
+
 @dataclass(eq=False, kw_only=True)
 class Mesh(Shape):
     """
     Abstract mesh class.
 
     Subclasses must provide a `mesh` property returning a trimesh.Trimesh.
+    """
+
+    decoded_texture_images: ClassVar[DecodedTextureImages] = DecodedTextureImages()
+    """
+    The texture images every mesh loaded in this process shares.
     """
 
     scale: Scale = field(default_factory=Scale)
@@ -932,11 +748,18 @@ class Mesh(Shape):
         cls, *, mesh: trimesh.Trimesh, texture_file_path: str
     ) -> trimesh.Trimesh:
         """
-        :return: ``mesh``, textured with the image at ``texture_file_path``.
+        Paints a UV-mapped mesh with a texture, showing the texture's colours as they
+        are.
+
+        :param mesh: The mesh to paint; it carries UV coordinates.
+        :param texture_file_path: The texture image.
+        :return: ``mesh``, painted.
         """
         image = Image.open(texture_file_path)
         material_name = os.path.splitext(os.path.basename(texture_file_path))[0]
-        mesh.visual.material = SimpleMaterial(name=material_name, image=image)
+        mesh.visual.material = SimpleMaterial(
+            name=material_name, image=image, diffuse=Color().to_red_green_blue_opacity()
+        )
         return mesh
 
     def scale_mesh(self, *, scale: Scale) -> trimesh.Trimesh:
@@ -979,9 +802,13 @@ class Mesh(Shape):
     def stored_mesh(self) -> trimesh.Trimesh:
         """
         The mesh with exactly the vertices and faces its file stores, before this
-        shape's scale is applied.
+        shape's scale is applied. Its texture images are shared with every loaded mesh
+        painted with the same images.
         """
-        return self._load_in_meters(filename=str(self.local_file), process=False)
+        mesh = self._load_in_meters(filename=str(self.local_file), process=False)
+        if isinstance(mesh.visual, TextureVisuals):
+            self.decoded_texture_images.share_textures(material=mesh.visual.material)
+        return mesh
 
     @property
     def unscaled_mesh(self) -> trimesh.Trimesh:
@@ -1014,7 +841,7 @@ class Mesh(Shape):
         # are preserved by default. dye_shapes still works as it sets a color.
         if self.color != Color():
             mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
-                self.color.to_rgba()
+                self.color.to_red_green_blue_opacity()
             )
         return mesh
 
@@ -1274,9 +1101,11 @@ class Mesh(Shape):
         """
         points = np.asarray([point.to_np()[:3] for point in points_3d], dtype=float)
         points = np.unique(points, axis=0)
-        assert len(points) >= 3, (
-            "At least 4 unique points are required to define a 3D region."
-        )
+        minimum_point_count = 3
+        if len(points) < minimum_point_count:
+            raise TooFewRegionPointsError(
+                unique_point_count=len(points), minimum_point_count=minimum_point_count
+            )
 
         centered_points = points - points.mean(axis=0, keepdims=True)
         assert np.any(centered_points), "Points must not be all identical."
@@ -1388,7 +1217,9 @@ class Sphere(Shape):
         Returns a trimesh object representing the sphere.
         """
         mesh = trimesh.creation.icosphere(subdivisions=2, radius=self.radius)
-        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(self.color.to_rgba())
+        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
+            self.color.to_red_green_blue_opacity()
+        )
         return mesh
 
     @property
@@ -1435,7 +1266,9 @@ class Cylinder(Shape):
         mesh = trimesh.creation.cylinder(
             radius=self.radius, height=self.height, sections=16
         )
-        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(self.color.to_rgba())
+        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
+            self.color.to_red_green_blue_opacity()
+        )
         return mesh
 
     @property
@@ -1480,7 +1313,9 @@ class Box(Shape):
         The box is centered at the origin and has the specified scale.
         """
         mesh = trimesh.creation.box(extents=(self.scale.x, self.scale.y, self.scale.z))
-        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(self.color.to_rgba())
+        mesh.visual.vertex_colors = trimesh.visual.color.to_rgba(
+            self.color.to_red_green_blue_opacity()
+        )
         return mesh
 
     @property
@@ -1751,7 +1586,7 @@ class AxisAlignedBox(BoundsInterface[PointT], ABC):
 
         list_self_T_corner = [
             HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
-                corner.to_point_3_dimensional()
+                point=corner.to_point_3_dimensional()
                 if isinstance(corner, Point2Dimensional)
                 else corner
             ).to_np()
@@ -2083,9 +1918,12 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         :param min_point: The minimum point
         :param max_point: The maximum point
         """
-        assert min_point.reference_frame == max_point.reference_frame, (
-            "The reference frames of the minimum and maximum points must be the same."
-        )
+        if min_point.reference_frame != max_point.reference_frame:
+            raise ReferenceFrameMismatchError(
+                expected_frame=min_point.reference_frame,
+                actual_frame=max_point.reference_frame,
+                context="the maximum corner",
+            )
         min_x, min_y, min_z = min_point.to_np()[:3]
         max_x, max_y, max_z = max_point.to_np()[:3]
         return cls(
@@ -2111,7 +1949,13 @@ class VolumetricBoundingBox(AxisAlignedBox[Point3Dimensional]):
         y = (self.max_y + self.min_y) / 2 + float(self.origin.y)
         z = (self.max_z + self.min_z) / 2 + float(self.origin.z)
         origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x, y, z, 0, 0, 0, self.origin.reference_frame
+            x=x,
+            y=y,
+            z=z,
+            roll=0,
+            pitch=0,
+            yaw=0,
+            reference_frame=self.origin.reference_frame,
         )
         return Box(origin=origin, scale=scale)
 

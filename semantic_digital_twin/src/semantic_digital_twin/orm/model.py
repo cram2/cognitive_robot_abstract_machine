@@ -428,7 +428,7 @@ class HomogeneousTransformationMatrix3DimensionalMapping(
     def to_domain_object(self) -> HomogeneousTransformationMatrix3Dimensional:
         return HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
             point=self.position,
-            rotation_matrix=RotationMatrix.from_axis_angle(self.axis_angle),
+            rotation_matrix=RotationMatrix.from_axis_angle(axis_angle=self.axis_angle),
             reference_frame=self.reference_frame,
             child_frame=self.child_frame,
         )
@@ -464,7 +464,7 @@ class RotationMatrixMapping(AlternativeMapping[RotationMatrix]):
         return cls(axis_angle=obj.axis_angle, reference_frame=obj.reference_frame)
 
     def to_domain_object(self) -> RotationMatrix:
-        rotation_matrix = RotationMatrix.from_axis_angle(self.axis_angle)
+        rotation_matrix = RotationMatrix.from_axis_angle(axis_angle=self.axis_angle)
         rotation_matrix.reference_frame = self.reference_frame
         return rotation_matrix
 

@@ -752,7 +752,7 @@ def _handle_with_bar_along(
             shapes=[
                 Box(
                     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        *bar_center
+                        x=bar_center[0], y=bar_center[1], z=bar_center[2]
                     ),
                     scale=Scale(x=extents[0], y=extents[1], z=extents[2]),
                 )
@@ -1011,7 +1011,7 @@ def test_a_grasp_in_the_world_frame_follows_where_the_object_stands():
     body = Body(name=PrefixedName(name="milk", prefix="grasp_candidates"))
     milk = Milk(root=body)
     world_T_milk = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-        1.0, 2.0, 0.5, yaw=0.3
+        x=1.0, y=2.0, z=0.5, yaw=0.3
     )
     with world.modify_world():
         world.add_connection(

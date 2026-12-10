@@ -189,7 +189,9 @@ class TestPose2DimensionalFromPose:
 
     def test_from_pose_inherits_reference_frame(self):
         frame = NamedFrame("base")
-        pose = Pose3Dimensional.from_xyz_rpy(1, 2, 3, 0, 0, 0.5, reference_frame=frame)
+        pose = Pose3Dimensional.from_xyz_rpy(
+            x=1, y=2, z=3, roll=0, pitch=0, yaw=0.5, reference_frame=frame
+        )
         p2 = Pose2Dimensional.from_pose(pose=pose)
         assert p2.reference_frame is frame
 

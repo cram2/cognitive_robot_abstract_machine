@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from krrood.patterns.classproperty import classproperty
+import krrood_image.color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Point3Dimensional,
@@ -36,7 +37,6 @@ from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
 from robokudo.defs import PACKAGE_NAME
 from robokudo.types.annotation import (
     BoundingBox3DAnnotation,
-    Classification,
     SemanticColor,
 )
 from robokudo.types.scene import ObjectHypothesis
@@ -153,7 +153,13 @@ class PerceptionBelief:
         if bounding_box is not None:
             return geometry.Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
-                    *bounding_box.pose.translation, *bounding_box.pose.rotation
+                    pos_x=bounding_box.pose.translation[0],
+                    pos_y=bounding_box.pose.translation[1],
+                    pos_z=bounding_box.pose.translation[2],
+                    quat_x=bounding_box.pose.rotation[0],
+                    quat_y=bounding_box.pose.rotation[1],
+                    quat_z=bounding_box.pose.rotation[2],
+                    quat_w=bounding_box.pose.rotation[3],
                 ),
                 scale=geometry.Scale(
                     x=bounding_box.x_length,
@@ -181,7 +187,7 @@ class PerceptionBelief:
     @staticmethod
     def _compute_dominant_belief_color(
         *, hypothesis: ObjectHypothesis
-    ) -> geometry.Color | None:
+    ) -> krrood_image.color.Color | None:
         """
         :param hypothesis: The hypothesis.
         :return: The color covering the largest part of ``hypothesis``, or None if no
@@ -198,7 +204,7 @@ class PerceptionBelief:
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[
             Color[dominant_color.color.upper()]
         ]
-        return geometry.Color.from_rgba(
+        return krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 

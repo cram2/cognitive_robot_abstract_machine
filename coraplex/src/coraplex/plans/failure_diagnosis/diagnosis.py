@@ -6,9 +6,13 @@ statechart.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import singledispatchmethod
+from functools import cached_property, singledispatchmethod
 
-from coraplex.plans.failure_diagnosis.causal_graph import RunCausalGraph, RootCause
+from coraplex.plans.failure_diagnosis.causal_graph import (
+    DeclaredCausalGraph,
+    RootCause,
+    RunCausalGraph,
+)
 from coraplex.plans.failure_diagnosis.counterfactual import (
     PositionLimitRetry,
     RetryFromEarlierPositions,
@@ -18,6 +22,7 @@ from coraplex.plans.failure_diagnosis.counterfactual import (
 )
 from coraplex.plans.failure_diagnosis.exceptions import (
     FailureDiagnosis,
+    GraspDidNotHoldObject,
     NodeFailedByACondition,
     NodeFailedOnItsOwn,
     StatementRanOutOfCandidates,
@@ -28,13 +33,20 @@ from coraplex.plans.failures import (
     EmptyUnderspecified,
     MotionMadeNoProgress,
     MotionViolatedCollisionAvoidance,
+    ObjectNotHeld,
 )
 from coraplex.plans.underspecified import (
     ActionTrial,
     FailedTrial,
     UnderspecifiedChildChooser,
 )
-from cramph.causal_edges import ConditionEdge, CausalEdge, WorldStateEdge
+from coraplex.robot_plans.actions.base import Action
+from cramph.causal_edges import (
+    CausalEdge,
+    ConditionEdge,
+    ObservationEdge,
+    WorldStateEdge,
+)
 from cramph.composites import ChildChooserAccess, StatementNode
 from cramph.data_types import TransitionKind
 from cramph.node import StatechartNode
@@ -43,7 +55,10 @@ from cramph.run_start_positions import RunStartPositions
 from cramph.state_history import NodeRun
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.conflict_edges import ConflictEdge
-from giskardpy.motion_statechart.exceptions import PositionLimitBlockedError
+from giskardpy.motion_statechart.exceptions import (
+    ObjectNotHeldError,
+    PositionLimitBlockedError,
+)
 from giskardpy.motion_statechart.monitors.progress_monitors import BlockedPositionLimit
 from krrood.patterns.called_positionally import called_positionally
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
@@ -99,8 +114,14 @@ class FailureDiagnoser:
     The position limits a motion failure reported as blocking the stalled nodes.
     """
 
+    objects_not_held: list[ObjectNotHeldError] = field(default_factory=list, init=False)
+    """
+    What a motion failure reported about fingers that did not hold their object.
+    """
+
     diagnosis_kinds: list[type[FailureDiagnosis]] = field(
         default_factory=lambda: [
+            GraspDidNotHoldObject,
             TaskStalled,
             TaskCollided,
             StatementRanOutOfCandidates,
@@ -149,6 +170,13 @@ class FailureDiagnoser:
             position_limit_retries=retries,
         )
 
+    @cached_property
+    def declared_causal_graph(self) -> DeclaredCausalGraph:
+        """
+        :return: The causal relations the actions of the statechart declare.
+        """
+        return DeclaredCausalGraph.from_statechart(statechart=self.runs.statechart)
+
     @property
     def runs(self) -> StatechartRuns:
         """
@@ -170,6 +198,7 @@ class FailureDiagnoser:
         self.colliding_nodes = []
         self.colliding_degrees_of_freedom = frozenset()
         self.blocked_position_limits = []
+        self.objects_not_held = []
         return self.diagnose_reported_runs(failure)
 
     @singledispatchmethod
@@ -222,6 +251,21 @@ class FailureDiagnoser:
         return [
             self.diagnose_run(reported_run=self.runs.latest_run_of_node(node=node))
             for node in self.colliding_nodes
+        ]
+
+    @diagnose_reported_runs.register
+    @called_positionally
+    def _(self, failure: ObjectNotHeld) -> list[FailureDiagnosis]:
+        """
+        :return: The diagnosis of the monitor that saw the fingers not hold their object.
+        """
+        self.objects_not_held = [failure.not_held]
+        return [
+            self.diagnose_run(
+                reported_run=self.runs.latest_run_of_node(
+                    node=failure.not_held.still_grasping
+                )
+            )
         ]
 
     @diagnose_reported_runs.register
@@ -403,9 +447,12 @@ class FailureDiagnoser:
             if counterfactual is None:
                 continue
             if counterfactual == retry.reached:
-                return self.last_plan_runs_moving(
-                    degrees_of_freedom=blocked_degrees_of_freedom, statement=stalled
-                ), counterfactual
+                return (
+                    self.last_plan_runs_moving(
+                        degrees_of_freedom=blocked_degrees_of_freedom, statement=stalled
+                    ),
+                    counterfactual,
+                )
             limit_counterfactual = counterfactual
         unmovable = (
             access.read_degrees_of_freedom - access.moved_or_held_degrees_of_freedom
@@ -424,6 +471,19 @@ class FailureDiagnoser:
             return [], counterfactual
         return left_by_earlier, counterfactual
 
+    def innermost_action_run_at(self, *, tick: float) -> NodeRun | None:
+        """
+        :param tick: A tick.
+        :return: The run of the most deeply nested action running at `tick`; None if
+            no action was running.
+        """
+        running = [
+            run
+            for run in self.runs.all_runs
+            if isinstance(run.node, Action) and run.start_tick <= tick <= run.last_tick
+        ]
+        return max(running, key=lambda run: len(run.node.path), default=None)
+
     def find_causes_of_collision(self, *, colliding: NodeRun) -> list[RootCause]:
         """
         :param colliding: A run moving a body that came too close to another.
@@ -441,14 +501,15 @@ class FailureDiagnoser:
     def find_causes_of_observation(self, *, run: NodeRun) -> list[RootCause]:
         """
         :param run: A run that failed on what it observed or aimed for.
-        :return: The runs that left what it read where it was, the latest first.
+        :return: The runs that left what it read where it was, or whose state its
+            observation read, the latest first.
         """
         return [
             RootCause(causing_run=edge.cause, edges_to_origin=(edge,))
             for edge in self.sorted_by_latest_cause(
                 edges=self.causal_graph.edges_into_run(run=run)
             )
-            if isinstance(edge, WorldStateEdge)
+            if isinstance(edge, (WorldStateEdge, ObservationEdge))
         ]
 
     def find_causes_of_failing_condition(self, *, run: NodeRun) -> list[RootCause]:

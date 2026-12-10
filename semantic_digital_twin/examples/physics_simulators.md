@@ -204,7 +204,11 @@ from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
-from semantic_digital_twin.world_description.geometry import Box, Color, Scale
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -214,7 +218,7 @@ def spawn_free_box(
     name: str = "box",
     position: tuple = (0.0, 0.0, 1.5),
     scale: Scale = Scale(x=0.1, y=0.1, z=0.1),
-    color: Color = Color.from_rgba(red=1.0, green=1.0, blue=0.0, opacity=1.0),
+    color: Color = Color.from_red_green_blue(red=1.0, green=1.0, blue=0.0, opacity=1.0),
 ) -> Body:
     """
     Spawn a free-floating box attached to the world root via a 6-DoF connection.
@@ -263,7 +267,7 @@ def spawn_robot_body(spawn_world: World) -> Body:
     box = Box(
         origin=box_origin,
         scale=Scale(x=0.4, y=0.4, z=1.0),
-        color=Color.from_rgba(red=0.9, green=0.9, blue=0.9, opacity=1.0),
+        color=Color.from_red_green_blue(red=0.9, green=0.9, blue=0.9, opacity=1.0),
     )
     spawn_body.collision = ShapeCollection(shapes=[box], reference_frame=spawn_body)
 
@@ -289,7 +293,7 @@ def spawn_arm(spawn_world: World, root_body: Body) -> ScrewAxisConnection:
     box = Box(
         origin=box_origin,
         scale=Scale(x=0.1, y=0.5, z=0.1),
-        color=Color.from_rgba(red=0.9, green=0.1, blue=0.1, opacity=1.0),
+        color=Color.from_red_green_blue(red=0.9, green=0.1, blue=0.1, opacity=1.0),
     )
     spawn_arm_body.collision = ShapeCollection(
         shapes=[box], reference_frame=spawn_arm_body

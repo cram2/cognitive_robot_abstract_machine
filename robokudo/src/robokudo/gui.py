@@ -8,9 +8,9 @@ manage pipeline visualization state.
 
 import logging
 
-from py_trees.common import Status
 from py_trees.behaviour import Behaviour
 from py_trees.blackboard import Blackboard
+from py_trees.common import Status
 
 from robokudo.pipeline import Pipeline
 

@@ -4,15 +4,14 @@ Tests for point cloud cluster extractor preconditions.
 
 import open3d
 import pytest
-
 from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import (
     NaivePointCloudClusterExtractor,
     PointCloudClusterExtractor,
 )
-from robokudo.types.cv import ColorToDepthRatio
 from robokudo.cas import CAS, CASViews
 from robokudo.exceptions import PointCloudCameraModelMissing
+from robokudo.types.cv import ColorToDepthRatio
 
 # %% Required point cloud camera model
 

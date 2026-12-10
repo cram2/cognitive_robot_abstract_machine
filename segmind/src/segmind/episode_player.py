@@ -1,3 +1,8 @@
+"""
+Players that replay an episode in a thread of their own, which can be paused and
+resumed.
+"""
+
 from __future__ import annotations
 
 import datetime
@@ -9,6 +14,7 @@ from functools import wraps
 from threading import RLock
 from typing_extensions import Any, Callable, ClassVar
 
+from krrood.patterns.called_positionally import called_positionally
 from krrood.singleton import SingletonMeta
 from segmind.datastructures.enums import PlayerStatus
 from segmind.utils import PropagatingThread
@@ -26,10 +32,11 @@ class SingletonABCMeta(SingletonMeta, ABCMeta):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EpisodePlayer(PropagatingThread, ABC, metaclass=SingletonABCMeta):
     """
     The EpisodePlayer class is a base class for all episode players.
+
     It provides common functionality and properties for episode players.
     """
 
@@ -143,6 +150,7 @@ class EpisodePlayer(PropagatingThread, ABC, metaclass=SingletonABCMeta):
 
     def _wait_to_maintain_frame_rate(
         self,
+        *,
         last_processing_time: float,
         delta_time: datetime.timedelta | None = None,
     ):
@@ -170,10 +178,12 @@ class EpisodePlayer(PropagatingThread, ABC, metaclass=SingletonABCMeta):
         return EpisodePlayer._instances[cls]
 
     @classmethod
-    def pause_resume_with_condition(cls, condition: Callable[[Any], bool]) -> Callable:
+    def pause_resume_with_condition(
+        cls, *, condition: Callable[[Any], bool]
+    ) -> Callable:
         """
-        A decorator that pauses the player before the decorated function call if
-        the condition is met, then resumes it afterward.
+        A decorator that pauses the player before the decorated function call if the
+        condition is met, then resumes it afterward.
 
         :param condition: The condition to check before pausing the player.
         :return: The wrapped callable.
@@ -200,22 +210,26 @@ class EpisodePlayer(PropagatingThread, ABC, metaclass=SingletonABCMeta):
         return decorator
 
     @classmethod
+    @called_positionally
     def pause_resume(cls, func: Callable) -> Callable:
         """
-        A decorator that unconditionally pauses the player before the decorated
-        function call and resumes it afterward.
+        A decorator that unconditionally pauses the player before the decorated function
+        call and resumes it afterward.
 
         :param func: The callable to wrap.
         :return: The wrapped callable.
         """
-        return cls.pause_resume_with_condition(lambda *args, **kwargs: True)(func)
+        return cls.pause_resume_with_condition(condition=lambda *args, **kwargs: True)(
+            func
+        )
 
-    def _join(self, timeout=None):
+    def _join(self, *, timeout: float | None = None) -> None:
         """
-        Joins the episode player thread and removes the instance from the singleton dictionary.
+        Joins the episode player thread and removes the instance from the singleton
+        dictionary.
 
         :param timeout: The timeout.
         """
         if self.__class__ in EpisodePlayer._instances:
             del EpisodePlayer._instances[self.__class__]
-        super()._join(timeout)
+        super()._join(timeout=timeout)
