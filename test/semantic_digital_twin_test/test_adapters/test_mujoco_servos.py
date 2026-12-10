@@ -269,13 +269,13 @@ def test_starting_the_simulation_holds_a_servoed_joint_where_the_world_has_it():
     assert held == pytest.approx(0.7, abs=0.02)
 
 
-# %% a joint without a servo in a stepped simulation
+# %% a joint without a servo
 
 
 @pytest.mark.skipif(
     not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
 )
-def test_a_stepped_simulation_leaves_an_environment_joint_to_the_physics():
+def test_the_simulation_leaves_an_environment_joint_to_the_physics():
     """
     A position the world gives a joint without a servo outside the robots, such as a
     controller's prediction of a door hinge, does not move the joint, and the world
