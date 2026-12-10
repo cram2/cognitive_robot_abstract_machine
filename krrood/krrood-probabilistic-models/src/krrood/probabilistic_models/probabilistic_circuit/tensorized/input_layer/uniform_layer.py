@@ -24,7 +24,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.co
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class UniformLayer(ContinuousLayerWithConstrainedSupport):
     """
     A layer of uniform distributions over one continuous variable.
@@ -109,9 +109,9 @@ class UniformLayer(ContinuousLayerWithConstrainedSupport):
             dtype=np.int64,
         )
         return cls(
-            np.full(len(distributions), variable_index, dtype=np.int64),
-            interval,
-            bounds,
+            node_variables=np.full(len(distributions), variable_index, dtype=np.int64),
+            interval=interval,
+            bounds=bounds,
         )
 
     def sample_of_nodes(

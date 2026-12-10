@@ -41,7 +41,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProductFactor:
     """
     One child layer of a product layer, with the node every product multiplies.
@@ -63,7 +63,7 @@ class ProductFactor:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayeredProducts:
     """
     Products of copies as one product layer, with node ``i`` the ``i``-th product.
@@ -103,7 +103,7 @@ class LayeredProducts:
         for point in self.products.points:
             conditioned = circuit.root.log_conditional_of_point(
                 circuit.encoded_point(point),
-                StructuralQuery(circuit.variables),
+                StructuralQuery(variables=circuit.variables),
                 cache=QueryCache(),
             )
             # a point the circuit deems impossible leaves the copy unconditioned
@@ -132,14 +132,14 @@ class LayeredProducts:
             + self.component_factors(variables)
         )
         edges = InnerLayerEdges(
-            np.concatenate([factor.products for factor in factors]),
-            np.concatenate(
+            nodes=np.concatenate([factor.products for factor in factors]),
+            child_layer_indices=np.concatenate(
                 [
                     np.full(len(factor.products), factor_index, dtype=np.int64)
                     for factor_index, factor in enumerate(factors)
                 ]
             ),
-            np.concatenate([factor.nodes for factor in factors]),
+            child_nodes=np.concatenate([factor.nodes for factor in factors]),
         )
         return ProductLayer.from_edges(
             [factor.layer for factor in factors], edges, len(self.products.points)
@@ -167,7 +167,7 @@ class LayeredProducts:
             roots = stacked.nodes_of_copy(
                 products, np.zeros(len(products), dtype=np.int64)
             )
-            result.append(ProductFactor(layer, products, roots))
+            result.append(ProductFactor(layer=layer, products=products, nodes=roots))
         return result
 
     @staticmethod
@@ -206,12 +206,12 @@ class LayeredProducts:
         products = self.product_indices
         return [
             ProductFactor(
-                LayeredProbabilisticCircuit.point_masses_layer(
+                layer=LayeredProbabilisticCircuit.point_masses_layer(
                     variables.index(variable),
                     [make_dirac(variable, value) for value in values],
                 ),
-                products,
-                products,
+                products=products,
+                nodes=products,
             )
             for variable, values in self.products.point_masses.items()
         ]
@@ -227,7 +227,9 @@ class LayeredProducts:
             component.restore_variables(variables)
             result.append(
                 ProductFactor(
-                    component.root, np.array([index]), np.zeros(1, dtype=np.int64)
+                    layer=component.root,
+                    products=np.array([index]),
+                    nodes=np.zeros(1, dtype=np.int64),
                 )
             )
         return result

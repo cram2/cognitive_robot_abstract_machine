@@ -17,7 +17,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 from krrood.probabilistic_models.probabilistic_model import CenterType, OrderType
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MomentQuery:
     """
     The order and center of a moment, per variable of a circuit.
@@ -57,7 +57,7 @@ class MomentQuery:
             requested[index] = True
         for variable, value in center.items():
             center_array[variables.index(variable)] = value
-        return cls(order_array, center_array, requested)
+        return cls(order=order_array, center=center_array, requested=requested)
 
     @property
     def number_of_variables(self) -> int:

@@ -39,7 +39,9 @@ def induction_step_over(
     :param support: The allowed span of the support of the induced distribution.
     :return: The first induction step over the equally weighted data 1, 2, 3, 4, 7, 9.
     """
-    induction = NygaInduction(variable, minimum_samples_per_quantile=1, support=support)
+    induction = NygaInduction(
+        variable=variable, minimum_samples_per_quantile=1, support=support
+    )
     return induction.initial_induction_step(np.array([1, 2, 3, 4, 7, 9]))
 
 
@@ -65,7 +67,7 @@ def spiked_induction_step(x, spiked_data) -> InductionStep:
     """
     The first induction step over :func:`spiked_data`.
     """
-    induction = NygaInduction(x, minimum_samples_per_quantile=1)
+    induction = NygaInduction(variable=x, minimum_samples_per_quantile=1)
     return induction.initial_induction_step(spiked_data)
 
 
@@ -227,7 +229,7 @@ def test_fit_of_singular_data_is_a_dirac_delta(induction_step):
 
 
 def test_serialization_round_trip(x):
-    induction = NygaInduction(x)
+    induction = NygaInduction(variable=x)
     induction.fit(np.random.normal(0, 1, 100).tolist())
     deserialized = from_json(to_json(induction))
     assert isinstance(deserialized, NygaInduction)
@@ -266,7 +268,7 @@ def fitted_induction(x, standard_normal_data) -> NygaInduction:
     """
     An induction fitted to :func:`standard_normal_data`.
     """
-    induction = NygaInduction(x, minimum_samples_per_quantile=300)
+    induction = NygaInduction(variable=x, minimum_samples_per_quantile=300)
     induction.fit(standard_normal_data)
     return induction
 
@@ -295,7 +297,9 @@ def test_plot_of_a_fitted_distribution_has_traces(fitted_induction):
 
 
 def test_fit_narrows_the_default_support_to_data_range_widened_by_tolerance(x):
-    induction = NygaInduction(x, minimum_samples_per_quantile=1, split_penalty_factor=0)
+    induction = NygaInduction(
+        variable=x, minimum_samples_per_quantile=1, split_penalty_factor=0
+    )
     induction.fit([1.0, 2.0, 3.0])
     # a simple interval stores its bounds in single precision, so the bounds pick up
     # rounding noise around the scale of the tolerance itself
@@ -310,7 +314,7 @@ def test_fit_narrows_the_default_support_to_data_range_widened_by_tolerance(x):
 def test_fit_narrows_a_given_support_no_further_than_the_tolerance_window(x):
     # wide enough that the tolerance window around the data sits inside it
     induction = NygaInduction(
-        x,
+        variable=x,
         support=closed(0.0, 10.0).simple_sets[0],
         minimum_samples_per_quantile=1,
         split_penalty_factor=0,
@@ -327,7 +331,7 @@ def test_fit_narrows_a_given_support_no_further_than_the_tolerance_window(x):
 def test_fit_narrows_a_given_support_to_stay_inside_it(x):
     # narrower than the tolerance window around the data on the upper side
     induction = NygaInduction(
-        x,
+        variable=x,
         support=closed(0.0, 3.0000005).simple_sets[0],
         minimum_samples_per_quantile=1,
         split_penalty_factor=0,
@@ -375,7 +379,9 @@ def test_gain_of_a_split_is_the_weighted_divergence_of_its_two_sides(
 
 
 def test_weights_of_duplicate_values_add_up(x):
-    induction = NygaInduction(x, minimum_samples_per_quantile=1, split_penalty_factor=0)
+    induction = NygaInduction(
+        variable=x, minimum_samples_per_quantile=1, split_penalty_factor=0
+    )
     weighted = induction.initial_induction_step(
         np.array([2.0, 0.0, 0.0, 1.0]), np.array([1.0, 3.0, 1.0, 2.0])
     )
@@ -392,14 +398,14 @@ def test_weights_of_duplicate_values_add_up(x):
 def test_minimum_split_gain_of_unit_weights_is_the_bayesian_information_criterion(
     x,
 ):
-    induction = NygaInduction(x, split_penalty_factor=1.5)
+    induction = NygaInduction(variable=x, split_penalty_factor=1.5)
     assert induction.minimum_split_gain(np.ones(10)) == pytest.approx(
         induction.split_penalty_factor * np.log(10)
     )
 
 
 def test_minimum_split_gain_scales_with_the_weights(x):
-    induction = NygaInduction(x)
+    induction = NygaInduction(variable=x)
     weights = np.random.uniform(0.1, 1.0, 50)
     assert induction.minimum_split_gain(7 * weights) == pytest.approx(
         7 * induction.minimum_split_gain(weights)
@@ -409,7 +415,9 @@ def test_minimum_split_gain_scales_with_the_weights(x):
 @pytest.mark.parametrize("split_penalty_factor, expected", [(1.0, False), (0.0, True)])
 def test_split_has_to_outweigh_the_penalty(x, split_penalty_factor, expected):
     induction = NygaInduction(
-        x, minimum_samples_per_quantile=1, split_penalty_factor=split_penalty_factor
+        variable=x,
+        minimum_samples_per_quantile=1,
+        split_penalty_factor=split_penalty_factor,
     )
     step = induction.initial_induction_step(np.array([1, 2, 3, 4, 7, 9]))
     maximum_log_likelihood, _ = step.compute_best_split()
@@ -417,7 +425,7 @@ def test_split_has_to_outweigh_the_penalty(x, split_penalty_factor, expected):
 
 
 def test_fit_of_evenly_spaced_data_is_one_piece(x):
-    induction = NygaInduction(x, minimum_samples_per_quantile=1)
+    induction = NygaInduction(variable=x, minimum_samples_per_quantile=1)
     circuit = induction.fit(np.linspace(0.0, 1.0, 1000))
     assert len(circuit.root.subcircuits) == 1
 
@@ -427,7 +435,7 @@ def test_fit_of_evenly_spaced_data_is_one_piece(x):
 
 def test_empty_copy_keeps_every_parameter(x):
     induction = NygaInduction(
-        x,
+        variable=x,
         split_penalty_factor=2.0,
         minimum_samples_per_quantile=3,
         tolerance_at_extremes=1e-3,
@@ -480,7 +488,7 @@ def test_optimal_segment_boundaries_maximize_the_penalized_likelihood(
     x, minimum_samples_per_quantile, split_penalty_factor
 ):
     induction = NygaInduction(
-        x,
+        variable=x,
         minimum_samples_per_quantile=minimum_samples_per_quantile,
         split_penalty_factor=split_penalty_factor,
     )
@@ -523,7 +531,7 @@ def optimal_pieces(induction: NygaInduction, data: np.ndarray) -> set:
 
 def test_fit_partitions_optimally_up_to_the_limit(x, unevenly_spaced_data):
     induction = NygaInduction(
-        x,
+        variable=x,
         minimum_samples_per_quantile=1,
         split_penalty_factor=0.1,
         maximum_unique_values_for_optimal_partition=len(unevenly_spaced_data),
@@ -534,7 +542,7 @@ def test_fit_partitions_optimally_up_to_the_limit(x, unevenly_spaced_data):
 
 def test_fit_splits_greedily_above_the_limit(x, unevenly_spaced_data):
     above_the_limit = NygaInduction(
-        x,
+        variable=x,
         minimum_samples_per_quantile=1,
         split_penalty_factor=0.1,
         maximum_unique_values_for_optimal_partition=len(unevenly_spaced_data) - 1,
@@ -548,7 +556,7 @@ def test_fit_splits_greedily_above_the_limit(x, unevenly_spaced_data):
 
 
 def test_optimally_partitioned_fit_is_a_deterministic_distribution(x):
-    induction = NygaInduction(x, minimum_samples_per_quantile=5)
+    induction = NygaInduction(variable=x, minimum_samples_per_quantile=5)
     data = np.concatenate(
         [np.random.normal(0.0, 1.0, 300), np.random.normal(6.0, 0.3, 300)]
     )

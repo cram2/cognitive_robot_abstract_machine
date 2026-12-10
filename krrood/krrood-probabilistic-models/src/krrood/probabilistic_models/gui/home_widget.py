@@ -15,7 +15,7 @@ from krrood.random_events.interval import Interval
 from krrood.random_events.set import Set
 
 
-@dataclass
+@dataclass(kw_only=True)
 class HomeWidget(QWidget):
     """
     The Home page widget of the GUI.

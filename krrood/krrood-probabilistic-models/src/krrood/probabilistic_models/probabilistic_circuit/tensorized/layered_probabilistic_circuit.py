@@ -123,7 +123,7 @@ if TYPE_CHECKING:
     import optax
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayerNode:
     """
     One node of a layer.
@@ -147,17 +147,17 @@ class LayerNode:
         root = SumLayer.from_edges(
             [self.layer],
             InnerLayerEdges(
-                np.zeros(1, dtype=np.int64),
-                np.zeros(1, dtype=np.int64),
-                np.array([self.node], dtype=np.int64),
+                nodes=np.zeros(1, dtype=np.int64),
+                child_layer_indices=np.zeros(1, dtype=np.int64),
+                child_nodes=np.array([self.node], dtype=np.int64),
             ),
             np.zeros(1),
             1,
         )
-        return LayeredProbabilisticCircuit(SortedSet(variables), root)
+        return LayeredProbabilisticCircuit(variables=SortedSet(variables), root=root)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcopyMixin):
     """
     A probabilistic circuit whose units are grouped into layers of numpy arrays.
@@ -236,7 +236,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :return: The encoding of every symbolic variable, keyed by its column.
         """
         return {
-            column: SymbolicEncoding(variable)
+            column: SymbolicEncoding(variable=variable)
             for column, variable in enumerate(self.variables)
             if isinstance(variable, Symbolic)
         }
@@ -277,7 +277,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         return {
             variable: (
-                SymbolicEncoding(variable).index_of_element(value)
+                SymbolicEncoding(variable=variable).index_of_element(value)
                 if isinstance(variable, Symbolic)
                 else value
             )
@@ -319,8 +319,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             structure.
         """
         return self.__class__(
-            self.variables,
-            self.root.copy_with_circuit_parameters(parameters=parameters),
+            variables=self.variables,
+            root=self.root.copy_with_circuit_parameters(parameters=parameters),
         )
 
     def to_namespace(
@@ -487,9 +487,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
     def log_mode(self, check_determinism: bool = True) -> LogMode:
         host = self.copy_on_host()
         if check_determinism and not host.is_deterministic():
-            raise IntractableError(self)
+            raise IntractableError(model=self)
         modes, values = host.root.log_mode_of_nodes(self.variables)
-        return LogMode(modes[0], float(values[0]))
+        return LogMode(event=modes[0], log_likelihood=float(values[0]))
 
     def sample(self, amount: int) -> SampleArray:
         """
@@ -581,7 +581,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
                 if truncation.distribution is None:
                     return LogTruncation.impossible()
                 self.root = truncation.distribution
-                return LogTruncation(self, truncation.log_probability)
+                return LogTruncation(
+                    distribution=self, log_probability=truncation.log_probability
+                )
 
             # no copy per simple set: a structural pass never writes into the layers it was
             # given, it builds new ones, so all the truncations can read the same circuit
@@ -611,7 +613,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             )
 
             self.root.normalize()
-            return LogTruncation(self, total_log_probability)
+            return LogTruncation(
+                distribution=self, log_probability=total_log_probability
+            )
 
     def truncated_root_of_simple_event(
         self, event: SimpleEvent, singleton_allowed: bool = False
@@ -627,7 +631,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :param singleton_allowed: Whether singletons are allowed in the event.
         :return: The new root layer and the log-probability of the event.
         """
-        query = StructuralQuery(self.variables, singleton_allowed)
+        query = StructuralQuery(
+            variables=self.variables, singleton_allowed=singleton_allowed
+        )
         truncated = self.root.log_truncated_of_simple_event(
             event, query, cache=QueryCache()
         )
@@ -642,7 +648,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
         root = pruned.simplify()
         root.normalize()
-        return LogTruncation(root, log_probability)
+        return LogTruncation(distribution=root, log_probability=log_probability)
 
     def can_truncate_in_one_batch(
         self, events: list[SimpleEvent], singleton_allowed: bool = False
@@ -653,7 +659,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :return: Whether :meth:`truncated_root_of_simple_events` can truncate this
             circuit to the events.
         """
-        query = StructuralQuery(self.variables, singleton_allowed)
+        query = StructuralQuery(
+            variables=self.variables, singleton_allowed=singleton_allowed
+        )
         return all(
             layer.can_truncate_in_one_batch(events, query) for layer in self.layers
         )
@@ -677,7 +685,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :param singleton_allowed: Whether singletons are allowed in the events.
         :return: The new root and the log-probability of the union of the events.
         """
-        query = StructuralQuery(self.variables, singleton_allowed)
+        query = StructuralQuery(
+            variables=self.variables, singleton_allowed=singleton_allowed
+        )
         replicated = self.root.log_truncated_of_simple_events(
             events, query, cache=QueryCache()
         )
@@ -694,14 +704,16 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         mixture = SumLayer.from_entries(
             [replicated.layer],
             SparseEntries(
-                node_log_probabilities,
-                np.zeros(number_of_copies, dtype=np.int64),
-                np.arange(number_of_copies),
+                data=node_log_probabilities,
+                rows=np.zeros(number_of_copies, dtype=np.int64),
+                columns=np.arange(number_of_copies),
             ),
             1,
         )
         query.log_probabilities.record(
-            LayerWithLogProbabilities(mixture, np.array([total_log_probability]))
+            LayerWithLogProbabilities(
+                layer=mixture, log_probabilities=np.array([total_log_probability])
+            )
         )
 
         pruned = mixture.prune(query.log_probabilities)
@@ -710,7 +722,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
         root = pruned.simplify()
         root.normalize()
-        return LogTruncation(root, total_log_probability)
+        return LogTruncation(distribution=root, log_probability=total_log_probability)
 
     def log_truncated_of_simple_event_in_place(
         self, event: SimpleEvent, singleton_allowed: bool = False
@@ -727,7 +739,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             return LogTruncation.impossible()
 
         self.root = truncation.distribution
-        return LogTruncation(self, truncation.log_probability)
+        return LogTruncation(
+            distribution=self, log_probability=truncation.log_probability
+        )
 
     def log_conditional(self, point: PartialPointType) -> LogConditioning[Self]:
         result = copy.deepcopy(self)
@@ -746,7 +760,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :return: This circuit and the log-density at the point.
         """
         with self.parameters_moved_to_host():
-            query = StructuralQuery(self.variables)
+            query = StructuralQuery(variables=self.variables)
             conditioned = self.root.log_conditional_of_point(
                 self.encoded_point(point), query, cache=QueryCache()
             )
@@ -783,7 +797,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
             self.root = ProductLayer.product_of(children).simplify()
             self.root.normalize()
-            return LogConditioning(self, log_probability)
+            return LogConditioning(distribution=self, log_likelihood=log_probability)
 
     @staticmethod
     def point_masses_layer(
@@ -997,7 +1011,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         log_weight_sums = layer.log_normalization_constants
         return [
             UnnormalizedMixture(
-                LayerNode(layer, int(node)), float(log_weight_sums[node])
+                mixture=LayerNode(layer=layer, node=int(node)),
+                log_weight_sum=float(log_weight_sums[node]),
             )
             for node in np.flatnonzero(mixing & (np.abs(log_weight_sums) >= tolerance))
         ]
@@ -1027,9 +1042,12 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             return []
         return [
             MixtureOverVariable(
-                LayerNode(layer, mixing.node),
-                variable,
-                [support.marginal(variables=[variable]) for support in mixing.supports],
+                mixture=LayerNode(layer=layer, node=mixing.node),
+                variable=variable,
+                component_supports=[
+                    support.marginal(variables=[variable])
+                    for support in mixing.supports
+                ],
             )
             for mixing in layer.component_supports(self.variables, cache=cache)
             if mixing.mixes()
@@ -1060,7 +1078,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         copies = [copy.deepcopy(component) for component in components]
         root = SumLayer.mixture_of([copy.root for copy in copies], log_weights)
         root.normalize_own()
-        return cls(SortedSet(components[0].variables), root)
+        return cls(variables=SortedSet(components[0].variables), root=root)
 
     @classmethod
     def product_of(cls, factors: list[Self]) -> Self:
@@ -1074,8 +1092,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             factor_copy.restore_variables(variables)
             copies.append(factor_copy)
         return cls(
-            variables,
-            ProductLayer.product_of([factor_copy.root for factor_copy in copies]),
+            variables=variables,
+            root=ProductLayer.product_of([factor_copy.root for factor_copy in copies]),
         )
 
     # %% operations on nodes
@@ -1088,7 +1106,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         }
         if not point:
             return True
-        query = StructuralQuery(self.variables)
+        query = StructuralQuery(variables=self.variables)
         conditioned = self.root.log_conditional_of_point(
             self.encoded_point(point), query, cache=QueryCache()
         )
@@ -1108,7 +1126,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         for layer in reversed(self.layers):
             below = layer.nodes_with_child_in(found_at_or_below)
             found = layer.products_over(variable_indices) & ~below
-            result.extend(LayerNode(layer, int(node)) for node in np.flatnonzero(found))
+            result.extend(
+                LayerNode(layer=layer, node=int(node)) for node in np.flatnonzero(found)
+            )
             found_at_or_below[id(layer)] = below | found
         return result
 
@@ -1123,8 +1143,10 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         self.root = self.root.marginal(kept, cache=cache)
         return [
             LayerNode(
-                cache.result_of(query=ProductLayer.marginal, layer=node.layer),
-                int(np.cumsum(node.layer.nodes_over(kept=kept, cache=cache))[node.node])
+                layer=cache.result_of(query=ProductLayer.marginal, layer=node.layer),
+                node=int(
+                    np.cumsum(node.layer.nodes_over(kept=kept, cache=cache))[node.node]
+                )
                 - 1,
             )
             for node in nodes
@@ -1132,7 +1154,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
     def root_mixture_components(self) -> list[Self]:
         return [
-            LayerNode(layer, node).as_circuit(self.variables)
+            LayerNode(layer=layer, node=node).as_circuit(self.variables)
             for layer, node in self.root.mixture_components()
         ]
 
@@ -1142,7 +1164,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         products: ProductsOfCopies,
         log_weights: DenseEdgeValues | None,
     ):
-        layered_products = LayeredProducts(products)
+        layered_products = LayeredProducts(products=products)
         variables = SortedSet(self.variables) | layered_products.variables
         self.restore_variables(variables)
         product_layer = layered_products.product_layer(variables)
@@ -1156,9 +1178,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             attached = SumLayer.from_edges(
                 [product_layer],
                 InnerLayerEdges(
-                    mixing_nodes,
-                    np.zeros(len(mixing_nodes), dtype=np.int64),
-                    product_indices,
+                    nodes=mixing_nodes,
+                    child_layer_indices=np.zeros(len(mixing_nodes), dtype=np.int64),
+                    child_nodes=product_indices,
                 ),
                 log_weights[used],
                 number_of_nodes,

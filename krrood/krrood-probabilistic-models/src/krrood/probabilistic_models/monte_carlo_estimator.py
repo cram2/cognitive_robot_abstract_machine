@@ -11,7 +11,7 @@ import numpy as np
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MonteCarloEstimator:
     """
     This is a wrapper class for using monte carlo estimations of a model that can be

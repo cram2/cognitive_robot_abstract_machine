@@ -227,7 +227,7 @@ class SeparatedCategories:
             per category.
         """
         predicted_column = self.circuit.variables.index(self.predicted_variable)
-        hashes = SymbolicEncoding(self.predicted_variable).hashes
+        hashes = SymbolicEncoding(variable=self.predicted_variable).hashes
         joint = []
         for label in range(len(hashes)):
             candidate = self.data.copy()
@@ -255,7 +255,7 @@ def separated_categories(target) -> SeparatedCategories:
     predicted_column = circuit.variables.index(target)
     data = np.insert(rows, predicted_column, labels, axis=1)
     # hashes do not survive single precision, so the rows stay numpy until encoded
-    data[:, predicted_column] = SymbolicEncoding(target).hashes[labels]
+    data[:, predicted_column] = SymbolicEncoding(variable=target).hashes[labels]
     return SeparatedCategories(
         circuit=circuit, data=data, labels=labels, predicted_variable=target
     )

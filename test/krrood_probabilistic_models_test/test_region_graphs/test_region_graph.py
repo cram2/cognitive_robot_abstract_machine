@@ -340,7 +340,7 @@ def test_learned_circuit_has_normalized_parameters(target):
     data = np.random.uniform(0, 1, (100, len(variables)))
     # the symbolic column holds the hashes of domain elements, which the circuit encodes
     target_column = model.variables.index(target)
-    data[:, target_column] = SymbolicEncoding(target).hashes[
+    data[:, target_column] = SymbolicEncoding(variable=target).hashes[
         np.random.randint(2, size=len(data))
     ]
     model.fit(data=data, epochs=10, optimizer=optax.adamw(0.01))
@@ -374,7 +374,7 @@ def test_classification_circuit_predicts_a_distribution_over_the_target(target):
 
     data = np.random.uniform(0, 1, (100, len(model.variables)))
     target_column = model.variables.index(target)
-    data[:, target_column] = SymbolicEncoding(target).hashes[
+    data[:, target_column] = SymbolicEncoding(variable=target).hashes[
         np.random.randint(2, size=len(data))
     ]
     model.fit(data=data, epochs=10, optimizer=optax.adamw(0.01))

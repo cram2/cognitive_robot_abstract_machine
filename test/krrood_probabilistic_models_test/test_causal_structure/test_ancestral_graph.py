@@ -46,10 +46,10 @@ def ancestral_graph_of(*edges: tuple[str, EdgeMark, EdgeMark, str]) -> Ancestral
         nodes=[DirectedGraphWithHiddenNodes.node_named(name=name) for name in names],
         edges=[
             GraphEdge(
-                DirectedGraphWithHiddenNodes.node_named(name=first),
-                DirectedGraphWithHiddenNodes.node_named(name=second),
-                at_first,
-                at_second,
+                first=DirectedGraphWithHiddenNodes.node_named(name=first),
+                second=DirectedGraphWithHiddenNodes.node_named(name=second),
+                mark_at_first=at_first,
+                mark_at_second=at_second,
             )
             for first, at_first, at_second, second in edges
         ],

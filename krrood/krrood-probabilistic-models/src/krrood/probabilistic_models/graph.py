@@ -17,7 +17,7 @@ NodeType = TypeVar("NodeType")
 # %% the graph
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Graph(Generic[NodeType], SubClassSafeGeneric):
     """
     A graph whose nodes are the objects it holds, each held once.
@@ -94,7 +94,7 @@ class Graph(Generic[NodeType], SubClassSafeGeneric):
 # %% directed acyclic graphs
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DirectedAcyclicGraph(Graph[NodeType]):
     """
     A graph whose edges each lead from a parent to a child, with no directed cycle.

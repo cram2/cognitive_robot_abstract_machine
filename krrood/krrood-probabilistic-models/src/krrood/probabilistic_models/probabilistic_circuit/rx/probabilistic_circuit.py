@@ -100,7 +100,7 @@ class PlotAlignment(IntEnum):
     VERTICAL = 1
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WeightedLeafProduct:
     """
     A product of leaves with the logarithmic weight it carries in a mixture.
@@ -117,7 +117,7 @@ class WeightedLeafProduct:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Unit(SubclassJSONSerializer, ABC):
     """
     Class for all units of a probabilistic circuit.
@@ -331,7 +331,7 @@ class Unit(SubclassJSONSerializer, ABC):
         raise NotImplementedError
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class LeafUnit(Unit):
     """
     Class for Leaf units.
@@ -469,7 +469,7 @@ class LeafUnit(Unit):
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         distribution = from_json(data["distribution"])
-        return cls(distribution)
+        return cls(distribution=distribution)
 
     def log_conditional_in_place(self, point: dict[Variable, Any]):
         if any(variable for variable in self.variables if variable in point):
@@ -521,7 +521,7 @@ class LeafUnit(Unit):
         return result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class InnerUnit(Unit, ABC):
     """
     Class for inner units.
@@ -565,7 +565,7 @@ class InnerUnit(Unit, ABC):
         self.probabilistic_circuit.add_edge(self, subcircuit, log_weight)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SumUnit(InnerUnit):
     """
     A unit that mixes its subcircuits, each weighted by the probability of its edge.
@@ -929,7 +929,9 @@ class SumUnit(InnerUnit):
         arg_log_max = arg_log_maxima[0]
         for event in arg_log_maxima[1:]:
             arg_log_max |= event
-        self.result_of_current_query = LogMode(arg_log_max, log_max)
+        self.result_of_current_query = LogMode(
+            event=arg_log_max, log_likelihood=log_max
+        )
 
     def subcircuit_index_of_samples(self, samples: npt.NDArray) -> npt.NDArray:
         """
@@ -942,7 +944,7 @@ class SumUnit(InnerUnit):
         return result
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ProductUnit(InnerUnit):
     """
     Decomposable Product Units for Probabilistic Circuits.
@@ -1017,7 +1019,9 @@ class ProductUnit(InnerUnit):
                 other=subcircuit.result_of_current_query.event
             )
             log_max += subcircuit.result_of_current_query.log_likelihood
-        self.result_of_current_query = LogMode(arg_log_max, log_max)
+        self.result_of_current_query = LogMode(
+            event=arg_log_max, log_likelihood=log_max
+        )
 
     def simplify(self):
 
@@ -1092,7 +1096,7 @@ class ProductUnit(InnerUnit):
             self.add_subcircuit(leaf(copy.deepcopy(root.distribution), target_circuit))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
     """
     Probabilistic Circuits as a directed, rooted, acyclic graph.
@@ -1395,7 +1399,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
     def log_mode(self, check_determinism: bool = True) -> LogMode:
         if check_determinism:
             if not self.is_deterministic():
-                raise IntractableError(self)
+                raise IntractableError(model=self)
         [unit.log_mode() for layer in reversed(self.layers) for unit in layer]
         return self.root.result_of_current_query
 
@@ -1447,7 +1451,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         self.simplify()
         self.normalize()
 
-        return LogTruncation(self, root.result_of_current_query)
+        return LogTruncation(
+            distribution=self, log_probability=root.result_of_current_query
+        )
 
     def log_truncated_in_place(
         self, event: Event, singleton_allowed: bool = False
@@ -1514,7 +1520,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             np.array([truncation.log_probability for truncation in truncations])
         )
         result.normalize()
-        return LogTruncation(self, total_log_probability)
+        return LogTruncation(distribution=self, log_probability=total_log_probability)
 
     def log_truncated(
         self, event: Event, singleton_allowed: bool = False
@@ -1614,7 +1620,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
 
         if preserve_structure:
             self.normalize()
-            return LogConditioning(self, log_probability)
+            return LogConditioning(distribution=self, log_likelihood=log_probability)
 
         # simplify dirac parts
         remaining_variables = [v for v in self.variables if v not in point]
@@ -1638,7 +1644,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         self.simplify()
         self.normalize()
 
-        return LogConditioning(self, log_probability)
+        return LogConditioning(distribution=self, log_likelihood=log_probability)
 
     def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
         result = copy.deepcopy(self)
@@ -1741,7 +1747,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         self, tolerance: float = 1e-6
     ) -> list[UnnormalizedMixture[Unit]]:
         return [
-            UnnormalizedMixture(node, node.log_normalization_constant)
+            UnnormalizedMixture(
+                mixture=node, log_weight_sum=node.log_normalization_constant
+            )
             for node in self.nodes()
             if abs(node.log_normalization_constant) >= tolerance
         ]
@@ -1771,9 +1779,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             return []
         return [
             MixtureOverVariable(
-                unit,
-                variable,
-                [
+                mixture=unit,
+                variable=variable,
+                component_supports=[
                     component.result_of_current_query.marginal(variables=[variable])
                     for component in components
                 ],
@@ -2356,14 +2364,14 @@ class ShallowProbabilisticCircuit(ProbabilisticCircuit):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnivariateLeaf(LeafUnit):
     @property
     def variable(self) -> Variable:
         return self.distribution.variables[0]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnivariateContinuousLeaf(UnivariateLeaf):
     """
     A leaf of a distribution over one continuous variable.
@@ -2414,7 +2422,7 @@ class UnivariateContinuousLeaf(UnivariateLeaf):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnivariateDiscreteLeaf(UnivariateLeaf):
     distribution: DiscreteDistribution | None
     __hash__ = Unit.__hash__
@@ -2474,10 +2482,10 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
         distribution = distribution_class(
             variable=variable, probabilities=probabilities
         )
-        return cls(distribution)
+        return cls(distribution=distribution)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MultivariateLeaf(LeafUnit):
     """
     A leaf whose distribution is over several variables at once.
@@ -2578,13 +2586,13 @@ def leaf(
     """
     if not isinstance(distribution, UnivariateDistribution):
         return MultivariateLeaf(
-            distribution, probabilistic_circuit=probabilistic_circuit
+            distribution=distribution, probabilistic_circuit=probabilistic_circuit
         )
     if isinstance(distribution.variable, Continuous):
         return UnivariateContinuousLeaf(
-            distribution, probabilistic_circuit=probabilistic_circuit
+            distribution=distribution, probabilistic_circuit=probabilistic_circuit
         )
     else:
         return UnivariateDiscreteLeaf(
-            distribution, probabilistic_circuit=probabilistic_circuit
+            distribution=distribution, probabilistic_circuit=probabilistic_circuit
         )

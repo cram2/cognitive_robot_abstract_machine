@@ -57,7 +57,7 @@ from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable, Continuous, Symbolic, Integer
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     """
     Abstract Base class for Univariate distributions.
@@ -86,10 +86,10 @@ class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     def log_mode(self) -> LogMode:
         univariate_mode = self.univariate_log_mode()
         return LogMode(
-            SimpleEvent.from_data(
+            event=SimpleEvent.from_data(
                 {self.variable: univariate_mode.assignment}
             ).as_composite_set(),
-            univariate_mode.log_likelihood,
+            log_likelihood=univariate_mode.log_likelihood,
         )
 
     @abstractmethod
@@ -121,7 +121,7 @@ class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         return "P"
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ContinuousDistribution(UnivariateDistribution):
     """
     Abstract base class for continuous distributions.
@@ -163,7 +163,7 @@ class ContinuousDistribution(UnivariateDistribution):
                 interval.simple_sets[0], singleton_allowed
             )
         else:
-            raise UndefinedOperationError(self)
+            raise UndefinedOperationError(model=self)
 
     def log_conditional(
         self, point: dict[Variable, Any]
@@ -175,12 +175,12 @@ class ContinuousDistribution(UnivariateDistribution):
             return LogConditioning.impossible()
 
         return LogConditioning(
-            DiracDeltaDistribution(
+            distribution=DiracDeltaDistribution(
                 variable=self.variable,
                 location=value,
                 density_cap=np.exp(log_pdf_value),
             ),
-            log_pdf_value,
+            log_likelihood=log_pdf_value,
         )
 
     def log_conditional_from_simple_interval(
@@ -200,12 +200,12 @@ class ContinuousDistribution(UnivariateDistribution):
                 return LogTruncation.impossible()
 
             return LogTruncation(
-                DiracDeltaDistribution(
+                distribution=DiracDeltaDistribution(
                     variable=self.variable,
                     location=interval.lower,
                     density_cap=1.0,
                 ),
-                log_likelihood,
+                log_probability=log_likelihood,
             )
         else:
             return self.log_conditional_from_simple_interval_if_not_singleton(interval)
@@ -223,7 +223,7 @@ class ContinuousDistribution(UnivariateDistribution):
         """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ContinuousDistributionWithConstrainedSupport(ContinuousDistribution):
     """
     Abstract base class for continuous distributions with constrained support.
@@ -326,7 +326,7 @@ class ContinuousDistributionWithConstrainedSupport(ContinuousDistribution):
         self.interval = new_interval
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DiscreteDistribution(UnivariateDistribution):
     """
     Abstract base class for univariate discrete distributions.
@@ -427,7 +427,10 @@ class DiscreteDistribution(UnivariateDistribution):
                 {self.variable: point[self.variable]}
             ).as_composite_set()
         )
-        return LogConditioning(truncation.distribution, truncation.log_probability)
+        return LogConditioning(
+            distribution=truncation.distribution,
+            log_likelihood=truncation.log_probability,
+        )
 
     def log_conditional_of_composite_set(
         self, *, event: AbstractCompositeSet
@@ -451,7 +454,7 @@ class DiscreteDistribution(UnivariateDistribution):
 
         result = self.__class__(variable=self.variable, probabilities=new_probabilities)
         result.normalize()
-        return LogTruncation(result, np.log(probability))
+        return LogTruncation(distribution=result, log_probability=np.log(probability))
 
     def __repr__(self):
         return f"P({self.variable.name})"
@@ -466,7 +469,7 @@ class DiscreteDistribution(UnivariateDistribution):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SymbolicDistribution(DiscreteDistribution):
     """
     Class for symbolic (categorical) distributions.
@@ -487,7 +490,7 @@ class SymbolicDistribution(DiscreteDistribution):
 
         mode_symbols = {domain_hash_map[hash_value] for hash_value in mode_hashes}
         mode = self.variable.make_value(value=mode_symbols)
-        return UnivariateLogMode(mode, np.log(max_likelihood))
+        return UnivariateLogMode(assignment=mode, log_likelihood=np.log(max_likelihood))
 
     def log_conditional_of_composite_set(
         self, *, event: AbstractCompositeSet
@@ -509,7 +512,7 @@ class SymbolicDistribution(DiscreteDistribution):
 
         result = self.__class__(variable=self.variable, probabilities=new_probabilities)
         result.normalize()
-        return LogTruncation(result, np.log(probability))
+        return LogTruncation(distribution=result, log_probability=np.log(probability))
 
     def probabilities_for_plotting(self) -> dict[int | str, float]:
         return {
@@ -569,7 +572,7 @@ class SymbolicDistribution(DiscreteDistribution):
         return self
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     """
     Abstract base class for integer distributions.
@@ -593,7 +596,7 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         for key, value in self.probabilities.items():
             if value == max_likelihood:
                 mode |= singleton(key)
-        return UnivariateLogMode(mode, np.log(max_likelihood))
+        return UnivariateLogMode(assignment=mode, log_likelihood=np.log(max_likelihood))
 
     def probabilities_for_plotting(self) -> dict[int | str, float]:
         return {x: p_x for x, p_x in self.probabilities.items() if p_x > 0}
@@ -601,7 +604,7 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     def log_conditional_from_simple_interval_if_not_singleton(
         self, interval: SimpleInterval
     ) -> LogTruncation[ContinuousDistribution]:
-        raise UndefinedOperationError(self)
+        raise UndefinedOperationError(model=self)
 
     @property
     def univariate_support(self) -> Interval:
@@ -669,7 +672,7 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         self.probabilities = new_probabilities
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiracDeltaDistribution(ContinuousDistribution):
     """
     Class for Dirac delta distributions.
@@ -725,7 +728,7 @@ class DiracDeltaDistribution(ContinuousDistribution):
         self, interval: SimpleInterval
     ) -> LogTruncation[Self]:
         if self._reaches(interval.as_composite_set()):
-            return LogTruncation(self, 0.0)
+            return LogTruncation(distribution=self, log_probability=0.0)
         else:
             return LogTruncation.impossible()
 
@@ -742,7 +745,9 @@ class DiracDeltaDistribution(ContinuousDistribution):
         return not (window & interval).is_empty()
 
     def univariate_log_mode(self) -> UnivariateLogMode:
-        return UnivariateLogMode(self.univariate_support, np.log(self.density_cap))
+        return UnivariateLogMode(
+            assignment=self.univariate_support, log_likelihood=np.log(self.density_cap)
+        )
 
     def sample(self, amount: int) -> npt.NDArray:
         return np.full((amount, 1), self.location)

@@ -20,7 +20,7 @@ from krrood.random_events.product_algebra import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ModelController:
     """
     Controller for managing the state and operations of a ProbabilisticModel.

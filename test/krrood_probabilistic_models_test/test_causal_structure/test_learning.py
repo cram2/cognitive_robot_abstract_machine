@@ -145,7 +145,7 @@ def test_learned_fork_supplies_the_confounder(
 
     graph = graph_of(rows, learner, domain_knowledge)
 
-    identification = AdjustmentSelector(graph).identify(
+    identification = AdjustmentSelector(graph=graph).identify(
         graph.node("ice_cream_sales"),
         graph.node("drowning_incidents"),
         {graph.node("season")},
@@ -153,7 +153,7 @@ def test_learned_fork_supplies_the_confounder(
     )
 
     assert identification == IdentifiedEffect(
-        AdjustmentSet(frozenset({graph.node("season")}))
+        adjustment=AdjustmentSet(nodes=frozenset({graph.node("season")}))
     )
 
 

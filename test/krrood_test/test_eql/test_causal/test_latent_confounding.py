@@ -214,7 +214,10 @@ def learned_structure(
     )
     return {
         clazz: LearnedCausalStructure(
-            relations, nodes, rows, graph_class=AncestralGraph
+            relations=relations,
+            nodes=nodes,
+            training_rows=rows,
+            graph_class=AncestralGraph,
         )
     }
 

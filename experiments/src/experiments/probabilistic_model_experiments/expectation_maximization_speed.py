@@ -39,7 +39,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
 
 
 # %% starting parameters
-@dataclass
+@dataclass(kw_only=True)
 class StartingParameters:
     """
     The parameters both mixtures start from: equal weights, the means of randomly chosen
@@ -80,7 +80,7 @@ class StartingParameters:
 
 
 # %% results
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationDurationResult(ExperimentResult):
     """
     Duration and quality of both fits on one dataset.
@@ -129,7 +129,7 @@ class ExpectationMaximizationDurationResult(ExperimentResult):
 
 
 # %% comparison
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationSpeedComparison:
     """
     Fits both mixtures repeatedly on a dataset and measures their durations and average
@@ -182,7 +182,7 @@ class ExpectationMaximizationSpeedComparison:
         )
 
         learning = ExpectationMaximizationLearning(
-            factorized_gaussian_mixture(
+            starting_circuit=factorized_gaussian_mixture(
                 [Continuous(name=name) for name in data.columns],
                 starting_parameters.means,
                 starting_parameters.scales,

@@ -15,7 +15,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InnerLayerEdge:
     """
     One edge of an inner layer: a node of that layer, and the node of one of its child
@@ -39,7 +39,7 @@ class InnerLayerEdge:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InnerLayerEdges:
     """
     Several edges of an inner layer, stored as one array per field of
@@ -70,9 +70,11 @@ class InnerLayerEdges:
         :return: All edges of the parts.
         """
         return cls(
-            np.concatenate([part.nodes for part in parts]),
-            np.concatenate([part.child_layer_indices for part in parts]),
-            np.concatenate([part.child_nodes for part in parts]),
+            nodes=np.concatenate([part.nodes for part in parts]),
+            child_layer_indices=np.concatenate(
+                [part.child_layer_indices for part in parts]
+            ),
+            child_nodes=np.concatenate([part.child_nodes for part in parts]),
         )
 
     def __len__(self) -> int:
@@ -82,4 +84,8 @@ class InnerLayerEdges:
         for node, child_layer_index, child_node in zip(
             self.nodes, self.child_layer_indices, self.child_nodes
         ):
-            yield InnerLayerEdge(int(node), int(child_layer_index), int(child_node))
+            yield InnerLayerEdge(
+                node=int(node),
+                child_layer_index=int(child_layer_index),
+                child_node=int(child_node),
+            )

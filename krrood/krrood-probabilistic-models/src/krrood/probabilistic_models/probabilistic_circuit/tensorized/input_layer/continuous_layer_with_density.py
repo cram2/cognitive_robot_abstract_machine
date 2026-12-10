@@ -43,7 +43,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
     """
     Abstract base class for the input layers of continuous distributions that have a
@@ -97,7 +97,8 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
         ]
         if not pieces:
             return LayerWithLogProbabilities(
-                copy.deepcopy(self), np.full(self.number_of_nodes, -np.inf)
+                layer=copy.deepcopy(self),
+                log_probabilities=np.full(self.number_of_nodes, -np.inf),
             )
         if len(pieces) == 1:
             return pieces[0]
@@ -120,23 +121,27 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
             np.array([interval.lower])
         )[0]
         dirac_delta_layer = DiracDeltaLayer(
-            self.node_variables.copy(),
-            np.full(self.number_of_nodes, float(interval.lower)),
-            np.ones(self.number_of_nodes),
+            node_variables=self.node_variables.copy(),
+            location=np.full(self.number_of_nodes, float(interval.lower)),
+            density_cap=np.ones(self.number_of_nodes),
         )
-        return LayerWithLogProbabilities(dirac_delta_layer, log_likelihood)
+        return LayerWithLogProbabilities(
+            layer=dirac_delta_layer, log_probabilities=log_likelihood
+        )
 
     def log_conditional_of_value(self, *, value: float) -> LayerWithLogProbabilities:
         log_likelihood = self.log_likelihood_of_nodes_from_column(np.array([value]))[0]
         dirac_delta_layer = DiracDeltaLayer(
-            self.node_variables.copy(),
-            np.full(self.number_of_nodes, float(value)),
-            np.exp(log_likelihood),
+            node_variables=self.node_variables.copy(),
+            location=np.full(self.number_of_nodes, float(value)),
+            density_cap=np.exp(log_likelihood),
         )
-        return LayerWithLogProbabilities(dirac_delta_layer, log_likelihood)
+        return LayerWithLogProbabilities(
+            layer=dirac_delta_layer, log_probabilities=log_likelihood
+        )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
     """
     Abstract base class for continuous input layers whose nodes have a constrained
@@ -213,7 +218,9 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         """
         super().validate_own()
         if self.interval.shape != self.bounds.shape:
-            raise ShapeMismatchError(self.interval.shape, self.bounds.shape)
+            raise ShapeMismatchError(
+                received_shape=self.interval.shape, expected_shape=self.bounds.shape
+            )
 
     def included_condition(self, values: SampleColumn) -> SampleNodeMask:
         """
@@ -316,8 +323,8 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         )
 
         return LayerWithLogProbabilities(
-            self.with_supports(interval_of_nodes, bounds_of_nodes),
-            log_probabilities,
+            layer=self.with_supports(interval_of_nodes, bounds_of_nodes),
+            log_probabilities=log_probabilities,
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
@@ -326,15 +333,17 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         :meth:`UnivariateInputLayer.select_nodes`.
         """
         return self.__class__(
-            self.node_variables[mask], self.interval[mask], self.bounds[mask]
+            node_variables=self.node_variables[mask],
+            interval=self.interval[mask],
+            bounds=self.bounds[mask],
         )
 
     @classmethod
     def concatenate(cls, *, layers: list[Self]) -> Self:
         return cls(
-            np.concatenate([layer.node_variables for layer in layers]),
-            np.concatenate([layer.interval for layer in layers]),
-            np.concatenate([layer.bounds for layer in layers]),
+            node_variables=np.concatenate([layer.node_variables for layer in layers]),
+            interval=np.concatenate([layer.interval for layer in layers]),
+            bounds=np.concatenate([layer.bounds for layer in layers]),
         )
 
     def has_equal_parameters(self, *, other: Self) -> bool:

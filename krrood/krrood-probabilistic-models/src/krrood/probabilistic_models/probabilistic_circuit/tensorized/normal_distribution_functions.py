@@ -33,7 +33,7 @@ The array type of the backend that computes the functions.
 # %% normal distribution functions of one array backend
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
     """
     The cumulative distribution function and the log-density of normal distributions,
@@ -59,8 +59,8 @@ class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
         namespace = array_namespace(*arrays)
         for subclass in cls.__subclasses__():
             if subclass.supports(namespace):
-                return subclass(namespace)
-        raise UnsupportedArrayBackendError(namespace.__name__)
+                return subclass(namespace=namespace)
+        raise UnsupportedArrayBackendError(namespace_name=namespace.__name__)
 
     @classmethod
     @abstractmethod
@@ -120,7 +120,7 @@ class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
 # %% backends
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ScipyNormalDistributionFunctions(NormalDistributionFunctions[np.ndarray]):
     """
     The normal distribution functions of numpy arrays, computed by scipy.
@@ -134,7 +134,7 @@ class ScipyNormalDistributionFunctions(NormalDistributionFunctions[np.ndarray]):
         return scipy.special.ndtr(values)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class JaxNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
     """
     The normal distribution functions of jax arrays, computed by :mod:`jax.scipy`, so
@@ -152,7 +152,7 @@ class JaxNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
         return jax.scipy.special.ndtr(values)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TorchNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
     """
     The normal distribution functions of torch tensors, computed by :mod:`torch.special`

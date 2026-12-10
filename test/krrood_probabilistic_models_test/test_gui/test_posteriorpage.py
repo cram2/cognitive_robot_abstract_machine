@@ -10,13 +10,13 @@ from krrood.probabilistic_models.gui.posterior_widget import PosteriorWidget
 
 
 def test_posterior_widget_lists_every_variable_and_one_evidence_row(controller, model):
-    widget = PosteriorWidget(controller)
+    widget = PosteriorWidget(controller=controller)
     assert widget.query_vars_list.count() == len(model.variables)
     assert len(widget.evidence_widgets) == 1
 
 
 def test_posterior_widget_adds_and_removes_evidence_rows(controller):
-    widget = PosteriorWidget(controller)
+    widget = PosteriorWidget(controller=controller)
     initial_count = len(widget.evidence_widgets)
 
     widget.add_evidence_row()
@@ -28,7 +28,7 @@ def test_posterior_widget_adds_and_removes_evidence_rows(controller):
 
 
 def test_posterior_widget_queries_the_selected_variables(controller, model):
-    widget = PosteriorWidget(controller)
+    widget = PosteriorWidget(controller=controller)
     widget.query_vars_list.item(0).setSelected(True)
     widget.on_calculate()
     assert widget.query_vars == [model.variables[0].name]

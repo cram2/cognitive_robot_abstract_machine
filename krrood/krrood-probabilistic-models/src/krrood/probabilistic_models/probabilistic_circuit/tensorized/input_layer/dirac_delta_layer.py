@@ -43,7 +43,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class DiracDeltaLayer(AbstractContinuousLayer):
     """
     A layer of Dirac delta distributions over one continuous variable.
@@ -87,7 +87,10 @@ class DiracDeltaLayer(AbstractContinuousLayer):
         """
         super().validate_own()
         if self.location.shape != self.density_cap.shape:
-            raise ShapeMismatchError(self.location.shape, self.density_cap.shape)
+            raise ShapeMismatchError(
+                received_shape=self.location.shape,
+                expected_shape=self.density_cap.shape,
+            )
 
     def node_distribution(
         self, *, index: int, variable: Variable
@@ -104,27 +107,31 @@ class DiracDeltaLayer(AbstractContinuousLayer):
         cls, *, variable_index: int, distributions: list[DiracDeltaDistribution]
     ) -> Self:
         return cls(
-            np.full(len(distributions), variable_index, dtype=np.int64),
-            np.array([distribution.location for distribution in distributions]),
-            np.array([distribution.density_cap for distribution in distributions]),
-            distributions[0].tolerance,
+            node_variables=np.full(len(distributions), variable_index, dtype=np.int64),
+            location=np.array(
+                [distribution.location for distribution in distributions]
+            ),
+            density_cap=np.array(
+                [distribution.density_cap for distribution in distributions]
+            ),
+            tolerance=distributions[0].tolerance,
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
         return self.__class__(
-            self.node_variables[mask],
-            self.location[mask],
-            self.density_cap[mask],
-            self.tolerance,
+            node_variables=self.node_variables[mask],
+            location=self.location[mask],
+            density_cap=self.density_cap[mask],
+            tolerance=self.tolerance,
         )
 
     @classmethod
     def concatenate(cls, *, layers: list[Self]) -> Self:
         return cls(
-            np.concatenate([layer.node_variables for layer in layers]),
-            np.concatenate([layer.location for layer in layers]),
-            np.concatenate([layer.density_cap for layer in layers]),
-            layers[0].tolerance,
+            node_variables=np.concatenate([layer.node_variables for layer in layers]),
+            location=np.concatenate([layer.location for layer in layers]),
+            density_cap=np.concatenate([layer.density_cap for layer in layers]),
+            tolerance=layers[0].tolerance,
         )
 
     def has_equal_parameters(self, *, other: Self) -> bool:
@@ -214,7 +221,8 @@ class DiracDeltaLayer(AbstractContinuousLayer):
         for the parameters and the result.
         """
         return LayerWithLogProbabilities(
-            copy.deepcopy(self), np.where(self.contains(assignment), 0.0, -np.inf)
+            layer=copy.deepcopy(self),
+            log_probabilities=np.where(self.contains(assignment), 0.0, -np.inf),
         )
 
     @memoized
@@ -241,12 +249,14 @@ class DiracDeltaLayer(AbstractContinuousLayer):
     def log_conditional_of_value(self, *, value: float) -> LayerWithLogProbabilities:
         log_likelihood = self.log_likelihood_of_nodes_from_column(np.array([value]))[0]
         conditioned = self.__class__(
-            self.node_variables.copy(),
-            np.full(self.number_of_nodes, float(value)),
-            self.density_cap.copy(),
-            self.tolerance,
+            node_variables=self.node_variables.copy(),
+            location=np.full(self.number_of_nodes, float(value)),
+            density_cap=self.density_cap.copy(),
+            tolerance=self.tolerance,
         )
-        return LayerWithLogProbabilities(conditioned, log_likelihood)
+        return LayerWithLogProbabilities(
+            layer=conditioned, log_probabilities=log_likelihood
+        )
 
     def apply_translation_own(self, *, translation: VariableValues) -> None:
         """

@@ -18,7 +18,7 @@ from krrood.probabilistic_models.constants import (
 )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
     """
     Class for uniform distributions over the half-open interval [lower, upper).
@@ -44,8 +44,8 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
             return LogTruncation.impossible()
 
         return LogTruncation(
-            self.__class__(variable=self.variable, interval=new_interval),
-            np.log(probability),
+            distribution=self.__class__(variable=self.variable, interval=new_interval),
+            log_probability=np.log(probability),
         )
 
     def log_likelihood_without_bounds_check(self, x: npt.NDArray) -> npt.NDArray:
@@ -58,8 +58,8 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
 
     def univariate_log_mode(self) -> UnivariateLogMode:
         return UnivariateLogMode(
-            self.interval.as_composite_set(),
-            self.log_probability_density_function_value(),
+            assignment=self.interval.as_composite_set(),
+            log_likelihood=self.log_probability_density_function_value(),
         )
 
     def sample(self, amount: int) -> npt.NDArray:

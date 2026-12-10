@@ -143,7 +143,7 @@ def test_learned_graph_variables_match_query_variables(
 ):
     circuit: RelationalProbabilisticCircuit = request.getfixturevalue(fitted_circuit)
     graph = (
-        RelationalCausalStructureLearner(class_diagram)
+        RelationalCausalStructureLearner(class_diagram=class_diagram)
         .learn(circuit, list(scenario))
         .selector.graph
     )
@@ -172,7 +172,8 @@ def test_greedy_relaxations_learn_a_relational_structure(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
     structure = RelationalCausalStructureLearner(
-        class_diagram, GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
+        class_diagram=class_diagram,
+        learner=GreedyRelaxationsOfTheSparsestPermutationStructureLearner(),
     ).learn(relational_probabilistic_circuit, list(scenario))
 
     assert isinstance(structure, LearnedCausalStructure)
@@ -182,7 +183,7 @@ def test_statistics_are_aggregation_nodes(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
     graph = (
-        RelationalCausalStructureLearner(class_diagram)
+        RelationalCausalStructureLearner(class_diagram=class_diagram)
         .learn(relational_probabilistic_circuit, list(scenario))
         .selector.graph
     )
@@ -204,7 +205,9 @@ def test_every_learned_edge_is_a_causal_relation_of_the_class(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
     graph = (
-        RelationalCausalStructureLearner(class_diagram, EveryPairJoinedLearner())
+        RelationalCausalStructureLearner(
+            class_diagram=class_diagram, learner=EveryPairJoinedLearner()
+        )
         .learn(relational_probabilistic_circuit, list(scenario))
         .selector.graph
     )
@@ -222,7 +225,9 @@ def test_every_learned_edge_is_a_causal_relation_of_the_class(
 def test_relearning_replaces_the_causal_relations_of_the_class(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
-    learner = RelationalCausalStructureLearner(class_diagram, EveryPairJoinedLearner())
+    learner = RelationalCausalStructureLearner(
+        class_diagram=class_diagram, learner=EveryPairJoinedLearner()
+    )
     graph = learner.learn(
         relational_probabilistic_circuit, list(scenario)
     ).selector.graph
@@ -240,9 +245,9 @@ def test_relearning_replaces_the_causal_relations_of_the_class(
 def test_a_part_attribute_is_reached_through_its_collection(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
-    RelationalCausalStructureLearner(class_diagram, EveryPairJoinedLearner()).learn(
-        relational_probabilistic_circuit, list(scenario)
-    )
+    RelationalCausalStructureLearner(
+        class_diagram=class_diagram, learner=EveryPairJoinedLearner()
+    ).learn(relational_probabilistic_circuit, list(scenario))
     room = class_diagram.get_wrapped_class(clazz=SceneRoom)
 
     assert {
@@ -264,9 +269,9 @@ def test_a_part_attribute_is_reached_through_its_collection(
 def test_a_statistic_of_the_parts_is_reached_through_their_collection(
     nested_relational_probabilistic_circuit, class_diagram
 ):
-    RelationalCausalStructureLearner(class_diagram, EveryPairJoinedLearner()).learn(
-        nested_relational_probabilistic_circuit, _nested_scenario([2, 3])
-    )
+    RelationalCausalStructureLearner(
+        class_diagram=class_diagram, learner=EveryPairJoinedLearner()
+    ).learn(nested_relational_probabilistic_circuit, _nested_scenario([2, 3]))
     room_extractor = (
         nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
             "rooms"
@@ -292,7 +297,7 @@ def test_the_learned_structure_reads_the_relations_the_diagram_holds_now(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
     structure = RelationalCausalStructureLearner(
-        class_diagram, EveryPairJoinedLearner()
+        class_diagram=class_diagram, learner=EveryPairJoinedLearner()
     ).learn(relational_probabilistic_circuit, list(scenario))
 
     structure.relations.replace_relations(relations=[])
@@ -359,7 +364,9 @@ def test_without_a_check_no_edge_joins_an_instance_and_a_part_attribute(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
     graph = (
-        RelationalCausalStructureLearner(class_diagram, EveryPairJoinedLearner())
+        RelationalCausalStructureLearner(
+            class_diagram=class_diagram, learner=EveryPairJoinedLearner()
+        )
         .learn(relational_probabilistic_circuit, list(scenario))
         .selector.graph
     )
@@ -372,7 +379,7 @@ def test_a_kept_dependence_runs_from_the_instance_to_the_part_attribute(
 ):
     graph = (
         RelationalCausalStructureLearner(
-            class_diagram,
+            class_diagram=class_diagram,
             example_to_part_check=FixedDependenceCheck(dependence=room_type_dependence),
         )
         .learn(relational_probabilistic_circuit, list(scenario))
@@ -396,7 +403,7 @@ def test_a_kept_dependence_is_reversed_where_the_tiers_say_so(
     )
     graph = (
         RelationalCausalStructureLearner(
-            class_diagram,
+            class_diagram=class_diagram,
             example_to_part_check=FixedDependenceCheck(dependence=room_type_dependence),
         )
         .learn(relational_probabilistic_circuit, list(scenario), domain_knowledge)
@@ -448,7 +455,7 @@ def test_the_check_joins_the_skill_to_the_arm_it_sets():
 
     graph = (
         RelationalCausalStructureLearner(
-            ClassDiagram(classes=[PickingRobot, GraspAttempt]),
+            class_diagram=ClassDiagram(classes=[PickingRobot, GraspAttempt]),
             example_to_part_check=ExampleToPartCheck(),
         )
         .learn(circuit, robots)

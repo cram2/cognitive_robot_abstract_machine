@@ -834,9 +834,9 @@ def test_a_circuit_with_a_layer_that_copies_from_the_host_takes_its_steps_one_by
             )
         ],
     )
-    circuit = LayeredProbabilisticCircuit(SortedSet([count]), layer).to_namespace(
-        array_namespace(torch.zeros(0)), device="cuda"
-    )
+    circuit = LayeredProbabilisticCircuit(
+        variables=SortedSet([count]), root=layer
+    ).to_namespace(array_namespace(torch.zeros(0)), device="cuda")
 
     trainer = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root,

@@ -24,7 +24,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 
 
 # %% circuit column
-@dataclass
+@dataclass(kw_only=True)
 class CircuitColumn:
     """
     The copy of the template that models one task inside a progressive circuit.
@@ -87,7 +87,7 @@ class CircuitColumn:
 
 
 # %% aligned units
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class AlignedUnits:
     """
     Two units at the same structural position in two columns.
@@ -115,7 +115,7 @@ class AlignedUnits:
 
 
 # %% progressive probabilistic circuit
-@dataclass
+@dataclass(kw_only=True)
 class ProgressiveProbabilisticCircuit:
     """
     A probabilistic circuit that learns tasks one after another, one column per task, as
@@ -163,7 +163,9 @@ class ProgressiveProbabilisticCircuit:
             not in ``[0, 1)``.
         """
         if not 0.0 <= self.earlier_column_share < 1.0:
-            raise EarlierColumnShareOutOfRangeError(self.earlier_column_share)
+            raise EarlierColumnShareOutOfRangeError(
+                earlier_column_share=self.earlier_column_share
+            )
         self.circuit = ProbabilisticCircuit()
         self.root = SumUnit(probabilistic_circuit=self.circuit)
 
@@ -176,7 +178,7 @@ class ProgressiveProbabilisticCircuit:
             circuit.
         """
         if column not in self.columns:
-            raise UnregisteredColumnError(column)
+            raise UnregisteredColumnError(column=column)
 
     def add_column(self, task_name: str) -> CircuitColumn:
         """
@@ -201,7 +203,9 @@ class ProgressiveProbabilisticCircuit:
         )
         self._connect_to_earlier_columns(
             [
-                AlignedUnits(mounted_units[aligned.left.index], aligned.right)
+                AlignedUnits(
+                    left=mounted_units[aligned.left.index], right=aligned.right
+                )
                 for aligned in aligned_sum_units
             ]
         )
@@ -305,7 +309,9 @@ class ProgressiveProbabilisticCircuit:
         :return: The units at matching positions, starting with the roots.
         :raises ColumnStructureMismatchError: If the columns differ in structure.
         """
-        queue: deque[AlignedUnits] = deque([AlignedUnits(left.root, right.root)])
+        queue: deque[AlignedUnits] = deque(
+            [AlignedUnits(left=left.root, right=right.root)]
+        )
         visited: set[AlignedUnits] = set()
         while queue:
             aligned = queue.popleft()
@@ -315,10 +321,12 @@ class ProgressiveProbabilisticCircuit:
             left_children = left.children_of(aligned.left)
             right_children = right.children_of(aligned.right)
             if not aligned.match() or len(left_children) != len(right_children):
-                raise ColumnStructureMismatchError(aligned.left, aligned.right)
+                raise ColumnStructureMismatchError(
+                    left=aligned.left, right=aligned.right
+                )
             yield aligned
             queue.extend(
-                AlignedUnits(left_child, right_child)
+                AlignedUnits(left=left_child, right=right_child)
                 for left_child, right_child in zip(left_children, right_children)
             )
 

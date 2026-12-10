@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SampleRowsOfNode:
     """
     The rows of the sample array that one node has to fill.
@@ -51,7 +51,7 @@ class SampleRowsOfNode:
         return np.concatenate(self.chunks)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ForwardSampleAssignment:
     """
     Bookkeeping for a top-down sampling pass over a circuit.
@@ -73,7 +73,7 @@ class ForwardSampleAssignment:
         :return: An assignment without any rows for every node of every layer.
         """
         return cls(
-            {
+            rows_by_layer={
                 id(layer): [SampleRowsOfNode() for _ in range(layer.number_of_nodes)]
                 for layer in layers
             }

@@ -126,7 +126,9 @@ def model(
             variable=horizontal, location=0.0, density_cap=1.0
         )
     if request.param == ModelKind.MULTINOMIAL:
-        return MultinomialDistribution((color,), np.array([0.25, 0.75]))
+        return MultinomialDistribution(
+            distribution_variables=(color,), probabilities=np.array([0.25, 0.75])
+        )
     if request.param == ModelKind.MULTIVARIATE_GAUSSIAN:
         return MultivariateGaussianDistribution(
             variables=(horizontal, vertical),

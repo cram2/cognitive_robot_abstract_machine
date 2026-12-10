@@ -345,7 +345,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
                 variables=variables,
             )
         return LayeredProbabilisticCircuit(
-            variables, LayerFolding(root=root).folded_root()
+            variables=variables, root=LayerFolding(root=root).folded_root()
         )
 
     def fully_connected_sum_layer(
@@ -372,7 +372,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         )
         return SumLayer.from_entries(
             child_layers,
-            SparseEntries(np.log(weights), rows, columns),
+            SparseEntries(data=np.log(weights), rows=rows, columns=columns),
             number_of_nodes,
             DenseEdgeMatrix,
         )
@@ -428,13 +428,13 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         variable_index = variables.index(variable)
         if isinstance(variable, Continuous):
             return GaussianLayer(
-                np.full(input_units, variable_index, dtype=np.int64),
-                random_number_generator.uniform(
+                node_variables=np.full(input_units, variable_index, dtype=np.int64),
+                location=random_number_generator.uniform(
                     self.initial_location_range.lower,
                     self.initial_location_range.upper,
                     input_units,
                 ),
-                np.log(
+                log_scale=np.log(
                     random_number_generator.uniform(
                         self.initial_scale_range.lower,
                         self.initial_scale_range.upper,
@@ -451,9 +451,9 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             )
             probabilities /= probabilities.sum(axis=1, keepdims=True)
             return SymbolicLayer(
-                np.full(input_units, variable_index, dtype=np.int64),
-                np.arange(number_of_states),
-                DenseProbabilityTable(np.log(probabilities)),
+                node_variables=np.full(input_units, variable_index, dtype=np.int64),
+                states=np.arange(number_of_states),
+                table=DenseProbabilityTable(log_probabilities=np.log(probabilities)),
             )
         raise UnsupportedRegionVariableError(variable=variable)
 
@@ -475,13 +475,15 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         number_of_categories = len(predicted_variable.domain.simple_sets)
         with np.errstate(divide="ignore"):
             indicators = SymbolicLayer(
-                np.full(
+                node_variables=np.full(
                     number_of_categories,
                     variables.index(predicted_variable),
                     dtype=np.int64,
                 ),
-                np.arange(number_of_categories),
-                DenseProbabilityTable(np.log(np.eye(number_of_categories))),
+                states=np.arange(number_of_categories),
+                table=DenseProbabilityTable(
+                    log_probabilities=np.log(np.eye(number_of_categories))
+                ),
             )
         products = ProductLayer.node_wise_product_of(
             [category_conditionals, indicators]
@@ -489,9 +491,9 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         return SumLayer.from_entries(
             [products],
             SparseEntries(
-                np.full(number_of_categories, -np.log(number_of_categories)),
-                np.zeros(number_of_categories, dtype=np.int64),
-                np.arange(number_of_categories),
+                data=np.full(number_of_categories, -np.log(number_of_categories)),
+                rows=np.zeros(number_of_categories, dtype=np.int64),
+                columns=np.arange(number_of_categories),
             ),
             1,
             DenseEdgeMatrix,

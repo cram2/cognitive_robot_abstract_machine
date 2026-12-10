@@ -15,7 +15,7 @@ from krrood.probabilistic_models.causal_structure.graph import GraphEdge, GraphN
 # %% edges known in advance
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class KnownEdge:
     """
     A directed edge known before any data is seen.
@@ -32,7 +32,7 @@ class KnownEdge:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class DeterministicCopy:
     """
     A variable that is a deterministic function of another, such as a band read off a
@@ -56,7 +56,7 @@ class DeterministicCopy:
 # %% the knowledge
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DomainCausalKnowledge:
     """
     Domain knowledge about a causal structure that no data supplies.
@@ -107,7 +107,7 @@ class DomainCausalKnowledge:
         )
         unknown = sorted(named - set(known_names))
         if unknown:
-            raise UnknownGraphNode(unknown[0], known_names)
+            raise UnknownGraphNode(name=unknown[0], known_names=known_names)
 
     def orient_edge(self, cause: GraphNode, adjacent: GraphNode) -> GraphEdge:
         """

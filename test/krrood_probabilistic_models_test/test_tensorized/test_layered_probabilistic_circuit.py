@@ -1294,7 +1294,7 @@ def test_simplify_keeps_the_likelihood(deterministic_mixture):
 
 
 def test_encoding_maps_hashes_to_positions_and_back(sparse_letter):
-    encoding = SymbolicEncoding(sparse_letter)
+    encoding = SymbolicEncoding(variable=sparse_letter)
     hashes = np.array([hash(element) for element in SparseLetter])
     positions = encoding.indices_of_hashes(hashes)
     np.testing.assert_array_equal(positions, np.arange(len(SparseLetter)))
@@ -1302,7 +1302,7 @@ def test_encoding_maps_hashes_to_positions_and_back(sparse_letter):
 
 
 def test_a_value_outside_of_the_domain_has_no_position(sparse_letter):
-    encoding = SymbolicEncoding(sparse_letter)
+    encoding = SymbolicEncoding(variable=sparse_letter)
     np.testing.assert_array_equal(
         encoding.indices_of_hashes(np.array([5.0, np.nan])), [-1, -1]
     )
@@ -1520,7 +1520,9 @@ def test_dirac_delta_layer_likelihood():
     A Dirac delta layer gives each node its density at its location and zero elsewhere.
     """
     layer = DiracDeltaLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.0, 1.0]), np.array([1.0, 2.0])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.0, 1.0]),
+        density_cap=np.array([1.0, 2.0]),
     )
     np.testing.assert_allclose(
         layer.log_likelihood_of_nodes(events=np.array([[0.0], [1.0], [2.0]])),
@@ -1554,7 +1556,9 @@ def test_validate_detects_a_shape_mismatch():
     """
     with pytest.raises(ShapeMismatchError):
         DiracDeltaLayer(
-            np.zeros(2, dtype=np.int64), np.array([0.0, 1.0]), np.array([1.0])
+            node_variables=np.zeros(2, dtype=np.int64),
+            location=np.array([0.0, 1.0]),
+            density_cap=np.array([1.0]),
         ).validate()
 
 
@@ -1563,7 +1567,9 @@ def test_gaussian_layer_likelihood(x):
     A Gaussian layer gives each node the density of its Gaussian.
     """
     layer = GaussianLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.0, 2.0]), np.log([1.0, 0.5])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.0, 2.0]),
+        log_scale=np.log([1.0, 0.5]),
     )
     points = np.array([[0.0], [2.0]])
     result = layer.log_likelihood_of_nodes(events=points)
@@ -1590,7 +1596,9 @@ def test_symbolic_layer_likelihood(letter):
     )
     hashes = np.array([[hash(element)] for element in letter.domain.simple_sets])
     # a layer reads the positions of the domain elements, which the circuit encodes
-    positions = SymbolicEncoding(letter).indices_of_hashes(hashes[:, 0]).reshape(-1, 1)
+    positions = (
+        SymbolicEncoding(variable=letter).indices_of_hashes(hashes[:, 0]).reshape(-1, 1)
+    )
     result = layer.log_likelihood_of_nodes(events=positions)
     for node, distribution in enumerate(distributions):
         np.testing.assert_allclose(

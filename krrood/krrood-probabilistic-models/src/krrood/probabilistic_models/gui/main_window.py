@@ -23,7 +23,7 @@ from .mode_widget import ModeWidget
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MainWindow(QMainWindow):
     """
     Main Window of the Probabilistic Model GUI.
@@ -138,10 +138,10 @@ class MainWindow(QMainWindow):
         self.central_stack.currentChanged.connect(self.on_page_changed)
         self.setCentralWidget(self.central_stack)
 
-        self.home_widget = HomeWidget(self.controller)
-        self.query_widget = QueryWidget(self.controller)
-        self.posterior_widget = PosteriorWidget(self.controller)
-        self.mode_widget = ModeWidget(self.controller)
+        self.home_widget = HomeWidget(controller=self.controller)
+        self.query_widget = QueryWidget(controller=self.controller)
+        self.posterior_widget = PosteriorWidget(controller=self.controller)
+        self.mode_widget = ModeWidget(controller=self.controller)
 
         self.central_stack.addWidget(self.home_widget)
         self.central_stack.addWidget(self.query_widget)
@@ -184,15 +184,15 @@ class MainWindow(QMainWindow):
         # Re-initialize query widget or refresh it
         self.central_stack.removeWidget(self.query_widget)
         self.query_widget.deleteLater()
-        self.query_widget = QueryWidget(self.controller)
+        self.query_widget = QueryWidget(controller=self.controller)
         self.central_stack.addWidget(self.query_widget)
 
         self.central_stack.removeWidget(self.posterior_widget)
         self.posterior_widget.deleteLater()
-        self.posterior_widget = PosteriorWidget(self.controller)
+        self.posterior_widget = PosteriorWidget(controller=self.controller)
         self.central_stack.addWidget(self.posterior_widget)
 
         self.central_stack.removeWidget(self.mode_widget)
         self.mode_widget.deleteLater()
-        self.mode_widget = ModeWidget(self.controller)
+        self.mode_widget = ModeWidget(controller=self.controller)
         self.central_stack.addWidget(self.mode_widget)

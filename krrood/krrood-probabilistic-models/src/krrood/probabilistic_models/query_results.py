@@ -23,7 +23,7 @@ layer of a circuit.
 # %% modes
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AbstractMode(ABC):
     """
     The most likely events of a model.
@@ -35,7 +35,7 @@ class AbstractMode(ABC):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Mode(AbstractMode):
     """
     The most likely events of a model and their likelihood.
@@ -47,7 +47,7 @@ class Mode(AbstractMode):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LogMode(AbstractMode):
     """
     The most likely events of a model and their log-likelihood.
@@ -62,10 +62,10 @@ class LogMode(AbstractMode):
         """
         :return: This mode with its likelihood instead of its log-likelihood.
         """
-        return Mode(self.event, float(np.exp(self.log_likelihood)))
+        return Mode(event=self.event, likelihood=float(np.exp(self.log_likelihood)))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnivariateLogMode:
     """
     The most likely values of a univariate distribution and their log-likelihood.
@@ -85,7 +85,7 @@ class UnivariateLogMode:
 # %% posteriors
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AbstractPosterior(Generic[DistributionType], SubClassSafeGeneric, ABC):
     """
     A model restricted to evidence, P(* | evidence), and how likely that evidence is.
@@ -107,7 +107,7 @@ class AbstractPosterior(Generic[DistributionType], SubClassSafeGeneric, ABC):
 # %% truncations
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Truncation(AbstractPosterior[DistributionType]):
     """
     A model truncated to an event, P(* | event), and the probability of that event.
@@ -120,10 +120,10 @@ class Truncation(AbstractPosterior[DistributionType]):
 
     @classmethod
     def impossible(cls) -> Self:
-        return cls(None, 0.0)
+        return cls(distribution=None, probability=0.0)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LogTruncation(AbstractPosterior[DistributionType]):
     """
     A model truncated to an event, P(* | event), and the log-probability of that event.
@@ -136,19 +136,22 @@ class LogTruncation(AbstractPosterior[DistributionType]):
 
     @classmethod
     def impossible(cls) -> Self:
-        return cls(None, -np.inf)
+        return cls(distribution=None, log_probability=-np.inf)
 
     def exponentiated(self) -> Truncation[DistributionType]:
         """
         :return: This truncation with the probability instead of the log-probability.
         """
-        return Truncation(self.distribution, float(np.exp(self.log_probability)))
+        return Truncation(
+            distribution=self.distribution,
+            probability=float(np.exp(self.log_probability)),
+        )
 
 
 # %% conditionings
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Conditioning(AbstractPosterior[DistributionType]):
     """
     A model conditioned on a partial point, P(* | point), and the likelihood of that
@@ -162,10 +165,10 @@ class Conditioning(AbstractPosterior[DistributionType]):
 
     @classmethod
     def impossible(cls) -> Self:
-        return cls(None, 0.0)
+        return cls(distribution=None, likelihood=0.0)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LogConditioning(AbstractPosterior[DistributionType]):
     """
     A model conditioned on a partial point, P(* | point), and the log-likelihood of that
@@ -179,10 +182,13 @@ class LogConditioning(AbstractPosterior[DistributionType]):
 
     @classmethod
     def impossible(cls) -> Self:
-        return cls(None, -np.inf)
+        return cls(distribution=None, log_likelihood=-np.inf)
 
     def exponentiated(self) -> Conditioning[DistributionType]:
         """
         :return: This conditioning with the likelihood instead of the log-likelihood.
         """
-        return Conditioning(self.distribution, float(np.exp(self.log_likelihood)))
+        return Conditioning(
+            distribution=self.distribution,
+            likelihood=float(np.exp(self.log_likelihood)),
+        )

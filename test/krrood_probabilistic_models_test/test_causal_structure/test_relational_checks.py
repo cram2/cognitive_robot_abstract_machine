@@ -15,7 +15,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 # %% tables of instances with parts
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WettablePart:
     """
     A part that is wet or dry.
@@ -45,7 +45,7 @@ def room_tables(
     for position in range(instance_count):
         wet_rate = 0.8 if attribute_drives_parts and warm[position] else 0.3
         for _ in range(part_count[position]):
-            parts.append(WettablePart(int(random_state.random() < wet_rate)))
+            parts.append(WettablePart(wet=int(random_state.random() < wet_rate)))
             example_positions.append(position)
     return RelationalTrainingTables(
         example_rows=pd.DataFrame({"Room.warm": warm, "Room.count()": part_count}),
@@ -148,7 +148,9 @@ def test_part_attribute_reached_through_an_adjacent_one_is_dropped_given_it():
         tables.example_rows,
         "parts",
         tables.part_tables["parts"],
-        PartAttributeAdjacency({"wet": {"dripping"}, "dripping": {"wet"}}),
+        PartAttributeAdjacency(
+            adjacent_attributes={"wet": {"dripping"}, "dripping": {"wet"}}
+        ),
     )
 
     assert [

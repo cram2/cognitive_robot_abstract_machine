@@ -461,10 +461,12 @@ class HiddenChowLiuTree(DependsOnSeedSequence):
             rows, columns = np.nonzero(np.ones_like(weights))
             mixtures[variable_index] = SumLayer.from_entries(
                 [units],
-                SparseEntries(np.log(weights[rows, columns]), rows, columns),
+                SparseEntries(
+                    data=np.log(weights[rows, columns]), rows=rows, columns=columns
+                ),
                 weights.shape[0],
                 DenseEdgeMatrix,
             )
         return LayeredProbabilisticCircuit(
-            SortedSet(self.variables), mixtures[int(tree.order[0])]
+            variables=SortedSet(self.variables), root=mixtures[int(tree.order[0])]
         )

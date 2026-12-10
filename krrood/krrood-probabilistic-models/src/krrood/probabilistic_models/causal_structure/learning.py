@@ -216,7 +216,7 @@ class CausalStructureLearner(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiscretizedTableStructureLearner(
     CausalStructureLearner, Generic[MarkedGraphType], SubClassSafeGeneric, ABC
 ):
@@ -420,7 +420,7 @@ class DiscretizedTableStructureLearner(
         ]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PeterClarkStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
     """
     The Peter-Clark algorithm in its order-independent form.
@@ -495,7 +495,10 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
             required or forbidden edges.
         """
         if len(nodes) < self.minimum_variable_count:
-            raise TooFewVariablesToScore(len(nodes), self.minimum_variable_count)
+            raise TooFewVariablesToScore(
+                variable_count=len(nodes),
+                minimum_variable_count=self.minimum_variable_count,
+            )
         return self.edges_oriented_by_knowledge(
             equivalence_class=self.search(
                 levels=levels, names=[node.name for node in nodes]
@@ -698,7 +701,7 @@ class PartOfCollection:
         return f"{self.collection}[{self.index}]"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LearnedCausalStructure:
     """
     The causal structure learned for one class, ready to choose the variables a causal
@@ -765,7 +768,7 @@ class LearnedCausalStructure:
             else [node for node in self.nodes if node.collection in (None, scope)]
         )
         return AdjustmentSelector(
-            self.relations.causal_graph(
+            graph=self.relations.causal_graph(
                 nodes=nodes, graph_class=self.graph_class, scope=scope
             )
         )
@@ -798,7 +801,7 @@ class LearnedCausalStructure:
 # %% learning from a relational circuit's tables
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalCausalStructureLearner:
     """
     Learns a causal graph over a relational circuit's variables: over the instances'

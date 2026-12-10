@@ -108,10 +108,14 @@ class DirectedGraphWithHiddenNodes:
                 continue
             edges.append(
                 GraphEdge(
-                    first,
-                    second,
-                    EdgeMark.TAIL if first in dag.ancestors(second) else EdgeMark.ARROW,
-                    EdgeMark.TAIL if second in dag.ancestors(first) else EdgeMark.ARROW,
+                    first=first,
+                    second=second,
+                    mark_at_first=EdgeMark.TAIL
+                    if first in dag.ancestors(second)
+                    else EdgeMark.ARROW,
+                    mark_at_second=EdgeMark.TAIL
+                    if second in dag.ancestors(first)
+                    else EdgeMark.ARROW,
                 )
             )
         return AncestralGraph.from_edges(nodes=observed, edges=edges)
@@ -141,10 +145,10 @@ class DirectedGraphWithHiddenNodes:
             nodes=[self.node_named(name=name) for name in self.observed_names],
             edges=[
                 GraphEdge(
-                    self.node_named(name=edge.get_node1().get_name()),
-                    self.node_named(name=edge.get_node2().get_name()),
-                    EdgeMark[edge.get_endpoint1().name],
-                    EdgeMark[edge.get_endpoint2().name],
+                    first=self.node_named(name=edge.get_node1().get_name()),
+                    second=self.node_named(name=edge.get_node2().get_name()),
+                    mark_at_first=EdgeMark[edge.get_endpoint1().name],
+                    mark_at_second=EdgeMark[edge.get_endpoint2().name],
                 )
                 for edge in pag.get_graph_edges()
             ],

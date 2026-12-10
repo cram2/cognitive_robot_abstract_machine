@@ -31,7 +31,7 @@ from krrood.random_events.product_algebra import SimpleEvent, Event
 from krrood.random_events.variable import Symbolic, Variable
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     """
     A multinomial distribution over symbolic random variables.
@@ -59,7 +59,9 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             self.probabilities /= self.probabilities.sum()
 
         if shape != self.probabilities.shape:
-            raise ShapeMismatchError(self.variables, self.probabilities.shape)
+            raise ShapeMismatchError(
+                received_shape=self.variables, expected_shape=self.probabilities.shape
+            )
 
     @property
     def variables(self) -> tuple[Symbolic, ...]:
@@ -84,7 +86,9 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         # marginalize the probabilities over the axis
         probabilities = np.sum(self.probabilities, axis=axis)
 
-        result = MultinomialDistribution(variables, probabilities)
+        result = MultinomialDistribution(
+            distribution_variables=variables, probabilities=probabilities
+        )
         result.normalize()
         return result
 
@@ -112,13 +116,16 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             else:
                 mode |= current_mode
 
-        return LogMode(mode, np.log(likelihood))
+        return LogMode(event=mode, log_likelihood=np.log(likelihood))
 
     def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
         event = SimpleEvent.from_data(point)
         event.fill_missing_variables(variables=self.variables)
         truncation = self.log_truncated(event.as_composite_set())
-        return LogConditioning(truncation.distribution, truncation.log_probability)
+        return LogConditioning(
+            distribution=truncation.distribution,
+            log_likelihood=truncation.log_probability,
+        )
 
     def __eq__(self, other: Self) -> bool:
         """
@@ -178,9 +185,13 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         if sum_of_probabilities == 0:
             return LogTruncation.impossible()
 
-        result = MultinomialDistribution(self.variables, probabilities)
+        result = MultinomialDistribution(
+            distribution_variables=self.variables, probabilities=probabilities
+        )
         result.normalize()
-        return LogTruncation(result, np.log(sum_of_probabilities))
+        return LogTruncation(
+            distribution=result, log_probability=np.log(sum_of_probabilities)
+        )
 
     def indices_from_simple_event(self, event: SimpleEvent) -> tuple[list[int], ...]:
         """

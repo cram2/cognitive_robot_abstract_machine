@@ -47,7 +47,7 @@ from krrood.probabilistic_models.constants import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InteractiveChartView(QChartView):
     """
     A custom QChartView that supports zooming and resetting.
@@ -75,7 +75,7 @@ class InteractiveChartView(QChartView):
         super().wheelEvent(event)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProbabilisticModelPlotWidget(QWidget):
     """
     A widget for plotting 1D probabilistic models using QtCharts.

@@ -22,7 +22,7 @@ from PySide6.QtGui import QIcon
 from krrood.random_events.product_algebra import SimpleEvent, Event
 
 
-@dataclass
+@dataclass(kw_only=True)
 class QueryWidget(QWidget):
     """
     The Query page widget of the GUI.
@@ -144,7 +144,7 @@ class QueryWidget(QWidget):
             return
 
         var_widget = VariableConstraintWidget(
-            self.controller.model.variables, self.controller.priors
+            variables=self.controller.model.variables, priors=self.controller.priors
         )
         var_widget.changed.connect(lambda: self.update_variable_options(widgets_list))
         var_widget.changed.connect(

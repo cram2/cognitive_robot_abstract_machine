@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 # %% how moments are integrated numerically
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(kw_only=True)
 class QuadraturePoints:
     """
     Where an integrand is evaluated and what each evaluation is weighted with.
@@ -63,7 +63,7 @@ class QuadraturePoints:
     """
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class MomentIntegration:
     """
     How the moments of a Gaussian confined to a box are integrated numerically: by
@@ -104,7 +104,7 @@ class MomentIntegration:
 # %% a Gaussian that has been confined to a box
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(kw_only=True)
 class TruncatedMultivariateGaussianDistribution(
     ProbabilisticModel, DataclassDeepcopyMixin
 ):
@@ -242,7 +242,10 @@ class TruncatedMultivariateGaussianDistribution(
             }
         ).as_composite_set()
         return LogMode(
-            mode, float(self.log_likelihood(events=most_likely.reshape(1, -1))[0])
+            event=mode,
+            log_likelihood=float(
+                self.log_likelihood(events=most_likely.reshape(1, -1))[0]
+            ),
         )
 
     def _most_likely_point(self, precision: npt.NDArray) -> npt.NDArray:
@@ -302,8 +305,8 @@ class TruncatedMultivariateGaussianDistribution(
         if probability == 0.0:
             return LogTruncation.impossible()
         return LogTruncation(
-            dataclasses.replace(self, box=surviving),
-            math.log(probability),
+            distribution=dataclasses.replace(self, box=surviving),
+            log_probability=math.log(probability),
         )
 
     def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
@@ -341,10 +344,10 @@ class TruncatedMultivariateGaussianDistribution(
             return LogConditioning.impossible()
         confined = confinement.distribution
         return LogConditioning(
-            dataclasses.replace(
+            distribution=dataclasses.replace(
                 self, untruncated=confined.untruncated, box=confined.box
             ),
-            log_likelihood,
+            log_likelihood=log_likelihood,
         )
 
     # %% marginals and moments
@@ -363,7 +366,7 @@ class TruncatedMultivariateGaussianDistribution(
         if number_of_kept_variables == 0:
             return None
         if number_of_kept_variables < len(self.variables):
-            raise NoClosedFormError(type(self), type(self).marginal)
+            raise NoClosedFormError(asked_type=type(self), query=type(self).marginal)
         return copy.deepcopy(self)
 
     def moment(self, order: OrderType, center: CenterType) -> MomentType:
@@ -380,7 +383,7 @@ class TruncatedMultivariateGaussianDistribution(
         moments = VariableMap()
         for variable in order:
             if order[variable] < 0 or order[variable] != int(order[variable]):
-                raise InvalidMomentOrderError(order[variable])
+                raise InvalidMomentOrderError(order=order[variable])
             requested_order = int(order[variable])
             moments_about_zero = self.moments_about_zero_of(
                 self.untruncated.index_of(variable), requested_order

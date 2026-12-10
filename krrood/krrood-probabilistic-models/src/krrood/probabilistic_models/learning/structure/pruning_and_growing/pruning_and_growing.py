@@ -212,9 +212,9 @@ class LeastUsedEdgePruning:
         pruned = SumLayer.from_edges(
             child_layers,
             InnerLayerEdges(
-                edges.nodes[kept],
-                edges.child_layer_indices[kept],
-                edges.child_nodes[kept],
+                nodes=edges.nodes[kept],
+                child_layer_indices=edges.child_layer_indices[kept],
+                child_nodes=edges.child_nodes[kept],
             ),
             HasParameterArrays.host_copy(layer.edge_log_weights)[kept],
             layer.number_of_nodes,
@@ -286,9 +286,9 @@ class UnitDuplication:
         edges = layer.inner_layer_edges
         child_sizes = np.array([child.number_of_nodes for child in layer.child_layers])
         copied = InnerLayerEdges(
-            edges.nodes + layer.number_of_nodes,
-            edges.child_layer_indices,
-            edges.child_nodes + child_sizes[edges.child_layer_indices],
+            nodes=edges.nodes + layer.number_of_nodes,
+            child_layer_indices=edges.child_layer_indices,
+            child_nodes=edges.child_nodes + child_sizes[edges.child_layer_indices],
         )
         return ProductLayer.from_edges(
             child_layers,
@@ -321,9 +321,9 @@ class UnitDuplication:
         shift = child_sizes[edges.child_layer_indices]
         parts = [
             InnerLayerEdges(
-                edges.nodes + unit_copy * layer.number_of_nodes,
-                edges.child_layer_indices,
-                edges.child_nodes + child_copy * shift,
+                nodes=edges.nodes + unit_copy * layer.number_of_nodes,
+                child_layer_indices=edges.child_layer_indices,
+                child_nodes=edges.child_nodes + child_copy * shift,
             )
             for unit_copy in range(copies_of_units)
             for child_copy in range(2)
@@ -458,7 +458,9 @@ class PruningAndGrowing(DependsOnSeedSequence):
                 root=pruned, random_number_generator=random_number_generator
             )
             candidate = relearning.relearned_circuit(
-                circuit=LayeredProbabilisticCircuit(best.variables, grown)
+                circuit=LayeredProbabilisticCircuit(
+                    variables=best.variables, root=grown
+                )
             )
             validation_log_likelihoods.append(
                 relearning.validation_log_likelihood(circuit=candidate)

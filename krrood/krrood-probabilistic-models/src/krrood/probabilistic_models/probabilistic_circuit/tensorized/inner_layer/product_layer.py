@@ -59,7 +59,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.utils import (
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class ProductLayer(InnerLayer):
     """
     A layer of product units.
@@ -78,9 +78,9 @@ class ProductLayer(InnerLayer):
         """
         number_of_child_layers = len(child_layers)
         edges = InnerLayerEdges(
-            np.zeros(number_of_child_layers, dtype=np.int64),
-            np.arange(number_of_child_layers),
-            np.zeros(number_of_child_layers, dtype=np.int64),
+            nodes=np.zeros(number_of_child_layers, dtype=np.int64),
+            child_layer_indices=np.arange(number_of_child_layers),
+            child_nodes=np.zeros(number_of_child_layers, dtype=np.int64),
         )
         return cls.from_edges(child_layers, edges, 1)
 
@@ -95,7 +95,11 @@ class ProductLayer(InnerLayer):
         number_of_child_layers = len(child_layers)
         nodes = np.tile(np.arange(number_of_nodes), number_of_child_layers)
         edges = InnerLayerEdges(
-            nodes, np.repeat(np.arange(number_of_child_layers), number_of_nodes), nodes
+            nodes=nodes,
+            child_layer_indices=np.repeat(
+                np.arange(number_of_child_layers), number_of_nodes
+            ),
+            child_nodes=nodes,
         )
         return cls.from_edges(child_layers, edges, number_of_nodes)
 
@@ -111,9 +115,11 @@ class ProductLayer(InnerLayer):
         ).reshape(len(child_layers), -1)
         number_of_nodes = combinations.shape[1]
         edges = InnerLayerEdges(
-            np.tile(np.arange(number_of_nodes), len(child_layers)),
-            np.repeat(np.arange(len(child_layers)), number_of_nodes),
-            combinations.reshape(-1),
+            nodes=np.tile(np.arange(number_of_nodes), len(child_layers)),
+            child_layer_indices=np.repeat(
+                np.arange(len(child_layers)), number_of_nodes
+            ),
+            child_nodes=combinations.reshape(-1),
         )
         return cls.from_edges(child_layers, edges, number_of_nodes)
 
@@ -137,8 +143,8 @@ class ProductLayer(InnerLayer):
             [0] + [child_layer.number_of_nodes for child_layer in child_layers]
         ).astype(np.int64)
         return cls(
-            child_layers,
-            edge_matrix_type.from_edge_positions(
+            child_layers=child_layers,
+            edges=edge_matrix_type.from_edge_positions(
                 rows=np.asarray(edges.nodes, dtype=np.int64),
                 columns=offsets[np.asarray(edges.child_layer_indices, dtype=np.int64)]
                 + np.asarray(edges.child_nodes, dtype=np.int64),
@@ -171,14 +177,14 @@ class ProductLayer(InnerLayer):
         attached = self.from_edges(
             self.child_layers + [child_layer],
             InnerLayerEdges(
-                np.concatenate([edges.nodes, np.asarray(nodes, dtype=np.int64)]),
-                np.concatenate(
+                nodes=np.concatenate([edges.nodes, np.asarray(nodes, dtype=np.int64)]),
+                child_layer_indices=np.concatenate(
                     [
                         edges.child_layer_indices,
                         np.full(len(nodes), len(self.child_layers), dtype=np.int64),
                     ]
                 ),
-                np.concatenate(
+                child_nodes=np.concatenate(
                     [edges.child_nodes, np.asarray(child_nodes, dtype=np.int64)]
                 ),
             ),
@@ -413,12 +419,14 @@ class ProductLayer(InnerLayer):
         :return: The new layer and the log-probabilities of its nodes.
         """
         result = self.__class__(
-            [child_result.layer for child_result in child_results], self.edges
+            child_layers=[child_result.layer for child_result in child_results],
+            edges=self.edges,
         )
 
         return query.log_probabilities.record(
             LayerWithLogProbabilities(
-                result, result.sum_of_factor_log_probabilities(child_results)
+                layer=result,
+                log_probabilities=result.sum_of_factor_log_probabilities(child_results),
             )
         )
 
@@ -471,9 +479,10 @@ class ProductLayer(InnerLayer):
             [child_layer.number_of_nodes for child_layer in self.child_layers]
         )
         repeated_edges = InnerLayerEdges(
-            np.tile(edges.nodes, number_of_events) + blocks * self.number_of_nodes,
-            np.tile(edges.child_layer_indices, number_of_events),
-            np.tile(edges.child_nodes, number_of_events)
+            nodes=np.tile(edges.nodes, number_of_events)
+            + blocks * self.number_of_nodes,
+            child_layer_indices=np.tile(edges.child_layer_indices, number_of_events),
+            child_nodes=np.tile(edges.child_nodes, number_of_events)
             + blocks
             * np.tile(node_counts[edges.child_layer_indices], number_of_events),
         )
@@ -486,7 +495,8 @@ class ProductLayer(InnerLayer):
 
         return query.log_probabilities.record(
             LayerWithLogProbabilities(
-                result, result.sum_of_factor_log_probabilities(child_results)
+                layer=result,
+                log_probabilities=result.sum_of_factor_log_probabilities(child_results),
             )
         )
 
@@ -546,9 +556,11 @@ class ProductLayer(InnerLayer):
             child_remap, _ = remap_indices(needed[id(child_layer)])
             new_edges.append(
                 InnerLayerEdges(
-                    node_remap[edges.nodes[mask]],
-                    np.full(mask.sum(), len(new_child_layers), dtype=np.int64),
-                    child_remap[edges.child_nodes[mask]],
+                    nodes=node_remap[edges.nodes[mask]],
+                    child_layer_indices=np.full(
+                        mask.sum(), len(new_child_layers), dtype=np.int64
+                    ),
+                    child_nodes=child_remap[edges.child_nodes[mask]],
                 )
             )
             new_child_layers.append(pruned_child)
@@ -580,9 +592,13 @@ class ProductLayer(InnerLayer):
             of_child[of_child] = kept_child_nodes[edges.child_nodes[of_child]]
             new_edges.append(
                 InnerLayerEdges(
-                    edges.nodes[of_child],
-                    np.full(of_child.sum(), len(new_child_layers), dtype=np.int64),
-                    (np.cumsum(kept_child_nodes) - 1)[edges.child_nodes[of_child]],
+                    nodes=edges.nodes[of_child],
+                    child_layer_indices=np.full(
+                        of_child.sum(), len(new_child_layers), dtype=np.int64
+                    ),
+                    child_nodes=(np.cumsum(kept_child_nodes) - 1)[
+                        edges.child_nodes[of_child]
+                    ],
                 )
             )
             new_child_layers.append(marginal_child)
@@ -594,9 +610,9 @@ class ProductLayer(InnerLayer):
         return self.from_edges(
             new_child_layers,
             InnerLayerEdges(
-                (np.cumsum(kept_nodes) - 1)[joined.nodes],
-                joined.child_layer_indices,
-                joined.child_nodes,
+                nodes=(np.cumsum(kept_nodes) - 1)[joined.nodes],
+                child_layer_indices=joined.child_layer_indices,
+                child_nodes=joined.child_nodes,
             ),
             int(kept_nodes.sum()),
             type(self.edges),
@@ -607,7 +623,7 @@ class ProductLayer(InnerLayer):
         simplified_children = [
             child_layer.simplify(cache=cache) for child_layer in self.child_layers
         ]
-        result = self.__class__(simplified_children, self.edges)
+        result = self.__class__(child_layers=simplified_children, edges=self.edges)
 
         if result.is_identity():
             return simplified_children[0]

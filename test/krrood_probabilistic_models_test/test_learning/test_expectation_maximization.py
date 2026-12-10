@@ -218,7 +218,7 @@ def test_fit_returns_starting_circuit_with_learned_parameters():
     )
 
     circuit = ExpectationMaximizationLearning(
-        _make_gaussian_leaf_circuit(), iterations=1
+        starting_circuit=_make_gaussian_leaf_circuit(), iterations=1
     ).fit(data)
 
     [gaussian_leaf] = circuit.leaves
@@ -233,7 +233,9 @@ def test_fit_leaves_starting_circuit_unchanged():
     starting_scale = starting_leaf.distribution.scale
     data = pd.DataFrame({"x": np.random.default_rng(42).normal(loc=5.0, size=100)})
 
-    ExpectationMaximizationLearning(starting_circuit, iterations=1).fit(data)
+    ExpectationMaximizationLearning(
+        starting_circuit=starting_circuit, iterations=1
+    ).fit(data)
 
     assert starting_leaf.distribution.location == starting_location
     assert starting_leaf.distribution.scale == starting_scale
@@ -249,7 +251,8 @@ def test_fit_reads_columns_by_variable_name():
     )
 
     circuit = ExpectationMaximizationLearning(
-        fully_factorized([Continuous(name="x"), Continuous(name="y")]), iterations=1
+        starting_circuit=fully_factorized([Continuous(name="x"), Continuous(name="y")]),
+        iterations=1,
     ).fit(data)
 
     assert _leaf_of(circuit, "x").distribution.location == pytest.approx(
@@ -265,7 +268,7 @@ def test_fit_rejects_variables_other_than_those_of_starting_circuit():
 
     with pytest.raises(StartingCircuitVariablesMismatchError):
         ExpectationMaximizationLearning(
-            _make_gaussian_leaf_circuit(), iterations=1
+            starting_circuit=_make_gaussian_leaf_circuit(), iterations=1
         ).fit(data, infer_variables_from_dataframe(data))
 
 
@@ -292,7 +295,7 @@ def test_fit_matches_diagonal_gaussian_mixture_of_scikit_learn(
     ).fit(iris.to_numpy())
 
     circuit = ExpectationMaximizationLearning(
-        iris_starting_circuit, iterations=iterations
+        starting_circuit=iris_starting_circuit, iterations=iterations
     ).fit(iris)
 
     data = iris[[variable.name for variable in circuit.variables]]

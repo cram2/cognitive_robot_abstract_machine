@@ -40,9 +40,9 @@ def main() -> None:
     where the arrays lived.
     """
     np.random.seed(0)
-    host = MixtureOfProductsCase(Continuous(name="x"), Continuous(name="y")).circuit(
-        np, BlockEdgeMatrix
-    )
+    host = MixtureOfProductsCase(
+        x=Continuous(name="x"), y=Continuous(name="y")
+    ).circuit(np, BlockEdgeMatrix)
     circuit = host.to_namespace(jnp)
     data = jnp.asarray(host.sample(450))
     training = JaxExpectationMaximization(

@@ -171,7 +171,9 @@ def test_projected_gaussian_scales_are_at_least_the_minimum_scale():
     to the minimum and leaves the locations alone.
     """
     layer = GaussianLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.0, 1.0]), np.log([1.0, 2.0])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.0, 1.0]),
+        log_scale=np.log([1.0, 2.0]),
     )
     location, log_scale = layer.projected_parameters(
         parameters=[np.array([0.5, -0.5]), np.log([1e-6, 0.5])]
@@ -184,7 +186,9 @@ def test_projected_log_probabilities_are_normalized_per_node():
     """
     Projecting the log-probabilities of a dense table normalizes them per node.
     """
-    table = DenseProbabilityTable(np.log(np.array([[0.2, 0.8], [0.5, 0.5]])))
+    table = DenseProbabilityTable(
+        log_probabilities=np.log(np.array([[0.2, 0.8], [0.5, 0.5]]))
+    )
     (log_probabilities,) = table.projected_parameters(
         parameters=[np.log(np.array([[1.0, 3.0], [2.0, 2.0]]))]
     )
@@ -199,7 +203,9 @@ def test_projection_keeps_a_node_without_probability_mass_impossible():
     A node whose log-probabilities are all ``-inf`` stays impossible under projection
     instead of becoming nan, and the other nodes are still normalized.
     """
-    table = DenseProbabilityTable(np.log(np.array([[0.2, 0.8], [0.5, 0.5]])))
+    table = DenseProbabilityTable(
+        log_probabilities=np.log(np.array([[0.2, 0.8], [0.5, 0.5]]))
+    )
     with np.errstate(divide="ignore"):
         log_probabilities = np.log(np.array([[1.0, 3.0], [0.0, 0.0]]))
     (projected,) = table.projected_parameters(parameters=[log_probabilities])
@@ -291,9 +297,11 @@ def test_training_a_categorical_layer_learns_the_frequencies_of_its_data():
     data = np.repeat([[0.0], [1.0]], (frequencies * 100).astype(int), axis=0)
     with jax.enable_x64(True):
         layer = SymbolicLayer(
-            np.zeros(1, dtype=np.int64),
-            np.arange(2),
-            DenseProbabilityTable(jnp.log(jnp.full((1, 2), 0.5))),
+            node_variables=np.zeros(1, dtype=np.int64),
+            states=np.arange(2),
+            table=DenseProbabilityTable(
+                log_probabilities=jnp.log(jnp.full((1, 2), 0.5))
+            ),
         )
         trained = JaxGradientDescent(
             layer=layer, loss=AverageNegativeLogLikelihood(), optimizer=optax.adam(5e-2)
@@ -309,7 +317,11 @@ def test_training_a_gaussian_layer_learns_the_spread_of_its_data():
     """
     data = np.random.default_rng(0).normal(loc=0.0, scale=10.0, size=(1000, 1))
     with jax.enable_x64(True):
-        layer = GaussianLayer(np.zeros(1, dtype=np.int64), jnp.zeros(1), jnp.zeros(1))
+        layer = GaussianLayer(
+            node_variables=np.zeros(1, dtype=np.int64),
+            location=jnp.zeros(1),
+            log_scale=jnp.zeros(1),
+        )
         trained = JaxGradientDescent(
             layer=layer, loss=AverageNegativeLogLikelihood(), optimizer=optax.adam(5e-2)
         ).minimize(jnp.asarray(data), epochs=500)

@@ -41,18 +41,22 @@ def uniform(x: Continuous) -> UniformDistribution:
 
 def test_an_exponentiated_log_mode_keeps_its_event_and_has_the_likelihood(x):
     event = SimpleEvent.from_data({x: singleton(1.0)}).as_composite_set()
-    mode = LogMode(event, math.log(0.25)).exponentiated()
-    assert mode == Mode(event, pytest.approx(0.25))
+    mode = LogMode(event=event, log_likelihood=math.log(0.25)).exponentiated()
+    assert mode == Mode(event=event, likelihood=pytest.approx(0.25))
 
 
 def test_an_exponentiated_log_truncation_has_the_probability(uniform):
-    truncation = LogTruncation(uniform, math.log(0.5)).exponentiated()
+    truncation = LogTruncation(
+        distribution=uniform, log_probability=math.log(0.5)
+    ).exponentiated()
     assert truncation.distribution is uniform
     assert truncation.probability == pytest.approx(0.5)
 
 
 def test_an_exponentiated_log_conditioning_has_the_likelihood(uniform):
-    conditioning = LogConditioning(uniform, math.log(0.5)).exponentiated()
+    conditioning = LogConditioning(
+        distribution=uniform, log_likelihood=math.log(0.5)
+    ).exponentiated()
     assert conditioning.distribution is uniform
     assert conditioning.likelihood == pytest.approx(0.5)
 

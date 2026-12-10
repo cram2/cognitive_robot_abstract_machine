@@ -24,7 +24,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 
 
 # %% expectation maximization
-@dataclass
+@dataclass(kw_only=True)
 class ProgressiveExpectationMaximization:
     """
     Expectation maximization for one column of a progressive probabilistic circuit.

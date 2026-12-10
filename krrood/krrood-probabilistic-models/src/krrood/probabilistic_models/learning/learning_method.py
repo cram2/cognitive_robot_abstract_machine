@@ -31,7 +31,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LearningMethod(ABC):
     """
     A way of fitting a probabilistic circuit on a dataframe.
@@ -54,7 +54,7 @@ class LearningMethod(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StratifiedLearning(LearningMethod):
     """
     Fits one circuit per distinct joint value of some variables with another learning
@@ -101,7 +101,7 @@ class StratifiedLearning(LearningMethod):
         return result
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayeredLearning(LearningMethod):
     """
     Fits a circuit with another learning method and converts it into a layered circuit.

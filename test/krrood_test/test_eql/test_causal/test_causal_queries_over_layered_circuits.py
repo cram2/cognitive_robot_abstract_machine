@@ -58,7 +58,9 @@ def units_model() -> RelationalProbabilisticCircuit:
     """
     The relational circuit fitted as graphs of units.
     """
-    return RelationalProbabilisticCircuit(SceneRoom).fit(instances=_correlated_rooms())
+    return RelationalProbabilisticCircuit(class_probabilistic_circuit=SceneRoom).fit(
+        instances=_correlated_rooms()
+    )
 
 
 @pytest.fixture
@@ -67,10 +69,10 @@ def layers_model() -> RelationalProbabilisticCircuit:
     The same relational circuit, fitted as layered circuits throughout.
     """
     return RelationalProbabilisticCircuit(
-        SceneRoom,
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        class_probabilistic_circuit=SceneRoom,
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_correlated_rooms())
 

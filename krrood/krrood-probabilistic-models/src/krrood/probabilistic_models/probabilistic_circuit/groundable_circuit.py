@@ -30,7 +30,7 @@ The type of the nodes of a circuit type.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionedCopies:
     """
     Copies of a circuit, one per point of a :class:`ProductsOfCopies`, each conditioned
@@ -53,7 +53,7 @@ class ConditionedCopies:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProductsOfCopies:
     """
     Products whose ``i``-th one multiplies the ``i``-th copy of every factor.
@@ -81,7 +81,7 @@ class ProductsOfCopies:
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
     """
     A circuit type that relational probabilistic circuits are fitted and grounded in.

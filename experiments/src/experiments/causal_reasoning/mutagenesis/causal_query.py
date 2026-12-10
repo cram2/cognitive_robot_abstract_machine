@@ -30,7 +30,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class BranchingAtomCountCausalEffect:
     """
     The naive and backdoor-adjusted probability of mutagenicity at one branching-atom-
@@ -61,7 +61,7 @@ class BranchingAtomCountCausalEffect:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ConfusionMatrix:
     """
     Counts of a binary classifier's predictions against actual outcomes.
@@ -107,7 +107,7 @@ class ConfusionMatrix:
         return (self.true_positive + self.true_negative) / self.total
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisCausalQueryResult:
     """
     Everything a run of :meth:`BranchingAtomCountCausalQuery.run` produced.
@@ -139,7 +139,7 @@ class MutagenesisCausalQueryResult:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BranchingAtomCountCausalQuery:
     """
     Fits a relational circuit on Mutagenesis molecules, marks branching-atom count as
@@ -313,7 +313,10 @@ class BranchingAtomCountCausalQuery:
             else:
                 true_negative += 1
         return ConfusionMatrix(
-            true_positive, false_positive, true_negative, false_negative
+            true_positive=true_positive,
+            false_positive=false_positive,
+            true_negative=true_negative,
+            false_negative=false_negative,
         )
 
     @staticmethod

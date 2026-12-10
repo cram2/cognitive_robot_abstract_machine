@@ -135,7 +135,7 @@ def test_each_region_holds_the_share_of_the_circuit_its_branches_carry(
 # %% the order the regions come in
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SupportListedInReverse:
     """
     A support whose simple sets come in the reverse of their sorted order, standing in
@@ -206,7 +206,7 @@ def test_the_regions_come_in_the_order_of_their_values(
     whatever that order was, which is not fixed.
     """
     circuit = two_equally_weighted_regions.probabilistic_circuit
-    reversed_support = SupportListedInReverse(circuit.support)
+    reversed_support = SupportListedInReverse(support=circuit.support)
     monkeypatch.setattr(type(circuit), "support", property(lambda _: reversed_support))
     regions = two_equally_weighted_regions._extract_disjoint_regions_for_variable(cause)
     values = values_of(regions, cause)

@@ -14,11 +14,11 @@ from krrood.probabilistic_models.gui.variable_constraint_widget import (
 
 
 def test_mode_widget_starts_with_one_evidence_row(controller):
-    assert len(ModeWidget(controller).evidence_widgets) == 1
+    assert len(ModeWidget(controller=controller).evidence_widgets) == 1
 
 
 def test_mode_widget_shows_the_mode_of_the_model(controller, model):
-    widget = ModeWidget(controller)
+    widget = ModeWidget(controller=controller)
     widget.on_calculate()
     likelihood = model.mode().likelihood
     assert len(widget.modes) == 1
@@ -29,7 +29,7 @@ def test_mode_widget_shows_the_mode_of_the_model(controller, model):
 def test_mode_widget_reports_impossible_evidence(
     controller, continuous_variable, monkeypatch
 ):
-    widget = ModeWidget(controller)
+    widget = ModeWidget(controller=controller)
     impossible = Event.from_simple_sets(
         SimpleEvent.from_data({continuous_variable: closed(2, 3)})
     )
@@ -44,7 +44,7 @@ def test_mode_widget_reports_impossible_evidence(
 def test_constraint_widget_returns_the_constraint_it_was_set_to(
     model, continuous_variable, symbolic_variable
 ):
-    widget = VariableConstraintWidget(model.variables)
+    widget = VariableConstraintWidget(variables=model.variables)
 
     widget.set_constraint(continuous_variable, closed(0.2, 0.8))
     variable, constraint = widget.get_constraint()

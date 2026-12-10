@@ -73,7 +73,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.utils import (
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class SumLayer(HasParameterArrays, InnerLayer):
     """
     A layer of sum units.
@@ -114,9 +114,9 @@ class SumLayer(HasParameterArrays, InnerLayer):
             ),
         )
         return cls(
-            child_layers,
-            edges,
-            edges.stored_values(entries=log_weights, padding=-np.inf),
+            child_layers=child_layers,
+            edges=edges,
+            log_weights=edges.stored_values(entries=log_weights, padding=-np.inf),
         )
 
     @classmethod
@@ -133,14 +133,18 @@ class SumLayer(HasParameterArrays, InnerLayer):
         """
         weights = np.array(list(log_weights), dtype=float)
         if len(weights) != len(child_layers):
-            raise NumberOfWeightsMismatchError(len(weights), len(child_layers))
+            raise NumberOfWeightsMismatchError(
+                number_of_weights=len(weights), number_of_components=len(child_layers)
+            )
         offsets = np.cumsum(
             [0] + [child_layer.number_of_nodes for child_layer in child_layers]
         )
         return cls.from_entries(
             child_layers,
             SparseEntries(
-                weights, np.zeros(len(child_layers), dtype=np.int64), offsets[:-1]
+                data=weights,
+                rows=np.zeros(len(child_layers), dtype=np.int64),
+                columns=offsets[:-1],
             ),
             1,
         )
@@ -173,9 +177,9 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return cls.from_entries(
             child_layers,
             SparseEntries(
-                log_weights,
-                edges.nodes,
-                offsets[edges.child_layer_indices] + edges.child_nodes,
+                data=log_weights,
+                rows=edges.nodes,
+                columns=offsets[edges.child_layer_indices] + edges.child_nodes,
             ),
             number_of_nodes,
             edge_matrix_type,
@@ -214,17 +218,17 @@ class SumLayer(HasParameterArrays, InnerLayer):
         # the pieces are the columns in order, and node i of every piece sits in row i
         number_of_pieces = len(pieces)
         log_weights = SparseEntries(
-            np.concatenate(log_probabilities_per_child_layer),
-            np.tile(np.arange(number_of_nodes), number_of_pieces),
-            np.arange(number_of_pieces * number_of_nodes),
+            data=np.concatenate(log_probabilities_per_child_layer),
+            rows=np.tile(np.arange(number_of_nodes), number_of_pieces),
+            columns=np.arange(number_of_pieces * number_of_nodes),
         )
 
         node_log_probabilities = np.logaddexp.reduce(
             [piece.log_probabilities for piece in pieces], axis=0
         )
         return LayerWithLogProbabilities(
-            cls.from_entries(child_layers, log_weights, number_of_nodes),
-            node_log_probabilities,
+            layer=cls.from_entries(child_layers, log_weights, number_of_nodes),
+            log_probabilities=node_log_probabilities,
         )
 
     @classmethod
@@ -250,20 +254,20 @@ class SumLayer(HasParameterArrays, InnerLayer):
         layer_type = next(iter(layer_types))
         if len(layer_types) == 1 and issubclass(layer_type, LeafLayer):
             return LayerWithLogProbabilities(
-                layer_type.concatenate(layers=[piece.layer for piece in pieces]),
-                log_probabilities,
+                layer=layer_type.concatenate(layers=[piece.layer for piece in pieces]),
+                log_probabilities=log_probabilities,
             )
         number_of_nodes = len(log_probabilities)
         log_weights = SparseEntries(
-            np.zeros(number_of_nodes),
-            np.arange(number_of_nodes),
-            np.arange(number_of_nodes),
+            data=np.zeros(number_of_nodes),
+            rows=np.arange(number_of_nodes),
+            columns=np.arange(number_of_nodes),
         )
         return LayerWithLogProbabilities(
-            cls.from_entries(
+            layer=cls.from_entries(
                 [piece.layer for piece in pieces], log_weights, number_of_nodes
             ),
-            log_probabilities,
+            log_probabilities=log_probabilities,
         )
 
     @property
@@ -299,7 +303,8 @@ class SumLayer(HasParameterArrays, InnerLayer):
         super().validate_own()
         if tuple(self.log_weights.shape) != self.edges.stored_shape:
             raise ShapeMismatchError(
-                self.edges.stored_shape, tuple(self.log_weights.shape)
+                received_shape=self.edges.stored_shape,
+                expected_shape=tuple(self.log_weights.shape),
             )
 
     # %% edges
@@ -317,7 +322,8 @@ class SumLayer(HasParameterArrays, InnerLayer):
             for child_layer in self.child_layers
         ]
         result = [
-            NodeComponentSupports(node, []) for node in range(self.number_of_nodes)
+            NodeComponentSupports(node=node, supports=[])
+            for node in range(self.number_of_nodes)
         ]
         for edge in self.iterate_edges():
             result[edge.node].supports.append(
@@ -367,7 +373,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :meth:`InnerLayer.store_edges_as`.
         """
         log_weights = SparseEntries(
-            self.edge_log_weights, self.edges.rows, self.edges.columns
+            data=self.edge_log_weights, rows=self.edges.rows, columns=self.edges.columns
         )
         super().store_edges_as(edge_matrix_type)
         self.log_weights = self.edges.stored_values(
@@ -702,18 +708,20 @@ class SumLayer(HasParameterArrays, InnerLayer):
             [child_result.log_probabilities for child_result in child_results]
         )
         log_weights = SparseEntries(
-            self.edge_log_weights + child_log_probabilities,
-            self.edges.rows,
-            self.edges.columns,
+            data=self.edge_log_weights + child_log_probabilities,
+            rows=self.edges.rows,
+            columns=self.edges.columns,
         )
         result = self.__class__(
-            [child_result.layer for child_result in child_results],
-            self.edges,
-            self.edges.stored_values(entries=log_weights, padding=-np.inf),
+            child_layers=[child_result.layer for child_result in child_results],
+            edges=self.edges,
+            log_weights=self.edges.stored_values(entries=log_weights, padding=-np.inf),
         )
         # the probability of a node is the sum of its updated weights
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(result, result.log_normalization_constants)
+            LayerWithLogProbabilities(
+                layer=result, log_probabilities=result.log_normalization_constants
+            )
         )
 
     @memoized
@@ -772,12 +780,14 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
         result = self.from_entries(
             [child_result.layer for child_result in child_results],
-            SparseEntries(data, rows, columns),
+            SparseEntries(data=data, rows=rows, columns=columns),
             number_of_events * self.number_of_nodes,
             type(self.edges),
         )
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(result, result.log_normalization_constants)
+            LayerWithLogProbabilities(
+                layer=result, log_probabilities=result.log_normalization_constants
+            )
         )
 
     @memoized
@@ -866,9 +876,9 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return self.from_entries(
             new_child_layers,
             SparseEntries(
-                edge_log_weights[kept],
-                node_remap[self.edges.rows[kept]],
-                new_columns[kept],
+                data=edge_log_weights[kept],
+                rows=node_remap[self.edges.rows[kept]],
+                columns=new_columns[kept],
             ),
             number_of_nodes,
             type(self.edges),
@@ -903,9 +913,9 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return self.from_entries(
             new_child_layers,
             SparseEntries(
-                self.edge_log_weights[kept_edges],
-                (np.cumsum(kept_nodes) - 1)[self.edges.rows[kept_edges]],
-                new_columns[kept_edges],
+                data=self.edge_log_weights[kept_edges],
+                rows=(np.cumsum(kept_nodes) - 1)[self.edges.rows[kept_edges]],
+                columns=new_columns[kept_edges],
             ),
             int(kept_nodes.sum()),
             type(self.edges),
@@ -917,9 +927,9 @@ class SumLayer(HasParameterArrays, InnerLayer):
             child_layer.simplify(cache=cache) for child_layer in self.child_layers
         ]
         result = self.__class__(
-            simplified_children,
-            self.edges,
-            self.namespace.asarray(self.log_weights, copy=True),
+            child_layers=simplified_children,
+            edges=self.edges,
+            log_weights=self.namespace.asarray(self.log_weights, copy=True),
         )
 
         if result.is_identity():

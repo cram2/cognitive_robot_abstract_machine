@@ -22,7 +22,7 @@ from krrood.probabilistic_models.adapters.rustworkx_tensorized.tensorized_to_rus
 Representation = TypeVar("Representation")
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CircuitRepresentations:
     """
     The representations of circuits and the converters of whole circuits between them.

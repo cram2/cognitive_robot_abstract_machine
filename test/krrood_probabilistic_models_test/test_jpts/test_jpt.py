@@ -67,10 +67,17 @@ class Letter(Enum):
 @pytest.mark.parametrize(
     "annotated_variable",
     [
-        AnnotatedVariable(Integer(name="x"), 2, 1),
-        AnnotatedVariable(Continuous(name="x"), 2, 3, 1.0, 0.1, 10),
+        AnnotatedVariable(variable=Integer(name="x"), mean=2, standard_deviation=1),
         AnnotatedVariable(
-            Symbolic(name="x", domain=Set.from_iterable(iterable=Letter))
+            variable=Continuous(name="x"),
+            mean=2,
+            standard_deviation=3,
+            minimal_distance=1.0,
+            split_penalty_factor=0.1,
+            minimum_samples_per_quantile=10,
+        ),
+        AnnotatedVariable(
+            variable=Symbolic(name="x", domain=Set.from_iterable(iterable=Letter))
         ),
     ],
     ids=["integer", "continuous", "symbolic"],
@@ -191,7 +198,7 @@ def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_da
     data = tree.preprocess_data(real)
     leaf_node = tree.create_leaf_node(data=data)
     expected = NygaInduction(
-        annotated_variable.variable,
+        variable=annotated_variable.variable,
         split_penalty_factor=annotated_variable.split_penalty_factor,
         minimum_samples_per_quantile=annotated_variable.minimum_samples_per_quantile,
     ).fit(data[:, 0])

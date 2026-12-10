@@ -62,7 +62,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class MultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
     """
     A layer of Gaussians over several continuous variables at once.
@@ -184,9 +184,9 @@ class MultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             if not query.requested[index]:
                 continue
             marginal = GaussianLayer(
-                np.full(self.number_of_nodes, index, dtype=np.int64),
-                self.mean[:, position],
-                0.5 * np.log(self.covariance.variances[:, position]),
+                node_variables=np.full(self.number_of_nodes, index, dtype=np.int64),
+                location=self.mean[:, position],
+                log_scale=0.5 * np.log(self.covariance.variances[:, position]),
             )
             result[:, index] = marginal.moment_of_nodes_own(
                 order=int(query.order[index]),
@@ -221,7 +221,8 @@ class MultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             is MultivariateGaussianLayer
         ):
             return LayerWithLogProbabilities(
-                copy.deepcopy(self), np.zeros(self.number_of_nodes)
+                layer=copy.deepcopy(self),
+                log_probabilities=np.zeros(self.number_of_nodes),
             )
         hyperrectangles = hyperrectangle.broadcast_to(self.number_of_nodes)
         log_probabilities = (
@@ -230,14 +231,14 @@ class MultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             )
         )
         return LayerWithLogProbabilities(
-            TruncatedMultivariateGaussianLayer(
+            layer=TruncatedMultivariateGaussianLayer(
                 scope=self.scope.copy(),
                 mean=self.mean.copy(),
                 covariance=self.covariance.copy(),
                 hyperrectangles=hyperrectangles,
                 log_normalizing_constant=log_probabilities.copy(),
             ),
-            log_probabilities,
+            log_probabilities=log_probabilities,
         )
 
     def log_conditional_of_values(
@@ -246,10 +247,12 @@ class MultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         gaussians = self.untruncated_gaussians
         log_likelihood = gaussians.marginal(fixed).log_density(values[None, :])[0]
         if len(free) == 0:
-            return LayerWithLogProbabilities(copy.deepcopy(self), log_likelihood)
+            return LayerWithLogProbabilities(
+                layer=copy.deepcopy(self), log_probabilities=log_likelihood
+            )
         return LayerWithLogProbabilities(
-            self.over(free, gaussians.conditional(fixed, free, values)),
-            log_likelihood,
+            layer=self.over(free, gaussians.conditional(fixed, free, values)),
+            log_probabilities=log_likelihood,
         )
 
     def marginal_over(self, positions: NodeIndices) -> Layer:

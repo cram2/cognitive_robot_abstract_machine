@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 
 
 # %% preprocessing's own raw-object representation
-@dataclass
+@dataclass(kw_only=True)
 class PreprocessedObject:
     """
     An object of a SAGE-10k scene, with the measurements of its mesh and the shelf it
@@ -180,7 +180,7 @@ class PreprocessedObject:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShelfContents:
     """
     Holds back the objects that layer extraction reads -- the shelves and whatever
@@ -292,7 +292,7 @@ class ShelfContents:
         }
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObjectPassShardResult:
     """
     What one worker's slice of the read-convert-write object pass produced.
@@ -328,7 +328,7 @@ class ObjectPassShardResult:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PreprocessingSummary:
     """
     The object pass's totals across every shard, and the run's overall progress report
@@ -418,7 +418,7 @@ class PreprocessingSummary:
 
 
 # %% shelf layer extraction
-@dataclass
+@dataclass(kw_only=True)
 class ShelfExtractor:
     """
     Groups the objects standing on each shelf into the shelf's horizontal layers, each
@@ -774,7 +774,7 @@ class ShelfExtractor:
 
 
 # %% preprocessing run
-@dataclass
+@dataclass(kw_only=True)
 class Sage10kPreprocessingRun:
     """
     Orchestrates one run of the sage10k preprocessing pipeline against a pair of

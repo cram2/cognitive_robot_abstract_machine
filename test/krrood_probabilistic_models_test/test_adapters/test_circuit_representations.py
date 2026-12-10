@@ -37,7 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SubclassOfARepresentation(RustworkxProbabilisticCircuit):
     """
     A circuit type derived from a representation, as a learned circuit is.

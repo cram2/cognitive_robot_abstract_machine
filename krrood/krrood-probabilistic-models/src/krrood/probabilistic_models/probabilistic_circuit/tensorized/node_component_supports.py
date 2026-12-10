@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from krrood.random_events.product_algebra import Event
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NodeComponentSupports:
     """
     What the components of one node of a layer model.

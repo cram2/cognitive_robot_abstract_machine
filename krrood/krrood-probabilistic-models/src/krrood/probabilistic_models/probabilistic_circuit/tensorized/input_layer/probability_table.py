@@ -296,7 +296,7 @@ class ProbabilityTable(HasParameterArrays, Generic[StoredLogProbabilities], ABC)
         return np.where(has_mass, columns[np.maximum(entry, 0)], -1)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
     """
     A probability table stored as one dense array of log-probabilities.
@@ -362,7 +362,7 @@ class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
         dense = np.zeros(shape.to_tuple())
         dense[rows, columns] = probabilities
         with np.errstate(divide="ignore"):
-            return cls(np.log(dense))
+            return cls(log_probabilities=np.log(dense))
 
     def entries(self) -> tuple[NodeIndices, StateIndices, TableEntryValues]:
         rows, columns = np.nonzero(np.isfinite(self.log_probabilities))
@@ -445,7 +445,9 @@ class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
         return np.exp(self.log_probabilities)
 
     def restricted_to(self, selected: StateMask) -> Self:
-        return self.__class__(np.where(selected, self.log_probabilities, -np.inf))
+        return self.__class__(
+            log_probabilities=np.where(selected, self.log_probabilities, -np.inf)
+        )
 
     def normalized(self) -> Self:
         # divide in linear space, like the scalar distributions do, so that both agree
@@ -459,23 +461,27 @@ class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
             where=totals > 0,
         )
         with np.errstate(divide="ignore"):
-            return self.__class__(np.log(normalized))
+            return self.__class__(log_probabilities=np.log(normalized))
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
-        return self.__class__(self.log_probabilities[mask])
+        return self.__class__(log_probabilities=self.log_probabilities[mask])
 
     @classmethod
     def concatenate(cls, tables: list[Self]) -> Self:
-        return cls(np.concatenate([table.log_probabilities for table in tables]))
+        return cls(
+            log_probabilities=np.concatenate(
+                [table.log_probabilities for table in tables]
+            )
+        )
 
     def copy(self) -> Self:
-        return self.__class__(self.log_probabilities.copy())
+        return self.__class__(log_probabilities=self.log_probabilities.copy())
 
     def has_equal_probabilities(self, other: Self) -> bool:
         return np.array_equal(self.log_probabilities, other.log_probabilities)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SparseProbabilityTable(ProbabilityTable[csr_array]):
     """
     A probability table that stores only the non-zero probabilities, row by row.
@@ -529,7 +535,7 @@ class SparseProbabilityTable(ProbabilityTable[csr_array]):
         table.sum_duplicates()
         table.sort_indices()
         return cls(
-            csr_array(
+            log_probabilities=csr_array(
                 (np.log(table.data), table.indices, table.indptr), shape.to_tuple()
             )
         )
@@ -643,14 +649,20 @@ class SparseProbabilityTable(ProbabilityTable[csr_array]):
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
-        return self.__class__(csr_array(self.log_probabilities[np.flatnonzero(mask)]))
+        return self.__class__(
+            log_probabilities=csr_array(self.log_probabilities[np.flatnonzero(mask)])
+        )
 
     @classmethod
     def concatenate(cls, tables: list[Self]) -> Self:
-        return cls(csr_array(vstack([table.log_probabilities for table in tables])))
+        return cls(
+            log_probabilities=csr_array(
+                vstack([table.log_probabilities for table in tables])
+            )
+        )
 
     def copy(self) -> Self:
-        return self.__class__(self.log_probabilities.copy())
+        return self.__class__(log_probabilities=self.log_probabilities.copy())
 
     def has_equal_probabilities(self, other: Self) -> bool:
         return (self.log_probabilities != other.log_probabilities).nnz == 0

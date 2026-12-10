@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 
 
 # %% learning data structures
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class LearnableUnits:
     """
     The units whose parameters expectation maximization updates.
@@ -105,7 +105,7 @@ class LearnableUnits:
         return isinstance(distribution, (GaussianDistribution, DiscreteDistribution))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationStepResult:
     """
     The posterior statistics of one expectation step.
@@ -212,7 +212,10 @@ class ExpectationMaximization:
         for unit in itertools.chain.from_iterable(circuit.layers):
             self._add_responsibility_to_children(unit, log_responsibilities)
 
-        return ExpectationStepResult(average_log_likelihood, log_responsibilities)
+        return ExpectationStepResult(
+            average_log_likelihood=average_log_likelihood,
+            log_responsibilities=log_responsibilities,
+        )
 
     def _add_responsibility_to_children(
         self, unit: Unit, log_responsibilities: SampleNodeValues
@@ -456,7 +459,7 @@ class ExpectationMaximizationTraining(MiniBatchTraining):
 
 
 # %% learning method
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationLearning(LearningMethod):
     """
     Fits a copy of a starting circuit on a dataframe by learning all of its parameters

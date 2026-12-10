@@ -17,7 +17,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SymbolicEncoding:
     """
     The translation between the two representations of a value of a symbolic variable.

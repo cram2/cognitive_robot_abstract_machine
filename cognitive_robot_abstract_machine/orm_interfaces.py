@@ -85,7 +85,7 @@ What a generator is told to report the classes it finishes.
 # %% what a build shows while it runs
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BuildProgress:
     """
     A bar counting the classes of the interface being built, and how many of the
@@ -330,7 +330,7 @@ class ObjectRelationalMappingInterface:
 # %% reading a run's output back
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GenerationOutput:
     """
     What a generation run writes, read back one line at a time.
@@ -390,7 +390,7 @@ class GenerationOutput:
 # %% every interface of the repository
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WorkspaceObjectRelationalMappingInterfaces:
     """
     The ORM interfaces of a checkout, as one unit.
@@ -449,7 +449,7 @@ class WorkspaceObjectRelationalMappingInterfaces:
             needed_package_names.add(visited)
             unvisited_package_names.extend(interfaces_by_package[visited].dependencies)
         return WorkspaceObjectRelationalMappingInterfaces(
-            tuple(
+            interfaces=tuple(
                 interface
                 for interface in self.interfaces
                 if interface.package_name in needed_package_names
@@ -484,7 +484,10 @@ class WorkspaceObjectRelationalMappingInterfaces:
         for interface in self.interfaces:
             interface.require_generator()
 
-        with BuildProgress(len(self.interfaces), show_generator_output) as progress:
+        with BuildProgress(
+            total_interfaces=len(self.interfaces),
+            show_generator_output=show_generator_output,
+        ) as progress:
             if show_generator_output:
                 self.run_writing_to_the_terminal()
                 return
@@ -539,7 +542,7 @@ class WorkspaceObjectRelationalMappingInterfaces:
                 ProgressEnvironmentVariable.REPORT_PROGRESS: PROGRESS_REQUESTED,
             },
         )
-        output = GenerationOutput(progress)
+        output = GenerationOutput(progress=progress)
         for line in generation.stdout:
             output.read(line)
         if generation.wait() != 0:
@@ -607,7 +610,7 @@ class ObjectRelationalMappingPackage(StrEnum):
 
 
 WORKSPACE_ORM_INTERFACES = WorkspaceObjectRelationalMappingInterfaces(
-    (
+    interfaces=(
         ObjectRelationalMappingInterface(
             package_name=ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
             repository_root=REPOSITORY_ROOT,

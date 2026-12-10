@@ -93,7 +93,7 @@ class GroundedPartTemplate(Generic[CircuitType], SubClassSafeGeneric):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WeightedAssignments:
     """
     Assignments of the undetermined latents with their log-weights at one mounting
@@ -111,7 +111,7 @@ class WeightedAssignments:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InstanceMixture:
     """
     The instances of an exchangeable relation and their weights at every mounting node.
@@ -155,7 +155,7 @@ class InstanceMixture:
                 log_weights[node, index_of_key[cls.key_of(assignment, latents)]] = (
                     log_weight
                 )
-        return cls(assignments, log_weights)
+        return cls(assignments=assignments, log_weights=log_weights)
 
     @staticmethod
     def key_of(
@@ -169,7 +169,7 @@ class InstanceMixture:
         return tuple(assignment[variable] for variable in latents)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartitionMixture(InstanceMixture, Generic[CircuitType], SubClassSafeGeneric):
     """
     A mixture with one instance per branch of the exact partition over the undetermined
@@ -182,7 +182,7 @@ class PartitionMixture(InstanceMixture, Generic[CircuitType], SubClassSafeGeneri
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     """
     Grounds one exchangeable part into the class circuit, in place, through the
@@ -323,12 +323,14 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                 if variable not in self.template.latent_variables
             )
             if not variables:
-                raise PartCircuitGroundingFailedError(part.template_distribution.class_)
+                raise PartCircuitGroundingFailedError(
+                    class_=part.template_distribution.class_
+                )
             conditioned_copies.append(
                 ConditionedCopies(
-                    part.circuit,
-                    variables,
-                    {
+                    circuit=part.circuit,
+                    variables=variables,
+                    renaming={
                         variable: self.template.variable_of_part(
                             variable=variable, part=part
                         )
@@ -336,7 +338,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                     },
                 )
             )
-        return ProductsOfCopies(statistics, conditioned_copies)
+        return ProductsOfCopies(
+            points=statistics, conditioned_copies=conditioned_copies
+        )
 
     # %% weighing the instances
 
@@ -370,11 +374,13 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         """
         proposal = self.circuit.marginal(self.undetermined_latents)
         if proposal is None:
-            raise UndeterminedLatentsNotModeledError(list(self.undetermined_latents))
+            raise UndeterminedLatentsNotModeledError(
+                undetermined_latents=list(self.undetermined_latents)
+            )
         branch_regions = self._distinct_component_regions(proposal)
         if not self._undetermined_latents_partition_disjointly(branch_regions):
             raise UndeterminedLatentsNotPartitionedError(
-                list(self.undetermined_latents)
+                undetermined_latents=list(self.undetermined_latents)
             )
         branches = [
             proposal.truncated(region).distribution for region in branch_regions
@@ -398,7 +404,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             self._representative_value(branch, self.undetermined_latents)
             for branch in branches
         ]
-        return PartitionMixture(assignments, log_weights, branches)
+        return PartitionMixture(
+            assignments=assignments, log_weights=log_weights, branches=branches
+        )
 
     def _sample_undetermined_latents(
         self, node: NodeType | None = None
@@ -412,11 +420,15 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             undetermined latents.
         """
         if self.monte_carlo_sample_count < 1:
-            raise InvalidMonteCarloSampleCountError(self.monte_carlo_sample_count)
+            raise InvalidMonteCarloSampleCountError(
+                sample_count=self.monte_carlo_sample_count
+            )
         source = self.circuit if node is None else self.circuit.subcircuit_at(node)
         proposal = source.marginal(self.undetermined_latents)
         if proposal is None:
-            raise UndeterminedLatentsNotModeledError(list(self.undetermined_latents))
+            raise UndeterminedLatentsNotModeledError(
+                undetermined_latents=list(self.undetermined_latents)
+            )
         samples = proposal.sample(self.monte_carlo_sample_count)
         index_of_variable = proposal.variable_to_index_map
         unique_rows = {tuple(row) for row in samples.tolist()}
@@ -461,11 +473,15 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         """
         log_weights = self._node_local_latent_log_likelihoods(node, sampled_assignments)
         if any(log_weight > -np.inf for log_weight in log_weights):
-            return WeightedAssignments(sampled_assignments, log_weights)
+            return WeightedAssignments(
+                assignments=sampled_assignments, log_weights=log_weights
+            )
         local_assignments = self._sample_undetermined_latents(node)
         return WeightedAssignments(
-            local_assignments,
-            self._node_local_latent_log_likelihoods(node, local_assignments),
+            assignments=local_assignments,
+            log_weights=self._node_local_latent_log_likelihoods(
+                node, local_assignments
+            ),
         )
 
     @staticmethod
@@ -544,7 +560,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 # %% grounding a relational circuit
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalGrounding:
     """
     Grounds a relational probabilistic circuit for queries, in the circuit type it was

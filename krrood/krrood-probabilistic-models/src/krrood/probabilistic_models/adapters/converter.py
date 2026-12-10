@@ -82,7 +82,7 @@ class Converter(Generic[InputType, OutputType], SubClassSafeGeneric, ABC):
         return cls.converter_for(data).convert(data, *context)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayerConversion(Generic[InputType, OutputType]):
     """
     The conversion of the layers of one circuit into the layers of another

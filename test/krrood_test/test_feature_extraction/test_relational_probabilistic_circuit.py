@@ -110,9 +110,9 @@ def relational_probabilistic_circuit(scenario):
 @pytest.fixture
 def layered_relational_probabilistic_circuit(scenario):
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=list(scenario))
 
@@ -343,10 +343,10 @@ def relational_probabilistic_circuit_with_ambiguous_total_count_4():
 def layered_relational_probabilistic_circuit_with_ambiguous_total_count_4():
     return RelationalProbabilisticCircuit(
         learning_method=LayeredLearning(
-            JointProbabilityTree(minimum_samples_per_leaf=2)
+            method=JointProbabilityTree(minimum_samples_per_leaf=2)
         ),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_rooms_with_ambiguous_total_count_4())
 
@@ -787,9 +787,9 @@ def layered_correlated_relational_probabilistic_circuit() -> (
     RelationalProbabilisticCircuit
 ):
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_correlated_rooms())
 
@@ -1071,9 +1071,9 @@ def nested_relational_probabilistic_circuit() -> RelationalProbabilisticCircuit:
 @pytest.fixture
 def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilisticCircuit:
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_nested_scenes())
 
@@ -1474,8 +1474,8 @@ def test_instance_mixture_gives_every_distinct_assignment_one_instance():
     first, second, third = {variable: 1}, {variable: 2}, {variable: 3}
     mixture = InstanceMixture.of_node_local_assignments(
         [
-            WeightedAssignments([first, second], [-1.0, -2.0]),
-            WeightedAssignments([second, third], [-3.0, -4.0]),
+            WeightedAssignments(assignments=[first, second], log_weights=[-1.0, -2.0]),
+            WeightedAssignments(assignments=[second, third], log_weights=[-3.0, -4.0]),
         ],
         SortedSet([variable]),
     )
@@ -1524,7 +1524,7 @@ def test_a_relational_circuit_is_grounded_in_the_circuit_type_it_was_fitted_in(
 
 
 def test_part_learning_methods_are_keyed_by_the_path_of_an_attribute_access():
-    stratified = StratifiedLearning(["type"], JointProbabilityTree())
+    stratified = StratifiedLearning(variables=["type"], method=JointProbabilityTree())
     methods = PartLearningMethods.from_methods_and_default(
         {variable(SceneBuilding).floors.rooms: stratified},
         JointProbabilityTree(),
@@ -1543,21 +1543,21 @@ def test_part_learning_methods_are_only_keyed_by_attribute_accesses():
 def test_part_learning_methods_survive_a_json_round_trip():
     methods = PartLearningMethods.from_methods_and_default(
         {variable(SceneBuilding).floors.rooms: JointProbabilityTree()},
-        LayeredLearning(JointProbabilityTree()),
+        LayeredLearning(method=JointProbabilityTree()),
     )
     assert from_json(json.loads(json.dumps(to_json(methods)))) == methods
 
 
 def test_part_learning_methods_without_a_default_require_every_part():
     with pytest.raises(MissingPartLearningMethodError):
-        PartLearningMethods(None)[variable(SceneRoom).objects]
+        PartLearningMethods(default=None)[variable(SceneRoom).objects]
 
 
 def test_the_default_part_learning_method_reaches_nested_parts():
     model = RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_buildings())
     floors = model.exchangeable_distribution_templates["floors"].template_distribution
@@ -1578,10 +1578,10 @@ def test_a_learning_method_for_an_unknown_part_raises():
 
 def test_fitting_parts_in_another_circuit_type_raises():
     model = RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods.from_methods_and_default(
             {variable(SceneWithExchangeableParts).rooms: JointProbabilityTree()},
-            LayeredLearning(JointProbabilityTree()),
+            LayeredLearning(method=JointProbabilityTree()),
         ),
     )
     with pytest.raises(MixedCircuitTypesError):
@@ -1657,9 +1657,9 @@ def test_layered_grounding_of_three_levels_of_relations_is_the_grounding(
 ):
     model = RelationalProbabilisticCircuit().fit(instances=_buildings())
     layered_model = RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_buildings())
     assert_same_distribution(

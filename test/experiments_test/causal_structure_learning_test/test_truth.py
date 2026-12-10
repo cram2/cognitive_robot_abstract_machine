@@ -93,7 +93,7 @@ def test_the_confounder_is_the_smallest_valid_set_of_the_fork():
 
     assert truth.smallest_valid_adjustment(
         cause=x, effect=y, maximum_adjustment_size=3
-    ) == AdjustmentSet(frozenset({z}))
+    ) == AdjustmentSet(nodes=frozenset({z}))
 
 
 def test_a_hidden_confounder_leaves_no_valid_set():

@@ -18,7 +18,7 @@ from krrood.probabilistic_models.gui.variable_constraint_widget import (
 def test_selecting_a_continuous_variable_constrains_it_with_the_slider(
     model, continuous_variable, application
 ):
-    widget = VariableConstraintWidget(model.variables)
+    widget = VariableConstraintWidget(variables=model.variables)
     emissions = []
     widget.changed.connect(lambda *arguments: emissions.append(arguments))
 
@@ -38,7 +38,7 @@ def test_selecting_a_continuous_variable_constrains_it_with_the_slider(
 
 
 def test_selecting_a_symbolic_variable_constrains_it_to_a_set(model, symbolic_variable):
-    widget = VariableConstraintWidget(model.variables)
+    widget = VariableConstraintWidget(variables=model.variables)
     widget.variable_combo.setCurrentIndex(widget.variable_combo.findText("v2"))
     assert widget.variable_combo.currentData() == symbolic_variable
 
@@ -55,7 +55,7 @@ def test_constraint_widget_labels_the_range_of_the_prior(model, continuous_varia
             )
         }
     )
-    widget = VariableConstraintWidget(model.variables, priors)
+    widget = VariableConstraintWidget(variables=model.variables, priors=priors)
     widget.variable_combo.setCurrentIndex(widget.variable_combo.findText("v1"))
 
     assert "Range:" in widget.value_label.text()
@@ -74,13 +74,13 @@ def test_constraint_widget_labels_the_range_of_the_prior(model, continuous_varia
 
 
 def test_query_widget_starts_with_one_query_and_one_evidence_row(controller):
-    widget = QueryWidget(controller)
+    widget = QueryWidget(controller=controller)
     assert len(widget.query_widgets) == 1
     assert len(widget.evidence_widgets) == 1
 
 
 def test_query_widget_adds_and_removes_rows(controller):
-    widget = QueryWidget(controller)
+    widget = QueryWidget(controller=controller)
     initial_count = len(widget.query_widgets)
 
     widget.add_variable_row(

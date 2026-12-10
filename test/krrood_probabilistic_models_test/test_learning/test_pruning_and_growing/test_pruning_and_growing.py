@@ -122,7 +122,7 @@ def circuit_with_root(
     :param root: Another root over its variables.
     :return: The circuit of that root.
     """
-    return LayeredProbabilisticCircuit(circuit.variables, root)
+    return LayeredProbabilisticCircuit(variables=circuit.variables, root=root)
 
 
 # %% expected edge counts

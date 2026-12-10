@@ -59,7 +59,7 @@ from .causal_circuits import (
 # %% the causal queries both circuit types answer
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CausalQuery:
     """
     A circuit together with the roles its variables play in a causal query over it.
@@ -96,42 +96,54 @@ class CausalQuery:
 
 def independent() -> CausalQuery:
     circuit, x, y = independent_circuit()
-    return CausalQuery(circuit, [x], y, observations={x: 0.5})
+    return CausalQuery(circuit=circuit, causes=[x], effect=y, observations={x: 0.5})
 
 
 def three_variables_adjusted() -> CausalQuery:
     circuit, x, y, z = three_variable_circuit()
-    return CausalQuery(circuit, [x], z, adjustment=[y], observations={x: 1.5})
+    return CausalQuery(
+        circuit=circuit, causes=[x], effect=z, adjustment=[y], observations={x: 1.5}
+    )
 
 
 def correlated() -> CausalQuery:
     circuit, x, w, y = correlated_circuit()
-    return CausalQuery(circuit, [x, w], y, observations={x: 0.5, w: 1.5})
+    return CausalQuery(
+        circuit=circuit, causes=[x, w], effect=y, observations={x: 0.5, w: 1.5}
+    )
 
 
 def confounded() -> CausalQuery:
     circuit, x, y, z = confounded_circuit()
-    return CausalQuery(circuit, [x], y, adjustment=[z], observations={x: 0.5})
+    return CausalQuery(
+        circuit=circuit, causes=[x], effect=y, adjustment=[z], observations={x: 0.5}
+    )
 
 
 def shared_cause_subcircuit() -> CausalQuery:
     circuit, x, y = shared_cause_subcircuit_circuit()
-    return CausalQuery(circuit, [x], y, observations={x: 0.5})
+    return CausalQuery(circuit=circuit, causes=[x], effect=y, observations={x: 0.5})
 
 
 def rounded_cause_region() -> CausalQuery:
     circuit, x, y, z = circuit_with_a_rounded_cause_region()
-    return CausalQuery(circuit, [x], y, adjustment=[z], observations={x: 1.0})
+    return CausalQuery(
+        circuit=circuit, causes=[x], effect=y, adjustment=[z], observations={x: 1.0}
+    )
 
 
 def discrete_confounded() -> CausalQuery:
     circuit, treatment, season, outcome = discrete_confounded_circuit()
-    return CausalQuery(circuit, [treatment], outcome, adjustment=[season])
+    return CausalQuery(
+        circuit=circuit, causes=[treatment], effect=outcome, adjustment=[season]
+    )
 
 
 def cause_specific_effect() -> CausalQuery:
     circuit, treatment, season, outcome = cause_specific_effect_circuit()
-    return CausalQuery(circuit, [treatment], outcome, adjustment=[season])
+    return CausalQuery(
+        circuit=circuit, causes=[treatment], effect=outcome, adjustment=[season]
+    )
 
 
 SUPPORT_DETERMINISTIC_QUERIES = [
@@ -151,12 +163,12 @@ The queries whose circuits pass the support-determinism check.
 
 def nested_overlap() -> CausalQuery:
     circuit, x, y = nested_overlap_circuit()
-    return CausalQuery(circuit, [x], y)
+    return CausalQuery(circuit=circuit, causes=[x], effect=y)
 
 
 def unnormalized() -> CausalQuery:
     circuit, x, y = unnormalized_circuit()
-    return CausalQuery(circuit, [x], y)
+    return CausalQuery(circuit=circuit, causes=[x], effect=y)
 
 
 VIOLATING_QUERIES = [nested_overlap, unnormalized]
@@ -401,7 +413,7 @@ def diagnosable_query(request) -> CausalQuery:
     return request.param()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiagnosedBothWays:
     """
     The same failure diagnosed over the graph of units and over the layers.

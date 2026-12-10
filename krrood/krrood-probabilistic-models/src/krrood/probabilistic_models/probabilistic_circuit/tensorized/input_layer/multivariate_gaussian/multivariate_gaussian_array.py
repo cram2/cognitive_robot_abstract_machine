@@ -32,7 +32,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.mu
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MultivariateGaussianArray:
     """
     Gaussians over the same variables, one per node of a layer.
@@ -64,7 +64,10 @@ class MultivariateGaussianArray:
             order = [distribution.index_of(variable) for variable in variables]
             means.append(distribution.mean[order])
             covariances.append(distribution.covariance.marginal(order))
-        return cls(np.array(means), CovarianceArray.from_covariances(covariances))
+        return cls(
+            mean=np.array(means),
+            covariance=CovarianceArray.from_covariances(covariances),
+        )
 
     @property
     def number_of_gaussians(self) -> int:
@@ -193,7 +196,9 @@ class MultivariateGaussianArray:
         :param positions: Positions of variables of the Gaussians.
         :return: The Gaussians over only those variables.
         """
-        return type(self)(self.mean[:, positions], self.covariance.marginal(positions))
+        return type(self)(
+            mean=self.mean[:, positions], covariance=self.covariance.marginal(positions)
+        )
 
     def conditional(
         self, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
@@ -214,9 +219,9 @@ class MultivariateGaussianArray:
             2,
         )
         return type(self)(
-            self.mean[:, free]
+            mean=self.mean[:, free]
             + np.einsum("nij,nj->ni", gain, values - self.mean[:, fixed]),
-            CovarianceArray.from_matrices(
+            covariance=CovarianceArray.from_matrices(
                 self.covariance.between(free, free)
                 - gain @ np.swapaxes(free_with_fixed, 1, 2)
             ),

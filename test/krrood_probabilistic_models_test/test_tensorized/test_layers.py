@@ -218,7 +218,9 @@ def test_decomposability_is_decided_per_node():
     leaf_y = uniform_layer_of(1, [(0, 1)])
     # node 0 multiplies x and y, node 1 multiplies x twice
     edges = InnerLayerEdges(
-        np.array([0, 0, 1, 1]), np.array([0, 1, 0, 2]), np.zeros(4, dtype=np.int64)
+        nodes=np.array([0, 0, 1, 1]),
+        child_layer_indices=np.array([0, 1, 0, 2]),
+        child_nodes=np.zeros(4, dtype=np.int64),
     )
     layer = ProductLayer.from_edges([leaf_x, leaf_y, other_leaf_x], edges, 2)
     np.testing.assert_array_equal(
@@ -236,14 +238,14 @@ def test_sparsity_stores_every_column_once_in_order_only_for_identity_columns():
     columns in order.
     """
     identity = SparseEdgeMatrix(
-        np.array([0, 0, 1]),
-        np.array([0, 1, 2]),
-        MatrixShape2D(number_of_rows=2, number_of_columns=3),
+        edge_rows=np.array([0, 0, 1]),
+        edge_columns=np.array([0, 1, 2]),
+        matrix_shape=MatrixShape2D(number_of_rows=2, number_of_columns=3),
     )
     permuted = SparseEdgeMatrix(
-        np.array([0, 0, 1]),
-        np.array([1, 0, 2]),
-        MatrixShape2D(number_of_rows=2, number_of_columns=3),
+        edge_rows=np.array([0, 0, 1]),
+        edge_columns=np.array([1, 0, 2]),
+        matrix_shape=MatrixShape2D(number_of_rows=2, number_of_columns=3),
     )
     assert identity.stores_every_column_once_in_order
     assert not permuted.stores_every_column_once_in_order
@@ -255,7 +257,11 @@ def product_with_two_factors_in_one_child_layer() -> ProductLayer:
     A product layer whose single node multiplies both nodes of one uniform layer.
     """
     leaf = uniform_layer_of(0, [(0, 2), (0, 4)])
-    edges = InnerLayerEdges(np.array([0, 0]), np.array([0, 0]), np.array([0, 1]))
+    edges = InnerLayerEdges(
+        nodes=np.array([0, 0]),
+        child_layer_indices=np.array([0, 0]),
+        child_nodes=np.array([0, 1]),
+    )
     return ProductLayer.from_edges([leaf], edges, 1)
 
 
@@ -314,7 +320,8 @@ def test_a_cross_product_multiplies_every_combination_of_child_nodes():
 
 def test_truncating_to_a_composite_interval_introduces_a_selecting_sum_layer(x):
     circuit = LayeredProbabilisticCircuit(
-        SortedSet([x]), SumLayer.mixture_of([uniform_layer_of(0, [(0, 4)])], [0.0])
+        variables=SortedSet([x]),
+        root=SumLayer.mixture_of([uniform_layer_of(0, [(0, 4)])], [0.0]),
     )
     event = SimpleEvent.from_data(
         {x: closed(0.0, 1.0) | closed(3.0, 4.0)}
@@ -337,7 +344,8 @@ def test_truncating_to_a_composite_interval_introduces_a_selecting_sum_layer(x):
 
 def test_truncating_to_a_singleton(x):
     circuit = LayeredProbabilisticCircuit(
-        SortedSet([x]), SumLayer.mixture_of([uniform_layer_of(0, [(0, 2)])], [0.0])
+        variables=SortedSet([x]),
+        root=SumLayer.mixture_of([uniform_layer_of(0, [(0, 2)])], [0.0]),
     )
     event = SimpleEvent.from_data({x: singleton(1.0)}).as_composite_set()
     truncation = circuit.truncated(event, singleton_allowed=True)
@@ -350,10 +358,10 @@ def test_truncating_to_a_singleton(x):
 def test_an_impossible_node_is_removed_but_its_siblings_survive(x):
     root = SumLayer.from_entries(
         [uniform_layer_of(0, [(0, 1), (2, 3)])],
-        SparseEntries(np.log([0.25, 0.75]), [0, 0], [0, 1]),
+        SparseEntries(data=np.log([0.25, 0.75]), rows=[0, 0], columns=[0, 1]),
         1,
     )
-    circuit = LayeredProbabilisticCircuit(SortedSet([x]), root)
+    circuit = LayeredProbabilisticCircuit(variables=SortedSet([x]), root=root)
     event = SimpleEvent.from_data({x: closed(2.0, 3.0)}).as_composite_set()
     truncation = circuit.truncated(event)
 
@@ -524,9 +532,9 @@ def three_dirac_deltas() -> DiracDeltaLayer:
     Dirac deltas at 0, 1 and 2.
     """
     return DiracDeltaLayer(
-        np.zeros(3, dtype=np.int64),
-        np.array([0.0, 1.0, 2.0]),
-        np.array([1.0, 1.0, 1.0]),
+        node_variables=np.zeros(3, dtype=np.int64),
+        location=np.array([0.0, 1.0, 2.0]),
+        density_cap=np.array([1.0, 1.0, 1.0]),
     )
 
 
@@ -594,7 +602,9 @@ def test_dirac_delta_layer_contains_a_location_an_interval_cannot_hold_exactly(x
     """
     location = 3.427709925174713
     layer = DiracDeltaLayer(
-        np.zeros(1, dtype=np.int64), np.array([location]), np.array([1.0])
+        node_variables=np.zeros(1, dtype=np.int64),
+        location=np.array([location]),
+        density_cap=np.array([1.0]),
     )
     assert singleton(location).simple_sets[0].lower != location
     assert layer.probability_of_simple_event_of_nodes(
@@ -608,7 +618,9 @@ def test_dirac_delta_layer_excludes_a_location_outside_its_tolerance(x):
     probability zero.
     """
     layer = DiracDeltaLayer(
-        np.zeros(1, dtype=np.int64), np.array([1.0]), np.array([1.0])
+        node_variables=np.zeros(1, dtype=np.int64),
+        location=np.array([1.0]),
+        density_cap=np.array([1.0]),
     )
     assert layer.probability_of_simple_event_of_nodes(
         event=SimpleEvent.from_data({x: closed(1.0 + 1e-3, 2.0)}),
@@ -912,7 +924,7 @@ def test_all_layers_with_depth_pairs_every_layer_with_its_depth(
     root_with_a_shared_layer,
 ):
     assert root_with_a_shared_layer.all_layers_with_depth()[0] == LayerWithDepth(
-        0, root_with_a_shared_layer
+        depth=0, layer=root_with_a_shared_layer
     )
 
 
@@ -978,11 +990,15 @@ def test_uniform_measure_of_a_composite_event(x, y):
 
 def test_product_of_and_mixture_of(product_of_leaves, x, y):
     point = np.array([[0.5, 1.0]])
-    product_circuit = LayeredProbabilisticCircuit(SortedSet([x, y]), product_of_leaves)
+    product_circuit = LayeredProbabilisticCircuit(
+        variables=SortedSet([x, y]), root=product_of_leaves
+    )
     np.testing.assert_allclose(product_circuit.likelihood(point), np.array([0.5]))
 
     mixture = SumLayer.mixture_of([product_of_leaves], [np.log(1.0)])
-    mixture_circuit = LayeredProbabilisticCircuit(SortedSet([x, y]), mixture)
+    mixture_circuit = LayeredProbabilisticCircuit(
+        variables=SortedSet([x, y]), root=mixture
+    )
     np.testing.assert_allclose(mixture_circuit.likelihood(point), np.array([0.5]))
 
 
@@ -996,7 +1012,10 @@ def test_mixture_of_rejects_a_wrong_number_of_weights(leaf_x):
 
 def test_sparse_entries_concatenate_into_one_array():
     entries = SparseEntries.concatenate(
-        [SparseEntries([1.0], [0], [1]), SparseEntries([2.0], [1], [0])]
+        [
+            SparseEntries(data=[1.0], rows=[0], columns=[1]),
+            SparseEntries(data=[2.0], rows=[1], columns=[0]),
+        ]
     )
     assert (entries.data.tolist(), entries.rows.tolist(), entries.columns.tolist()) == (
         [1.0, 2.0],
@@ -1027,7 +1046,9 @@ def test_alive_nodes_of_recorded_and_unrecorded_layers():
     unrecorded = uniform_layer_of(0, [(0, 1)])
     log_probabilities = LogProbabilitiesOfLayers()
     log_probabilities.record(
-        LayerWithLogProbabilities(recorded, np.array([-np.inf, 0.0]))
+        LayerWithLogProbabilities(
+            layer=recorded, log_probabilities=np.array([-np.inf, 0.0])
+        )
     )
     np.testing.assert_array_equal(
         log_probabilities.alive_nodes_of(recorded), np.array([False, True])
@@ -1061,7 +1082,9 @@ def gaussian_layer() -> GaussianLayer:
     Gaussians at -1 and 2.
     """
     return GaussianLayer(
-        np.zeros(2, dtype=np.int64), np.array([-1.0, 2.0]), np.log([0.5, 1.5])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([-1.0, 2.0]),
+        log_scale=np.log([0.5, 1.5]),
     )
 
 
@@ -1072,11 +1095,11 @@ def truncated_gaussian_layer() -> TruncatedGaussianLayer:
     location.
     """
     return TruncatedGaussianLayer(
-        np.zeros(3, dtype=np.int64),
-        np.array([[-1.0, 0.5], [0.0, 3.0], [2.0, 10.0]]),
-        np.full((3, 2), int(Bound.CLOSED), dtype=np.int64),
-        np.array([0.0, 2.5, 0.0]),
-        np.log([1.0, 0.5, 2.0]),
+        node_variables=np.zeros(3, dtype=np.int64),
+        interval=np.array([[-1.0, 0.5], [0.0, 3.0], [2.0, 10.0]]),
+        bounds=np.full((3, 2), int(Bound.CLOSED), dtype=np.int64),
+        location=np.array([0.0, 2.5, 0.0]),
+        log_scale=np.log([1.0, 0.5, 2.0]),
     )
 
 
@@ -1094,7 +1117,9 @@ def dirac_delta_layer() -> DiracDeltaLayer:
     Dirac deltas at 0.5 and 3.
     """
     return DiracDeltaLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.5, 3.0]), np.ones(2)
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.5, 3.0]),
+        density_cap=np.ones(2),
     )
 
 
@@ -1161,13 +1186,17 @@ def gaussian_layer_with_scale(
     with np.errstate(divide="ignore", invalid="ignore"):
         log_scale = np.log(scale)
     if not truncated:
-        return GaussianLayer(np.zeros(2, dtype=np.int64), location, log_scale)
+        return GaussianLayer(
+            node_variables=np.zeros(2, dtype=np.int64),
+            location=location,
+            log_scale=log_scale,
+        )
     return TruncatedGaussianLayer(
-        np.zeros(2, dtype=np.int64),
-        np.tile([[-1.0, 1.0]], (number_of_intervals, 1)),
-        np.full((number_of_intervals, 2), int(Bound.CLOSED), dtype=np.int64),
-        location,
-        log_scale,
+        node_variables=np.zeros(2, dtype=np.int64),
+        interval=np.tile([[-1.0, 1.0]], (number_of_intervals, 1)),
+        bounds=np.full((number_of_intervals, 2), int(Bound.CLOSED), dtype=np.int64),
+        location=location,
+        log_scale=log_scale,
     )
 
 
@@ -1267,7 +1296,7 @@ def test_a_discrete_node_without_mass_samples_nothing(integer_layer, count):
 def test_the_support_of_a_sum_does_not_alter_the_support_of_its_children(x):
     child = uniform_layer_of(0, [(0, 1), (2, 3)])
     root = SumLayer.from_entries(
-        [child], SparseEntries(np.log([0.5, 0.5]), [0, 0], [0, 1]), 1
+        [child], SparseEntries(data=np.log([0.5, 0.5]), rows=[0, 0], columns=[0, 1]), 1
     )
     variables = SortedSet([x])
     [support] = root.support_of_nodes(variables)

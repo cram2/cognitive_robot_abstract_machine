@@ -69,7 +69,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     """
     Abstract base class for the input layers of a layered circuit whose nodes are
@@ -483,8 +483,10 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         layers = [piece.layer for piece in truncated]
         return query.log_probabilities.record(
             LayerWithLogProbabilities(
-                type(layers[0]).concatenate(layers=layers),
-                np.concatenate([piece.log_probabilities for piece in truncated]),
+                layer=type(layers[0]).concatenate(layers=layers),
+                log_probabilities=np.concatenate(
+                    [piece.log_probabilities for piece in truncated]
+                ),
             )
         )
 
@@ -512,7 +514,9 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
             variable = query.variables[group.variable]
             if variable not in point:
                 pieces.append(
-                    LayerWithLogProbabilities(group, np.zeros(group.number_of_nodes))
+                    LayerWithLogProbabilities(
+                        layer=group, log_probabilities=np.zeros(group.number_of_nodes)
+                    )
                 )
             else:
                 pieces.append(group.log_conditional_of_value(value=point[variable]))
@@ -549,7 +553,7 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         return self.select_nodes(mask=over_kept)
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class AbstractContinuousLayer(UnivariateInputLayer, ABC):
     """
     Abstract base class for the input layers of continuous univariate distributions.

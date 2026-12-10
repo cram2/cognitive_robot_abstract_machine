@@ -176,7 +176,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         :return: Every layer of the circuit rooted here with its depth. Layers that are
             reachable along several paths appear once per path.
         """
-        result = [LayerWithDepth(depth, self)]
+        result = [LayerWithDepth(depth=depth, layer=self)]
         for child_layer in self.child_layers:
             result.extend(child_layer.all_layers_with_depth(depth + 1))
         return result
@@ -318,7 +318,10 @@ class Layer(DataclassDeepcopyMixin, Interface):
             mix has none to describe. A layer that mixes answers what every component of
             every node models.
         """
-        return [NodeComponentSupports(node, []) for node in range(self.number_of_nodes)]
+        return [
+            NodeComponentSupports(node=node, supports=[])
+            for node in range(self.number_of_nodes)
+        ]
 
     @abstractmethod
     def log_likelihood_of_nodes(
@@ -767,7 +770,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         return f"{self.__class__.__name__}({self.number_of_nodes})"
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class InnerLayer(Layer, ABC):
     """
     Abstract base class for the layers that have child layers.
@@ -805,7 +808,9 @@ class InnerLayer(Layer, ABC):
             number_of_columns=self.column_offsets[-1],
         )
         if self.edges.shape != expected_shape:
-            raise ShapeMismatchError(expected_shape, self.edges.shape)
+            raise ShapeMismatchError(
+                received_shape=expected_shape, expected_shape=self.edges.shape
+            )
 
     def reset_variables(self):
         self._variables_cache = None
@@ -922,7 +927,9 @@ class InnerLayer(Layer, ABC):
         columns = self.edges.columns
         child_layer_indices = np.searchsorted(offsets, columns, side="right") - 1
         return InnerLayerEdges(
-            self.edges.rows, child_layer_indices, columns - offsets[child_layer_indices]
+            nodes=self.edges.rows,
+            child_layer_indices=child_layer_indices,
+            child_nodes=columns - offsets[child_layer_indices],
         )
 
     def iterate_edges(self) -> Iterator[InnerLayerEdge]:
@@ -944,7 +951,7 @@ class InnerLayer(Layer, ABC):
         return result
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class LeafLayer(Layer, ABC):
     """
     Abstract base class for the layers without child layers, which hold the input

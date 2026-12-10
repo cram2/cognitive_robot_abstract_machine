@@ -91,7 +91,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.in
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConvertedLayer:
     """
     A layer created from units of a rustworkx circuit, together with those units.
@@ -120,7 +120,9 @@ class ConvertedLayer:
         :return: The converted layer.
         """
         return cls(
-            layer, units, {hash(unit): index for index, unit in enumerate(units)}
+            layer=layer,
+            units=units,
+            node_of_unit={hash(unit): index for index, unit in enumerate(units)},
         )
 
 
@@ -181,7 +183,9 @@ class SumUnitsToSumLayerConverter(UnitsToLayerConverter[SumUnit, SumLayer]):
 
         layer = SumLayer.from_entries(
             child_layers,
-            SparseEntries(np.array(values, dtype=float), rows, columns),
+            SparseEntries(
+                data=np.array(values, dtype=float), rows=rows, columns=columns
+            ),
             len(data),
         )
         return ConvertedLayer.of_units(layer, data)
@@ -212,9 +216,9 @@ class ProductUnitsToProductLayerConverter(
                     values.append(converted_layer.node_of_unit[subcircuit_hash])
 
         edges = InnerLayerEdges(
-            np.array(columns, dtype=np.int64),
-            np.array(rows, dtype=np.int64),
-            np.array(values, dtype=np.int64),
+            nodes=np.array(columns, dtype=np.int64),
+            child_layer_indices=np.array(rows, dtype=np.int64),
+            child_nodes=np.array(values, dtype=np.int64),
         )
         layer = ProductLayer.from_edges(
             [converted_layer.layer for converted_layer in used_layers], edges, len(data)
@@ -331,7 +335,7 @@ class TruncatedMultivariateGaussianLeavesToTruncatedMultivariateGaussianLayerCon
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConvertedCircuit:
     """
     A layered circuit created from a rustworkx circuit, together with the layers its
@@ -357,8 +361,8 @@ class ConvertedCircuit:
         for converted_layer in self.converted_layers:
             node = converted_layer.node_of_unit.get(hash(unit))
             if node is not None:
-                return LayerNode(converted_layer.layer, node)
-        raise UnitNotConvertedError(unit)
+                return LayerNode(layer=converted_layer.layer, node=node)
+        raise UnitNotConvertedError(unit=unit)
 
 
 class RustworkxCircuitToLayeredCircuitConverter(
@@ -394,8 +398,10 @@ class RustworkxCircuitToLayeredCircuitConverter(
         if len(roots) != 1:
             raise NotExactlyOneRootError(number_of_roots=len(roots))
         return ConvertedCircuit(
-            LayeredProbabilisticCircuit(SortedSet(data.variables), roots[0].layer),
-            converted_layers,
+            circuit=LayeredProbabilisticCircuit(
+                variables=SortedSet(data.variables), root=roots[0].layer
+            ),
+            converted_layers=converted_layers,
         )
 
     @staticmethod

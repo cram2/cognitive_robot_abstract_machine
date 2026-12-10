@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from scipy.stats.distributions import rv_frozen
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianDistribution(ContinuousDistribution):
     """
     Class for Gaussian distributions.
@@ -67,8 +67,8 @@ class GaussianDistribution(ContinuousDistribution):
 
     def univariate_log_mode(self) -> UnivariateLogMode:
         return UnivariateLogMode(
-            singleton(self.location),
-            self.log_likelihood(events=np.array([[self.location]]))[0],
+            assignment=singleton(self.location),
+            log_likelihood=self.log_likelihood(events=np.array([[self.location]]))[0],
         )
 
     def sample(self, amount: int) -> npt.NDArray:
@@ -142,20 +142,20 @@ class GaussianDistribution(ContinuousDistribution):
 
         if interval.as_composite_set() == reals():
             return LogTruncation(
-                GaussianDistribution(
+                distribution=GaussianDistribution(
                     variable=self.variable, location=self.location, scale=self.scale
                 ),
-                np.log(probability),
+                log_probability=np.log(probability),
             )
 
         return LogTruncation(
-            TruncatedGaussianDistribution(
+            distribution=TruncatedGaussianDistribution(
                 variable=self.variable,
                 interval=interval,
                 location=self.location,
                 scale=self.scale,
             ),
-            np.log(probability),
+            log_probability=np.log(probability),
         )
 
     @property
@@ -184,7 +184,7 @@ class GaussianDistribution(ContinuousDistribution):
         self.scale *= scaling[self.variable]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TruncatedGaussianDistribution(
     ContinuousDistributionWithConstrainedSupport, GaussianDistribution
 ):
@@ -231,8 +231,10 @@ class TruncatedGaussianDistribution(
             if self.interval.right == Bound.OPEN:
                 value = nextafter(value, -np.inf)
         return UnivariateLogMode(
-            singleton(value),
-            self.log_likelihood_without_bounds_check(np.array([[value]]))[0],
+            assignment=singleton(value),
+            log_likelihood=self.log_likelihood_without_bounds_check(
+                np.array([[value]])
+            )[0],
         )
 
     def sample(self, amount: int) -> npt.NDArray:

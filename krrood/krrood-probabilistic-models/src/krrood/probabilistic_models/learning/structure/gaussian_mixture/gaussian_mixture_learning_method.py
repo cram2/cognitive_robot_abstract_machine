@@ -34,7 +34,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureLearningMethod(LearningMethod, ABC):
     """
     A learning method whose circuit is a sum unit over one product per component: a

@@ -26,7 +26,7 @@ from krrood.random_events.product_algebra import SimpleEvent, Event
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PosteriorWidget(QWidget):
     """
     The Posterior page widget of the GUI.
@@ -236,7 +236,7 @@ class PosteriorWidget(QWidget):
             return
 
         var_widget = VariableConstraintWidget(
-            self.controller.model.variables, self.controller.priors
+            variables=self.controller.model.variables, priors=self.controller.priors
         )
         var_widget.changed.connect(self.update_variable_options)
         var_widget.removed.connect(

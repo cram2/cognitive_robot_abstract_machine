@@ -36,7 +36,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 # %% induction steps
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InductionStep:
     """
     A segment of the sorted, unique data that the induction either splits in two or
@@ -65,7 +65,8 @@ class InductionStep:
 
     nyga_induction: NygaInduction
     """
-    The Nyga Distribution to mount the quantile distributions into and read the parameters from.
+    The Nyga Distribution to mount the quantile distributions into and read the
+    parameters from.
     """
 
     minimum_split_gain: float
@@ -286,7 +287,7 @@ class InductionStep:
         # root_unit instead of probabilistic_circuit.root, which is O(graph size)
         self.nyga_induction.root_unit.add_subcircuit(
             UnivariateContinuousLeaf(
-                self.create_uniform_distribution(),
+                distribution=self.create_uniform_distribution(),
                 probabilistic_circuit=self.nyga_induction.probabilistic_circuit,
             ),
             np.log(weight),
@@ -393,7 +394,7 @@ class InductionStep:
 # %% induction
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NygaInduction:
     """
     A Nyga distribution is a way to learn a deterministic mixture of uniform
@@ -529,7 +530,8 @@ class NygaInduction:
                 tolerance=self.tolerance_at_extremes,
             )
             UnivariateContinuousLeaf(
-                distribution, probabilistic_circuit=self.probabilistic_circuit
+                distribution=distribution,
+                probabilistic_circuit=self.probabilistic_circuit,
             )
             return self.probabilistic_circuit
 
@@ -603,7 +605,9 @@ class NygaInduction:
             distribution = UniformDistribution(
                 variable=variable, interval=interval.simple_sets[0]
             )
-            leaf = UnivariateContinuousLeaf(distribution, probabilistic_circuit=result)
+            leaf = UnivariateContinuousLeaf(
+                distribution=distribution, probabilistic_circuit=result
+            )
             weight = mixture.probability_of_simple_event(
                 SimpleEvent.from_data({variable: interval})
             )

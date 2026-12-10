@@ -18,9 +18,9 @@ def benchmark() -> GaussianMixtureBenchmark:
         configuration.number_of_components
     )
     return GaussianMixtureBenchmark(
-        configuration,
-        rustworkx_circuit,
-        RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit),
+        configuration=configuration,
+        rustworkx_circuit=rustworkx_circuit,
+        layered=RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit),
     )
 
 

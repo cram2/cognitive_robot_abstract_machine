@@ -68,7 +68,8 @@ def random_distribution(symbolic_x, symbolic_y, symbolic_z) -> MultinomialDistri
     An unnormalized distribution over all three variables with random masses.
     """
     return MultinomialDistribution(
-        (symbolic_x, symbolic_y, symbolic_z), np.random.rand(2, 3, 4)
+        distribution_variables=(symbolic_x, symbolic_y, symbolic_z),
+        probabilities=np.random.rand(2, 3, 4),
     )
 
 
@@ -87,21 +88,25 @@ def crafted_distribution(
     """
     An unnormalized distribution over *X* and *Y*.
     """
-    return MultinomialDistribution((symbolic_x, symbolic_y), crafted_probabilities)
+    return MultinomialDistribution(
+        distribution_variables=(symbolic_x, symbolic_y),
+        probabilities=crafted_probabilities,
+    )
 
 
 # %% construction
 
 
 def test_creation_without_probabilities_is_uniform(symbolic_x):
-    distribution = MultinomialDistribution([symbolic_x])
+    distribution = MultinomialDistribution(distribution_variables=[symbolic_x])
     assert np.allclose(distribution.probabilities, 1.0 / 2.0)
 
 
 def test_creation_with_probabilities_of_the_wrong_shape_raises(symbolic_x, symbolic_y):
     with pytest.raises(ShapeMismatchError):
         MultinomialDistribution(
-            [symbolic_x, symbolic_y], np.array([[0.1, 0.1], [0.2, 0.2]])
+            distribution_variables=[symbolic_x, symbolic_y],
+            probabilities=np.array([[0.1, 0.1], [0.2, 0.2]]),
         )
 
 
@@ -168,7 +173,8 @@ def test_mode_is_the_most_likely_assignment(
 
 def test_mode_holds_every_most_likely_assignment(symbolic_x, symbolic_y):
     distribution = MultinomialDistribution(
-        (symbolic_x, symbolic_y), np.array([[0.1, 0.7, 0.3], [0.7, 0.4, 0.1]])
+        distribution_variables=(symbolic_x, symbolic_y),
+        probabilities=np.array([[0.1, 0.7, 0.3], [0.7, 0.4, 0.1]]),
     )
     mode = distribution.mode()
     assert mode.likelihood == 0.7

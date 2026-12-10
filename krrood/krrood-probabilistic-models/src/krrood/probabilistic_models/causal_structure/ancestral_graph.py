@@ -283,14 +283,14 @@ class AncestralGraph(EdgeMarkedGraph):
             return edge
         reading = self.directed_and_partially_directed_part
         return GraphEdge(
-            edge.first,
-            edge.second,
-            (
+            first=edge.first,
+            second=edge.second,
+            mark_at_first=(
                 EdgeMark.CIRCLE
                 if edge.first in reading.ancestors(edge.second)
                 else EdgeMark.ARROW
             ),
-            (
+            mark_at_second=(
                 EdgeMark.CIRCLE
                 if edge.second in reading.ancestors(edge.first)
                 else EdgeMark.ARROW

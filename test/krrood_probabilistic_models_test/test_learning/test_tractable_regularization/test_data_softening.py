@@ -48,9 +48,11 @@ def letter_layer(*, namespace: ModuleType, probabilities: np.ndarray) -> Symboli
     with np.errstate(divide="ignore"):
         log_probabilities = np.log(probabilities)
     return SymbolicLayer(
-        np.zeros(len(probabilities), dtype=np.int64),
-        np.arange(3),
-        DenseProbabilityTable(namespace.asarray(log_probabilities)),
+        node_variables=np.zeros(len(probabilities), dtype=np.int64),
+        states=np.arange(3),
+        table=DenseProbabilityTable(
+            log_probabilities=namespace.asarray(log_probabilities)
+        ),
     )
 
 

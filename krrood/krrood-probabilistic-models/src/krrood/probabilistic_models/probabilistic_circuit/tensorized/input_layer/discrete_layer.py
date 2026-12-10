@@ -66,7 +66,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encod
 from krrood.probabilistic_models.utils import MissingDict
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class DiscreteLayer(UnivariateInputLayer, ABC):
     """
     Abstract base class for the input layers of discrete univariate distributions.
@@ -148,8 +148,11 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         super().validate_own()
         if self.table.number_of_states != self.number_of_states:
             raise ShapeMismatchError(
-                (self.table.number_of_nodes, self.table.number_of_states),
-                (self.number_of_nodes, self.number_of_states),
+                received_shape=(
+                    self.table.number_of_nodes,
+                    self.table.number_of_states,
+                ),
+                expected_shape=(self.number_of_nodes, self.number_of_states),
             )
 
     @abstractmethod
@@ -203,7 +206,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
     def cumulative_distribution_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        raise UndefinedCumulativeDistributionError(self.__class__)
+        raise UndefinedCumulativeDistributionError(layer_type=self.__class__)
 
     @memoized
     def probability_of_simple_event_of_nodes(
@@ -264,8 +267,10 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         with np.errstate(divide="ignore"):
             node_log_probabilities = np.log(self.table.probability_of_states(selected))
         return LayerWithLogProbabilities(
-            self.copy_with_table(table=self.table.restricted_to(selected).normalized()),
-            node_log_probabilities,
+            layer=self.copy_with_table(
+                table=self.table.restricted_to(selected).normalized()
+            ),
+            log_probabilities=node_log_probabilities,
         )
 
     def normalize_own(self):
@@ -313,9 +318,11 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         """
         :param table_type: The type of table to store the probabilities in.
         """
+        states, table = cls.parameters_of(distributions, table_type)
         return cls(
-            np.full(len(distributions), variable_index, dtype=np.int64),
-            *cls.parameters_of(distributions, table_type),
+            node_variables=np.full(len(distributions), variable_index, dtype=np.int64),
+            states=states,
+            table=table,
         )
 
     @classmethod
@@ -462,7 +469,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class SymbolicLayer(DiscreteLayer):
     """
     A layer of categorical distributions over one symbolic variable.
@@ -474,7 +481,7 @@ class SymbolicLayer(DiscreteLayer):
     def probabilities_by_state_of(
         cls, distribution: SymbolicDistribution
     ) -> dict[int, float]:
-        encoding = SymbolicEncoding(distribution.variable)
+        encoding = SymbolicEncoding(variable=distribution.variable)
         return {
             encoding.index_of_hash(hash_value): probability
             for hash_value, probability in distribution.probabilities.items()
@@ -503,14 +510,14 @@ class SymbolicLayer(DiscreteLayer):
         assigned = np.array(
             [hash(simple_set) for simple_set in assignment.simple_sets], dtype=float
         )
-        domain = SymbolicEncoding(variable).hashes
+        domain = SymbolicEncoding(variable=variable).hashes
         in_domain = self.states < len(domain)
         selected = np.zeros(self.number_of_states, dtype=bool)
         selected[in_domain] = np.isin(domain[self.states[in_domain]], assigned)
         return selected
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class IntegerLayer(DiscreteLayer):
     """
     A layer of distributions over one integer variable.

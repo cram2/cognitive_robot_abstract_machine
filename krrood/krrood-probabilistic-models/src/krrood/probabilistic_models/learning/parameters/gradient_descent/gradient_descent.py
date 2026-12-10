@@ -36,7 +36,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 # %% losses
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
     """
     A scalar loss of the circuit rooted at a layer, computed on any array backend.
@@ -52,7 +52,7 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AverageNegativeLogLikelihood(Loss[LayerType]):
     """
     The negative average log-likelihood of the data under the nodes of the root.

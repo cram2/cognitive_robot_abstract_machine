@@ -16,14 +16,14 @@ if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProbabilisticModelException(DataclassException, ABC):
     """
     Raised when a probabilistic model, or a query of one, is in an illegal state.
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnboundedEventError(ProbabilisticModelException):
     """
     Raised when a uniform measure is asked for over an event that does not bound one of
@@ -45,7 +45,7 @@ class UnboundedEventError(ProbabilisticModelException):
         return f"Bound '{self.variable.name}' from below and above in the event."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class IntractableError(ProbabilisticModelException):
     """
     Exception raised when an inference is intractable for a model.
@@ -62,7 +62,7 @@ class IntractableError(ProbabilisticModelException):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UndefinedOperationError(ProbabilisticModelException):
     """
     Exception raised when an operation is not defined for a model.
@@ -79,7 +79,7 @@ class UndefinedOperationError(ProbabilisticModelException):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProbabilisticCircuitRequiredError(ProbabilisticModelException):
     """
     Exception raised when a distribution is asked for something whose answer only a
@@ -101,7 +101,7 @@ class ProbabilisticCircuitRequiredError(ProbabilisticModelException):
         return "Wrap the distribution into a probabilistic circuit and ask the circuit."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EventIsNotABoxError(ProbabilisticCircuitRequiredError):
     """
     Exception raised when a model is asked to confine itself to something other than a
@@ -126,7 +126,7 @@ class EventIsNotABoxError(ProbabilisticCircuitRequiredError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ShapeMismatchError(ProbabilisticModelException, ValueError):
     """
     Exception raised when the shape of two objects does not match.
@@ -149,7 +149,7 @@ class ShapeMismatchError(ProbabilisticModelException, ValueError):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class VariableNotInDistributionError(ProbabilisticModelException):
     """
     Exception raised when a variable is named that a distribution is not over.
@@ -178,7 +178,7 @@ class VariableNotInDistributionError(ProbabilisticModelException):
         return "Name one of the variables the distribution is over."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NonContinuousVariableError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a model that only fits continuous variables is given others.
@@ -199,7 +199,7 @@ class NonContinuousVariableError(ProbabilisticModelException, ValueError):
         return "Fit them with a model that supports discrete variables."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoClosedFormError(ProbabilisticModelException, NotImplementedError):
     """
     Exception raised when a query has no answer that the model or layer that was asked
@@ -223,7 +223,7 @@ class NoClosedFormError(ProbabilisticModelException, NotImplementedError):
         return "Ask the query before truncating, or approximate it by sampling."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InvalidMomentOrderError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a moment is asked for an order that is not a whole number or
@@ -242,7 +242,7 @@ class InvalidMomentOrderError(ProbabilisticModelException, ValueError):
         return "Ask for an order that is a whole number and not negative."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EventMixesPointsAndIntervalsError(ProbabilisticModelException, ValueError):
     """
     Exception raised when an event is to be measured uniformly while one of its
@@ -266,7 +266,7 @@ class EventMixesPointsAndIntervalsError(ProbabilisticModelException, ValueError)
         return "Make every continuous variable either points only or intervals only."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MixtureOverDifferentVariablesError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a mixture is built of components that are not over the same
@@ -291,7 +291,7 @@ class MixtureOverDifferentVariablesError(ProbabilisticModelException, ValueError
         return "Marginalize every component to the variables the mixture is over."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProductOverSharedVariablesError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a product is built of factors that share a variable.
@@ -316,7 +316,7 @@ class ProductOverSharedVariablesError(ProbabilisticModelException, ValueError):
         return "Marginalize the factors to disjoint sets of variables."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EmptyCompositionError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a mixture or a product is built of no components at all.
@@ -334,7 +334,7 @@ class EmptyCompositionError(ProbabilisticModelException, ValueError):
         return "Leave the composition out instead of building it of nothing."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NumberOfWeightsMismatchError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a mixture does not get exactly one weight per component.

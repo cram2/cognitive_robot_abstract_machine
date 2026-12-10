@@ -143,7 +143,9 @@ class FoldedChildLayers:
                 edges.child_nodes[of_child]
             ]
         return InnerLayerEdges(
-            edges.nodes + first_node, child_layer_indices, child_nodes
+            nodes=edges.nodes + first_node,
+            child_layer_indices=child_layer_indices,
+            child_nodes=child_nodes,
         )
 
     @property
@@ -293,11 +295,11 @@ class LayerFolding:
             folded = SumLayer.from_entries(
                 children.layers,
                 SparseEntries(
-                    np.concatenate(
+                    data=np.concatenate(
                         [np.asarray(layer.edge_log_weights) for layer in layers]
                     ),
-                    edges.nodes,
-                    children.column_offsets[edges.child_layer_indices]
+                    rows=edges.nodes,
+                    columns=children.column_offsets[edges.child_layer_indices]
                     + edges.child_nodes,
                 ),
                 number_of_nodes,

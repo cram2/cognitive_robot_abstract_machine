@@ -24,7 +24,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Node:
     """
     A node in the bayesian network These distributions do not inherit from probabilistic
@@ -83,7 +83,7 @@ class Node:
         raise NotImplementedError
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BayesianNetwork(DirectedAcyclicGraph[Node]):
     """
     Class for Bayesian Networks that are rooted, tree shaped and have univariate inner
@@ -192,7 +192,7 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
         plt.show()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Root(Node):
     distribution: SymbolicDistribution
 
@@ -230,7 +230,7 @@ class Root(Node):
             self.product_units[value] = prod
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionalProbabilityTable(Node):
     """
     Conditional probability distribution for Bayesian Network nodes given their parents.
@@ -306,7 +306,7 @@ class ConditionalProbabilityTable(Node):
                 sum_unit.add_subcircuit(self.product_units[value], np.log(probability))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditionalProbabilisticCircuit(Node):
     """
     Conditional probability distribution represented as Circuit for Bayesian Network

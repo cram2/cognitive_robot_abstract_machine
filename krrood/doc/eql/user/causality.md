@@ -254,13 +254,13 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 
 circuit = RelationalProbabilisticCircuit(
-    SceneRoom,
+    class_=SceneRoom,
     learning_method=StratifiedLearning(
         variables=["SceneRoom.position.x"], method=JointProbabilityTree()
     ),
 ).fit(rooms)
 class_diagram = ClassDiagram([SceneRoom, SceneObject, KRROODPosition, KRROODOrientation])
-structure = RelationalCausalStructureLearner(class_diagram).learn(
+structure = RelationalCausalStructureLearner(class_diagram=class_diagram).learn(
     circuit,
     rooms,
     DomainCausalKnowledge(
@@ -413,9 +413,9 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 
 model = RelationalProbabilisticCircuit(
-    SceneRoom,
-    learning_method=LayeredLearning(JointProbabilityTree()),
-    part_learning_methods=PartLearningMethods(LayeredLearning(JointProbabilityTree())),
+    class_=SceneRoom,
+    learning_method=LayeredLearning(method=JointProbabilityTree()),
+    part_learning_methods=PartLearningMethods(default=LayeredLearning(method=JointProbabilityTree())),
 ).fit(rooms)
 
 backend = ProbabilisticBackend(model_registry=RelationalCircuitRegistry(model))

@@ -68,7 +68,9 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         )
         expected_domains = (state_domain, state_domain)
         if transition_domains != expected_domains:
-            raise ShapeMismatchError(transition_domains, expected_domains)
+            raise ShapeMismatchError(
+                received_shape=transition_domains, expected_shape=expected_domains
+            )
 
     @property
     def _state_count(self) -> int:
@@ -100,7 +102,10 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         ]
 
         if len(roots[0].subcircuits) != self._state_count:
-            raise ShapeMismatchError((len(roots[0].subcircuits),), (self._state_count,))
+            raise ShapeMismatchError(
+                received_shape=(len(roots[0].subcircuits),),
+                expected_shape=(self._state_count,),
+            )
 
         # Read every position's emission branches once, up front, since the chain
         # built below mutates the circuit -- if it re-read a position's branches

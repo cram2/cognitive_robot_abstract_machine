@@ -81,11 +81,11 @@ def uniform_measure_of_simple_event(
     if not event_compatible_for_truncation_with_singletons(
         simple_event.as_composite_set()
     ):
-        raise EventMixesPointsAndIntervalsError(simple_event)
+        raise EventMixesPointsAndIntervalsError(event=simple_event)
     variables = SortedSet(simple_event.keys())
     return LayeredProbabilisticCircuit(
-        variables,
-        ProductLayer.product_of(
+        variables=variables,
+        root=ProductLayer.product_of(
             [
                 uniform_layer_of_assignment(
                     variables.index(variable), variable, assignment
@@ -169,9 +169,9 @@ def uniform_layer_of_assignment(
     mixture = SumLayer.from_edges(
         [pieces_layer],
         InnerLayerEdges(
-            np.zeros(number_of_pieces, dtype=np.int64),
-            np.zeros(number_of_pieces, dtype=np.int64),
-            np.arange(number_of_pieces),
+            nodes=np.zeros(number_of_pieces, dtype=np.int64),
+            child_layer_indices=np.zeros(number_of_pieces, dtype=np.int64),
+            child_nodes=np.arange(number_of_pieces),
         ),
         log_weights,
         1,

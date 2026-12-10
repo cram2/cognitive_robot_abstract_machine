@@ -67,7 +67,7 @@ class GaussianMixtureQuery(enum.Enum):
     CONDITIONING_ON_ALL_BUT_ONE_VARIABLE = "conditioning on all but one variable"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureConfiguration:
     """
     The size of one Gaussian mixture the benchmark measures, and how its answers are
@@ -102,7 +102,7 @@ class GaussianMixtureConfiguration:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ClusteredSamplesFactory:
     """
     Draws samples from well separated, correlated clusters and fits a Gaussian mixture
@@ -151,7 +151,7 @@ class ClusteredSamplesFactory:
         ).fit(self.samples(number_of_components))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureQueryDurationResult(ExperimentResult):
     """
     Wall-clock duration of one query on a Gaussian mixture, rustworkx vs the layered
@@ -184,7 +184,7 @@ class GaussianMixtureQueryDurationResult(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureBenchmark:
     """
     The measurements on one mixture, converted once into a layered circuit.
@@ -452,7 +452,9 @@ def main():
         layered = RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit)
         results.extend(
             GaussianMixtureBenchmark(
-                configuration, rustworkx_circuit, layered
+                configuration=configuration,
+                rustworkx_circuit=rustworkx_circuit,
+                layered=layered,
             ).measure()
         )
     print(

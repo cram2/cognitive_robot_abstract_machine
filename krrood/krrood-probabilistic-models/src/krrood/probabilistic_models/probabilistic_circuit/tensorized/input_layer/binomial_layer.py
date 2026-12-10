@@ -115,7 +115,10 @@ class BinomialLayer(UnivariateInputLayer):
         """
         for other in (self.success_probability, self.offset):
             if self.number_of_trials.shape != other.shape:
-                raise ShapeMismatchError(self.number_of_trials.shape, other.shape)
+                raise ShapeMismatchError(
+                    received_shape=self.number_of_trials.shape,
+                    expected_shape=other.shape,
+                )
         success_probability = self.host_copy(self.success_probability)
         # the negated comparison also catches a success probability that is nan
         outside = ~((success_probability >= 0) & (success_probability <= 1))
@@ -387,10 +390,10 @@ class BinomialLayer(UnivariateInputLayer):
                 np.where(selected, probabilities, 0.0).sum(axis=1)
             )
         return LayerWithLogProbabilities(
-            TruncatedBinomialLayer.from_binomial_layer(
+            layer=TruncatedBinomialLayer.from_binomial_layer(
                 layer=self, allowed_successes=self.possible_successes() & selected
             ),
-            log_probabilities,
+            log_probabilities=log_probabilities,
         )
 
     def log_conditional_of_value(self, *, value: Any) -> LayerWithLogProbabilities:
@@ -516,7 +519,10 @@ class TruncatedBinomialLayer(BinomialLayer):
         super().validate_own()
         expected_shape = (self.number_of_nodes, len(self.successes))
         if self.allowed_successes.shape != expected_shape:
-            raise ShapeMismatchError(self.allowed_successes.shape, expected_shape)
+            raise ShapeMismatchError(
+                received_shape=self.allowed_successes.shape,
+                expected_shape=expected_shape,
+            )
 
     def possible_successes(self) -> NodeStateMask:
         """

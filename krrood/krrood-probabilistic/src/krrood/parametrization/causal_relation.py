@@ -405,12 +405,12 @@ class CausalRelation(ClassRelation):
         """
         for endpoint in (self.first, self.second):
             if endpoint.name not in node_of:
-                raise UnknownGraphNode(endpoint.name, list(node_of))
+                raise UnknownGraphNode(name=endpoint.name, known_names=list(node_of))
         return GraphEdge(
-            node_of[self.first.name],
-            node_of[self.second.name],
-            self.mark_at_first,
-            self.mark_at_second,
+            first=node_of[self.first.name],
+            second=node_of[self.second.name],
+            mark_at_first=self.mark_at_first,
+            mark_at_second=self.mark_at_second,
         )
 
     def __str__(self):

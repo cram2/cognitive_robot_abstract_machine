@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalCausalCircuit:
     """
     Factory bridging ``RelationalProbabilisticCircuit`` grounding into ``CausalCircuit``
@@ -93,8 +93,10 @@ class RelationalCausalCircuit:
         if len(matches) == 1:
             return matches[0]
         if not matches:
-            raise VariableNotFoundError(path, list(circuit.variables))
-        raise AmbiguousVariablePathError(path, matches)
+            raise VariableNotFoundError(
+                path=path, available_variables=list(circuit.variables)
+            )
+        raise AmbiguousVariablePathError(path=path, matches=matches)
 
     def ground(
         self,

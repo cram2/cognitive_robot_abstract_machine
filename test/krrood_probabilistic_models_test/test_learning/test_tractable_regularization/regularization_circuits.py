@@ -101,14 +101,18 @@ class SharedProductsCase:
         :return: The two products of a letter and a flag node.
         """
         letter = SymbolicLayer(
-            np.full(2, 1, dtype=np.int64),
-            np.arange(3),
-            DenseProbabilityTable(namespace.asarray(np.log(self.letter_probabilities))),
+            node_variables=np.full(2, 1, dtype=np.int64),
+            states=np.arange(3),
+            table=DenseProbabilityTable(
+                log_probabilities=namespace.asarray(np.log(self.letter_probabilities))
+            ),
         )
         flag = SymbolicLayer(
-            np.full(2, 0, dtype=np.int64),
-            np.arange(2),
-            DenseProbabilityTable(namespace.asarray(np.log(self.flag_probabilities))),
+            node_variables=np.full(2, 0, dtype=np.int64),
+            states=np.arange(2),
+            table=DenseProbabilityTable(
+                log_probabilities=namespace.asarray(np.log(self.flag_probabilities))
+            ),
         )
         return ProductLayer.node_wise_product_of([letter, flag])
 
@@ -129,9 +133,9 @@ class SharedProductsCase:
         mixtures = SumLayer.from_entries(
             [products],
             SparseEntries(
-                namespace.asarray(np.log(np.ravel(self.mixture_weights))),
-                np.array([0, 0, 1, 1]),
-                np.array([0, 1, 0, 1]),
+                data=namespace.asarray(np.log(np.ravel(self.mixture_weights))),
+                rows=np.array([0, 0, 1, 1]),
+                columns=np.array([0, 1, 0, 1]),
             ),
             2,
             edge_matrix_type,
@@ -139,14 +143,14 @@ class SharedProductsCase:
         root = SumLayer.from_entries(
             [mixtures, products],
             SparseEntries(
-                namespace.asarray(np.log(self.root_weights)),
-                np.zeros(3, dtype=np.int64),
-                np.array([0, 1, 3]),
+                data=namespace.asarray(np.log(self.root_weights)),
+                rows=np.zeros(3, dtype=np.int64),
+                columns=np.array([0, 1, 3]),
             ),
             1,
             edge_matrix_type,
         )
-        return LayeredProbabilisticCircuit(self.variables, root)
+        return LayeredProbabilisticCircuit(variables=self.variables, root=root)
 
     def rows(self) -> np.ndarray:
         """

@@ -23,7 +23,7 @@ from PySide6.QtGui import QIcon
 from krrood.random_events.product_algebra import SimpleEvent, Event
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ModeWidget(QWidget):
     """
     The Mode page widget of the GUI.
@@ -203,7 +203,7 @@ class ModeWidget(QWidget):
             return
 
         var_widget = VariableConstraintWidget(
-            self.controller.model.variables, self.controller.priors
+            variables=self.controller.model.variables, priors=self.controller.priors
         )
         var_widget.changed.connect(self.update_variable_options)
         var_widget.removed.connect(
@@ -313,7 +313,7 @@ class ModeWidget(QWidget):
 
             # Reusing the existing VariableConstraintWidget for display
             display_widget = VariableConstraintWidget(
-                self.controller.model.variables, self.controller.priors
+                variables=self.controller.model.variables, priors=self.controller.priors
             )
             display_widget.set_constraint(var, restriction)
             display_widget.set_read_only(True)  # Make it read-only

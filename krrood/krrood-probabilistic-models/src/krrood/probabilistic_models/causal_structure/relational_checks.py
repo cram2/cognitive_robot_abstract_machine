@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 # %% one dependence the assumption does not allow
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ExampleToPartDependence:
     """
     An instance attribute that the data says depends on a part attribute even given the
@@ -60,7 +60,7 @@ class ExampleToPartDependence:
 # %% the tables the check reads
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiscretizedPartTables:
     """
     The instance table and one part's table of a relational circuit, cut into levels.
@@ -142,7 +142,7 @@ class DiscretizedPartTables:
         )[0]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditioningAttributes:
     """
     The attributes a test conditions on besides the aggregation statistics.
@@ -159,7 +159,7 @@ class ConditioningAttributes:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartAttributeAdjacency:
     """
     Which attributes of a part the part's own causal graph joins to each other.
@@ -189,7 +189,7 @@ class PartAttributeAdjacency:
             if edge.first in column_of and edge.second in column_of:
                 adjacent_attributes[column_of[edge.first]].add(column_of[edge.second])
                 adjacent_attributes[column_of[edge.second]].add(column_of[edge.first])
-        return cls(dict(adjacent_attributes))
+        return cls(adjacent_attributes=dict(adjacent_attributes))
 
     def adjacent_to(self, part_attribute: str) -> set[str]:
         """
@@ -202,7 +202,7 @@ class PartAttributeAdjacency:
 # %% the check
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExampleToPartCheck:
     """
     Tests every instance attribute against every part attribute given the aggregation
@@ -262,7 +262,10 @@ class ExampleToPartCheck:
         random_state = np.random.default_rng(self.random_seed)
         return [
             ExampleToPartDependence(
-                example_attribute, part_attribute, part_collection, probability
+                example_attribute=example_attribute,
+                part_attribute=part_attribute,
+                part_collection=part_collection,
+                probability=probability,
             )
             for example_attribute in tables.varying_example_attributes
             for part_attribute in tables.varying_part_attributes

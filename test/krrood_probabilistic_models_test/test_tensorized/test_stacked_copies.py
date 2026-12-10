@@ -85,7 +85,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 from krrood.probabilistic_models.utils import MissingDict
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Variables:
     """
     The variables of the circuits and layers of these tests.
@@ -98,7 +98,9 @@ class Variables:
 
 @pytest.fixture
 def variables() -> Variables:
-    return Variables(Continuous(name="x"), Continuous(name="y"), Integer(name="count"))
+    return Variables(
+        x=Continuous(name="x"), y=Continuous(name="y"), count=Integer(name="count")
+    )
 
 
 # %% stacking conditioned copies
@@ -166,7 +168,7 @@ def conditioned_on(
     """
     conditioned = layered_circuit.root.log_conditional_of_point(
         {variables.count: value},
-        StructuralQuery(layered_circuit.variables),
+        StructuralQuery(variables=layered_circuit.variables),
         cache=QueryCache(),
     )
     kept = np.array([variable == variables.x for variable in layered_circuit.variables])
@@ -283,7 +285,9 @@ def gaussian_layer_with_scale(variables: Variables, scale: float) -> GaussianLay
     :return: A layer of one Gaussian over ``x`` with mean zero.
     """
     return GaussianLayer(
-        np.zeros(1, dtype=np.int64), np.zeros(1), np.full(1, np.log(scale))
+        node_variables=np.zeros(1, dtype=np.int64),
+        location=np.zeros(1),
+        log_scale=np.full(1, np.log(scale)),
     )
 
 
@@ -297,11 +301,11 @@ def truncated_gaussian_layer_over(
         bound.
     """
     return TruncatedGaussianLayer(
-        np.zeros(1, dtype=np.int64),
-        np.array([[0.0, upper]]),
-        np.full((1, 2), int(Bound.CLOSED), dtype=np.int64),
-        np.zeros(1),
-        np.zeros(1),
+        node_variables=np.zeros(1, dtype=np.int64),
+        interval=np.array([[0.0, upper]]),
+        bounds=np.full((1, 2), int(Bound.CLOSED), dtype=np.int64),
+        location=np.zeros(1),
+        log_scale=np.zeros(1),
     )
 
 

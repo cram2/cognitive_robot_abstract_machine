@@ -40,7 +40,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RustworkxCircuitBuilder:
     """
     The state of converting the layers of one layered circuit into one rustworkx
@@ -171,6 +171,6 @@ class LayeredCircuitToRustworkxCircuitConverter(
 ):
     @classmethod
     def convert(cls, data: LayeredProbabilisticCircuit) -> ProbabilisticCircuit:
-        builder = RustworkxCircuitBuilder(data.variables)
+        builder = RustworkxCircuitBuilder(variables=data.variables)
         builder.units_of(data.root)
         return builder.circuit

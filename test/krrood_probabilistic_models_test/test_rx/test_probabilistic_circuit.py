@@ -126,7 +126,9 @@ def test_plot_of_a_symbolic_leaf_has_traces():
     circuit = ProbabilisticCircuit()
     circuit.add_node(
         UnivariateDiscreteLeaf(
-            SymbolicDistribution(variable=variable, probabilities=probabilities)
+            distribution=SymbolicDistribution(
+                variable=variable, probabilities=probabilities
+            )
         )
     )
     assert len(go.Figure(circuit.plot(), circuit.plotly_layout()).data) > 0
@@ -138,10 +140,14 @@ def test_plot_of_a_symbolic_leaf_has_traces():
 def test_truncation_to_an_event_outside_one_factor_is_impossible(x, y):
     product = ProductUnit(probabilistic_circuit=ProbabilisticCircuit())
     product.add_subcircuit(
-        UnivariateContinuousLeaf(GaussianDistribution(variable=x, location=1, scale=1))
+        UnivariateContinuousLeaf(
+            distribution=GaussianDistribution(variable=x, location=1, scale=1)
+        )
     )
     product.add_subcircuit(
-        UnivariateContinuousLeaf(GaussianDistribution(variable=y, location=1, scale=1))
+        UnivariateContinuousLeaf(
+            distribution=GaussianDistribution(variable=y, location=1, scale=1)
+        )
     )
     event = SimpleEvent.from_data(
         {

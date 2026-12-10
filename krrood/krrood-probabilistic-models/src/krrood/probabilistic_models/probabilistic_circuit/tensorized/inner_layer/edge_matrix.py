@@ -143,7 +143,7 @@ class RowReduction(Enum):
 # %% sparse entries
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SparseEntries:
     """
     Entries of a two dimensional matrix, as one array per coordinate.
@@ -173,9 +173,9 @@ class SparseEntries:
         :return: All entries of the parts.
         """
         return cls(
-            np.concatenate([part.data for part in parts]),
-            np.concatenate([part.rows for part in parts]),
-            np.concatenate([part.columns for part in parts]),
+            data=np.concatenate([part.data for part in parts]),
+            rows=np.concatenate([part.rows for part in parts]),
+            columns=np.concatenate([part.columns for part in parts]),
         )
 
 
@@ -226,7 +226,7 @@ class EdgePositions:
 # %% edge matrices
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EdgeMatrix(ABC):
     """
     Which entries of the matrix of shape (#nodes, total number of nodes of the child
@@ -368,9 +368,9 @@ class EdgeMatrix(ABC):
             edge of this matrix as its ``k``-th edge.
         """
         return SparseEdgeMatrix(
-            self.columns,
-            self.rows,
-            MatrixShape2D(
+            edge_rows=self.columns,
+            edge_columns=self.rows,
+            matrix_shape=MatrixShape2D(
                 number_of_rows=self.shape.number_of_columns,
                 number_of_columns=self.shape.number_of_rows,
             ),
@@ -440,7 +440,7 @@ class EdgeMatrix(ABC):
         return np.concatenate([values, [padding]])
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SparseEdgeMatrix(EdgeMatrix):
     """
     An edge matrix that stores one value per edge.
@@ -543,7 +543,7 @@ class SparseEdgeMatrix(EdgeMatrix):
         columns: npt.NDArray[np.int64],
         shape: MatrixShape2D,
     ) -> Self:
-        return cls(rows, columns, shape)
+        return cls(edge_rows=rows, edge_columns=columns, matrix_shape=shape)
 
     def stored_values(self, *, entries: SparseEntries, padding: float) -> BackendArray:
         return entries.data
@@ -602,7 +602,7 @@ class SparseEdgeMatrix(EdgeMatrix):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DenseEdgeMatrix(EdgeMatrix):
     """
     An edge matrix that stores a value for every entry of the matrix, edge or not.
@@ -657,7 +657,7 @@ class DenseEdgeMatrix(EdgeMatrix):
         is_edge[
             np.asarray(rows, dtype=np.int64), np.asarray(columns, dtype=np.int64)
         ] = True
-        return cls(is_edge)
+        return cls(is_edge=is_edge)
 
     def stored_values(self, *, entries: SparseEntries, padding: float) -> BackendArray:
         result = np.full(self.shape.to_tuple(), padding)

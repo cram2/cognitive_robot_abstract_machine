@@ -442,7 +442,7 @@ class JointProbabilityTree(
         for index, annotated_variable in enumerate(self.annotated_variables):
             if isinstance(annotated_variable.variable, Continuous):
                 distribution = NygaInduction(
-                    annotated_variable.variable,
+                    variable=annotated_variable.variable,
                     split_penalty_factor=annotated_variable.split_penalty_factor,
                     minimum_samples_per_quantile=annotated_variable.minimum_samples_per_quantile,
                 )

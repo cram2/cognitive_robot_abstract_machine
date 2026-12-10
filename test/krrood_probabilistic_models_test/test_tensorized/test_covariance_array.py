@@ -74,7 +74,7 @@ def test_from_covariances_stacks_single_covariances(matrices):
 
 def test_entries_that_are_no_lower_triangles_are_rejected():
     with pytest.raises(ShapeMismatchError):
-        CovarianceArray(np.zeros((2, 5)))
+        CovarianceArray(lower_triangles=np.zeros((2, 5)))
     with pytest.raises(ShapeMismatchError):
         CovarianceArray.from_matrices(np.zeros((2, 3, 2)))
 

@@ -19,7 +19,7 @@ from typing_extensions import Self
 # %% discretizing a table
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Discretizer(TransformerMixin, BaseEstimator):
     """
     A scikit-learn transformer that turns the columns of a table into a few integer

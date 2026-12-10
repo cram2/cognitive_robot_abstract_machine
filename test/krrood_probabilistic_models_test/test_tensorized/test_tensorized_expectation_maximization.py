@@ -649,11 +649,11 @@ def test_a_circuit_with_a_layer_that_cannot_be_learned_raises():
     """
     with jax.enable_x64(True):
         layer = TruncatedGaussianLayer(
-            np.zeros(1, dtype=np.int64),
-            jnp.array([[0.0, 1.0]]),
-            np.array([[1, 1]], dtype=np.int64),
-            jnp.zeros(1),
-            jnp.zeros(1),
+            node_variables=np.zeros(1, dtype=np.int64),
+            interval=jnp.array([[0.0, 1.0]]),
+            bounds=np.array([[1, 1]], dtype=np.int64),
+            location=jnp.zeros(1),
+            log_scale=jnp.zeros(1),
         )
         with pytest.raises(UnsupportedLayerError):
             JaxExpectationMaximization(layer=layer)

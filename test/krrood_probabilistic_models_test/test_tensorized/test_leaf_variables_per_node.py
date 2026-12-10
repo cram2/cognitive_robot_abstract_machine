@@ -67,10 +67,14 @@ class MixtureOverFourVariables:
         """
         return [
             GaussianLayer(
-                np.zeros(2, dtype=np.int64), np.array([-1.0, 2.0]), np.log([0.5, 1.5])
+                node_variables=np.zeros(2, dtype=np.int64),
+                location=np.array([-1.0, 2.0]),
+                log_scale=np.log([0.5, 1.5]),
             ),
             GaussianLayer(
-                np.ones(2, dtype=np.int64), np.array([0.0, 1.0]), np.log([1.0, 2.0])
+                node_variables=np.ones(2, dtype=np.int64),
+                location=np.array([0.0, 1.0]),
+                log_scale=np.log([1.0, 2.0]),
             ),
         ]
 
@@ -81,14 +85,18 @@ class MixtureOverFourVariables:
         """
         return [
             SymbolicLayer(
-                np.full(2, 2, dtype=np.int64),
-                np.arange(3),
-                DenseProbabilityTable(np.log([[0.2, 0.3, 0.5], [0.6, 0.3, 0.1]])),
+                node_variables=np.full(2, 2, dtype=np.int64),
+                states=np.arange(3),
+                table=DenseProbabilityTable(
+                    log_probabilities=np.log([[0.2, 0.3, 0.5], [0.6, 0.3, 0.1]])
+                ),
             ),
             SymbolicLayer(
-                np.full(2, 3, dtype=np.int64),
-                np.arange(2),
-                DenseProbabilityTable(np.log([[0.9, 0.1], [0.4, 0.6]])),
+                node_variables=np.full(2, 3, dtype=np.int64),
+                states=np.arange(2),
+                table=DenseProbabilityTable(
+                    log_probabilities=np.log([[0.9, 0.1], [0.4, 0.6]])
+                ),
             ),
         ]
 
@@ -101,10 +109,14 @@ class MixtureOverFourVariables:
         """
         root = SumLayer.from_entries(
             [products],
-            SparseEntries(np.log([0.3, 0.7]), np.zeros(2, dtype=int), np.arange(2)),
+            SparseEntries(
+                data=np.log([0.3, 0.7]),
+                rows=np.zeros(2, dtype=int),
+                columns=np.arange(2),
+            ),
             1,
         )
-        return LayeredProbabilisticCircuit(self.variables, root)
+        return LayeredProbabilisticCircuit(variables=self.variables, root=root)
 
     @property
     def separate(self) -> LayeredProbabilisticCircuit:
@@ -128,9 +140,9 @@ class MixtureOverFourVariables:
         ]
         # product i multiplies node i and node 2 + i of both leaf layers
         edges = InnerLayerEdges(
-            np.tile([0, 1], 4),
-            np.repeat([0, 1], 4),
-            np.tile([0, 1, 2, 3], 2),
+            nodes=np.tile([0, 1], 4),
+            child_layer_indices=np.repeat([0, 1], 4),
+            child_nodes=np.tile([0, 1, 2, 3], 2),
         )
         return self.circuit_with_root_over(
             products=ProductLayer.from_edges(leaves, edges, 2)
@@ -201,7 +213,9 @@ def test_a_layer_with_unsorted_node_variables_is_invalid():
     """
     A leaf layer whose nodes are not sorted by variable fails validation.
     """
-    layer = GaussianLayer(np.array([1, 0]), np.zeros(2), np.zeros(2))
+    layer = GaussianLayer(
+        node_variables=np.array([1, 0]), location=np.zeros(2), log_scale=np.zeros(2)
+    )
     with pytest.raises(UnsortedNodeVariablesError):
         layer.validate()
 

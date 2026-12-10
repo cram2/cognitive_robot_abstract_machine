@@ -347,7 +347,7 @@ shape = Symbolic(name="shape", domain=Set.from_iterable(iterable=Shape))
 probabilities = np.array([[2 / 15, 1 / 15, 1 / 5],
                           [1 / 5, 1 / 10, 3 / 10]])
 
-distribution = MultinomialDistribution((color, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, shape), probabilities=probabilities)
 color_event = SimpleEvent.from_data({color: Color.BLUE}).as_composite_set()
 shape_event = SimpleEvent.from_data({shape: (Shape.CIRCLE, Shape.TRIANGLE)}).as_composite_set()
 joint_event = color_event & shape_event
@@ -409,7 +409,7 @@ size = Symbolic(name="size", domain=Set.from_iterable(iterable=Size))
 
 probabilities = np.array([[[2 / 30, 1 / 30, 1 / 10], [0, 0.3, 0.05]],
                           [[1 / 10, 1 / 20, 3 / 20], [ 0.15, 0, 0.,]]])
-distribution = MultinomialDistribution((color, size, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, size, shape), probabilities=probabilities)
 
 small_event = SimpleEvent.from_data({size: Size.SMALL}).as_composite_set()
 p_small = distribution.probability(small_event)

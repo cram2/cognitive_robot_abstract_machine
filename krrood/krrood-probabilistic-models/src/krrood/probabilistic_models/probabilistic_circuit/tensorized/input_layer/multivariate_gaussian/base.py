@@ -68,7 +68,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
     """
     Abstract base class for the input layers of Gaussians over several continuous
@@ -116,10 +116,16 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
     def validate_own(self):
         dimension = self.number_of_scope_variables
         if self.mean.shape != (self.number_of_nodes, dimension):
-            raise ShapeMismatchError(self.mean.shape, (self.number_of_nodes, dimension))
+            raise ShapeMismatchError(
+                received_shape=self.mean.shape,
+                expected_shape=(self.number_of_nodes, dimension),
+            )
         expected = (self.number_of_nodes, dimension * (dimension + 1) // 2)
         if self.covariance.lower_triangles.shape != expected:
-            raise ShapeMismatchError(self.covariance.lower_triangles.shape, expected)
+            raise ShapeMismatchError(
+                received_shape=self.covariance.lower_triangles.shape,
+                expected_shape=expected,
+            )
 
     def values_of_scope(self, events: SampleArray) -> SampleScopeValues:
         """
@@ -156,7 +162,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         :return: The Gaussian of every node, without any hyperrectangle that confines
             it.
         """
-        return MultivariateGaussianArray(self.mean, self.covariance)
+        return MultivariateGaussianArray(mean=self.mean, covariance=self.covariance)
 
     def hyperrectangles_of(
         self, event: SimpleEvent, variables: SortedSet
@@ -301,7 +307,8 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         """
         if not hyperrectangles:
             return LayerWithLogProbabilities(
-                copy.deepcopy(self), np.full(self.number_of_nodes, -np.inf)
+                layer=copy.deepcopy(self),
+                log_probabilities=np.full(self.number_of_nodes, -np.inf),
             )
         pieces = [
             self.log_truncated_of_hyperrectangle(hyperrectangle)
@@ -372,8 +379,10 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         layers = [piece.layer for piece in truncated]
         return query.log_probabilities.record(
             LayerWithLogProbabilities(
-                type(layers[0]).concatenate(layers=layers),
-                np.concatenate([piece.log_probabilities for piece in truncated]),
+                layer=type(layers[0]).concatenate(layers=layers),
+                log_probabilities=np.concatenate(
+                    [piece.log_probabilities for piece in truncated]
+                ),
             )
         )
 
@@ -398,7 +407,8 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         if len(fixed) == 0:
             return query.log_probabilities.record(
                 LayerWithLogProbabilities(
-                    copy.deepcopy(self), np.zeros(self.number_of_nodes)
+                    layer=copy.deepcopy(self),
+                    log_probabilities=np.zeros(self.number_of_nodes),
                 )
             )
 
@@ -408,17 +418,19 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
         point_masses = [
             DiracDeltaLayer(
-                np.full(self.number_of_nodes, self.scope[position], dtype=np.int64),
-                np.full(self.number_of_nodes, value),
-                np.ones(self.number_of_nodes),
+                node_variables=np.full(
+                    self.number_of_nodes, self.scope[position], dtype=np.int64
+                ),
+                location=np.full(self.number_of_nodes, value),
+                density_cap=np.ones(self.number_of_nodes),
             )
             for position, value in zip(fixed, values)
         ]
         factors = point_masses if len(free) == 0 else [conditioned.layer] + point_masses
         return query.log_probabilities.record(
             LayerWithLogProbabilities(
-                ProductLayer.node_wise_product_of(factors),
-                conditioned.log_probabilities,
+                layer=ProductLayer.node_wise_product_of(factors),
+                log_probabilities=conditioned.log_probabilities,
             )
         )
 

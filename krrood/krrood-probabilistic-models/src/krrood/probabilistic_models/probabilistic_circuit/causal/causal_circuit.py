@@ -39,7 +39,7 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.exceptions import 
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MarginalDeterminismTreeNode(NodeMixin):
     """
     One node of a Marginal Determinism Variable Tree.
@@ -61,7 +61,9 @@ class MarginalDeterminismTreeNode(NodeMixin):
     """
 
     variables: set[Variable]
-    """All Variables in this node's subtree."""
+    """
+    All Variables in this node's subtree.
+    """
 
     query_set: set[Variable] = field(default=None)
     """
@@ -168,7 +170,7 @@ class MarginalDeterminismTreeNode(NodeMixin):
         return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FailureDiagnosisResult:
     """
     Result of identifying which cause Variable is most responsible for an observed
@@ -273,7 +275,7 @@ class FailureDiagnosisResult:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SupportRegion:
     """
     One support region of a variable (or several jointly), with its probability under
@@ -291,7 +293,7 @@ class SupportRegion:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
     """
     A circuit that answers what the effect's distribution becomes when the cause is
@@ -343,7 +345,10 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :returns: A new CausalCircuit wrapping the provided circuit and tree.
         """
         return cls(
-            circuit, marginal_determinism_tree, causal_variables, effect_variables
+            probabilistic_circuit=circuit,
+            marginal_determinism_tree=marginal_determinism_tree,
+            causal_variables=causal_variables,
+            effect_variables=effect_variables,
         )
 
     def _check_query_variables_exist(
@@ -748,7 +753,9 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                 region_event.fill_missing_variables_pure(variables=circuit.variables)
             )
             if probability > 0.0:
-                regions.append(SupportRegion(region_event, float(probability)))
+                regions.append(
+                    SupportRegion(event=region_event, probability=float(probability))
+                )
         return regions
 
     def number_of_regions_of(self, variable: Variable) -> int:
@@ -794,7 +801,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                 )
                 if probability > 0.0:
                     regions_by_value[value] = SupportRegion(
-                        region_event, float(probability)
+                        event=region_event, probability=float(probability)
                     )
         return [regions_by_value[value] for value in sorted(regions_by_value)]
 
@@ -889,7 +896,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                 )
                 if probability > 0.0:
                     regions_by_values[combination] = SupportRegion(
-                        region_event, float(probability)
+                        event=region_event, probability=float(probability)
                     )
         return [regions_by_values[values] for values in sorted(regions_by_values)]
 

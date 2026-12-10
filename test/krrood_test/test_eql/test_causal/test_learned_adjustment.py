@@ -162,7 +162,11 @@ def summer_structures(edges: list[FieldEdge]) -> dict[type, LearnedCausalStructu
         )
         for summer_field in fields(SummerDay)
     ]
-    return {SummerDay: LearnedCausalStructure(relations, nodes, summer_rows())}
+    return {
+        SummerDay: LearnedCausalStructure(
+            relations=relations, nodes=nodes, training_rows=summer_rows()
+        )
+    }
 
 
 def true_summer_edges() -> list[FieldEdge]:
@@ -427,10 +431,12 @@ def test_derived_count_survives_the_relational_trim(fitted_circuit, scenario, re
     [x] = parameters.search_cause_variables
     [y] = parameters.effect_variables_from_causes_effect
     learner = RelationalCausalStructureLearner(
-        ClassDiagram(
+        class_diagram=ClassDiagram(
             classes=[SceneRoom, SceneObject, KRROODPosition, KRROODOrientation]
         ),
-        FixedEdgesLearner(parent_names={x.name: [count.name], y.name: [count.name]}),
+        learner=FixedEdgesLearner(
+            parent_names={x.name: [count.name], y.name: [count.name]}
+        ),
     )
     backend = ProbabilisticBackend(
         causal_structures={SceneRoom: learner.learn(circuit, list(scenario))}

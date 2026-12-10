@@ -42,7 +42,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 from krrood.probabilistic_models.utils import MissingDict
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StepMixModel(GaussianMixtureLearningMethod):
     """
     Fits continuous, symbolic and integer variables with a :class:`StepMix` mixture.
@@ -103,14 +103,16 @@ class StepMixModel(GaussianMixtureLearningMethod):
             outcomes.append(keys)
 
         measurement = Measurement(
-            (
+            gaussian=(
                 GaussianBlock(
-                    continuous, self.covariance_type, self.covariance_regularization
+                    variables=continuous,
+                    covariance_type=self.covariance_type,
+                    covariance_regularization=self.covariance_regularization,
                 )
                 if continuous
                 else None
             ),
-            [CategoricalBlock(variable) for variable in discrete],
+            categorical=[CategoricalBlock(variable=variable) for variable in discrete],
         )
 
         # StepMix keeps the outcomes it saw in a previous fit, so refit a fresh copy

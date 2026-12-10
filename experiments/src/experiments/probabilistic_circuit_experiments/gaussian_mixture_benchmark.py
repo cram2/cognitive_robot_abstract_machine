@@ -118,9 +118,10 @@ class Dataset(enum.StrEnum):
         mixture = (
             Method.GAUSSIAN_MIXTURE if self.symbolic_column is None else Method.STEPMIX
         )
-        return [MixtureSetting(mixture, components) for components in (1, 3, 5, 10)] + [
-            TreeSetting(share) for share in (0.2, 0.1, 0.05, 0.02)
-        ]
+        return [
+            MixtureSetting(mixture=mixture, number_of_components=components)
+            for components in (1, 3, 5, 10)
+        ] + [TreeSetting(minimum_leaf_share=share) for share in (0.2, 0.1, 0.05, 0.02)]
 
 
 def standardized(features: pd.DataFrame) -> pd.DataFrame:
@@ -152,7 +153,7 @@ class Method(enum.Enum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Setting(ABC):
     """
     One configuration of a method.
@@ -172,7 +173,7 @@ class Setting(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MixtureSetting(Setting):
     """
     A Gaussian mixture with a number of components.
@@ -201,7 +202,7 @@ class MixtureSetting(Setting):
         return f"{self.number_of_components} components"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TreeSetting(Setting):
     """
     A joint probability tree with a minimum share of the rows in each leaf.
@@ -223,7 +224,7 @@ class TreeSetting(Setting):
         return f"leaves of at least {self.minimum_leaf_share:.0%} of the rows"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureBenchmarkResult(ExperimentResult):
     """
     One configuration of a method, fitted on one dataset.

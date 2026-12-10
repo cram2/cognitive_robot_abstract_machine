@@ -351,7 +351,7 @@ def test_aligned_units_pair_every_unit_of_both_columns():
 
     aligned_units = list(progressive_circuit.aligned_units(column, earlier_column))
 
-    assert aligned_units[0] == AlignedUnits(column.root, earlier_column.root)
+    assert aligned_units[0] == AlignedUnits(left=column.root, right=earlier_column.root)
     assert {aligned.left for aligned in aligned_units} == progressive_circuit.units_of(
         column
     )
@@ -433,7 +433,7 @@ def test_learnable_units_are_column_units():
     column_units = progressive_circuit.units_of(column)
 
     learnable_units = ProgressiveExpectationMaximization(
-        progressive_circuit
+        progressive_circuit=progressive_circuit
     ).learnable_units(column)
 
     assert learnable_units.sum_units == {
@@ -451,7 +451,9 @@ def test_learn_fits_gaussian_leaf_to_data_of_single_column():
     column = progressive_circuit.add_column(task_name="task-a")
     data = np.random.default_rng(42).normal(loc=5.0, scale=0.5, size=(100, 1))
 
-    ProgressiveExpectationMaximization(progressive_circuit).learn(data, column)
+    ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
+        data, column
+    )
 
     [gaussian_leaf] = _gaussian_leaves(progressive_circuit, column)
     assert gaussian_leaf.distribution.location == pytest.approx(np.mean(data))
@@ -471,7 +473,8 @@ def test_learn_floors_gaussian_variance_at_minimum_gaussian_variance():
         regularization=MaximizationRegularization(minimum_gaussian_variance=0.25)
     )
     learner = ProgressiveExpectationMaximization(
-        progressive_circuit, expectation_maximization=expectation_maximization
+        progressive_circuit=progressive_circuit,
+        expectation_maximization=expectation_maximization,
     )
 
     learner.learn(np.full((10, 1), 3.0), column)
@@ -498,7 +501,9 @@ def test_learn_fits_symbolic_leaf_to_data_of_single_column():
     column = progressive_circuit.add_column(task_name="task-a")
     data = np.array([[Color.RED], [Color.RED], [Color.BLUE], [Color.RED]])
 
-    ProgressiveExpectationMaximization(progressive_circuit).learn(data, column)
+    ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
+        data, column
+    )
 
     [symbolic_leaf] = progressive_circuit.units_of(column)
     assert symbolic_leaf.distribution.probabilities[hash(Color.RED)] == pytest.approx(
@@ -513,9 +518,9 @@ def test_learn_increases_likelihood():
     column = progressive_circuit.add_column(task_name="task-a")
     data = np.random.default_rng(42).normal(loc=5.0, scale=0.5, size=(100, 2))
 
-    history = ProgressiveExpectationMaximization(progressive_circuit).learn(
-        data, column, iterations=5
-    )
+    history = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    ).learn(data, column, iterations=5)
 
     assert len(history) == 5
     assert history[-1] > history[0]
@@ -525,7 +530,9 @@ def test_learning_new_column_leaves_earlier_column_unchanged():
     progressive_circuit = ProgressiveProbabilisticCircuit(
         template=_make_mixture_template("x", "y")
     )
-    learner = ProgressiveExpectationMaximization(progressive_circuit)
+    learner = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    )
     random = np.random.default_rng(0)
     earlier_data = random.normal(loc=0.0, scale=1.0, size=(50, 2))
     earlier_column = progressive_circuit.add_column(task_name="task-a")
@@ -551,7 +558,9 @@ def test_learning_new_column_reuses_earlier_column_that_explains_data():
     progressive_circuit = ProgressiveProbabilisticCircuit(
         template=_make_mixture_template("x", "y")
     )
-    learner = ProgressiveExpectationMaximization(progressive_circuit)
+    learner = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    )
     data = np.random.default_rng(0).normal(loc=5.0, scale=0.5, size=(100, 2))
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     learner.learn(data, earlier_column, iterations=5)
@@ -574,7 +583,9 @@ def test_learning_new_column_trains_it_as_only_model_of_its_task():
     progressive_circuit = ProgressiveProbabilisticCircuit(
         template=_make_mixture_template("x", "y")
     )
-    learner = ProgressiveExpectationMaximization(progressive_circuit)
+    learner = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    )
     random = np.random.default_rng(0)
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     learner.learn(random.normal(size=(50, 2)), earlier_column, iterations=3)
@@ -594,7 +605,9 @@ def test_learn_sets_sample_count_to_rows_of_last_call():
         template=_make_factorized_template("x")
     )
     column = progressive_circuit.add_column(task_name="task-a")
-    learner = ProgressiveExpectationMaximization(progressive_circuit)
+    learner = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    )
     random = np.random.default_rng(0)
     first_data = random.normal(size=(30, 1))
     second_data = random.normal(size=(20, 1))
@@ -609,7 +622,9 @@ def test_learn_weights_root_edges_by_share_of_samples():
     progressive_circuit = ProgressiveProbabilisticCircuit(
         template=_make_mixture_template("x", "y")
     )
-    learner = ProgressiveExpectationMaximization(progressive_circuit)
+    learner = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    )
     random = np.random.default_rng(0)
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     learner.learn(random.normal(size=(30, 2)), earlier_column, iterations=3)
@@ -631,7 +646,7 @@ def test_add_column_gives_unlearned_column_no_root_weight():
         template=_make_mixture_template("x", "y")
     )
     earlier_column = progressive_circuit.add_column(task_name="task-a")
-    ProgressiveExpectationMaximization(progressive_circuit).learn(
+    ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
         np.random.default_rng(0).normal(size=(30, 2)), earlier_column
     )
 
@@ -671,7 +686,9 @@ def test_adding_unlearned_column_leaves_likelihood_of_circuit_unchanged():
     )
     data = np.random.default_rng(0).normal(size=(30, 2))
     earlier_column = progressive_circuit.add_column(task_name="task-a")
-    ProgressiveExpectationMaximization(progressive_circuit).learn(data, earlier_column)
+    ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
+        data, earlier_column
+    )
     likelihood_before = progressive_circuit.circuit.log_likelihood(events=data)
 
     progressive_circuit.add_column(task_name="task-b")
@@ -687,9 +704,9 @@ def test_learn_rejects_unregistered_column():
     unregistered_column = CircuitColumn(task_name="ghost", root=template.root)
 
     with pytest.raises(UnregisteredColumnError):
-        ProgressiveExpectationMaximization(progressive_circuit).learn(
-            np.array([[1.0]]), unregistered_column
-        )
+        ProgressiveExpectationMaximization(
+            progressive_circuit=progressive_circuit
+        ).learn(np.array([[1.0]]), unregistered_column)
 
 
 def test_learn_rejects_unsupported_leaf_distribution():
@@ -704,9 +721,9 @@ def test_learn_rejects_unsupported_leaf_distribution():
     column = progressive_circuit.add_column(task_name="task-a")
 
     with pytest.raises(UnsupportedLeafDistributionError):
-        ProgressiveExpectationMaximization(progressive_circuit).learn(
-            np.array([[0.5]]), column
-        )
+        ProgressiveExpectationMaximization(
+            progressive_circuit=progressive_circuit
+        ).learn(np.array([[0.5]]), column)
 
 
 def test_learn_rejects_truncated_gaussian_leaf():
@@ -722,9 +739,9 @@ def test_learn_rejects_truncated_gaussian_leaf():
     column = progressive_circuit.add_column(task_name="task-a")
 
     with pytest.raises(UnsupportedLeafDistributionError) as error:
-        ProgressiveExpectationMaximization(progressive_circuit).learn(
-            np.array([[0.5]]), column
-        )
+        ProgressiveExpectationMaximization(
+            progressive_circuit=progressive_circuit
+        ).learn(np.array([[0.5]]), column)
 
     assert error.value.distribution == truncated_gaussian
 
@@ -735,9 +752,9 @@ def test_learn_returns_empty_history_for_empty_data():
     )
     column = progressive_circuit.add_column(task_name="task-a")
 
-    history = ProgressiveExpectationMaximization(progressive_circuit).learn(
-        np.empty((0, 1)), column
-    )
+    history = ProgressiveExpectationMaximization(
+        progressive_circuit=progressive_circuit
+    ).learn(np.empty((0, 1)), column)
 
     assert history == []
 

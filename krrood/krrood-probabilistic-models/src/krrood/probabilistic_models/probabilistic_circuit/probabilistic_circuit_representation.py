@@ -37,7 +37,7 @@ The representation a circuit is read from and answered in.
 # %% what the mixtures of a circuit look like
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnnormalizedMixture(Generic[NodeType], SubClassSafeGeneric):
     """
     A mixture of a circuit whose component weights do not sum to one.
@@ -54,7 +54,7 @@ class UnnormalizedMixture(Generic[NodeType], SubClassSafeGeneric):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MixtureOverVariable(Generic[NodeType], SubClassSafeGeneric):
     """
     One mixture of a circuit, seen through one variable it models.
@@ -79,7 +79,7 @@ class MixtureOverVariable(Generic[NodeType], SubClassSafeGeneric):
 # %% the representation
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ProbabilisticCircuitRepresentation(
     ProbabilisticModel, Generic[NodeType], SubClassSafeGeneric, ABC
 ):
@@ -108,9 +108,13 @@ class ProbabilisticCircuitRepresentation(
             same variables.
         """
         if not components:
-            raise EmptyCompositionError(ProbabilisticCircuitRepresentation.mixture_of)
+            raise EmptyCompositionError(
+                composition=ProbabilisticCircuitRepresentation.mixture_of
+            )
         if len(log_weights) != len(components):
-            raise NumberOfWeightsMismatchError(len(log_weights), len(components))
+            raise NumberOfWeightsMismatchError(
+                number_of_weights=len(log_weights), number_of_components=len(components)
+            )
         variables_per_component = [
             list(component.variables) for component in components
         ]
@@ -118,7 +122,9 @@ class ProbabilisticCircuitRepresentation(
             variables != variables_per_component[0]
             for variables in variables_per_component[1:]
         ):
-            raise MixtureOverDifferentVariablesError(variables_per_component)
+            raise MixtureOverDifferentVariablesError(
+                variables_per_component=variables_per_component
+            )
 
     @staticmethod
     def validate_product(
@@ -133,14 +139,16 @@ class ProbabilisticCircuitRepresentation(
             variable.
         """
         if not factors:
-            raise EmptyCompositionError(ProbabilisticCircuitRepresentation.product_of)
+            raise EmptyCompositionError(
+                composition=ProbabilisticCircuitRepresentation.product_of
+            )
         seen = SortedSet()
         shared = SortedSet()
         for factor in factors:
             shared |= seen & SortedSet(factor.variables)
             seen |= SortedSet(factor.variables)
         if shared:
-            raise ProductOverSharedVariablesError(list(shared))
+            raise ProductOverSharedVariablesError(shared_variables=list(shared))
 
     @classmethod
     @abstractmethod

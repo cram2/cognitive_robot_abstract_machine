@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 # %% stacked layers
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StackedLayer:
     """
     A layer that holds the nodes of every copy of one layer.
@@ -60,7 +60,7 @@ class StackedLayer:
         :param layer: A layer that every copy has unchanged.
         :return: The layer, shared by all copies.
         """
-        return cls(layer, layer.number_of_nodes, True)
+        return cls(layer=layer, nodes_per_copy=layer.number_of_nodes, is_shared=True)
 
     def nodes_of_copy(self, copy: int | NodeIndices, nodes: NodeIndices) -> NodeIndices:
         """
@@ -81,7 +81,11 @@ class StackedLayer:
         first = copies[0]
         if all(copy.has_equal_parameters(other=first) for copy in copies[1:]):
             return cls.shared(first)
-        return cls(type(first).concatenate(layers=copies), first.number_of_nodes, False)
+        return cls(
+            layer=type(first).concatenate(layers=copies),
+            nodes_per_copy=first.number_of_nodes,
+            is_shared=False,
+        )
 
     @classmethod
     def of_inner_layer_copies(
@@ -106,14 +110,16 @@ class StackedLayer:
 
         edges = [copy.inner_layer_edges for copy in copies]
         stacked_edges = InnerLayerEdges(
-            np.concatenate(
+            nodes=np.concatenate(
                 [
                     copy_edges.nodes + index * first.number_of_nodes
                     for index, copy_edges in enumerate(edges)
                 ]
             ),
-            np.concatenate([copy_edges.child_layer_indices for copy_edges in edges]),
-            np.concatenate(
+            child_layer_indices=np.concatenate(
+                [copy_edges.child_layer_indices for copy_edges in edges]
+            ),
+            child_nodes=np.concatenate(
                 [
                     cls.child_nodes_of_copy(index, copy_edges, stacked_child_layers)
                     for index, copy_edges in enumerate(edges)
@@ -123,7 +129,7 @@ class StackedLayer:
         layer = first.with_edges(
             [child.layer for child in stacked_child_layers], stacked_edges, copies
         )
-        return cls(layer, first.number_of_nodes, False)
+        return cls(layer=layer, nodes_per_copy=first.number_of_nodes, is_shared=False)
 
     @staticmethod
     def child_nodes_of_copy(
@@ -145,7 +151,7 @@ class StackedLayer:
 # %% stacking
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AlignedCopiesStacker:
     """
     Stacks copies of one layer graph into one layer graph whose layers hold the nodes of
@@ -192,7 +198,7 @@ class AlignedCopiesStacker:
             or len(copy.child_layers) != len(first.child_layers)
             for copy in copies
         ):
-            raise CopiesNotAlignedError(tuple(copies), path)
+            raise CopiesNotAlignedError(copies=tuple(copies), path=path)
         stacked_child_layers = [
             self.stack([copy.child_layers[index] for copy in copies], (*path, index))
             for index in range(len(first.child_layers))

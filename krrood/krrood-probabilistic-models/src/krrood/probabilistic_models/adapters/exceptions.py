@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CannotConvertError(ProbabilisticModelException):
     """
     Raised when no converter handles an object.
@@ -30,7 +30,7 @@ class CannotConvertError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoConversionPathError(ProbabilisticModelException):
     """
     Raised when no chain of converters leads from the representation of a circuit to the

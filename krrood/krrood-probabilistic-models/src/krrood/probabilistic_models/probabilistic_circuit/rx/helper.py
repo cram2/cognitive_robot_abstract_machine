@@ -61,7 +61,7 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
     if not event_compatible_for_truncation_with_singletons(
         simple_event.as_composite_set()
     ):
-        raise EventMixesPointsAndIntervalsError(simple_event)
+        raise EventMixesPointsAndIntervalsError(event=simple_event)
 
     # initialize the root of the circuit
     result = ProbabilisticCircuit()
@@ -82,7 +82,9 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                         variable=variable, location=assignment_.lower, density_cap=1.0
                     )
                     distribution.add_subcircuit(
-                        UnivariateContinuousLeaf(dirac, probabilistic_circuit=result),
+                        UnivariateContinuousLeaf(
+                            distribution=dirac, probabilistic_circuit=result
+                        ),
                         0.0,
                     )
             else:
@@ -91,7 +93,9 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                         variable=variable, interval=assignment_
                     )
                     distribution.add_subcircuit(
-                        UnivariateContinuousLeaf(uniform, probabilistic_circuit=result),
+                        UnivariateContinuousLeaf(
+                            distribution=uniform, probabilistic_circuit=result
+                        ),
                         -uniform.log_probability_density_function_value(),
                     )
             distribution.normalize()
@@ -109,7 +113,7 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                 ),
             )
             distribution = UnivariateDiscreteLeaf(
-                distribution, probabilistic_circuit=result
+                distribution=distribution, probabilistic_circuit=result
             )
 
         # create uniform distribution for integer variables
@@ -125,7 +129,7 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                 ),
             )
             distribution = UnivariateDiscreteLeaf(
-                distribution, probabilistic_circuit=result
+                distribution=distribution, probabilistic_circuit=result
             )
 
         else:

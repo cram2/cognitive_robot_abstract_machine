@@ -42,7 +42,7 @@ from krrood.probabilistic_models.query_results import (
 # %% the covariance matrix
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Covariance:
     """
     A covariance matrix.
@@ -69,7 +69,9 @@ class Covariance:
         """
         entries = self.dimension * (self.dimension + 1) // 2
         if self.lower_triangle.shape != (entries,):
-            raise ShapeMismatchError(self.lower_triangle.shape, (entries,))
+            raise ShapeMismatchError(
+                received_shape=self.lower_triangle.shape, expected_shape=(entries,)
+            )
 
     @classmethod
     def from_matrix(cls, matrix: npt.ArrayLike) -> Self:
@@ -82,7 +84,9 @@ class Covariance:
         matrix = np.atleast_2d(np.asarray(matrix, dtype=float))
         dimension = len(matrix)
         if matrix.shape != (dimension, dimension):
-            raise ShapeMismatchError(matrix.shape, (dimension, dimension))
+            raise ShapeMismatchError(
+                received_shape=matrix.shape, expected_shape=(dimension, dimension)
+            )
         return cls(lower_triangle=matrix[np.tril_indices(dimension)])
 
     @property
@@ -142,7 +146,7 @@ class Covariance:
 # %% a Gaussian over several variables at once
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     """
     A multivariate Gaussian distribution over continuous random variables.
@@ -184,11 +188,13 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         """
         amount = len(self.variables)
         if self.mean.shape != (amount,):
-            raise ShapeMismatchError(self.mean.shape, (amount,))
+            raise ShapeMismatchError(
+                received_shape=self.mean.shape, expected_shape=(amount,)
+            )
         if self.covariance.dimension != amount:
             raise ShapeMismatchError(
-                (self.covariance.dimension, self.covariance.dimension),
-                (amount, amount),
+                received_shape=(self.covariance.dimension, self.covariance.dimension),
+                expected_shape=(amount, amount),
             )
 
     @property
@@ -292,7 +298,10 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
             }
         ).as_composite_set()
         return LogMode(
-            mode, float(self.log_likelihood(events=self.mean.reshape(1, -1))[0])
+            event=mode,
+            log_likelihood=float(
+                self.log_likelihood(events=self.mean.reshape(1, -1))[0]
+            ),
         )
 
     # %% reading fewer variables
@@ -357,10 +366,10 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         )
 
         return LogConditioning(
-            self._conditional_over_variable_indices(
+            distribution=self._conditional_over_variable_indices(
                 free_indices, fixed_indices, fixed_at
             ),
-            log_density,
+            log_likelihood=log_density,
         )
 
     def _conditional_over_variable_indices(
@@ -446,8 +455,10 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         if probability == 0.0:
             return LogTruncation.impossible()
         return LogTruncation(
-            TruncatedMultivariateGaussianDistribution(untruncated=self, box=box),
-            math.log(probability),
+            distribution=TruncatedMultivariateGaussianDistribution(
+                untruncated=self, box=box
+            ),
+            log_probability=math.log(probability),
         )
 
     # %% moments

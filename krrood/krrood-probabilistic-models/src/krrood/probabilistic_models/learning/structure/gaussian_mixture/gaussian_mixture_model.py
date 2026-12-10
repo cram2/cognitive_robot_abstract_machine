@@ -26,7 +26,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureModel(GaussianMixtureLearningMethod):
     """
     Fits continuous variables with a scikit-learn :class:`GaussianMixture`.
@@ -50,7 +50,7 @@ class GaussianMixtureModel(GaussianMixtureLearningMethod):
             variable for variable in variables if not isinstance(variable, Continuous)
         ]
         if non_continuous:
-            raise NonContinuousVariableError(non_continuous)
+            raise NonContinuousVariableError(variables=non_continuous)
         self.model.fit(self._continuous_values(data, variables))
         return self.to_probabilistic_circuit(variables)
 

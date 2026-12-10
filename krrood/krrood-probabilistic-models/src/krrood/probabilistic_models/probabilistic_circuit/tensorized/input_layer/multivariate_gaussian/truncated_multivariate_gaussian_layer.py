@@ -59,7 +59,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclasses.dataclass(eq=False, repr=False)
+@dataclasses.dataclass(eq=False, repr=False, kw_only=True)
 class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
     """
     A layer of Gaussians over several continuous variables, each confined to a
@@ -104,12 +104,19 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         super().validate_own()
         expected = (self.number_of_nodes, self.number_of_scope_variables, 2)
         if self.hyperrectangles.interval.shape != expected:
-            raise ShapeMismatchError(self.hyperrectangles.interval.shape, expected)
+            raise ShapeMismatchError(
+                received_shape=self.hyperrectangles.interval.shape,
+                expected_shape=expected,
+            )
         if self.hyperrectangles.bounds.shape != expected:
-            raise ShapeMismatchError(self.hyperrectangles.bounds.shape, expected)
+            raise ShapeMismatchError(
+                received_shape=self.hyperrectangles.bounds.shape,
+                expected_shape=expected,
+            )
         if self.log_normalizing_constant.shape != (self.number_of_nodes,):
             raise ShapeMismatchError(
-                self.log_normalizing_constant.shape, (self.number_of_nodes,)
+                received_shape=self.log_normalizing_constant.shape,
+                expected_shape=(self.number_of_nodes,),
             )
 
     def node_distribution(
@@ -361,12 +368,12 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             mean=self.mean.copy(),
             covariance=self.covariance.copy(),
             hyperrectangles=HyperrectangleArray(
-                np.where(
+                interval=np.where(
                     alive[:, None, None],
                     intersection.interval,
                     self.hyperrectangles.interval,
                 ),
-                np.where(
+                bounds=np.where(
                     alive[:, None, None],
                     intersection.bounds,
                     self.hyperrectangles.bounds,
@@ -377,7 +384,8 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             ),
         )
         return LayerWithLogProbabilities(
-            truncated, log_normalizing_constant - self.log_normalizing_constant
+            layer=truncated,
+            log_probabilities=log_normalizing_constant - self.log_normalizing_constant,
         )
 
     def log_conditional_of_values(
@@ -390,8 +398,10 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         log_density = gaussians.marginal(fixed).log_density(values[None, :])[0]
         if len(free) == 0:
             return LayerWithLogProbabilities(
-                copy.deepcopy(self),
-                np.where(inside, log_density - self.log_normalizing_constant, -np.inf),
+                layer=copy.deepcopy(self),
+                log_probabilities=np.where(
+                    inside, log_density - self.log_normalizing_constant, -np.inf
+                ),
             )
 
         conditionals = gaussians.conditional(fixed, free, values)
@@ -409,8 +419,8 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             log_normalizing_constant=np.where(alive, log_probability_of_slice, 0.0),
         )
         return LayerWithLogProbabilities(
-            conditioned,
-            np.where(
+            layer=conditioned,
+            log_probabilities=np.where(
                 alive,
                 log_density + log_probability_of_slice - self.log_normalizing_constant,
                 -np.inf,
@@ -420,7 +430,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
     def marginal_over(self, positions: NodeIndices) -> Layer:
         # the marginal of a Gaussian confined to a hyperrectangle is not a Gaussian
         # confined to a hyperrectangle
-        raise NoClosedFormError(type(self), type(self).marginal)
+        raise NoClosedFormError(asked_type=type(self), query=type(self).marginal)
 
     def reorder_scope(self, order: NodeIndices):
         super().reorder_scope(order)

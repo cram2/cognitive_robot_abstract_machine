@@ -54,7 +54,7 @@ from .array_backend_comparison import assert_result_of_backend_equals
 # %% a circuit built with the arrays of a backend
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MixtureOfProductsCase:
     """
     A circuit over two variables whose root mixes two mixtures of products and one of
@@ -92,14 +92,14 @@ class MixtureOfProductsCase:
         :return: The circuit with every parameter an array of that namespace.
         """
         leaf_x = GaussianLayer(
-            np.zeros(2, dtype=np.int64),
-            namespace.asarray([-1.0, 2.0]),
-            namespace.asarray(np.log([0.5, 1.5])),
+            node_variables=np.zeros(2, dtype=np.int64),
+            location=namespace.asarray([-1.0, 2.0]),
+            log_scale=namespace.asarray(np.log([0.5, 1.5])),
         )
         leaf_y = GaussianLayer(
-            np.full(2, 1, dtype=np.int64),
-            namespace.asarray([0.0, 1.0]),
-            namespace.asarray(np.log([1.0, 2.0])),
+            node_variables=np.full(2, 1, dtype=np.int64),
+            location=namespace.asarray([0.0, 1.0]),
+            log_scale=namespace.asarray(np.log([1.0, 2.0])),
         )
         products = ProductLayer.node_wise_product_of([leaf_x, leaf_y])
         products.store_edges_as(edge_matrix_type)
@@ -107,9 +107,9 @@ class MixtureOfProductsCase:
         mixtures = SumLayer.from_entries(
             [products],
             SparseEntries(
-                namespace.asarray(np.log([0.3, 0.7, 1.0])),
-                np.array([0, 0, 1]),
-                np.array([0, 1, 1]),
+                data=namespace.asarray(np.log([0.3, 0.7, 1.0])),
+                rows=np.array([0, 0, 1]),
+                columns=np.array([0, 1, 1]),
             ),
             2,
             edge_matrix_type,
@@ -117,14 +117,14 @@ class MixtureOfProductsCase:
         root = SumLayer.from_entries(
             [mixtures, products],
             SparseEntries(
-                namespace.asarray(np.log([1.0, 0.4, 0.6])),
-                np.array([0, 0, 0]),
-                np.array([0, 1, 2]),
+                data=namespace.asarray(np.log([1.0, 0.4, 0.6])),
+                rows=np.array([0, 0, 0]),
+                columns=np.array([0, 1, 2]),
             ),
             1,
             edge_matrix_type,
         )
-        return LayeredProbabilisticCircuit(self.variables, root)
+        return LayeredProbabilisticCircuit(variables=self.variables, root=root)
 
     def events(self, namespace: ModuleType) -> Any:
         """
@@ -433,7 +433,9 @@ def test_reduce_weighted_child_values_by_row_on_every_backend(
     edge_values = np.array([0.3, -0.7, 1.1, 0.2, -0.4, 0.9])
     stored = edges.stored_values(
         entries=SparseEntries(
-            array_backend.asarray(edge_values), uneven_rows.rows, uneven_rows.columns
+            data=array_backend.asarray(edge_values),
+            rows=uneven_rows.rows,
+            columns=uneven_rows.columns,
         ),
         padding=0.0,
     )

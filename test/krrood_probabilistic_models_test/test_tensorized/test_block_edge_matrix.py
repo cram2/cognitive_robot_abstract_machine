@@ -34,7 +34,7 @@ def rows_of_two_blocks_and_a_row_without_edges() -> SparseEntries:
     """
     rows = np.array([3, 0, 4, 1, 1, 4, 0, 3, 1, 4])
     columns = np.array([2, 1, 0, 3, 0, 4, 2, 1, 4, 3])
-    return SparseEntries(np.arange(10.0), rows, columns)
+    return SparseEntries(data=np.arange(10.0), rows=rows, columns=columns)
 
 
 def test_rows_with_the_same_columns_form_one_block(
@@ -193,7 +193,9 @@ def test_block_reduction_of_child_values_is_the_sparse_reduction(
             rows=block.rows, columns=block.columns, shape=block.shape
         )
         edge_entries = SparseEntries(
-            generator.normal(size=block.number_of_edges), block.rows, block.columns
+            data=generator.normal(size=block.number_of_edges),
+            rows=block.rows,
+            columns=block.columns,
         )
         values = generator.normal(size=(3, block.shape.number_of_columns))
         results = [
@@ -392,7 +394,9 @@ def test_log_weighted_sums_of_impossible_children_or_edges_are_impossible(
             reduction=RowReduction.LOG_SUM_EXP,
             weighting=EdgeWeighting(
                 stored=matrix.stored_values(
-                    entries=SparseEntries(log_weights, block.rows, block.columns),
+                    entries=SparseEntries(
+                        data=log_weights, rows=block.rows, columns=block.columns
+                    ),
                     padding=-np.inf,
                 ),
                 combination=RowReduction.SUM,

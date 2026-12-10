@@ -107,7 +107,7 @@ class NodeLevel(StrEnum):
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class GraphNode:
     """
     A node of a causal graph, standing for one variable.
@@ -152,7 +152,7 @@ class GraphNode:
             parts.
         """
         if self.level is not NodeLevel.PART_ATTRIBUTE:
-            raise NotAPartAttribute(self)
+            raise NotAPartAttribute(node=self)
         return replace(
             self.variable,
             name=f"{self._part_variable_name_start}{index}{self._part_variable_name_end}",
@@ -189,7 +189,7 @@ class GraphNode:
         return "]." + self.name.split(f".{self.collection}.", 1)[1]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class GraphEdge:
     """
     An edge between two nodes, with what it shows at each end.
@@ -222,7 +222,12 @@ class GraphEdge:
         :param child: What it causes.
         :return: The edge ``parent → child``.
         """
-        return cls(parent, child, EdgeMark.TAIL, EdgeMark.ARROW)
+        return cls(
+            first=parent,
+            second=child,
+            mark_at_first=EdgeMark.TAIL,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     @classmethod
     def undirected_edge(cls, first: GraphNode, second: GraphNode) -> GraphEdge:
@@ -231,7 +236,12 @@ class GraphEdge:
         :param second: The node at the other end.
         :return: The edge ``first — second``, whose direction the data leaves open.
         """
-        return cls(first, second, EdgeMark.TAIL, EdgeMark.TAIL)
+        return cls(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.TAIL,
+            mark_at_second=EdgeMark.TAIL,
+        )
 
     @classmethod
     def bidirected_edge(cls, *, first: GraphNode, second: GraphNode) -> GraphEdge:
@@ -241,7 +251,12 @@ class GraphEdge:
         :return: The edge ``first ↔ second``: neither causes the other, and a hidden
             variable causes both.
         """
-        return cls(first, second, EdgeMark.ARROW, EdgeMark.ARROW)
+        return cls(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.ARROW,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     @classmethod
     def partially_directed_edge(
@@ -252,7 +267,12 @@ class GraphEdge:
         :param arrow_end: The node that does not cause the other.
         :return: The edge ``circle_end o→ arrow_end``.
         """
-        return cls(circle_end, arrow_end, EdgeMark.CIRCLE, EdgeMark.ARROW)
+        return cls(
+            first=circle_end,
+            second=arrow_end,
+            mark_at_first=EdgeMark.CIRCLE,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     @classmethod
     def nondirected_edge(cls, *, first: GraphNode, second: GraphNode) -> GraphEdge:
@@ -261,7 +281,12 @@ class GraphEdge:
         :param second: The node at the other end.
         :return: The edge ``first o–o second``, about which the data settles nothing.
         """
-        return cls(first, second, EdgeMark.CIRCLE, EdgeMark.CIRCLE)
+        return cls(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.CIRCLE,
+            mark_at_second=EdgeMark.CIRCLE,
+        )
 
     @property
     def is_directed(self) -> bool:
@@ -371,7 +396,7 @@ class GraphEdge:
 # %% the directed acyclic graphs a causal graph stands for
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ColliderPatternInCausalGraph:
     """
     Two nodes that both cause a third: ``first_parent → child ← second_parent``.
@@ -393,7 +418,7 @@ class ColliderPatternInCausalGraph:
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MemberGraph(DirectedAcyclicGraph[GraphNode]):
     """
     One of the directed acyclic graphs a causal graph stands for, over its nodes.
@@ -419,7 +444,7 @@ class MemberGraph(DirectedAcyclicGraph[GraphNode]):
         return result
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class NodeReference:
     """
     A graph node as a query's variable refers to it: a part attribute's template node
@@ -465,7 +490,7 @@ class CausalGraphJSONKey(StrEnum):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
     """
     A graph over the variables of a model whose edges show at each end what the data
@@ -513,7 +538,7 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         """
         for node in (edge.first, edge.second):
             if node not in self.indices:
-                raise UnknownGraphNode(node.name, self.node_names)
+                raise UnknownGraphNode(name=node.name, known_names=self.node_names)
         self.graph.add_edge(self.index_of(edge.first), self.index_of(edge.second), edge)
 
     def edges(self) -> list[GraphEdge]:
@@ -531,7 +556,7 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         for node in self.nodes():
             if node.name == name:
                 return node
-        raise UnknownGraphNode(name, self.node_names)
+        raise UnknownGraphNode(name=name, known_names=self.node_names)
 
     def reference_of(self, variable_name: str) -> NodeReference | None:
         """
@@ -541,10 +566,10 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         """
         for node in self.nodes():
             if node.name == variable_name:
-                return NodeReference(node)
+                return NodeReference(node=node)
             part_index = node.part_index_of(variable_name)
             if part_index is not None:
-                return NodeReference(node, part_index)
+                return NodeReference(node=node, part_index=part_index)
         return None
 
     @property
@@ -678,7 +703,9 @@ class CausalGraph(EdgeMarkedGraph):
             :meth:`adjacent` in this graph.
         """
         return {
-            ColliderPatternInCausalGraph(first_parent, child, second_parent)
+            ColliderPatternInCausalGraph(
+                first_parent=first_parent, child=child, second_parent=second_parent
+            )
             for child in directed.nodes()
             for first_parent, second_parent in itertools.combinations(
                 sorted(directed.predecessors(child)), 2
@@ -697,7 +724,9 @@ class CausalGraph(EdgeMarkedGraph):
         """
         if not self.has_member_graphs:
             raise InconsistentGraph(
-                len([edge for edge in self.edges() if edge.is_undirected])
+                undirected_edge_count=len(
+                    [edge for edge in self.edges() if edge.is_undirected]
+                )
             )
         return self._member_graphs
 
@@ -737,7 +766,9 @@ class CausalGraph(EdgeMarkedGraph):
             oriented_count = len(partial.edges()) - len(directed.edges())
             if oriented_count == len(undirected):
                 if len(members) == self.maximum_member_graphs:
-                    raise EquivalenceClassTooLarge(self.maximum_member_graphs)
+                    raise EquivalenceClassTooLarge(
+                        maximum_member_graphs=self.maximum_member_graphs
+                    )
                 members.append(partial)
                 continue
             edge = undirected[oriented_count]

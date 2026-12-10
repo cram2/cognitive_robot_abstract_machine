@@ -34,7 +34,7 @@ from krrood.random_events.interval import closed, Interval, SimpleInterval, Boun
 from krrood.random_events.set import Set, SetElement
 
 
-@dataclass(init=False, eq=False, repr=False)
+@dataclass(init=False, eq=False, repr=False, kw_only=True)
 class NumericIntervalWidget(QWidget):
     """
     A widget representing a single interval for a numeric variable.
@@ -223,7 +223,7 @@ class NumericIntervalWidget(QWidget):
         return (self.minimum_spin_box.value(), self.maximum_spin_box.value())
 
 
-@dataclass(init=False, eq=False, repr=False)
+@dataclass(init=False, eq=False, repr=False, kw_only=True)
 class VariableConstraintWidget(QFrame):
     """
     A widget that allows selecting a variable and defining its constraints.
@@ -572,7 +572,10 @@ class VariableConstraintWidget(QFrame):
                 values = (self.slider_min, self.slider_max)
 
         interval_widget = NumericIntervalWidget(
-            variable, self.slider_min, self.slider_max, values
+            variable=variable,
+            minimum_bound=self.slider_min,
+            maximum_bound=self.slider_max,
+            initial_values=values,
         )
         interval_widget.changed.connect(self.changed.emit)
         interval_widget.removed.connect(

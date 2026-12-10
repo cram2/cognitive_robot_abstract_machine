@@ -135,14 +135,14 @@ class BinomialDistribution(IntegerDistribution):
         if probability == 0:
             return LogTruncation.impossible()
         return LogTruncation(
-            TruncatedBinomialDistribution(
+            distribution=TruncatedBinomialDistribution(
                 variable=self.variable,
                 number_of_trials=self.number_of_trials,
                 success_probability=self.success_probability,
                 offset=self.offset,
                 truncation_interval=self.allowed_values & event,
             ),
-            math.log(probability),
+            log_probability=math.log(probability),
         )
 
     def apply_translation(self, *, translation: dict[Variable, int]) -> None:
@@ -160,7 +160,7 @@ class BinomialDistribution(IntegerDistribution):
 
         :raises UndefinedOperationError: Always.
         """
-        raise UndefinedOperationError(self)
+        raise UndefinedOperationError(model=self)
 
     def fit(self, *, data: npt.NDArray) -> Self:
         """
@@ -169,7 +169,7 @@ class BinomialDistribution(IntegerDistribution):
 
         :raises UndefinedOperationError: Always.
         """
-        raise UndefinedOperationError(self)
+        raise UndefinedOperationError(model=self)
 
 
 # %% truncated binomial distribution

@@ -62,7 +62,7 @@ shape = Symbolic(name="shape", domain=Set.from_iterable(iterable=Shape))
 probabilities = np.array([[2 / 15, 1 / 15, 1 / 5],
                           [1 / 5, 1 / 10, 3 / 10]])
 
-distribution = MultinomialDistribution((color, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, shape), probabilities=probabilities)
 
 from sklearn.datasets import load_iris
 
@@ -236,7 +236,7 @@ import tabulate
 probabilities = np.array([[2/15, 1/15, 1/5],
                           [1/5, 1/10, 3/10]])
 
-distribution = MultinomialDistribution((color, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, shape), probabilities=probabilities)
 color_distribution = distribution.marginal([color])
 print(tabulate.tabulate(color_distribution.to_tabulate(), tablefmt="fancy_grid"))
 ```

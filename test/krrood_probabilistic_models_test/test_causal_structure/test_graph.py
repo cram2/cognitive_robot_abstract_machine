@@ -80,7 +80,11 @@ def test_member_graphs_keep_v_structures():
 def test_unshielded_colliders_name_both_parents_in_name_order():
     graph = collider_with_an_undirected_child()
     assert graph.unshielded_colliders() == {
-        ColliderPatternInCausalGraph(graph.node("A"), graph.node("C"), graph.node("B"))
+        ColliderPatternInCausalGraph(
+            first_parent=graph.node("A"),
+            child=graph.node("C"),
+            second_parent=graph.node("B"),
+        )
     }
 
 
@@ -220,7 +224,12 @@ def test_an_edge_belongs_to_the_kinds_its_marks_give(
     Each pair of marks gives exactly the edge kinds the marks define.
     """
     graph = confounded()
-    edge = GraphEdge(graph.node("X"), graph.node("Y"), mark_at_first, mark_at_second)
+    edge = GraphEdge(
+        first=graph.node("X"),
+        second=graph.node("Y"),
+        mark_at_first=mark_at_first,
+        mark_at_second=mark_at_second,
+    )
 
     assert (
         EdgeKinds(
@@ -247,9 +256,24 @@ def test_the_edge_constructors_put_their_marks_at_the_named_ends():
         GraphEdge.partially_directed_edge(circle_end=first, arrow_end=second),
         GraphEdge.nondirected_edge(first=first, second=second),
     ] == [
-        GraphEdge(first, second, EdgeMark.ARROW, EdgeMark.ARROW),
-        GraphEdge(first, second, EdgeMark.CIRCLE, EdgeMark.ARROW),
-        GraphEdge(first, second, EdgeMark.CIRCLE, EdgeMark.CIRCLE),
+        GraphEdge(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.ARROW,
+            mark_at_second=EdgeMark.ARROW,
+        ),
+        GraphEdge(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.CIRCLE,
+            mark_at_second=EdgeMark.ARROW,
+        ),
+        GraphEdge(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.CIRCLE,
+            mark_at_second=EdgeMark.CIRCLE,
+        ),
     ]
 
 
@@ -269,7 +293,12 @@ def test_an_edge_that_is_not_directed_has_no_parent_or_child(
     Only a directed edge has a parent and a child.
     """
     graph = confounded()
-    edge = GraphEdge(graph.node("X"), graph.node("Y"), mark_at_first, mark_at_second)
+    edge = GraphEdge(
+        first=graph.node("X"),
+        second=graph.node("Y"),
+        mark_at_first=mark_at_first,
+        mark_at_second=mark_at_second,
+    )
 
     with pytest.raises(NotADirectedEdge):
         edge.parent
@@ -282,7 +311,12 @@ def test_a_directed_edge_written_backwards_names_its_parent_and_child():
     A directed edge whose arrow is at its first end still names its tail as parent.
     """
     graph = confounded()
-    edge = GraphEdge(graph.node("Y"), graph.node("X"), EdgeMark.ARROW, EdgeMark.TAIL)
+    edge = GraphEdge(
+        first=graph.node("Y"),
+        second=graph.node("X"),
+        mark_at_first=EdgeMark.ARROW,
+        mark_at_second=EdgeMark.TAIL,
+    )
 
     assert (edge.parent, edge.child) == (graph.node("X"), graph.node("Y"))
 

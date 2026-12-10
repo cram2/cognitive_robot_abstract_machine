@@ -131,7 +131,7 @@ mood = Symbolic(name="Mood", domain=Set.from_iterable(iterable=Mood))
 bn = BayesianNetwork()
 
 # create root
-cpd_success = Root(SymbolicDistribution(variable=success, probabilities=MissingDict(float, {hash(Success.FAILURE): 0.8, hash(Success.SUCCESS): 0.2})), bayesian_network=bn)
+cpd_success = Root(distribution=SymbolicDistribution(variable=success, probabilities=MissingDict(float, {hash(Success.FAILURE): 0.8, hash(Success.SUCCESS): 0.2})), bayesian_network=bn)
 
 # create P(ObjectPosition | Success)
 cpd_object_position = ConditionalProbabilityTable(bayesian_network=bn)
