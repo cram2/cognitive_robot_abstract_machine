@@ -133,7 +133,7 @@ def test_service_uses_shared_converters_and_explicit_robot_configuration() -> No
     assert sent.kinematic_chain_name == configuration.kinematic_chain_name
     assert sent.preshape_name == configuration.preshape_name
     assert sent.object_pose == response_message
-    outgoing.assert_called_once_with(request.object_pose)
+    outgoing.assert_called_once_with(data=request.object_pose)
     assert incoming.call_count == 1
     assert result.grasp_poses[0].to_np() == pytest.approx(expected_pose.to_np())
     assert result.qualities == response.qualities
