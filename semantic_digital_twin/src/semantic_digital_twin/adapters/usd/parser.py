@@ -140,6 +140,9 @@ class _MockedUsdShadeModule(MockedModule):
     """
 
     Shader: type[_MockedUsdShadeShader] = _MockedUsdShadeShader
+    """
+    Stands in for :class:`pxr.UsdShade.Shader` in the type hints of the material readers.
+    """
 
 
 try:
