@@ -86,6 +86,12 @@ from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
     SetOdometry,
     SetSeedConfiguration,
 )
+from giskardpy.motion_statechart.monitors.grasp_monitors import (
+    CancelBecauseObjectNotHeld,
+    HoldingObject,
+    StillGrasping,
+)
+from giskardpy.motion_statechart.monitors.sensor_monitors import PassageClear
 from giskardpy.motion_statechart.monitors.progress_monitors import (
     AnyMonitoredTaskShortOfItsGoal,
     NoMonitoredTaskApproachingItsGoal,
@@ -116,6 +122,7 @@ from giskardpy.motion_statechart.tasks.pointing import (
 from giskardpy.motion_statechart.tasks.weight_scaling_goals import MaxManipulability
 from giskardpy.motion_statechart.tasks.wiggle_insert import WiggleInsert
 from giskardpy.qp.qp_controller_config import QPControllerConfig
+from semantic_digital_twin.adapters.sensors.lidar import Lidar
 from semantic_digital_twin.robots.robot_parts import MobileBase
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidCollisionBetweenGroups,
@@ -171,6 +178,13 @@ def _robot(world: World) -> AbstractRobot:
     return world.get_semantic_annotations_by_type(
         semantic_annotation_type=AbstractRobot
     )[0]
+
+
+def _lidar(world: World) -> Lidar:
+    """
+    :return: The lidar on the base of the PR2.
+    """
+    return world.get_semantic_annotations_by_type(semantic_annotation_type=Lidar)[0]
 
 
 def _point(world: World) -> Point3Dimensional:
@@ -241,6 +255,21 @@ def _still_progressing_cancelling_the_motion(world: World) -> list[StatechartNod
     task = _joint_goal(world)
     still_progressing = StillProgressing(monitored_node=task)
     return [task, still_progressing, still_progressing.cancel_motion()]
+
+
+def _still_grasping_cancelling_the_motion(world: World) -> list[StatechartNode]:
+    closing = _joint_goal(world)
+    still_grasping = StillGrasping.from_closing_step(
+        two_finger_gripper=_robot(world).right_arm.end_effector,
+        object_width=0.05,
+        closing_step=closing,
+    )
+    return [
+        closing,
+        still_grasping,
+        still_grasping.holding(),
+        still_grasping.cancel_motion(),
+    ]
 
 
 def _external_collision_avoidance(world: World) -> list[StatechartNode]:
@@ -759,6 +788,32 @@ def _monitor_cases() -> list[NodeRoundTripCase]:
         NodeRoundTripCase(
             node_type=_CancelBecauseNoProgress,
             build_nodes=_still_progressing_cancelling_the_motion,
+            world_fixture=WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=StillGrasping,
+            build_nodes=_still_grasping_cancelling_the_motion,
+            world_fixture=WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=HoldingObject,
+            build_nodes=_still_grasping_cancelling_the_motion,
+            world_fixture=WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=CancelBecauseObjectNotHeld,
+            build_nodes=_still_grasping_cancelling_the_motion,
+            world_fixture=WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=PassageClear,
+            build_nodes=lambda world: [
+                PassageClear(
+                    lidar=_lidar(world),
+                    passage_start=_point(world),
+                    passage_end=_tip_point(world),
+                )
+            ],
             world_fixture=WorldFixture.PR2_WORLD,
         ),
     ]

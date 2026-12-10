@@ -3,6 +3,7 @@ Tests of the semantic annotations of an environment and how they are found in a 
 """
 
 import logging
+from uuid import UUID
 
 import numpy as np
 
@@ -72,6 +73,35 @@ class TestSemanticAnnotation(SemanticAnnotation):
     public_annotation: Optional[SemanticAnnotation] = None
     _private_annotation_list: list[SemanticAnnotation] = field(default_factory=list)
     public_annotation_list: list[SemanticAnnotation] = field(default_factory=list)
+
+
+@dataclass(eq=False, kw_only=True)
+class AnnotationThatGainsEntities(SemanticAnnotation):
+    """
+    An annotation created over one body that gains more bodies afterwards.
+    """
+
+    body: KinematicStructureEntity
+    """
+    The body the annotation is created over.
+    """
+
+    gained_bodies: list[KinematicStructureEntity] = field(default_factory=list)
+    """
+    The bodies the annotation gains after it is created.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class AnnotationOverASetOfBodies(SemanticAnnotation):
+    """
+    An annotation created over a set of bodies, whose iteration order is not defined.
+    """
+
+    bodies_in_set: set[KinematicStructureEntity]
+    """
+    The bodies the annotation is created over.
+    """
 
 
 def test_aggregate_bodies(kitchen_world):
@@ -783,3 +813,89 @@ def test_human_is_found_among_the_perceivable_objects_with_its_class_label():
         semantic_annotation_type=IsPerceivable
     ) == [human]
     assert human.class_label == "person"
+
+
+# %% identity
+
+
+def test_annotations_over_different_annotations_are_not_equal():
+    """
+    An annotation is identified by the annotations its required fields hold as well as
+    by the bodies they hold.
+    """
+    doors = [
+        Door(root=Body(name=PrefixedName(name=f"door_{index}"))) for index in range(3)
+    ]
+
+    assert DoubleDoor(door_0=doors[0], door_1=doors[1]) != DoubleDoor(
+        door_0=doors[0], door_1=doors[2]
+    )
+
+
+def test_the_world_finds_the_double_door_over_the_same_doors():
+    """
+    A world holding two double doors finds the one over the same doors as a freshly
+    built double door.
+    """
+    world = World.create_with_root_body(root_body_name="root")
+    with world.modify_world():
+        doors = [
+            Door.create_with_new_body_in_world(name=f"door_{index}", world=world)
+            for index in range(4)
+        ]
+        first = DoubleDoor(door_0=doors[0], door_1=doors[1])
+        second = DoubleDoor(door_0=doors[2], door_1=doors[3])
+        world.add_semantic_annotation(semantic_annotation=first)
+        world.add_semantic_annotation(semantic_annotation=second)
+
+    assert (
+        world.get_semantic_annotation_equal_to(
+            semantic_annotation=DoubleDoor(door_0=doors[2], door_1=doors[3])
+        )
+        is second
+    )
+
+
+def test_an_annotation_stays_the_same_annotation_when_it_gains_entities():
+    """
+    Entities an annotation gains in a field with a default change neither what it equals
+    nor its hash.
+    """
+    body = Body(name=PrefixedName(name="body"))
+    annotation = AnnotationThatGainsEntities(body=body)
+    hash_before = hash(annotation)
+
+    annotation.gained_bodies.append(Body(name=PrefixedName(name="gained_body")))
+
+    assert annotation == AnnotationThatGainsEntities(body=body)
+    assert hash(annotation) == hash_before
+
+
+def test_an_annotation_that_no_required_field_identifies_equals_only_itself():
+    """
+    Two beds, which have no required fields, are different beds.
+    """
+    bed = Bed()
+
+    assert bed == bed
+    assert bed != Bed()
+
+
+def test_annotations_over_the_same_set_are_equal_whatever_its_iteration_order():
+    """
+    Two annotations over sets of the same bodies are equal and hash alike, even when the
+    sets iterate their bodies in different orders.
+    """
+    # The hashes of these ids share a slot in a small set, so insertion order decides
+    # the iteration order.
+    first = Body(name=PrefixedName(name="first"), id=UUID(int=1))
+    second = Body(name=PrefixedName(name="second"), id=UUID(int=9))
+    set_in_insertion_order = {first, second}
+    set_in_reverse_order = {second, first}
+    assert list(set_in_insertion_order) != list(set_in_reverse_order)
+
+    annotation = AnnotationOverASetOfBodies(bodies_in_set=set_in_insertion_order)
+    other = AnnotationOverASetOfBodies(bodies_in_set=set_in_reverse_order)
+
+    assert annotation == other
+    assert hash(annotation) == hash(other)

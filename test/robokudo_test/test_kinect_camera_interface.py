@@ -4,6 +4,8 @@ Tests of receiving and reading frames through :class:`KinectCameraInterface`.
 
 from __future__ import annotations
 
+from ._perception_world import camera_pose as camera_pose
+
 from collections.abc import Iterator
 from datetime import timedelta
 from threading import Thread, Timer
@@ -13,16 +15,15 @@ import pytest
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import TransformStamped
 from rclpy.node import Node
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.world_entity import Body
-from sensor_msgs.msg import CameraInfo
-
 from robokudo.cas import CAS
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
 from robokudo.exceptions import CameraDataMissing, UnknownWorldFrameError
 from robokudo.io.camera_interface import KinectCameraInterface
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_entity import Body
+from sensor_msgs.msg import CameraInfo
 
 from ._perception_world import FrameName, camera_pose
 
@@ -39,7 +40,7 @@ def camera_interface(node: Node) -> Iterator[KinectCameraInterface]:
         KinectCameraConfig(
             color_hints="raw",
             depth_hints="raw",
-            hi_res_mode=False,
+            high_resolution_mode=False,
             tf_from=FrameName.CAMERA,
             tf_to=FrameName.WORLD,
         )
@@ -156,7 +157,7 @@ def turning_camera_interface(node: Node) -> Iterator[KinectCameraInterface]:
         KinectCameraConfig(
             color_hints="raw",
             depth_hints="raw",
-            hi_res_mode=False,
+            high_resolution_mode=False,
             tf_from=FrameName.CAMERA,
             tf_to=FrameName.WORLD,
         )
@@ -241,7 +242,7 @@ class TestCameraPoseAtAcquisitionTime:
     def test_frame_without_a_camera_pose_is_dropped(
         self, *, turning_camera_interface: KinectCameraInterface
     ) -> None:
-        turning_camera_interface.camera_config.camera_pose_timeout = timedelta()
+        turning_camera_interface.camera_configuration.camera_pose_timeout = timedelta()
         locate_camera(turning_camera_interface, Time(sec=1), x=1.0)
         receive_a_frame(turning_camera_interface, Time(sec=2))
 

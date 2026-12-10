@@ -13,6 +13,8 @@ from types import FunctionType
 
 from typing_extensions import Optional, Self, List, Type, TypeVar, TYPE_CHECKING
 
+from krrood.class_diagrams.class_diagram import WrappedClass
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.has_generic import HasGeneric
 from krrood.ormatic.exceptions import UncallableFunction
 
@@ -195,3 +197,28 @@ class ExceptionMapping(AlternativeMapping[Exception]):
         if self.raised_from is not None:
             exception.__cause__ = self.raised_from
         return exception
+
+
+@dataclass(kw_only=True, eq=False)
+class WrappedFieldMapping(AlternativeMapping[WrappedField]):
+    """
+    Alternative mapping for a field of a class, which is loaded back as that field of
+    the class wrapped on its own, outside any class diagram.
+    """
+
+    owner_class: type
+    """
+    The class the field belongs to.
+    """
+
+    field_name: str
+    """
+    The public name of the field.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: WrappedField) -> Self:
+        return cls(owner_class=obj.clazz.clazz, field_name=obj.name)
+
+    def to_domain_object(self) -> WrappedField:
+        return WrappedClass(clazz=self.owner_class).get_field(name=self.field_name)

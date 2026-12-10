@@ -1,5 +1,5 @@
 """
-Tests of the OpenCV helper utilities.
+Validate image crops, masks, regions, and color conversions.
 """
 
 from __future__ import annotations
@@ -9,42 +9,43 @@ import copy
 import numpy as np
 import open3d as o3d
 import pytest
+import robokudo.cas
+
+# %% Imports
 from cv2 import boundingRect
 from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
-from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
-from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
-
-from robokudo.types.cv import ColorToDepthRatio
-import robokudo.cas
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.pipeline import Pipeline
-from robokudo.types.cv import ImageROI
+from robokudo.types.cv import ColorToDepthRatio, ImageROI
 from robokudo.utils.cv_helper import (
-    adjust_roi,
-    get_hsv_for_rgb_color,
-    crop_image,
-    get_hsv_for_bgr_color,
-    get_scaled_color_image_for_depth_image,
-    draw_rectangle_around_center,
-    clamp_bounding_rect,
-    sanity_checks_bounding_rects,
     adjust_image_roi,
     adjust_mask,
+    adjust_roi,
+    clamp_bounding_rect,
+    crop_image,
     crop_image_roi,
+    draw_rectangle_around_center,
+    get_hsv_for_bgr_color,
+    get_hsv_for_rgb_color,
+    get_scaled_color_image_for_depth_image,
     project_to_color_pixels,
+    sanity_checks_bounding_rects,
 )
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
 
+# %% Image operations
 class TestUtilsCVHelper(object):
     """
-    Tests of the OpenCV helper functions.
+    Check image operations at boundaries and across camera resolutions.
     """
 
     @pytest.fixture()
     def annotator_in_pipeline(self) -> BaseAnnotator:
         root = Pipeline("Sequence")
-        annotator = ImagePreprocessorAnnotator("1")
+        annotator = ImagePreprocessorAnnotator(name="1")
         root.add_child(annotator)
         return annotator
 
@@ -583,7 +584,10 @@ def depth_camera_model() -> PinholeCameraModel:
 
 def test_points_are_projected_to_color_pixels(
     half_resolution: ColorToDepthRatio, depth_camera_model: PinholeCameraModel
-):
+) -> None:
+    """
+    Project depth-camera coordinates into the full-resolution color image.
+    """
     points = np.array([[0.5, -0.4, 2.0], [0.0, 0.0, 1.0]])
 
     np.testing.assert_array_equal(

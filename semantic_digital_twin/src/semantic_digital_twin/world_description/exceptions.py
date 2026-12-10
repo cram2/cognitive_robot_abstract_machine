@@ -15,27 +15,6 @@ from krrood.exceptions import DataclassException
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import UsageError
 
-# %% Color channels
-
-
-@dataclass(kw_only=True)
-class InvalidColorChannelCount(DataclassException, ValueError):
-    """
-    A channel sequence cannot describe an RGB or RGBA color.
-    """
-
-    channel_count: int
-    """
-    Number of supplied color channels.
-    """
-
-    def error_message(self) -> str:
-        return f"A color cannot be constructed from {self.channel_count} channels."
-
-    def suggest_correction(self) -> str:
-        return "Supply three RGB channels or four RGBA channels."
-
-
 # %% Inertial properties
 
 
@@ -96,6 +75,28 @@ class AsymmetricInertiaTensorError(DataclassException, ValueError):
 
     def suggest_correction(self) -> str:
         return "Give equal products of inertia above and below the diagonal."
+
+
+@dataclass(kw_only=True)
+class ShapesEncloseNoVolume(DataclassException, ValueError):
+    """
+    Shapes to be filled with a material whose combined mesh encloses no volume, being
+    open or degenerate, so no inertia follows from it.
+    """
+
+    mesh_volume: float
+    """
+    The volume the combined mesh encloses, in cubic metres.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The shapes' combined mesh encloses a volume of {self.mesh_volume} m³, so "
+            "filling them with a material gives no inertia."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give the body closed collision meshes, or an inertial of its own."
 
 
 # %% Geometry

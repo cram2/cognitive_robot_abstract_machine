@@ -24,7 +24,7 @@ from cognitive_robot_abstract_machine.exceptions import (
 )
 from cognitive_robot_abstract_machine.orm_interfaces import (
     WORKSPACE_ORM_INTERFACES,
-    WorkspaceOrmInterfaces,
+    WorkspaceObjectRelationalMappingInterfaces,
 )
 
 from .pytest_environment import PytestEnvironmentVariable
@@ -146,7 +146,7 @@ class OrmBuild(StrEnum):
             choice=stated_in_environment, source=PytestEnvironmentVariable.ORM_BUILD
         )
 
-    def builds(self, *, interfaces: WorkspaceOrmInterfaces) -> bool:
+    def builds(self, *, interfaces: WorkspaceObjectRelationalMappingInterfaces) -> bool:
         """
         Whether this choice has the given interfaces built.
 

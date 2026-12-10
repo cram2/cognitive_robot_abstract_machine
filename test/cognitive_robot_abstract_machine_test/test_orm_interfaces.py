@@ -23,10 +23,10 @@ from cognitive_robot_abstract_machine.exceptions import (
 )
 from cognitive_robot_abstract_machine.orm_interfaces import (
     INTERFACE_FILE_NAME,
-    OrmInterface,
+    ObjectRelationalMappingInterface,
     REPOSITORY_ROOT,
     WORKSPACE_ORM_INTERFACES,
-    WorkspaceOrmInterfaces,
+    WorkspaceObjectRelationalMappingInterfaces,
 )
 
 from . import dataset
@@ -83,13 +83,15 @@ def checkout(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def workspace(checkout: Path) -> WorkspaceOrmInterfaces:
+def workspace(checkout: Path) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The ORM interfaces of the checkout under test.
     """
-    return WorkspaceOrmInterfaces(
+    return WorkspaceObjectRelationalMappingInterfaces(
         interfaces=tuple(
-            OrmInterface(package_name=package_name, repository_root=checkout)
+            ObjectRelationalMappingInterface(
+                package_name=package_name, repository_root=checkout
+            )
             for package_name in PACKAGE_NAMES
         )
     )
@@ -133,7 +135,7 @@ def git_ignores(repository_root: Path, path: Path) -> bool:
 
 
 def test_regeneration_runs_the_generators_in_dependency_order(
-    workspace: WorkspaceOrmInterfaces, checkout: Path
+    workspace: WorkspaceObjectRelationalMappingInterfaces, checkout: Path
 ):
     workspace.regenerate()
 
@@ -142,7 +144,7 @@ def test_regeneration_runs_the_generators_in_dependency_order(
 
 
 def test_regeneration_clears_every_interface_before_generating_any(
-    workspace: WorkspaceOrmInterfaces, checkout: Path
+    workspace: WorkspaceObjectRelationalMappingInterfaces, checkout: Path
 ):
     workspace.regenerate()
 
@@ -151,7 +153,9 @@ def test_regeneration_clears_every_interface_before_generating_any(
     assert records[1].generated_packages == [PACKAGE_NAMES[0]]
 
 
-def test_regeneration_fills_every_interface(workspace: WorkspaceOrmInterfaces):
+def test_regeneration_fills_every_interface(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+):
     workspace.regenerate()
 
     for interface in workspace.interfaces:
@@ -164,7 +168,7 @@ def test_regeneration_fills_every_interface(workspace: WorkspaceOrmInterfaces):
 
 
 def test_the_generators_share_one_interpreter(
-    workspace: WorkspaceOrmInterfaces, checkout: Path
+    workspace: WorkspaceObjectRelationalMappingInterfaces, checkout: Path
 ):
     """
     Every generator runs in the same interpreter, so what one of them imports is
@@ -177,7 +181,7 @@ def test_the_generators_share_one_interpreter(
 
 
 def test_the_build_stays_out_of_the_calling_interpreter(
-    workspace: WorkspaceOrmInterfaces, checkout: Path
+    workspace: WorkspaceObjectRelationalMappingInterfaces, checkout: Path
 ):
     """
     The interpreter the generators share is not the one that asked for the build, which
@@ -190,7 +194,7 @@ def test_the_build_stays_out_of_the_calling_interpreter(
 
 
 def test_a_generator_starts_from_the_logging_the_build_was_launched_with(
-    workspace: WorkspaceOrmInterfaces, checkout: Path
+    workspace: WorkspaceObjectRelationalMappingInterfaces, checkout: Path
 ):
     """
     A generator configures logging for its own run, so what it leaves behind does not
@@ -207,7 +211,9 @@ def test_a_generator_starts_from_the_logging_the_build_was_launched_with(
 # %% incomplete checkouts
 
 
-def test_missing_generator_names_its_package(workspace: WorkspaceOrmInterfaces):
+def test_missing_generator_names_its_package(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+):
     incomplete = workspace.interfaces[-1]
     incomplete.generator.unlink()
 
@@ -280,22 +286,26 @@ class BranchingPackage(StrEnum):
     """
 
 
-def branching_interfaces(*package_names: BranchingPackage) -> WorkspaceOrmInterfaces:
+def branching_interfaces(
+    *package_names: BranchingPackage,
+) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     :return: The interfaces of the packages, in the order given, whose generators are
         in the test dataset.
     """
     workspace_root = Path(dataset.__file__).parent / "branching_workspace"
-    return WorkspaceOrmInterfaces(
+    return WorkspaceObjectRelationalMappingInterfaces(
         interfaces=tuple(
-            OrmInterface(package_name=package_name, repository_root=workspace_root)
+            ObjectRelationalMappingInterface(
+                package_name=package_name, repository_root=workspace_root
+            )
             for package_name in package_names
         )
     )
 
 
 @pytest.fixture
-def branching_workspace() -> WorkspaceOrmInterfaces:
+def branching_workspace() -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The interfaces of every :class:`BranchingPackage`.
     """
@@ -330,7 +340,7 @@ def test_interfaces_building_on_an_interface_outside_the_workspace_cannot_be_ord
 
 
 def test_an_interface_builds_on_the_interfaces_its_generator_imports(
-    branching_workspace: WorkspaceOrmInterfaces,
+    branching_workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     The packages an interface builds on are those whose generated interface its
@@ -349,7 +359,9 @@ def test_an_interface_builds_on_the_interfaces_its_generator_imports(
     }
 
 
-def package_names_of_workspace(workspace: WorkspaceOrmInterfaces) -> list[str]:
+def package_names_of_workspace(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+) -> list[str]:
     """
     :return: The names of the packages whose interfaces the workspace holds, in build
         order.
@@ -358,7 +370,7 @@ def package_names_of_workspace(workspace: WorkspaceOrmInterfaces) -> list[str]:
 
 
 def test_a_package_needs_its_interface_and_every_one_it_builds_on(
-    branching_workspace: WorkspaceOrmInterfaces,
+    branching_workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     The interfaces a package builds on come along, through every level, in build order.
@@ -375,7 +387,7 @@ def test_a_package_needs_its_interface_and_every_one_it_builds_on(
 
 
 def test_a_package_does_not_need_the_interfaces_of_another_branch(
-    branching_workspace: WorkspaceOrmInterfaces,
+    branching_workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     An interface building on the same base, but not on the package, stays out.
@@ -391,7 +403,7 @@ def test_a_package_does_not_need_the_interfaces_of_another_branch(
 
 
 def test_a_package_building_on_nothing_needs_only_its_own_interface(
-    branching_workspace: WorkspaceOrmInterfaces,
+    branching_workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     The interfaces built on a package are not needed to read it.
@@ -404,7 +416,7 @@ def test_a_package_building_on_nothing_needs_only_its_own_interface(
 
 
 def test_a_package_without_an_interface_is_rejected(
-    branching_workspace: WorkspaceOrmInterfaces,
+    branching_workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     Asking for a package the workspace holds no interface of is an error, not an
@@ -420,7 +432,7 @@ def test_a_package_without_an_interface_is_rejected(
 
 
 @pytest.fixture
-def failing_workspace(checkout: Path) -> WorkspaceOrmInterfaces:
+def failing_workspace(checkout: Path) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The interfaces of a checkout whose first generator fails.
     """
@@ -428,16 +440,18 @@ def failing_workspace(checkout: Path) -> WorkspaceOrmInterfaces:
         Path(failing_generate_orm.__file__),
         checkout / PACKAGE_NAMES[0] / "scripts" / "generate_orm.py",
     )
-    return WorkspaceOrmInterfaces(
+    return WorkspaceObjectRelationalMappingInterfaces(
         interfaces=tuple(
-            OrmInterface(package_name=package_name, repository_root=checkout)
+            ObjectRelationalMappingInterface(
+                package_name=package_name, repository_root=checkout
+            )
             for package_name in PACKAGE_NAMES
         )
     )
 
 
 def test_a_quiet_build_keeps_the_generator_output_off_the_terminal(
-    workspace: WorkspaceOrmInterfaces, capfd
+    workspace: WorkspaceObjectRelationalMappingInterfaces, capfd
 ):
     workspace.regenerate()
 
@@ -445,7 +459,7 @@ def test_a_quiet_build_keeps_the_generator_output_off_the_terminal(
 
 
 def test_a_build_showing_generator_output_lets_it_through(
-    workspace: WorkspaceOrmInterfaces, capfd
+    workspace: WorkspaceObjectRelationalMappingInterfaces, capfd
 ):
     workspace.regenerate(show_generator_output=True)
 
@@ -455,7 +469,7 @@ def test_a_build_showing_generator_output_lets_it_through(
 
 
 def test_a_failing_generator_reports_what_it_wrote(
-    failing_workspace: WorkspaceOrmInterfaces,
+    failing_workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     with pytest.raises(OrmGenerationFailedError) as failure:
         failing_workspace.regenerate()
@@ -473,9 +487,11 @@ def test_a_failing_generator_is_named_when_it_had_the_terminal(checkout: Path):
         Path(failing_generate_orm.__file__),
         checkout / PACKAGE_NAMES[-1] / "scripts" / "generate_orm.py",
     )
-    workspace = WorkspaceOrmInterfaces(
+    workspace = WorkspaceObjectRelationalMappingInterfaces(
         interfaces=tuple(
-            OrmInterface(package_name=package_name, repository_root=checkout)
+            ObjectRelationalMappingInterface(
+                package_name=package_name, repository_root=checkout
+            )
             for package_name in PACKAGE_NAMES
         )
     )
@@ -487,7 +503,7 @@ def test_a_failing_generator_is_named_when_it_had_the_terminal(checkout: Path):
 
 
 def test_the_bar_counts_every_class_of_every_interface(
-    workspace: WorkspaceOrmInterfaces, monkeypatch
+    workspace: WorkspaceObjectRelationalMappingInterfaces, monkeypatch
 ):
     advanced = []
     monkeypatch.setattr(
@@ -502,7 +518,7 @@ def test_the_bar_counts_every_class_of_every_interface(
 
 
 def test_the_bar_learns_how_many_classes_an_interface_holds(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     progress = orm_interfaces.BuildProgress(
         total_interfaces=len(PACKAGE_NAMES), show_generator_output=False
@@ -515,7 +531,7 @@ def test_the_bar_learns_how_many_classes_an_interface_holds(
 
 
 def test_the_interfaces_done_are_counted_as_the_build_goes(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     progress = orm_interfaces.BuildProgress(
         total_interfaces=len(PACKAGE_NAMES), show_generator_output=False
@@ -527,7 +543,7 @@ def test_the_interfaces_done_are_counted_as_the_build_goes(
 
 
 def test_a_build_showing_generator_output_keeps_no_bar(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     progress = orm_interfaces.BuildProgress(
         total_interfaces=len(PACKAGE_NAMES), show_generator_output=True
@@ -539,7 +555,9 @@ def test_a_build_showing_generator_output_keeps_no_bar(
 # %% interfaces their sources have outrun
 
 
-def change_after_the_build(path: Path, interface: OrmInterface) -> None:
+def change_after_the_build(
+    path: Path, interface: ObjectRelationalMappingInterface
+) -> None:
     """
     Give a file a modification time later than the interface's, as an edit made after
     the build would.
@@ -551,13 +569,17 @@ def change_after_the_build(path: Path, interface: OrmInterface) -> None:
     os.utime(path, (changed_at, changed_at))
 
 
-def test_a_freshly_built_checkout_is_current(workspace: WorkspaceOrmInterfaces):
+def test_a_freshly_built_checkout_is_current(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+):
     workspace.regenerate()
 
     assert workspace.is_outdated is False
 
 
-def test_a_missing_interface_is_outdated(workspace: WorkspaceOrmInterfaces):
+def test_a_missing_interface_is_outdated(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+):
     workspace.regenerate()
     workspace.interfaces[-1].remove()
 
@@ -566,7 +588,7 @@ def test_a_missing_interface_is_outdated(workspace: WorkspaceOrmInterfaces):
 
 
 def test_a_changed_module_outdates_the_interface_of_its_package(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     workspace.regenerate()
     interface = workspace.interfaces[0]
@@ -577,7 +599,7 @@ def test_a_changed_module_outdates_the_interface_of_its_package(
 
 
 def test_a_changed_module_leaves_the_interface_of_another_package_alone(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     workspace.regenerate()
     interface = workspace.interfaces[0]
@@ -587,8 +609,31 @@ def test_a_changed_module_leaves_the_interface_of_another_package_alone(
     assert workspace.interfaces[-1].is_outdated is False
 
 
+def test_a_changed_module_of_a_further_source_folder_outdates_the_interface(
+    checkout: Path,
+):
+    """
+    An interface that also maps another package's modules is rebuilt when one of them
+    changes, not only when its own package does.
+    """
+    further_source_folder = Path("domain_model") / "src" / "domain_model"
+    (checkout / further_source_folder).mkdir(parents=True)
+    module = checkout / further_source_folder / SOURCE_MODULE_NAME
+    shutil.copy(Path(mapped_module.__file__), module)
+    interface = ObjectRelationalMappingInterface(
+        package_name=PACKAGE_NAMES[0],
+        repository_root=checkout,
+        further_source_folders=(further_source_folder,),
+    )
+    WorkspaceObjectRelationalMappingInterfaces(interfaces=(interface,)).regenerate()
+
+    change_after_the_build(module, interface)
+
+    assert interface.is_outdated is True
+
+
 def test_a_changed_mapping_engine_module_outdates_every_interface(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     Every generator reads the library that maps the classes, so a change to it leaves no
@@ -605,7 +650,7 @@ def test_a_changed_mapping_engine_module_outdates_every_interface(
 
 
 def test_a_changed_generator_outdates_the_interface_it_writes(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     workspace.regenerate()
     interface = workspace.interfaces[0]
@@ -616,7 +661,7 @@ def test_a_changed_generator_outdates_the_interface_it_writes(
 
 
 def test_a_missing_generator_leaves_its_interface_outdated(
-    workspace: WorkspaceOrmInterfaces,
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
     """
     A checkout that cannot build an interface is never current, so the build runs and

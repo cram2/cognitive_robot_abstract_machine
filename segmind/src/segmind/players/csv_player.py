@@ -15,7 +15,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 logger = logging.getLogger(__name__)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class CSVEpisodePlayer(FilePlayer):
     """
     Plays the episode from a CSV file.

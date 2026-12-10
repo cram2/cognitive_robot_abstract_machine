@@ -7,10 +7,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
+from coraplex.datastructures.enums import GraspOutcome
 from coraplex.robot_plans.actions.base import ParallelAction, SequentialAction
+from krrood.class_diagrams.class_diagram import ClassDiagram
+from krrood.entity_query_language.factories import variable
+from krrood.parametrization.causal_relation import CausalRelation
+from krrood.patterns.classproperty import classproperty
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.mixins import (
@@ -43,7 +49,11 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_parts import Arm, EndEffector
 from krrood_spatial_math.spatial_types import RotationMatrix
-from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 logger = logging.getLogger(__name__)
@@ -191,19 +201,39 @@ class PickUpAction(
         return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
 
     def create_steps(self) -> list[StatechartNode]:
-        lift_to_pose = self.grasp_pose_sequence(
-            reference_T_grasp=self.grasp_candidate.grasp_pose,
-            end_effector=self.arm.end_effector,
-            grasp_candidate=self.grasp_candidate,
-        ).retreat
         return [
             *self._grasp_steps(),
             self.tool_center_point_goal(
-                target=lift_to_pose,
+                target=self._lift_goal(),
                 arm=self.arm,
                 cruise_linear_velocity=self.lift_cruise_linear_velocity,
             ),
         ]
+
+    def _lift_goal(self) -> Pose3Dimensional:
+        """
+        :return: The tool frame goal :attr:`retreat_distance` straight up from where the
+            tool frame stands once the fingers closed, keeping its orientation, so an
+            object that turned between the fingers as they closed does not turn the
+            hand.
+        """
+        world = self.world
+        tool_frame = self.arm.end_effector.tool_frame
+        tool_goal_at_grasp = self.arm.end_effector.tool_frame_goal_for_grasp(
+            grasp_pose=self.grasp_candidate.grasp_pose
+        )
+        tool_T_root = (
+            world.transform(spatial_object=tool_goal_at_grasp, target_frame=world.root)
+            .to_coordinate_change()
+            .inverse()
+        )
+        lift = tool_T_root @ Vector3Dimensional(
+            z=self.retreat_distance, reference_frame=world.root
+        )
+        return Pose3Dimensional(
+            position=Point3Dimensional(reference_frame=tool_frame) + lift,
+            reference_frame=tool_frame,
+        )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -229,6 +259,30 @@ class GraspingAction(
     What a pick-up does before it lifts, and the whole of it when the object is meant to
     stay where it is -- a handle being pulled, say.
     """
+
+    @classproperty
+    def causal_relations(cls) -> list[CausalRelation]:
+        """
+        :return: That where the fingers close on the grasped object, its mass, the
+            elasticity of its material, the sliding friction of its surface and
+            :attr:`max_grasp_closing_velocity` each decide whether the fingers hold the
+            object, and that the mass density of its material decides its mass.
+        """
+        grasp = variable(cls, [])
+        graspable = grasp.grasp_candidate.graspable
+        held = GraspOutcome.OBJECT_HELD
+        causes = partial(
+            CausalRelation.between,
+            class_diagram=ClassDiagram(classes=[cls, GraspCandidate, IsGraspable]),
+        )
+        return [
+            causes(cause=graspable.mass, effect=held),
+            causes(cause=graspable.mass_density, effect=graspable.mass),
+            causes(cause=grasp.grasp_candidate.grasp_pose, effect=held),
+            causes(cause=graspable.material_elasticity, effect=held),
+            causes(cause=graspable.root.sliding_friction, effect=held),
+            causes(cause=grasp.max_grasp_closing_velocity, effect=held),
+        ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """

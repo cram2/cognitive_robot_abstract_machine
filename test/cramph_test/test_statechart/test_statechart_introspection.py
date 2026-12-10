@@ -130,5 +130,5 @@ def test_a_node_is_drawn_in_the_color_of_its_current_state(
     assert node.life_cycle_state == LifeCycleValue.SUCCEEDED
     assert (
         visualizer.node_color(node_index=node.index)
-        == LifeCycleValue.SUCCEEDED.color.to_hex()
+        == LifeCycleValue.SUCCEEDED.color.to_hexadecimal()
     )

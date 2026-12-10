@@ -6,6 +6,10 @@ from __future__ import annotations
 
 import time
 
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.datastructures.camera_rendering import RenderedRGBDFrame
+from semantic_digital_twin.world import World
+
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
@@ -16,9 +20,6 @@ from robokudo.io.ray_tracing_context import (
     RayTracingContextResolver,
 )
 from robokudo.types.camera import CameraObservation
-from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
-from semantic_digital_twin.datastructures.camera_rendering import RenderedRGBDFrame
-from semantic_digital_twin.world import World
 
 # %% Semantic Digital Twin ray-tracer interface
 
@@ -31,14 +32,16 @@ class RayTracingCameraInterface(CameraInterface):
     coherent semantic camera observation into the CAS.
     """
 
-    def __init__(self, camera_config: RayTracingCameraConfiguration) -> None:
+    def __init__(self, camera_configuration: RayTracingCameraConfiguration) -> None:
         """
         Initialize the camera interface.
 
-        :param camera_config: Ray-tracer camera configuration descriptor.
+        :param camera_configuration: Ray-tracer camera configuration descriptor.
         """
-        super().__init__(camera_config)
-        self.context_resolver = RayTracingContextResolver(camera_config=camera_config)
+        super().__init__(camera_configuration)
+        self.context_resolver = RayTracingContextResolver(
+            camera_configuration=camera_configuration
+        )
         """
         Resolver for the configured world and semantic camera.
         """
@@ -63,7 +66,8 @@ class RayTracingCameraInterface(CameraInterface):
         """
         context = self.context_resolver.resolve(perception_world=world)
         frame = context.world.ray_tracer.render(
-            camera=context.camera, rgb_mode=self.camera_config.rgb_mode
+            camera=context.camera,
+            rgb_mode=self.camera_configuration.color_rendering_mode,
         )
         camera_model = frame.camera_model
 
@@ -108,7 +112,7 @@ class RayTracingCameraInterface(CameraInterface):
         )
         cas.set(
             view_name=CASViews.COLOR_TO_DEPTH_RATIO,
-            value=self.camera_config.color_to_depth_ratio,
+            value=self.camera_configuration.color_to_depth_ratio,
         )
         cas.set(
             view_name=CASViews.OBJECT_IMAGE,

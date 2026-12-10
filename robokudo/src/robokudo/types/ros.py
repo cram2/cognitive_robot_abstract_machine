@@ -13,7 +13,6 @@ The module includes:
 
 from dataclasses import dataclass, field
 
-
 from robokudo.types.core import Type
 
 

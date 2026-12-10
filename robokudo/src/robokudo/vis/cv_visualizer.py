@@ -18,12 +18,12 @@ import sys
 
 import cv2
 import numpy as np
+from krrood.patterns.called_positionally import called_positionally
 from py_trees.blackboard import Blackboard
 from typing_extensions import Any
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.vis.visualizer import Visualizer
-from krrood.patterns.called_positionally import called_positionally
 
 
 class CVVisualizer(Visualizer, Visualizer.Observer):
@@ -191,7 +191,7 @@ class CVVisualizer(Visualizer, Visualizer.Observer):
         """
         # Place a system call to get the title of the window that is currently focussed.
         get_imshow_title = subprocess.run(
-            "xprop -id $(xprop -root _NET_ACTIVE_WINDOW | cut -d ' ' -f 5) WM_NAME | awk -F '\"' '{print $2}'",
+            tick_rate="xprop -id $(xprop -root _NET_ACTIVE_WINDOW | cut -d ' ' -f 5) WM_NAME | awk -F '\"' '{print $2}'",
             capture_output=True,
             shell=True,
         )

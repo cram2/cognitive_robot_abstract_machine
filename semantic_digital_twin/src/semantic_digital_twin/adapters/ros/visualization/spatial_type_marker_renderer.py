@@ -38,7 +38,7 @@ from krrood_spatial_math.spatial_types import (
     Vector3Dimensional,
 )
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 
 SpatialTypeInput = TypeVar("SpatialTypeInput", bound=SymbolicSpatialType)
 

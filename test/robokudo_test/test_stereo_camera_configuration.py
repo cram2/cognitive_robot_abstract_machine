@@ -5,10 +5,8 @@ Specific diagnostics for invalid stereo camera settings.
 from __future__ import annotations
 
 # %% Imports
-
 import numpy as np
 import pytest
-
 from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 from robokudo.descriptors.camera_configs.exceptions import (
     InvalidStereoCalibrationTolerance,

@@ -11,7 +11,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from copy import deepcopy
-from dataclasses import dataclass, field, Field, replace
+from dataclasses import MISSING, dataclass, field, Field, replace
 from dataclasses import fields
 from functools import cached_property
 from uuid import UUID, uuid4
@@ -63,6 +63,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world_description.geometry import Mesh
+from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import (
     ShapeCollection,
@@ -718,6 +719,25 @@ class Body(KinematicStructureEntity):
                 return True
         return False
 
+    @property
+    def sliding_friction(self) -> float | None:
+        """
+        :return: The smallest sliding friction the contact parameters of this body's
+            collision shapes declare, the least a grasp of it can rely on; ``None`` if
+            none declares one.
+        """
+        frictions = [
+            parameters.friction.sliding
+            for shape in self.collision
+            if (
+                parameters := shape.get_simulator_property_of_type(
+                    property_type=ContactParameters
+                )
+            )
+            is not None
+        ]
+        return min(frictions, default=None)
+
     def get_semantic_annotations_by_type(
         self, *, type_: type[GenericSemanticAnnotation]
     ) -> list[GenericSemanticAnnotation]:
@@ -812,11 +832,12 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
 
     .. warning::
 
-        The hash of a semantic annotation is based on the hash of its type and kinematic structure entities.
-        Overwrite this with extreme care and only if you know what you are doing. Hashes are used inside rules to check if
-        a new semantic annotation has been created. If you, for instance, just use the object identity, this will fail since python assigns
-        new memory pointers always. The same holds for the equality operator.
-        If you do not want to change the behavior, make sure to use @dataclass(eq=False) to decorate your class.
+        Equality and the hash of semantic annotations are derived from their type and
+        :meth:`identifying_entities`, the entities in their required fields, so an
+        annotation built separately over the same entities equals one that already
+        exists. Never reassign a required field: what an annotation gains later goes
+        into fields with a default. Decorate subclasses with ``@dataclass(eq=False)``
+        and override :meth:`identifying_entities` instead of ``__eq__``.
     """
 
     _synonyms: ClassVar[set[str]] = set()
@@ -839,25 +860,61 @@ class SemanticAnnotation(WorldEntityWithSimulatorProperties):
         """
         return set(n.lower() for n in camel_case_split(cls.__name__))
 
-    def __hash__(self):
-        return self.__cached_hash__
+    @classmethod
+    @memoize
+    def _required_field_names(cls) -> tuple[str, ...]:
+        """
+        :return: The names of the public dataclass fields of this class that have no
+            default, so that every annotation is given them when it is created.
+        """
+        return tuple(
+            attribute.public_name
+            for attribute in DataclassOnlyIntrospector().discover(owner_cls=cls)
+            if attribute.field.default is MISSING
+            and attribute.field.default_factory is MISSING
+        )
 
-    @cached_property
-    def __cached_hash__(self):
-        introspector = DataclassOnlyIntrospector()
-        result = [self.__class__]
-        for field_ in introspector.discover(owner_cls=self.__class__):
-            value = getattr(self, field_.public_name)
-            if isinstance(value, (list, set)):
-                result.extend(
-                    [v for v in value if isinstance(v, KinematicStructureEntity)]
-                )
-            elif isinstance(value, KinematicStructureEntity):
-                result.append(value)
-        return hash(tuple(result))
+    def identifying_entities(self) -> tuple[WorldEntity, ...]:
+        """
+        The world entities that, together with its type, make this annotation the one
+        it is: equality and the hash are derived from them.
 
-    def __eq__(self, other):
-        return hash(self) == hash(other)
+        :return: Every kinematic structure entity and semantic annotation held in the
+            required fields of this annotation, the elements of list and set fields one
+            by one, those of a set field ordered by their :attr:`id`.
+        """
+        entities = []
+        for field_name in self._required_field_names():
+            value = getattr(self, field_name)
+            values = value if isinstance(value, (list, set)) else [value]
+            field_entities = [
+                entity
+                for entity in values
+                if isinstance(entity, (KinematicStructureEntity, SemanticAnnotation))
+            ]
+            if isinstance(value, set):
+                field_entities.sort(key=lambda entity: entity.id)
+            entities.extend(field_entities)
+        return tuple(entities)
+
+    def __hash__(self) -> int:
+        """
+        :return: The hash of the type and the :meth:`identifying_entities`.
+        """
+        return hash((type(self), self.identifying_entities()))
+
+    def __eq__(self, other: object) -> bool:
+        """
+        :return: Whether ``other`` is an annotation of the same type with the same
+            :meth:`identifying_entities`; an annotation without any is equal only to
+            itself.
+        """
+        if type(other) is not type(self):
+            return NotImplemented
+        identifying_entities = self.identifying_entities()
+        if not identifying_entities:
+            return self is other
+        return identifying_entities == other.identifying_entities()
 
     @property
     def kinematic_structure_entities(self) -> list[KinematicStructureEntity]:
@@ -1361,10 +1418,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
         name: PrefixedName | None = None,
-        parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
-        connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
+        parent_T_connection_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
+        connection_T_child_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
     ) -> Self:
         """
         Generates the degrees of freedom for this connection into the given world and
