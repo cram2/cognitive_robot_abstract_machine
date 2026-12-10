@@ -26,6 +26,7 @@ from krrood.probabilistic_models.causal_structure.identification import (
     IdentifiedEffect,
 )
 from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
     GreedyEquivalenceSearchStructureLearner,
     GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
     ScoreBasedStructureLearner,
@@ -131,6 +132,7 @@ def test_the_learned_fork_supplies_the_confounder():
     params=[
         GreedyEquivalenceSearchStructureLearner,
         GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
+        BestOrderScoreSearchStructureLearner,
     ]
 )
 def score_based_learner(request: pytest.FixtureRequest) -> ScoreBasedStructureLearner:

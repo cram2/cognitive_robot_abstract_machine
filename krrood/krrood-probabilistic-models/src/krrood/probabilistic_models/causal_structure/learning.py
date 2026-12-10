@@ -1,17 +1,20 @@
 """
 Learning a causal graph from the rows a model is fitted on, with the Peter-Clark
-algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation or
-fast causal inference of causal-learn :cite:p:`zheng2024causal`, from a flat table or
-from the tables a relational circuit is fitted on.
+algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation,
+best order score search or fast causal inference of causal-learn
+:cite:p:`zheng2024causal`, from a flat table or from the tables a relational circuit is
+fitted on.
 """
 
 from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from enum import IntEnum, StrEnum
 
 import numpy as np
@@ -22,10 +25,22 @@ from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
+from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
 from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
 from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
+from causallearn.score.LocalScoreFunction import local_score_BDeu
+from causallearn.score.LocalScoreFunctionClass import LocalScoreClass
+from causallearn.utils.DAG2CPDAG import dag2cpdag
+from causallearn.utils.GESUtils import (
+    Combinatorial,
+    check_clique_fast,
+    delete,
+    delete_changed_score_fast,
+    precompute_graph_info,
+)
+from causallearn.utils.PDAG2DAG import pdag2dag
 from causallearn.utils.PCUtils.BackgroundKnowledge import (
     BackgroundKnowledge as CausalLearnKnowledge,
 )
@@ -33,7 +48,7 @@ from causallearn.utils.PCUtils.BackgroundKnowledgeOrientUtils import (
     orient_by_background_knowledge,
 )
 from causallearn.utils.PCUtils.Meek import meek
-from typing_extensions import Any, Generic
+from typing_extensions import Any, Callable, Generic
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
@@ -111,14 +126,23 @@ class ConditionalIndependenceTest(StrEnum):
 
 class GraphScore(StrEnum):
     """
-    The scores greedy equivalence search can rate a graph of discretized columns by, by
-    the name causal-learn gives them.
+    The scores a score-based search rates a graph of discretized columns by, by the name
+    causal-learn gives them.
     """
 
     BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM = "local_score_BDeu"
     """
     The Bayesian Dirichlet equivalent uniform score :cite:p:`heckerman1995learning`.
     """
+
+    @property
+    def local_score_function(self) -> Callable[..., float]:
+        """
+        :return: causal-learn's function scoring one node given its parents.
+        """
+        match self:
+            case GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM:
+                return local_score_BDeu
 
 
 class AdjacencyMatrixMark(IntEnum):
@@ -538,25 +562,13 @@ class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
 
 
 @dataclass(kw_only=True)
-class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
-    ScoreBasedStructureLearner
-):
+class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
     """
-    Greedy relaxations of the sparsest permutation (GRaSP) :cite:p:`lam2022greedy`,
-    which searches over orders of the variables by tucks, keeping an order while it
-    raises the score, and returns the order's equivalence class.
+    Searches over orders of the variables for the one whose graph scores best.
 
     .. note::
-        It assumes no hidden common cause, an acyclic graph, independent rows and a
-        consistent score, and is pointwise consistent under assumptions weaker than
-        faithfulness. causal-learn tucks any edge at the first level of its depth-first
-        search and only covered edges deeper, and shuffles with Python's global
-        :mod:`random`, which the learner seeds.
-    """
-
-    maximum_tuck_depth: int = 3
-    """
-    How deep the depth-first search over tucks goes.
+        causal-learn shuffles the orders with Python's global :mod:`random`, which the
+        learner seeds before each search, so that one seed always learns one graph.
     """
 
     seed: int = 0
@@ -568,12 +580,153 @@ class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
         self, *, levels: npt.NDArray[np.integer], names: list[str]
     ) -> GeneralGraph:
         random.seed(self.seed)
+        return self.search_orders(levels=levels, names=names)
+
+    @abstractmethod
+    def search_orders(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        """
+        :param levels: The discretized columns, one per name.
+        :param names: The names of the columns.
+        :return: The completed partially directed graph of the best order found.
+        """
+
+
+@dataclass(kw_only=True)
+class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
+    PermutationBasedStructureLearner
+):
+    """
+    Greedy relaxations of the sparsest permutation (GRaSP) :cite:p:`lam2022greedy`,
+    which searches over orders of the variables by tucks, keeping an order while it
+    raises the score, and returns the order's equivalence class.
+
+    .. note::
+        It assumes no hidden common cause, an acyclic graph, independent rows and a
+        consistent score, and is pointwise consistent under assumptions weaker than
+        faithfulness. causal-learn tucks any edge at the first level of its depth-first
+        search and only covered edges deeper.
+    """
+
+    maximum_tuck_depth: int = 3
+    """
+    How deep the depth-first search over tucks goes.
+    """
+
+    def search_orders(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
         return greedy_relaxations_of_the_sparsest_permutation(
             levels,
             score_func=self.score,
             depth=self.maximum_tuck_depth,
             verbose=False,
             node_names=names,
+        )
+
+
+@dataclass(kw_only=True)
+class BackwardEquivalenceSearch:
+    """
+    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`:
+
+    removes from an equivalence class, one edge at a time, the edge whose removal raises
+    the score most, while one does.
+    """
+
+    levels: npt.NDArray[np.integer]
+    """
+    The discretized columns the score is computed on, one per node.
+    """
+
+    score: GraphScore
+    """
+    The score of a graph.
+    """
+
+    cached_local_scores: dict[Any, float] = field(default_factory=dict, init=False)
+    """
+    The score of each node given each set of parents computed so far, keyed as
+    causal-learn keys them.
+    """
+
+    @cached_property
+    def local_score(self) -> LocalScoreClass:
+        """
+        :return: causal-learn's score of one node given its parents on :attr:`levels`.
+        """
+        return LocalScoreClass(
+            data=self.levels,
+            local_score_fun=self.score.local_score_function,
+            parameters=None,
+        )
+
+    def improve(self, *, equivalence_class: GeneralGraph) -> GeneralGraph:
+        """
+        :param equivalence_class: A completed partially directed graph over the
+            columns, as causal-learn holds it.
+        :return: The completed partially directed graph the backward phase ends at,
+            which has no edge the given one lacks and scores at least as well.
+        """
+        graph = equivalence_class
+        while (deletion := self.best_deletion(graph=graph)) is not None:
+            graph = dag2cpdag(pdag2dag(delete(graph, *deletion)))
+        return graph
+
+    def best_deletion(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
+        :param graph: A completed partially directed graph over the columns.
+        :return: The deletion of an edge, with the neighbours it leaves pointing into
+            its second node, that raises the score most, as causal-learn's ``delete``
+            takes it; ``None`` if no deletion raises the score.
+        """
+        node_count = self.levels.shape[1]
+        neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
+        best_change, best_deletion = 0.0, None
+        for first, second in itertools.permutations(range(node_count), 2):
+            if second not in neighbours[first] and first not in parents[second]:
+                continue
+            common = neighbours[second] & adjacent[first]
+            for kept in Combinatorial(sorted(common)):
+                if not check_clique_fast(graph, common - set(kept)):
+                    continue
+                change, deletion, self.cached_local_scores = delete_changed_score_fast(
+                    Data=self.levels,
+                    i=first,
+                    j=second,
+                    H=kept,
+                    NA_set=common,
+                    Paj_set=parents[second],
+                    record_local_score=self.cached_local_scores,
+                    score_func=self.local_score,
+                    parameters=None,
+                )
+                if change > best_change:
+                    best_change, best_deletion = change, deletion
+        return best_deletion
+
+
+@dataclass(kw_only=True)
+class BestOrderScoreSearchStructureLearner(PermutationBasedStructureLearner):
+    """
+    Best order score search (BOSS) :cite:p:`andrews2023fast`, which moves one variable
+    at a time to the place in the order that raises the score most, followed by the
+    backward phase of greedy equivalence search, :class:`BackwardEquivalenceSearch`.
+
+    .. note::
+        It assumes no hidden common cause, an acyclic graph, independent rows and a
+        consistent score; with the backward phase it returns the true equivalence class
+        in the large sample limit under faithfulness.
+    """
+
+    def search_orders(
+        self, *, levels: npt.NDArray[np.integer], names: list[str]
+    ) -> GeneralGraph:
+        return BackwardEquivalenceSearch(levels=levels, score=self.score).improve(
+            equivalence_class=best_order_score_search(
+                levels, score_func=self.score, verbose=False, node_names=names
+            )
         )
 
 
