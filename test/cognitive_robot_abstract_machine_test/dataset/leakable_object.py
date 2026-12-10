@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LeakableObject:
     """
     Something a test creates and may leave in memory after it finished.
@@ -22,7 +22,7 @@ class LeakableObject:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObjectMakingItsOwnInstances:
     """
     Something that takes creating its own instances over, as a type does that inherits an
