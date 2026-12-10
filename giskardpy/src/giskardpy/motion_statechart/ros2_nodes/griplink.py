@@ -37,6 +37,7 @@ from semantic_digital_twin.robots.griplink_gripper import (
 )
 from giskardpy.motion_statechart.ros2_nodes.action_servers import (
     Action,
+    ActionResult,
     ActionServerTask,
 )
 
@@ -189,11 +190,7 @@ class GriplinkActionServerTask(
         super().result_callback(future=future)
         logger.info(f"Gripper status: {GriplinkStatus(self._result.result.status)}")
 
-    def is_goal_reached(
-        self,
-        *,
-        result: Grip.Result | Release.Result | Flexgrip.Result | Flexrelease.Result,
-    ) -> bool:
+    def is_goal_reached(self, *, result: ActionResult) -> bool:
         return result.status == GriplinkStatus.SUCCESS
 
 

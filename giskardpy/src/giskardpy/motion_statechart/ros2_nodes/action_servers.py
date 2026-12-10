@@ -26,11 +26,15 @@ from rclpy.action import ActionClient
 from rclpy.action.client import ClientGoalHandle
 from rclpy.task import Future
 from std_msgs.msg import Header
-from typing_extensions import Any, Callable, TypeVar, Generic
+from typing_extensions import Callable, TypeVar, Generic
 
 import krrood.symbolic_math.symbolic_math as sm
 from krrood.patterns.classproperty import classproperty
-from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.patterns.subclass_safe_generic import (
+    DerivedGenericParameter,
+    MemberTypeDerivedGenericParameter,
+    SubClassSafeGeneric,
+)
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -45,7 +49,25 @@ logger = logging.getLogger(__name__)
 
 
 Action = TypeVar("Action")
+"""
+The ROS action a task calls.
+"""
 
+ActionGoal = TypeVar("ActionGoal")
+"""
+The goal message of :data:`Action`.
+"""
+
+ActionResult = TypeVar("ActionResult")
+"""
+The result message of :data:`Action`.
+"""
+
+ActionResultResponse = TypeVar("ActionResultResponse")
+"""
+The response an action client receives for a goal of :data:`Action`, wrapping the goal's
+status and its :data:`ActionResult`.
+"""
 
 # %% goals sent to an action server
 
@@ -154,15 +176,14 @@ class ActionServerTask(
     ROS action client, is created in `set_up`.
     """
 
-    _action_goal: Any | None = field(init=False, default=None)
+    _action_goal: ActionGoal | None = field(init=False, default=None)
     """
-    Goal to send to the action server, a ``Goal`` of :attr:`message_type`.
+    Goal to send to the action server.
     """
 
-    _result: Any | None = field(init=False, default=None)
+    _result: ActionResultResponse | None = field(init=False, default=None)
     """
-    The response the server sent for the goal last sent, None until it arrived; it wraps
-    a ``Result`` of :attr:`message_type`.
+    The response the server sent for the goal last sent, None until it arrived.
     """
 
     _sent_goal: SentGoal | None = field(init=False, default=None)
@@ -173,6 +194,29 @@ class ActionServerTask(
     @classproperty
     def required_context_extensions(cls) -> tuple[type[ContextExtension], ...]:
         return super().required_context_extensions + (RosContextExtension,)
+
+    @classproperty
+    def derived_generic_parameters(cls) -> tuple[DerivedGenericParameter, ...]:
+        """
+        The goal, result and result response messages, read from the action.
+        """
+        return (
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionGoal,
+                source=Action,
+                member_type=lambda action: action.Goal,
+            ),
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionResult,
+                source=Action,
+                member_type=lambda action: action.Result,
+            ),
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionResultResponse,
+                source=Action,
+                member_type=lambda action: action.Impl.GetResultService.Response,
+            ),
+        )
 
     @classproperty
     def message_type(cls) -> type[Action]:
@@ -191,10 +235,10 @@ class ActionServerTask(
         ...
 
     @abstractmethod
-    def is_goal_reached(self, *, result: Any) -> bool:
+    def is_goal_reached(self, *, result: ActionResult) -> bool:
         """
-        :return: Whether `result`, the ``Result`` of :attr:`message_type` the server
-            sent for the goal last sent, reports that goal reached.
+        :return: Whether `result`, the result the server sent for the goal last sent,
+            reports that goal reached.
         """
         ...
 

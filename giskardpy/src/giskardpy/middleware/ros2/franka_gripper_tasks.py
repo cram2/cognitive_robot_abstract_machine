@@ -16,6 +16,7 @@ from rclpy.task import Future
 
 from giskardpy.motion_statechart.ros2_nodes.action_servers import (
     Action,
+    ActionResult,
     ActionServerTask,
 )
 
@@ -42,9 +43,7 @@ class FrankaGripperTask(ActionServerTask[Action], ABC):
                 f"Gripper action {self.action_topic} failed: {self._result.result.error}"
             )
 
-    def is_goal_reached(
-        self, *, result: Move.Result | Grasp.Result | Homing.Result
-    ) -> bool:
+    def is_goal_reached(self, *, result: ActionResult) -> bool:
         return result.success
 
 
