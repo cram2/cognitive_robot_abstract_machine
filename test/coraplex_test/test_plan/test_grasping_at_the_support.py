@@ -32,6 +32,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 )
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.pr2 import PR2
+from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Statue
 from semantic_digital_twin.specifications.connections import (
@@ -238,6 +239,39 @@ def test_a_grasp_reaching_into_the_support_ends_with_the_fingers_on_it(pr2_at_a_
         assert lowest_finger_point_at_the_grasp(
             arm, action.grasp_candidate
         ) == pytest.approx(TABLE_HEIGHT - 0.001, abs=DEPTH_TOLERANCE)
+
+
+def test_the_table_a_robot_is_bolted_onto_is_a_support_its_fingers_stop_at(
+    tracy_world_copy: World,
+):
+    world = tracy_world_copy
+    [tracy] = world.get_semantic_annotations_by_type(semantic_annotation_type=Tracy)
+    arm = left_or_only_arm(tracy)
+    table = world.get_body_by_name(name="table")
+    assert table in world.robot_bodies_with_collision
+    body = BodySpecification.box(
+        name="bar",
+        scale=Scale(x=BAR_WIDTH, y=BAR_LENGTH, z=LOW_BAR),
+        connection_specification=Connection6DoFSpecification(),
+    ).spawn(
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.8, y=0.3, z=tracy.table.top_z + LOW_BAR / 2
+        ),
+    )
+    with world.modify_world():
+        low = Statue(root=body)
+        world.add_semantic_annotation(semantic_annotation=low)
+    world.notify_state_change()
+    grasp = from_above(low, height=LOW_BAR)
+    assert lowest_finger_point_at_the_grasp(arm, grasp) < tracy.table.top_z
+
+    pick = pick_up_rewritten(robot_extensions(tracy), grasp, arm, GraspAtTheSupport())
+
+    assert pick.support_the_fingers_touch is table
+    assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
+        tracy.table.top_z - 0.001, abs=DEPTH_TOLERANCE
+    )
 
 
 def test_a_grasp_raised_to_the_support_still_comes_straight_down(pr2_at_a_table):

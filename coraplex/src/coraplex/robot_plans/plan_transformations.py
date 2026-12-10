@@ -778,7 +778,7 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             return False
         if geometry.overreach(press_in=self.press_in) < -self.depth_tolerance:
             return False
-        return self.support_body(graspable=graspable) is not None
+        return self.support_body(graspable=graspable, gripper=gripper) is not None
 
     def apply(self, *, plan_node: TouchesTheSupportOfItsGrasp) -> None:
         geometry = GraspGeometry(
@@ -794,7 +794,7 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             self.check_grip_depth(plan_node=plan_node, geometry=raised)
             plan_node.grasp_candidate = raised.grasp_candidate
         plan_node.support_the_fingers_touch = self.support_body(
-            graspable=plan_node.grasp_candidate.graspable
+            graspable=plan_node.grasp_candidate.graspable, gripper=geometry.gripper
         )
 
     def check_grip_depth(
@@ -816,13 +816,14 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             )
 
     @staticmethod
-    def support_body(*, graspable: IsGraspable) -> Body | None:
+    def support_body(*, graspable: IsGraspable, gripper: HasFingers) -> Body | None:
         """
-        :return: A body of no robot that `graspable`'s root rests on, ``None`` if it
-            rests on none.
+        :return: A body outside `graspable` and `gripper` that `graspable`'s root rests
+            on, ``None`` if it rests on none. A robot's own body counts, such as the
+            table a stationary robot's arms are bolted onto.
         """
         world = graspable._world
-        excluded = {*graspable.bodies, *world.robot_bodies_with_collision}
+        excluded = {*graspable.bodies, *gripper.bodies}
         return next(
             (
                 body
