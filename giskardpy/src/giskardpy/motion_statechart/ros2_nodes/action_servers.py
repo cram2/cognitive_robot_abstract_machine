@@ -6,7 +6,7 @@ result.
 from __future__ import annotations
 
 import logging
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass, field
 from functools import partial
 from threading import Lock
@@ -26,10 +26,11 @@ from rclpy.action import ActionClient
 from rclpy.action.client import ClientGoalHandle
 from rclpy.task import Future
 from std_msgs.msg import Header
-from typing_extensions import Callable, TypeVar, Generic
+from typing_extensions import Any, Callable, TypeVar, Generic
 
 import krrood.symbolic_math.symbolic_math as sm
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -44,9 +45,6 @@ logger = logging.getLogger(__name__)
 
 
 Action = TypeVar("Action")
-ActionGoal = TypeVar("ActionGoal")
-ActionResult = TypeVar("ActionResult")
-ActionFeedback = TypeVar("ActionFeedback")
 
 
 # %% goals sent to an action server
@@ -136,11 +134,14 @@ class SentGoal:
 class ActionServerTask(
     MotionStatechartNode,
     EndedByOwner,
-    ABC,
-    Generic[Action, ActionGoal, ActionResult, ActionFeedback],
+    Generic[Action],
+    SubClassSafeGeneric,
 ):
     """
     Abstract base class for tasks that call a ROS2 action server.
+
+    A subclass binds :data:`Action` to the ROS action it calls, which fixes the goal,
+    result and feedback messages as its ``Goal``, ``Result`` and ``Feedback``.
     """
 
     action_topic: str = field(kw_only=True)
@@ -148,24 +149,20 @@ class ActionServerTask(
     Topic name for the action server.
     """
 
-    message_type: type[Action] = field(kw_only=True)
-    """
-    Fully specified goal message that can be send out.
-    """
-
     _action_client: ActionClient = field(init=False)
     """
     ROS action client, is created in `set_up`.
     """
 
-    _action_goal: ActionGoal | None = field(init=False, default=None)
+    _action_goal: Any | None = field(init=False, default=None)
     """
-    Goal to send to the action server.
+    Goal to send to the action server, a ``Goal`` of :attr:`message_type`.
     """
 
-    _result: ActionResult | None = field(init=False, default=None)
+    _result: Any | None = field(init=False, default=None)
     """
-    The result of the goal last sent, None until it arrived.
+    The response the server sent for the goal last sent, None until it arrived; it wraps
+    a ``Result`` of :attr:`message_type`.
     """
 
     _sent_goal: SentGoal | None = field(init=False, default=None)
@@ -177,6 +174,15 @@ class ActionServerTask(
     def required_context_extensions(cls) -> tuple[type[ContextExtension], ...]:
         return super().required_context_extensions + (RosContextExtension,)
 
+    @classproperty
+    def message_type(cls) -> type[Action]:
+        """
+        The ROS action this task calls.
+
+        :raises UnboundGenericParameter: If the class binds no action.
+        """
+        return cls.get_type_of_generic_parameter(parameter=Action)
+
     @abstractmethod
     def build_action_goal(self) -> None:
         """
@@ -185,10 +191,10 @@ class ActionServerTask(
         ...
 
     @abstractmethod
-    def is_goal_reached(self, *, result: ActionResult) -> bool:
+    def is_goal_reached(self, *, result: Any) -> bool:
         """
-        :return: Whether `result`, the result the server sent for the goal last sent,
-            reports that goal reached.
+        :return: Whether `result`, the ``Result`` of :attr:`message_type` the server
+            sent for the goal last sent, reports that goal reached.
         """
         ...
 
@@ -346,14 +352,7 @@ class ActionServerTask(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NavigateActionServerTask(
-    ActionServerTask[
-        NavigateToPose,
-        NavigateToPose.Goal,
-        NavigateToPose.Result,
-        NavigateToPose.Feedback,
-    ]
-):
+class NavigateActionServerTask(ActionServerTask[NavigateToPose]):
     """
     Node for calling a Navigation2 ROS2 action server to navigate to a given pose.
     """

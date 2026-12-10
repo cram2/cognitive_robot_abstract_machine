@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from franka_msgs.action import Grasp, Homing, Move
 from franka_msgs.msg import GraspEpsilon
@@ -16,9 +16,6 @@ from rclpy.task import Future
 
 from giskardpy.motion_statechart.ros2_nodes.action_servers import (
     Action,
-    ActionFeedback,
-    ActionGoal,
-    ActionResult,
     ActionServerTask,
 )
 
@@ -28,9 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class FrankaGripperTask(
-    ActionServerTask[Action, ActionGoal, ActionResult, ActionFeedback], ABC
-):
+class FrankaGripperTask(ActionServerTask[Action], ABC):
     """
     Calls an action server of a Franka gripper, whose results report ``success`` and
     ``error``.
@@ -47,18 +42,18 @@ class FrankaGripperTask(
                 f"Gripper action {self.action_topic} failed: {self._result.result.error}"
             )
 
-    def is_goal_reached(self, *, result: ActionResult) -> bool:
+    def is_goal_reached(
+        self, *, result: Move.Result | Grasp.Result | Homing.Result
+    ) -> bool:
         return result.success
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class GripperMoveTask(FrankaGripperTask[Move, Move.Goal, Move.Result, Move.Feedback]):
+class GripperMoveTask(FrankaGripperTask[Move]):
     """
     Moves the fingers of a Franka gripper to a width without checking for a grasped
     object.
     """
-
-    message_type: type[Move] = field(default=Move, init=False)
 
     width: float
     """
@@ -75,15 +70,11 @@ class GripperMoveTask(FrankaGripperTask[Move, Move.Goal, Move.Result, Move.Feedb
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class GripperGraspTask(
-    FrankaGripperTask[Grasp, Grasp.Goal, Grasp.Result, Grasp.Feedback]
-):
+class GripperGraspTask(FrankaGripperTask[Grasp]):
     """
     Closes a Franka gripper on an object and succeeds if the grasped width lies within
     the tolerance of :attr:`width`.
     """
-
-    message_type: type[Grasp] = field(default=Grasp, init=False)
 
     width: float
     """
@@ -123,14 +114,10 @@ class GripperGraspTask(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class GripperHomingTask(
-    FrankaGripperTask[Homing, Homing.Goal, Homing.Result, Homing.Feedback]
-):
+class GripperHomingTask(FrankaGripperTask[Homing]):
     """
     Homes a Franka gripper, which calibrates its maximum width.
     """
-
-    message_type: type[Homing] = field(default=Homing, init=False)
 
     def build_action_goal(self) -> None:
         self._action_goal = Homing.Goal()
