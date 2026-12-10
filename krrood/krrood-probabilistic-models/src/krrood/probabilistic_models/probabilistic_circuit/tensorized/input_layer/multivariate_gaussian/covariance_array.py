@@ -60,7 +60,7 @@ class CovarianceArray:
             )
 
     @classmethod
-    def from_matrices(cls, matrices: NodeScopeMatrices) -> Self:
+    def from_matrices(cls, *, matrices: NodeScopeMatrices) -> Self:
         """
         :param matrices: One covariance matrix per node, of which only the entries on
             and below the diagonal are read.
@@ -78,7 +78,7 @@ class CovarianceArray:
         return cls(lower_triangles=matrices[:, rows, columns])
 
     @classmethod
-    def from_covariances(cls, covariances: Sequence[Covariance]) -> Self:
+    def from_covariances(cls, *, covariances: Sequence[Covariance]) -> Self:
         """
         :param covariances: Covariances of the same dimension.
         :return: The covariances, stacked in that order.
@@ -122,14 +122,14 @@ class CovarianceArray:
         indices = np.arange(self.dimension)
         return self.lower_triangles[:, indices * (indices + 1) // 2 + indices]
 
-    def covariance_at(self, index: int) -> Covariance:
+    def covariance_at(self, *, index: int) -> Covariance:
         """
         :param index: The index of a matrix.
         :return: That covariance on its own.
         """
         return Covariance(lower_triangle=self.lower_triangles[index].copy())
 
-    def between(self, rows: NodeIndices, columns: NodeIndices) -> np.ndarray:
+    def between(self, *, rows: NodeIndices, columns: NodeIndices) -> np.ndarray:
         """
         :param rows: Indices of rows.
         :param columns: Indices of columns.
@@ -138,14 +138,14 @@ class CovarianceArray:
         """
         return self.matrices[:, rows][:, :, columns]
 
-    def marginal(self, indices: NodeIndices) -> Self:
+    def marginal(self, *, indices: NodeIndices) -> Self:
         """
         :param indices: The rows and columns to keep, in the order to keep them in.
         :return: The covariances of only those.
         """
-        return self.from_matrices(self.between(indices, indices))
+        return self.from_matrices(matrices=self.between(rows=indices, columns=indices))
 
-    def scaled(self, factors: np.ndarray) -> Self:
+    def scaled(self, *, factors: np.ndarray) -> Self:
         """
         :param factors: What to multiply each index by.
         :return: The covariances after every index is multiplied by its factor, which
@@ -156,7 +156,7 @@ class CovarianceArray:
             lower_triangles=self.lower_triangles * factors[rows] * factors[columns]
         )
 
-    def select(self, indices: NodeSelection) -> Self:
+    def select(self, *, indices: NodeSelection) -> Self:
         """
         :param indices: A mask or index array over the matrices.
         :return: The covariances of only those matrices.
@@ -164,7 +164,7 @@ class CovarianceArray:
         return type(self)(lower_triangles=self.lower_triangles[indices])
 
     @classmethod
-    def concatenate(cls, arrays: list[Self]) -> Self:
+    def concatenate(cls, *, arrays: list[Self]) -> Self:
         """
         :param arrays: Covariances of the same dimension.
         :return: All of their matrices, in order.

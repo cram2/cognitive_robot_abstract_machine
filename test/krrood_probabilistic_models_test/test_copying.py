@@ -67,7 +67,7 @@ def circuit(horizontal: Continuous, vertical: Continuous) -> ProbabilisticCircui
     for lower in (0.0, 2.0):
         product = ProductUnit(probabilistic_circuit=result)
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=horizontal,
                     interval=SimpleInterval.from_data(lower=lower, upper=lower + 1),
@@ -76,12 +76,12 @@ def circuit(horizontal: Continuous, vertical: Continuous) -> ProbabilisticCircui
             )
         )
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 GaussianDistribution(variable=vertical, location=lower, scale=1.0),
                 result,
             )
         )
-        root.add_subcircuit(product, np.log(0.5))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(0.5))
     return result
 
 
@@ -133,11 +133,13 @@ def model(
         return MultivariateGaussianDistribution(
             variables=(horizontal, vertical),
             mean=np.array([0.0, 1.0]),
-            covariance=Covariance.from_matrix(np.array([[1.0, 0.5], [0.5, 2.0]])),
+            covariance=Covariance.from_matrix(
+                matrix=np.array([[1.0, 0.5], [0.5, 2.0]])
+            ),
         )
     if request.param == ModelKind.RX_CIRCUIT:
         return circuit
-    return RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+    return RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
 
 # %% deep copies
@@ -187,7 +189,7 @@ def test_a_deep_copy_of_a_model_does_not_move_with_the_original(
     Changing a model after deep copying it leaves the copy as it was.
     """
     copied = copy.deepcopy(model)
-    samples = copied.sample(10)
+    samples = copied.sample(amount=10)
     log_likelihood_before = copied.log_likelihood(events=samples)
     model.apply_translation(
         translation={

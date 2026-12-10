@@ -61,9 +61,9 @@ class ExpectationMaximizationForEpochs(CircuitRelearning):
     def relearned_circuit(
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> LayeredProbabilisticCircuit:
-        placed = circuit.to_namespace(jnp, floating_point_type=jnp.float64)
+        placed = circuit.to_namespace(namespace=jnp, floating_point_type=jnp.float64)
         run = JaxExpectationMaximization(layer=placed.root).minimize_until_converged(
-            jnp.asarray(placed.encoded(self.rows)),
+            jnp.asarray(placed.encoded(events=self.rows)),
             convergence=Convergence(maximum_epochs=self.epochs, patience=self.epochs),
             mini_batches=self.mini_batches,
         )
@@ -75,7 +75,7 @@ class ExpectationMaximizationForEpochs(CircuitRelearning):
     ) -> ExpectedEdgeCounts:
         return ExpectedEdgeCounts.from_rows(
             learning=JaxExpectationMaximization(layer=circuit.root),
-            data=jnp.asarray(circuit.encoded(self.rows)),
+            data=jnp.asarray(circuit.encoded(events=self.rows)),
             mini_batches=self.mini_batches,
         )
 
@@ -85,7 +85,7 @@ class ExpectationMaximizationForEpochs(CircuitRelearning):
         return float(
             jnp.mean(
                 circuit.log_likelihood(
-                    events=jnp.asarray(circuit.encoded(self.validation_rows))
+                    events=jnp.asarray(circuit.encoded(events=self.validation_rows))
                 )
             )
         )

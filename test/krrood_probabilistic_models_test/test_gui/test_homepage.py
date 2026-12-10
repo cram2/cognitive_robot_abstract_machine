@@ -10,7 +10,7 @@ from krrood.probabilistic_models.gui.home_widget import HomeWidget
 
 def test_setting_a_model_records_its_variables_and_their_priors(model):
     controller = ModelController()
-    controller.set_model(model)
+    controller.set_model(model=model)
     assert controller.model is model
     assert controller.variable_map == {
         variable.name: variable for variable in model.variables
@@ -32,7 +32,7 @@ def test_home_widget_lists_the_variables_of_a_model_set_later(model):
     widget = HomeWidget(controller=controller)
     assert widget.variable_list_layout.count() == 0
 
-    controller.set_model(model)
+    controller.set_model(model=model)
     widget.refresh_variable_list()
     assert widget.variable_list_layout.count() == len(model.variables)
 

@@ -115,9 +115,9 @@ class RandomSumProductNetworkCase:
         """
         return (
             CircuitRepresentations()
-            .convert(host, LayeredProbabilisticCircuit)
-            .store_edges_as(edge_matrix_type)
-            .to_namespace(namespace)
+            .convert(circuit=host, representation=LayeredProbabilisticCircuit)
+            .store_edges_as(edge_matrix_type=edge_matrix_type)
+            .to_namespace(namespace=namespace)
         )
 
     def host_after(self, *, iterations: int) -> ProbabilisticCircuit:
@@ -128,7 +128,10 @@ class RandomSumProductNetworkCase:
         """
         learned = copy.deepcopy(self.host)
         ExpectationMaximization().learn(
-            learned, self.rows, LearnableUnits.from_units(learned.nodes()), iterations
+            circuit=learned,
+            data=self.rows,
+            learnable_units=LearnableUnits.from_units(units=learned.nodes()),
+            iterations=iterations,
         )
         return learned
 
@@ -193,7 +196,9 @@ def random_sum_product_network(request) -> RandomSumProductNetworkCase:
         .to_probabilistic_circuit(input_units=3, sum_units=2)
     )
     return RandomSumProductNetworkCase(
-        host=CircuitRepresentations().convert(layered, ProbabilisticCircuit),
+        host=CircuitRepresentations().convert(
+            circuit=layered, representation=ProbabilisticCircuit
+        ),
         rows=rows,
     )
 
@@ -205,7 +210,7 @@ def comparable_parameters(root: Layer) -> list[np.ndarray]:
         other layer, on the host.
     """
     return [
-        HasParameterArrays.host_copy(parameter)
+        HasParameterArrays.host_copy(array=parameter)
         for layer in root.all_layers()
         for parameter in (
             [layer.normalized_log_weights]
@@ -267,7 +272,7 @@ def test_full_batch_iterations_learn_the_parameters_of_host_expectation_maximiza
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(case.rows)),
+        differentiable_backend.asarray(circuit.encoded(events=case.rows)),
         convergence=epochs_of(iterations),
         mini_batches=MiniBatches(batch_size=batch_size),
     )
@@ -301,12 +306,15 @@ def test_the_loss_of_an_epoch_is_the_negative_average_log_likelihood_before_it(
     )
     learned = copy.deepcopy(case.host)
     expected = ExpectationMaximization().learn(
-        learned, case.rows, LearnableUnits.from_units(learned.nodes()), iterations
+        circuit=learned,
+        data=case.rows,
+        learnable_units=LearnableUnits.from_units(units=learned.nodes()),
+        iterations=iterations,
     )
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(case.rows)),
+        differentiable_backend.asarray(circuit.encoded(events=case.rows)),
         convergence=epochs_of(iterations),
     )
 
@@ -337,12 +345,15 @@ def test_rows_impossible_under_the_circuit_are_left_out_as_by_the_host(
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(rows)),
+        differentiable_backend.asarray(circuit.encoded(events=rows)),
         convergence=epochs_of(1),
     )
     learned = copy.deepcopy(case.host)
     ExpectationMaximization().learn(
-        learned, rows, LearnableUnits.from_units(learned.nodes()), 1
+        circuit=learned,
+        data=rows,
+        learnable_units=LearnableUnits.from_units(units=learned.nodes()),
+        iterations=1,
     )
     expected = case.layered(
         host=learned, namespace=np, edge_matrix_type=BlockEdgeMatrix
@@ -387,7 +398,7 @@ def test_an_update_after_as_many_batches_as_an_epoch_has_is_a_full_batch_update(
             namespace=differentiable_backend,
             batches_per_update=batches_per_update,
         ).minimize_until_converged(
-            differentiable_backend.asarray(circuit.encoded(case.rows)),
+            differentiable_backend.asarray(circuit.encoded(events=case.rows)),
             convergence=epochs_of(2),
             mini_batches=MiniBatches(batch_size=batch_size),
         )
@@ -430,7 +441,7 @@ def test_a_step_size_blends_the_weights_and_moments_toward_the_full_update(
                 step_size=step,
             )
             .minimize_until_converged(
-                differentiable_backend.asarray(circuit.encoded(case.rows)),
+                differentiable_backend.asarray(circuit.encoded(events=case.rows)),
                 convergence=epochs_of(1),
             )
             .trained_root
@@ -446,39 +457,41 @@ def test_a_step_size_blends_the_weights_and_moments_toward_the_full_update(
     ):
         if isinstance(layer_before, SumLayer):
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_blended.normalized_weights),
+                HasParameterArrays.host_copy(array=layer_blended.normalized_weights),
                 (1 - step_size) * layer_before.normalized_weights
                 + step_size
-                * HasParameterArrays.host_copy(layer_full.normalized_weights),
+                * HasParameterArrays.host_copy(array=layer_full.normalized_weights),
                 rtol=1e-10,
                 atol=1e-13,
             )
         if isinstance(layer_before, DiscreteLayer):
             np.testing.assert_allclose(
                 HasParameterArrays.host_copy(
-                    layer_blended.table.normalized_probabilities
+                    array=layer_blended.table.normalized_probabilities
                 ),
                 (1 - step_size) * layer_before.table.normalized_probabilities
                 + step_size
                 * HasParameterArrays.host_copy(
-                    layer_full.table.normalized_probabilities
+                    array=layer_full.table.normalized_probabilities
                 ),
                 rtol=1e-10,
                 atol=1e-13,
             )
         if isinstance(layer_before, GaussianLayer):
-            mean_full = HasParameterArrays.host_copy(layer_full.location)
+            mean_full = HasParameterArrays.host_copy(array=layer_full.location)
             mean = (1 - step_size) * layer_before.location + step_size * mean_full
             second_moment = (1 - step_size) * (
                 layer_before.location**2 + layer_before.scale**2
             ) + step_size * (
-                mean_full**2 + HasParameterArrays.host_copy(layer_full.scale) ** 2
+                mean_full**2 + HasParameterArrays.host_copy(array=layer_full.scale) ** 2
             )
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_blended.location), mean, rtol=1e-10
+                HasParameterArrays.host_copy(array=layer_blended.location),
+                mean,
+                rtol=1e-10,
             )
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_blended.scale),
+                HasParameterArrays.host_copy(array=layer_blended.scale),
                 np.sqrt(second_moment - mean**2),
                 rtol=1e-10,
             )
@@ -497,7 +510,7 @@ def test_steps_on_rows_learn_what_steps_on_the_batches_of_those_rows_learn(
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(case.rows))
+    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
     row_indices = list(
         MiniBatches(batch_size=16).row_indices_of_epoch(
             number_of_rows=data.shape[0],
@@ -549,23 +562,23 @@ def torch_parameters_after_learning(
         "krrood.probabilistic_models.learning.parameters.expectation_maximization.torch_expectation_maximization"
     )
     np.random.seed(0)
-    host = case.circuit(np, edge_matrix_type)
+    host = case.circuit(namespace=np, edge_matrix_type=edge_matrix_type)
     namespace = array_namespace(torch.zeros(0))
-    circuit = host.to_namespace(namespace, device="cuda")
+    circuit = host.to_namespace(namespace=namespace, device="cuda")
     run = torch_expectation_maximization.TorchExpectationMaximization(
         layer=circuit.root,
         batches_per_update=1,
         step_size=0.5,
         records_cuda_graphs=records_cuda_graphs,
     ).minimize_until_converged(
-        namespace.asarray(host.sample(450), device="cuda"),
+        namespace.asarray(host.sample(amount=450), device="cuda"),
         convergence=epochs_of(4),
         mini_batches=MiniBatches(
             batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
         ),
     )
     return [
-        HasParameterArrays.host_copy(parameter)
+        HasParameterArrays.host_copy(array=parameter)
         for parameter in run.trained_root.circuit_parameters
     ]
 

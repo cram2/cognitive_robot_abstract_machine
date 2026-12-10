@@ -48,9 +48,9 @@ class ModelController:
         If a model is provided, sets it.
         """
         if self.model:
-            self.set_model(self.model)
+            self.set_model(model=self.model)
 
-    def set_model(self, model: ProbabilisticModel) -> None:
+    def set_model(self, *, model: ProbabilisticModel) -> None:
         """
         Sets the current model and updates related states.
         """
@@ -67,10 +67,10 @@ class ModelController:
 
         prior_distributions = VariableMap()
         for variable in self.model.variables:
-            prior_distributions[variable] = self.model.marginal([variable])
+            prior_distributions[variable] = self.model.marginal(variables=[variable])
         return prior_distributions
 
-    def calculate_probability(self, query: Event, evidence: Event) -> float:
+    def calculate_probability(self, *, query: Event, evidence: Event) -> float:
         """
         Calculates P(query | evidence) = P(query AND evidence) / P(evidence).
         """
@@ -79,9 +79,9 @@ class ModelController:
 
         if not evidence.simple_sets:
             # P(query | True) = P(query)
-            return self.model.probability(query)
+            return self.model.probability(event=query)
 
-        prob_evidence = self.model.probability(evidence)
+        prob_evidence = self.model.probability(event=evidence)
         if prob_evidence == 0:
             return 0.0
 
@@ -90,10 +90,10 @@ class ModelController:
         if not joint.simple_sets:
             return 0.0
 
-        prob_joint = self.model.probability(joint)
+        prob_joint = self.model.probability(event=joint)
         return prob_joint / prob_evidence
 
-    def calculate_posterior(self, evidence: Event) -> ProbabilisticModel | None:
+    def calculate_posterior(self, *, evidence: Event) -> ProbabilisticModel | None:
         """
         Calculates the posterior distribution given evidence.
         """
@@ -105,14 +105,14 @@ class ModelController:
             return self.model
 
         try:
-            truncation = self.model.truncated(evidence)
+            truncation = self.model.truncated(event=evidence)
             if truncation.probability == 0:
                 return None
             return truncation.distribution
         except Exception:
             return None
 
-    def calculate_mode(self, evidence: Event) -> Mode | None:
+    def calculate_mode(self, *, evidence: Event) -> Mode | None:
         """
         Calculates the mode of the model given evidence.
         """
@@ -124,7 +124,7 @@ class ModelController:
             return self.model.mode()
 
         try:
-            truncation = self.model.truncated(evidence)
+            truncation = self.model.truncated(event=evidence)
             if truncation.probability == 0:
                 return None
             return truncation.distribution.mode()
@@ -132,7 +132,7 @@ class ModelController:
         except Exception:
             return None
 
-    def load_model_from_json_file(self, file_path: str) -> None:
+    def load_model_from_json_file(self, *, file_path: str) -> None:
         """
         Loads a ProbabilisticCircuit model from a JSON file.
         """
@@ -140,4 +140,4 @@ class ModelController:
             data = json.load(file)
             # Currently assuming ProbabilisticCircuit as in the original app.py
             model = ProbabilisticCircuit.from_json(data=data)
-            self.set_model(model)
+            self.set_model(model=model)

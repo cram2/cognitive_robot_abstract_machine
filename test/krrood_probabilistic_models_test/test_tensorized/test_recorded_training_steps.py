@@ -94,13 +94,15 @@ def test_a_training_that_records_its_steps_is_freed_without_the_garbage_collecto
     referenced, so that its recorded graphs never wait for a collection.
     """
     np.random.seed(0)
-    host = mixture_of_products_case.circuit(np, BlockEdgeMatrix)
+    host = mixture_of_products_case.circuit(
+        namespace=np, edge_matrix_type=BlockEdgeMatrix
+    )
     namespace = array_namespace(torch.zeros(0))
-    circuit = host.to_namespace(namespace, device=cuda_device)
+    circuit = host.to_namespace(namespace=namespace, device=cuda_device)
     training = torch_expectation_maximization.TorchExpectationMaximization(
         layer=circuit.root, batches_per_update=1, records_cuda_graphs=True
     ).start_training(
-        arguments=(namespace.asarray(host.sample(400), device=cuda_device),),
+        arguments=(namespace.asarray(host.sample(amount=400), device=cuda_device),),
         mini_batches=MiniBatches(
             batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
         ),
@@ -174,7 +176,9 @@ def train_regularized_shared_products(
     """
     case = SharedProductsCase()
     namespace = array_namespace(torch.zeros(0))
-    circuit = case.circuit(namespace=np).to_namespace(namespace, device=device)
+    circuit = case.circuit(namespace=np).to_namespace(
+        namespace=namespace, device=device
+    )
     training = torch_expectation_maximization.TorchExpectationMaximization(
         layer=circuit.root,
         batches_per_update=1,

@@ -74,8 +74,10 @@ def _make_mixture_template(*variable_names: str) -> ProbabilisticCircuit:
     sum_root = SumUnit(probabilistic_circuit=circuit)
     for _ in range(2):
         component = _make_factorized_template(*variable_names)
-        mounted_units = circuit.mount(component.root)
-        sum_root.add_subcircuit(mounted_units[component.root.index], log_weight=0.0)
+        mounted_units = circuit.mount(other=component.root)
+        sum_root.add_subcircuit(
+            subcircuit=mounted_units[component.root.index], log_weight=0.0
+        )
     sum_root.normalize()
     return circuit
 
@@ -88,7 +90,7 @@ def _gaussian_leaves(
     """
     return [
         unit
-        for unit in progressive_circuit.units_of(column)
+        for unit in progressive_circuit.units_of(column=column)
         if isinstance(unit, LeafUnit)
         and isinstance(unit.distribution, GaussianDistribution)
     ]
@@ -102,7 +104,7 @@ def _sum_unit_weights(
     """
     return {
         unit.index: [float(weight) for weight, _ in unit.log_weighted_subcircuits]
-        for unit in progressive_circuit.units_of(column)
+        for unit in progressive_circuit.units_of(column=column)
         if isinstance(unit, SumUnit)
     }
 
@@ -142,8 +144,10 @@ def test_progressive_circuit_leaves_template_unchanged():
     template = ProbabilisticCircuit()
     outer_sum = SumUnit(probabilistic_circuit=template)
     inner_mixture = _make_mixture_template("x", "y")
-    mounted_units = template.mount(inner_mixture.root)
-    outer_sum.add_subcircuit(mounted_units[inner_mixture.root.index], log_weight=0.0)
+    mounted_units = template.mount(other=inner_mixture.root)
+    outer_sum.add_subcircuit(
+        subcircuit=mounted_units[inner_mixture.root.index], log_weight=0.0
+    )
     unit_count = len(template.nodes())
 
     progressive_circuit = ProgressiveProbabilisticCircuit(template=template)
@@ -162,7 +166,9 @@ def test_add_column_registers_column_below_normalized_root():
 
     assert progressive_circuit.columns == [column]
     assert progressive_circuit.circuit.root is progressive_circuit.root
-    assert progressive_circuit.circuit.has_edge(progressive_circuit.root, column.root)
+    assert progressive_circuit.circuit.has_edge(
+        parent=progressive_circuit.root, child=column.root
+    )
     assert progressive_circuit.root.is_normalized()
 
 
@@ -173,7 +179,7 @@ def test_restrict_root_to_gives_whole_root_weight_to_column():
     column = progressive_circuit.add_column(task_name="task-a")
     other_column = progressive_circuit.add_column(task_name="task-b")
 
-    progressive_circuit.restrict_root_to(column)
+    progressive_circuit.restrict_root_to(column=column)
 
     graph = progressive_circuit.circuit.graph
     assert graph.get_edge_data(progressive_circuit.root.index, column.root.index) == 0.0
@@ -192,7 +198,7 @@ def test_restrict_root_to_rejects_unregistered_column():
     ).add_column(task_name="task-a")
 
     with pytest.raises(UnregisteredColumnError):
-        progressive_circuit.restrict_root_to(foreign_column)
+        progressive_circuit.restrict_root_to(column=foreign_column)
 
 
 def test_new_column_reads_from_earlier_column():
@@ -203,8 +209,12 @@ def test_new_column_reads_from_earlier_column():
 
     column = progressive_circuit.add_column(task_name="task-b")
 
-    assert progressive_circuit.circuit.has_edge(column.root, earlier_column.root)
-    assert not progressive_circuit.circuit.has_edge(earlier_column.root, column.root)
+    assert progressive_circuit.circuit.has_edge(
+        parent=column.root, child=earlier_column.root
+    )
+    assert not progressive_circuit.circuit.has_edge(
+        parent=earlier_column.root, child=column.root
+    )
     assert column.root.is_normalized()
 
 
@@ -222,7 +232,9 @@ def test_new_column_reads_from_every_earlier_column():
     template_child_count = len(progressive_circuit.template.root.subcircuits)
     assert len(column.root.subcircuits) == template_child_count + len(earlier_columns)
     for earlier_column in earlier_columns:
-        assert progressive_circuit.circuit.has_edge(column.root, earlier_column.root)
+        assert progressive_circuit.circuit.has_edge(
+            parent=column.root, child=earlier_column.root
+        )
 
 
 def test_new_column_splits_start_weights_between_own_children_and_earlier_columns():
@@ -282,7 +294,9 @@ def test_new_column_without_earlier_column_share_is_independent_of_earlier_colum
 
     column = progressive_circuit.add_column(task_name="task-b")
 
-    assert not progressive_circuit.circuit.has_edge(column.root, earlier_column.root)
+    assert not progressive_circuit.circuit.has_edge(
+        parent=column.root, child=earlier_column.root
+    )
     assert [
         float(log_weight) for log_weight, _ in column.root.log_weighted_subcircuits
     ] == pytest.approx(
@@ -326,9 +340,9 @@ def test_add_column_rejects_changed_template_before_changing_circuit():
     template = progressive_circuit.template
     template_root = template.root
     extra_component = _make_factorized_template("x", "y")
-    mounted_units = template.mount(extra_component.root)
+    mounted_units = template.mount(other=extra_component.root)
     template_root.add_subcircuit(
-        mounted_units[extra_component.root.index], log_weight=0.0
+        subcircuit=mounted_units[extra_component.root.index], log_weight=0.0
     )
     graph = progressive_circuit.circuit.graph
     unit_count_before = graph.num_nodes()
@@ -349,14 +363,16 @@ def test_aligned_units_pair_every_unit_of_both_columns():
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     column = progressive_circuit.add_column(task_name="task-b")
 
-    aligned_units = list(progressive_circuit.aligned_units(column, earlier_column))
+    aligned_units = list(
+        progressive_circuit.aligned_units(left=column, right=earlier_column)
+    )
 
     assert aligned_units[0] == AlignedUnits(left=column.root, right=earlier_column.root)
     assert {aligned.left for aligned in aligned_units} == progressive_circuit.units_of(
-        column
+        column=column
     )
     assert {aligned.right for aligned in aligned_units} == progressive_circuit.units_of(
-        earlier_column
+        column=earlier_column
     )
 
 
@@ -368,8 +384,8 @@ def test_aligned_units_rejects_different_unit_types():
     with pytest.raises(ColumnStructureMismatchError):
         list(
             progressive_circuit.aligned_units(
-                CircuitColumn(task_name="task-a", root=product_template.root),
-                CircuitColumn(task_name="task-b", root=sum_template.root),
+                left=CircuitColumn(task_name="task-a", root=product_template.root),
+                right=CircuitColumn(task_name="task-b", root=sum_template.root),
             )
         )
 
@@ -382,8 +398,8 @@ def test_aligned_units_rejects_different_scopes():
     with pytest.raises(ColumnStructureMismatchError):
         list(
             progressive_circuit.aligned_units(
-                CircuitColumn(task_name="task-a", root=left_template.root),
-                CircuitColumn(task_name="task-b", root=right_template.root),
+                left=CircuitColumn(task_name="task-a", root=left_template.root),
+                right=CircuitColumn(task_name="task-b", root=right_template.root),
             )
         )
 
@@ -393,9 +409,9 @@ def test_aligned_units_rejects_different_child_counts():
     three_component_template = _make_mixture_template("x")
     three_component_root = three_component_template.root
     extra_component = _make_factorized_template("x")
-    mounted_units = three_component_template.mount(extra_component.root)
+    mounted_units = three_component_template.mount(other=extra_component.root)
     three_component_root.add_subcircuit(
-        mounted_units[extra_component.root.index], log_weight=0.0
+        subcircuit=mounted_units[extra_component.root.index], log_weight=0.0
     )
     progressive_circuit = ProgressiveProbabilisticCircuit(
         template=two_component_template
@@ -404,8 +420,10 @@ def test_aligned_units_rejects_different_child_counts():
     with pytest.raises(ColumnStructureMismatchError):
         list(
             progressive_circuit.aligned_units(
-                CircuitColumn(task_name="task-a", root=two_component_template.root),
-                CircuitColumn(task_name="task-b", root=three_component_root),
+                left=CircuitColumn(
+                    task_name="task-a", root=two_component_template.root
+                ),
+                right=CircuitColumn(task_name="task-b", root=three_component_root),
             )
         )
 
@@ -418,8 +436,8 @@ def test_units_of_columns_are_disjoint():
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     column = progressive_circuit.add_column(task_name="task-b")
 
-    assert progressive_circuit.units_of(column).isdisjoint(
-        progressive_circuit.units_of(earlier_column)
+    assert progressive_circuit.units_of(column=column).isdisjoint(
+        progressive_circuit.units_of(column=earlier_column)
     )
 
 
@@ -430,11 +448,11 @@ def test_learnable_units_are_column_units():
     )
     progressive_circuit.add_column(task_name="task-a")
     column = progressive_circuit.add_column(task_name="task-b")
-    column_units = progressive_circuit.units_of(column)
+    column_units = progressive_circuit.units_of(column=column)
 
     learnable_units = ProgressiveExpectationMaximization(
         progressive_circuit=progressive_circuit
-    ).learnable_units(column)
+    ).learnable_units(column=column)
 
     assert learnable_units.sum_units == {
         unit for unit in column_units if isinstance(unit, SumUnit)
@@ -452,7 +470,7 @@ def test_learn_fits_gaussian_leaf_to_data_of_single_column():
     data = np.random.default_rng(42).normal(loc=5.0, scale=0.5, size=(100, 1))
 
     ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
-        data, column
+        data=data, column=column
     )
 
     [gaussian_leaf] = _gaussian_leaves(progressive_circuit, column)
@@ -477,7 +495,7 @@ def test_learn_floors_gaussian_variance_at_minimum_gaussian_variance():
         expectation_maximization=expectation_maximization,
     )
 
-    learner.learn(np.full((10, 1), 3.0), column)
+    learner.learn(data=np.full((10, 1), 3.0), column=column)
 
     [gaussian_leaf] = _gaussian_leaves(progressive_circuit, column)
     assert gaussian_leaf.distribution.scale == pytest.approx(
@@ -502,10 +520,10 @@ def test_learn_fits_symbolic_leaf_to_data_of_single_column():
     data = np.array([[Color.RED], [Color.RED], [Color.BLUE], [Color.RED]])
 
     ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
-        data, column
+        data=data, column=column
     )
 
-    [symbolic_leaf] = progressive_circuit.units_of(column)
+    [symbolic_leaf] = progressive_circuit.units_of(column=column)
     assert symbolic_leaf.distribution.probabilities[hash(Color.RED)] == pytest.approx(
         np.mean(data[:, 0] == Color.RED)
     )
@@ -520,7 +538,7 @@ def test_learn_increases_likelihood():
 
     history = ProgressiveExpectationMaximization(
         progressive_circuit=progressive_circuit
-    ).learn(data, column, iterations=5)
+    ).learn(data=data, column=column, iterations=5)
 
     assert len(history) == 5
     assert history[-1] > history[0]
@@ -536,7 +554,7 @@ def test_learning_new_column_leaves_earlier_column_unchanged():
     random = np.random.default_rng(0)
     earlier_data = random.normal(loc=0.0, scale=1.0, size=(50, 2))
     earlier_column = progressive_circuit.add_column(task_name="task-a")
-    learner.learn(earlier_data, earlier_column, iterations=3)
+    learner.learn(data=earlier_data, column=earlier_column, iterations=3)
     likelihood_before = _column_log_likelihood(
         progressive_circuit, earlier_column, earlier_data
     )
@@ -544,7 +562,9 @@ def test_learning_new_column_leaves_earlier_column_unchanged():
 
     column = progressive_circuit.add_column(task_name="task-b")
     learner.learn(
-        random.normal(loc=10.0, scale=0.2, size=(50, 2)), column, iterations=3
+        data=random.normal(loc=10.0, scale=0.2, size=(50, 2)),
+        column=column,
+        iterations=3,
     )
 
     np.testing.assert_array_equal(
@@ -563,13 +583,13 @@ def test_learning_new_column_reuses_earlier_column_that_explains_data():
     )
     data = np.random.default_rng(0).normal(loc=5.0, scale=0.5, size=(100, 2))
     earlier_column = progressive_circuit.add_column(task_name="task-a")
-    learner.learn(data, earlier_column, iterations=5)
+    learner.learn(data=data, column=earlier_column, iterations=5)
     column = progressive_circuit.add_column(task_name="task-b")
     weight_before = progressive_circuit.circuit.graph.get_edge_data(
         column.root.index, earlier_column.root.index
     )
 
-    learner.learn(data, column, iterations=1)
+    learner.learn(data=data, column=column, iterations=1)
 
     assert (
         progressive_circuit.circuit.graph.get_edge_data(
@@ -588,14 +608,14 @@ def test_learning_new_column_trains_it_as_only_model_of_its_task():
     )
     random = np.random.default_rng(0)
     earlier_column = progressive_circuit.add_column(task_name="task-a")
-    learner.learn(random.normal(size=(50, 2)), earlier_column, iterations=3)
+    learner.learn(data=random.normal(size=(50, 2)), column=earlier_column, iterations=3)
     column = progressive_circuit.add_column(task_name="task-b")
     data = random.normal(loc=10.0, size=(50, 2))
     column_likelihood_before = np.mean(
         _column_log_likelihood(progressive_circuit, column, data)
     )
 
-    history = learner.learn(data, column, iterations=1)
+    history = learner.learn(data=data, column=column, iterations=1)
 
     assert history[0] == pytest.approx(column_likelihood_before)
 
@@ -612,8 +632,8 @@ def test_learn_sets_sample_count_to_rows_of_last_call():
     first_data = random.normal(size=(30, 1))
     second_data = random.normal(size=(20, 1))
 
-    learner.learn(first_data, column, iterations=2)
-    learner.learn(second_data, column, iterations=2)
+    learner.learn(data=first_data, column=column, iterations=2)
+    learner.learn(data=second_data, column=column, iterations=2)
 
     assert column.sample_count == len(second_data)
 
@@ -627,9 +647,11 @@ def test_learn_weights_root_edges_by_share_of_samples():
     )
     random = np.random.default_rng(0)
     earlier_column = progressive_circuit.add_column(task_name="task-a")
-    learner.learn(random.normal(size=(30, 2)), earlier_column, iterations=3)
+    learner.learn(data=random.normal(size=(30, 2)), column=earlier_column, iterations=3)
     column = progressive_circuit.add_column(task_name="task-b")
-    learner.learn(random.normal(loc=10.0, size=(90, 2)), column, iterations=3)
+    learner.learn(
+        data=random.normal(loc=10.0, size=(90, 2)), column=column, iterations=3
+    )
 
     total_sample_count = earlier_column.sample_count + column.sample_count
     for learned_column in progressive_circuit.columns:
@@ -647,7 +669,7 @@ def test_add_column_gives_unlearned_column_no_root_weight():
     )
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
-        np.random.default_rng(0).normal(size=(30, 2)), earlier_column
+        data=np.random.default_rng(0).normal(size=(30, 2)), column=earlier_column
     )
 
     column = progressive_circuit.add_column(task_name="task-b")
@@ -687,7 +709,7 @@ def test_adding_unlearned_column_leaves_likelihood_of_circuit_unchanged():
     data = np.random.default_rng(0).normal(size=(30, 2))
     earlier_column = progressive_circuit.add_column(task_name="task-a")
     ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
-        data, earlier_column
+        data=data, column=earlier_column
     )
     likelihood_before = progressive_circuit.circuit.log_likelihood(events=data)
 
@@ -706,7 +728,7 @@ def test_learn_rejects_unregistered_column():
     with pytest.raises(UnregisteredColumnError):
         ProgressiveExpectationMaximization(
             progressive_circuit=progressive_circuit
-        ).learn(np.array([[1.0]]), unregistered_column)
+        ).learn(data=np.array([[1.0]]), column=unregistered_column)
 
 
 def test_learn_rejects_unsupported_leaf_distribution():
@@ -723,7 +745,7 @@ def test_learn_rejects_unsupported_leaf_distribution():
     with pytest.raises(UnsupportedLeafDistributionError):
         ProgressiveExpectationMaximization(
             progressive_circuit=progressive_circuit
-        ).learn(np.array([[0.5]]), column)
+        ).learn(data=np.array([[0.5]]), column=column)
 
 
 def test_learn_rejects_truncated_gaussian_leaf():
@@ -741,7 +763,7 @@ def test_learn_rejects_truncated_gaussian_leaf():
     with pytest.raises(UnsupportedLeafDistributionError) as error:
         ProgressiveExpectationMaximization(
             progressive_circuit=progressive_circuit
-        ).learn(np.array([[0.5]]), column)
+        ).learn(data=np.array([[0.5]]), column=column)
 
     assert error.value.distribution == truncated_gaussian
 
@@ -754,7 +776,7 @@ def test_learn_returns_empty_history_for_empty_data():
 
     history = ProgressiveExpectationMaximization(
         progressive_circuit=progressive_circuit
-    ).learn(np.empty((0, 1)), column)
+    ).learn(data=np.empty((0, 1)), column=column)
 
     assert history == []
 
@@ -785,7 +807,7 @@ def _make_indicator_mixture(
         product = ProductUnit(probabilistic_circuit=circuit)
         for variable in continuous_variables:
             product.add_subcircuit(
-                leaf(
+                subcircuit=leaf(
                     GaussianDistribution(variable=variable, location=0.0, scale=1.0),
                     circuit,
                 )
@@ -794,8 +816,8 @@ def _make_indicator_mixture(
             variable=branch_variable,
             probabilities=MissingDict(float, {hash(element): 1.0}),
         )
-        product.add_subcircuit(leaf(indicator, circuit))
-        sum_root.add_subcircuit(product, log_weight=0.0)
+        product.add_subcircuit(subcircuit=leaf(indicator, circuit))
+        sum_root.add_subcircuit(subcircuit=product, log_weight=0.0)
     sum_root.normalize()
     return circuit
 
@@ -833,13 +855,13 @@ def _make_nested_layout() -> ProbabilisticCircuit:
         product = ProductUnit(probabilistic_circuit=circuit)
         for variable in outer_variables:
             product.add_subcircuit(
-                leaf(
+                subcircuit=leaf(
                     GaussianDistribution(variable=variable, location=0.0, scale=1.0),
                     circuit,
                 )
             )
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 SymbolicDistribution(
                     variable=top_branch,
                     probabilities=MissingDict(float, {hash(top_value): 1.0}),
@@ -847,12 +869,12 @@ def _make_nested_layout() -> ProbabilisticCircuit:
                 circuit,
             )
         )
-        sum_root.add_subcircuit(product, log_weight=0.0)
+        sum_root.add_subcircuit(subcircuit=product, log_weight=0.0)
         products.append(product)
 
     inner_mixture = _make_indicator_mixture(inner_branch, inner_variables)
-    mounted_units = circuit.mount(inner_mixture.root)
-    products[1].add_subcircuit(mounted_units[inner_mixture.root.index])
+    mounted_units = circuit.mount(other=inner_mixture.root)
+    products[1].add_subcircuit(subcircuit=mounted_units[inner_mixture.root.index])
     sum_root.normalize()
     return circuit
 
@@ -871,8 +893,8 @@ def _make_split_layout() -> ProbabilisticCircuit:
                 for variable_index in range(3)
             ],
         )
-        mounted_units = circuit.mount(mixture.root)
-        root.add_subcircuit(mounted_units[mixture.root.index])
+        mounted_units = circuit.mount(other=mixture.root)
+        root.add_subcircuit(subcircuit=mounted_units[mixture.root.index])
     return circuit
 
 
@@ -884,7 +906,7 @@ def _any_sum_unit(
     """
     return next(
         unit
-        for unit in progressive_circuit.units_of(column)
+        for unit in progressive_circuit.units_of(column=column)
         if isinstance(unit, SumUnit)
     )
 

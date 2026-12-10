@@ -23,7 +23,9 @@ def test_posterior_widget_adds_and_removes_evidence_rows(controller):
     assert len(widget.evidence_widgets) == initial_count + 1
 
     variable_widget = widget.evidence_widgets[-1]
-    widget.remove_evidence_row(variable_widget.parentWidget(), variable_widget)
+    widget.remove_evidence_row(
+        row_widget=variable_widget.parentWidget(), var_widget=variable_widget
+    )
     assert len(widget.evidence_widgets) == initial_count
 
 
@@ -44,5 +46,5 @@ def test_posterior_holds_all_mass_inside_the_evidence(
         SimpleEvent.from_data({continuous_variable: closed(0, 0.5)})
     )
     evidence.fill_missing_variables(variables=model.variables)
-    posterior = controller.calculate_posterior(evidence)
-    assert posterior.probability(evidence) == pytest.approx(1.0)
+    posterior = controller.calculate_posterior(evidence=evidence)
+    assert posterior.probability(event=evidence) == pytest.approx(1.0)

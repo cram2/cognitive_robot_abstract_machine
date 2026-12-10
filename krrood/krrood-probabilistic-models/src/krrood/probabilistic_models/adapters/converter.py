@@ -47,7 +47,7 @@ class Converter(Generic[InputType, OutputType], SubClassSafeGeneric, ABC):
         return cls.get_generic_type_parameters()[1]
 
     @classmethod
-    def can_convert(cls, data: Any) -> bool:
+    def can_convert(cls, *, data: Any) -> bool:
         """
         Override this to customize which objects this converter handles.
 
@@ -57,7 +57,7 @@ class Converter(Generic[InputType, OutputType], SubClassSafeGeneric, ABC):
         return type(data) is cls.input_type()
 
     @classmethod
-    def converter_for(cls, data: Any) -> type[Converter]:
+    def converter_for(cls, *, data: Any) -> type[Converter]:
         """
         :param data: The object to convert.
         :return: The subclass of this class that handles the object.
@@ -66,12 +66,12 @@ class Converter(Generic[InputType, OutputType], SubClassSafeGeneric, ABC):
         for converter in recursive_subclasses(cls):
             if isinstance(converter.input_type(), TypeVar):
                 continue
-            if converter.can_convert(data):
+            if converter.can_convert(data=data):
                 return converter
         raise CannotConvertError(data_type=type(data))
 
     @classmethod
-    def convert(cls, data: InputType, *context: Any) -> OutputType:
+    def convert(cls, *, data: InputType, **context: Any) -> OutputType:
         """
         Convert an object with the converter that handles it.
 
@@ -79,7 +79,7 @@ class Converter(Generic[InputType, OutputType], SubClassSafeGeneric, ABC):
         :param context: The state of the conversion the object is part of.
         :return: The converted object.
         """
-        return cls.converter_for(data).convert(data, *context)
+        return cls.converter_for(data=data).convert(data=data, **context)
 
 
 @dataclass(kw_only=True)
@@ -106,11 +106,13 @@ class LayerConversion(Generic[InputType, OutputType]):
     The result of every layer converted so far, keyed by the id of the layer.
     """
 
-    def convert(self, layer: InputType) -> OutputType:
+    def convert(self, *, layer: InputType) -> OutputType:
         """
         :param layer: A layer of the circuit.
         :return: The layer of the other representation with the same nodes.
         """
         if id(layer) not in self.converted_layers:
-            self.converted_layers[id(layer)] = self.converter.convert(layer, self)
+            self.converted_layers[id(layer)] = self.converter.convert(
+                data=layer, conversion=self
+            )
         return self.converted_layers[id(layer)]

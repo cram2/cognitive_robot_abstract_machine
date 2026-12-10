@@ -40,7 +40,7 @@ class MomentQuery:
 
     @classmethod
     def from_maps(
-        cls, order: OrderType, center: CenterType, variables: SortedSet
+        cls, *, order: OrderType, center: CenterType, variables: SortedSet
     ) -> Self:
         """
         :param order: The order per requested variable.

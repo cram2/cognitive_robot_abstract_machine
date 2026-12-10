@@ -119,7 +119,7 @@ def test_probability_of_a_domain_attribute_is_answered_by_the_learned_model(
 ):
     instances = rotations_about_varied_axes(rotation_from_axis_angle)
     model = JointProbabilityTree().fit(
-        FeatureExtractor.from_instances(instances=instances).create_dataframe(
+        data=FeatureExtractor.from_instances(instances=instances).create_dataframe(
             instances=instances
         )
     )
@@ -137,7 +137,7 @@ def test_probability_of_a_domain_attribute_is_answered_by_the_learned_model(
     )
 
     expected = model.probability(
-        SimpleEvent.from_data(
+        event=SimpleEvent.from_data(
             {learned_variable: open(-np.inf, threshold)}
         ).as_composite_set()
     )
@@ -203,12 +203,12 @@ def test_a_pose_2d_built_by_a_query_takes_the_values_sampled_from_the_learned_mo
     learned through the domain object's mapping.
     """
     model = JointProbabilityTree().fit(
-        FeatureExtractor.from_instances(instances=scattered_poses_2d).create_dataframe(
+        data=FeatureExtractor.from_instances(
             instances=scattered_poses_2d
-        )
+        ).create_dataframe(instances=scattered_poses_2d)
     )
     np.random.seed(0)
-    [expected_row] = model.sample(1)
+    [expected_row] = model.sample(amount=1)
     expected = {
         learned.name: value for learned, value in zip(model.variables, expected_row)
     }

@@ -33,7 +33,7 @@ class SampleRowsOfNode:
     The chunks of rows received so far.
     """
 
-    def add(self, rows: SampleRows):
+    def add(self, *, rows: SampleRows):
         """
         :param rows: Rows the node has to fill as well.
         """
@@ -67,7 +67,7 @@ class ForwardSampleAssignment:
     """
 
     @classmethod
-    def for_layers(cls, layers: Iterable[Layer]) -> Self:
+    def for_layers(cls, *, layers: Iterable[Layer]) -> Self:
         """
         :param layers: Every layer that will be visited during the pass.
         :return: An assignment without any rows for every node of every layer.
@@ -79,7 +79,7 @@ class ForwardSampleAssignment:
             }
         )
 
-    def assign(self, layer: Layer, node: int, rows: SampleRows):
+    def assign(self, *, layer: Layer, node: int, rows: SampleRows):
         """
         Route output rows to one node of a layer.
 
@@ -87,9 +87,9 @@ class ForwardSampleAssignment:
         :param node: The index of the node within that layer.
         :param rows: The output rows drawn from that node.
         """
-        self.rows_by_layer[id(layer)][node].add(rows)
+        self.rows_by_layer[id(layer)][node].add(rows=rows)
 
-    def rows_of(self, layer: Layer) -> list[SampleRowsOfNode]:
+    def rows_of(self, *, layer: Layer) -> list[SampleRowsOfNode]:
         """
         :param layer: The layer to read the assignment of.
         :return: The rows assigned to every node of that layer so far.

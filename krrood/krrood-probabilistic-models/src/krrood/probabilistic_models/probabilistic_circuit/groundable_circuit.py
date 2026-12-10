@@ -96,7 +96,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def log_mode(self, check_determinism: bool = True) -> LogMode:
+    def log_mode(self, *, check_determinism: bool = True) -> LogMode:
         """
         :param check_determinism: Whether to check that the circuit is deterministic.
         :return: The mode of the circuit and its log-likelihood.
@@ -104,7 +104,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def marginal_in_place(self, variables: Iterable[Variable]) -> Self | None:
+    def marginal_in_place(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         Marginalize the circuit to the variables in place.
 
@@ -114,7 +114,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def update_variables(self, new_variables: VariableMap):
+    def update_variables(self, *, new_variables: VariableMap):
         """
         Replace variables of the circuit in place.
 
@@ -125,7 +125,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
     # %% operations on nodes
 
     @abstractmethod
-    def condition_on_point_in_place(self, point: PartialPointType) -> bool:
+    def condition_on_point_in_place(self, *, point: PartialPointType) -> bool:
         """
         Condition the circuit on a point in place, keeping its structure. Variables of
         the point that the circuit does not model are ignored.
@@ -138,7 +138,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
 
     @abstractmethod
     def lowest_product_nodes_over(
-        self, variables: SortedSet[Variable]
+        self, *, variables: SortedSet[Variable]
     ) -> list[NodeType]:
         """
         :param variables: The variables every returned node must model.
@@ -148,7 +148,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def subcircuit_at(self, node: NodeType) -> Self:
+    def subcircuit_at(self, *, node: NodeType) -> Self:
         """
         :param node: A node of the circuit.
         :return: The circuit rooted at the node.
@@ -157,7 +157,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
 
     @abstractmethod
     def remove_variables_in_place(
-        self, variables: SortedSet[Variable], nodes: list[NodeType]
+        self, *, variables: SortedSet[Variable], nodes: list[NodeType]
     ) -> list[NodeType]:
         """
         Marginalize variables out of the circuit in place, keeping its structure.
@@ -179,6 +179,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
     @abstractmethod
     def multiply_nodes_by_mixtures(
         self,
+        *,
         nodes: list[NodeType],
         products: ProductsOfCopies,
         log_weights: DenseEdgeValues | None,

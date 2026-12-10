@@ -84,13 +84,16 @@ def test_query_widget_adds_and_removes_rows(controller):
     initial_count = len(widget.query_widgets)
 
     widget.add_variable_row(
-        widget.query_widgets, widget.query_widgets[0].parentWidget()
+        widgets_list=widget.query_widgets,
+        container=widget.query_widgets[0].parentWidget(),
     )
     assert len(widget.query_widgets) == initial_count + 1
 
     variable_widget = widget.query_widgets[-1]
     widget.remove_variable_row(
-        variable_widget.parentWidget(), variable_widget, widget.query_widgets
+        row_widget=variable_widget.parentWidget(),
+        var_widget=variable_widget,
+        widgets_list=widget.query_widgets,
     )
     assert len(widget.query_widgets) == initial_count
 
@@ -109,4 +112,6 @@ def test_probability_of_a_query_given_evidence(
     )
     query.fill_missing_variables(variables=[symbolic_variable])
     evidence.fill_missing_variables(variables=[continuous_variable])
-    assert controller.calculate_probability(query, evidence) == pytest.approx(0.5)
+    assert controller.calculate_probability(
+        query=query, evidence=evidence
+    ) == pytest.approx(0.5)

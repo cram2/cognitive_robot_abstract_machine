@@ -46,6 +46,7 @@ class PartLearningMethods(SubclassJSONSerializer):
     @classmethod
     def from_methods_and_default(
         cls,
+        *,
         methods: dict[Attribute, LearningMethod],
         default: LearningMethod | None,
     ) -> Self:
@@ -61,7 +62,7 @@ class PartLearningMethods(SubclassJSONSerializer):
         return result
 
     @staticmethod
-    def path_of(part: Attribute) -> str:
+    def path_of(*, part: Attribute) -> str:
         """
         :param part: An attribute access on a variable.
         :return: The path of the attribute access.
@@ -78,15 +79,15 @@ class PartLearningMethods(SubclassJSONSerializer):
         return ".".join(reversed(reversed_names))
 
     def __getitem__(self, part: Attribute) -> LearningMethod:
-        return self.method_of_path(self.path_of(part))
+        return self.method_of_path(path=self.path_of(part=part))
 
     def __setitem__(self, part: Attribute, method: LearningMethod):
-        self.methods_by_path[self.path_of(part)] = method
+        self.methods_by_path[self.path_of(part=part)] = method
 
     def __contains__(self, part: Attribute) -> bool:
-        return self.path_of(part) in self.methods_by_path
+        return self.path_of(part=part) in self.methods_by_path
 
-    def method_of_path(self, path: str) -> LearningMethod:
+    def method_of_path(self, *, path: str) -> LearningMethod:
         """
         :param path: The path of a part.
         :return: The learning method of the part, which is a copy of the default if the
@@ -100,7 +101,7 @@ class PartLearningMethods(SubclassJSONSerializer):
             self.methods_by_path[path] = copy.deepcopy(self.default)
         return self.methods_by_path[path]
 
-    def of_part(self, part: str) -> PartLearningMethods:
+    def of_part(self, *, part: str) -> PartLearningMethods:
         """
         :param part: The field name of an exchangeable part.
         :return: The learning methods of the parts nested in the part, with the same

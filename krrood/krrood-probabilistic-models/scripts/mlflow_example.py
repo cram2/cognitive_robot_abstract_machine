@@ -48,7 +48,7 @@ run = mlflow.start_run(run_name="Integration example with mlflow")
 mlflow.log_params(
     {"minimum_samples_per_quantile": rustworkx_model.minimum_samples_per_quantile}
 )
-rustworkx_model = rustworkx_model.fit(data)
+rustworkx_model = rustworkx_model.fit(data=data)
 mlflow.set_tag("Training Info", "Basic LR model for iris data")
 
 file = tempfile.NamedTemporaryFile()

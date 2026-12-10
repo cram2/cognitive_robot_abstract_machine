@@ -22,13 +22,13 @@ def test_total_variation_distance_of_nearly_identical_models_is_accurate(
     # model is more likely than the other is everything below it.
     midpoint = np.array([[(model.location + other.location) / 2]])
     exact_total_variation_distance = (
-        model.cumulative_distribution_function(midpoint)[0]
-        - other.cumulative_distribution_function(midpoint)[0]
+        model.cumulative_distribution_function(events=midpoint)[0]
+        - other.cumulative_distribution_function(events=midpoint)[0]
     )
 
     estimate = MonteCarloEstimator(
         model=model, sample_size=1000
-    ).total_variation_distance(other)
+    ).total_variation_distance(other=other)
 
     assert estimate == pytest.approx(exact_total_variation_distance, abs=1e-3)
 
@@ -47,10 +47,10 @@ def test_total_variation_distance_of_disjoint_models_is_one(x: Continuous):
         ),
     )
 
-    assert MonteCarloEstimator(model=model).total_variation_distance(other) == 1
+    assert MonteCarloEstimator(model=model).total_variation_distance(other=other) == 1
 
 
 def test_total_variation_distance_of_identical_models_is_zero(x: Continuous):
     model = GaussianDistribution(variable=x, location=0.0, scale=1.0)
 
-    assert MonteCarloEstimator(model=model).total_variation_distance(model) == 0
+    assert MonteCarloEstimator(model=model).total_variation_distance(other=model) == 0

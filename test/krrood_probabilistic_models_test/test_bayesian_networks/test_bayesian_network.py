@@ -103,7 +103,7 @@ def minimal_network(three_state_variable, two_state_variable) -> BayesianNetwork
     table = conditional_probability_table(
         network, two_state_variable, [[0.5, 0.5], [0.3, 0.7], [0.1, 0.9]]
     )
-    network.add_edge(root, table)
+    network.add_edge(parent=root, child=table)
     return network
 
 
@@ -121,7 +121,7 @@ def test_circuit_of_a_network_multiplies_along_the_edges(
     event = SimpleEvent.from_data(
         {three_state_variable: ThreeStates.ONE, two_state_variable: TwoStates.ONE}
     ).as_composite_set()
-    assert circuit.probability(event) == pytest.approx(0.3 * 0.7)
+    assert circuit.probability(event=event) == pytest.approx(0.3 * 0.7)
 
 
 # %% a network of four variables
@@ -144,9 +144,9 @@ def test_circuit_of_a_tree_shaped_network_is_smaller_than_the_joint_table(
         network, z, [[0.1, 0.9], [1, 0], [0.8, 0.2]]
     )
     a_given_z = conditional_probability_table(network, a, [[0.3, 0.7], [0.6, 0.4]])
-    network.add_edge(root, y_given_x)
-    network.add_edge(root, z_given_x)
-    network.add_edge(z_given_x, a_given_z)
+    network.add_edge(parent=root, child=y_given_x)
+    network.add_edge(parent=root, child=z_given_x)
+    network.add_edge(parent=z_given_x, child=a_given_z)
 
     circuit = network.as_probabilistic_circuit().simplify()
     assert circuit.variables == SortedSet(
@@ -171,19 +171,21 @@ def test_circuit_of_a_network_with_a_conditional_circuit(y, z):
     for parent_state, (y_upper, z_upper) in zip(TwoStates, [(1, 1), (2, 3)]):
         circuit = ProbabilisticCircuit()
         product = ProductUnit(probabilistic_circuit=circuit)
-        product.add_subcircuit(uniform_leaf(y, 0, y_upper, circuit))
-        product.add_subcircuit(uniform_leaf(z, 0, z_upper, circuit))
+        product.add_subcircuit(subcircuit=uniform_leaf(y, 0, y_upper, circuit))
+        product.add_subcircuit(subcircuit=uniform_leaf(z, 0, z_upper, circuit))
         y_and_z_given_parent.conditional_probability_distributions[parent_state] = (
             circuit
         )
-    network.add_nodes_from([root, y_and_z_given_parent])
-    network.add_edge(root, y_and_z_given_parent)
+    network.add_nodes_from(nodes=[root, y_and_z_given_parent])
+    network.add_edge(parent=root, child=y_and_z_given_parent)
 
     circuit = network.as_probabilistic_circuit()
     assert circuit.probability(
-        circuit.universal_simple_event().as_composite_set()
+        event=circuit.universal_simple_event().as_composite_set()
     ) == pytest.approx(1.0)
     event = SimpleEvent.from_data(
         {parent: (TwoStates.ZERO, TwoStates.ONE), y: closed(1.5, 2)}
     )
-    assert circuit.probability(event.as_composite_set()) == pytest.approx(0.3 * 0.25)
+    assert circuit.probability(event=event.as_composite_set()) == pytest.approx(
+        0.3 * 0.25
+    )

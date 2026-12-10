@@ -73,7 +73,7 @@ def test_circuit_parameters_hold_the_parameters_of_every_layer_once(
     The parameters of a circuit are those of its layers, a layer that several parents
     share counted once.
     """
-    circuit = mixture_of_products_case.circuit(np)
+    circuit = mixture_of_products_case.circuit(namespace=np)
     assert len(circuit.parameters) == sum(
         len(layer.parameters) for layer in circuit.layers
     )
@@ -86,7 +86,7 @@ def test_a_copy_with_other_parameters_keeps_shared_layers_shared(
     Copying a circuit with other parameters copies every layer once, so the product
     layer both sum layers point to stays one layer.
     """
-    circuit = mixture_of_products_case.circuit(np)
+    circuit = mixture_of_products_case.circuit(namespace=np)
     copy = circuit.copy_with_parameters(parameters=circuit.parameters)
     mixtures, products = copy.root.child_layers
     assert mixtures.child_layers[0] is products
@@ -102,19 +102,19 @@ def test_a_copy_with_scaled_weights_answers_with_the_new_weights(
     locations does not.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np)
+    circuit = case.circuit(namespace=np)
     np.testing.assert_allclose(
         circuit.copy_with_parameters(
             parameters=parameters_shifted(circuit, SumLayer, 2.0)
-        ).log_likelihood(events=case.events(np)),
-        circuit.log_likelihood(events=case.events(np)),
+        ).log_likelihood(events=case.events(namespace=np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
         rtol=1e-12,
     )
     assert not np.allclose(
         circuit.copy_with_parameters(
             parameters=parameters_shifted(circuit, GaussianLayer, 1.0)
-        ).log_likelihood(events=case.events(np)),
-        circuit.log_likelihood(events=case.events(np)),
+        ).log_likelihood(events=case.events(namespace=np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
     )
 
 
@@ -127,20 +127,20 @@ def test_converting_to_jax_and_back_keeps_the_log_likelihood(mixture_of_products
     numpy parameters again.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np)
+    circuit = case.circuit(namespace=np)
     with jax.enable_x64(True):
-        on_jax = circuit.to_namespace(jnp)
+        on_jax = circuit.to_namespace(namespace=jnp)
         assert all(isinstance(parameter, jax.Array) for parameter in on_jax.parameters)
         np.testing.assert_allclose(
-            np.asarray(on_jax.log_likelihood(events=case.events(jnp))),
-            circuit.log_likelihood(events=case.events(np)),
+            np.asarray(on_jax.log_likelihood(events=case.events(namespace=jnp))),
+            circuit.log_likelihood(events=case.events(namespace=np)),
             rtol=1e-12,
         )
-        back = on_jax.to_namespace(np)
+        back = on_jax.to_namespace(namespace=np)
     assert all(isinstance(parameter, np.ndarray) for parameter in back.parameters)
     np.testing.assert_allclose(
-        back.log_likelihood(events=case.events(np)),
-        circuit.log_likelihood(events=case.events(np)),
+        back.log_likelihood(events=case.events(namespace=np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
         rtol=1e-12,
     )
 
@@ -153,12 +153,12 @@ def test_a_circuit_in_single_precision_computes_in_single_precision(
     parameters.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np)
-    single = circuit.to_namespace(np, floating_point_type=np.float32)
-    result = single.log_likelihood(events=case.events(np))
+    circuit = case.circuit(namespace=np)
+    single = circuit.to_namespace(namespace=np, floating_point_type=np.float32)
+    result = single.log_likelihood(events=case.events(namespace=np))
     assert result.dtype == np.float32
     np.testing.assert_allclose(
-        result, circuit.log_likelihood(events=case.events(np)), rtol=1e-5
+        result, circuit.log_likelihood(events=case.events(namespace=np)), rtol=1e-5
     )
 
 
@@ -234,11 +234,13 @@ def test_training_a_jax_circuit_raises_the_log_likelihood_of_its_data(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=500)
+    start = case.circuit(namespace=np)
     moved = parameters_shifted(start, GaussianLayer, 1.5)
     with jax.enable_x64(True):
-        circuit = start.copy_with_parameters(parameters=moved).to_namespace(jnp)
+        circuit = start.copy_with_parameters(parameters=moved).to_namespace(
+            namespace=jnp
+        )
         before = float(jnp.mean(circuit.log_likelihood(events=jnp.asarray(data))))
         trained_root = JaxGradientDescent(
             layer=circuit.root,
@@ -268,12 +270,12 @@ def test_training_a_torch_circuit_raises_the_log_likelihood_of_its_data(
 
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=500)
+    start = case.circuit(namespace=np)
     namespace = array_namespace(torch.zeros(0))
     circuit = start.copy_with_parameters(
         parameters=parameters_shifted(start, GaussianLayer, 1.5)
-    ).to_namespace(namespace)
+    ).to_namespace(namespace=namespace)
     events = namespace.asarray(data)
     before = float(circuit.log_likelihood(events=events).mean())
     trained_root = torch_gradient_descent.TorchGradientDescent(
@@ -338,8 +340,8 @@ def test_training_with_weight_decay_keeps_zero_probability_weights(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(200)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=200)
+    start = case.circuit(namespace=np)
     parameters = [
         np.where(np.arange(len(parameter)) == 0, -np.inf, parameter)
         if isinstance(layer, SumLayer) and layer is start.root
@@ -348,7 +350,9 @@ def test_training_with_weight_decay_keeps_zero_probability_weights(
         for parameter in layer.parameters
     ]
     with jax.enable_x64(True):
-        circuit = start.copy_with_parameters(parameters=parameters).to_namespace(jnp)
+        circuit = start.copy_with_parameters(parameters=parameters).to_namespace(
+            namespace=jnp
+        )
         trained = JaxGradientDescent(
             layer=circuit.root,
             loss=AverageNegativeLogLikelihood(),

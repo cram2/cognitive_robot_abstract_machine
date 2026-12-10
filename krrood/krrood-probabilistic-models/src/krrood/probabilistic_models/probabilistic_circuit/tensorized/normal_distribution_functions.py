@@ -58,13 +58,13 @@ class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
         """
         namespace = array_namespace(*arrays)
         for subclass in cls.__subclasses__():
-            if subclass.supports(namespace):
+            if subclass.supports(namespace=namespace):
                 return subclass(namespace=namespace)
         raise UnsupportedArrayBackendError(namespace_name=namespace.__name__)
 
     @classmethod
     @abstractmethod
-    def supports(cls, namespace: ModuleType) -> bool:
+    def supports(cls, *, namespace: ModuleType) -> bool:
         """
         :param namespace: An Array API namespace.
         :return: Whether this class computes the functions for that backend.
@@ -72,7 +72,7 @@ class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def standard_cumulative_distribution(self, values: ArrayType) -> ArrayType:
+    def standard_cumulative_distribution(self, *, values: ArrayType) -> ArrayType:
         """
         :param values: The values.
         :return: The cumulative distribution function of the standard normal
@@ -90,7 +90,7 @@ class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
         return float(np.log(np.sqrt(2 * np.pi)))
 
     def cumulative_distribution(
-        self, values: ArrayType, location: ArrayType, scale: ArrayType
+        self, *, values: ArrayType, location: ArrayType, scale: ArrayType
     ) -> ArrayType:
         """
         :param values: The values.
@@ -99,10 +99,10 @@ class NormalDistributionFunctions(Generic[ArrayType], SubClassSafeGeneric, ABC):
         :return: The cumulative distribution function of the normal distribution at
             every value.
         """
-        return self.standard_cumulative_distribution((values - location) / scale)
+        return self.standard_cumulative_distribution(values=(values - location) / scale)
 
     def log_density(
-        self, values: ArrayType, location: ArrayType, scale: ArrayType
+        self, *, values: ArrayType, location: ArrayType, scale: ArrayType
     ) -> ArrayType:
         """
         :param values: The values.
@@ -127,10 +127,10 @@ class ScipyNormalDistributionFunctions(NormalDistributionFunctions[np.ndarray]):
     """
 
     @classmethod
-    def supports(cls, namespace: ModuleType) -> bool:
+    def supports(cls, *, namespace: ModuleType) -> bool:
         return is_numpy_namespace(namespace)
 
-    def standard_cumulative_distribution(self, values: np.ndarray) -> np.ndarray:
+    def standard_cumulative_distribution(self, *, values: np.ndarray) -> np.ndarray:
         return scipy.special.ndtr(values)
 
 
@@ -142,10 +142,10 @@ class JaxNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
     """
 
     @classmethod
-    def supports(cls, namespace: ModuleType) -> bool:
+    def supports(cls, *, namespace: ModuleType) -> bool:
         return is_jax_namespace(namespace)
 
-    def standard_cumulative_distribution(self, values: ArrayType) -> ArrayType:
+    def standard_cumulative_distribution(self, *, values: ArrayType) -> ArrayType:
         # jax is optional, see the core boundary in pyproject.toml
         import jax.scipy.special
 
@@ -163,8 +163,8 @@ class TorchNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
     """
 
     @classmethod
-    def supports(cls, namespace: ModuleType) -> bool:
+    def supports(cls, *, namespace: ModuleType) -> bool:
         return is_torch_namespace(namespace)
 
-    def standard_cumulative_distribution(self, values: ArrayType) -> ArrayType:
+    def standard_cumulative_distribution(self, *, values: ArrayType) -> ArrayType:
         return self.namespace.special.ndtr(values)

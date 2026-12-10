@@ -229,7 +229,7 @@ class TrainingContext:
         placed = jax_setting.placed(circuit=circuit)
         step_memory = learner_builder.learner(
             root=placed.root, setting=jax_setting
-        ).step_memory(jax_setting.asarray(rows=placed.encoded(rows)))
+        ).step_memory(jax_setting.asarray(rows=placed.encoded(events=rows)))
         batch_size = MiniBatches.fitting_in_memory(
             memory=self.device_memory(setting=setting), step_memory=step_memory
         ).batch_size
@@ -259,7 +259,7 @@ class TrainingContext:
             seed_sequence=seed_sequence,
         )
         return learner.minimize_until_converged(
-            setting.asarray(rows=circuit.encoded(rows)),
+            setting.asarray(rows=circuit.encoded(events=rows)),
             convergence=self.convergence,
             mini_batches=mini_batches,
         )
@@ -610,7 +610,8 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
             return super().learn(dataset=dataset, setting=setting, context=context)
         representations = CircuitRepresentations()
         circuit = representations.convert(
-            self.random_circuit(dataset=dataset), ProbabilisticCircuit
+            circuit=self.random_circuit(dataset=dataset),
+            representation=ProbabilisticCircuit,
         )
         rows = dataset.train[
             [variable.name for variable in circuit.variables]
@@ -620,13 +621,15 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
                 arguments=(rows,),
                 mini_batches=MiniBatches(),
                 circuit=circuit,
-                learnable_units=LearnableUnits.from_units(circuit.nodes()),
+                learnable_units=LearnableUnits.from_units(units=circuit.nodes()),
                 expectation_maximization=self.expectation_maximization,
             )
         )
         return LearnedCircuit(
             circuit=setting.placed(
-                circuit=representations.convert(circuit, LayeredProbabilisticCircuit)
+                circuit=representations.convert(
+                    circuit=circuit, representation=LayeredProbabilisticCircuit
+                )
             ),
             history=history,
         )
@@ -699,11 +702,11 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         )
         tree = JointProbabilityTree(
             minimum_samples_per_leaf=self.minimum_samples_per_leaf
-        ).fit(dataset.train, variables)
+        ).fit(data=dataset.train, variables=variables)
         return LearnedCircuit(
             circuit=setting.placed(
                 circuit=CircuitRepresentations().convert(
-                    tree, LayeredProbabilisticCircuit
+                    circuit=tree, representation=LayeredProbabilisticCircuit
                 )
             ),
             history=None,
@@ -1090,10 +1093,10 @@ class BenchmarkRelearning(CircuitRelearning):
         full_batch = ExpectationMaximizationPhase()
         return ExpectedEdgeCounts.from_rows(
             learning=full_batch.learner(root=circuit.root, setting=self.setting),
-            data=self.setting.asarray(rows=circuit.encoded(self.rows)),
+            data=self.setting.asarray(rows=circuit.encoded(events=self.rows)),
             mini_batches=MiniBatches(
                 batch_size=self.context.rows_per_step(
-                    circuit=circuit.to_namespace(np),
+                    circuit=circuit.to_namespace(namespace=np),
                     setting=self.setting,
                     rows=self.rows,
                     learner_builder=full_batch,

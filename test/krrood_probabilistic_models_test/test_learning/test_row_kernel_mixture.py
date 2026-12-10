@@ -41,7 +41,7 @@ def test_samples_lie_near_the_rows_fitted_on(two_rows):
     variables = infer_variables_from_dataframe(two_rows)
     circuit = method.fit(two_rows, variables)
     np.random.seed(0)
-    samples = circuit.sample(50)
+    samples = circuit.sample(amount=50)
     columns = [variable.name for variable in circuit.variables]
     widths = np.array(
         [

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import tqdm
 import array_api_compat
 from array_api_compat import array_namespace
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
@@ -42,6 +43,7 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
     A scalar loss of the circuit rooted at a layer, computed on any array backend.
     """
 
+    @called_positionally
     @abstractmethod
     def evaluate(self, layer: LayerType, *arguments: BackendArray) -> BackendArray:
         """
@@ -58,6 +60,7 @@ class AverageNegativeLogLikelihood(Loss[LayerType]):
     The negative average log-likelihood of the data under the nodes of the root.
     """
 
+    @called_positionally
     def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
         log_likelihoods = layer.log_likelihood_of_nodes(events=data)
         return -array_namespace(log_likelihoods).mean(log_likelihoods)
@@ -97,6 +100,7 @@ class CrossEntropy(Loss[LayerType]):
             number_of_categories=len(predicted_variable.domain.simple_sets),
         )
 
+    @called_positionally
     def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
         log_likelihoods = layer.log_likelihood_of_nodes(events=data)[:, 0]
         namespace = array_namespace(log_likelihoods)

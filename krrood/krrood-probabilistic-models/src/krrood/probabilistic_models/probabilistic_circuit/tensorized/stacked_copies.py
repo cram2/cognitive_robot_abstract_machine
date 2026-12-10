@@ -55,14 +55,16 @@ class StackedLayer:
     """
 
     @classmethod
-    def shared(cls, layer: Layer) -> StackedLayer:
+    def shared(cls, *, layer: Layer) -> StackedLayer:
         """
         :param layer: A layer that every copy has unchanged.
         :return: The layer, shared by all copies.
         """
         return cls(layer=layer, nodes_per_copy=layer.number_of_nodes, is_shared=True)
 
-    def nodes_of_copy(self, copy: int | NodeIndices, nodes: NodeIndices) -> NodeIndices:
+    def nodes_of_copy(
+        self, *, copy: int | NodeIndices, nodes: NodeIndices
+    ) -> NodeIndices:
         """
         :param copy: The index of a copy, or of the copy of every node.
         :param nodes: Nodes of that copy, as indices into one copy of the layer.
@@ -80,7 +82,7 @@ class StackedLayer:
         """
         first = copies[0]
         if all(copy.has_equal_parameters(other=first) for copy in copies[1:]):
-            return cls.shared(first)
+            return cls.shared(layer=first)
         return cls(
             layer=type(first).concatenate(layers=copies),
             nodes_per_copy=first.number_of_nodes,
@@ -89,7 +91,7 @@ class StackedLayer:
 
     @classmethod
     def of_inner_layer_copies(
-        cls, copies: list[InnerLayer], stacked_child_layers: list[StackedLayer]
+        cls, *, copies: list[InnerLayer], stacked_child_layers: list[StackedLayer]
     ) -> StackedLayer:
         """
         :param copies: The copies of an inner layer, one per copy of the graph.
@@ -98,13 +100,13 @@ class StackedLayer:
         """
         first = copies[0]
         if all(child.is_shared for child in stacked_child_layers) and all(
-            copy.has_equal_edges(first) for copy in copies[1:]
+            copy.has_equal_edges(other=first) for copy in copies[1:]
         ):
             return cls.shared(
-                first.with_edges(
-                    [child.layer for child in stacked_child_layers],
-                    first.inner_layer_edges,
-                    [first],
+                layer=first.with_edges(
+                    child_layers=[child.layer for child in stacked_child_layers],
+                    edges=first.inner_layer_edges,
+                    copies=[first],
                 )
             )
 
@@ -121,19 +123,25 @@ class StackedLayer:
             ),
             child_nodes=np.concatenate(
                 [
-                    cls.child_nodes_of_copy(index, copy_edges, stacked_child_layers)
+                    cls.child_nodes_of_copy(
+                        copy=index,
+                        edges=copy_edges,
+                        stacked_child_layers=stacked_child_layers,
+                    )
                     for index, copy_edges in enumerate(edges)
                 ]
             ),
         )
         layer = first.with_edges(
-            [child.layer for child in stacked_child_layers], stacked_edges, copies
+            child_layers=[child.layer for child in stacked_child_layers],
+            edges=stacked_edges,
+            copies=copies,
         )
         return cls(layer=layer, nodes_per_copy=first.number_of_nodes, is_shared=False)
 
     @staticmethod
     def child_nodes_of_copy(
-        copy: int, edges: InnerLayerEdges, stacked_child_layers: list[StackedLayer]
+        *, copy: int, edges: InnerLayerEdges, stacked_child_layers: list[StackedLayer]
     ) -> NodeIndices:
         """
         :param copy: The index of a copy.
@@ -144,7 +152,9 @@ class StackedLayer:
         result = edges.child_nodes.copy()
         for child_layer_index, child in enumerate(stacked_child_layers):
             into_child = edges.child_layer_indices == child_layer_index
-            result[into_child] = child.nodes_of_copy(copy, result[into_child])
+            result[into_child] = child.nodes_of_copy(
+                copy=copy, nodes=result[into_child]
+            )
         return result
 
 
@@ -172,7 +182,7 @@ class AlignedCopiesStacker:
     layer with several parents be stacked once, however it is reached.
     """
 
-    def stack(self, copies: list[Layer], path: tuple[int, ...] = ()) -> StackedLayer:
+    def stack(self, *, copies: list[Layer], path: tuple[int, ...] = ()) -> StackedLayer:
         """
         :param copies: The copies of a layer, one per copy of the graph.
         :param path: The index of the child layer taken at every step from the roots
@@ -182,10 +192,14 @@ class AlignedCopiesStacker:
         """
         first_copy = copies[0]
         if first_copy not in self.stacked_by_first_copy:
-            self.stacked_by_first_copy[first_copy] = self.stack_unseen(copies, path)
+            self.stacked_by_first_copy[first_copy] = self.stack_unseen(
+                copies=copies, path=path
+            )
         return self.stacked_by_first_copy[first_copy]
 
-    def stack_unseen(self, copies: list[Layer], path: tuple[int, ...]) -> StackedLayer:
+    def stack_unseen(
+        self, *, copies: list[Layer], path: tuple[int, ...]
+    ) -> StackedLayer:
         """
         :param copies: The copies of a layer that was not stacked yet.
         :param path: The path of :meth:`stack` to the copies.
@@ -200,7 +214,12 @@ class AlignedCopiesStacker:
         ):
             raise CopiesNotAlignedError(copies=tuple(copies), path=path)
         stacked_child_layers = [
-            self.stack([copy.child_layers[index] for copy in copies], (*path, index))
+            self.stack(
+                copies=[copy.child_layers[index] for copy in copies],
+                path=(*path, index),
+            )
             for index in range(len(first.child_layers))
         ]
-        return type(first).stacked(copies, stacked_child_layers)
+        return type(first).stacked(
+            copies=copies, stacked_child_layers=stacked_child_layers
+        )

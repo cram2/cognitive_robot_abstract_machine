@@ -89,7 +89,7 @@ def test_a_stored_copy_keeps_the_values_in_the_storage(
     copy = storage.stored_copy(array=values)
 
     assert storage.holds(array=copy)
-    assert HasParameterArrays.host_copy(copy).tolist() == values.tolist()
+    assert HasParameterArrays.host_copy(array=copy).tolist() == values.tolist()
 
 
 def test_an_array_of_another_floating_point_type_is_not_held(

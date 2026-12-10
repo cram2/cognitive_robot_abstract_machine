@@ -25,7 +25,7 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
     """
 
     def log_conditional_from_simple_interval_if_not_singleton(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LogTruncation[Self]:
         # construct new interval
         new_interval = self.interval.intersection_with(other=interval)
@@ -37,7 +37,7 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
         # constructing a SimpleEvent (the dominant cost when truncating many leaves,
         # e.g. during truncation over a composite event)
         cdf_values = self.cumulative_distribution_function(
-            simple_interval_as_array(interval).reshape(-1, 1)
+            events=simple_interval_as_array(interval).reshape(-1, 1)
         )
         probability = cdf_values[1] - cdf_values[0]
         if probability <= 0.0:
@@ -48,11 +48,11 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
             log_probability=np.log(probability),
         )
 
-    def log_likelihood_without_bounds_check(self, x: npt.NDArray) -> npt.NDArray:
+    def log_likelihood_without_bounds_check(self, *, x: npt.NDArray) -> npt.NDArray:
         return np.full((len(x),), self.log_probability_density_function_value())
 
-    def cumulative_distribution_function(self, x: npt.NDArray) -> npt.NDArray:
-        result = (x - self.lower) / (self.upper - self.lower)
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        result = (events - self.lower) / (self.upper - self.lower)
         result = np.minimum(1, np.maximum(0, result))
         return result[:, 0]
 
@@ -62,7 +62,7 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
             log_likelihood=self.log_probability_density_function_value(),
         )
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         return np.random.uniform(self.lower, self.upper, (amount, 1))
 
     def probability_density_function_value(self) -> float:
@@ -77,7 +77,7 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
         """
         return -np.log(self.upper - self.lower)
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
 
         order = order[self.variable]
         center = center[self.variable]
@@ -158,7 +158,9 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
             (
                 value
                 if value is None
-                else self.cumulative_distribution_function(np.array([[value]]))[0]
+                else self.cumulative_distribution_function(events=np.array([[value]]))[
+                    0
+                ]
             )
             for value in x
         ]
@@ -180,9 +182,9 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
             * SCALING_FACTOR_FOR_EXPECTATION_IN_PLOT
         )
 
-        mode_trace = self.univariate_mode_traces(self.mode().event, height)
+        mode_trace = self.univariate_mode_traces(mode=self.mode().event, height=height)
 
-        expectation_trace = self.univariate_expectation_trace(height)
+        expectation_trace = self.univariate_expectation_trace(height=height)
         return [
             probability_density_trace,
             cumulative_density_trace,

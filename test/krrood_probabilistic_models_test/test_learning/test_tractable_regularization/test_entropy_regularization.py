@@ -294,7 +294,7 @@ def test_the_regularized_loss_subtracts_the_weighted_root_entropy(
     loss = RegularizedNegativeLogLikelihood(entropy_strength=0.25)
     np.testing.assert_allclose(
         float(loss.evaluate(root, rows)),
-        float(AverageNegativeLogLikelihood().evaluate(root, rows))
+        float(AverageNegativeLogLikelihood().evaluate(layer=root, data=rows))
         - loss.entropy_strength * case.root_entropy(),
         rtol=1e-12,
     )

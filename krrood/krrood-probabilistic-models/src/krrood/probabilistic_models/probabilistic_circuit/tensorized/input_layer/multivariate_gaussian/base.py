@@ -127,14 +127,14 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
                 expected_shape=expected,
             )
 
-    def values_of_scope(self, events: SampleArray) -> SampleScopeValues:
+    def values_of_scope(self, *, events: SampleArray) -> SampleScopeValues:
         """
         :param events: The events with shape (#events, #variables of the circuit).
         :return: The columns of the variables of this layer.
         """
         return events[:, self.scope]
 
-    def scope_variables(self, variables: SortedSet) -> list[Variable]:
+    def scope_variables(self, *, variables: SortedSet) -> list[Variable]:
         """
         :param variables: The variables of the circuit.
         :return: The variables of this layer.
@@ -143,7 +143,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     @staticmethod
     def scope_of(
-        variables: SortedSet, distribution: MultivariateGaussianDistribution
+        *, variables: SortedSet, distribution: MultivariateGaussianDistribution
     ) -> VariableIndices:
         """
         :param variables: The variables of the circuit.
@@ -165,7 +165,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         return MultivariateGaussianArray(mean=self.mean, covariance=self.covariance)
 
     def hyperrectangles_of(
-        self, event: SimpleEvent, variables: SortedSet
+        self, *, event: SimpleEvent, variables: SortedSet
     ) -> list[HyperrectangleArray]:
         """
         :param event: A simple event.
@@ -174,17 +174,17 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
             one per combination of their simple intervals.
         """
         return [
-            HyperrectangleArray.of_simple_intervals(intervals)
+            HyperrectangleArray.of_simple_intervals(intervals=intervals)
             for intervals in itertools.product(
                 *(
                     event[variable].simple_sets
-                    for variable in self.scope_variables(variables)
+                    for variable in self.scope_variables(variables=variables)
                 )
             )
         ]
 
     def untruncated_distribution(
-        self, index: int, variables: SortedSet
+        self, *, index: int, variables: SortedSet
     ) -> MultivariateGaussianDistribution:
         """
         :param index: The index of a node.
@@ -192,9 +192,9 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         :return: The untruncated Gaussian of that node.
         """
         return MultivariateGaussianDistribution(
-            variables=tuple(self.scope_variables(variables)),
+            variables=tuple(self.scope_variables(variables=variables)),
             mean=self.mean[index].copy(),
-            covariance=self.covariance.covariance_at(index),
+            covariance=self.covariance.covariance_at(index=index),
         )
 
     # %% per node view
@@ -235,7 +235,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     @memoized
     def support_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[Event]:
         return [
             distribution.support
@@ -244,12 +244,13 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     def sample_forward(
         self,
+        *,
         assignment: ForwardSampleAssignment,
         samples: SampleArray,
         variables: SortedSet,
     ):
         rows, nodes = [], []
-        for node, rows_of_node in enumerate(assignment.rows_of(self)):
+        for node, rows_of_node in enumerate(assignment.rows_of(layer=self)):
             if rows_of_node.is_empty:
                 continue
             rows.append(rows_of_node.rows)
@@ -258,11 +259,11 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
             return
         rows = np.concatenate(rows)
         samples[rows[:, None], self.scope[None, :]] = self.samples_of_nodes(
-            np.concatenate(nodes)
+            nodes=np.concatenate(nodes)
         )
 
     @abstractmethod
-    def samples_of_nodes(self, nodes: NodeIndices) -> SampleScopeValues:
+    def samples_of_nodes(self, *, nodes: NodeIndices) -> SampleScopeValues:
         """
         :param nodes: The node to draw each sample from.
         :return: One sample per entry of ``nodes``.
@@ -273,7 +274,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     @abstractmethod
     def type_of_layer_truncated_to_hyperrectangle(
-        self, hyperrectangle: HyperrectangleArray
+        self, *, hyperrectangle: HyperrectangleArray
     ) -> type[Layer]:
         """
         :param hyperrectangle: A single hyperrectangle.
@@ -284,7 +285,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     @abstractmethod
     def log_truncated_of_hyperrectangle(
-        self, hyperrectangle: HyperrectangleArray
+        self, *, hyperrectangle: HyperrectangleArray
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node to the same hyperrectangle.
@@ -296,7 +297,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         raise NotImplementedError
 
     def log_truncated_of_hyperrectangles(
-        self, hyperrectangles: list[HyperrectangleArray]
+        self, *, hyperrectangles: list[HyperrectangleArray]
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node to the union of disjoint hyperrectangles.
@@ -311,12 +312,12 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
                 log_probabilities=np.full(self.number_of_nodes, -np.inf),
             )
         pieces = [
-            self.log_truncated_of_hyperrectangle(hyperrectangle)
+            self.log_truncated_of_hyperrectangle(hyperrectangle=hyperrectangle)
             for hyperrectangle in hyperrectangles
         ]
         if len(pieces) == 1:
             return pieces[0]
-        return SumLayer.mixture_of_pieces(pieces)
+        return SumLayer.mixture_of_pieces(pieces=pieces)
 
     def type_of_truncated_layer(
         self, *, event: SimpleEvent, variables: SortedSet
@@ -326,16 +327,19 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         :param variables: The variables of the circuit.
         :return: The type of the layer truncating to the event creates.
         """
-        hyperrectangles = self.hyperrectangles_of(event, variables)
+        hyperrectangles = self.hyperrectangles_of(event=event, variables=variables)
         if len(hyperrectangles) > 1:
             return SumLayer
         if not hyperrectangles:
             return self.__class__
-        return self.type_of_layer_truncated_to_hyperrectangle(hyperrectangles[0])
+        return self.type_of_layer_truncated_to_hyperrectangle(
+            hyperrectangle=hyperrectangles[0]
+        )
 
     @memoized
     def log_truncated_of_simple_event(
         self,
+        *,
         event: SimpleEvent,
         query: StructuralQuery,
         cache: QueryCache | None = None,
@@ -343,13 +347,15 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         # a Gaussian gives every single point probability zero, so a singleton makes a
         # node impossible whether singletons are allowed or not
         return query.log_probabilities.record(
-            self.log_truncated_of_hyperrectangles(
-                self.hyperrectangles_of(event, query.variables)
+            result=self.log_truncated_of_hyperrectangles(
+                hyperrectangles=self.hyperrectangles_of(
+                    event=event, variables=query.variables
+                )
             )
         )
 
     def can_truncate_in_one_batch(
-        self, events: list[SimpleEvent], query: StructuralQuery
+        self, *, events: list[SimpleEvent], query: StructuralQuery
     ) -> bool:
         """
         Like :meth:`Layer.can_truncate_in_one_batch`, only if the truncations are all
@@ -366,19 +372,22 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
     @memoized
     def log_truncated_of_simple_events(
         self,
+        *,
         events: list[SimpleEvent],
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         truncated = [
             self.log_truncated_of_hyperrectangles(
-                self.hyperrectangles_of(event, query.variables)
+                hyperrectangles=self.hyperrectangles_of(
+                    event=event, variables=query.variables
+                )
             )
             for event in events
         ]
         layers = [piece.layer for piece in truncated]
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(
+            result=LayerWithLogProbabilities(
                 layer=type(layers[0]).concatenate(layers=layers),
                 log_probabilities=np.concatenate(
                     [piece.log_probabilities for piece in truncated]
@@ -389,13 +398,14 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
     @memoized
     def log_conditional_of_point(
         self,
+        *,
         point: PartialPointType,
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         # the fixed variables become Dirac deltas next to the Gaussians of the others,
         # conditioned on them
-        variables = self.scope_variables(query.variables)
+        variables = self.scope_variables(variables=query.variables)
         fixed = np.array(
             [
                 position
@@ -406,7 +416,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         )
         if len(fixed) == 0:
             return query.log_probabilities.record(
-                LayerWithLogProbabilities(
+                result=LayerWithLogProbabilities(
                     layer=copy.deepcopy(self),
                     log_probabilities=np.zeros(self.number_of_nodes),
                 )
@@ -414,7 +424,9 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
         values = np.array([float(point[variables[position]]) for position in fixed])
         free = np.setdiff1d(np.arange(self.number_of_scope_variables), fixed)
-        conditioned = self.log_conditional_of_values(fixed, free, values)
+        conditioned = self.log_conditional_of_values(
+            fixed=fixed, free=free, values=values
+        )
 
         point_masses = [
             DiracDeltaLayer(
@@ -428,15 +440,15 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         ]
         factors = point_masses if len(free) == 0 else [conditioned.layer] + point_masses
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(
-                layer=ProductLayer.node_wise_product_of(factors),
+            result=LayerWithLogProbabilities(
+                layer=ProductLayer.node_wise_product_of(child_layers=factors),
                 log_probabilities=conditioned.log_probabilities,
             )
         )
 
     @abstractmethod
     def log_conditional_of_values(
-        self, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
+        self, *, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
     ) -> LayerWithLogProbabilities:
         """
         :param fixed: The positions in the scope of the variables held at a value.
@@ -450,6 +462,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     def rebuild(
         self,
+        *,
         needed: dict[int, NodeMask],
         rebuilt: dict[int, Layer | None],
     ) -> Layer | None:
@@ -467,17 +480,17 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         return result
 
     def marginal(
-        self, kept: VariableMask, cache: QueryCache | None = None
+        self, *, kept: VariableMask, cache: QueryCache | None = None
     ) -> Layer | None:
         positions = np.flatnonzero(kept[self.scope])
         if len(positions) == 0:
             return None
         if len(positions) == self.number_of_scope_variables:
             return copy.deepcopy(self)
-        return self.marginal_over(positions)
+        return self.marginal_over(positions=positions)
 
     @abstractmethod
-    def marginal_over(self, positions: NodeIndices) -> Layer:
+    def marginal_over(self, *, positions: NodeIndices) -> Layer:
         """
         :param positions: Some, but not all, positions in the scope, ascending.
         :return: The marginal of every node over those variables.
@@ -485,20 +498,22 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         raise NotImplementedError
 
     @memoized
-    def remap_variables(self, remap: VariableIndices, cache: QueryCache | None = None):
+    def remap_variables(
+        self, *, remap: VariableIndices, cache: QueryCache | None = None
+    ):
         remapped = remap[self.scope]
         order = np.argsort(remapped)
         self.scope = remapped[order]
-        self.reorder_scope(order)
+        self.reorder_scope(order=order)
 
-    def reorder_scope(self, order: NodeIndices):
+    def reorder_scope(self, *, order: NodeIndices):
         """
         Lay the parameters out in a new order of the variables, in place.
 
         :param order: The old position of every variable, in the new order.
         """
         self.mean = self.mean[:, order]
-        self.covariance = self.covariance.marginal(order)
+        self.covariance = self.covariance.marginal(indices=order)
 
     def apply_translation_own(self, *, translation: VariableValues) -> None:
         """
@@ -513,4 +528,4 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         """
         factors = scaling[self.scope]
         self.mean = self.mean * factors
-        self.covariance = self.covariance.scaled(factors)
+        self.covariance = self.covariance.scaled(factors=factors)

@@ -131,9 +131,9 @@ class HasLocationAndScale:
         """
         return NormalDistributionFunctions.from_arrays(
             self.location, self.scale
-        ).log_density(column, self.location, self.scale)
+        ).log_density(values=column, location=self.location, scale=self.scale)
 
-    def normal_cumulative_distribution(self, values: NodeValues) -> NodeValues:
+    def normal_cumulative_distribution(self, *, values: NodeValues) -> NodeValues:
         """
         :param values: Values that broadcast against the nodes, such as one per node or
             a column of shape (#events, 1).
@@ -142,7 +142,9 @@ class HasLocationAndScale:
         """
         return NormalDistributionFunctions.from_arrays(
             self.location, self.scale
-        ).cumulative_distribution(values, self.location, self.scale)
+        ).cumulative_distribution(
+            values=values, location=self.location, scale=self.scale
+        )
 
     def has_equal_parameters(self, *, other: Self) -> bool:
         """
@@ -176,16 +178,18 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         return True
 
     def log_likelihood_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         return self.normal_log_density(column=self.float_column(values=values))
 
     def cumulative_distribution_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
-        return self.normal_cumulative_distribution(self.float_column(values=values))
+        return self.normal_cumulative_distribution(
+            values=self.float_column(values=values)
+        )
 
-    def raw_moments(self, order: int) -> list[NodeValues]:
+    def raw_moments(self, *, order: int) -> list[NodeValues]:
         r"""
         The raw moments of order ``0`` to ``order`` of every node.
 
@@ -219,7 +223,7 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         layer.ba se.UnivariateInputLayer.moment_of_nodes_own`, in closed form from the
         raw moments of :meth:`raw_moments`.
         """
-        raw_moments = self.raw_moments(order)
+        raw_moments = self.raw_moments(order=order)
         result = self.namespace.zeros_like(self.location)
         for current_order in range(order + 1):
             result = result + (
@@ -290,14 +294,14 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         self.log_scale = self.log_scale + self.namespace.log(node_scaling)
 
     def type_of_layer_truncated_to_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> type[Layer]:
         if interval.as_composite_set() == reals():
             return GaussianLayer
         return TruncatedGaussianLayer
 
     def log_truncated_of_non_singleton_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node to a simple interval.
@@ -311,7 +315,7 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         """
         lower, upper = float(interval.lower), float(interval.upper)
         cumulative = self.cumulative_distribution_of_nodes_from_column(
-            np.array([lower, upper])
+            values=np.array([lower, upper])
         )
         probability = cumulative[1] - cumulative[0]
         alive = probability > 0
@@ -319,7 +323,7 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
             alive, np.log(np.where(alive, probability, 1.0)), -np.inf
         )
 
-        if self.type_of_layer_truncated_to_interval(interval) is GaussianLayer:
+        if self.type_of_layer_truncated_to_interval(interval=interval) is GaussianLayer:
             return LayerWithLogProbabilities(
                 layer=copy.deepcopy(self), log_probabilities=log_probabilities
             )
@@ -397,7 +401,7 @@ class TruncatedGaussianLayer(
         :return: The untruncated cumulative distribution at the lower bound of every
             node.
         """
-        return self.normal_cumulative_distribution(self.lower)
+        return self.normal_cumulative_distribution(values=self.lower)
 
     @property
     def normalizing_constant(self) -> NodeValues:
@@ -406,21 +410,23 @@ class TruncatedGaussianLayer(
             Gaussian.
         """
         return (
-            self.normal_cumulative_distribution(self.upper)
+            self.normal_cumulative_distribution(values=self.upper)
             - self.cumulative_distribution_to_lower
         )
 
     def log_likelihood_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         with np.errstate(divide="ignore"):
             density = self.normal_log_density(
                 column=self.float_column(values=values)
             ) - self.namespace.log(self.normalizing_constant)
-        return self.namespace.where(self.included_condition(values), density, -np.inf)
+        return self.namespace.where(
+            self.included_condition(values=values), density, -np.inf
+        )
 
     def cumulative_distribution_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         column = self.float_column(values=values)
         left_included = self.namespace.where(
@@ -428,7 +434,7 @@ class TruncatedGaussianLayer(
             self.lower <= column,
             self.lower < column,
         )
-        untruncated = self.normal_cumulative_distribution(column)
+        untruncated = self.normal_cumulative_distribution(values=column)
         result = (
             untruncated - self.cumulative_distribution_to_lower
         ) / self.normalizing_constant
@@ -458,7 +464,7 @@ class TruncatedGaussianLayer(
     ) -> TruncatedGaussianDistribution:
         return TruncatedGaussianDistribution(
             variable=variable,
-            interval=self.simple_interval_of(index),
+            interval=self.simple_interval_of(index=index),
             location=float(self.location[index]),
             scale=float(self.scale[index]),
         )

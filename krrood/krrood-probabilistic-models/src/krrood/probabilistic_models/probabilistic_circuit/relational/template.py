@@ -17,7 +17,7 @@ class RelationalDistributionTemplate(ABC):
     """
 
     @staticmethod
-    def _prefix_for_part(part: Match, index: int) -> str:
+    def _prefix_for_part(*, part: Match, index: int) -> str:
         """
         The namespace prefix a grounded part's variables are renamed under.
 

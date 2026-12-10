@@ -94,7 +94,7 @@ class EveryPairJoinedLearner(CausalStructureLearner):
         return CausalGraph.from_edges(
             nodes=nodes,
             edges=[
-                GraphEdge.undirected_edge(first, second)
+                GraphEdge.undirected_edge(first=first, second=second)
                 for first, second in itertools.combinations(nodes, 2)
             ],
         )
@@ -144,15 +144,15 @@ def test_learned_graph_variables_match_query_variables(
     circuit: RelationalProbabilisticCircuit = request.getfixturevalue(fitted_circuit)
     graph = (
         RelationalCausalStructureLearner(class_diagram=class_diagram)
-        .learn(circuit, list(scenario))
+        .learn(circuit=circuit, instances=list(scenario))
         .selector.graph
     )
     grounded_names = {
-        variable.name for variable in circuit.ground(room_query_4).variables
+        variable.name for variable in circuit.ground(query=room_query_4).variables
     }
 
     part_names = {
-        node.variable_of_part(0).name
+        node.variable_of_part(index=0).name
         for node in graph.nodes()
         if node.level is NodeLevel.PART_ATTRIBUTE
     }
@@ -174,7 +174,7 @@ def test_greedy_relaxations_learn_a_relational_structure(
     structure = RelationalCausalStructureLearner(
         class_diagram=class_diagram,
         learner=GreedyRelaxationsOfTheSparsestPermutationStructureLearner(),
-    ).learn(relational_probabilistic_circuit, list(scenario))
+    ).learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
 
     assert isinstance(structure, LearnedCausalStructure)
 
@@ -184,7 +184,7 @@ def test_statistics_are_aggregation_nodes(
 ):
     graph = (
         RelationalCausalStructureLearner(class_diagram=class_diagram)
-        .learn(relational_probabilistic_circuit, list(scenario))
+        .learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
         .selector.graph
     )
     template = relational_probabilistic_circuit.exchangeable_distribution_templates[
@@ -208,7 +208,7 @@ def test_every_learned_edge_is_a_causal_relation_of_the_class(
         RelationalCausalStructureLearner(
             class_diagram=class_diagram, learner=EveryPairJoinedLearner()
         )
-        .learn(relational_probabilistic_circuit, list(scenario))
+        .learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
         .selector.graph
     )
     relations = CausalRelationsOfClass(
@@ -229,10 +229,10 @@ def test_relearning_replaces_the_causal_relations_of_the_class(
         class_diagram=class_diagram, learner=EveryPairJoinedLearner()
     )
     graph = learner.learn(
-        relational_probabilistic_circuit, list(scenario)
+        circuit=relational_probabilistic_circuit, instances=list(scenario)
     ).selector.graph
 
-    learner.learn(relational_probabilistic_circuit, list(scenario))
+    learner.learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
 
     assert len(
         CausalRelationsOfClass(
@@ -247,7 +247,7 @@ def test_a_part_attribute_is_reached_through_its_collection(
 ):
     RelationalCausalStructureLearner(
         class_diagram=class_diagram, learner=EveryPairJoinedLearner()
-    ).learn(relational_probabilistic_circuit, list(scenario))
+    ).learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
     room = class_diagram.get_wrapped_class(clazz=SceneRoom)
 
     assert {
@@ -271,7 +271,10 @@ def test_a_statistic_of_the_parts_is_reached_through_their_collection(
 ):
     RelationalCausalStructureLearner(
         class_diagram=class_diagram, learner=EveryPairJoinedLearner()
-    ).learn(nested_relational_probabilistic_circuit, _nested_scenario([2, 3]))
+    ).learn(
+        circuit=nested_relational_probabilistic_circuit,
+        instances=_nested_scenario([2, 3]),
+    )
     room_extractor = (
         nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
             "rooms"
@@ -298,7 +301,7 @@ def test_the_learned_structure_reads_the_relations_the_diagram_holds_now(
 ):
     structure = RelationalCausalStructureLearner(
         class_diagram=class_diagram, learner=EveryPairJoinedLearner()
-    ).learn(relational_probabilistic_circuit, list(scenario))
+    ).learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
 
     structure.relations.replace_relations(relations=[])
 
@@ -322,6 +325,7 @@ class FixedDependenceCheck(ExampleToPartCheck):
 
     def dependences_given_another_attribute(
         self,
+        *,
         example_rows: pd.DataFrame,
         part_collection: str,
         table: PartTrainingTable,
@@ -367,7 +371,7 @@ def test_without_a_check_no_edge_joins_an_instance_and_a_part_attribute(
         RelationalCausalStructureLearner(
             class_diagram=class_diagram, learner=EveryPairJoinedLearner()
         )
-        .learn(relational_probabilistic_circuit, list(scenario))
+        .learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
         .selector.graph
     )
 
@@ -382,14 +386,14 @@ def test_a_kept_dependence_runs_from_the_instance_to_the_part_attribute(
             class_diagram=class_diagram,
             example_to_part_check=FixedDependenceCheck(dependence=room_type_dependence),
         )
-        .learn(relational_probabilistic_circuit, list(scenario))
+        .learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
         .selector.graph
     )
 
     assert edges_between_an_instance_and_a_part_attribute(graph) == {
         GraphEdge.directed_edge(
-            graph.node(room_type_dependence.example_attribute),
-            graph.node(f"{SceneRoom.__name__}.objects.type"),
+            parent=graph.node(name=room_type_dependence.example_attribute),
+            child=graph.node(name=f"{SceneRoom.__name__}.objects.type"),
         )
     }
 
@@ -406,14 +410,18 @@ def test_a_kept_dependence_is_reversed_where_the_tiers_say_so(
             class_diagram=class_diagram,
             example_to_part_check=FixedDependenceCheck(dependence=room_type_dependence),
         )
-        .learn(relational_probabilistic_circuit, list(scenario), domain_knowledge)
+        .learn(
+            circuit=relational_probabilistic_circuit,
+            instances=list(scenario),
+            domain_knowledge=domain_knowledge,
+        )
         .selector.graph
     )
 
     assert edges_between_an_instance_and_a_part_attribute(graph) == {
         GraphEdge.directed_edge(
-            graph.node(part_attribute),
-            graph.node(room_type_dependence.example_attribute),
+            parent=graph.node(name=part_attribute),
+            child=graph.node(name=room_type_dependence.example_attribute),
         )
     }
 
@@ -458,13 +466,13 @@ def test_the_check_joins_the_skill_to_the_arm_it_sets():
             class_diagram=ClassDiagram(classes=[PickingRobot, GraspAttempt]),
             example_to_part_check=ExampleToPartCheck(),
         )
-        .learn(circuit, robots)
+        .learn(circuit=circuit, instances=robots)
         .selector.graph
     )
 
     assert edges_between_an_instance_and_a_part_attribute(graph) == {
         GraphEdge.directed_edge(
-            graph.node(f"{PickingRobot.__name__}.skill"),
-            graph.node(f"{PickingRobot.__name__}.attempts.arm"),
+            parent=graph.node(name=f"{PickingRobot.__name__}.skill"),
+            child=graph.node(name=f"{PickingRobot.__name__}.attempts.arm"),
         )
     }

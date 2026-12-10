@@ -99,13 +99,13 @@ class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         """
         raise NotImplementedError
 
-    def marginal(self, variables: Iterable[Variable]) -> Self | None:
+    def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
         if self.variable in variables:
             return self
         else:
             return None
 
-    def composite_set_from_event(self, event: Event) -> AbstractCompositeSet:
+    def composite_set_from_event(self, *, event: Event) -> AbstractCompositeSet:
         """
         Extract the composite set from the event that is relevant for this distribution.
 
@@ -134,39 +134,39 @@ class ContinuousDistribution(UnivariateDistribution):
     def univariate_support(self) -> Interval:
         raise NotImplementedError
 
-    def cumulative_distribution_function(self, x: npt.NDArray) -> npt.NDArray:
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
         """
-        Calculate the cumulative distribution function at x.
+        Calculate the cumulative distribution function at the events.
 
-        :param x: The data
+        :param events: The data
         :return: The cumulative distribution function at x
         """
         raise NotImplementedError
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         interval: Interval = event[self.variable]
         points = interval_as_array(interval)
-        upper_bound_cdf = self.cumulative_distribution_function(points[:, (1,)])
-        lower_bound_cdf = self.cumulative_distribution_function(points[:, (0,)])
+        upper_bound_cdf = self.cumulative_distribution_function(events=points[:, (1,)])
+        lower_bound_cdf = self.cumulative_distribution_function(events=points[:, (0,)])
         return (upper_bound_cdf - lower_bound_cdf).sum()
 
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[ContinuousDistribution]:
         if event.is_empty():
             return LogTruncation.impossible()
 
-        interval = self.composite_set_from_event(event)
+        interval = self.composite_set_from_event(event=event)
 
         if len(interval.simple_sets) == 1:
             return self.log_conditional_from_simple_interval(
-                interval.simple_sets[0], singleton_allowed
+                interval=interval.simple_sets[0], singleton_allowed=singleton_allowed
             )
         else:
             raise UndefinedOperationError(model=self)
 
     def log_conditional(
-        self, point: dict[Variable, Any]
+        self, *, point: dict[Variable, Any]
     ) -> LogConditioning[DiracDeltaDistribution]:
         value = point[self.variable]
         log_pdf_value = self.log_likelihood(events=np.array([[value]]))[0]
@@ -184,7 +184,7 @@ class ContinuousDistribution(UnivariateDistribution):
         )
 
     def log_conditional_from_simple_interval(
-        self, interval: SimpleInterval, singleton_allowed: bool = False
+        self, *, interval: SimpleInterval, singleton_allowed: bool = False
     ) -> LogTruncation[ContinuousDistribution]:
         """
         Calculate the truncated distribution given a simple interval.
@@ -208,11 +208,13 @@ class ContinuousDistribution(UnivariateDistribution):
                 log_probability=log_likelihood,
             )
         else:
-            return self.log_conditional_from_simple_interval_if_not_singleton(interval)
+            return self.log_conditional_from_simple_interval_if_not_singleton(
+                interval=interval
+            )
 
     @abstractmethod
     def log_conditional_from_simple_interval_if_not_singleton(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LogTruncation[ContinuousDistribution]:
         """
         Calculate the truncated distribution given a simple interval that is not a
@@ -246,7 +248,7 @@ class ContinuousDistributionWithConstrainedSupport(ContinuousDistribution):
     def univariate_support(self) -> Interval:
         return self.interval.as_composite_set()
 
-    def left_included_condition(self, x: npt.NDArray) -> npt.NDArray:
+    def left_included_condition(self, *, x: npt.NDArray) -> npt.NDArray:
         """
         Check if x is included in the left bound of the interval.
 
@@ -259,7 +261,7 @@ class ContinuousDistributionWithConstrainedSupport(ContinuousDistribution):
             else self.interval.lower < x
         )
 
-    def right_included_condition(self, x: npt.NDArray) -> npt.NDArray:
+    def right_included_condition(self, *, x: npt.NDArray) -> npt.NDArray:
         """
         Check if x is included in the right bound of the interval.
 
@@ -272,26 +274,26 @@ class ContinuousDistributionWithConstrainedSupport(ContinuousDistribution):
             else x <= self.interval.upper
         )
 
-    def included_condition(self, x: npt.NDArray) -> npt.NDArray:
+    def included_condition(self, *, x: npt.NDArray) -> npt.NDArray:
         """
         Check if x is included in interval.
 
         :param x: The data
         :return: A boolean array
         """
-        return self.left_included_condition(x) & self.right_included_condition(x)
+        return self.left_included_condition(x=x) & self.right_included_condition(x=x)
 
     def log_likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
         result = np.full(events.shape[:-1], -np.inf)
-        include_condition = self.included_condition(events)
+        include_condition = self.included_condition(x=events)
         filtered_x = events[include_condition].reshape(-1, 1)
         result[include_condition[:, 0]] = self.log_likelihood_without_bounds_check(
-            filtered_x
+            x=filtered_x
         )
         return result
 
     @abstractmethod
-    def log_likelihood_without_bounds_check(self, x: npt.NDArray) -> npt.NDArray:
+    def log_likelihood_without_bounds_check(self, *, x: npt.NDArray) -> npt.NDArray:
         """
         Evaluate the logarithmic likelihood function at `x` without checking the
         inclusion into the interval.
@@ -415,15 +417,15 @@ class DiscreteDistribution(UnivariateDistribution):
             self.probabilities[key] /= total
 
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[Self]:
         # construct event
-        condition = self.composite_set_from_event(event)
+        condition = self.composite_set_from_event(event=event)
         return self.log_conditional_of_composite_set(event=condition)
 
-    def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
+    def log_conditional(self, *, point: dict[Variable, Any]) -> LogConditioning[Self]:
         truncation = self.log_truncated(
-            SimpleEvent.from_data(
+            event=SimpleEvent.from_data(
                 {self.variable: point[self.variable]}
             ).as_composite_set()
         )
@@ -459,7 +461,7 @@ class DiscreteDistribution(UnivariateDistribution):
     def __repr__(self):
         return f"P({self.variable.name})"
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         sample_space = np.array(list(self.probabilities.keys()))
         sample_probabilities = np.array(
             [value for value in self.probabilities.values()]
@@ -529,7 +531,7 @@ class SymbolicDistribution(DiscreteDistribution):
             ]
         )
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         return sum(
             self.probabilities[hash(key)] for key in event[self.variable].simple_sets
         )
@@ -555,7 +557,7 @@ class SymbolicDistribution(DiscreteDistribution):
         self.probabilities = probabilities
         return self
 
-    def fit_from_indices(self, data: npt.NDArray) -> Self:
+    def fit_from_indices(self, *, data: npt.NDArray) -> Self:
         """
         Fit the distribution to the data, where the data contains the indices of the
         domain elements.
@@ -586,9 +588,11 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         return int(value)
 
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[DiscreteDistribution]:
-        return DiscreteDistribution.log_truncated(self, event, singleton_allowed)
+        return DiscreteDistribution.log_truncated(
+            self, event=event, singleton_allowed=singleton_allowed
+        )
 
     def univariate_log_mode(self) -> UnivariateLogMode:
         max_likelihood = max(self.probabilities.values())
@@ -602,7 +606,7 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         return {x: p_x for x, p_x in self.probabilities.items() if p_x > 0}
 
     def log_conditional_from_simple_interval_if_not_singleton(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LogTruncation[ContinuousDistribution]:
         raise UndefinedOperationError(model=self)
 
@@ -614,18 +618,18 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
                 result |= singleton(key)
         return result
 
-    def cumulative_distribution_function(self, x: npt.NDArray) -> npt.NDArray:
-        result = np.zeros((len(x),))
-        maximum_value = max(x)
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        result = np.zeros((len(events),))
+        maximum_value = max(events)
         for value, p in self.probabilities.items():
             if value > maximum_value:
                 break
             else:
-                result[x[:, 0] >= value] += p
+                result[events[:, 0] >= value] += p
 
         return result
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         interval: Interval = event[self.variable]
         result = 0
 
@@ -639,7 +643,7 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     def representation(self):
         return f"Ordinal({self.variable.name})"
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         order = order[self.variable]
         center = center[self.variable]
         result = sum(
@@ -651,7 +655,7 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
         height = (
             max(self.probabilities.values()) * SCALING_FACTOR_FOR_EXPECTATION_IN_PLOT
         )
-        return super().plot() + [self.univariate_expectation_trace(height)]
+        return super().plot() + [self.univariate_expectation_trace(height=height)]
 
     def apply_translation(self, *, translation: dict[Variable, int]) -> None:
         """
@@ -711,9 +715,9 @@ class DiracDeltaDistribution(ContinuousDistribution):
         result[within_tolerance] = np.log(self.density_cap)
         return result
 
-    def cumulative_distribution_function(self, x: npt.NDArray) -> npt.NDArray:
-        result = np.zeros((len(x),))
-        result[x[:, 0] >= self.location - self.tolerance] = 1.0
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        result = np.zeros((len(events),))
+        result[events[:, 0] >= self.location - self.tolerance] = 1.0
         return result
 
     @property
@@ -725,17 +729,17 @@ class DiracDeltaDistribution(ContinuousDistribution):
         return singleton(self.location)
 
     def log_conditional_from_simple_interval_if_not_singleton(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LogTruncation[Self]:
-        if self._reaches(interval.as_composite_set()):
+        if self._reaches(interval=interval.as_composite_set()):
             return LogTruncation(distribution=self, log_probability=0.0)
         else:
             return LogTruncation.impossible()
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
-        return 1.0 if self._reaches(event[self.variable]) else 0.0
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
+        return 1.0 if self._reaches(interval=event[self.variable]) else 0.0
 
-    def _reaches(self, interval: Interval) -> bool:
+    def _reaches(self, *, interval: Interval) -> bool:
         """
         :param interval: An assignment of the variable of this distribution.
         :return: Whether the assignment reaches this distribution's mass, up to
@@ -749,10 +753,10 @@ class DiracDeltaDistribution(ContinuousDistribution):
             assignment=self.univariate_support, log_likelihood=np.log(self.density_cap)
         )
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         return np.full((amount, 1), self.location)
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         order = order[self.variable]
         center = center[self.variable]
 

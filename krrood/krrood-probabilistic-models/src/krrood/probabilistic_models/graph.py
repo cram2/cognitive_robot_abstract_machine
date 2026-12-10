@@ -61,14 +61,14 @@ class Graph(Generic[NodeType], SubClassSafeGeneric):
             == list(other.graph.weighted_edge_list())
         )
 
-    def index_of(self, node: NodeType) -> int:
+    def index_of(self, *, node: NodeType) -> int:
         """
         :param node: A node of the graph.
         :return: Its index in :attr:`graph`.
         """
         return self.indices[node]
 
-    def add_node(self, node: NodeType) -> None:
+    def add_node(self, *, node: NodeType) -> None:
         """
         Add a node, unless the graph already has it.
 
@@ -77,12 +77,12 @@ class Graph(Generic[NodeType], SubClassSafeGeneric):
         if node not in self.indices:
             self.indices[node] = self.graph.add_node(node)
 
-    def add_nodes_from(self, nodes: Iterable[NodeType]) -> None:
+    def add_nodes_from(self, *, nodes: Iterable[NodeType]) -> None:
         """
         :param nodes: The nodes to add, as :meth:`add_node` adds each.
         """
         for node in nodes:
-            self.add_node(node)
+            self.add_node(node=node)
 
     def nodes(self) -> list[NodeType]:
         """
@@ -100,23 +100,23 @@ class DirectedAcyclicGraph(Graph[NodeType]):
     A graph whose edges each lead from a parent to a child, with no directed cycle.
     """
 
-    def add_edge(self, parent: NodeType, child: NodeType) -> None:
+    def add_edge(self, *, parent: NodeType, child: NodeType) -> None:
         """
         Add an edge, and its nodes if the graph lacks them.
 
         :param parent: The node the edge leaves.
         :param child: The node it enters.
         """
-        self.add_node(parent)
-        self.add_node(child)
-        self.graph.add_edge(self.index_of(parent), self.index_of(child), None)
+        self.add_node(node=parent)
+        self.add_node(node=child)
+        self.graph.add_edge(self.index_of(node=parent), self.index_of(node=child), None)
 
-    def add_edges_from(self, edges: Iterable[tuple[NodeType, NodeType]]) -> None:
+    def add_edges_from(self, *, edges: Iterable[tuple[NodeType, NodeType]]) -> None:
         """
         :param edges: The edges to add, as :meth:`add_edge` adds each.
         """
         for parent, child in edges:
-            self.add_edge(parent, child)
+            self.add_edge(parent=parent, child=child)
 
     def edges(self) -> list[tuple[NodeType, NodeType]]:
         """
@@ -127,53 +127,56 @@ class DirectedAcyclicGraph(Graph[NodeType]):
             for parent, child in self.graph.edge_list()
         ]
 
-    def successors(self, node: NodeType) -> list[NodeType]:
+    def successors(self, *, node: NodeType) -> list[NodeType]:
         """
         :param node: A node.
         :return: Its children.
         """
-        return self.graph.successors(self.index_of(node))
+        return self.graph.successors(self.index_of(node=node))
 
-    def predecessors(self, node: NodeType) -> list[NodeType]:
+    def predecessors(self, *, node: NodeType) -> list[NodeType]:
         """
         :param node: A node.
         :return: Its parents.
         """
-        return self.graph.predecessors(self.index_of(node))
+        return self.graph.predecessors(self.index_of(node=node))
 
-    def descendants(self, node: NodeType) -> set[NodeType]:
+    def descendants(self, *, node: NodeType) -> set[NodeType]:
         """
         :param node: A node.
         :return: The nodes a directed path leads to from it.
         """
         return {
             self.graph[index]
-            for index in rx.descendants(self.graph, self.index_of(node))
+            for index in rx.descendants(self.graph, self.index_of(node=node))
         }
 
-    def ancestors(self, node: NodeType) -> set[NodeType]:
+    def ancestors(self, *, node: NodeType) -> set[NodeType]:
         """
         :param node: A node.
         :return: The nodes a directed path leads from to it.
         """
         return {
-            self.graph[index] for index in rx.ancestors(self.graph, self.index_of(node))
+            self.graph[index]
+            for index in rx.ancestors(self.graph, self.index_of(node=node))
         }
 
-    def in_degree(self, node: NodeType) -> int:
+    def in_degree(self, *, node: NodeType) -> int:
         """
         :param node: A node.
         :return: How many parents it has.
         """
-        return self.graph.in_degree(self.index_of(node))
+        return self.graph.in_degree(self.index_of(node=node))
 
-    def has_edge(self, parent: NodeType, child: NodeType) -> bool:
+    def has_edge(self, *, parent: NodeType, child: NodeType) -> bool:
         """
         :param parent: A node.
         :param child: Another node.
         :return: Whether an edge leads from the first to the second.
         """
-        return self.graph.has_edge(self.index_of(parent), self.index_of(child))
+        return self.graph.has_edge(
+            self.index_of(node=parent), self.index_of(node=child)
+        )
 
     @property
     def is_acyclic(self) -> bool:
@@ -189,7 +192,7 @@ class DirectedAcyclicGraph(Graph[NodeType]):
         return [self.graph[parent] for parent, _ in rx.digraph_find_cycle(self.graph)]
 
     def is_directionally_separated(
-        self, first: set[NodeType], second: set[NodeType], given: set[NodeType]
+        self, *, first: set[NodeType], second: set[NodeType], given: set[NodeType]
     ) -> bool:
         """
         :param first: Nodes.
@@ -198,7 +201,9 @@ class DirectedAcyclicGraph(Graph[NodeType]):
         :return: Whether the given nodes d-separate the first from the second: every
             path between them is blocked (Koller and Friedman, 2009, algorithm 3.1).
         """
-        opens_colliders = set(given).union(*(self.ancestors(node) for node in given))
+        opens_colliders = set(given).union(
+            *(self.ancestors(node=node) for node in given)
+        )
         reached: set[NodeType] = set()
         visited: set[tuple[NodeType, bool]] = set()
         to_visit = [(node, True) for node in first]
@@ -210,13 +215,17 @@ class DirectedAcyclicGraph(Graph[NodeType]):
             if node not in given:
                 reached.add(node)
             if from_a_child and node not in given:
-                to_visit.extend((parent, True) for parent in self.predecessors(node))
-                to_visit.extend((child, False) for child in self.successors(node))
+                to_visit.extend(
+                    (parent, True) for parent in self.predecessors(node=node)
+                )
+                to_visit.extend((child, False) for child in self.successors(node=node))
             elif not from_a_child:
                 if node not in given:
-                    to_visit.extend((child, False) for child in self.successors(node))
+                    to_visit.extend(
+                        (child, False) for child in self.successors(node=node)
+                    )
                 if node in opens_colliders:
                     to_visit.extend(
-                        (parent, True) for parent in self.predecessors(node)
+                        (parent, True) for parent in self.predecessors(node=node)
                     )
         return not reached & set(second)

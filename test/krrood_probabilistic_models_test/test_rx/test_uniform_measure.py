@@ -28,7 +28,7 @@ def test_the_uniform_measure_of_an_event_with_points_samples_inside_it() -> None
         ).as_composite_set()
     )
 
-    samples = uniform_measure_of_event(event).sample(50)
+    samples = uniform_measure_of_event(event).sample(amount=50)
 
     assert np.all(samples[:, 0] == 0.5)
     assert np.all(
@@ -41,7 +41,7 @@ def test_the_uniform_measure_of_a_single_point_is_that_point() -> None:
     x = Continuous(name="x")
     event = SimpleEvent.from_data({x: singleton(0.25)}).as_composite_set()
 
-    samples = uniform_measure_of_event(event).sample(5)
+    samples = uniform_measure_of_event(event).sample(amount=5)
 
     assert samples[:, 0].tolist() == [0.25] * 5
 
@@ -61,7 +61,7 @@ def test_the_uniform_measure_of_pieces_sharing_a_point_samples_inside_them() -> 
         ).as_composite_set()
     )
 
-    samples = uniform_measure_of_event(event).sample(50)
+    samples = uniform_measure_of_event(event).sample(amount=50)
 
     assert np.all(samples[:, 2] == 0.0)
     assert all(event.contains(item=sample) for sample in samples)
@@ -75,7 +75,7 @@ def test_pieces_are_drawn_in_proportion_to_their_width() -> None:
     ).as_composite_set()
 
     np.random.seed(0)
-    samples = uniform_measure_of_event(event).sample(4000)
+    samples = uniform_measure_of_event(event).sample(amount=4000)
 
     assert np.mean(samples[:, 0] >= 2.0) == pytest.approx(0.75, abs=0.03)
 
@@ -88,7 +88,7 @@ def test_a_set_of_only_points_draws_each_point_equally_often() -> None:
     ).as_composite_set()
 
     np.random.seed(0)
-    samples = uniform_measure_of_event(event).sample(3000)
+    samples = uniform_measure_of_event(event).sample(amount=3000)
 
     for point in points:
         assert np.mean(samples[:, 0] == point) == pytest.approx(
@@ -112,7 +112,7 @@ def test_a_piece_pinning_a_variable_another_piece_spans_gets_no_samples() -> Non
         ).as_composite_set()
     )
 
-    samples = uniform_measure_of_event(event).sample(200)
+    samples = uniform_measure_of_event(event).sample(amount=200)
 
     assert np.all(samples[:, 1] <= 1.0)
 

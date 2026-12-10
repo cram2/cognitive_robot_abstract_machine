@@ -50,7 +50,7 @@ class SymbolicEncoding:
         """
         return np.array([hash(element) for element in self.elements], dtype=float)
 
-    def indices_of_hashes(self, values: SampleColumn) -> StateIndices:
+    def indices_of_hashes(self, *, values: SampleColumn) -> StateIndices:
         """
         :param values: Values of the variable as the events of this package hold them.
         :return: The position of every value in the domain, or ``-1`` for a value that
@@ -63,23 +63,25 @@ class SymbolicEncoding:
         found = sorted_hashes[positions] == values
         return np.where(found, order[positions], -1)
 
-    def hashes_of_indices(self, indices: StateIndices) -> SampleColumn:
+    def hashes_of_indices(self, *, indices: StateIndices) -> SampleColumn:
         """
         :param indices: Positions of domain elements.
         :return: The value of every position as the events of this package hold it.
         """
         return self.hashes[np.asarray(indices, dtype=np.int64)]
 
-    def index_of_element(self, element: Any) -> int:
+    def index_of_element(self, *, element: Any) -> int:
         """
         :param element: A domain element.
         :return: The position of the element in the domain, or ``-1``.
         """
-        return self.index_of_hash(hash(element))
+        return self.index_of_hash(hash_value=hash(element))
 
-    def index_of_hash(self, hash_value: int) -> int:
+    def index_of_hash(self, *, hash_value: int) -> int:
         """
         :param hash_value: The hash of a domain element.
         :return: The position of the element in the domain, or ``-1``.
         """
-        return int(self.indices_of_hashes(np.array([hash_value], dtype=float))[0])
+        return int(
+            self.indices_of_hashes(values=np.array([hash_value], dtype=float))[0]
+        )

@@ -39,23 +39,24 @@ class GaussianMixtureModel(GaussianMixtureLearningMethod):
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:
         """
         :raises NonContinuousVariableError: If a variable is not continuous.
         """
-        variables = self._variables(data, variables)
+        variables = self._variables(data=data, variables=variables)
         non_continuous = [
             variable for variable in variables if not isinstance(variable, Continuous)
         ]
         if non_continuous:
             raise NonContinuousVariableError(variables=non_continuous)
-        self.model.fit(self._continuous_values(data, variables))
-        return self.to_probabilistic_circuit(variables)
+        self.model.fit(self._continuous_values(data=data, continuous=variables))
+        return self.to_probabilistic_circuit(variables=variables)
 
     def to_probabilistic_circuit(
-        self, variables: Sequence[Continuous]
+        self, *, variables: Sequence[Continuous]
     ) -> ProbabilisticCircuit:
         """
         Convert the fitted mixture, also one fitted outside of :meth:`fit`.
@@ -64,10 +65,10 @@ class GaussianMixtureModel(GaussianMixtureLearningMethod):
         :return: The mixture as a circuit.
         """
         return self._circuit(
-            CovarianceType(self.model.covariance_type),
-            variables,
-            self.model.weights_,
-            self.model.means_,
-            self.model.covariances_,
-            [[] for _ in self.model.weights_],
+            covariance_type=CovarianceType(self.model.covariance_type),
+            continuous=variables,
+            weights=self.model.weights_,
+            means=self.model.means_,
+            covariances=self.model.covariances_,
+            discrete_distributions=[[] for _ in self.model.weights_],
         )

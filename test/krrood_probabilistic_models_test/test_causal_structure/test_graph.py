@@ -81,9 +81,9 @@ def test_unshielded_colliders_name_both_parents_in_name_order():
     graph = collider_with_an_undirected_child()
     assert graph.unshielded_colliders() == {
         ColliderPatternInCausalGraph(
-            first_parent=graph.node("A"),
-            child=graph.node("C"),
-            second_parent=graph.node("B"),
+            first_parent=graph.node(name="A"),
+            child=graph.node(name="C"),
+            second_parent=graph.node(name="B"),
         )
     }
 
@@ -95,7 +95,7 @@ def test_a_long_undirected_chain_has_one_member_graph_per_source():
         node.name
         for member in graph.member_graphs()
         for node in member.nodes()
-        if member.in_degree(node) == 0
+        if member.in_degree(node=node) == 0
     ) == sorted(graph.node_names)
 
 
@@ -127,17 +127,19 @@ def test_an_edge_to_a_node_the_graph_lacks_raises():
     )
 
     with pytest.raises(UnknownGraphNode):
-        graph.add_edge(GraphEdge.directed_edge(graph.node("X"), outside))
+        graph.add_edge(
+            edge=GraphEdge.directed_edge(parent=graph.node(name="X"), child=outside)
+        )
 
 
 def test_the_edge_between_two_nodes_is_found_from_either_end():
     graph = confounded()
-    cause, confounder = graph.node("X"), graph.node("Z")
+    cause, confounder = graph.node(name="X"), graph.node(name="Z")
 
     assert (
-        graph.edge_between(cause, confounder)
-        == graph.edge_between(confounder, cause)
-        == GraphEdge.directed_edge(confounder, cause)
+        graph.edge_between(first=cause, second=confounder)
+        == graph.edge_between(first=confounder, second=cause)
+        == GraphEdge.directed_edge(parent=confounder, child=cause)
     )
 
 
@@ -147,7 +149,7 @@ def test_nodes_without_an_edge_are_not_adjacent():
     """
     graph = mediated()
 
-    assert not graph.adjacent(first=graph.node("X"), second=graph.node("Y"))
+    assert not graph.adjacent(first=graph.node(name="X"), second=graph.node(name="Y"))
 
 
 def test_a_node_an_undirected_edge_may_point_into_is_a_possible_ancestor():
@@ -156,7 +158,7 @@ def test_a_node_an_undirected_edge_may_point_into_is_a_possible_ancestor():
     """
     graph = undirected_parent()
 
-    assert graph.possible_ancestors(node=graph.node("X")) == {graph.node("A")}
+    assert graph.possible_ancestors(node=graph.node(name="X")) == {graph.node(name="A")}
 
 
 # %% the kinds of edges
@@ -225,8 +227,8 @@ def test_an_edge_belongs_to_the_kinds_its_marks_give(
     """
     graph = confounded()
     edge = GraphEdge(
-        first=graph.node("X"),
-        second=graph.node("Y"),
+        first=graph.node(name="X"),
+        second=graph.node(name="Y"),
         mark_at_first=mark_at_first,
         mark_at_second=mark_at_second,
     )
@@ -249,7 +251,7 @@ def test_the_edge_constructors_put_their_marks_at_the_named_ends():
     The constructors of ↔, o→ and o–o put each mark at the end they name.
     """
     graph = confounded()
-    first, second = graph.node("X"), graph.node("Y")
+    first, second = graph.node(name="X"), graph.node(name="Y")
 
     assert [
         GraphEdge.bidirected_edge(first=first, second=second),
@@ -294,8 +296,8 @@ def test_an_edge_that_is_not_directed_has_no_parent_or_child(
     """
     graph = confounded()
     edge = GraphEdge(
-        first=graph.node("X"),
-        second=graph.node("Y"),
+        first=graph.node(name="X"),
+        second=graph.node(name="Y"),
         mark_at_first=mark_at_first,
         mark_at_second=mark_at_second,
     )
@@ -312,13 +314,13 @@ def test_a_directed_edge_written_backwards_names_its_parent_and_child():
     """
     graph = confounded()
     edge = GraphEdge(
-        first=graph.node("Y"),
-        second=graph.node("X"),
+        first=graph.node(name="Y"),
+        second=graph.node(name="X"),
         mark_at_first=EdgeMark.ARROW,
         mark_at_second=EdgeMark.TAIL,
     )
 
-    assert (edge.parent, edge.child) == (graph.node("X"), graph.node("Y"))
+    assert (edge.parent, edge.child) == (graph.node(name="X"), graph.node(name="Y"))
 
 
 def test_an_edge_reads_its_mark_and_its_other_end_from_either_end():
@@ -326,7 +328,7 @@ def test_an_edge_reads_its_mark_and_its_other_end_from_either_end():
     An edge tells the mark at, and the node across from, either of its ends.
     """
     graph = confounded()
-    circle_end, arrow_end = graph.node("Z"), graph.node("X")
+    circle_end, arrow_end = graph.node(name="Z"), graph.node(name="X")
     edge = GraphEdge.partially_directed_edge(circle_end=circle_end, arrow_end=arrow_end)
 
     assert (
@@ -342,12 +344,14 @@ def test_an_edge_asked_about_a_node_at_neither_end_raises():
     An edge refuses to answer for a node at neither of its ends.
     """
     graph = confounded()
-    edge = GraphEdge.directed_edge(graph.node("Z"), graph.node("X"))
+    edge = GraphEdge.directed_edge(
+        parent=graph.node(name="Z"), child=graph.node(name="X")
+    )
 
     with pytest.raises(NotAnEndOfTheEdge):
-        edge.mark_at(node=graph.node("Y"))
+        edge.mark_at(node=graph.node(name="Y"))
     with pytest.raises(NotAnEndOfTheEdge):
-        edge.other_end(node=graph.node("Y"))
+        edge.other_end(node=graph.node(name="Y"))
 
 
 def test_an_edge_is_drawn_with_its_marks_between_its_nodes():
@@ -355,12 +359,12 @@ def test_an_edge_is_drawn_with_its_marks_between_its_nodes():
     An edge is drawn as its nodes' names with its marks between them.
     """
     graph = confounded()
-    z, x = graph.node("Z"), graph.node("X")
+    z, x = graph.node(name="Z"), graph.node(name="X")
 
     assert [
         str(GraphEdge.partially_directed_edge(circle_end=z, arrow_end=x)),
         str(GraphEdge.bidirected_edge(first=z, second=x)),
-        str(GraphEdge.directed_edge(z, x)),
+        str(GraphEdge.directed_edge(parent=z, child=x)),
     ] == ["Z o-> X", "Z <-> X", "Z --> X"]
 
 
@@ -449,7 +453,7 @@ def disturbed_neighbour() -> GraphNode:
 
 def test_variable_of_part_names_the_indexed_copy():
     assert (
-        disturbed_neighbour().variable_of_part(3).name
+        disturbed_neighbour().variable_of_part(index=3).name
         == "Scene.neighbours[3].disturbed"
     )
 
@@ -457,7 +461,7 @@ def test_variable_of_part_names_the_indexed_copy():
 def test_part_index_of_reads_the_position_back_from_the_copy():
     node = disturbed_neighbour()
 
-    assert node.part_index_of(node.variable_of_part(3).name) == 3
+    assert node.part_index_of(variable_name=node.variable_of_part(index=3).name) == 3
 
 
 @pytest.mark.parametrize(
@@ -470,7 +474,7 @@ def test_part_index_of_reads_the_position_back_from_the_copy():
     ],
 )
 def test_part_index_of_is_none_for_a_variable_that_is_no_copy(variable_name):
-    assert disturbed_neighbour().part_index_of(variable_name) is None
+    assert disturbed_neighbour().part_index_of(variable_name=variable_name) is None
 
 
 def test_part_index_of_is_none_for_a_node_of_no_part():
@@ -478,7 +482,7 @@ def test_part_index_of_is_none_for_a_node_of_no_part():
         variable=Continuous(name="Scene.friction"), level=NodeLevel.EXAMPLE_ATTRIBUTE
     )
 
-    assert node.part_index_of("Scene.neighbours[3].disturbed") is None
+    assert node.part_index_of(variable_name="Scene.neighbours[3].disturbed") is None
 
 
 def test_reference_of_a_copy_names_the_node_and_the_part():
@@ -488,10 +492,10 @@ def test_reference_of_a_copy_names_the_node_and_the_part():
     node = disturbed_neighbour()
     graph = CausalGraph.from_edges(nodes=[node], edges=[])
 
-    reference = graph.reference_of(node.variable_of_part(3).name)
+    reference = graph.reference_of(variable_name=node.variable_of_part(index=3).name)
 
     assert (reference.node, reference.part_index) == (node, 3)
-    assert reference.variable == node.variable_of_part(3)
+    assert reference.variable == node.variable_of_part(index=3)
 
 
 # %% cells for the support of an adjustment

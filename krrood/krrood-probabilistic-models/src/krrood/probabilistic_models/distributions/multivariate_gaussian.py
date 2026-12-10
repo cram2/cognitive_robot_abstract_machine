@@ -74,7 +74,7 @@ class Covariance:
             )
 
     @classmethod
-    def from_matrix(cls, matrix: npt.ArrayLike) -> Self:
+    def from_matrix(cls, *, matrix: npt.ArrayLike) -> Self:
         """
         :param matrix: A covariance matrix, of which only the entries on and below the
             diagonal are read.
@@ -115,7 +115,7 @@ class Covariance:
         indices = np.arange(self.dimension)
         return self.lower_triangle[indices * (indices + 1) // 2 + indices]
 
-    def between(self, first: int, second: int) -> float:
+    def between(self, *, first: int, second: int) -> float:
         """
         :param first: The index of a row.
         :param second: The index of a column.
@@ -124,14 +124,14 @@ class Covariance:
         row, column = max(first, second), min(first, second)
         return float(self.lower_triangle[row * (row + 1) // 2 + column])
 
-    def marginal(self, indices: list[int]) -> Self:
+    def marginal(self, *, indices: list[int]) -> Self:
         """
         :param indices: The rows and columns to keep, in the order to keep them in.
         :return: The covariance of only those.
         """
-        return self.from_matrix(self.matrix[np.ix_(indices, indices)])
+        return self.from_matrix(matrix=self.matrix[np.ix_(indices, indices)])
 
-    def scaled(self, factors: npt.NDArray) -> Self:
+    def scaled(self, *, factors: npt.NDArray) -> Self:
         """
         :param factors: What to multiply each index by.
         :return: The covariance after every index is multiplied by its factor, which
@@ -218,7 +218,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
 
     # %% reading it by variable
 
-    def index_of(self, variable: Continuous) -> int:
+    def index_of(self, *, variable: Continuous) -> int:
         """
         :param variable: The variable to locate.
         :return: Its index in the mean and in the covariance.
@@ -231,7 +231,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
                 variable=variable, variables=list(self.variables)
             ) from error
 
-    def covariance_between(self, first: Continuous, second: Continuous) -> float:
+    def covariance_between(self, *, first: Continuous, second: Continuous) -> float:
         """
         The covariance of two variables is an integral over both of them, and this
         distribution is one of the few for which it is tractable in closed form.
@@ -242,17 +242,19 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         :raises VariableNotInDistributionError: If this distribution is not over either
             of them.
         """
-        return self.covariance.between(self.index_of(first), self.index_of(second))
+        return self.covariance.between(
+            first=self.index_of(variable=first), second=self.index_of(variable=second)
+        )
 
     # %% density and probability
 
     def log_likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
         return np.atleast_1d(self.scipy_distribution.logpdf(events))
 
-    def cumulative_distribution_function(self, events: npt.NDArray) -> npt.NDArray:
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
         return np.atleast_1d(self.scipy_distribution.cdf(events))
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         """
         The probability of an axis-aligned box under a correlated Gaussian has no closed
         form, so it is integrated numerically. A variable confined to several intervals
@@ -264,12 +266,12 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         return float(
             sum(
                 max(float(self.scipy_distribution.cdf(upper, lower_limit=lower)), 0.0)
-                for lower, upper in self._bounds_of_boxes(event)
+                for lower, upper in self._bounds_of_boxes(event=event)
             )
         )
 
     def _bounds_of_boxes(
-        self, event: SimpleEvent
+        self, *, event: SimpleEvent
     ) -> Iterator[tuple[npt.NDArray, npt.NDArray]]:
         """
         :param event: The event to split into boxes.
@@ -306,7 +308,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
 
     # %% reading fewer variables
 
-    def marginal(self, variables: Iterable[Variable]) -> Self | None:
+    def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         :param variables: The variables to keep. They are kept in this distribution's
             own order, whatever order they are asked for in, and those it is not over
@@ -320,9 +322,9 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         ]
         if not indices:
             return None
-        return self._marginal_over_variable_indices(indices)
+        return self._marginal_over_variable_indices(indices=indices)
 
-    def _marginal_over_variable_indices(self, indices: list[int]) -> Self:
+    def _marginal_over_variable_indices(self, *, indices: list[int]) -> Self:
         """
         :param indices: The indices of the variables to keep, in this distribution's own
             order.
@@ -331,12 +333,12 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         return type(self)(
             variables=tuple(self.variables[index] for index in indices),
             mean=self.mean[indices],
-            covariance=self.covariance.marginal(indices),
+            covariance=self.covariance.marginal(indices=indices),
         )
 
     # %% fixing variables at a value
 
-    def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
+    def log_conditional(self, *, point: dict[Variable, Any]) -> LogConditioning[Self]:
         """
         Fix some of the variables at the values given and answer with the distribution
         over the rest, which stays Gaussian.
@@ -349,7 +351,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         :raises ProbabilisticCircuitRequiredError: If every variable is fixed, which
             leaves a product of Dirac impulses rather than a Gaussian.
         """
-        fixed_indices = [self.index_of(variable) for variable in point]
+        fixed_indices = [self.index_of(variable=variable) for variable in point]
         free_indices = [
             index
             for index in range(len(self.variables))
@@ -360,20 +362,23 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
 
         fixed_at = np.array([float(point[variable]) for variable in point])
         log_density = float(
-            self._marginal_over_variable_indices(fixed_indices).log_likelihood(
+            self._marginal_over_variable_indices(indices=fixed_indices).log_likelihood(
                 events=fixed_at.reshape(1, -1)
             )[0]
         )
 
         return LogConditioning(
             distribution=self._conditional_over_variable_indices(
-                free_indices, fixed_indices, fixed_at
+                free_indices=free_indices,
+                fixed_indices=fixed_indices,
+                fixed_at=fixed_at,
             ),
             log_likelihood=log_density,
         )
 
     def _conditional_over_variable_indices(
         self,
+        *,
         free_indices: list[int],
         fixed_indices: list[int],
         fixed_at: npt.NDArray,
@@ -386,7 +391,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         :param fixed_at: What those variables are held at.
         :return: The Gaussian over the free variables, conditioned on the fixed ones.
         """
-        free = self._marginal_over_variable_indices(free_indices)
+        free = self._marginal_over_variable_indices(indices=free_indices)
         matrix = self.covariance.matrix
         cross = matrix[np.ix_(free_indices, fixed_indices)]
         explained = cross @ np.linalg.inv(matrix[np.ix_(fixed_indices, fixed_indices)])
@@ -394,12 +399,12 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
             variables=free.variables,
             mean=free.mean + explained @ (fixed_at - self.mean[fixed_indices]),
             covariance=Covariance.from_matrix(
-                free.covariance.matrix - explained @ cross.T
+                matrix=free.covariance.matrix - explained @ cross.T
             ),
         )
 
     def product_with_gaussian_likelihood(
-        self, other: MultivariateGaussianDistribution
+        self, *, other: MultivariateGaussianDistribution
     ) -> Self:
         """
         Multiply this density by the density of another Gaussian over some of the same
@@ -414,7 +419,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         :raises VariableNotInDistributionError: If ``other`` is over a variable this
             distribution is not over.
         """
-        indices = [self.index_of(variable) for variable in other.variables]
+        indices = [self.index_of(variable=variable) for variable in other.variables]
         matrix = self.covariance.matrix
         cross = matrix[:, indices]
         gain = cross @ np.linalg.inv(
@@ -423,13 +428,13 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         return type(self)(
             variables=self.variables,
             mean=self.mean + gain @ (other.mean - self.mean[indices]),
-            covariance=Covariance.from_matrix(matrix - gain @ cross.T),
+            covariance=Covariance.from_matrix(matrix=matrix - gain @ cross.T),
         )
 
     # %% confining it to an event
 
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[TruncatedMultivariateGaussianDistribution]:
         """
         Confine this Gaussian to a box.
@@ -451,7 +456,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         if not event.is_box():
             raise EventIsNotABoxError(model=self, event=event)
         [box] = event.simple_sets
-        probability = self.probability_of_simple_event(box)
+        probability = self.probability_of_simple_event(event=box)
         if probability == 0.0:
             return LogTruncation.impossible()
         return LogTruncation(
@@ -463,7 +468,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
 
     # %% moments
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         """
         Every moment asked for here is of one variable on its own, so each is answered
         by that variable's own marginal, through :mod:`scipy.stats.norm`.
@@ -474,11 +479,11 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
         """
         moments = VariableMap()
         for variable in order:
-            index = self.index_of(variable)
+            index = self.index_of(variable=variable)
             moments[variable] = float(
                 norm(
                     loc=self.mean[index] - center[variable],
-                    scale=math.sqrt(self.covariance.between(index, index)),
+                    scale=math.sqrt(self.covariance.between(first=index, second=index)),
                 ).moment(order[variable])
             )
         return moments
@@ -507,11 +512,11 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
             [scaling.get(variable, 1.0) for variable in self.variables], dtype=float
         )
         self.mean = self.mean * factors
-        self.covariance = self.covariance.scaled(factors)
+        self.covariance = self.covariance.scaled(factors=factors)
 
     # %% sampling
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         return self.scipy_distribution.rvs(size=amount).reshape(
             amount, len(self.variables)
         )

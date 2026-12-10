@@ -87,7 +87,7 @@ class DomainCausalKnowledge:
     The variables that only copy another.
     """
 
-    def check_names(self, known_names: list[str]) -> None:
+    def check_names(self, *, known_names: list[str]) -> None:
         """
         :param known_names: The names of the variables the graph is learned over.
         :raises UnknownGraphNode: If the knowledge names a variable not among them.
@@ -109,7 +109,7 @@ class DomainCausalKnowledge:
         if unknown:
             raise UnknownGraphNode(name=unknown[0], known_names=known_names)
 
-    def orient_edge(self, cause: GraphNode, adjacent: GraphNode) -> GraphEdge:
+    def orient_edge(self, *, cause: GraphNode, adjacent: GraphNode) -> GraphEdge:
         """
         :param cause: The node taken to be the cause.
         :param adjacent: A node known to be adjacent to it.
@@ -124,10 +124,10 @@ class DomainCausalKnowledge:
             and adjacent.name in tier_of
             and tier_of[adjacent.name] < tier_of[cause.name]
         ):
-            return GraphEdge.directed_edge(adjacent, cause)
-        return GraphEdge.directed_edge(cause, adjacent)
+            return GraphEdge.directed_edge(parent=adjacent, child=cause)
+        return GraphEdge.directed_edge(parent=cause, child=adjacent)
 
-    def restricted_to(self, names: list[str]) -> DomainCausalKnowledge:
+    def restricted_to(self, *, names: list[str]) -> DomainCausalKnowledge:
         """
         :param names: The names of the variables one table is learned over.
         :return: The knowledge about those variables alone.

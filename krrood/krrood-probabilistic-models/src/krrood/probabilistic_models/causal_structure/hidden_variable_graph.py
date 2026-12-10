@@ -83,7 +83,8 @@ class DirectedGraphWithHiddenNodes:
             nodes=[self.node_named(name=name) for name in self.names],
             edges=[
                 GraphEdge.directed_edge(
-                    self.node_named(name=parent), self.node_named(name=child)
+                    parent=self.node_named(name=parent),
+                    child=self.node_named(name=child),
                 )
                 for parent, child in self.directed
             ],
@@ -101,9 +102,11 @@ class DirectedGraphWithHiddenNodes:
         ]
         edges = []
         for first, second in itertools.combinations(observed, 2):
-            ancestors = (dag.ancestors(first) | dag.ancestors(second)) & set(observed)
+            ancestors = (dag.ancestors(node=first) | dag.ancestors(node=second)) & set(
+                observed
+            )
             if dag.is_directionally_separated(
-                {first}, {second}, ancestors - {first, second}
+                first={first}, second={second}, given=ancestors - {first, second}
             ):
                 continue
             edges.append(
@@ -111,10 +114,10 @@ class DirectedGraphWithHiddenNodes:
                     first=first,
                     second=second,
                     mark_at_first=EdgeMark.TAIL
-                    if first in dag.ancestors(second)
+                    if first in dag.ancestors(node=second)
                     else EdgeMark.ARROW,
                     mark_at_second=EdgeMark.TAIL
-                    if second in dag.ancestors(first)
+                    if second in dag.ancestors(node=first)
                     else EdgeMark.ARROW,
                 )
             )

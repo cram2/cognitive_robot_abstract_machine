@@ -31,7 +31,7 @@ def rustworkx_circuit(tree_factory):
 
 @pytest.fixture(scope="module")
 def layered(rustworkx_circuit):
-    return RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit)
+    return RustworkxCircuitToLayeredCircuitConverter.convert(data=rustworkx_circuit)
 
 
 def test_the_staircase_has_one_simple_set_per_box(layered):

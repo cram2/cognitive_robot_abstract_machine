@@ -86,7 +86,7 @@ def test_a_truncated_distribution_keeps_the_probabilities_within_the_event(count
         variable=count, number_of_trials=4, success_probability=0.5
     )
     truncated = distribution.truncated(
-        SimpleEvent.from_data({count: closed(0, 1)}).as_composite_set()
+        event=SimpleEvent.from_data({count: closed(0, 1)}).as_composite_set()
     ).distribution
     total = distribution.probabilities[0] + distribution.probabilities[1]
     assert dict(truncated.probabilities) == pytest.approx(
@@ -106,7 +106,7 @@ def test_a_truncated_distribution_is_a_truncated_binomial(count):
         variable=count, number_of_trials=4, success_probability=0.5, offset=1
     )
     truncated = distribution.truncated(
-        SimpleEvent.from_data({count: closed(0, 2)}).as_composite_set()
+        event=SimpleEvent.from_data({count: closed(0, 2)}).as_composite_set()
     ).distribution
     assert isinstance(truncated, TruncatedBinomialDistribution)
     assert (
@@ -130,7 +130,9 @@ def test_a_distribution_truncated_to_a_union_keeps_the_probabilities_of_both(cou
         variable=count, number_of_trials=4, success_probability=0.3
     )
     truncation = distribution.truncated(
-        SimpleEvent.from_data({count: closed(0, 0) | closed(3, 4)}).as_composite_set()
+        event=SimpleEvent.from_data(
+            {count: closed(0, 0) | closed(3, 4)}
+        ).as_composite_set()
     )
     kept = {value: distribution.probabilities[value] for value in (0, 3, 4)}
     assert truncation.probability == pytest.approx(sum(kept.values()))
@@ -147,10 +149,10 @@ def test_truncating_twice_restricts_to_both_events(count):
         variable=count, number_of_trials=5, success_probability=0.4
     )
     once = distribution.truncated(
-        SimpleEvent.from_data({count: closed(0, 3)}).as_composite_set()
+        event=SimpleEvent.from_data({count: closed(0, 3)}).as_composite_set()
     ).distribution
     twice = once.truncated(
-        SimpleEvent.from_data({count: closed(2, 5)}).as_composite_set()
+        event=SimpleEvent.from_data({count: closed(2, 5)}).as_composite_set()
     ).distribution
     assert twice.allowed_values == closed(2, 3)
 

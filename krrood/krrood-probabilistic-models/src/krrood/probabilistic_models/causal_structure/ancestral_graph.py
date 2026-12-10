@@ -99,7 +99,7 @@ class AncestralGraph(EdgeMarkedGraph):
             that one.
         """
         return not any(
-            (edge := self.edge_between(previous, node)) is not None
+            (edge := self.edge_between(first=previous, second=node)) is not None
             and edge.mark_at(node=previous) is EdgeMark.ARROW
             for previous in earlier
         )
@@ -144,9 +144,11 @@ class AncestralGraph(EdgeMarkedGraph):
             parent to its child.
         """
         directed = DirectedAcyclicGraph()
-        directed.add_nodes_from(self.nodes())
+        directed.add_nodes_from(nodes=self.nodes())
         directed.add_edges_from(
-            (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            edges=(
+                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            )
         )
         return directed
 
@@ -167,8 +169,8 @@ class AncestralGraph(EdgeMarkedGraph):
         if not self.directed_part.is_acyclic:
             return False
         return not any(
-            edge.first in self.directed_part.ancestors(edge.second)
-            or edge.second in self.directed_part.ancestors(edge.first)
+            edge.first in self.directed_part.ancestors(node=edge.second)
+            or edge.second in self.directed_part.ancestors(node=edge.first)
             for edge in self.edges()
             if edge.is_bidirected
         )
@@ -212,10 +214,12 @@ class AncestralGraph(EdgeMarkedGraph):
             circle_end = (
                 edge.first if edge.mark_at_first is EdgeMark.CIRCLE else edge.second
             )
-            return GraphEdge.directed_edge(circle_end, edge.other_end(node=circle_end))
+            return GraphEdge.directed_edge(
+                parent=circle_end, child=edge.other_end(node=circle_end)
+            )
         if edge.is_nondirected:
             earlier, later = sorted((edge.first, edge.second), key=position.__getitem__)
-            return GraphEdge.directed_edge(earlier, later)
+            return GraphEdge.directed_edge(parent=earlier, child=later)
         return edge
 
     @staticmethod
@@ -287,12 +291,12 @@ class AncestralGraph(EdgeMarkedGraph):
             second=edge.second,
             mark_at_first=(
                 EdgeMark.CIRCLE
-                if edge.first in reading.ancestors(edge.second)
+                if edge.first in reading.ancestors(node=edge.second)
                 else EdgeMark.ARROW
             ),
             mark_at_second=(
                 EdgeMark.CIRCLE
-                if edge.second in reading.ancestors(edge.first)
+                if edge.second in reading.ancestors(node=edge.first)
                 else EdgeMark.ARROW
             ),
         )
@@ -333,7 +337,7 @@ class AncestralGraph(EdgeMarkedGraph):
         :param child: Another node.
         :return: Whether a directed edge leads from the first to the second.
         """
-        edge = self.edge_between(parent, child)
+        edge = self.edge_between(first=parent, second=child)
         return edge is not None and edge.is_directed and edge.parent == parent
 
     def possibly_causal_paths(
@@ -377,14 +381,14 @@ class AncestralGraph(EdgeMarkedGraph):
             exactly where the graph m-separates them.
         """
         directed = DirectedAcyclicGraph()
-        directed.add_nodes_from(self.nodes())
+        directed.add_nodes_from(nodes=self.nodes())
         for edge in self.edges():
             if edge.is_directed:
-                directed.add_edge(edge.parent, edge.child)
+                directed.add_edge(parent=edge.parent, child=edge.child)
             elif edge.is_bidirected:
                 hidden = HiddenCommonCause(edge=edge)
-                directed.add_edge(hidden, edge.first)
-                directed.add_edge(hidden, edge.second)
+                directed.add_edge(parent=hidden, child=edge.first)
+                directed.add_edge(parent=hidden, child=edge.second)
         return directed
 
     def without_causal_first_edges(
@@ -397,8 +401,8 @@ class AncestralGraph(EdgeMarkedGraph):
             path from the cause to the effect, which leaves only the paths that are not
             causal to connect the two.
         """
-        on_causal_paths = self.directed_part.descendants(cause) & (
-            self.directed_part.ancestors(effect) | {effect}
+        on_causal_paths = self.directed_part.descendants(node=cause) & (
+            self.directed_part.ancestors(node=effect) | {effect}
         )
         return AncestralGraph.from_edges(
             nodes=self.nodes(),

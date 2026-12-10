@@ -45,7 +45,7 @@ def test_mode_of_a_truncated_fully_factorized_circuit_lies_in_the_event(
         .as_composite_set()
         .complement()
     )
-    truncated = fully_factorized_circuit.truncated(event).distribution
+    truncated = fully_factorized_circuit.truncated(event=event).distribution
     mode = truncated.mode().event
     assert (mode - event).is_empty()
 
@@ -59,7 +59,7 @@ def test_uniform_measure_of_a_bounded_event(x, y):
     ).as_composite_set()
     measure = uniform_measure_of_event(event)
     half = SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 2)}).as_composite_set()
-    assert measure.probability(half) == pytest.approx(0.5)
+    assert measure.probability(event=half) == pytest.approx(0.5)
 
 
 def test_an_unbounded_event_has_no_uniform_measure(x, y):

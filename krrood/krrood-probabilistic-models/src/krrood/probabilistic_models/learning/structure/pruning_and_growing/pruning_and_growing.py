@@ -101,7 +101,7 @@ class ExpectedEdgeCounts:
                 # rounding can leave a vanishing count slightly negative
                 np.maximum(
                     HasParameterArrays.host_copy(
-                        layer.edges.edge_values(stored=layer_statistics.counts)
+                        array=layer.edges.edge_values(stored=layer_statistics.counts)
                     ),
                     0.0,
                 )
@@ -191,12 +191,12 @@ class LeastUsedEdgePruning:
                 continue
             child_layers = [rebuilt[child_layer] for child_layer in layer.child_layers]
             if not isinstance(layer, SumLayer):
-                rebuilt[layer] = layer.copy_with_child_layers(child_layers)
+                rebuilt[layer] = layer.copy_with_child_layers(child_layers=child_layers)
                 continue
             rebuilt[layer] = self.pruned_sum_layer(
                 layer=layer, child_layers=child_layers, kept=kept_by_layer[layer]
             )
-        return rebuilt[root].prune(LogProbabilitiesOfLayers())
+        return rebuilt[root].prune(log_probabilities=LogProbabilitiesOfLayers())
 
     @staticmethod
     def pruned_sum_layer(
@@ -210,15 +210,17 @@ class LeastUsedEdgePruning:
         """
         edges = layer.inner_layer_edges
         pruned = SumLayer.from_edges(
-            child_layers,
-            InnerLayerEdges(
+            child_layers=child_layers,
+            edges=InnerLayerEdges(
                 nodes=edges.nodes[kept],
                 child_layer_indices=edges.child_layer_indices[kept],
                 child_nodes=edges.child_nodes[kept],
             ),
-            HasParameterArrays.host_copy(layer.edge_log_weights)[kept],
-            layer.number_of_nodes,
-            SparseEdgeMatrix,
+            log_weights=HasParameterArrays.host_copy(array=layer.edge_log_weights)[
+                kept
+            ],
+            number_of_nodes=layer.number_of_nodes,
+            edge_matrix_type=SparseEdgeMatrix,
         )
         pruned.normalize_own()
         return pruned
@@ -291,10 +293,10 @@ class UnitDuplication:
             child_nodes=edges.child_nodes + child_sizes[edges.child_layer_indices],
         )
         return ProductLayer.from_edges(
-            child_layers,
-            InnerLayerEdges.concatenate([edges, copied]),
-            2 * layer.number_of_nodes,
-            type(layer.edges),
+            child_layers=child_layers,
+            edges=InnerLayerEdges.concatenate(parts=[edges, copied]),
+            number_of_nodes=2 * layer.number_of_nodes,
+            edge_matrix_type=type(layer.edges),
         )
 
     def grown_sum_layer(
@@ -316,7 +318,9 @@ class UnitDuplication:
             children with noisy copies of the original weights, normalized.
         """
         edges = layer.inner_layer_edges
-        log_weights = HasParameterArrays.host_copy(layer.normalized_edge_log_weights)
+        log_weights = HasParameterArrays.host_copy(
+            array=layer.normalized_edge_log_weights
+        )
         child_sizes = np.array([child.number_of_nodes for child in layer.child_layers])
         shift = child_sizes[edges.child_layer_indices]
         parts = [
@@ -334,11 +338,11 @@ class UnitDuplication:
         # a weight that the noise makes non-positive becomes the smallest positive one
         noise = np.clip(noise, np.finfo(float).tiny, None)
         grown = SumLayer.from_edges(
-            child_layers,
-            InnerLayerEdges.concatenate(parts),
-            np.tile(log_weights, len(parts)) + np.log(noise),
-            copies_of_units * layer.number_of_nodes,
-            SparseEdgeMatrix,
+            child_layers=child_layers,
+            edges=InnerLayerEdges.concatenate(parts=parts),
+            log_weights=np.tile(log_weights, len(parts)) + np.log(noise),
+            number_of_nodes=copies_of_units * layer.number_of_nodes,
+            edge_matrix_type=SparseEdgeMatrix,
         )
         grown.normalize_own()
         return grown
@@ -451,7 +455,7 @@ class PruningAndGrowing(DependsOnSeedSequence):
         ]
         for _ in range(self.most_iterations):
             pruned = self.pruning.pruned_root(
-                root=best.to_namespace(np).root,
+                root=best.to_namespace(namespace=np).root,
                 expected_edge_counts=relearning.expected_edge_counts(circuit=best),
             )
             grown = self.unit_duplication.grown_root(

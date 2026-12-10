@@ -20,7 +20,9 @@ def benchmark() -> GaussianMixtureBenchmark:
     return GaussianMixtureBenchmark(
         configuration=configuration,
         rustworkx_circuit=rustworkx_circuit,
-        layered=RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit),
+        layered=RustworkxCircuitToLayeredCircuitConverter.convert(
+            data=rustworkx_circuit
+        ),
     )
 
 

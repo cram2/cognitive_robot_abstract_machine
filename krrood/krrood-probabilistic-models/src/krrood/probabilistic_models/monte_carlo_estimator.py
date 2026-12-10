@@ -28,7 +28,7 @@ class MonteCarloEstimator:
     The number of samples to use for the estimation.
     """
 
-    def total_variation_distance(self, other: ProbabilisticModel) -> float:
+    def total_variation_distance(self, *, other: ProbabilisticModel) -> float:
         """
         Estimate the total variation distance :math:`\\frac{1}{2} \\int |p(x) - q(x)| dx`
         between the model :math:`p` and another model :math:`q`.
@@ -44,10 +44,13 @@ class MonteCarloEstimator:
         :return: The estimated total variation distance between the two models.
         """
         samples = np.concatenate(
-            [self.model.sample(self.sample_size), other.sample(self.sample_size)]
+            [
+                self.model.sample(amount=self.sample_size),
+                other.sample(amount=self.sample_size),
+            ]
         )
-        likelihood_of_model = self.model.likelihood(samples)
-        likelihood_of_other = other.likelihood(samples)
+        likelihood_of_model = self.model.likelihood(events=samples)
+        likelihood_of_other = other.likelihood(events=samples)
         return np.mean(
             np.abs(likelihood_of_model - likelihood_of_other)
             / (likelihood_of_model + likelihood_of_other)

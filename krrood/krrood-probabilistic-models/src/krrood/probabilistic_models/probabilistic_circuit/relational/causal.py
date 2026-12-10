@@ -62,7 +62,7 @@ class RelationalCausalCircuit:
 
     @staticmethod
     def resolve_variable(
-        circuit: ProbabilisticCircuitRepresentation, path: str | MappedVariable
+        *, circuit: ProbabilisticCircuitRepresentation, path: str | MappedVariable
     ) -> Variable:
         """
         Resolve a dotted access-path suffix to the Variable it names in a grounded
@@ -100,6 +100,7 @@ class RelationalCausalCircuit:
 
     def ground(
         self,
+        *,
         relational_probabilistic_circuit: RelationalProbabilisticCircuit,
         query: Match,
         causal_variables: list[Variable],
@@ -138,18 +139,19 @@ class RelationalCausalCircuit:
             support-deterministic for ``causal_variables``.
         """
         grounded_circuit = relational_probabilistic_circuit.ground(
-            query, grounding_mode
+            query=query, grounding_mode=grounding_mode
         )
         return self.from_grounded_circuit(
-            grounded_circuit,
-            causal_variables,
-            effect_variables,
-            adjustment_variables,
-            trim_to_registered_variables,
+            grounded_circuit=grounded_circuit,
+            causal_variables=causal_variables,
+            effect_variables=effect_variables,
+            adjustment_variables=adjustment_variables,
+            trim_to_registered_variables=trim_to_registered_variables,
         )
 
     def from_grounded_circuit(
         self,
+        *,
         grounded_circuit: RepresentationType,
         causal_variables: list[Variable],
         effect_variables: list[Variable],
@@ -197,21 +199,27 @@ class RelationalCausalCircuit:
                 )
             )
             grounded_circuit = grounded_circuit.restrict_to_variables(
-                registered_variables
+                variables=registered_variables
             )
 
-        tree = MarginalDeterminismTreeNode.from_variable_order(causal_variables)
+        tree = MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=causal_variables
+        )
         causal_circuit = CausalCircuit.from_probabilistic_circuit(
-            grounded_circuit, tree, causal_variables, effect_variables
+            circuit=grounded_circuit,
+            marginal_determinism_tree=tree,
+            causal_variables=causal_variables,
+            effect_variables=effect_variables,
         )
         self._warn_if_adjustment_regions_are_expensive(
-            causal_circuit, adjustment_variables
+            causal_circuit=causal_circuit, adjustment_variables=adjustment_variables
         )
         causal_circuit.verify_support_determinism()
         return causal_circuit
 
     def _warn_if_adjustment_regions_are_expensive(
         self,
+        *,
         causal_circuit: CausalCircuit,
         adjustment_variables: list[Variable],
     ) -> None:
@@ -227,7 +235,7 @@ class RelationalCausalCircuit:
         if len(adjustment_variables) < 2:
             return
         region_counts = [
-            causal_circuit.number_of_regions_of(variable)
+            causal_circuit.number_of_regions_of(variable=variable)
             for variable in adjustment_variables
         ]
         region_product = math.prod(region_counts)

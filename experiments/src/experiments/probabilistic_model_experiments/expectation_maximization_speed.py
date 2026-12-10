@@ -205,7 +205,7 @@ class ExpectationMaximizationSpeedComparison:
             reg_covar=self.minimum_gaussian_variance,
         )
 
-        expectation_maximization_call = self.timed(lambda: learning.fit(data))
+        expectation_maximization_call = self.timed(lambda: learning.fit(data=data))
         scikit_learn_call = self.timed(
             lambda: scikit_learn_mixture.fit(data.to_numpy())
         )

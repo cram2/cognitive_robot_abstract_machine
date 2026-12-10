@@ -217,21 +217,22 @@ class BranchingAtomCountCausalQuery:
         [branching_atom_count_variable] = causal_circuit.causal_variables
         [mutagenic_variable] = causal_circuit.effect_variables
         indicator_1_variable = RelationalCausalCircuit.resolve_variable(
-            causal_circuit.probabilistic_circuit, "indicator_1"
+            circuit=causal_circuit.probabilistic_circuit, path="indicator_1"
         )
 
         naive_circuit = causal_circuit.backdoor_adjustment(
-            branching_atom_count_variable, mutagenic_variable
+            cause_variable=branching_atom_count_variable,
+            effect_variable=mutagenic_variable,
         )
         adjusted_circuit = causal_circuit.backdoor_adjustment(
-            branching_atom_count_variable,
-            mutagenic_variable,
+            cause_variable=branching_atom_count_variable,
+            effect_variable=mutagenic_variable,
             adjustment_variables=[indicator_1_variable],
         )
 
         branching_atom_count_regions = (
             causal_circuit._extract_disjoint_regions_for_variable(
-                branching_atom_count_variable
+                variable=branching_atom_count_variable
             )
         )
         regions_by_value = {
@@ -385,7 +386,7 @@ class BranchingAtomCountCausalQuery:
             {branching_atom_count_variable: float(branching_atom_count_value)}
         ).as_composite_set()
         truncated_circuit = interventional_circuit.truncated(
-            event.fill_missing_variables_pure(
+            event=event.fill_missing_variables_pure(
                 variables=interventional_circuit.variables
             )
         ).distribution
@@ -395,4 +396,4 @@ class BranchingAtomCountCausalQuery:
             .as_composite_set()
             .fill_missing_variables_pure(variables=truncated_circuit.variables)
         )
-        return float(truncated_circuit.probability(true_event))
+        return float(truncated_circuit.probability(event=true_event))

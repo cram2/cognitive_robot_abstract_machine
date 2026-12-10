@@ -241,7 +241,7 @@ class PosteriorWidget(QWidget):
         var_widget.changed.connect(self.update_variable_options)
         var_widget.removed.connect(
             lambda variable_widget=var_widget: self.remove_evidence_row(
-                variable_widget, variable_widget
+                row_widget=variable_widget, var_widget=variable_widget
             )
         )
         self.evidence_widgets.append(var_widget)
@@ -249,7 +249,7 @@ class PosteriorWidget(QWidget):
         self.update_variable_options()
 
     def remove_evidence_row(
-        self, row_widget: QWidget, var_widget: VariableConstraintWidget
+        self, *, row_widget: QWidget, var_widget: VariableConstraintWidget
     ):
         self.evidence_widgets.remove(var_widget)
         row_widget.deleteLater()
@@ -265,15 +265,15 @@ class PosteriorWidget(QWidget):
             if w.variable_combo.currentData() is not None
         }
         for w in self.evidence_widgets:
-            w.update_available_variables(selected_vars)
+            w.update_available_variables(excluded_variables=selected_vars)
 
     def on_calculate(self):
         if not self.controller.model:
             return
 
-        evidence_event = self.build_event(self.evidence_widgets)
+        evidence_event = self.build_event(widgets_list=self.evidence_widgets)
         self.current_posterior_model = self.controller.calculate_posterior(
-            evidence_event
+            evidence=evidence_event
         )
 
         selected_items = self.query_vars_list.selectedItems()
@@ -287,7 +287,7 @@ class PosteriorWidget(QWidget):
         self.current_var_index = 0
         self.update_plot()
 
-    def build_event(self, widgets_list: list[VariableConstraintWidget]) -> Event:
+    def build_event(self, *, widgets_list: list[VariableConstraintWidget]) -> Event:
         simple_event = SimpleEvent()
         for widget in widgets_list:
             constraint = widget.get_constraint()
@@ -319,8 +319,8 @@ class PosteriorWidget(QWidget):
 
         try:
             # Calculate marginal for the specific variable
-            marginal = self.current_posterior_model.marginal([variable])
-            self.plot_widget.set_model(marginal)
+            marginal = self.current_posterior_model.marginal(variables=[variable])
+            self.plot_widget.set_model(model=marginal)
 
         except Exception as e:
             print(f"Error generating plot: {e}")

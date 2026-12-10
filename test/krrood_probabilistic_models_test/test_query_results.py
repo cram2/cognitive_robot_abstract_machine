@@ -111,7 +111,7 @@ def test_every_impossible_posterior_has_no_distribution(posterior_type):
 
 def test_truncating_a_model_answers_with_a_truncation(uniform, x):
     event = SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set()
-    truncation = uniform.truncated(event)
+    truncation = uniform.truncated(event=event)
     assert isinstance(truncation, Truncation)
     assert truncation.probability == pytest.approx(0.5)
     assert truncation.distribution.interval == closed(0.0, 1.0).simple_sets[0]
@@ -119,12 +119,12 @@ def test_truncating_a_model_answers_with_a_truncation(uniform, x):
 
 def test_truncating_a_model_to_an_impossible_event_has_no_distribution(uniform, x):
     event = SimpleEvent.from_data({x: closed(3.0, 4.0)}).as_composite_set()
-    truncation = uniform.truncated(event)
+    truncation = uniform.truncated(event=event)
     assert truncation == Truncation.impossible()
 
 
 def test_conditioning_a_model_answers_with_a_conditioning(uniform, x):
-    conditioning = uniform.conditional({x: 1.0})
+    conditioning = uniform.conditional(point={x: 1.0})
     assert isinstance(conditioning, Conditioning)
     assert conditioning.likelihood == pytest.approx(0.5)
 

@@ -205,10 +205,12 @@ def causal_circuit_of(
     :return: The causal circuit over it, unverified.
     """
     return CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order(query.causes),
-        query.causes,
-        [query.effect],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=query.causes
+        ),
+        causal_variables=query.causes,
+        effect_variables=[query.effect],
     )
 
 
@@ -226,7 +228,7 @@ def as_layers(query: CausalQuery) -> CausalCircuit[LayeredProbabilisticCircuit]:
     :return: The causal circuit over the same circuit, converted into layers.
     """
     return causal_circuit_of(
-        query, RustworkxCircuitToLayeredCircuitConverter.convert(query.circuit)
+        query, RustworkxCircuitToLayeredCircuitConverter.convert(data=query.circuit)
     )
 
 
@@ -270,7 +272,7 @@ def probabilities_of(
     return [
         float(
             circuit.probability(
-                event.__deepcopy__().fill_missing_variables_pure(
+                event=event.__deepcopy__().fill_missing_variables_pure(
                     variables=circuit.variables
                 )
             )
@@ -321,7 +323,9 @@ def test_both_circuit_types_report_the_same_violations(violating_query):
 
 def test_the_interventional_circuit_has_the_type_it_was_read_from(query):
     interventional = as_layers(query).backdoor_adjustment(
-        query.causes[0], query.effect, query.adjustment
+        cause_variable=query.causes[0],
+        effect_variable=query.effect,
+        adjustment_variables=query.adjustment,
     )
     assert isinstance(interventional, LayeredProbabilisticCircuit)
 
@@ -332,11 +336,19 @@ def test_both_circuit_types_give_the_interventional_distribution_the_same_probab
     cause = query.causes[0]
     events = events_over([cause, query.effect], 20)
     assert probabilities_of(
-        as_layers(query).backdoor_adjustment(cause, query.effect, query.adjustment),
+        as_layers(query).backdoor_adjustment(
+            cause_variable=cause,
+            effect_variable=query.effect,
+            adjustment_variables=query.adjustment,
+        ),
         events,
     ) == pytest.approx(
         probabilities_of(
-            as_units(query).backdoor_adjustment(cause, query.effect, query.adjustment),
+            as_units(query).backdoor_adjustment(
+                cause_variable=cause,
+                effect_variable=query.effect,
+                adjustment_variables=query.adjustment,
+            ),
             events,
         )
     )
@@ -346,19 +358,29 @@ def test_both_circuit_types_weigh_the_cause_regions_the_same(query):
     cause = query.causes[0]
     units = as_units(query)
     layers = as_layers(query)
-    interventional = layers.backdoor_adjustment(cause, query.effect, query.adjustment)
+    interventional = layers.backdoor_adjustment(
+        cause_variable=cause,
+        effect_variable=query.effect,
+        adjustment_variables=query.adjustment,
+    )
     assert probabilities_of(
         interventional,
         [
             region.event
-            for region in units._extract_disjoint_regions_for_variable(cause)
+            for region in units._extract_disjoint_regions_for_variable(variable=cause)
         ],
     ) == pytest.approx(
         probabilities_of(
-            units.backdoor_adjustment(cause, query.effect, query.adjustment),
+            units.backdoor_adjustment(
+                cause_variable=cause,
+                effect_variable=query.effect,
+                adjustment_variables=query.adjustment,
+            ),
             [
                 region.event
-                for region in units._extract_disjoint_regions_for_variable(cause)
+                for region in units._extract_disjoint_regions_for_variable(
+                    variable=cause
+                )
             ],
         )
     )
@@ -374,11 +396,17 @@ def best_region_probability(causal_circuit: CausalCircuit, query: CausalQuery) -
     """
     cause = query.causes[0]
     interventional = causal_circuit.backdoor_adjustment(
-        cause, query.effect, query.adjustment
+        cause_variable=cause,
+        effect_variable=query.effect,
+        adjustment_variables=query.adjustment,
     )
     [probability] = probabilities_of(
         interventional,
-        [causal_circuit._best_disjoint_region(cause, interventional)],
+        [
+            causal_circuit._best_disjoint_region(
+                variable=cause, interventional_circuit=interventional
+            )
+        ],
     )
     return probability
 
@@ -430,7 +458,7 @@ class DiagnosedBothWays:
     """
 
     @classmethod
-    def of(cls, query: CausalQuery) -> DiagnosedBothWays:
+    def of(cls, *, query: CausalQuery) -> DiagnosedBothWays:
         """
         :param query: The query to diagnose the failure of.
         :return: Both diagnoses.
@@ -450,7 +478,9 @@ def diagnosis_of(
     :return: What it blames the failure on.
     """
     return causal_circuit.diagnose_failure(
-        query.observations, query.effect, adjustment_variables=query.adjustment
+        observed_values=query.observations,
+        effect_variable=query.effect,
+        adjustment_variables=query.adjustment,
     )
 
 
@@ -459,7 +489,7 @@ def diagnoses(diagnosable_query) -> DiagnosedBothWays:
     """
     The same failure diagnosed in both circuit types.
     """
-    return DiagnosedBothWays.of(diagnosable_query)
+    return DiagnosedBothWays.of(query=diagnosable_query)
 
 
 def test_both_circuit_types_blame_the_same_cause(diagnoses):

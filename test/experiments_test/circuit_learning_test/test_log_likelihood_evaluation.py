@@ -31,7 +31,7 @@ def test_chunked_log_likelihoods_of_a_jax_circuit_are_those_of_its_host_circuit(
     )
     rows = np.random.default_rng(0).normal(size=(10, 4))
     evaluation = ChunkedLogLikelihoodEvaluation(
-        circuit=host.to_namespace(jnp), chunk_rows=4
+        circuit=host.to_namespace(namespace=jnp), chunk_rows=4
     )
     np.testing.assert_allclose(
         evaluation.compute_log_likelihoods(rows=rows),

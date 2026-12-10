@@ -82,6 +82,7 @@ class MixtureOfProductsCase:
 
     def circuit(
         self,
+        *,
         namespace: ModuleType,
         edge_matrix_type: type[EdgeMatrix] = SparseEdgeMatrix,
     ) -> LayeredProbabilisticCircuit:
@@ -101,32 +102,32 @@ class MixtureOfProductsCase:
             location=namespace.asarray([0.0, 1.0]),
             log_scale=namespace.asarray(np.log([1.0, 2.0])),
         )
-        products = ProductLayer.node_wise_product_of([leaf_x, leaf_y])
-        products.store_edges_as(edge_matrix_type)
+        products = ProductLayer.node_wise_product_of(child_layers=[leaf_x, leaf_y])
+        products.store_edges_as(edge_matrix_type=edge_matrix_type)
         # node 0 mixes both products, node 1 only the second one
         mixtures = SumLayer.from_entries(
-            [products],
-            SparseEntries(
+            child_layers=[products],
+            log_weights=SparseEntries(
                 data=namespace.asarray(np.log([0.3, 0.7, 1.0])),
                 rows=np.array([0, 0, 1]),
                 columns=np.array([0, 1, 1]),
             ),
-            2,
-            edge_matrix_type,
+            number_of_nodes=2,
+            edge_matrix_type=edge_matrix_type,
         )
         root = SumLayer.from_entries(
-            [mixtures, products],
-            SparseEntries(
+            child_layers=[mixtures, products],
+            log_weights=SparseEntries(
                 data=namespace.asarray(np.log([1.0, 0.4, 0.6])),
                 rows=np.array([0, 0, 0]),
                 columns=np.array([0, 1, 2]),
             ),
-            1,
-            edge_matrix_type,
+            number_of_nodes=1,
+            edge_matrix_type=edge_matrix_type,
         )
         return LayeredProbabilisticCircuit(variables=self.variables, root=root)
 
-    def events(self, namespace: ModuleType) -> Any:
+    def events(self, *, namespace: ModuleType) -> Any:
         """
         :param namespace: An array namespace.
         :return: Values of both variables, an array of that namespace.
@@ -151,7 +152,9 @@ class MixtureOfProductsCase:
             around a half.
         """
         return MomentQuery.from_maps(
-            {self.x: 1, self.y: 2}, {self.x: 0.0, self.y: 0.5}, self.variables
+            order={self.x: 1, self.y: 2},
+            center={self.x: 0.0, self.y: 0.5},
+            variables=self.variables,
         )
 
 
@@ -167,10 +170,10 @@ def test_log_likelihood_on_every_backend(
     """
     case = mixture_of_products_case
     assert_result_of_backend_equals(
-        case.circuit(array_backend, edge_matrix_type).log_likelihood(
-            events=case.events(array_backend)
-        ),
-        case.circuit(np).log_likelihood(events=case.events(np)),
+        case.circuit(
+            namespace=array_backend, edge_matrix_type=edge_matrix_type
+        ).log_likelihood(events=case.events(namespace=array_backend)),
+        case.circuit(namespace=np).log_likelihood(events=case.events(namespace=np)),
         array_backend,
     )
 
@@ -184,10 +187,12 @@ def test_cumulative_distribution_function_on_every_backend(
     """
     case = mixture_of_products_case
     assert_result_of_backend_equals(
-        case.circuit(array_backend, edge_matrix_type).cumulative_distribution_function(
-            case.events(array_backend)
+        case.circuit(
+            namespace=array_backend, edge_matrix_type=edge_matrix_type
+        ).cumulative_distribution_function(events=case.events(namespace=array_backend)),
+        case.circuit(namespace=np).cumulative_distribution_function(
+            events=case.events(namespace=np)
         ),
-        case.circuit(np).cumulative_distribution_function(case.events(np)),
         array_backend,
     )
 
@@ -202,11 +207,11 @@ def test_probability_of_simple_event_of_nodes_on_every_backend(
     case = mixture_of_products_case
     assert_result_of_backend_equals(
         case.circuit(
-            array_backend, edge_matrix_type
+            namespace=array_backend, edge_matrix_type=edge_matrix_type
         ).root.probability_of_simple_event_of_nodes(
             event=case.simple_event, variables=case.variables
         ),
-        case.circuit(np).root.probability_of_simple_event_of_nodes(
+        case.circuit(namespace=np).root.probability_of_simple_event_of_nodes(
             event=case.simple_event, variables=case.variables
         ),
         array_backend,
@@ -222,10 +227,12 @@ def test_moment_of_nodes_on_every_backend(
     """
     case = mixture_of_products_case
     assert_result_of_backend_equals(
-        case.circuit(array_backend, edge_matrix_type).root.moment_of_nodes(
-            case.moment_query, case.variables
+        case.circuit(
+            namespace=array_backend, edge_matrix_type=edge_matrix_type
+        ).root.moment_of_nodes(query=case.moment_query, variables=case.variables),
+        case.circuit(namespace=np).root.moment_of_nodes(
+            query=case.moment_query, variables=case.variables
         ),
-        case.circuit(np).root.moment_of_nodes(case.moment_query, case.variables),
         array_backend,
     )
 
@@ -240,12 +247,14 @@ def test_log_likelihood_compiles_with_jax(mixture_of_products_case, edge_matrix_
     """
     case = mixture_of_products_case
     with jax.enable_x64(True):
-        circuit = case.circuit(jnp, edge_matrix_type)
+        circuit = case.circuit(namespace=jnp, edge_matrix_type=edge_matrix_type)
         result = jax.jit(lambda events: circuit.log_likelihood(events=events))(
-            case.events(jnp)
+            case.events(namespace=jnp)
         )
         assert_result_of_backend_equals(
-            result, case.circuit(np).log_likelihood(events=case.events(np)), jnp
+            result,
+            case.circuit(namespace=np).log_likelihood(events=case.events(namespace=np)),
+            jnp,
         )
 
 
@@ -258,11 +267,15 @@ def test_cumulative_distribution_function_compiles_with_jax(
     """
     case = mixture_of_products_case
     with jax.enable_x64(True):
-        circuit = case.circuit(jnp, edge_matrix_type)
-        result = jax.jit(circuit.cumulative_distribution_function)(case.events(jnp))
+        circuit = case.circuit(namespace=jnp, edge_matrix_type=edge_matrix_type)
+        result = jax.jit(circuit.cumulative_distribution_function)(
+            events=case.events(namespace=jnp)
+        )
         assert_result_of_backend_equals(
             result,
-            case.circuit(np).cumulative_distribution_function(case.events(np)),
+            case.circuit(namespace=np).cumulative_distribution_function(
+                events=case.events(namespace=np)
+            ),
             jnp,
         )
 
@@ -275,10 +288,14 @@ def test_a_circuit_that_answered_a_query_can_be_deep_copied(
     parameters, still deep copies into a circuit with the same answers.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(array_backend, edge_matrix_type)
-    expected = np.asarray(circuit.log_likelihood(events=case.events(array_backend)))
+    circuit = case.circuit(namespace=array_backend, edge_matrix_type=edge_matrix_type)
+    expected = np.asarray(
+        circuit.log_likelihood(events=case.events(namespace=array_backend))
+    )
     assert_result_of_backend_equals(
-        copy.deepcopy(circuit).log_likelihood(events=case.events(array_backend)),
+        copy.deepcopy(circuit).log_likelihood(
+            events=case.events(namespace=array_backend)
+        ),
         expected,
         array_backend,
     )
@@ -295,15 +312,17 @@ def test_storing_the_edges_in_another_matrix_keeps_the_log_likelihood(
     the edges nor the log-likelihood.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np).store_edges_as(edge_matrix_type)
+    circuit = case.circuit(namespace=np).store_edges_as(
+        edge_matrix_type=edge_matrix_type
+    )
     assert all(
         type(layer.edges) is edge_matrix_type
         for layer in circuit.layers
         if isinstance(layer, InnerLayer)
     )
     np.testing.assert_allclose(
-        circuit.log_likelihood(events=case.events(np)),
-        case.circuit(np).log_likelihood(events=case.events(np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
+        case.circuit(namespace=np).log_likelihood(events=case.events(namespace=np)),
         rtol=1e-12,
     )
 
@@ -317,8 +336,10 @@ def test_a_truncated_circuit_keeps_the_type_of_its_edge_matrices(
     """
     case = mixture_of_products_case
     event = case.simple_event.as_composite_set()
-    truncation = case.circuit(np, edge_matrix_type).truncated(event)
-    expected = case.circuit(np).truncated(event)
+    truncation = case.circuit(
+        namespace=np, edge_matrix_type=edge_matrix_type
+    ).truncated(event=event)
+    expected = case.circuit(namespace=np).truncated(event=event)
     assert all(
         type(layer.edges) is edge_matrix_type
         for layer in truncation.distribution.layers
@@ -326,8 +347,8 @@ def test_a_truncated_circuit_keeps_the_type_of_its_edge_matrices(
     )
     assert truncation.probability == pytest.approx(expected.probability, rel=1e-12)
     np.testing.assert_allclose(
-        truncation.distribution.log_likelihood(events=case.events(np)),
-        expected.distribution.log_likelihood(events=case.events(np)),
+        truncation.distribution.log_likelihood(events=case.events(namespace=np)),
+        expected.distribution.log_likelihood(events=case.events(namespace=np)),
         rtol=1e-12,
     )
 
@@ -441,7 +462,7 @@ def test_reduce_weighted_child_values_by_row_on_every_backend(
     )
     weighted_by_edge = np.zeros((2, uneven_rows.shape.number_of_columns))
     weighted_by_edge[:, uneven_rows.columns] = combination.combine(
-        np, values[:, uneven_rows.columns], edge_values
+        namespace=np, first=values[:, uneven_rows.columns], second=edge_values
     )
     assert_result_of_backend_equals(
         edges.reduce_child_values_by_row(

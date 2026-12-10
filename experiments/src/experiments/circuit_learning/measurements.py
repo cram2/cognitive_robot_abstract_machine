@@ -330,7 +330,9 @@ class QueryMeasurement(DependsOnSeedSequence):
         :param circuit: The circuit in :attr:`setting`.
         :return: How fast the circuit draws samples.
         """
-        timing = self.timed_calls(query=lambda: circuit.sample(self.sampled_rows))
+        timing = self.timed_calls(
+            query=lambda: circuit.sample(amount=self.sampled_rows)
+        )
         return SamplingSpeedResult(
             configuration=self.configuration,
             first_call_duration=timing.first_call,
@@ -361,7 +363,7 @@ class QueryMeasurement(DependsOnSeedSequence):
                     variables[index]: row[variables[index].name] for index in observed
                 }
                 start = time.perf_counter()
-                circuit.log_conditional(point)
+                circuit.log_conditional(point=point)
                 milliseconds.append((time.perf_counter() - start) * 1000)
             results.append(
                 ConditioningSpeedResult(
@@ -388,7 +390,7 @@ class QueryMeasurement(DependsOnSeedSequence):
             for _ in range(self.repetitions):
                 event = self.cells_of_test_rows(circuit=circuit, number_of_cells=size)
                 start = time.perf_counter()
-                circuit.log_truncated(event)
+                circuit.log_truncated(event=event)
                 milliseconds.append((time.perf_counter() - start) * 1000)
             results.append(
                 TruncationSpeedResult(
@@ -502,10 +504,12 @@ class QueryMeasurement(DependsOnSeedSequence):
         for layer in circuit.layers:
             if not isinstance(layer, SumLayer) or 0 not in layer.variables:
                 continue
-            for node in layer.component_supports(circuit.variables):
+            for node in layer.component_supports(variables=circuit.variables):
                 supports = [
                     support.marginal(variables=cause) for support in node.supports
                 ]
-                if len(supports) > 1 and not SumLayer.are_pairwise_disjoint(supports):
+                if len(supports) > 1 and not SumLayer.are_pairwise_disjoint(
+                    events=supports
+                ):
                     return False
         return True

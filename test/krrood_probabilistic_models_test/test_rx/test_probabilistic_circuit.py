@@ -66,7 +66,7 @@ def mixture_of_products(x, y) -> ProbabilisticCircuit:
 
 
 def test_samples_are_distinct(mixture_of_products):
-    samples = mixture_of_products.sample(100)
+    samples = mixture_of_products.sample(amount=100)
     assert len(np.unique(samples, axis=0)) > 95
 
 
@@ -74,7 +74,7 @@ def test_truncation(mixture_of_products, x):
     event = SimpleEvent.from_data(
         {x: closed(0, 0.25) | closed(0.5, 0.75)}
     ).as_composite_set()
-    probability = mixture_of_products.truncated(event).probability
+    probability = mixture_of_products.truncated(event=event).probability
     assert probability == pytest.approx(0.375)
 
 
@@ -86,7 +86,7 @@ def test_translation_moves_the_probability_along(mixture_of_products, x, y):
     event = SimpleEvent.from_data(
         {x: closed(5, 5.25) | closed(5.5, 5.75)}
     ).as_composite_set()
-    assert mixture_of_products.probability(event) == pytest.approx(0.375)
+    assert mixture_of_products.probability(event=event) == pytest.approx(0.375)
 
 
 def test_deep_copy_is_a_valid_independent_circuit(mixture_of_products):
@@ -110,7 +110,7 @@ def test_plot_structure_with_inference_results(mixture_of_products):
         mixture_of_products.leaves[0]: "green",
     }
     mixture_of_products.plot_structure(
-        color_map,
+        node_colors=color_map,
         plot_inference=True,
         inference_representation=lambda node: round(
             node.result_of_current_query[0].item(), 2
@@ -125,7 +125,7 @@ def test_plot_of_a_symbolic_leaf_has_traces():
     probabilities = MissingDict(float, {int(Letter.A): 7 / 20, int(Letter.B): 13 / 20})
     circuit = ProbabilisticCircuit()
     circuit.add_node(
-        UnivariateDiscreteLeaf(
+        node=UnivariateDiscreteLeaf(
             distribution=SymbolicDistribution(
                 variable=variable, probabilities=probabilities
             )
@@ -140,12 +140,12 @@ def test_plot_of_a_symbolic_leaf_has_traces():
 def test_truncation_to_an_event_outside_one_factor_is_impossible(x, y):
     product = ProductUnit(probabilistic_circuit=ProbabilisticCircuit())
     product.add_subcircuit(
-        UnivariateContinuousLeaf(
+        subcircuit=UnivariateContinuousLeaf(
             distribution=GaussianDistribution(variable=x, location=1, scale=1)
         )
     )
     product.add_subcircuit(
-        UnivariateContinuousLeaf(
+        subcircuit=UnivariateContinuousLeaf(
             distribution=GaussianDistribution(variable=y, location=1, scale=1)
         )
     )
@@ -155,7 +155,7 @@ def test_truncation_to_an_event_outside_one_factor_is_impossible(x, y):
             y: open(1500.0009765625, np.inf) | open(-np.inf, -1500.0009765625),
         }
     ).as_composite_set()
-    truncated = product.probabilistic_circuit.truncated(event).distribution
+    truncated = product.probabilistic_circuit.truncated(event=event).distribution
     assert truncated is None
 
 
@@ -167,19 +167,21 @@ def uniform_and_dirac_delta(x) -> ProbabilisticCircuit:
     """
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(uniform_leaf(x, 0, 1, circuit), np.log(0.5))
     root.add_subcircuit(
-        leaf(
+        subcircuit=uniform_leaf(x, 0, 1, circuit), log_weight=np.log(0.5)
+    )
+    root.add_subcircuit(
+        subcircuit=leaf(
             DiracDeltaDistribution(variable=x, location=0.5, density_cap=2.0), circuit
         ),
-        np.log(0.5),
+        log_weight=np.log(0.5),
     )
     return circuit
 
 
 def test_truncation_to_the_whole_support_keeps_all_mass(uniform_and_dirac_delta, x):
     event = SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set()
-    probability = uniform_and_dirac_delta.truncated(event).probability
+    probability = uniform_and_dirac_delta.truncated(event=event).probability
     assert probability == pytest.approx(1.0)
 
 
@@ -187,7 +189,7 @@ def test_truncation_beside_the_dirac_delta_drops_it(uniform_and_dirac_delta, x):
     event = SimpleEvent.from_data(
         {x: closed(0.0, 0.25) | closed(0.75, 1.0)}
     ).as_composite_set()
-    truncation = uniform_and_dirac_delta.truncated(event)
+    truncation = uniform_and_dirac_delta.truncated(event=event)
     assert truncation.probability == pytest.approx(0.25)
     assert len(list(truncation.distribution.nodes())) == 3
     assert all(
@@ -200,11 +202,11 @@ def test_truncation_and_conditioning_on_the_dirac_delta_keep_only_it(
     uniform_and_dirac_delta, x
 ):
     event = SimpleEvent.from_data({x: singleton(0.5)}).as_composite_set()
-    truncated = uniform_and_dirac_delta.truncated(event).distribution
+    truncated = uniform_and_dirac_delta.truncated(event=event).distribution
     assert len(list(truncated.nodes())) == 1
     assert isinstance(truncated.root.distribution, DiracDeltaDistribution)
 
-    conditioning = uniform_and_dirac_delta.conditional({x: 0.5})
+    conditioning = uniform_and_dirac_delta.conditional(point={x: 0.5})
     assert conditioning.likelihood == pytest.approx(1.5)
     assert len(list(conditioning.distribution.nodes())) == 1
     assert isinstance(
@@ -221,9 +223,9 @@ def mixture_of_nested_squares(x, y) -> ProbabilisticCircuit:
     root = SumUnit(probabilistic_circuit=circuit)
     for upper in [1, 2]:
         product = ProductUnit(probabilistic_circuit=circuit)
-        product.add_subcircuit(uniform_leaf(x, 0, upper, circuit))
-        product.add_subcircuit(uniform_leaf(y, 0, upper, circuit))
-        root.add_subcircuit(product, np.log(0.5))
+        product.add_subcircuit(subcircuit=uniform_leaf(x, 0, upper, circuit))
+        product.add_subcircuit(subcircuit=uniform_leaf(y, 0, upper, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(0.5))
     return circuit
 
 
@@ -231,9 +233,9 @@ def test_conditioning_on_a_point_moves_mass_towards_the_smaller_square(
     mixture_of_nested_squares, x, y
 ):
     event = SimpleEvent.from_data({y: closed(0.0, 1.0)}).as_composite_set()
-    prior = mixture_of_nested_squares.marginal([y]).probability(event)
-    conditional = mixture_of_nested_squares.conditional({x: 0.5}).distribution
-    assert conditional.marginal([y]).probability(event) > prior
+    prior = mixture_of_nested_squares.marginal(variables=[y]).probability(event=event)
+    conditional = mixture_of_nested_squares.conditional(point={x: 0.5}).distribution
+    assert conditional.marginal(variables=[y]).probability(event=event) > prior
 
 
 def test_conditioning_on_a_symbolic_point(mixture_of_nested_squares):
@@ -244,13 +246,13 @@ def test_conditioning_on_a_symbolic_point(mixture_of_nested_squares):
     )
     old_root = circuit.root
     new_root = ProductUnit(probabilistic_circuit=circuit)
-    new_root.add_subcircuit(old_root)
+    new_root.add_subcircuit(subcircuit=old_root)
     new_root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             SymbolicDistribution(variable=letter, probabilities=probabilities), circuit
         )
     )
-    probability = circuit.conditional({letter: Letter.A}).likelihood
+    probability = circuit.conditional(point={letter: Letter.A}).likelihood
     assert probability == pytest.approx(7 / 20)
 
 
@@ -261,10 +263,12 @@ def test_probability_of_a_point_that_only_one_component_supports(
     Only the second component has density at 1.5, so conditioning removes the root sum
     unit; its weight still is part of the probability.
     """
-    log_probability = mixture_of_nested_squares.log_conditional({x: 1.5}).log_likelihood
+    log_probability = mixture_of_nested_squares.log_conditional(
+        point={x: 1.5}
+    ).log_likelihood
     assert log_probability == pytest.approx(np.log(0.5 * 0.5))
     assert log_probability == pytest.approx(
-        mixture_of_nested_squares.marginal([x]).log_likelihood(
+        mixture_of_nested_squares.marginal(variables=[x]).log_likelihood(
             events=np.array([[1.5]])
         )[0]
     )
@@ -279,10 +283,10 @@ def test_expectation_of_a_subset_of_the_variables(variable_type):
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
     product = ProductUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(product, 1.0)
-    product.add_subcircuit(leaf(make_dirac(first, 0), circuit))
-    product.add_subcircuit(leaf(make_dirac(second, 0), circuit))
-    assert circuit.expectation([first])[first] == 0
+    root.add_subcircuit(subcircuit=product, log_weight=1.0)
+    product.add_subcircuit(subcircuit=leaf(make_dirac(first, 0), circuit))
+    product.add_subcircuit(subcircuit=leaf(make_dirac(second, 0), circuit))
+    assert circuit.expectation(variables=[first])[first] == 0
 
 
 # %% truncation of mixed continuous and discrete leaves
@@ -301,16 +305,16 @@ def mixed_circuit(x, count) -> ProbabilisticCircuit:
         (0.4, (0.5, 2.0), {1: 0.4, 2: 0.4, 3: 0.2}),
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
-        component.add_subcircuit(uniform_leaf(x, lower, upper, circuit))
+        component.add_subcircuit(subcircuit=uniform_leaf(x, lower, upper, circuit))
         component.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 IntegerDistribution(
                     variable=count, probabilities=MissingDict(float, probabilities)
                 ),
                 circuit,
             )
         )
-        root.add_subcircuit(component, np.log(weight))
+        root.add_subcircuit(subcircuit=component, log_weight=np.log(weight))
     return circuit
 
 
@@ -332,17 +336,17 @@ def mixed_event(x, count) -> Event:
 def test_truncation_of_mixed_leaves_reports_the_probability_of_the_event(
     mixed_circuit, mixed_event
 ):
-    log_probability = mixed_circuit.log_truncated(mixed_event).log_probability
+    log_probability = mixed_circuit.log_truncated(event=mixed_event).log_probability
     assert np.exp(log_probability) == pytest.approx(
-        mixed_circuit.probability(mixed_event), abs=1e-9
+        mixed_circuit.probability(event=mixed_event), abs=1e-9
     )
 
 
 def test_truncation_of_mixed_leaves_places_all_mass_inside_the_event(
     mixed_circuit, mixed_event
 ):
-    truncated = mixed_circuit.log_truncated(mixed_event).distribution
-    assert truncated.probability(mixed_event) == pytest.approx(1.0, abs=1e-9)
+    truncated = mixed_circuit.log_truncated(event=mixed_event).distribution
+    assert truncated.probability(event=mixed_event) == pytest.approx(1.0, abs=1e-9)
 
 
 # %% a circuit of a single leaf
@@ -368,7 +372,7 @@ def test_a_circuit_rooted_at_a_leaf_lists_that_leaf(single_leaf_circuit):
 
 def test_update_variables_renames_a_leaf_root(single_leaf_circuit, x):
     renamed = Continuous(name="renamed_x")
-    single_leaf_circuit.update_variables({x: renamed})
+    single_leaf_circuit.update_variables(new_variables={x: renamed})
     assert single_leaf_circuit.root.distribution.variable == renamed
 
 
@@ -382,10 +386,10 @@ def test_simplify_flattens_a_nested_product_unit(x, y, z):
     leaf_x, leaf_y, leaf_z = (
         uniform_leaf(variable, 0, 1, circuit) for variable in (x, y, z)
     )
-    inner.add_subcircuit(leaf_x)
-    inner.add_subcircuit(leaf_y)
-    outer.add_subcircuit(inner)
-    outer.add_subcircuit(leaf_z)
+    inner.add_subcircuit(subcircuit=leaf_x)
+    inner.add_subcircuit(subcircuit=leaf_y)
+    outer.add_subcircuit(subcircuit=inner)
+    outer.add_subcircuit(subcircuit=leaf_z)
 
     circuit.simplify()
 
@@ -406,14 +410,14 @@ def test_simplifying_one_parent_keeps_a_shared_child_for_the_other(unit_type, x,
     leaf_x, leaf_y, leaf_z, leaf_w = (
         uniform_leaf(variable, 0, 1, circuit) for variable in (x, y, z, w)
     )
-    shared.add_subcircuit(leaf_x, log_weight=0.0)
-    shared.add_subcircuit(leaf_y, log_weight=0.0)
+    shared.add_subcircuit(subcircuit=leaf_x, log_weight=0.0)
+    shared.add_subcircuit(subcircuit=leaf_y, log_weight=0.0)
     first_parent = unit_type(probabilistic_circuit=circuit)
-    first_parent.add_subcircuit(shared, log_weight=0.0)
-    first_parent.add_subcircuit(leaf_z, log_weight=0.0)
+    first_parent.add_subcircuit(subcircuit=shared, log_weight=0.0)
+    first_parent.add_subcircuit(subcircuit=leaf_z, log_weight=0.0)
     second_parent = unit_type(probabilistic_circuit=circuit)
-    second_parent.add_subcircuit(shared, log_weight=0.0)
-    second_parent.add_subcircuit(leaf_w, log_weight=0.0)
+    second_parent.add_subcircuit(subcircuit=shared, log_weight=0.0)
+    second_parent.add_subcircuit(subcircuit=leaf_w, log_weight=0.0)
 
     first_parent.simplify()
     assert set(first_parent.subcircuits) == {leaf_x, leaf_y, leaf_z}

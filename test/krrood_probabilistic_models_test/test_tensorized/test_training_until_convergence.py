@@ -328,7 +328,7 @@ def jax_circuit(mixture_of_products_case):
     """
     The mixture of products of :func:`mixture_of_products_case` with jax parameters.
     """
-    return mixture_of_products_case.circuit(np).to_namespace(jnp)
+    return mixture_of_products_case.circuit(namespace=np).to_namespace(namespace=jnp)
 
 
 def test_a_plateau_needs_an_optimizer_whose_learning_rate_can_change(jax_circuit):
@@ -403,8 +403,8 @@ def test_torch_training_scales_the_learning_rate_of_its_optimizer(
     torch_gradient_descent = pytest.importorskip(
         "krrood.probabilistic_models.learning.parameters.gradient_descent.torch_gradient_descent"
     )
-    circuit = mixture_of_products_case.circuit(np).to_namespace(
-        array_namespace(torch.zeros(0))
+    circuit = mixture_of_products_case.circuit(namespace=np).to_namespace(
+        namespace=array_namespace(torch.zeros(0))
     )
     trainer = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root,
@@ -538,7 +538,7 @@ def test_a_jax_step_on_rows_learns_what_a_step_on_the_batch_of_those_rows_learns
     stepping on the batches of those rows.
     """
     np.random.seed(0)
-    data = jnp.asarray(mixture_of_products_case.circuit(np).sample(12))
+    data = jnp.asarray(mixture_of_products_case.circuit(namespace=np).sample(amount=12))
     row_indices = [np.asarray([3, 0, 7, 11]), np.asarray([5, 1]), np.asarray([9])]
 
     def trained_parameters(steps_on_rows: bool) -> list[np.ndarray]:
@@ -612,8 +612,8 @@ def test_a_torch_step_reports_its_loss_as_a_tensor(mixture_of_products_case):
     torch_gradient_descent = pytest.importorskip(
         "krrood.probabilistic_models.learning.parameters.gradient_descent.torch_gradient_descent"
     )
-    circuit = mixture_of_products_case.circuit(np).to_namespace(
-        array_namespace(torch.zeros(0))
+    circuit = mixture_of_products_case.circuit(namespace=np).to_namespace(
+        namespace=array_namespace(torch.zeros(0))
     )
     training = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root, loss=AverageNegativeLogLikelihood(), learning_rate=0.1
@@ -654,8 +654,8 @@ def torch_parameters_after_training(
     )
     np.random.seed(0)
     namespace = array_namespace(torch.zeros(0))
-    circuit = host.to_namespace(namespace, device=device)
-    data = namespace.asarray(host.sample(450), device=device)
+    circuit = host.to_namespace(namespace=namespace, device=device)
+    data = namespace.asarray(host.sample(amount=450), device=device)
     trainer = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root,
         loss=AverageNegativeLogLikelihood(),
@@ -713,7 +713,9 @@ def test_steps_recorded_as_cuda_graphs_train_as_steps_taken_one_by_one(
         pytest.skip("needs a CUDA device")
     recorded, taken = (
         torch_parameters_after_training(
-            host=mixture_of_products_case.circuit(np, edge_matrix_type),
+            host=mixture_of_products_case.circuit(
+                namespace=np, edge_matrix_type=edge_matrix_type
+            ),
             device="cuda",
             records_cuda_graphs=True,
             takes_steps_one_by_one=one_by_one,
@@ -810,7 +812,7 @@ def test_a_symbolic_layer_with_a_sparse_table_does_not_train_without_host_copies
     )
 
     assert not symbolic_layer.stored_as(
-        SparseProbabilityTable
+        table_type=SparseProbabilityTable
     ).trains_without_host_copies
 
 
@@ -836,7 +838,7 @@ def test_a_circuit_with_a_layer_that_copies_from_the_host_takes_its_steps_one_by
     )
     circuit = LayeredProbabilisticCircuit(
         variables=SortedSet([count]), root=layer
-    ).to_namespace(array_namespace(torch.zeros(0)), device="cuda")
+    ).to_namespace(namespace=array_namespace(torch.zeros(0)), device="cuda")
 
     trainer = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root,
@@ -856,7 +858,9 @@ def test_steps_on_the_cpu_are_taken_one_by_one_even_if_cuda_graphs_are_asked_for
     """
     asked, not_asked = (
         torch_parameters_after_training(
-            host=mixture_of_products_case.circuit(np, edge_matrix_type),
+            host=mixture_of_products_case.circuit(
+                namespace=np, edge_matrix_type=edge_matrix_type
+            ),
             device="cpu",
             records_cuda_graphs=records,
             takes_steps_one_by_one=False,
@@ -950,12 +954,12 @@ def test_training_a_jax_circuit_on_mini_batches_raises_the_log_likelihood(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=500)
+    start = case.circuit(namespace=np)
     with jax.enable_x64(True):
         circuit = start.copy_with_parameters(
             parameters=parameters_shifted(start, GaussianLayer, 1.5)
-        ).to_namespace(jnp)
+        ).to_namespace(namespace=jnp)
         events = jnp.asarray(data)
         before = float(jnp.mean(circuit.log_likelihood(events=events)))
         run = JaxGradientDescent(
@@ -987,12 +991,12 @@ def test_training_a_torch_circuit_on_mini_batches_raises_the_log_likelihood(
 
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=500)
+    start = case.circuit(namespace=np)
     namespace = array_namespace(torch.zeros(0))
     circuit = start.copy_with_parameters(
         parameters=parameters_shifted(start, GaussianLayer, 1.5)
-    ).to_namespace(namespace)
+    ).to_namespace(namespace=namespace)
     events = namespace.asarray(data)
     before = float(circuit.log_likelihood(events=events).mean())
     run = torch_gradient_descent.TorchGradientDescent(

@@ -103,7 +103,7 @@ class CorrelatedNormalTreeFactory:
         return JointProbabilityTree(
             annotated_variables=variables,
             minimum_samples_per_leaf=self.minimum_samples_per_leaf,
-        ).fit(frame)
+        ).fit(data=frame)
 
 
 @dataclass(kw_only=True)
@@ -353,7 +353,7 @@ def measure_query_durations(
     results = []
 
     for amount in (100, 1000, 10000):
-        samples = rustworkx_circuit.sample(amount)
+        samples = rustworkx_circuit.sample(amount=amount)
         rustworkx_call = TimedCall.of(
             lambda: rustworkx_circuit.log_likelihood(events=samples)
         )
@@ -369,8 +369,8 @@ def measure_query_durations(
             QueryDurationResult.of(
                 stage,
                 f"sample, {amount}",
-                TimedCall.of(lambda: rustworkx_circuit.sample(amount)),
-                TimedCall.of(lambda: layered.sample(amount)),
+                TimedCall.of(lambda: rustworkx_circuit.sample(amount=amount)),
+                TimedCall.of(lambda: layered.sample(amount=amount)),
             )
         )
 
@@ -380,9 +380,13 @@ def measure_query_durations(
             stage,
             "probability_of_simple_event",
             TimedCall.of(
-                lambda: rustworkx_circuit.probability_of_simple_event(bounding_box)
+                lambda: rustworkx_circuit.probability_of_simple_event(
+                    event=bounding_box
+                )
             ),
-            TimedCall.of(lambda: layered.probability_of_simple_event(bounding_box)),
+            TimedCall.of(
+                lambda: layered.probability_of_simple_event(event=bounding_box)
+            ),
         )
     )
 
@@ -491,9 +495,11 @@ def measure_truncation_scaling(
         )
 
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(event.__deepcopy__())
+            lambda: rustworkx_circuit.truncated(event=event.__deepcopy__())
         )
-        layered_call = TimedCall.of(lambda: layered.truncated(event.__deepcopy__()))
+        layered_call = TimedCall.of(
+            lambda: layered.truncated(event=event.__deepcopy__())
+        )
         rustworkx_truncated = rustworkx_call.result.distribution
         layered_truncated = layered_call.result.distribution
         raise_if_answers_disagree(
@@ -565,7 +571,7 @@ def measure_conditioning(
     :param layered: The layered circuit it was converted from.
     :return: One result per number of conditioned variables.
     """
-    sample = rustworkx_circuit.sample(1)[0]
+    sample = rustworkx_circuit.sample(amount=1)[0]
     variables = layered.variables
     results = []
 
@@ -575,16 +581,19 @@ def measure_conditioning(
         }
         conditioned_variables = list(point.keys())
 
-        marginal_check = layered.marginal(conditioned_variables)
+        marginal_check = layered.marginal(variables=conditioned_variables)
         row = np.array([[point[variable] for variable in conditioned_variables]])
         expected_log_probability = float(marginal_check.log_likelihood(events=row)[0])
 
         rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(point),
+            lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(
+                point=point
+            ),
             repeats=5,
         )
         layered_call = TimedCall.of(
-            lambda: layered.__deepcopy__().log_conditional_in_place(point), repeats=5
+            lambda: layered.__deepcopy__().log_conditional_in_place(point=point),
+            repeats=5,
         )
         raise_if_answers_disagree(
             f"conditioning on {number_of_conditioned} variables",
@@ -606,7 +615,7 @@ def measure_conditioning(
 
 def main():
     rustworkx_circuit = CorrelatedNormalTreeFactory().learn_circuit()
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=rustworkx_circuit)
 
     before_table = ExperimentsTable(
         measure_query_durations(

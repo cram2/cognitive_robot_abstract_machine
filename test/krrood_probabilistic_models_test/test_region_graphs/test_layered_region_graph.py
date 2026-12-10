@@ -80,7 +80,9 @@ def test_the_circuit_of_a_region_graph_moves_to_jax_with_the_same_likelihoods(
     Moving the circuit of a region graph to jax keeps its log-likelihoods.
     """
     circuit = region_graph.to_probabilistic_circuit(input_units=4, sum_units=3)
-    jax_circuit = circuit.to_namespace(jnp, floating_point_type=jnp.result_type(float))
+    jax_circuit = circuit.to_namespace(
+        namespace=jnp, floating_point_type=jnp.result_type(float)
+    )
     assert all(isinstance(parameter, jax.Array) for parameter in jax_circuit.parameters)
     data = np.random.default_rng(0).normal(size=(50, 6))
     np.testing.assert_allclose(
@@ -159,7 +161,7 @@ def test_fitting_a_layered_circuit_raises_the_log_likelihood_of_its_data(region_
     """
     circuit = region_graph.to_probabilistic_circuit(
         input_units=4, sum_units=3
-    ).to_namespace(jnp, floating_point_type=jnp.result_type(float))
+    ).to_namespace(namespace=jnp, floating_point_type=jnp.result_type(float))
     data = jnp.asarray(np.random.default_rng(0).normal(size=(500, 6)) * 0.5 + 1.0)
     before = float(jnp.mean(circuit.log_likelihood(events=data)))
     circuit.fit(data=data, epochs=100, optimizer=optax.adam(0.05))
@@ -247,7 +249,7 @@ def separated_categories(target) -> SeparatedCategories:
         RegionGraph(variables=features, partitions=2, depth=1, repetitions=4)
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=3, sum_units=3, predicted_variable=target)
-        .to_namespace(jnp, floating_point_type=jnp.result_type(float))
+        .to_namespace(namespace=jnp, floating_point_type=jnp.result_type(float))
     )
     generator = np.random.default_rng(0)
     labels = generator.integers(0, 2, 400)
@@ -280,7 +282,9 @@ def test_cross_entropy_is_the_negative_log_probability_of_the_category_given_the
         variables=circuit.variables,
     )
     assert float(
-        loss.evaluate(circuit.root, circuit.encoded(separated_categories.data))
+        loss.evaluate(
+            layer=circuit.root, data=circuit.encoded(events=separated_categories.data)
+        )
     ) == pytest.approx(float(expected), rel=1e-5)
 
 
@@ -296,11 +300,11 @@ def test_the_cross_entropy_of_a_torch_circuit_is_the_one_of_its_jax_circuit(
         predicted_variable=separated_categories.predicted_variable,
         variables=circuit.variables,
     )
-    encoded = circuit.encoded(separated_categories.data)
-    torch_circuit = circuit.to_namespace(array_namespace(torch.zeros(0)))
+    encoded = circuit.encoded(events=separated_categories.data)
+    torch_circuit = circuit.to_namespace(namespace=array_namespace(torch.zeros(0)))
     assert float(
-        loss.evaluate(torch_circuit.root, torch.asarray(encoded))
-    ) == pytest.approx(float(loss.evaluate(circuit.root, encoded)), rel=1e-5)
+        loss.evaluate(layer=torch_circuit.root, data=torch.asarray(encoded))
+    ) == pytest.approx(float(loss.evaluate(layer=circuit.root, data=encoded)), rel=1e-5)
 
 
 @pytest.mark.parametrize("trained_discriminatively", [False, True])

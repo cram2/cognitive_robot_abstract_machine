@@ -282,19 +282,22 @@ class LayerFolding:
         offsets = np.cumsum([0] + [layer.number_of_nodes for layer in layers])
         number_of_nodes = int(offsets[-1])
         edges = InnerLayerEdges.concatenate(
-            [
+            parts=[
                 children.edges_of(layer=layer, first_node=int(offset))
                 for layer, offset in zip(layers, offsets)
             ]
         )
         if isinstance(layers[0], ProductLayer):
             folded = ProductLayer.from_edges(
-                children.layers, edges, number_of_nodes, SparseEdgeMatrix
+                child_layers=children.layers,
+                edges=edges,
+                number_of_nodes=number_of_nodes,
+                edge_matrix_type=SparseEdgeMatrix,
             )
         else:
             folded = SumLayer.from_entries(
-                children.layers,
-                SparseEntries(
+                child_layers=children.layers,
+                log_weights=SparseEntries(
                     data=np.concatenate(
                         [np.asarray(layer.edge_log_weights) for layer in layers]
                     ),
@@ -302,8 +305,8 @@ class LayerFolding:
                     columns=children.column_offsets[edges.child_layer_indices]
                     + edges.child_nodes,
                 ),
-                number_of_nodes,
-                BlockEdgeMatrix,
+                number_of_nodes=number_of_nodes,
+                edge_matrix_type=BlockEdgeMatrix,
             )
         return {
             layer: PositionsInFoldedLayer(

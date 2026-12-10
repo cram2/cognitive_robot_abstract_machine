@@ -105,7 +105,7 @@ def _make_mixture_circuit() -> ProbabilisticCircuit:
             GaussianDistribution(variable=variable, location=location, scale=1.0),
             circuit,
         )
-        sum_root.add_subcircuit(component, log_weight=0.0)
+        sum_root.add_subcircuit(subcircuit=component, log_weight=0.0)
     sum_root.normalize()
     return circuit
 
@@ -129,7 +129,10 @@ def _learn_all_units(
     Learn every unit of a circuit with default expectation maximization.
     """
     return ExpectationMaximization().learn(
-        circuit, data, LearnableUnits.from_units(circuit.nodes()), iterations
+        circuit=circuit,
+        data=data,
+        learnable_units=LearnableUnits.from_units(units=circuit.nodes()),
+        iterations=iterations,
     )
 
 
@@ -154,7 +157,9 @@ def test_learn_updates_only_learnable_units():
     data = np.random.default_rng(42).normal(loc=5.0, scale=0.5, size=(100, 2))
 
     ExpectationMaximization().learn(
-        circuit, data, LearnableUnits.from_units([learned_leaf])
+        circuit=circuit,
+        data=data,
+        learnable_units=LearnableUnits.from_units(units=[learned_leaf]),
     )
 
     x_values = data[
@@ -206,7 +211,7 @@ def test_learnable_units_reject_truncated_gaussian_leaf():
     leaf(truncated_gaussian, circuit)
 
     with pytest.raises(UnsupportedLeafDistributionError) as error:
-        LearnableUnits.from_units(circuit.nodes())
+        LearnableUnits.from_units(units=circuit.nodes())
 
     assert error.value.distribution == truncated_gaussian
 
@@ -219,7 +224,7 @@ def test_fit_returns_starting_circuit_with_learned_parameters():
 
     circuit = ExpectationMaximizationLearning(
         starting_circuit=_make_gaussian_leaf_circuit(), iterations=1
-    ).fit(data)
+    ).fit(data=data)
 
     [gaussian_leaf] = circuit.leaves
     assert gaussian_leaf.distribution.location == pytest.approx(data["x"].mean())
@@ -235,7 +240,7 @@ def test_fit_leaves_starting_circuit_unchanged():
 
     ExpectationMaximizationLearning(
         starting_circuit=starting_circuit, iterations=1
-    ).fit(data)
+    ).fit(data=data)
 
     assert starting_leaf.distribution.location == starting_location
     assert starting_leaf.distribution.scale == starting_scale
@@ -253,7 +258,7 @@ def test_fit_reads_columns_by_variable_name():
     circuit = ExpectationMaximizationLearning(
         starting_circuit=fully_factorized([Continuous(name="x"), Continuous(name="y")]),
         iterations=1,
-    ).fit(data)
+    ).fit(data=data)
 
     assert _leaf_of(circuit, "x").distribution.location == pytest.approx(
         data["x"].mean()
@@ -269,7 +274,7 @@ def test_fit_rejects_variables_other_than_those_of_starting_circuit():
     with pytest.raises(StartingCircuitVariablesMismatchError):
         ExpectationMaximizationLearning(
             starting_circuit=_make_gaussian_leaf_circuit(), iterations=1
-        ).fit(data, infer_variables_from_dataframe(data))
+        ).fit(data=data, variables=infer_variables_from_dataframe(data))
 
 
 @pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
@@ -296,7 +301,7 @@ def test_fit_matches_diagonal_gaussian_mixture_of_scikit_learn(
 
     circuit = ExpectationMaximizationLearning(
         starting_circuit=iris_starting_circuit, iterations=iterations
-    ).fit(iris)
+    ).fit(data=iris)
 
     data = iris[[variable.name for variable in circuit.variables]]
     assert circuit.log_likelihood(events=data.to_numpy()).mean() == pytest.approx(
@@ -315,7 +320,7 @@ def _iris_training(
         arguments=(iris.to_numpy(),),
         mini_batches=MiniBatches(),
         circuit=circuit,
-        learnable_units=LearnableUnits.from_units(circuit.nodes()),
+        learnable_units=LearnableUnits.from_units(units=circuit.nodes()),
     )
 
 
@@ -327,10 +332,10 @@ def test_an_epoch_of_training_is_one_iteration_of_learn(iris, iris_starting_circ
     epochs = 4
     reference = copy.deepcopy(iris_starting_circuit)
     expected = ExpectationMaximization().learn(
-        reference,
-        iris.to_numpy(),
-        LearnableUnits.from_units(reference.nodes()),
-        epochs,
+        circuit=reference,
+        data=iris.to_numpy(),
+        learnable_units=LearnableUnits.from_units(units=reference.nodes()),
+        iterations=epochs,
     )
     history = Convergence(tolerance=0.0, maximum_epochs=epochs).history_until_converged(
         training=_iris_training(iris, iris_starting_circuit)

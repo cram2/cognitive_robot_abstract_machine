@@ -135,10 +135,12 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         return CausalCircuitRegistry(
             circuits={
                 self.trial_type: CausalCircuit.from_probabilistic_circuit(
-                    class_circuit,
-                    MarginalDeterminismTreeNode.from_variable_order(causes),
-                    causes,
-                    [outcome],
+                    circuit=class_circuit,
+                    marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                        causal_variables=causes
+                    ),
+                    causal_variables=causes,
+                    effect_variables=[outcome],
                 )
             }
         )
@@ -178,7 +180,11 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         return RelationalCausalStructureLearner(
             class_diagram=ClassDiagram(classes=self.classes_of_the_trials()),
             learner=self.structure_learner,
-        ).learn(self.circuit, self.trials, self.domain_knowledge())
+        ).learn(
+            circuit=self.circuit,
+            instances=self.trials,
+            domain_knowledge=self.domain_knowledge(),
+        )
 
     def classes_of_the_trials(self) -> list[type]:
         """
@@ -224,8 +230,8 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         every_parameters = [trial.parameters for trial in self.trials]
         extractor = FeatureExtractor.from_instances(instances=every_parameters)
         model = (learning_method or RowKernelMixture()).fit(
-            extractor.create_dataframe(instances=successful),
-            infer_variables_from_dataframe(
+            data=extractor.create_dataframe(instances=successful),
+            variables=infer_variables_from_dataframe(
                 extractor.create_dataframe(instances=every_parameters)
             ),
         )

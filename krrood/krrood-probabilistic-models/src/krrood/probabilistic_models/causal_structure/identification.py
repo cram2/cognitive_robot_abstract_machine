@@ -133,8 +133,8 @@ class AdjustmentCheck:
         :return: The nodes other than the cause on a directed path from the cause to
             the effect, the effect included if there is such a path.
         """
-        return self.member_graph.descendants(self.cause) & (
-            self.member_graph.ancestors(self.effect) | {self.effect}
+        return self.member_graph.descendants(node=self.cause) & (
+            self.member_graph.ancestors(node=self.effect) | {self.effect}
         )
 
     @cached_property
@@ -144,7 +144,7 @@ class AdjustmentCheck:
         """
         return {self.cause}.union(
             *(
-                self.member_graph.descendants(node) | {node}
+                self.member_graph.descendants(node=node) | {node}
                 for node in self.causal_path_nodes
             )
         )
@@ -156,13 +156,15 @@ class AdjustmentCheck:
             path, which leaves only the paths that are not causal to connect the two.
         """
         return self.member_graph.without_edges(
-            (self.cause, node)
-            for node in self.causal_path_nodes
-            if self.member_graph.has_edge(self.cause, node)
+            edges=(
+                (self.cause, node)
+                for node in self.causal_path_nodes
+                if self.member_graph.has_edge(parent=self.cause, child=node)
+            )
         )
 
     def failure_reason(
-        self, adjustment: AdjustmentSet
+        self, *, adjustment: AdjustmentSet
     ) -> InvalidAdjustmentReason | None:
         """
         :param adjustment: The nodes to adjust for.
@@ -174,7 +176,7 @@ class AdjustmentCheck:
         if self.forbidden_nodes & adjustment.nodes:
             return InvalidAdjustmentReason.CONTAINS_FORBIDDEN_NODE
         if not self.proper_backdoor_graph.is_directionally_separated(
-            {self.cause}, {self.effect}, set(adjustment.nodes)
+            first={self.cause}, second={self.effect}, given=set(adjustment.nodes)
         ):
             return InvalidAdjustmentReason.LEAVES_NON_CAUSAL_PATH_OPEN
         return None
@@ -476,7 +478,7 @@ class MemberGraphAdjustmentCriterion(AdjustmentCriterion[CausalGraph]):
 
     def failure_of(self, *, adjustment: AdjustmentSet) -> AdjustmentFailure | None:
         for index, check in enumerate(self.checks):
-            reason = check.failure_reason(adjustment)
+            reason = check.failure_reason(adjustment=adjustment)
             if reason is not None:
                 return AdjustmentFailure(reason=reason, member_index=index)
         return None
@@ -489,7 +491,7 @@ class MemberGraphAdjustmentCriterion(AdjustmentCriterion[CausalGraph]):
             graphs disagree on it, else a refusal.
         """
         parent_sets = {
-            frozenset(check.member_graph.predecessors(self.cause))
+            frozenset(check.member_graph.predecessors(node=self.cause))
             for check in self.checks
         }
         if len(parent_sets) == 1:
@@ -532,7 +534,7 @@ class GeneralizedAdjustmentCriterion(AdjustmentCriterion[AncestralGraph]):
         if self.graph.representative_maximal_ancestral_graph is None:
             return UnidentifiedEffect(reason=UnidentifiedReason.NOT_ANCESTRAL)
         for path in self.possibly_causal_paths:
-            edge = self.graph.edge_between(path[0], path[1])
+            edge = self.graph.edge_between(first=path[0], second=path[1])
             if not (
                 self.graph.is_parent_of(parent=self.cause, child=path[1])
                 and self.graph.is_visible(edge=edge)
@@ -577,7 +579,7 @@ class GeneralizedAdjustmentCriterion(AdjustmentCriterion[AncestralGraph]):
                 reason=InvalidAdjustmentReason.CONTAINS_FORBIDDEN_NODE
             )
         if not self.back_door_graph.directed_graph_with_hidden_causes.is_directionally_separated(
-            {self.cause}, {self.effect}, set(adjustment.nodes)
+            first={self.cause}, second={self.effect}, given=set(adjustment.nodes)
         ):
             return AdjustmentFailure(
                 reason=InvalidAdjustmentReason.LEAVES_NON_CAUSAL_PATH_OPEN
@@ -627,6 +629,7 @@ class AdjustmentSelector:
 
     def identify(
         self,
+        *,
         cause: GraphNode,
         effect: GraphNode,
         eligible: set[GraphNode],
@@ -650,7 +653,7 @@ class AdjustmentSelector:
         pool = sorted(eligible - {cause, effect} - criterion.forbidden_nodes)
         valid = [
             adjustment
-            for adjustment in self.candidate_adjustments(pool)
+            for adjustment in self.candidate_adjustments(pool=pool)
             if criterion.failure_of(adjustment=adjustment) is None
         ]
         if not valid:
@@ -671,7 +674,7 @@ class AdjustmentSelector:
         )
 
     def check_declared(
-        self, cause: GraphNode, effect: GraphNode, declared: AdjustmentSet
+        self, *, cause: GraphNode, effect: GraphNode, declared: AdjustmentSet
     ) -> IdentifiedEffect:
         """
         :param cause: The cause.
@@ -693,7 +696,7 @@ class AdjustmentSelector:
             )
         return IdentifiedEffect(adjustment=declared)
 
-    def candidate_adjustments(self, pool: list[GraphNode]) -> list[AdjustmentSet]:
+    def candidate_adjustments(self, *, pool: list[GraphNode]) -> list[AdjustmentSet]:
         """
         :param pool: The nodes that may be adjusted for, sorted by name.
         :return: Every set of at most :attr:`maximum_adjustment_size` of them, the
@@ -760,6 +763,7 @@ class DeclaredAdjustmentPolicy(Interface):
     @abstractmethod
     def identify(
         self,
+        *,
         selector: AdjustmentSelector,
         cause: GraphNode,
         effect: GraphNode,
@@ -788,6 +792,7 @@ class InvalidDeclaredAdjustmentRefusal(DeclaredAdjustmentPolicy):
 
     def identify(
         self,
+        *,
         selector: AdjustmentSelector,
         cause: GraphNode,
         effect: GraphNode,
@@ -798,7 +803,7 @@ class InvalidDeclaredAdjustmentRefusal(DeclaredAdjustmentPolicy):
         """
         :raises InvalidAdjustmentSet: If the declared set fails the criterion.
         """
-        return selector.check_declared(cause, effect, declared)
+        return selector.check_declared(cause=cause, effect=effect, declared=declared)
 
 
 @dataclass(kw_only=True)
@@ -811,6 +816,7 @@ class InvalidDeclaredAdjustmentRepair(DeclaredAdjustmentPolicy):
 
     def identify(
         self,
+        *,
         selector: AdjustmentSelector,
         cause: GraphNode,
         effect: GraphNode,
@@ -831,12 +837,17 @@ class InvalidDeclaredAdjustmentRepair(DeclaredAdjustmentPolicy):
         valid = [
             adjustment
             for adjustment in self.sets_keeping(
-                keepable, selector.candidate_adjustments(addable)
+                keepable=keepable, added=selector.candidate_adjustments(pool=addable)
             )
             if criterion.failure_of(adjustment=adjustment) is None
         ]
         if not valid:
-            return selector.identify(cause, effect, eligible, training_rows)
+            return selector.identify(
+                cause=cause,
+                effect=effect,
+                eligible=eligible,
+                training_rows=training_rows,
+            )
         levels = selector.discretize_training_rows(
             training_rows=training_rows, nodes=[cause, *keepable, *addable]
         )
@@ -855,7 +866,7 @@ class InvalidDeclaredAdjustmentRepair(DeclaredAdjustmentPolicy):
 
     @staticmethod
     def sets_keeping(
-        keepable: list[GraphNode], added: list[AdjustmentSet]
+        *, keepable: list[GraphNode], added: list[AdjustmentSet]
     ) -> list[AdjustmentSet]:
         """
         :param keepable: The declared nodes a set may keep.

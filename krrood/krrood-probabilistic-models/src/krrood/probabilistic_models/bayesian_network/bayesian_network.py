@@ -56,7 +56,7 @@ class Node:
 
     def __post_init__(self):
         if self.bayesian_network is not None:
-            self.bayesian_network.add_node(self)
+            self.bayesian_network.add_node(node=self)
 
     def __hash__(self):
         if self.bayesian_network is not None and self.index is not None:
@@ -66,13 +66,13 @@ class Node:
 
     @property
     def parent(self) -> Node:
-        return self.bayesian_network.predecessors(self)[0]
+        return self.bayesian_network.predecessors(node=self)[0]
 
     @property
     def variables(self) -> tuple[Variable, ...]:
         raise NotImplementedError
 
-    def as_probabilistic_circuit(self, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
         """
         Add this node to the probabilistic circuit.
 
@@ -96,7 +96,7 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
 
     @property
     def leaves(self) -> list[Node]:
-        return [node for node in self.nodes() if len(self.successors(node)) == 0]
+        return [node for node in self.nodes() if len(self.successors(node=node)) == 0]
 
     def is_valid(self) -> bool:
         """
@@ -113,7 +113,7 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
             and self.root
         )
 
-    def add_node(self, node: Node) -> None:
+    def add_node(self, *, node: Node) -> None:
         if node.bayesian_network is self and node.index is not None:
             return
         elif node.bayesian_network is not None and node.bayesian_network is not self:
@@ -127,7 +127,7 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
         node.bayesian_network = self
         self.indices[node] = node.index
 
-    def in_edges(self, node: Node) -> list[tuple[Node, Node, float | None]]:
+    def in_edges(self, *, node: Node) -> list[tuple[Node, Node, float | None]]:
         return [
             (
                 self.graph.get_node_data(parent_index),
@@ -146,7 +146,9 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
 
         :return: The root of the circuit.
         """
-        possible_roots = [node for node in self.nodes() if self.in_degree(node) == 0]
+        possible_roots = [
+            node for node in self.nodes() if self.in_degree(node=node) == 0
+        ]
         if len(possible_roots) == 1:
             if not isinstance(possible_roots[0], Root):
                 raise ValueError("The root is not an instance of Root.")
@@ -174,9 +176,9 @@ class BayesianNetwork(DirectedAcyclicGraph[Node]):
 
         for node in rx.topological_sort(self.graph):
             node = self.graph[node]
-            node.as_probabilistic_circuit(result)
+            node.as_probabilistic_circuit(result=result)
 
-        result.remove_unreachable_nodes(self.root.root)
+        result.remove_unreachable_nodes(root=self.root.root)
         result.simplify()
 
         return result
@@ -211,7 +213,7 @@ class Root(Node):
     def variables(self) -> tuple[Variable, ...]:
         return self.distribution.variables
 
-    def as_probabilistic_circuit(self, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
         self.root = SumUnit(probabilistic_circuit=result)
         for value, probability in self.distribution.probabilities.items():
             prod = ProductUnit(probabilistic_circuit=result)
@@ -223,10 +225,10 @@ class Root(Node):
                 result,
             )
             self.root.add_subcircuit(
-                prod,
-                np.log(probability),
+                subcircuit=prod,
+                log_weight=np.log(probability),
             )
-            prod.add_subcircuit(distribution)
+            prod.add_subcircuit(subcircuit=distribution)
             self.product_units[value] = prod
 
 
@@ -280,7 +282,7 @@ class ConditionalProbabilityTable(Node):
                 )
         return table
 
-    def as_probabilistic_circuit(self, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
         for value in self.variable.domain:
             prod = ProductUnit(probabilistic_circuit=result)
             distribution = leaf(
@@ -290,7 +292,7 @@ class ConditionalProbabilityTable(Node):
                 ),
                 result,
             )
-            prod.add_subcircuit(distribution)
+            prod.add_subcircuit(subcircuit=distribution)
             self.product_units[value.element] = prod
 
         parent = self.parent
@@ -300,10 +302,12 @@ class ConditionalProbabilityTable(Node):
             conditional_distribution,
         ) in self.conditional_probability_distributions.items():
             sum_unit = SumUnit(probabilistic_circuit=result)
-            parent.product_units[key].add_subcircuit(sum_unit)
+            parent.product_units[key].add_subcircuit(subcircuit=sum_unit)
 
             for value, probability in conditional_distribution.probabilities.items():
-                sum_unit.add_subcircuit(self.product_units[value], np.log(probability))
+                sum_unit.add_subcircuit(
+                    subcircuit=self.product_units[value], log_weight=np.log(probability)
+                )
 
 
 @dataclass(kw_only=True)
@@ -331,7 +335,7 @@ class ConditionalProbabilisticCircuit(Node):
     def __repr__(self):
         return f"P({', '.join([v.name for v in self.variables])} | {self.parent.variable.name})"
 
-    def as_probabilistic_circuit(self, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
         parent = self.parent
 
         for (
@@ -339,6 +343,6 @@ class ConditionalProbabilisticCircuit(Node):
             conditional_distribution,
         ) in self.conditional_probability_distributions.items():
             old_root = conditional_distribution.root
-            node_remap = result.mount(old_root)
+            node_remap = result.mount(other=old_root)
             root_in_result = node_remap[old_root.index]
-            parent.product_units[key].add_subcircuit(root_in_result)
+            parent.product_units[key].add_subcircuit(subcircuit=root_in_result)

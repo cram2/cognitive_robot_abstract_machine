@@ -120,7 +120,9 @@ class InputLayerQueryCase:
         :return: The second moment of the variable, centered at a half.
         """
         return MomentQuery.from_maps(
-            {self.variable: 2}, {self.variable: 0.5}, self.variables
+            order={self.variable: 2},
+            center={self.variable: 0.5},
+            variables=self.variables,
         )
 
 
@@ -449,8 +451,12 @@ def test_moment_of_nodes_on_every_backend(ordered_input_layer_case, array_backen
     """
     case = ordered_input_layer_case
     assert_result_of_backend_equals(
-        case.build(array_backend).moment_of_nodes(case.moment_query, case.variables),
-        case.build(np).moment_of_nodes(case.moment_query, case.variables),
+        case.build(array_backend).moment_of_nodes(
+            query=case.moment_query, variables=case.variables
+        ),
+        case.build(np).moment_of_nodes(
+            query=case.moment_query, variables=case.variables
+        ),
         array_backend,
     )
 

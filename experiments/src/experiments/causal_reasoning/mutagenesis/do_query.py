@@ -491,11 +491,11 @@ class MutagenesisDoQuery:
         [cause_variable] = causal_circuit.causal_variables
         [effect_variable] = causal_circuit.effect_variables
         conditioned_circuit = causal_circuit.backdoor_adjustment(
-            cause_variable, effect_variable
+            cause_variable=cause_variable, effect_variable=effect_variable
         )
         adjusted_circuit = causal_circuit.backdoor_adjustment(
-            cause_variable,
-            effect_variable,
+            cause_variable=cause_variable,
+            effect_variable=effect_variable,
             adjustment_variables=self._adjustment_variables(causal_circuit),
         )
 
@@ -511,7 +511,7 @@ class MutagenesisDoQuery:
                 ),
             )
             for region in causal_circuit._extract_disjoint_regions_for_variable(
-                cause_variable
+                variable=cause_variable
             )
         ]
         return DoQueryAnswer(
@@ -558,7 +558,7 @@ class MutagenesisDoQuery:
         """
         return [
             RelationalCausalCircuit.resolve_variable(
-                causal_circuit.probabilistic_circuit, name
+                circuit=causal_circuit.probabilistic_circuit, path=name
             )
             for name in self.question.adjustment_variable_names
         ]
@@ -575,7 +575,7 @@ class MutagenesisDoQuery:
         :return: The truncated circuit's probability of the effect's value.
         """
         truncated_circuit = interventional_circuit.truncated(
-            region.fill_missing_variables_pure(
+            event=region.fill_missing_variables_pure(
                 variables=interventional_circuit.variables
             )
         ).distribution
@@ -585,4 +585,4 @@ class MutagenesisDoQuery:
             .as_composite_set()
             .fill_missing_variables_pure(variables=truncated_circuit.variables)
         )
-        return float(truncated_circuit.probability(effect))
+        return float(truncated_circuit.probability(event=effect))

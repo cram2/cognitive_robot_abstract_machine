@@ -87,7 +87,7 @@ class ProbabilisticModel(Interface):
         """
         return self.__class__.__name__
 
-    def get_variable_by_name(self, name: str) -> Variable:
+    def get_variable_by_name(self, *, name: str) -> Variable:
         [variable] = [v for v in self.variables if v.name == name]
         return variable
 
@@ -98,7 +98,7 @@ class ProbabilisticModel(Interface):
         :return: The support of the model.
         """
 
-    def likelihood(self, events: npt.NDArray) -> npt.NDArray:
+    def likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
         """
         Calculate the likelihood of an array of events.
 
@@ -129,7 +129,7 @@ class ProbabilisticModel(Interface):
         :return: The log-likelihood of the event with shape (#events).
         """
 
-    def cumulative_distribution_function(self, events: npt.NDArray) -> npt.NDArray:
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
         """
         Calculate the cumulative distribution function of an event-array.
 
@@ -143,7 +143,7 @@ class ProbabilisticModel(Interface):
         """
         raise NotImplementedError
 
-    def probability(self, event: Event) -> float:
+    def probability(self, *, event: Event) -> float:
         """
         Calculate the probability of an event.
 
@@ -154,12 +154,12 @@ class ProbabilisticModel(Interface):
         """
         event.fill_missing_variables(variables=set(self.variables))
         return sum(
-            self.probability_of_simple_event(simple_set)
+            self.probability_of_simple_event(event=simple_set)
             for simple_set in event.simple_sets
         )
 
     @abstractmethod
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         """
         Calculate the probability of a simple event.
 
@@ -198,7 +198,7 @@ class ProbabilisticModel(Interface):
         :return: The mode and its log-likelihood.
         """
 
-    def marginal(self, variables: Iterable[Variable]) -> Self | None:
+    def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         Calculate the marginal distribution of a set of variables.
 
@@ -208,7 +208,7 @@ class ProbabilisticModel(Interface):
         raise NotImplementedError
 
     def truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> Truncation[ProbabilisticModel]:
         """
         Calculate the truncated distribution P(*| event) and the probability of the
@@ -229,11 +229,13 @@ class ProbabilisticModel(Interface):
         :return: The truncated distribution and the probability of the event.
         """
         event.fill_missing_variables(variables=set(self.variables))
-        return self.log_truncated(event, singleton_allowed).exponentiated()
+        return self.log_truncated(
+            event=event, singleton_allowed=singleton_allowed
+        ).exponentiated()
 
     @abstractmethod
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[ProbabilisticModel]:
         """
         Calculate the truncated distribution P(*| event) and the probability of the
@@ -246,7 +248,7 @@ class ProbabilisticModel(Interface):
         :return: The truncated distribution and the log-probability of the event.
         """
 
-    def conditional(self, point: PartialPointType) -> Conditioning[Self]:
+    def conditional(self, *, point: PartialPointType) -> Conditioning[Self]:
         """
         Calculate the conditioned distribution P(*| point) and the probability of the
         event.
@@ -254,10 +256,10 @@ class ProbabilisticModel(Interface):
         :param point: A partial point to calculate the conditioned distribution on.
         :return: The conditioned distribution and the likelihood of the point.
         """
-        return self.log_conditional(point).exponentiated()
+        return self.log_conditional(point=point).exponentiated()
 
     @abstractmethod
-    def log_conditional(self, point: PartialPointType) -> LogConditioning[Self]:
+    def log_conditional(self, *, point: PartialPointType) -> LogConditioning[Self]:
         """
         Calculate the conditioned distribution P(*| point) and the probability of the
         event. Check the documentation of `conditional` for more information.
@@ -267,7 +269,7 @@ class ProbabilisticModel(Interface):
         """
 
     @abstractmethod
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         """
         Sample from the model.
 
@@ -275,7 +277,7 @@ class ProbabilisticModel(Interface):
         :return: The samples.
         """
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         r"""
         Calculate the (centralized) moment of the distribution.
 
@@ -293,7 +295,7 @@ class ProbabilisticModel(Interface):
         """
         raise NotImplementedError
 
-    def expectation(self, variables: Iterable[Variable] | None = None) -> MomentType:
+    def expectation(self, *, variables: Iterable[Variable] | None = None) -> MomentType:
         """
         Calculate the expectation of the numeric variables in `variables`.
 
@@ -309,9 +311,9 @@ class ProbabilisticModel(Interface):
 
         order = VariableMap({variable: 1 for variable in variables})
         center = VariableMap({variable: 0 for variable in variables})
-        return self.moment(order, center)
+        return self.moment(order=order, center=center)
 
-    def variance(self, variables: Iterable[Variable] | None = None) -> MomentType:
+    def variance(self, *, variables: Iterable[Variable] | None = None) -> MomentType:
         """
         Calculate the variance of the numeric variables in `variables`.
 
@@ -326,8 +328,8 @@ class ProbabilisticModel(Interface):
             ]
 
         order = VariableMap({variable: 2 for variable in variables})
-        center = self.expectation(variables)
-        return self.moment(order, center)
+        center = self.expectation(variables=variables)
+        return self.moment(order=order, center=center)
 
     def universal_simple_event(self) -> SimpleEvent:
         """
@@ -410,7 +412,7 @@ class ProbabilisticModel(Interface):
             },
         }
 
-    def plot(self, number_of_samples: int = 1000, surface=False, mode=False) -> list:
+    def plot(self, *, number_of_samples: int = 1000, surface=False, mode=False) -> list:
         """
         Generate traces that can be plotted with plotly.
 
@@ -421,16 +423,18 @@ class ProbabilisticModel(Interface):
         """
         if len(self.variables) == 1:
             if self.variables[0].is_numeric:
-                return self.plot_1d_numeric(number_of_samples, mode)
+                return self.plot_1d_numeric(
+                    number_of_samples=number_of_samples, mode=mode
+                )
             else:
                 return self.plot_1d_symbolic()
         elif len(self.variables) == 2:
             if surface:
-                return self.plot_2d_surface(number_of_samples)
+                return self.plot_2d_surface(number_of_samples=number_of_samples)
             else:
-                return self.plot_2d(number_of_samples, mode)
+                return self.plot_2d(number_of_samples=number_of_samples, mode=mode)
         elif len(self.variables) == 3:
-            return self.plot_3d(number_of_samples, mode)
+            return self.plot_3d(number_of_samples=number_of_samples, mode=mode)
         else:
             raise NotImplementedError(
                 "Plotting is only supported for models with up to three variables."
@@ -442,7 +446,7 @@ class ProbabilisticModel(Interface):
         # calculate probabilities of every element in the domain
         probabilities = {
             str(element): self.probability_of_simple_event(
-                SimpleEvent.from_data({variable: element})
+                event=SimpleEvent.from_data({variable: element})
             )
             for element in variable.domain
         }
@@ -464,7 +468,7 @@ class ProbabilisticModel(Interface):
             )
         ]
 
-    def plot_1d_numeric(self, number_of_samples: int, mode=False) -> list:
+    def plot_1d_numeric(self, *, number_of_samples: int, mode=False) -> list:
         """
         Plot a one-dimensional model using samples.
 
@@ -473,7 +477,7 @@ class ProbabilisticModel(Interface):
         :return: The traces.
         """
         # sample for the plot
-        samples = self.sample(number_of_samples)[:, 0]
+        samples = self.sample(amount=number_of_samples)[:, 0]
 
         # prepare pdf trace
         supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
@@ -501,7 +505,7 @@ class ProbabilisticModel(Interface):
 
         # add cdf trace if implemented
         try:
-            cdf = self.cumulative_distribution_function(samples.reshape(-1, 1))
+            cdf = self.cumulative_distribution_function(events=samples.reshape(-1, 1))
             cdf_trace = [
                 go.Scatter(
                     x=samples,
@@ -515,7 +519,7 @@ class ProbabilisticModel(Interface):
         except UndefinedOperationError:
             cdf_trace = []
 
-        pdf = self.likelihood(samples.reshape(-1, 1))
+        pdf = self.likelihood(events=samples.reshape(-1, 1))
         pdf_trace = go.Scatter(
             x=samples,
             y=pdf,
@@ -536,23 +540,25 @@ class ProbabilisticModel(Interface):
             mode, maximum_likelihood = None, max(pdf)
 
         height = maximum_likelihood * SCALING_FACTOR_FOR_EXPECTATION_IN_PLOT
-        mode_traces = self.univariate_mode_traces(mode, height)
+        mode_traces = self.univariate_mode_traces(mode=mode, height=height)
 
         return (
-            [pdf_trace, self.univariate_expectation_trace(height)]
+            [pdf_trace, self.univariate_expectation_trace(height=height)]
             + mode_traces
-            + self.univariate_complement_of_support_trace(min(samples), max(samples))
+            + self.univariate_complement_of_support_trace(
+                min_of_samples=min(samples), max_of_samples=max(samples)
+            )
             + cdf_trace
         )
 
-    def univariate_expectation_trace(self, height: float) -> go.Scatter:
+    def univariate_expectation_trace(self, *, height: float) -> go.Scatter:
         """
         Create a trace for the expectation of the model in 1d.
 
         :param height: The height of the trace.
         :return: The trace.
         """
-        mean = self.expectation(self.variables)[self.variables[0]]
+        mean = self.expectation(variables=self.variables)[self.variables[0]]
         mean_trace = go.Scatter(
             x=[mean, mean],
             y=[0, height],
@@ -563,7 +569,7 @@ class ProbabilisticModel(Interface):
         )
         return mean_trace
 
-    def univariate_mode_traces(self, mode: Event | None, height: float):
+    def univariate_mode_traces(self, *, mode: Event | None, height: float):
         if mode is None:
             return []
 
@@ -592,7 +598,7 @@ class ProbabilisticModel(Interface):
         ]
 
     def univariate_complement_of_support_trace(
-        self, min_of_samples: float, max_of_samples: float
+        self, *, min_of_samples: float, max_of_samples: float
     ) -> list:
         """
         Create a trace for the complement of the support of the model in 1d.
@@ -617,7 +623,7 @@ class ProbabilisticModel(Interface):
             trace.update(name=PDF_TRACE_NAME, marker=dict(color=PDF_TRACE_COLOR))
         return traces
 
-    def plot_2d(self, number_of_samples: int, mode=False) -> list:
+    def plot_2d(self, *, number_of_samples: int, mode=False) -> list:
         """
         Plot a two-dimensional model.
 
@@ -625,9 +631,9 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.
         """
-        samples = self.sample(number_of_samples)
-        likelihood = self.likelihood(samples)
-        expectation = self.expectation(self.variables)
+        samples = self.sample(amount=number_of_samples)
+        likelihood = self.likelihood(events=samples)
+        expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter(
             x=samples[:, 0],
             y=samples[:, 1],
@@ -650,27 +656,27 @@ class ProbabilisticModel(Interface):
 
         return [likelihood_trace, expectation_trace] + mode_traces
 
-    def plot_2d_surface(self, number_of_samples: int) -> list:
+    def plot_2d_surface(self, *, number_of_samples: int) -> list:
         """
         Plot a two-dimensional model as a surface plot.
 
         :param number_of_samples: The number of samples to draw.
         :return: The traces.
         """
-        samples = self.sample(math.ceil(math.sqrt(number_of_samples)))
+        samples = self.sample(amount=math.ceil(math.sqrt(number_of_samples)))
         support = self.support
-        likelihood = self.likelihood(samples)
+        likelihood = self.likelihood(events=samples)
         max_likelihood = max(likelihood)
 
         support_trace = self.bounding_box_trace_of_simple_event(
-            support.bounding_box(), samples, 0.0
+            simple_event=support.bounding_box(), samples=samples, fill_value=0.0
         )
         support_trace.showscale = False
         support_trace.cmin = 0
         support_trace.cmax = max_likelihood
 
         expectation_trace = self.expectation_trace_2d_surface(
-            max_likelihood * SCALING_FACTOR_FOR_EXPECTATION_IN_PLOT
+            height=max_likelihood * SCALING_FACTOR_FOR_EXPECTATION_IN_PLOT
         )
 
         traces = [support_trace, expectation_trace]
@@ -681,7 +687,9 @@ class ProbabilisticModel(Interface):
                 simple_event = SimpleEvent.from_data(
                     {self.variables[0]: i1, self.variables[1]: i2}
                 )
-                trace = self.plot_2d_surface_of_simple_event(simple_event, samples)
+                trace = self.plot_2d_surface_of_simple_event(
+                    simple_event=simple_event, samples=samples
+                )
                 if not first:
                     trace.showscale = False
                     first = False
@@ -691,8 +699,8 @@ class ProbabilisticModel(Interface):
 
         return traces
 
-    def expectation_trace_2d_surface(self, height: float) -> go.Scatter3d:
-        expectation = self.expectation(self.variables)
+    def expectation_trace_2d_surface(self, *, height: float) -> go.Scatter3d:
+        expectation = self.expectation(variables=self.variables)
         x = expectation[self.variables[0]]
         y = expectation[self.variables[1]]
         return go.Scatter3d(
@@ -704,7 +712,7 @@ class ProbabilisticModel(Interface):
         )
 
     def bounding_box_trace_of_simple_event(
-        self, simple_event: SimpleEvent, samples: npt.NDArray, fill_value=0.0
+        self, *, simple_event: SimpleEvent, samples: npt.NDArray, fill_value=0.0
     ) -> go.Surface:
         """
         Create a bounding box trace for a simple event.
@@ -739,7 +747,7 @@ class ProbabilisticModel(Interface):
         )
 
     def plot_2d_surface_of_simple_event(
-        self, simple_event: SimpleEvent, samples: npt.NDArray
+        self, *, simple_event: SimpleEvent, samples: npt.NDArray
     ):
         # filter samples by this event
         samples_of_this_event = [s for s in samples if simple_event.contains(item=s)]
@@ -792,11 +800,11 @@ class ProbabilisticModel(Interface):
         y.sort()
 
         meshgrid = np.array(np.meshgrid(x, y)).T.reshape(-1, 2)
-        likelihood = self.likelihood(meshgrid).reshape(len(x), len(y))
+        likelihood = self.likelihood(events=meshgrid).reshape(len(x), len(y))
         trace = go.Surface(z=likelihood, x=x, y=y)
         return trace
 
-    def plot_3d(self, number_of_samples: int, mode=False) -> list:
+    def plot_3d(self, *, number_of_samples: int, mode=False) -> list:
         """
         Plot a three-dimensional model using samples.
 
@@ -804,9 +812,9 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.s
         """
-        samples = self.sample(number_of_samples)
-        likelihood = self.likelihood(samples)
-        expectation = self.expectation(self.variables)
+        samples = self.sample(amount=number_of_samples)
+        likelihood = self.likelihood(events=samples)
+        expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter3d(
             x=samples[:, 0],
             y=samples[:, 1],

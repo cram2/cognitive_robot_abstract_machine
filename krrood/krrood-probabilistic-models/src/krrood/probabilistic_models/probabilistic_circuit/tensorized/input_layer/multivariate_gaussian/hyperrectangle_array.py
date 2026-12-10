@@ -43,7 +43,7 @@ class HyperrectangleArray:
     """
 
     @classmethod
-    def of_simple_intervals(cls, intervals: Sequence[SimpleInterval]) -> Self:
+    def of_simple_intervals(cls, *, intervals: Sequence[SimpleInterval]) -> Self:
         """
         :param intervals: One simple interval per variable in the scope of a layer.
         :return: The hyperrectangle they span.
@@ -60,7 +60,7 @@ class HyperrectangleArray:
         )
 
     @classmethod
-    def stack(cls, hyperrectangles: list[Self]) -> Self:
+    def stack(cls, *, hyperrectangles: list[Self]) -> Self:
         """
         :param hyperrectangles: Single hyperrectangles over the same variables.
         :return: All of them along a new first axis, one per node.
@@ -75,7 +75,7 @@ class HyperrectangleArray:
         )
 
     @classmethod
-    def concatenate(cls, arrays: list[Self]) -> Self:
+    def concatenate(cls, *, arrays: list[Self]) -> Self:
         """
         :param arrays: Hyperrectangles over the same variables, one per node each.
         :return: All of their hyperrectangles, in order.
@@ -106,7 +106,7 @@ class HyperrectangleArray:
         """
         return bool(np.all(self.lower == -np.inf) and np.all(self.upper == np.inf))
 
-    def intersection_with(self, other: HyperrectangleArray) -> HyperrectangleArray:
+    def intersection_with(self, *, other: HyperrectangleArray) -> HyperrectangleArray:
         """
         :param other: Hyperrectangles whose shape broadcasts against these.
         :return: The intersection of every hyperrectangle with the matching one of
@@ -149,7 +149,7 @@ class HyperrectangleArray:
             bounds=np.stack([left, right], axis=-1),
         )
 
-    def contains(self, values: SampleScopeValues) -> SampleNodeMask:
+    def contains(self, *, values: SampleScopeValues) -> SampleNodeMask:
         """
         :param values: Points over the variables of the hyperrectangles, shape
             (#samples, #variables of the layer).
@@ -163,7 +163,9 @@ class HyperrectangleArray:
         right = np.where(right_closed, points <= self.upper, points < self.upper)
         return (left & right).all(axis=-1)
 
-    def simple_event_of(self, index: int, variables: Sequence[Variable]) -> SimpleEvent:
+    def simple_event_of(
+        self, *, index: int, variables: Sequence[Variable]
+    ) -> SimpleEvent:
         """
         :param index: The index of a hyperrectangle along the first axis.
         :param variables: The variables of the hyperrectangle.
@@ -181,7 +183,7 @@ class HyperrectangleArray:
             }
         )
 
-    def select(self, indices: NodeSelection) -> HyperrectangleArray:
+    def select(self, *, indices: NodeSelection) -> HyperrectangleArray:
         """
         :param indices: A mask or index array over the first axis.
         :return: The selected hyperrectangles.
@@ -190,7 +192,7 @@ class HyperrectangleArray:
             interval=self.interval[indices], bounds=self.bounds[indices]
         )
 
-    def over(self, positions: NodeIndices) -> HyperrectangleArray:
+    def over(self, *, positions: NodeIndices) -> HyperrectangleArray:
         """
         :param positions: Positions of variables of the hyperrectangles.
         :return: The hyperrectangles over only those variables, in that order.
@@ -200,7 +202,7 @@ class HyperrectangleArray:
             bounds=self.bounds[..., positions, :],
         )
 
-    def translated(self, offsets: np.ndarray) -> HyperrectangleArray:
+    def translated(self, *, offsets: np.ndarray) -> HyperrectangleArray:
         """
         :param offsets: What to move every variable by.
         :return: The moved hyperrectangles.
@@ -209,7 +211,7 @@ class HyperrectangleArray:
             interval=self.interval + offsets[:, None], bounds=self.bounds
         )
 
-    def scaled(self, factors: np.ndarray) -> HyperrectangleArray:
+    def scaled(self, *, factors: np.ndarray) -> HyperrectangleArray:
         """
         :param factors: What to multiply every variable by.
         :return: The scaled hyperrectangles.
@@ -218,7 +220,7 @@ class HyperrectangleArray:
             interval=self.interval * factors[:, None], bounds=self.bounds
         )
 
-    def broadcast_to(self, number_of_hyperrectangles: int) -> HyperrectangleArray:
+    def broadcast_to(self, *, number_of_hyperrectangles: int) -> HyperrectangleArray:
         """
         :param number_of_hyperrectangles: How many copies to make of this single
             hyperrectangle.

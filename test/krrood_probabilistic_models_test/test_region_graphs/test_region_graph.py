@@ -133,7 +133,7 @@ def test_a_region_graph_with_two_roots_raises():
     variables = continuous_variables(2)
     region_graph = RegionGraph(variables=variables)
     for variable in variables:
-        region_graph.add_node(VariableRegion(variables=SortedSet([variable])))
+        region_graph.add_node(node=VariableRegion(variables=SortedSet([variable])))
     with pytest.raises(MultipleRootsError):
         region_graph.root
 
@@ -155,7 +155,7 @@ def number_of_regions_by_depth(region_graph: RegionGraph) -> dict[int, int]:
     :return: The number of regions at every depth below the root region.
     """
     depths = rx.bfs_layers(
-        region_graph.graph, [region_graph.index_of(region_graph.root)]
+        region_graph.graph, [region_graph.index_of(node=region_graph.root)]
     )
     return {
         depth // 2: len(layer) for depth, layer in enumerate(depths) if depth % 2 == 0
@@ -188,7 +188,7 @@ def test_a_region_of_one_variable_is_a_leaf():
         variables=continuous_variables(3), partitions=2, depth=4, repetitions=2
     ).create_random_region_graph()
     assert all(
-        not region_graph.successors(region)
+        not region_graph.successors(node=region)
         for region in region_graph.regions()
         if len(region.variables) == 1
     )
@@ -203,7 +203,7 @@ def test_a_region_is_split_into_at_most_one_part_per_variable():
     ).create_random_region_graph()
     assert all(len(region.variables) > 0 for region in region_graph.regions())
     assert [
-        len(region_graph.successors(partition))
+        len(region_graph.successors(node=partition))
         for partition in region_graph.partition_nodes()
     ] == [2]
 
@@ -304,7 +304,7 @@ def test_every_partition_of_a_deep_region_graph_over_few_variables_has_children(
         variables=continuous_variables(4), partitions=2, depth=2, repetitions=2
     ).create_random_region_graph()
     assert all(
-        len(region_graph.successors(partition)) > 0
+        len(region_graph.successors(node=partition)) > 0
         for partition in region_graph.partition_nodes()
     )
 
@@ -336,7 +336,7 @@ def test_learned_circuit_has_normalized_parameters(target):
     ).create_random_region_graph()
     model = region_graph.to_probabilistic_circuit(
         input_units=5, sum_units=5
-    ).to_namespace(jnp, floating_point_type=jnp.result_type(float))
+    ).to_namespace(namespace=jnp, floating_point_type=jnp.result_type(float))
     data = np.random.uniform(0, 1, (100, len(variables)))
     # the symbolic column holds the hashes of domain elements, which the circuit encodes
     target_column = model.variables.index(target)
@@ -346,7 +346,7 @@ def test_learned_circuit_has_normalized_parameters(target):
     model.fit(data=data, epochs=10, optimizer=optax.adamw(0.01))
 
     circuit = CircuitRepresentations().convert(
-        model.to_namespace(np), ProbabilisticCircuit
+        circuit=model.to_namespace(namespace=np), representation=ProbabilisticCircuit
     )
     for node in circuit.nodes():
         if isinstance(node, SumUnit):
@@ -368,7 +368,7 @@ def test_classification_circuit_predicts_a_distribution_over_the_target(target):
     ).create_random_region_graph()
     model = region_graph.to_probabilistic_circuit(
         input_units=5, sum_units=5, predicted_variable=target
-    ).to_namespace(jnp, floating_point_type=jnp.result_type(float))
+    ).to_namespace(namespace=jnp, floating_point_type=jnp.result_type(float))
     assert isinstance(model, LayeredProbabilisticCircuit)
     assert model.variables == features | SortedSet([target])
 
@@ -380,13 +380,13 @@ def test_classification_circuit_predicts_a_distribution_over_the_target(target):
     model.fit(data=data, epochs=10, optimizer=optax.adamw(0.01))
 
     circuit = CircuitRepresentations().convert(
-        model.to_namespace(np), ProbabilisticCircuit
+        circuit=model.to_namespace(namespace=np), representation=ProbabilisticCircuit
     )
     assert circuit.is_decomposable()
-    target_marginal = circuit.marginal(SortedSet([target]))
+    target_marginal = circuit.marginal(variables=SortedSet([target]))
     total = sum(
         target_marginal.probability_of_simple_event(
-            SimpleEvent.from_data({target: element})
+            event=SimpleEvent.from_data({target: element})
         )
         for element in target.domain
     )

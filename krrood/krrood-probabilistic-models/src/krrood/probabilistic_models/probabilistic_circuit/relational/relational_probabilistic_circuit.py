@@ -238,7 +238,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         groundings: dict[Hashable, tuple[CircuitType, str]] = {}
         result = []
         for index, part in enumerate(parts):
-            prefix = self._prefix_for_part(part, index)
+            prefix = self._prefix_for_part(part=part, index=index)
             shape = self.query_shape_of_part(part=part)
             if shape not in groundings:
                 groundings[shape] = (ground(part), prefix)
@@ -571,9 +571,11 @@ class RelationalProbabilisticCircuit:
         for part_table in part_tables:
             part_class_template = RelationalProbabilisticCircuit(
                 learning_method=copy.deepcopy(
-                    self.part_learning_methods.method_of_path(relation_name)
+                    self.part_learning_methods.method_of_path(path=relation_name)
                 ),
-                part_learning_methods=self.part_learning_methods.of_part(relation_name),
+                part_learning_methods=self.part_learning_methods.of_part(
+                    part=relation_name
+                ),
             )
             part_class_template.fit(
                 instances=part_table.part_instances,
@@ -595,7 +597,7 @@ class RelationalProbabilisticCircuit:
         )
 
     @staticmethod
-    def _class_of(instances: list[Any], class_: type | None) -> type:
+    def _class_of(*, instances: list[Any], class_: type | None) -> type:
         """
         :param instances: Training instances.
         :param class_: The class the circuit models, or ``None`` for the lowest common
@@ -641,7 +643,7 @@ class RelationalProbabilisticCircuit:
             share no superclass but ``object``.
         :raises InstanceNotOfClassError: If an instance is not of ``class_``.
         """
-        self.class_ = self._class_of(instances, class_)
+        self.class_ = self._class_of(instances=instances, class_=class_)
         self.feature_extractor = FeatureExtractor.from_instances(instances=instances)
         relations = ExchangeableRelation.relations_holding_parts(
             owner_class=self.class_, instances=instances
@@ -654,7 +656,7 @@ class RelationalProbabilisticCircuit:
         )
         variables = infer_variables_from_dataframe(class_dataframe)
         self.class_probabilistic_circuit = self.learning_method.fit(
-            class_dataframe, variables
+            data=class_dataframe, variables=variables
         )
         self.schema_information = get_dao_schema(
             get_data_access_object_class(type(instances[0]))
@@ -697,6 +699,7 @@ class RelationalProbabilisticCircuit:
 
     def ground(
         self,
+        *,
         query: Match,
         grounding_mode: GroundingMode = GroundingMode.SAMPLED,
     ) -> GroundableCircuit:
@@ -712,10 +715,10 @@ class RelationalProbabilisticCircuit:
         :return: A circuit over all variables implied by the query.
         :raises CircuitNotFittedError: If ``ground`` is called before ``fit``.
         """
-        return self.grounding(grounding_mode).ground(query)
+        return self.grounding(grounding_mode=grounding_mode).ground(query=query)
 
     def grounding(
-        self, grounding_mode: GroundingMode = GroundingMode.SAMPLED
+        self, *, grounding_mode: GroundingMode = GroundingMode.SAMPLED
     ) -> RelationalGrounding:
         """
         :param grounding_mode: How to treat aggregation latents a query leaves

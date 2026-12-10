@@ -69,17 +69,21 @@ def circuit_writing_one_range_two_ways(
         )
 
     mixed_ranges = SumUnit(probabilistic_circuit=circuit)
-    mixed_ranges.add_subcircuit(uniform(cause, 0, 1), math.log(0.5))
-    mixed_ranges.add_subcircuit(uniform(cause, 2, 3), math.log(0.5))
+    mixed_ranges.add_subcircuit(
+        subcircuit=uniform(cause, 0, 1), log_weight=math.log(0.5)
+    )
+    mixed_ranges.add_subcircuit(
+        subcircuit=uniform(cause, 2, 3), log_weight=math.log(0.5)
+    )
     union_branch = ProductUnit(probabilistic_circuit=circuit)
-    union_branch.add_subcircuit(mixed_ranges)
-    union_branch.add_subcircuit(uniform(effect, 0, 1))
+    union_branch.add_subcircuit(subcircuit=mixed_ranges)
+    union_branch.add_subcircuit(subcircuit=uniform(effect, 0, 1))
     single_branch = ProductUnit(probabilistic_circuit=circuit)
-    single_branch.add_subcircuit(uniform(cause, 0, 1))
-    single_branch.add_subcircuit(uniform(effect, 5, 6))
+    single_branch.add_subcircuit(subcircuit=uniform(cause, 0, 1))
+    single_branch.add_subcircuit(subcircuit=uniform(effect, 5, 6))
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(union_branch, math.log(0.5))
-    root.add_subcircuit(single_branch, math.log(0.5))
+    root.add_subcircuit(subcircuit=union_branch, log_weight=math.log(0.5))
+    root.add_subcircuit(subcircuit=single_branch, log_weight=math.log(0.5))
     return circuit
 
 
@@ -93,12 +97,14 @@ def regions(
     The regions the causal circuit splits that cause into.
     """
     causal_circuit = CausalCircuit.from_probabilistic_circuit(
-        circuit_writing_one_range_two_ways,
-        MarginalDeterminismTreeNode.from_variable_order([cause]),
-        [cause],
-        [effect],
+        circuit=circuit_writing_one_range_two_ways,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[cause]
+        ),
+        causal_variables=[cause],
+        effect_variables=[effect],
     )
-    return tuple(causal_circuit._extract_disjoint_regions_for_variable(cause))
+    return tuple(causal_circuit._extract_disjoint_regions_for_variable(variable=cause))
 
 
 # %% one region per range, however the support writes it
@@ -169,7 +175,7 @@ def two_equally_weighted_regions(
         branch = ProductUnit(probabilistic_circuit=circuit)
         for variable in (cause, effect):
             branch.add_subcircuit(
-                leaf(
+                subcircuit=leaf(
                     UniformDistribution(
                         variable=variable,
                         interval=closed(lower, lower + 1.0).simple_sets[0],
@@ -177,12 +183,14 @@ def two_equally_weighted_regions(
                     circuit,
                 )
             )
-        root.add_subcircuit(branch, math.log(0.5))
+        root.add_subcircuit(subcircuit=branch, log_weight=math.log(0.5))
     return CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([cause]),
-        [cause],
-        [effect],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[cause]
+        ),
+        causal_variables=[cause],
+        effect_variables=[effect],
     )
 
 
@@ -208,7 +216,9 @@ def test_the_regions_come_in_the_order_of_their_values(
     circuit = two_equally_weighted_regions.probabilistic_circuit
     reversed_support = SupportListedInReverse(support=circuit.support)
     monkeypatch.setattr(type(circuit), "support", property(lambda _: reversed_support))
-    regions = two_equally_weighted_regions._extract_disjoint_regions_for_variable(cause)
+    regions = two_equally_weighted_regions._extract_disjoint_regions_for_variable(
+        variable=cause
+    )
     values = values_of(regions, cause)
     assert values == sorted(values)
 
@@ -216,9 +226,13 @@ def test_the_regions_come_in_the_order_of_their_values(
 def test_the_best_of_two_equally_good_regions_is_the_first_one(
     two_equally_weighted_regions: CausalCircuit, cause: Continuous, effect: Continuous
 ) -> None:
-    interventional = two_equally_weighted_regions.backdoor_adjustment(cause, effect)
-    best = two_equally_weighted_regions._best_disjoint_region(cause, interventional)
+    interventional = two_equally_weighted_regions.backdoor_adjustment(
+        cause_variable=cause, effect_variable=effect
+    )
+    best = two_equally_weighted_regions._best_disjoint_region(
+        variable=cause, interventional_circuit=interventional
+    )
     [first, _] = two_equally_weighted_regions._extract_disjoint_regions_for_variable(
-        cause
+        variable=cause
     )
     assert best == first.event

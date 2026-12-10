@@ -136,11 +136,11 @@ def test_expected_edge_counts_of_the_root_add_up_to_the_number_of_rows(
     add up to the number of rows, and no count is negative.
     """
     rows = bits.rows()
-    placed = hidden_chow_liu_tree.to_namespace(jnp)
+    placed = hidden_chow_liu_tree.to_namespace(namespace=jnp)
 
     counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
-        data=jnp.asarray(placed.encoded(rows)),
+        data=jnp.asarray(placed.encoded(events=rows)),
         mini_batches=MiniBatches(batch_size=128),
     )
 
@@ -165,21 +165,21 @@ def test_expected_edge_counts_are_the_same_with_torch_as_with_jax(
         "krrood.probabilistic_models.learning.parameters.expectation_maximization.torch_expectation_maximization"
     )
     rows = bits.rows()
-    on_jax = hidden_chow_liu_tree.to_namespace(jnp)
+    on_jax = hidden_chow_liu_tree.to_namespace(namespace=jnp)
     on_torch = hidden_chow_liu_tree.to_namespace(
-        array_namespace(torch.zeros(0)), floating_point_type=torch.float64
+        namespace=array_namespace(torch.zeros(0)), floating_point_type=torch.float64
     )
 
     jax_counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=on_jax.root),
-        data=jnp.asarray(on_jax.encoded(rows)),
+        data=jnp.asarray(on_jax.encoded(events=rows)),
         mini_batches=MiniBatches(batch_size=128),
     )
     torch_counts = ExpectedEdgeCounts.from_rows(
         learning=torch_expectation_maximization.TorchExpectationMaximization(
             layer=on_torch.root
         ),
-        data=torch.asarray(on_torch.encoded(rows), dtype=torch.float64),
+        data=torch.asarray(on_torch.encoded(events=rows), dtype=torch.float64),
         mini_batches=MiniBatches(batch_size=128),
     )
 
@@ -196,11 +196,11 @@ def test_expected_edge_counts_into_a_sum_unit_add_up_to_the_count_out_of_its_edg
     The rows into the units of a mixture are the rows out of their edges: the expected
     counts of the edges of each mixture below the root add up to the number of rows.
     """
-    placed = hidden_chow_liu_tree.to_namespace(jnp)
+    placed = hidden_chow_liu_tree.to_namespace(namespace=jnp)
 
     counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
-        data=jnp.asarray(placed.encoded(bits.rows())),
+        data=jnp.asarray(placed.encoded(events=bits.rows())),
         mini_batches=MiniBatches(),
     )
 
@@ -578,7 +578,7 @@ def test_pruning_and_growing_a_trained_hidden_chow_liu_tree_gives_a_normalized_c
         circuit=trained, relearning=relearning
     )
 
-    host = run.circuit.to_namespace(np)
+    host = run.circuit.to_namespace(namespace=np)
     assert run.validation_log_likelihoods[0] == relearning.validation_log_likelihood(
         circuit=trained
     )

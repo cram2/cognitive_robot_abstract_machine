@@ -20,6 +20,7 @@ from .home_widget import HomeWidget
 from .query_widget import QueryWidget
 from .posterior_widget import PosteriorWidget
 from .mode_widget import ModeWidget
+from krrood.patterns.called_positionally import called_positionally
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 
@@ -148,6 +149,7 @@ class MainWindow(QMainWindow):
         self.central_stack.addWidget(self.posterior_widget)
         self.central_stack.addWidget(self.mode_widget)
 
+    @called_positionally
     def on_page_changed(self, index: int):
         """
         Updates the toolbar when the page changes.
@@ -173,7 +175,7 @@ class MainWindow(QMainWindow):
         if file_dialog.exec():
             file_paths = file_dialog.selectedFiles()
             if file_paths:
-                self.controller.load_model_from_json_file(file_paths[0])
+                self.controller.load_model_from_json_file(file_path=file_paths[0])
                 self.refresh_widgets()
 
     def refresh_widgets(self):

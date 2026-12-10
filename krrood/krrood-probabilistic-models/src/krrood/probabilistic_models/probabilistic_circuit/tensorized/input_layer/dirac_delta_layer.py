@@ -140,7 +140,7 @@ class DiracDeltaLayer(AbstractContinuousLayer):
         )
 
     def log_likelihood_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         hit = (
             self.namespace.abs(self.float_column(values=values) - self.location)
@@ -152,7 +152,7 @@ class DiracDeltaLayer(AbstractContinuousLayer):
             )
 
     def cumulative_distribution_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         reached = self.float_column(values=values) >= self.location - self.tolerance
         return self.namespace.astype(reached, self.floating_point_type)
@@ -185,7 +185,7 @@ class DiracDeltaLayer(AbstractContinuousLayer):
     ) -> type[Layer]:
         return self.__class__
 
-    def contains(self, assignment: Interval) -> NodeMask:
+    def contains(self, *, assignment: Interval) -> NodeMask:
         """
         :param assignment: The assignment of the variable of this layer.
         :return: Whether the assignment reaches the mass of every node, up to
@@ -222,7 +222,9 @@ class DiracDeltaLayer(AbstractContinuousLayer):
         """
         return LayerWithLogProbabilities(
             layer=copy.deepcopy(self),
-            log_probabilities=np.where(self.contains(assignment), 0.0, -np.inf),
+            log_probabilities=np.where(
+                self.contains(assignment=assignment), 0.0, -np.inf
+            ),
         )
 
     @memoized
@@ -243,11 +245,14 @@ class DiracDeltaLayer(AbstractContinuousLayer):
                 event=event, variables=variables
             )
         return self.namespace.astype(
-            self.contains(event[variables[self.variable]]), self.floating_point_type
+            self.contains(assignment=event[variables[self.variable]]),
+            self.floating_point_type,
         )
 
     def log_conditional_of_value(self, *, value: float) -> LayerWithLogProbabilities:
-        log_likelihood = self.log_likelihood_of_nodes_from_column(np.array([value]))[0]
+        log_likelihood = self.log_likelihood_of_nodes_from_column(
+            values=np.array([value])
+        )[0]
         conditioned = self.__class__(
             node_variables=self.node_variables.copy(),
             location=np.full(self.number_of_nodes, float(value)),

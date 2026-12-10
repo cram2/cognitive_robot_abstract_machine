@@ -44,7 +44,7 @@ Let us see what happens:
 
 ```{code-cell} ipython3
 evidence = SimpleEvent.from_data({variable: closed(0.5, 2)}).as_composite_set()
-conditional_distribution = distribution.truncated(evidence).distribution
+conditional_distribution = distribution.truncated(event=evidence).distribution
 
 fig = go.Figure(conditional_distribution.plot())
 fig.update_layout(title="Normal Distribution", xaxis_title=distribution.variable.name)
@@ -66,7 +66,7 @@ Gaussian, where the variance is small compared to the squared mean.
 ```{code-cell} ipython3
 from krrood.random_events.product_algebra import VariableMap
 
-mean = conditional_distribution.moment(VariableMap({variable: 1}), VariableMap({variable: 0}))[variable]
-variance = conditional_distribution.moment(VariableMap({variable: 2}), VariableMap({variable: mean}))[variable]
+mean = conditional_distribution.moment(order=VariableMap({variable: 1}), center=VariableMap({variable: 0}))[variable]
+variance = conditional_distribution.moment(order=VariableMap({variable: 2}), center=VariableMap({variable: mean}))[variable]
 mean, variance
 ```

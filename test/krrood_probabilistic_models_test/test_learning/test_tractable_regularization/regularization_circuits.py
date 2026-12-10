@@ -114,7 +114,7 @@ class SharedProductsCase:
                 log_probabilities=namespace.asarray(np.log(self.flag_probabilities))
             ),
         )
-        return ProductLayer.node_wise_product_of([letter, flag])
+        return ProductLayer.node_wise_product_of(child_layers=[letter, flag])
 
     def circuit(
         self,
@@ -129,26 +129,26 @@ class SharedProductsCase:
         :return: The circuit.
         """
         products = self.products(namespace=namespace)
-        products.store_edges_as(edge_matrix_type)
+        products.store_edges_as(edge_matrix_type=edge_matrix_type)
         mixtures = SumLayer.from_entries(
-            [products],
-            SparseEntries(
+            child_layers=[products],
+            log_weights=SparseEntries(
                 data=namespace.asarray(np.log(np.ravel(self.mixture_weights))),
                 rows=np.array([0, 0, 1, 1]),
                 columns=np.array([0, 1, 0, 1]),
             ),
-            2,
-            edge_matrix_type,
+            number_of_nodes=2,
+            edge_matrix_type=edge_matrix_type,
         )
         root = SumLayer.from_entries(
-            [mixtures, products],
-            SparseEntries(
+            child_layers=[mixtures, products],
+            log_weights=SparseEntries(
                 data=namespace.asarray(np.log(self.root_weights)),
                 rows=np.zeros(3, dtype=np.int64),
                 columns=np.array([0, 1, 3]),
             ),
-            1,
-            edge_matrix_type,
+            number_of_nodes=1,
+            edge_matrix_type=edge_matrix_type,
         )
         return LayeredProbabilisticCircuit(variables=self.variables, root=root)
 

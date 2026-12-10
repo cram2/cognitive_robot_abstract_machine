@@ -42,7 +42,7 @@ class CircuitRepresentations:
     """
 
     def converters_between(
-        self, circuit_type: type, representation: type
+        self, *, circuit_type: type, representation: type
     ) -> list[type[Converter]]:
         """
         :param circuit_type: The representation to convert from. A subclass of a
@@ -69,7 +69,7 @@ class CircuitRepresentations:
         )
 
     def convert(
-        self, circuit: Any, representation: type[Representation]
+        self, *, circuit: Any, representation: type[Representation]
     ) -> Representation:
         """
         :param circuit: A circuit in any representation.
@@ -77,6 +77,8 @@ class CircuitRepresentations:
         :return: The circuit in that representation, the circuit itself if it already
             has it.
         """
-        for converter in self.converters_between(type(circuit), representation):
-            circuit = converter.convert(circuit)
+        for converter in self.converters_between(
+            circuit_type=type(circuit), representation=representation
+        ):
+            circuit = converter.convert(data=circuit)
         return circuit

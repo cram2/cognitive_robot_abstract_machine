@@ -208,7 +208,7 @@ class ModeWidget(QWidget):
         var_widget.changed.connect(self.update_variable_options)
         var_widget.removed.connect(
             lambda variable_widget=var_widget: self.remove_evidence_row(
-                variable_widget, variable_widget
+                row_widget=variable_widget, var_widget=variable_widget
             )
         )
         self.evidence_widgets.append(var_widget)
@@ -216,7 +216,7 @@ class ModeWidget(QWidget):
         self.update_variable_options()
 
     def remove_evidence_row(
-        self, row_widget: QWidget, var_widget: VariableConstraintWidget
+        self, *, row_widget: QWidget, var_widget: VariableConstraintWidget
     ):
         self.evidence_widgets.remove(var_widget)
         row_widget.deleteLater()
@@ -232,7 +232,7 @@ class ModeWidget(QWidget):
             if w.variable_combo.currentData() is not None
         }
         for w in self.evidence_widgets:
-            w.update_available_variables(selected_vars)
+            w.update_available_variables(excluded_variables=selected_vars)
 
     def build_evidence_event(self) -> Event:
         simple_event = SimpleEvent.from_data()
@@ -257,7 +257,7 @@ class ModeWidget(QWidget):
             return
 
         evidence_event = self.build_evidence_event()
-        result = self.controller.calculate_mode(evidence_event)
+        result = self.controller.calculate_mode(evidence=evidence_event)
 
         if result is None:
             self.mode_info_label.setText("Unsatisfiable")
@@ -283,7 +283,7 @@ class ModeWidget(QWidget):
         self.prev_button.setEnabled(self.current_mode_index > 0)
         self.next_button.setEnabled(self.current_mode_index < len(self.modes) - 1)
 
-        self.display_mode(self.modes[self.current_mode_index])
+        self.display_mode(simple_event=self.modes[self.current_mode_index])
 
     def clear_mode_details(self):
         while self.mode_details_layout.count():
@@ -292,7 +292,7 @@ class ModeWidget(QWidget):
             if widget:
                 widget.deleteLater()
 
-    def display_mode(self, simple_event: SimpleEvent):
+    def display_mode(self, *, simple_event: SimpleEvent):
         self.clear_mode_details()
 
         # Display each variable and its restriction
@@ -315,8 +315,8 @@ class ModeWidget(QWidget):
             display_widget = VariableConstraintWidget(
                 variables=self.controller.model.variables, priors=self.controller.priors
             )
-            display_widget.set_constraint(var, restriction)
-            display_widget.set_read_only(True)  # Make it read-only
+            display_widget.set_constraint(variable=var, constraint=restriction)
+            display_widget.set_read_only(read_only=True)  # Make it read-only
             row_layout.addWidget(display_widget)
 
             self.mode_details_layout.addWidget(row)

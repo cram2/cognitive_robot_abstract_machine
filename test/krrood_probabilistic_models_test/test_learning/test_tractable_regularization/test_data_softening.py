@@ -131,7 +131,7 @@ def test_a_layer_with_a_sparse_table_is_refused():
     """
     layer = letter_layer(
         namespace=np, probabilities=np.array([[0.2, 0.3, 0.5]])
-    ).stored_as(SparseProbabilityTable)
+    ).stored_as(table_type=SparseProbabilityTable)
     with pytest.raises(UnsupportedSofteningLayerError):
         DataSoftening(keep_probability=0.9).softened_root(root=layer)
 

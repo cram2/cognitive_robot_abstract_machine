@@ -42,9 +42,9 @@ def main() -> None:
     np.random.seed(0)
     host = MixtureOfProductsCase(
         x=Continuous(name="x"), y=Continuous(name="y")
-    ).circuit(np, BlockEdgeMatrix)
-    circuit = host.to_namespace(jnp)
-    data = jnp.asarray(host.sample(450))
+    ).circuit(namespace=np, edge_matrix_type=BlockEdgeMatrix)
+    circuit = host.to_namespace(namespace=jnp)
+    data = jnp.asarray(host.sample(amount=450))
     training = JaxExpectationMaximization(
         layer=circuit.root, batches_per_update=1, step_size=0.5
     ).start_training(

@@ -123,9 +123,9 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         self, *, index: int, variables: SortedSet
     ) -> TruncatedMultivariateGaussianDistribution:
         return TruncatedMultivariateGaussianDistribution(
-            untruncated=self.untruncated_distribution(index, variables),
+            untruncated=self.untruncated_distribution(index=index, variables=variables),
             box=self.hyperrectangles.simple_event_of(
-                index, self.scope_variables(variables)
+                index=index, variables=self.scope_variables(variables=variables)
             ),
             burn_in_period_length=self.burn_in_period_length,
             moment_integration=self.moment_integration,
@@ -143,16 +143,21 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         :param distributions: Truncated Gaussians over the same variables, in any order.
         :return: The layer with one node per distribution.
         """
-        scope = cls.scope_of(variables, distributions[0].untruncated)
+        scope = cls.scope_of(
+            variables=variables, distribution=distributions[0].untruncated
+        )
         scope_variables = [variables[index] for index in scope]
         untruncated = MultivariateGaussianArray.from_distributions(
-            [distribution.untruncated for distribution in distributions],
-            scope_variables,
+            distributions=[distribution.untruncated for distribution in distributions],
+            variables=scope_variables,
         )
         hyperrectangles = HyperrectangleArray.stack(
-            [
+            hyperrectangles=[
                 HyperrectangleArray.of_simple_intervals(
-                    [distribution.interval_of(variable) for variable in scope_variables]
+                    intervals=[
+                        distribution.interval_of(variable=variable)
+                        for variable in scope_variables
+                    ]
                 )
                 for distribution in distributions
             ]
@@ -169,7 +174,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             moment_integration=distributions[0].moment_integration,
         )
 
-    def with_nodes(self, indices: NodeSelection) -> Self:
+    def with_nodes(self, *, indices: NodeSelection) -> Self:
         """
         :param indices: A mask or index array over the nodes.
         :return: A layer of only those nodes.
@@ -178,13 +183,13 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             self,
             scope=self.scope.copy(),
             mean=self.mean[indices],
-            covariance=self.covariance.select(indices),
-            hyperrectangles=self.hyperrectangles.select(indices),
+            covariance=self.covariance.select(indices=indices),
+            hyperrectangles=self.hyperrectangles.select(indices=indices),
             log_normalizing_constant=self.log_normalizing_constant[indices],
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
-        return self.with_nodes(mask)
+        return self.with_nodes(indices=mask)
 
     @classmethod
     def concatenate(cls, *, layers: list[Self]) -> Self:
@@ -193,10 +198,10 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             scope=layers[0].scope.copy(),
             mean=np.concatenate([layer.mean for layer in layers]),
             covariance=CovarianceArray.concatenate(
-                [layer.covariance for layer in layers]
+                arrays=[layer.covariance for layer in layers]
             ),
             hyperrectangles=HyperrectangleArray.concatenate(
-                [layer.hyperrectangles for layer in layers]
+                arrays=[layer.hyperrectangles for layer in layers]
             ),
             log_normalizing_constant=np.concatenate(
                 [layer.log_normalizing_constant for layer in layers]
@@ -227,10 +232,10 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        values = self.values_of_scope(events)
+        values = self.values_of_scope(events=events)
         return np.where(
-            self.hyperrectangles.contains(values),
-            self.untruncated_gaussians.log_density(values)
+            self.hyperrectangles.contains(values=values),
+            self.untruncated_gaussians.log_density(values=values)
             - self.log_normalizing_constant,
             -np.inf,
         )
@@ -240,7 +245,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
         # the probability of the part of the hyperrectangle below the point
-        values = self.values_of_scope(events)
+        values = self.values_of_scope(events=events)
         lower, upper = self.hyperrectangles.lower, self.hyperrectangles.upper
         result = np.zeros((len(values), self.number_of_nodes))
         for node in range(self.number_of_nodes):
@@ -267,9 +272,13 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         untruncated = sum(
             (
                 self.untruncated_gaussians.probability_of_hyperrectangles(
-                    self.hyperrectangles.intersection_with(hyperrectangle)
+                    hyperrectangles=self.hyperrectangles.intersection_with(
+                        other=hyperrectangle
+                    )
                 )
-                for hyperrectangle in self.hyperrectangles_of(event, variables)
+                for hyperrectangle in self.hyperrectangles_of(
+                    event=event, variables=variables
+                )
             ),
             np.zeros(self.number_of_nodes),
         )
@@ -277,7 +286,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
 
     @memoized
     def log_mode_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> tuple[list[Event], NodeValues]:
         modes = [
             distribution.log_mode()
@@ -290,6 +299,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
     @memoized
     def moment_of_nodes(
         self,
+        *,
         query: MomentQuery,
         variables: SortedSet,
         cache: QueryCache | None = None,
@@ -303,12 +313,12 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         for node, distribution in enumerate(
             self.node_distributions(variables=variables)
         ):
-            moments = distribution.moment(order, center)
+            moments = distribution.moment(order=order, center=center)
             for index in requested:
                 result[node, index] = moments[variables[index]]
         return result
 
-    def samples_of_nodes(self, nodes: NodeIndices) -> SampleScopeValues:
+    def samples_of_nodes(self, *, nodes: NodeIndices) -> SampleScopeValues:
         # Gibbs sampling, all chains at once: every sweep draws each variable from its
         # Gaussian given the others, confined to its interval (scipy's truncnorm). Every
         # chain starts at the mean of its node moved into the hyperrectangle. The
@@ -346,18 +356,20 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
     # %% structural
 
     def type_of_layer_truncated_to_hyperrectangle(
-        self, hyperrectangle: HyperrectangleArray
+        self, *, hyperrectangle: HyperrectangleArray
     ) -> type[Layer]:
         return TruncatedMultivariateGaussianLayer
 
     def log_truncated_of_hyperrectangle(
-        self, hyperrectangle: HyperrectangleArray
+        self, *, hyperrectangle: HyperrectangleArray
     ) -> LayerWithLogProbabilities:
         # every node keeps its Gaussian, confined to the intersection of the two
         # hyperrectangles
-        intersection = self.hyperrectangles.intersection_with(hyperrectangle)
+        intersection = self.hyperrectangles.intersection_with(other=hyperrectangle)
         log_normalizing_constant = (
-            self.untruncated_gaussians.log_probability_of_hyperrectangles(intersection)
+            self.untruncated_gaussians.log_probability_of_hyperrectangles(
+                hyperrectangles=intersection
+            )
         )
         alive = np.isfinite(log_normalizing_constant)
 
@@ -389,13 +401,17 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         )
 
     def log_conditional_of_values(
-        self, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
+        self, *, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
     ) -> LayerWithLogProbabilities:
         # the Gaussian conditional of every node, confined to the slice its
         # hyperrectangle makes at the values
-        inside = self.hyperrectangles.over(fixed).contains(values[None, :])[0]
+        inside = self.hyperrectangles.over(positions=fixed).contains(
+            values=values[None, :]
+        )[0]
         gaussians = self.untruncated_gaussians
-        log_density = gaussians.marginal(fixed).log_density(values[None, :])[0]
+        log_density = gaussians.marginal(positions=fixed).log_density(
+            values=values[None, :]
+        )[0]
         if len(free) == 0:
             return LayerWithLogProbabilities(
                 layer=copy.deepcopy(self),
@@ -404,10 +420,10 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
                 ),
             )
 
-        conditionals = gaussians.conditional(fixed, free, values)
-        slices = self.hyperrectangles.over(free)
+        conditionals = gaussians.conditional(fixed=fixed, free=free, values=values)
+        slices = self.hyperrectangles.over(positions=free)
         log_probability_of_slice = conditionals.log_probability_of_hyperrectangles(
-            slices
+            hyperrectangles=slices
         )
         alive = inside & np.isfinite(log_probability_of_slice)
         conditioned = dataclasses.replace(
@@ -427,14 +443,14 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             ),
         )
 
-    def marginal_over(self, positions: NodeIndices) -> Layer:
+    def marginal_over(self, *, positions: NodeIndices) -> Layer:
         # the marginal of a Gaussian confined to a hyperrectangle is not a Gaussian
         # confined to a hyperrectangle
         raise NoClosedFormError(asked_type=type(self), query=type(self).marginal)
 
-    def reorder_scope(self, order: NodeIndices):
-        super().reorder_scope(order)
-        self.hyperrectangles = self.hyperrectangles.over(order)
+    def reorder_scope(self, *, order: NodeIndices):
+        super().reorder_scope(order=order)
+        self.hyperrectangles = self.hyperrectangles.over(positions=order)
 
     def apply_translation_own(self, *, translation: VariableValues) -> None:
         """
@@ -442,7 +458,9 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         boxes too.
         """
         super().apply_translation_own(translation=translation)
-        self.hyperrectangles = self.hyperrectangles.translated(translation[self.scope])
+        self.hyperrectangles = self.hyperrectangles.translated(
+            offsets=translation[self.scope]
+        )
 
     def apply_scaling_own(self, *, scaling: VariableValues) -> None:
         """
@@ -450,5 +468,5 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         boxes too.
         """
         super().apply_scaling_own(scaling=scaling)
-        self.hyperrectangles = self.hyperrectangles.scaled(scaling[self.scope])
+        self.hyperrectangles = self.hyperrectangles.scaled(factors=scaling[self.scope])
         # the hyperrectangle scales with the Gaussian, so its probability stays the same

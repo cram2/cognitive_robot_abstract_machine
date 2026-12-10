@@ -85,20 +85,27 @@ class StepMixModel(GaussianMixtureLearningMethod):
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:
-        variables = self._variables(data, variables)
+        variables = self._variables(data=data, variables=variables)
         continuous = [
             variable for variable in variables if isinstance(variable, Continuous)
         ]
         discrete = [
             variable for variable in variables if not isinstance(variable, Continuous)
         ]
-        columns = [self._continuous_values(data, continuous)] if continuous else []
+        columns = (
+            [self._continuous_values(data=data, continuous=continuous)]
+            if continuous
+            else []
+        )
         outcomes = []
         for variable in discrete:
-            codes, keys = self._outcome_codes(variable, data[variable.name])
+            codes, keys = self._outcome_codes(
+                variable=variable, values=data[variable.name]
+            )
             columns.append(codes.reshape(-1, 1))
             outcomes.append(keys)
 
@@ -124,7 +131,9 @@ class StepMixModel(GaussianMixtureLearningMethod):
         discrete_distributions = [
             [
                 self._distribution(
-                    block.variable, fitted[block.name]["pis"][component], keys
+                    variable=block.variable,
+                    probabilities=fitted[block.name]["pis"][component],
+                    keys=keys,
                 )
                 for block, keys in zip(measurement.categorical, outcomes)
             ]
@@ -132,17 +141,17 @@ class StepMixModel(GaussianMixtureLearningMethod):
         ]
         gaussian = fitted[measurement.gaussian.name] if continuous else {}
         return self._circuit(
-            self.covariance_type,
-            continuous,
-            parameters["weights"],
-            gaussian.get("means"),
-            gaussian.get("covariances"),
-            discrete_distributions,
+            covariance_type=self.covariance_type,
+            continuous=continuous,
+            weights=parameters["weights"],
+            means=gaussian.get("means"),
+            covariances=gaussian.get("covariances"),
+            discrete_distributions=discrete_distributions,
         )
 
     @staticmethod
     def _outcome_codes(
-        variable: Symbolic | Integer, values: pd.Series
+        *, variable: Symbolic | Integer, values: pd.Series
     ) -> tuple[npt.NDArray, list[Any]]:
         """
         :return: The code ``0, 1, ...`` of every row's outcome, which StepMix reads,
@@ -159,6 +168,7 @@ class StepMixModel(GaussianMixtureLearningMethod):
 
     def _distribution(
         self,
+        *,
         variable: Symbolic | Integer,
         probabilities: npt.NDArray,
         keys: list[Any],

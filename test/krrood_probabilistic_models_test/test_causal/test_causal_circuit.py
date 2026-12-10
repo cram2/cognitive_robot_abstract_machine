@@ -51,10 +51,12 @@ def causal_circuit_of(
         of the causes.
     """
     return CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order(causes),
-        causes,
-        effects,
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=causes
+        ),
+        causal_variables=causes,
+        effect_variables=effects,
     )
 
 
@@ -69,7 +71,7 @@ def interval_probability(
         .as_composite_set()
         .fill_missing_variables_pure(variables=circuit.variables)
     )
-    return float(circuit.probability(event))
+    return float(circuit.probability(event=event))
 
 
 def value_probability(
@@ -78,7 +80,7 @@ def value_probability(
     """
     :return: P(variable == value) from circuit.
     """
-    return float(circuit.probability(value_event(circuit, variable, value)))
+    return float(circuit.probability(event=value_event(circuit, variable, value)))
 
 
 def value_event(
@@ -120,10 +122,10 @@ def test_a_node_with_children_is_no_leaf(two_level_tree):
 
 
 def test_the_shallowest_node_querying_a_variable_is_found(two_level_tree, x, y):
-    assert two_level_tree.find_node_for_variable(x) is two_level_tree
-    found = two_level_tree.find_node_for_variable(y)
+    assert two_level_tree.find_node_for_variable(variable=x) is two_level_tree
+    found = two_level_tree.find_node_for_variable(variable=y)
     assert y in found.query_set
-    assert two_level_tree.find_node_for_variable(Continuous(name="z")) is None
+    assert two_level_tree.find_node_for_variable(variable=Continuous(name="z")) is None
 
 
 def test_all_query_sets_are_listed_in_preorder(two_level_tree, x, y):
@@ -137,15 +139,17 @@ def test_an_empty_query_set_is_not_listed(x):
 
 def test_the_root_of_a_variable_order_queries_its_first_variable(x, y, z):
     assert MarginalDeterminismTreeNode.from_variable_order(
-        [x, y, z], causal_priority_order=[z, x, y]
+        causal_variables=[x, y, z], causal_priority_order=[z, x, y]
     ).query_set == {z}
-    assert MarginalDeterminismTreeNode.from_variable_order([x, y]).query_set == {x}
+    assert MarginalDeterminismTreeNode.from_variable_order(
+        causal_variables=[x, y]
+    ).query_set == {x}
 
 
 @pytest.mark.parametrize("number_of_causes", [3, 5])
 def test_every_cause_and_no_effect_is_queried(number_of_causes):
     causes = [Continuous(name=f"x{index}") for index in range(number_of_causes)]
-    root = MarginalDeterminismTreeNode.from_variable_order(causes)
+    root = MarginalDeterminismTreeNode.from_variable_order(causal_variables=causes)
     queried = set().union(*root.all_query_sets())
     assert queried == set(causes)
     assert not root.is_leaf
@@ -225,10 +229,12 @@ def test_a_query_variable_absent_from_the_circuit_is_a_named_violation():
     circuit, x, y = independent_circuit()
     ghost = Continuous(name="ghost")
     causal_circuit = CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode(variables={x, ghost}, query_set={ghost}),
-        [x],
-        [y],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode(
+            variables={x, ghost}, query_set={ghost}
+        ),
+        causal_variables=[x],
+        effect_variables=[y],
     )
     with pytest.raises(SupportDeterminismVerificationResult) as raised:
         causal_circuit.verify_support_determinism()
@@ -264,7 +270,7 @@ def test_fewer_than_two_children_do_not_split(x, number_of_children):
     children = [
         SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set()
     ] * number_of_children
-    assert not CausalCircuit._components_split_on_variable(children)
+    assert not CausalCircuit._components_split_on_variable(component_supports=children)
 
 
 # %% backdoor adjustment
@@ -299,13 +305,17 @@ def test_a_variable_in_an_unregistered_role_is_refused(
     causal_circuit, *variables = independent_causal_circuit
     variable = variables[variable_index]
     with pytest.raises(UnregisteredVariableError):
-        causal_circuit.backdoor_adjustment(variable, variable, [])
+        causal_circuit.backdoor_adjustment(
+            cause_variable=variable, effect_variable=variable, adjustment_variables=[]
+        )
 
 
 def test_the_default_adjustment_is_empty(independent_causal_circuit):
     causal_circuit, x, y = independent_causal_circuit
-    explicit = causal_circuit.backdoor_adjustment(x, y, [])
-    default = causal_circuit.backdoor_adjustment(x, y)
+    explicit = causal_circuit.backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[]
+    )
+    default = causal_circuit.backdoor_adjustment(cause_variable=x, effect_variable=y)
     assert interval_probability(explicit, y, 0, 1) == pytest.approx(
         interval_probability(default, y, 0, 1), abs=1e-6
     )
@@ -328,7 +338,9 @@ def test_the_interventional_distribution_integrates_to_one(
     causes, effect = variables[:number_of_causes], variables[number_of_causes]
     adjustment = variables[number_of_causes + 1 :] if adjust else []
     interventional = causal_circuit_of(circuit, causes, [effect]).backdoor_adjustment(
-        causes[0], effect, adjustment
+        cause_variable=causes[0],
+        effect_variable=effect,
+        adjustment_variables=adjustment,
     )
     assert interval_probability(interventional, effect, 0, upper) == pytest.approx(
         1.0, abs=0.01
@@ -339,7 +351,9 @@ def test_intervening_on_an_independent_cause_keeps_the_marginal_of_the_effect(
     independent_causal_circuit,
 ):
     causal_circuit, x, y = independent_causal_circuit
-    interventional = causal_circuit.backdoor_adjustment(x, y, [])
+    interventional = causal_circuit.backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[]
+    )
     assert interval_probability(
         causal_circuit.probabilistic_circuit, y, 0, 1
     ) == pytest.approx(0.5, abs=0.01)
@@ -351,7 +365,9 @@ def test_a_value_outside_the_support_has_no_interventional_probability(
     independent_causal_circuit, variable_index
 ):
     causal_circuit, x, y = independent_causal_circuit
-    interventional = causal_circuit.backdoor_adjustment(x, y, [])
+    interventional = causal_circuit.backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[]
+    )
     variable = (x, y)[variable_index]
     assert interval_probability(interventional, variable, 5, 6) == pytest.approx(
         0.0, abs=1e-6
@@ -362,7 +378,9 @@ def test_the_effect_regions_of_a_correlated_circuit_hold_all_mass(
     correlated_causal_circuit,
 ):
     causal_circuit, x, _, y = correlated_causal_circuit
-    interventional = causal_circuit.backdoor_adjustment(x, y, [])
+    interventional = causal_circuit.backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[]
+    )
     low = interval_probability(interventional, y, 0, 0.4)
     high = interval_probability(interventional, y, 9.6, 10)
     assert low > 0.0
@@ -372,7 +390,9 @@ def test_the_effect_regions_of_a_correlated_circuit_hold_all_mass(
 
 def test_adjusting_for_a_confounder_recovers_the_causal_probability():
     circuit, x, y, z = confounded_circuit()
-    adjusted = causal_circuit_of(circuit, [x], [y]).backdoor_adjustment(x, y, [z])
+    adjusted = causal_circuit_of(circuit, [x], [y]).backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[z]
+    )
     assert interval_probability(adjusted, y, 0, 1) == pytest.approx(0.5, abs=0.1)
 
 
@@ -380,14 +400,16 @@ def test_adjusting_for_a_confounder_recovers_the_causal_probability():
 def test_adjusting_on_independent_data_does_not_change_the_result(adjust):
     circuit, x, y, z = three_variable_circuit()
     interventional = causal_circuit_of(circuit, [x, y], [z]).backdoor_adjustment(
-        x, z, [y] if adjust else []
+        cause_variable=x, effect_variable=z, adjustment_variables=[y] if adjust else []
     )
     assert interval_probability(interventional, z, 0, 1) == pytest.approx(0.8, abs=0.05)
 
 
 def test_backdoor_adjustment_of_a_shared_cause_subcircuit_is_valid():
     circuit, x, y = shared_cause_subcircuit_circuit()
-    interventional = causal_circuit_of(circuit, [x], [y]).backdoor_adjustment(x, y, [])
+    interventional = causal_circuit_of(circuit, [x], [y]).backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[]
+    )
     assert interventional.is_valid()
 
 
@@ -398,10 +420,12 @@ def test_a_rounded_cause_region_is_intervened_on_with_a_branch_per_region():
     """
     circuit, x, y, z = circuit_with_a_rounded_cause_region()
     causal_circuit = causal_circuit_of(circuit, [x], [y])
-    adjusted = causal_circuit.backdoor_adjustment(x, y, [z])
+    adjusted = causal_circuit.backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[z]
+    )
     assert isinstance(adjusted.root, SumUnit)
     assert len(adjusted.root.subcircuits) == len(
-        causal_circuit._extract_disjoint_regions_for_variable(x)
+        causal_circuit._extract_disjoint_regions_for_variable(variable=x)
     )
 
 
@@ -427,7 +451,7 @@ def test_conditioning_on_a_confounded_cause_is_spurious(discrete_confounded):
     causal_circuit, treatment, _, outcome = discrete_confounded
     circuit = causal_circuit.probabilistic_circuit
     conditioned = circuit.truncated(
-        value_event(circuit, treatment, Treatment.HIGH)
+        event=value_event(circuit, treatment, Treatment.HIGH)
     ).distribution
     assert value_probability(conditioned, outcome, Outcome.GOOD) == pytest.approx(
         0.8, abs=0.01
@@ -438,9 +462,11 @@ def test_intervention_without_adjustment_matches_conditioning(discrete_confounde
     # an empty adjustment set cannot separate the confound from the effect, so it
     # reproduces the spurious 0.8 rather than the causal 0.6
     causal_circuit, treatment, _, outcome = discrete_confounded
-    naive = causal_circuit.backdoor_adjustment(treatment, outcome)
+    naive = causal_circuit.backdoor_adjustment(
+        cause_variable=treatment, effect_variable=outcome
+    )
     narrowed = naive.truncated(
-        value_event(naive, treatment, Treatment.HIGH)
+        event=value_event(naive, treatment, Treatment.HIGH)
     ).distribution
     assert value_probability(narrowed, outcome, Outcome.GOOD) == pytest.approx(
         0.8, abs=0.01
@@ -468,9 +494,11 @@ def test_adjustment_recovers_the_causal_probability_of_each_cause_value(
     circuit, treatment, season, outcome = build()
     adjusted = causal_circuit_of(
         circuit, [treatment, season], [outcome]
-    ).backdoor_adjustment(treatment, outcome, [season])
+    ).backdoor_adjustment(
+        cause_variable=treatment, effect_variable=outcome, adjustment_variables=[season]
+    )
     region_truncation = adjusted.truncated(
-        value_event(adjusted, treatment, treatment_value)
+        event=value_event(adjusted, treatment, treatment_value)
     )
     assert region_truncation.probability > 0.0
     assert value_probability(
@@ -480,16 +508,20 @@ def test_adjustment_recovers_the_causal_probability_of_each_cause_value(
 
 def test_adjusted_distribution_of_a_discrete_effect_sums_to_one(discrete_confounded):
     causal_circuit, treatment, season, outcome = discrete_confounded
-    adjusted = causal_circuit.backdoor_adjustment(treatment, outcome, [season])
+    adjusted = causal_circuit.backdoor_adjustment(
+        cause_variable=treatment, effect_variable=outcome, adjustment_variables=[season]
+    )
     total = sum(value_probability(adjusted, outcome, value) for value in Outcome)
     assert total == pytest.approx(1.0, abs=0.01)
 
 
 def test_adjusted_region_mass_is_the_marginal_cause_probability(discrete_confounded):
     causal_circuit, treatment, season, outcome = discrete_confounded
-    adjusted = causal_circuit.backdoor_adjustment(treatment, outcome, [season])
+    adjusted = causal_circuit.backdoor_adjustment(
+        cause_variable=treatment, effect_variable=outcome, adjustment_variables=[season]
+    )
     high_mass = adjusted.truncated(
-        value_event(adjusted, treatment, Treatment.HIGH)
+        event=value_event(adjusted, treatment, Treatment.HIGH)
     ).probability
     # P(treatment=HIGH) = P(WARM)*0.8 + P(COLD)*0.3 = 0.6*0.8 + 0.4*0.3 = 0.6
     assert high_mass == pytest.approx(0.6, abs=0.01)
@@ -500,7 +532,7 @@ def test_adjusted_region_mass_is_the_marginal_cause_probability(discrete_confoun
 
 @pytest.mark.parametrize("value", [Treatment.HIGH, 0.5])
 def test_an_atomic_value_is_not_split(value):
-    assert CausalCircuit._split_into_atomic_values(value) == [value]
+    assert CausalCircuit._split_into_atomic_values(value=value) == [value]
 
 
 def test_a_union_of_values_is_split_into_its_elements():
@@ -508,7 +540,7 @@ def test_a_union_of_values_is_split_into_its_elements():
     union_value = next(
         simple_region[treatment] for simple_region in circuit.support.simple_sets
     )
-    split_values = CausalCircuit._split_into_atomic_values(union_value)
+    split_values = CausalCircuit._split_into_atomic_values(value=union_value)
     assert {value.element for value in split_values} == {Treatment.HIGH, Treatment.LOW}
     assert len(split_values) == 2
 
@@ -519,7 +551,7 @@ def test_leaf_region_probabilities_are_positive_and_sum_to_one(
 ):
     causal_circuit, *variables = independent_causal_circuit
     regions = causal_circuit._extract_leaf_regions_for_variable(
-        variables[variable_index]
+        variable=variables[variable_index]
     )
     assert all(region.probability > 0.0 for region in regions)
     assert sum(region.probability for region in regions) == pytest.approx(1.0, abs=0.01)
@@ -529,8 +561,8 @@ def test_disjoint_regions_keep_the_branches_the_leaf_regions_merge(
     correlated_causal_circuit,
 ):
     causal_circuit, x, _, _ = correlated_causal_circuit
-    disjoint_regions = causal_circuit._extract_disjoint_regions_for_variable(x)
-    assert len(causal_circuit._extract_leaf_regions_for_variable(x)) == 1
+    disjoint_regions = causal_circuit._extract_disjoint_regions_for_variable(variable=x)
+    assert len(causal_circuit._extract_leaf_regions_for_variable(variable=x)) == 1
     # the two branches of x are equally weighted and disjoint
     assert sorted(region.probability for region in disjoint_regions) == pytest.approx(
         [0.5, 0.5], abs=0.05
@@ -541,9 +573,9 @@ def test_disjoint_and_leaf_regions_agree_on_one_contiguous_region(
     independent_causal_circuit,
 ):
     causal_circuit, _, y = independent_causal_circuit
-    assert len(causal_circuit._extract_disjoint_regions_for_variable(y)) == len(
-        causal_circuit._extract_leaf_regions_for_variable(y)
-    )
+    assert len(
+        causal_circuit._extract_disjoint_regions_for_variable(variable=y)
+    ) == len(causal_circuit._extract_leaf_regions_for_variable(variable=y))
 
 
 @pytest.fixture
@@ -552,7 +584,9 @@ def interventional_correlated(correlated_causal_circuit) -> ProbabilisticCircuit
     The interventional distribution of *y* under *x* of :func:`correlated_circuit`.
     """
     causal_circuit, x, _, y = correlated_causal_circuit
-    return causal_circuit.backdoor_adjustment(x, y, [])
+    return causal_circuit.backdoor_adjustment(
+        cause_variable=x, effect_variable=y, adjustment_variables=[]
+    )
 
 
 def truncated_to(
@@ -563,7 +597,7 @@ def truncated_to(
     """
     event = SimpleEvent.from_data({variable: closed(lower, upper)}).as_composite_set()
     truncated = circuit.truncated(
-        event.fill_missing_variables_pure(variables=circuit.variables)
+        event=event.fill_missing_variables_pure(variables=circuit.variables)
     ).distribution
     return truncated
 
@@ -573,9 +607,11 @@ def test_the_best_region_is_near_certain_once_truncated_to_one_branch(
 ):
     causal_circuit, x, _, y = correlated_causal_circuit
     truncated = truncated_to(interventional_correlated, y, 9.6, 10)
-    best_region = causal_circuit._best_disjoint_region(x, truncated)
+    best_region = causal_circuit._best_disjoint_region(
+        variable=x, interventional_circuit=truncated
+    )
     assert truncated.probability(
-        best_region.fill_missing_variables_pure(variables=truncated.variables)
+        event=best_region.fill_missing_variables_pure(variables=truncated.variables)
     ) == pytest.approx(1.0, abs=0.01)
 
 
@@ -584,10 +620,12 @@ def test_the_best_region_differs_for_different_effect_conditions(
 ):
     causal_circuit, x, _, y = correlated_causal_circuit
     low_best = causal_circuit._best_disjoint_region(
-        x, truncated_to(interventional_correlated, y, 0, 0.4)
+        variable=x,
+        interventional_circuit=truncated_to(interventional_correlated, y, 0, 0.4),
     )
     high_best = causal_circuit._best_disjoint_region(
-        x, truncated_to(interventional_correlated, y, 9.6, 10)
+        variable=x,
+        interventional_circuit=truncated_to(interventional_correlated, y, 9.6, 10),
     )
     assert low_best != high_best
 
@@ -597,7 +635,9 @@ def test_the_best_region_differs_for_different_effect_conditions(
 
 def test_a_diagnosis_reports_every_observed_cause(independent_causal_circuit):
     causal_circuit, x, y = independent_causal_circuit
-    result = causal_circuit.diagnose_failure({x: 0.5}, y)
+    result = causal_circuit.diagnose_failure(
+        observed_values={x: 0.5}, effect_variable=y
+    )
     assert result.actual_value == pytest.approx(0.5, abs=1e-6)
     assert set(result.all_variable_results) == {x}
     for variable_result in result.all_variable_results.values():
@@ -611,14 +651,16 @@ def test_a_diagnosis_reports_every_observed_cause(independent_causal_circuit):
 def test_a_diagnosis_without_observations_is_refused(independent_causal_circuit):
     causal_circuit, _, y = independent_causal_circuit
     with pytest.raises(NoCauseVariablesError):
-        causal_circuit.diagnose_failure({}, y)
+        causal_circuit.diagnose_failure(observed_values={}, effect_variable=y)
 
 
 def test_the_primary_cause_has_the_lowest_interventional_probability(
     independent_causal_circuit,
 ):
     causal_circuit, x, y = independent_causal_circuit
-    result = causal_circuit.diagnose_failure({x: 0.5}, y)
+    result = causal_circuit.diagnose_failure(
+        observed_values={x: 0.5}, effect_variable=y
+    )
     lowest = min(
         variable_result["interventional_probability"]
         for variable_result in result.all_variable_results.values()
@@ -639,7 +681,7 @@ def test_an_out_of_domain_cause_is_the_primary_cause(build, number_of_causes):
     causes, effect = variables[:number_of_causes], variables[number_of_causes]
     first_cause, second_cause = causes
     result = causal_circuit_of(circuit, causes, [effect]).diagnose_failure(
-        {first_cause: 5.0, second_cause: 0.5}, effect
+        observed_values={first_cause: 5.0, second_cause: 0.5}, effect_variable=effect
     )
     assert result.primary_cause_variable == first_cause
     assert result.interventional_probability_at_failure == pytest.approx(0.0, abs=1e-6)
@@ -655,6 +697,8 @@ def test_in_domain_causes_have_positive_interventional_probability(
     correlated_causal_circuit,
 ):
     causal_circuit, x, w, y = correlated_causal_circuit
-    result = causal_circuit.diagnose_failure({x: 0.5, w: 0.5}, y)
+    result = causal_circuit.diagnose_failure(
+        observed_values={x: 0.5, w: 0.5}, effect_variable=y
+    )
     for variable_result in result.all_variable_results.values():
         assert variable_result["interventional_probability"] > 0.0

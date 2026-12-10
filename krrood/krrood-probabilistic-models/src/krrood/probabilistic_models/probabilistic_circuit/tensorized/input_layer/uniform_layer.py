@@ -42,16 +42,16 @@ class UniformLayer(ContinuousLayerWithConstrainedSupport):
             return -self.namespace.log(self.upper - self.lower)
 
     def log_likelihood_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         return self.namespace.where(
-            self.included_condition(values),
+            self.included_condition(values=values),
             self.log_probability_density_function_value(),
             -np.inf,
         )
 
     def cumulative_distribution_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         result = (self.float_column(values=values) - self.lower) / (
             self.upper - self.lower
@@ -67,11 +67,13 @@ class UniformLayer(ContinuousLayerWithConstrainedSupport):
         antiderivative of the moment.
         """
         return self.antiderivative_of_moment_at(
-            self.upper, order, center
-        ) - self.antiderivative_of_moment_at(self.lower, order, center)
+            bound=self.upper, order=order, center=center
+        ) - self.antiderivative_of_moment_at(
+            bound=self.lower, order=order, center=center
+        )
 
     def antiderivative_of_moment_at(
-        self, bound: NodeValues, order: int, center: float
+        self, *, bound: NodeValues, order: int, center: float
     ) -> NodeValues:
         """
         :param bound: One value per node.
@@ -87,7 +89,7 @@ class UniformLayer(ContinuousLayerWithConstrainedSupport):
         self, *, index: int, variable: Variable
     ) -> UniformDistribution:
         return UniformDistribution(
-            variable=variable, interval=self.simple_interval_of(index)
+            variable=variable, interval=self.simple_interval_of(index=index)
         )
 
     @classmethod

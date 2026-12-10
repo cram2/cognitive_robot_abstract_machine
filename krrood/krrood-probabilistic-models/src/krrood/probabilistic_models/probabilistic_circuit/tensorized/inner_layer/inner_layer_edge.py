@@ -64,7 +64,7 @@ class InnerLayerEdges:
     """
 
     @classmethod
-    def concatenate(cls, parts: list[InnerLayerEdges]) -> Self:
+    def concatenate(cls, *, parts: list[InnerLayerEdges]) -> Self:
         """
         :param parts: The edges to join, in order.
         :return: All edges of the parts.

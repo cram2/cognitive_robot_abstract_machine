@@ -194,14 +194,16 @@ def summer_circuit_registry(causes: list[str]) -> CausalCircuitRegistry:
     circuit = StratifiedLearning(
         variables=[variable.name for variable in cause_variables],
         method=JointProbabilityTree(),
-    ).fit(rows, variables)
+    ).fit(data=rows, variables=variables)
     return CausalCircuitRegistry(
         circuits={
             SummerDay: CausalCircuit.from_probabilistic_circuit(
-                circuit,
-                MarginalDeterminismTreeNode.from_variable_order(cause_variables),
-                cause_variables,
-                [effect_variable],
+                circuit=circuit,
+                marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                    causal_variables=cause_variables
+                ),
+                causal_variables=cause_variables,
+                effect_variables=[effect_variable],
             )
         }
     )
@@ -396,7 +398,7 @@ class FixedEdgesLearner(CausalStructureLearner):
         return CausalGraph.from_edges(
             nodes=nodes,
             edges=[
-                GraphEdge.directed_edge(by_name[parent], by_name[child])
+                GraphEdge.directed_edge(parent=by_name[parent], child=by_name[child])
                 for child, parents in self.parent_names.items()
                 if child in by_name
                 for parent in parents
@@ -439,7 +441,9 @@ def test_derived_count_survives_the_relational_trim(fitted_circuit, scenario, re
         ),
     )
     backend = ProbabilisticBackend(
-        causal_structures={SceneRoom: learner.learn(circuit, list(scenario))}
+        causal_structures={
+            SceneRoom: learner.learn(circuit=circuit, instances=list(scenario))
+        }
     )
 
     backend.choose_adjustment_sets(parameters=parameters, expression=query)
@@ -466,11 +470,13 @@ def effect_probability_within(
     :return: The effect's probability within one region of the cause.
     """
     truncated = interventional.truncated(
-        region.fill_missing_variables_pure(variables=interventional.variables)
+        event=region.fill_missing_variables_pure(variables=interventional.variables)
     ).distribution
     return float(
         truncated.probability(
-            effect_event.fill_missing_variables_pure(variables=truncated.variables)
+            event=effect_event.fill_missing_variables_pure(
+                variables=truncated.variables
+            )
         )
     )
 
@@ -495,7 +501,11 @@ def test_range_spans_the_answers_of_each_candidate():
         statement=query
     ).truncation_assignments_from_where_conditions
     candidates = [
-        causal_circuit.backdoor_adjustment(ice_cream, drowning, adjustment)
+        causal_circuit.backdoor_adjustment(
+            cause_variable=ice_cream,
+            effect_variable=drowning,
+            adjustment_variables=adjustment,
+        )
         for adjustment in ([], [season])
     ]
 
@@ -513,7 +523,7 @@ def test_range_spans_the_answers_of_each_candidate():
                 for candidate in candidates
             ]
             for region in causal_circuit._extract_disjoint_regions_for_variable(
-                ice_cream
+                variable=ice_cream
             )
         )
     ]

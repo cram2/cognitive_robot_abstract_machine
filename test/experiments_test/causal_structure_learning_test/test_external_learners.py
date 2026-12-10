@@ -116,7 +116,7 @@ def test_tetrads_edges_are_read_with_their_marks(
 
     graph = TetradStructureLearner(
         algorithm=TetradAlgorithm.FAST_CAUSAL_INFERENCE
-    ).learn(rows, nodes, DomainCausalKnowledge())
+    ).learn(rows=rows, nodes=nodes, domain_knowledge=DomainCausalKnowledge())
 
     assert marks_of(graph) == {
         ("A", EdgeMark.CIRCLE, EdgeMark.ARROW, "B"),
@@ -135,7 +135,7 @@ def test_a_failing_program_raises(nodes, rows, monkeypatch: pytest.MonkeyPatch):
 
     with pytest.raises(ExternalLearnerFailed):
         TetradStructureLearner(algorithm=TetradAlgorithm.FAST_CAUSAL_INFERENCE).learn(
-            rows, nodes, DomainCausalKnowledge()
+            rows=rows, nodes=nodes, domain_knowledge=DomainCausalKnowledge()
         )
 
 
@@ -155,7 +155,7 @@ def test_pcalgs_matrix_is_read_with_the_mark_at_the_column(
     )
 
     graph = PcalgStructureLearner(method=PcalgMethod.FAST_CAUSAL_INFERENCE).learn(
-        rows, nodes, DomainCausalKnowledge()
+        rows=rows, nodes=nodes, domain_knowledge=DomainCausalKnowledge()
     )
 
     assert marks_of(graph) == {

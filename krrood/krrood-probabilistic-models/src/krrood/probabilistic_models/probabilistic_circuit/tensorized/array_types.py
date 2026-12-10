@@ -65,7 +65,7 @@ class BackendArrayJSONSerializer(ExternalClassJSONSerializer[BackendArray]):
         JSON names :class:`numpy.ndarray` as its type.
         """
         return NumpyNDarrayJSONSerializer.to_json(
-            instance=HasParameterArrays.host_copy(instance), **kwargs
+            instance=HasParameterArrays.host_copy(array=instance), **kwargs
         )
 
     @classmethod

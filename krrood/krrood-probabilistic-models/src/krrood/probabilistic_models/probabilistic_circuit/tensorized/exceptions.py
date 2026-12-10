@@ -97,7 +97,7 @@ class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
             if structure != structures[0]
         )
 
-    def structure_of_copy(self, index: int) -> str:
+    def structure_of_copy(self, *, index: int) -> str:
         """
         :param index: The index of a copy.
         :return: The type, number of nodes and number of child layers of the layer in
@@ -114,7 +114,8 @@ class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
             f"The layers reached from the roots through the child layers "
             f"{list(self.path)} differ in their structure: "
             + "; ".join(
-                self.structure_of_copy(index) for index in (0, *self.misaligned_copies)
+                self.structure_of_copy(index=index)
+                for index in (0, *self.misaligned_copies)
             )
             + "."
         )

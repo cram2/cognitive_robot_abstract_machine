@@ -72,7 +72,10 @@ def test_one_reversed_edge_counts_once():
     scores = GraphScores.between(
         learned=CausalGraph.from_edges(
             nodes=truth.observed_nodes,
-            edges=[GraphEdge.directed_edge(a, c), GraphEdge.directed_edge(c, b)],
+            edges=[
+                GraphEdge.directed_edge(parent=a, child=c),
+                GraphEdge.directed_edge(parent=c, child=b),
+            ],
         ),
         truth=truth,
         knowledge=DomainCausalKnowledge(),

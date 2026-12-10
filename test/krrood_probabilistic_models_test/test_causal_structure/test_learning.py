@@ -64,7 +64,11 @@ def graph_of(
         GraphNode(variable=variable_type(name=name), level=NodeLevel.EXAMPLE_ATTRIBUTE)
         for name in rows.columns
     ]
-    return learner.learn(rows, nodes, domain_knowledge or DomainCausalKnowledge())
+    return learner.learn(
+        rows=rows,
+        nodes=nodes,
+        domain_knowledge=domain_knowledge or DomainCausalKnowledge(),
+    )
 
 
 def test_fork_with_tiers_is_recovered(learner: DiscretizedTableStructureLearner):
@@ -74,10 +78,14 @@ def test_fork_with_tiers_is_recovered(learner: DiscretizedTableStructureLearner)
 
     graph = graph_of(season_fork(), learner, domain_knowledge)
 
-    season = graph.node("season")
+    season = graph.node(name="season")
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(season, graph.node("ice_cream_sales")),
-        GraphEdge.directed_edge(season, graph.node("drowning_incidents")),
+        GraphEdge.directed_edge(
+            parent=season, child=graph.node(name="ice_cream_sales")
+        ),
+        GraphEdge.directed_edge(
+            parent=season, child=graph.node(name="drowning_incidents")
+        ),
     }
 
 
@@ -106,10 +114,14 @@ def test_deterministic_copy_is_restored_as_child(
         chain_with_a_copy(), PeterClarkStructureLearner(), domain_knowledge
     )
 
-    first, source, copy = graph.node("A"), graph.node("B"), graph.node("D")
+    first, source, copy = (
+        graph.node(name="A"),
+        graph.node(name="B"),
+        graph.node(name="D"),
+    )
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(first, source),
-        GraphEdge.directed_edge(source, copy),
+        GraphEdge.directed_edge(parent=first, child=source),
+        GraphEdge.directed_edge(parent=source, child=copy),
     }
 
 
@@ -146,14 +158,14 @@ def test_learned_fork_supplies_the_confounder(
     graph = graph_of(rows, learner, domain_knowledge)
 
     identification = AdjustmentSelector(graph=graph).identify(
-        graph.node("ice_cream_sales"),
-        graph.node("drowning_incidents"),
-        {graph.node("season")},
-        rows,
+        cause=graph.node(name="ice_cream_sales"),
+        effect=graph.node(name="drowning_incidents"),
+        eligible={graph.node(name="season")},
+        training_rows=rows,
     )
 
     assert identification == IdentifiedEffect(
-        adjustment=AdjustmentSet(nodes=frozenset({graph.node("season")}))
+        adjustment=AdjustmentSet(nodes=frozenset({graph.node(name="season")}))
     )
 
 
@@ -203,8 +215,10 @@ def test_edge_is_reversed_only_where_the_tiers_say_so(
         for name in (cause, adjacent)
     }
 
-    edge = domain_knowledge.orient_edge(node_of[cause], node_of[adjacent])
+    edge = domain_knowledge.orient_edge(
+        cause=node_of[cause], adjacent=node_of[adjacent]
+    )
 
     assert edge == GraphEdge.directed_edge(
-        node_of[parent], node_of[({cause, adjacent} - {parent}).pop()]
+        parent=node_of[parent], child=node_of[({cause, adjacent} - {parent}).pop()]
     )

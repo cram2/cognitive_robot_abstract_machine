@@ -94,21 +94,25 @@ class InductionStep:
         """
         The total weight of the data points in the segment.
         """
-        return self.sum_weights_from_indices(self.begin_index, self.end_index)
+        return self.sum_weights_from_indices(
+            begin_index=self.begin_index, end_index=self.end_index
+        )
 
     def left_connecting_point(self) -> float:
         """
         Calculate the left connecting point of the segment.
         """
-        return float(self.left_connecting_point_from_index(self.begin_index))
+        return float(self.left_connecting_point_from_index(index=self.begin_index))
 
     def right_connecting_point(self) -> float:
         """
         Calculate the right connecting point of the segment.
         """
-        return float(self.right_connecting_point_from_index(self.end_index))
+        return float(self.right_connecting_point_from_index(index=self.end_index))
 
-    def left_connecting_point_from_index(self, index: int | npt.NDArray) -> npt.NDArray:
+    def left_connecting_point_from_index(
+        self, *, index: int | npt.NDArray
+    ) -> npt.NDArray:
         """
         Calculate the left connecting point of segments beginning at some indices.
 
@@ -122,7 +126,7 @@ class InductionStep:
         )
 
     def right_connecting_point_from_index(
-        self, index: int | npt.NDArray
+        self, *, index: int | npt.NDArray
     ) -> npt.NDArray:
         """
         Calculate the right connecting point of segments ending at some indices.
@@ -143,11 +147,11 @@ class InductionStep:
         Create a uniform distribution from this induction step.
         """
         return self.create_uniform_distribution_from_indices(
-            self.begin_index, self.end_index
+            begin_index=self.begin_index, end_index=self.end_index
         )
 
     def create_uniform_distribution_from_indices(
-        self, begin_index: int, end_index: int
+        self, *, begin_index: int, end_index: int
     ) -> UniformDistribution:
         """
         Create a uniform distribution from the datapoint at `begin_index` to the
@@ -168,12 +172,12 @@ class InductionStep:
         lower = (
             -float("inf")
             if begin_index == 0
-            else float(self.left_connecting_point_from_index(begin_index))
+            else float(self.left_connecting_point_from_index(index=begin_index))
         )
         upper = (
             float("inf")
             if is_last_piece
-            else float(self.right_connecting_point_from_index(end_index))
+            else float(self.right_connecting_point_from_index(index=end_index))
         )
 
         interval = SimpleInterval.from_data(
@@ -186,7 +190,7 @@ class InductionStep:
         return UniformDistribution(variable=self.variable, interval=interval)
 
     def sum_weights_from_indices(
-        self, begin_index: int | npt.NDArray, end_index: int | npt.NDArray
+        self, *, begin_index: int | npt.NDArray, end_index: int | npt.NDArray
     ) -> float | npt.NDArray:
         """
         Sum the weights from `begin_index` (included) to `end_index` (excluded).
@@ -194,7 +198,7 @@ class InductionStep:
         return self.cumulative_weights[end_index] - self.cumulative_weights[begin_index]
 
     def log_likelihood_of_segments(
-        self, begin_indices: npt.NDArray, end_indices: npt.NDArray
+        self, *, begin_indices: npt.NDArray, end_indices: npt.NDArray
     ) -> npt.NDArray:
         """
         The weighted log likelihood of the data in each segment from a begin index
@@ -206,10 +210,12 @@ class InductionStep:
         :param end_indices: The excluded index of the last data point of each segment.
         :return: The log likelihood of each segment.
         """
-        weights = self.sum_weights_from_indices(begin_indices, end_indices)
+        weights = self.sum_weights_from_indices(
+            begin_index=begin_indices, end_index=end_indices
+        )
         widths = self.right_connecting_point_from_index(
-            end_indices
-        ) - self.left_connecting_point_from_index(begin_indices)
+            index=end_indices
+        ) - self.left_connecting_point_from_index(index=begin_indices)
         return weights * (np.log(weights / self.total_weights) - np.log(widths))
 
     def compute_best_split(self) -> tuple[float, int | None]:
@@ -231,9 +237,11 @@ class InductionStep:
 
         split_indices = np.arange(first_split_index, last_split_index)
         log_likelihoods = self.log_likelihood_of_segments(
-            np.full_like(split_indices, self.begin_index), split_indices
+            begin_indices=np.full_like(split_indices, self.begin_index),
+            end_indices=split_indices,
         ) + self.log_likelihood_of_segments(
-            split_indices, np.full_like(split_indices, self.end_index)
+            begin_indices=split_indices,
+            end_indices=np.full_like(split_indices, self.end_index),
         )
         best = int(np.argmax(log_likelihoods))
         return float(log_likelihoods[best]), int(split_indices[best])
@@ -245,11 +253,12 @@ class InductionStep:
         """
         return float(
             self.log_likelihood_of_segments(
-                np.array([self.begin_index]), np.array([self.end_index])
+                begin_indices=np.array([self.begin_index]),
+                end_indices=np.array([self.end_index]),
             )[0]
         )
 
-    def construct_left_induction_step(self, split_index: int) -> Self:
+    def construct_left_induction_step(self, *, split_index: int) -> Self:
         """
         Construct the left induction step.
 
@@ -257,7 +266,7 @@ class InductionStep:
         """
         return replace(self, end_index=split_index)
 
-    def construct_right_induction_step(self, split_index: int) -> Self:
+    def construct_right_induction_step(self, *, split_index: int) -> Self:
         """
         Construct the right induction step.
 
@@ -265,7 +274,7 @@ class InductionStep:
         """
         return replace(self, begin_index=split_index)
 
-    def improvement_is_good_enough(self, maximum_log_likelihood: float) -> bool:
+    def improvement_is_good_enough(self, *, maximum_log_likelihood: float) -> bool:
         """
         Check if a split gains more than :attr:`minimum_split_gain`.
 
@@ -286,11 +295,11 @@ class InductionStep:
 
         # root_unit instead of probabilistic_circuit.root, which is O(graph size)
         self.nyga_induction.root_unit.add_subcircuit(
-            UnivariateContinuousLeaf(
+            subcircuit=UnivariateContinuousLeaf(
                 distribution=self.create_uniform_distribution(),
                 probabilistic_circuit=self.nyga_induction.probabilistic_circuit,
             ),
-            np.log(weight),
+            log_weight=np.log(weight),
         )
 
     def induce(self) -> list[Self]:
@@ -302,13 +311,15 @@ class InductionStep:
         """
         maximum_log_likelihood, best_split_index = self.compute_best_split()
 
-        if not self.improvement_is_good_enough(maximum_log_likelihood):
+        if not self.improvement_is_good_enough(
+            maximum_log_likelihood=maximum_log_likelihood
+        ):
             self.mount_uniform_distribution()
             return []
 
         return [
-            self.construct_left_induction_step(best_split_index),
-            self.construct_right_induction_step(best_split_index),
+            self.construct_left_induction_step(split_index=best_split_index),
+            self.construct_right_induction_step(split_index=best_split_index),
         ]
 
     def mount_greedy_partition(self) -> None:
@@ -352,7 +363,8 @@ class InductionStep:
             log_likelihoods = best_log_likelihood[
                 candidates
             ] + self.log_likelihood_of_segments(
-                candidates, np.full_like(candidates, end_index)
+                begin_indices=candidates,
+                end_indices=np.full_like(candidates, end_index),
             )
             admissible = end_index - candidates >= self.minimum_samples_per_quantile
 
@@ -464,7 +476,7 @@ class NygaInduction:
     :meth:`InductionStep.mount_uniform_distribution`).
     """
 
-    def minimum_split_gain(self, weights: npt.NDArray) -> float:
+    def minimum_split_gain(self, *, weights: npt.NDArray) -> float:
         """
         The gain in weighted log likelihood a split of data with these weights has to
         exceed: :attr:`split_penalty_factor` times the logarithm of the effective sample
@@ -483,7 +495,7 @@ class NygaInduction:
         )
 
     def initial_induction_step(
-        self, data: npt.ArrayLike, weights: npt.ArrayLike | None = None
+        self, *, data: npt.ArrayLike, weights: npt.ArrayLike | None = None
     ) -> InductionStep:
         """
         :param data: The data to fit the distribution to.
@@ -506,11 +518,11 @@ class NygaInduction:
             begin_index=0,
             end_index=len(sorted_unique_data),
             nyga_induction=self,
-            minimum_split_gain=self.minimum_split_gain(weights),
+            minimum_split_gain=self.minimum_split_gain(weights=weights),
         )
 
     def fit(
-        self, data: npt.ArrayLike, weights: npt.ArrayLike | None = None
+        self, *, data: npt.ArrayLike, weights: npt.ArrayLike | None = None
     ) -> ProbabilisticCircuit:
         """
         Fit the distribution to the data.
@@ -520,7 +532,7 @@ class NygaInduction:
             given.
         :return: The fitted distribution.
         """
-        initial_induction_step = self.initial_induction_step(data, weights)
+        initial_induction_step = self.initial_induction_step(data=data, weights=weights)
         sorted_unique_data = initial_induction_step.data
 
         if len(sorted_unique_data) == 1:
@@ -562,7 +574,7 @@ class NygaInduction:
         return replace(self)
 
     @staticmethod
-    def from_uniform_mixture(mixture: ProbabilisticCircuit) -> ProbabilisticCircuit:
+    def from_uniform_mixture(*, mixture: ProbabilisticCircuit) -> ProbabilisticCircuit:
         """
         Construct a Nyga Distribution from a mixture of uniform distributions.
 
@@ -609,8 +621,8 @@ class NygaInduction:
                 distribution=distribution, probabilistic_circuit=result
             )
             weight = mixture.probability_of_simple_event(
-                SimpleEvent.from_data({variable: interval})
+                event=SimpleEvent.from_data({variable: interval})
             )
-            root.add_subcircuit(leaf, np.log(weight))
+            root.add_subcircuit(subcircuit=leaf, log_weight=np.log(weight))
 
         return result

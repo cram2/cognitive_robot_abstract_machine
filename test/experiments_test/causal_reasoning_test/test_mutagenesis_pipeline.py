@@ -138,7 +138,7 @@ def _predict_mutagenic(
         when ``molecule``'s evidence is unsupported by the fitted circuit.
     """
     evidence = _evidence_for(molecule, circuit)
-    conditioning = circuit.log_conditional(evidence)
+    conditioning = circuit.log_conditional(point=evidence)
     if conditioning.distribution is None:
         return majority_label
     true_event = (
@@ -146,7 +146,7 @@ def _predict_mutagenic(
         .as_composite_set()
         .fill_missing_variables_pure(variables=conditioning.distribution.variables)
     )
-    return conditioning.distribution.probability(true_event) > 0.5
+    return conditioning.distribution.probability(event=true_event) > 0.5
 
 
 @requires_mutagenesis_dataset
@@ -190,7 +190,9 @@ def test_mutagenesis_chlorine_count_is_partitioned(mutagenesis_rpc):
     chlorine_count_variable = next(
         v for v in circuit.variables if v.name == CHLORINE_COUNT_VARIABLE_NAME
     )
-    marginal = circuit.marginal([chlorine_count_variable])
+    marginal = circuit.marginal(variables=[chlorine_count_variable])
     assert ExchangeablePartGrounder._undetermined_latents_partition_disjointly(
-        ExchangeablePartGrounder._distinct_component_regions(marginal)
+        branch_regions=ExchangeablePartGrounder._distinct_component_regions(
+            proposal=marginal
+        )
     )

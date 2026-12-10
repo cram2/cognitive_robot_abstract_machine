@@ -40,6 +40,7 @@ class LearningMethod(ABC):
     @abstractmethod
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> GroundableCircuit:
@@ -81,6 +82,7 @@ class StratifiedLearning(LearningMethod):
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:
@@ -91,12 +93,12 @@ class StratifiedLearning(LearningMethod):
         total_row_count = len(data)
         for _, partition in data.groupby(list(self.variables), sort=False):
             partition_circuit = self.method.fit(
-                partition.reset_index(drop=True), variables
+                data=partition.reset_index(drop=True), variables=variables
             )
-            node_index_map = result.mount(partition_circuit.root)
+            node_index_map = result.mount(other=partition_circuit.root)
             root.add_subcircuit(
-                node_index_map[partition_circuit.root.index],
-                math.log(len(partition) / total_row_count),
+                subcircuit=node_index_map[partition_circuit.root.index],
+                log_weight=math.log(len(partition) / total_row_count),
             )
         return result
 
@@ -114,9 +116,10 @@ class LayeredLearning(LearningMethod):
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> LayeredProbabilisticCircuit:
         return RustworkxCircuitToLayeredCircuitConverter.convert(
-            self.method.fit(data, variables)
+            data=self.method.fit(data=data, variables=variables)
         )
