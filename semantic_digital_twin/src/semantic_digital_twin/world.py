@@ -32,7 +32,6 @@ from typing_extensions import (
     Any,
     Iterable,
     Iterator,
-    Sequence,
     TYPE_CHECKING,
 )
 from typing_extensions import List
@@ -3157,12 +3156,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
         return RayTracer(world=self)
 
     def apply_control_commands(
-        self,
-        *,
-        commands: np.ndarray,
-        dt: float,
-        derivative: Derivatives,
-        measured_degrees_of_freedom: Sequence[DegreeOfFreedom] = (),
+        self, *, commands: np.ndarray, dt: float, derivative: Derivatives
     ) -> None:
         """
         Updates the state of a system by applying control commands at a specified
@@ -3174,14 +3168,9 @@ class World(HasSimulatorProperties, EuclideanSpace):
         :param dt: Time step used for the integration of lower derivatives.
         :param derivative: The derivative level to which the control commands are
             applied.
-        :param measured_degrees_of_freedom: The degrees of freedom whose position is
-            measured rather than commanded, so the commands leave it where it is.
         """
         self.state._apply_control_commands(
-            commands=commands,
-            dt=dt,
-            derivative=derivative,
-            measured_degrees_of_freedom=measured_degrees_of_freedom,
+            commands=commands, dt=dt, derivative=derivative
         )
         for connection in self.connections:
             match connection:

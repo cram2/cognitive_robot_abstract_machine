@@ -19,7 +19,6 @@ from giskardpy.qp.constraint_collection import ConstraintCollection
 from giskardpy.qp.qp_controller import QPController
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
 from semantic_digital_twin.world_description.world_state_trajectory_plotter import (
     WorldStateTrajectoryPlotter,
 )
@@ -59,15 +58,6 @@ class MotionControl(TickingExecutorExtension):
     node of it and the controller brings the robot to rest.
     """
 
-    _measured_degrees_of_freedom: list[DegreeOfFreedom] = field(
-        default_factory=list, init=False
-    )
-    """
-    The degrees of freedom whose position the commands leave where it is, as the pacer
-    names them at compile time, see
-    :attr:`~cramph.executor.Pacer.measured_degrees_of_freedom`.
-    """
-
     _compiled_world_state_data: np.ndarray | None = field(default=None, init=False)
     """
     The world state array the motion statechart was compiled against.
@@ -104,14 +94,9 @@ class MotionControl(TickingExecutorExtension):
         )
 
     def after_compile(self, *, executor: StatechartExecutor) -> None:
-        """
-        Extends :meth:`~cramph.executor.ExecutorExtension.after_compile` by compiling
-        :attr:`qp_controller` and recording which degrees of freedom the pacer measures.
-        """
         self._holding_still = False
         world = executor.context.world
         self._compiled_world_state_data = world.state._data
-        self._measured_degrees_of_freedom = executor.pacer.measured_degrees_of_freedom
         self._compile_qp_controller(executor=executor)
         world.collision_manager.update_collision_matrix()
 
@@ -140,7 +125,6 @@ class MotionControl(TickingExecutorExtension):
             commands=next_command,
             dt=self.qp_controller.config.control_time_step.total_seconds(),
             derivative=self.qp_controller.config.max_derivative,
-            measured_degrees_of_freedom=self._measured_degrees_of_freedom,
         )
 
     def _life_cycle_state_followed(self, *, executor: StatechartExecutor) -> np.ndarray:
