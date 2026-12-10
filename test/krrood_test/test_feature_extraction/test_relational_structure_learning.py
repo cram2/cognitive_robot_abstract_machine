@@ -25,6 +25,7 @@ from krrood.probabilistic_models.causal_structure.graph import (
     NodeLevel,
 )
 from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
     CausalStructureLearner,
     GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
     LearnedCausalStructure,
@@ -173,6 +174,16 @@ def test_greedy_relaxations_learn_a_relational_structure(
 ):
     structure = RelationalCausalStructureLearner(
         class_diagram, GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
+    ).learn(relational_probabilistic_circuit, list(scenario))
+
+    assert isinstance(structure, LearnedCausalStructure)
+
+
+def test_best_order_score_search_learns_a_relational_structure(
+    relational_probabilistic_circuit, scenario, class_diagram
+):
+    structure = RelationalCausalStructureLearner(
+        class_diagram, BestOrderScoreSearchStructureLearner()
     ).learn(relational_probabilistic_circuit, list(scenario))
 
     assert isinstance(structure, LearnedCausalStructure)
