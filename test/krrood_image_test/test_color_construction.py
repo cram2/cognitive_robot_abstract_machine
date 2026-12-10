@@ -85,3 +85,40 @@ def test_a_named_color_survives_json(named_color: NamedColor) -> None:
     A named color read back from JSON is the same member.
     """
     assert from_json(to_json(named_color)) is named_color
+
+
+# %% Linear light
+@pytest.mark.parametrize(
+    "linear, encoded",
+    [(0.0, 0.0), (0.0031308, 0.0031308 * 12.92), (0.2, 0.4845292), (1.0, 1.0)],
+)
+def test_linear_factory_encodes_each_channel_as_srgb(
+    linear: float, encoded: float
+) -> None:
+    """
+    Linear light becomes the sRGB channel the standard's transfer function gives it.
+    """
+    color = Color.from_linear_red_green_blue(red=linear, green=linear, blue=linear)
+
+    assert color.to_red_green_blue() == pytest.approx((encoded, encoded, encoded))
+
+
+def test_linear_factory_keeps_the_opacity() -> None:
+    color = Color.from_linear_red_green_blue(red=0.2, green=0.5, blue=0.9, opacity=0.3)
+
+    assert color.opacity == 0.3
+
+
+def test_linear_channels_survive_encoding_and_decoding() -> None:
+    color = Color.from_linear_red_green_blue(red=0.2, green=0.5, blue=0.9)
+
+    assert color.to_linear_red_green_blue() == pytest.approx((0.2, 0.5, 0.9))
+
+
+def test_linear_factory_limits_channels_to_the_range_a_color_holds() -> None:
+    """
+    Light beyond full brightness shows at full brightness, and none below no light.
+    """
+    color = Color.from_linear_red_green_blue(red=2.0, green=-0.5, blue=1.0)
+
+    assert color.to_red_green_blue() == pytest.approx((1.0, 0.0, 1.0))

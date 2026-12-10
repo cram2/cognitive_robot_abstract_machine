@@ -161,6 +161,93 @@ class Color:
         color.set_red_green_blue(red=red, green=green, blue=blue)
         return color
 
+    @classproperty
+    def srgb_linear_segment_end(cls) -> float:
+        """
+        The largest linear value the sRGB transfer function encodes along a straight
+        line instead of its curve.
+        """
+        return 0.0031308
+
+    @classproperty
+    def srgb_linear_segment_slope(cls) -> float:
+        """
+        The factor sRGB multiplies a linear value on its straight line by.
+        """
+        return 12.92
+
+    @classproperty
+    def srgb_curve_exponent(cls) -> float:
+        """
+        The exponent of the sRGB curve, whose inverse encodes a linear value.
+        """
+        return 2.4
+
+    @classproperty
+    def srgb_curve_offset(cls) -> float:
+        """
+        The offset of the sRGB curve, which joins it to the straight line.
+        """
+        return 0.055
+
+    @classmethod
+    def _encode_srgb_channel(cls, *, linear: float) -> float:
+        """
+        :param linear: A channel of linear light.
+        :return: The channel encoded as sRGB.
+        """
+        if linear <= cls.srgb_linear_segment_end:
+            return cls.srgb_linear_segment_slope * linear
+        return (1 + cls.srgb_curve_offset) * float(
+            np.power(linear, 1 / cls.srgb_curve_exponent)
+        ) - cls.srgb_curve_offset
+
+    @classmethod
+    def _decode_srgb_channel(cls, *, encoded: float) -> float:
+        """
+        :param encoded: A channel encoded as sRGB.
+        :return: The channel as linear light.
+        """
+        if encoded <= cls.srgb_linear_segment_end * cls.srgb_linear_segment_slope:
+            return encoded / cls.srgb_linear_segment_slope
+        return float(
+            np.power(
+                (encoded + cls.srgb_curve_offset) / (1 + cls.srgb_curve_offset),
+                cls.srgb_curve_exponent,
+            )
+        )
+
+    @classmethod
+    def from_linear_red_green_blue(
+        cls,
+        *,
+        red: float = 1.0,
+        green: float = 1.0,
+        blue: float = 1.0,
+        opacity: float = 1.0,
+    ) -> Self:
+        """
+        Create a color from red, green and blue light stated linearly, as renderers and
+        scene files state it, and an independent opacity.
+
+        Encoded channels outside zero to one are limited to it.
+        """
+        red, green, blue = (
+            float(np.clip(cls._encode_srgb_channel(linear=channel), 0.0, 1.0))
+            for channel in (red, green, blue)
+        )
+        return cls.from_red_green_blue(red=red, green=green, blue=blue, opacity=opacity)
+
+    def to_linear_red_green_blue(self) -> tuple[float, float, float]:
+        """
+        Return the red, green and blue channels decoded from sRGB to linear light.
+        """
+        red, green, blue = (
+            self._decode_srgb_channel(encoded=channel)
+            for channel in self.to_red_green_blue()
+        )
+        return red, green, blue
+
     @classmethod
     def from_hexadecimal(
         cls,
