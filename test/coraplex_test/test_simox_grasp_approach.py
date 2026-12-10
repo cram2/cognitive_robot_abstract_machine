@@ -5,7 +5,6 @@ The demo tries the requested approaches without losing other Simox candidates.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from logging import INFO
 from math import pi
 from types import ModuleType
 from unittest.mock import Mock
@@ -178,7 +177,7 @@ def test_any_preserves_quality_order(simox_demo_module: ModuleType) -> None:
 
 
 def test_blocked_front_grasp_falls_back_to_top(
-    simox_demo_module: ModuleType, caplog: pytest.LogCaptureFixture
+    simox_demo_module: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
     Reject a preferred pose in the full task trial and complete placement from above.
@@ -219,12 +218,15 @@ def test_blocked_front_grasp_falls_back_to_top(
     ]
     executor = demo.create_executor(world=world)
     executor.compile(statechart=demo.build_statechart(context=executor.context))
-    with caplog.at_level(INFO):
-        executor.execute()
-        demo.report_grasp_selection()
+    executor.execute()
     executor.close()
+    demo.tear_down()
+    demo.report_grasp_selection()
     result = module.PlacementResult.measure(
         goal=demo.placement_goal, carton=carton, world=world
     )
     assert result.meets_goal()
-    assert "fallback grasp" in caplog.text
+    assert (
+        "Placement used a fallback grasp for the front preference."
+        in capsys.readouterr().out
+    )

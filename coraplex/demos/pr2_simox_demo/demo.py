@@ -188,7 +188,7 @@ class SimoxDemonstration(RobotDemonstration):
 
     simox_prefix_count: int = 3
     """
-    Number of ranked Simox candidates tried before the surface grasps.
+    Number of Simox candidates before the surface supplement in quality order.
     """
 
     approach_clearance: float | None = None
@@ -396,7 +396,8 @@ class SimoxDemonstration(RobotDemonstration):
 
     def report_grasp_selection(self) -> None:
         """
-        Log whether the completed placement used the requested direction or a fallback.
+        Print whether the completed placement used the preferred direction or a
+        fallback.
         """
         task = self._pick_and_place
         if task is None or task.life_cycle_state is not LifeCycleValue.SUCCEEDED:
@@ -413,14 +414,9 @@ class SimoxDemonstration(RobotDemonstration):
             else self.grasp_approach
         )
         if score.outside_preferred_direction:
-            getLogger(__name__).info(
-                "Placement used a fallback grasp after trying the %s preference.",
-                preferred,
-            )
-        else:
-            getLogger(__name__).info(
-                "Placement used the preferred %s approach.", preferred
-            )
+            print(f"Placement used a fallback grasp for the {preferred} preference.")
+            return
+        print(f"Placement used the preferred {preferred} approach.")
 
     def surface_grasps(
         self, *, graspable: IsGraspable, arm: Arm, robot_root: Body
