@@ -98,16 +98,23 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
             connection is not a helical :class:`ScrewAxisConnection`.
         """
-        if self.screw_body._world is None:
+        world = self.screw_body._world
+        if world is None:
             raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
-        try:
-            connection = self.screw_body.get_first_parent_connection_of_type(
-                connection_type=ActiveConnection1DOF
-            )
-        except ValueError as error:
-            raise MissingSingleDegreeOfFreedomConnection(
-                body=self.screw_body
-            ) from error
+        connection = next(
+            (
+                ancestor
+                for ancestor in reversed(
+                    world.compute_chain_of_connections(
+                        root=world.root, tip=self.screw_body
+                    )
+                )
+                if isinstance(ancestor, ActiveConnection1DOF)
+            ),
+            None,
+        )
+        if connection is None:
+            raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
         if (
             not isinstance(connection, ScrewAxisConnection)
             or not connection.behaves_like_a_helical_connection
