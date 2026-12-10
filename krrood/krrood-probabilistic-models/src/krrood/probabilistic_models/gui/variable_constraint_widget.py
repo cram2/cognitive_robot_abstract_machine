@@ -411,7 +411,7 @@ class VariableConstraintWidget(QFrame):
 
         self.changed.emit()
 
-    def update_available_variables(self, *, excluded_variables: set[Variable]):
+    def update_available_variables(self, *, excluded_variables: set[Variable]) -> None:
         """
         Disables variables in the combo box that are in the excluded_variables set,
         except for the currently selected variable.
@@ -431,7 +431,7 @@ class VariableConstraintWidget(QFrame):
             if item:
                 item.setEnabled(not should_disable)
 
-    def create_constraint_widget(self, *, variable: Variable):
+    def create_constraint_widget(self, *, variable: Variable) -> None:
         if variable.is_numeric:
             # Container for interval rows
             self.intervals_container = QWidget()
@@ -588,7 +588,7 @@ class VariableConstraintWidget(QFrame):
         self.intervals_layout.addWidget(interval_widget)
         self.changed.emit()
 
-    def remove_numeric_interval(self, *, widget: NumericIntervalWidget):
+    def remove_numeric_interval(self, *, widget: NumericIntervalWidget) -> None:
         """
         Removes a numeric interval row.
         """
@@ -597,7 +597,7 @@ class VariableConstraintWidget(QFrame):
             widget.deleteLater()
             self.changed.emit()
 
-    def set_read_only(self, *, read_only: bool):
+    def set_read_only(self, *, read_only: bool) -> None:
         """
         Sets the widget to read-only mode.
 
@@ -678,7 +678,7 @@ class VariableConstraintWidget(QFrame):
 
         return None
 
-    def set_constraint(self, *, variable: Variable, constraint: Interval | Set):
+    def set_constraint(self, *, variable: Variable, constraint: Interval | Set) -> None:
         """
         Sets the variable and its constraint programmatically.
         """

@@ -292,7 +292,7 @@ class ModeWidget(QWidget):
             if widget:
                 widget.deleteLater()
 
-    def display_mode(self, *, simple_event: SimpleEvent):
+    def display_mode(self, *, simple_event: SimpleEvent) -> None:
         self.clear_mode_details()
 
         # Display each variable and its restriction

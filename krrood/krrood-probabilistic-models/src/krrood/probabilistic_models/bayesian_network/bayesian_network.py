@@ -72,7 +72,7 @@ class Node:
     def variables(self) -> tuple[Variable, ...]:
         raise NotImplementedError
 
-    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
         """
         Add this node to the probabilistic circuit.
 
@@ -213,7 +213,7 @@ class Root(Node):
     def variables(self) -> tuple[Variable, ...]:
         return self.distribution.variables
 
-    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
         self.root = SumUnit(probabilistic_circuit=result)
         for value, probability in self.distribution.probabilities.items():
             prod = ProductUnit(probabilistic_circuit=result)
@@ -282,7 +282,7 @@ class ConditionalProbabilityTable(Node):
                 )
         return table
 
-    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
         for value in self.variable.domain:
             prod = ProductUnit(probabilistic_circuit=result)
             distribution = leaf(
@@ -335,7 +335,7 @@ class ConditionalProbabilisticCircuit(Node):
     def __repr__(self):
         return f"P({', '.join([v.name for v in self.variables])} | {self.parent.variable.name})"
 
-    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit):
+    def as_probabilistic_circuit(self, *, result: ProbabilisticCircuit) -> None:
         parent = self.parent
 
         for (

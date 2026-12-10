@@ -142,7 +142,7 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     @memoized
     def remap_variables(
         self, *, remap: VariableIndices, cache: QueryCache | None = None
-    ):
+    ) -> None:
         """
         :raises UnsortedNodeVariablesError: If the remap reorders the variables of the
             nodes.

@@ -33,7 +33,7 @@ class SampleRowsOfNode:
     The chunks of rows received so far.
     """
 
-    def add(self, *, rows: SampleRows):
+    def add(self, *, rows: SampleRows) -> None:
         """
         :param rows: Rows the node has to fill as well.
         """
@@ -79,7 +79,7 @@ class ForwardSampleAssignment:
             }
         )
 
-    def assign(self, *, layer: Layer, node: int, rows: SampleRows):
+    def assign(self, *, layer: Layer, node: int, rows: SampleRows) -> None:
         """
         Route output rows to one node of a layer.
 

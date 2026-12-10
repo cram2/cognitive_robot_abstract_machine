@@ -448,7 +448,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         # confined to a hyperrectangle
         raise NoClosedFormError(asked_type=type(self), query=type(self).marginal)
 
-    def reorder_scope(self, *, order: NodeIndices):
+    def reorder_scope(self, *, order: NodeIndices) -> None:
         super().reorder_scope(order=order)
         self.hyperrectangles = self.hyperrectangles.over(positions=order)
 

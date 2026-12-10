@@ -500,13 +500,13 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
     @memoized
     def remap_variables(
         self, *, remap: VariableIndices, cache: QueryCache | None = None
-    ):
+    ) -> None:
         remapped = remap[self.scope]
         order = np.argsort(remapped)
         self.scope = remapped[order]
         self.reorder_scope(order=order)
 
-    def reorder_scope(self, *, order: NodeIndices):
+    def reorder_scope(self, *, order: NodeIndices) -> None:
         """
         Lay the parameters out in a new order of the variables, in place.
 

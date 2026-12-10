@@ -851,7 +851,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             variable_index=variable_index, distributions=distributions
         )
 
-    def restore_variables(self, *, variables: SortedSet):
+    def restore_variables(self, *, variables: SortedSet) -> None:
         """
         Re-embed the circuit into a larger set of variables.
 
@@ -948,7 +948,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         self.root.normalize()
         return self
 
-    def update_variables(self, *, new_variables: VariableMap):
+    def update_variables(self, *, new_variables: VariableMap) -> None:
         """
         Replace variables of this circuit by other ones.
 

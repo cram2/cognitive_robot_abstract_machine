@@ -130,7 +130,9 @@ class ProbabilisticModelPlotWidget(QWidget):
         else:
             QToolTip.hideText()
 
-    def set_model(self, *, model: ProbabilisticModel, number_of_samples: int = 1000):
+    def set_model(
+        self, *, model: ProbabilisticModel, number_of_samples: int = 1000
+    ) -> None:
         """
         Sets the model to be plotted and updates the chart.
 
@@ -147,7 +149,7 @@ class ProbabilisticModelPlotWidget(QWidget):
         else:
             self.plot_1d_symbolic(model=model)
 
-    def plot_1d_symbolic(self, *, model: ProbabilisticModel):
+    def plot_1d_symbolic(self, *, model: ProbabilisticModel) -> None:
         """
         Plots a 1D symbolic model using a pie chart.
         """
@@ -200,7 +202,9 @@ class ProbabilisticModelPlotWidget(QWidget):
 
         self.chart_view.setChart(chart)
 
-    def plot_1d_numeric(self, *, model: ProbabilisticModel, number_of_samples: int):
+    def plot_1d_numeric(
+        self, *, model: ProbabilisticModel, number_of_samples: int
+    ) -> None:
         """
         Plots a 1D numeric model using a line chart.
         """

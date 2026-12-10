@@ -74,7 +74,7 @@ class GaussianDistribution(ContinuousDistribution):
     def sample(self, *, amount: int) -> npt.NDArray:
         return norm.rvs(loc=self.location, scale=self.scale, size=(amount, 1))
 
-    def probability_point(self, *, value):
+    def probability_point(self, *, value: float) -> float:
         return norm.ppf(value, loc=self.location, scale=self.scale)
 
     def raw_moment(self, *, order: int) -> float:

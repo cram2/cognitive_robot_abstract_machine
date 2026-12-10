@@ -181,7 +181,9 @@ class QueryWidget(QWidget):
         self.update_variable_options(widgets_list=widgets_list)
         self.on_calculate()
 
-    def update_variable_options(self, *, widgets_list: list[VariableConstraintWidget]):
+    def update_variable_options(
+        self, *, widgets_list: list[VariableConstraintWidget]
+    ) -> None:
         """
         Updates the available variables in all widgets of the list.
         """

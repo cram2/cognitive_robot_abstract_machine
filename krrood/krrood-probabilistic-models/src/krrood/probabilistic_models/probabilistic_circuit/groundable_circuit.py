@@ -114,7 +114,7 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def update_variables(self, *, new_variables: VariableMap):
+    def update_variables(self, *, new_variables: VariableMap) -> None:
         """
         Replace variables of the circuit in place.
 

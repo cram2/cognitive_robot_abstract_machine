@@ -375,7 +375,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
             edge_matrix_type=type(self.edges),
         )
 
-    def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]):
+    def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]) -> None:
         """
         Store the log-weights in the new matrix too, see
         :meth:`InnerLayer.store_edges_as`.

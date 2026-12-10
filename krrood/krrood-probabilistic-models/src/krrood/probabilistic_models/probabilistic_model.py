@@ -412,7 +412,13 @@ class ProbabilisticModel(Interface):
             },
         }
 
-    def plot(self, *, number_of_samples: int = 1000, surface=False, mode=False) -> list:
+    def plot(
+        self,
+        *,
+        number_of_samples: int = 1000,
+        surface: bool = False,
+        mode: bool = False,
+    ) -> list:
         """
         Generate traces that can be plotted with plotly.
 
@@ -468,7 +474,7 @@ class ProbabilisticModel(Interface):
             )
         ]
 
-    def plot_1d_numeric(self, *, number_of_samples: int, mode=False) -> list:
+    def plot_1d_numeric(self, *, number_of_samples: int, mode: bool = False) -> list:
         """
         Plot a one-dimensional model using samples.
 
@@ -569,7 +575,9 @@ class ProbabilisticModel(Interface):
         )
         return mean_trace
 
-    def univariate_mode_traces(self, *, mode: Event | None, height: float):
+    def univariate_mode_traces(
+        self, *, mode: Event | None, height: float
+    ) -> list[go.Scatter]:
         if mode is None:
             return []
 
@@ -623,7 +631,7 @@ class ProbabilisticModel(Interface):
             trace.update(name=PDF_TRACE_NAME, marker=dict(color=PDF_TRACE_COLOR))
         return traces
 
-    def plot_2d(self, *, number_of_samples: int, mode=False) -> list:
+    def plot_2d(self, *, number_of_samples: int, mode: bool = False) -> list:
         """
         Plot a two-dimensional model.
 
@@ -712,7 +720,11 @@ class ProbabilisticModel(Interface):
         )
 
     def bounding_box_trace_of_simple_event(
-        self, *, simple_event: SimpleEvent, samples: npt.NDArray, fill_value=0.0
+        self,
+        *,
+        simple_event: SimpleEvent,
+        samples: npt.NDArray,
+        fill_value: float = 0.0,
     ) -> go.Surface:
         """
         Create a bounding box trace for a simple event.
@@ -804,7 +816,7 @@ class ProbabilisticModel(Interface):
         trace = go.Surface(z=likelihood, x=x, y=y)
         return trace
 
-    def plot_3d(self, *, number_of_samples: int, mode=False) -> list:
+    def plot_3d(self, *, number_of_samples: int, mode: bool = False) -> list:
         """
         Plot a three-dimensional model using samples.
 

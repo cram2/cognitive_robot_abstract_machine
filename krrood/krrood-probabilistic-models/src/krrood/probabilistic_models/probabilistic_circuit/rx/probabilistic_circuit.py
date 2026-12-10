@@ -222,7 +222,7 @@ class Unit(SubclassJSONSerializer, ABC):
             if unit.is_leaf
         ]
 
-    def update_variables(self, *, new_variables: VariableMap):
+    def update_variables(self, *, new_variables: VariableMap) -> None:
         """
         Update the variables of this unit and its descendants.
 
@@ -234,7 +234,7 @@ class Unit(SubclassJSONSerializer, ABC):
                 if variable in new_variables:
                     leaf.distribution.variable = new_variables[leaf.variable]
 
-    def connect_incoming_edges_to(self, *, other: Unit):
+    def connect_incoming_edges_to(self, *, other: Unit) -> None:
         """
         Connect all incoming edges to this unit to another unit.
 
@@ -247,7 +247,7 @@ class Unit(SubclassJSONSerializer, ABC):
             for parent, _, data in self.probabilistic_circuit.in_edges(unit=self)
         ]
 
-    def filter_variable_map_by_self(self, *, variable_map: VariableMap):
+    def filter_variable_map_by_self(self, *, variable_map: VariableMap) -> VariableMap:
         """
         Filter a variable map by the variables of this unit.
 
@@ -373,12 +373,12 @@ class LeafUnit(Unit):
         """
         self.result_of_current_query = self.distribution.log_likelihood(events=events)
 
-    def cumulative_distribution(self, *, events: npt.NDArray):
+    def cumulative_distribution(self, *, events: npt.NDArray) -> None:
         self.result_of_current_query = (
             self.distribution.cumulative_distribution_function(events=events)
         )
 
-    def probability_of_simple_event(self, *, event: SimpleEvent):
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> None:
         self.result_of_current_query = self.distribution.probability_of_simple_event(
             event=event
         )
@@ -419,7 +419,13 @@ class LeafUnit(Unit):
         self.distribution = conditioning.distribution
         self.result_of_current_query = conditioning.log_likelihood
 
-    def moment(self, *, order, center, variable_to_index_map):
+    def moment(
+        self,
+        *,
+        order: OrderType,
+        center: CenterType,
+        variable_to_index_map: dict[Variable, int],
+    ) -> None:
         result = np.zeros(len(variable_to_index_map))
 
         # check if this nodes distribution is queried
@@ -432,7 +438,7 @@ class LeafUnit(Unit):
 
     def sample(
         self, *, samples: npt.NDArray, variable_to_index_map: dict[Variable, int]
-    ):
+    ) -> None:
         """
         Sample from the distribution and write the samples into the samples array.
 
@@ -479,7 +485,7 @@ class LeafUnit(Unit):
         distribution = from_json(data["distribution"])
         return cls(distribution=distribution)
 
-    def log_conditional_in_place(self, *, point: dict[Variable, Any]):
+    def log_conditional_in_place(self, *, point: dict[Variable, Any]) -> None:
         if any(variable for variable in self.variables if variable in point):
             self.adopt_conditioning(
                 conditioning=self.distribution.log_conditional(point=point)
@@ -559,7 +565,7 @@ class InnerUnit(Unit, ABC):
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
         return cls()
 
-    def add_subcircuit(self, *, subcircuit: Unit, log_weight: float = None):
+    def add_subcircuit(self, *, subcircuit: Unit, log_weight: float = None) -> None:
         """
         Add a subcircuit to the subcircuits of this unit.
 
@@ -825,7 +831,7 @@ class SumUnit(InnerUnit):
                 )
             proxy_sum_node.normalize()
 
-    def mount_from_bayesian_network(self, *, other: SumUnit):
+    def mount_from_bayesian_network(self, *, other: SumUnit) -> None:
         """
         Mount a distribution from tge `to_probabilistic_circuit` method in bayesian networks.
         The distribution is mounted as follows:
@@ -1226,7 +1232,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         """
         return rx.is_directed_acyclic_graph(self.graph) and self.root
 
-    def add_node(self, *, node: Unit):
+    def add_node(self, *, node: Unit) -> None:
         # invalidation is conditional here (a node that already belongs to this
         # circuit is a no-op), so it is done inline rather than via
         # ``@invalidates_topology_cache``
@@ -1246,10 +1252,12 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         node.probabilistic_circuit = self
         self._invalidate_topology_cache()
 
-    def add_nodes_from(self, *, units: Iterable[Unit]):
+    def add_nodes_from(self, *, units: Iterable[Unit]) -> None:
         [self.add_node(node=node) for node in units]
 
-    def add_edge(self, *, parent: Unit, child: Unit, log_weight: float | None = None):
+    def add_edge(
+        self, *, parent: Unit, child: Unit, log_weight: float | None = None
+    ) -> None:
         self.add_node(node=parent)
         self.add_node(node=child)
         # invalidation is conditional here: only creating a new edge changes the
@@ -1278,19 +1286,19 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         return self.graph.predecessors(unit.index)
 
     @invalidates_topology_cache
-    def remove_node(self, *, unit: Unit):
+    def remove_node(self, *, unit: Unit) -> None:
         self.graph.remove_node(unit.index)
         unit.index = None
         unit.probabilistic_circuit = None
 
-    def remove_nodes_from(self, *, units: Iterable[Unit]):
+    def remove_nodes_from(self, *, units: Iterable[Unit]) -> None:
         [self.remove_node(unit=unit) for unit in units]
 
     @invalidates_topology_cache
-    def remove_edge(self, *, parent: Unit, child: Unit):
+    def remove_edge(self, *, parent: Unit, child: Unit) -> None:
         self.graph.remove_edge(parent.index, child.index)
 
-    def remove_edges_from(self, *, edges: Iterable[tuple[Unit, Unit]]):
+    def remove_edges_from(self, *, edges: Iterable[tuple[Unit, Unit]]) -> None:
         for parent, child in edges:
             self.remove_edge(parent=parent, child=child)
 
@@ -1344,7 +1352,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             for parent, child in self.graph.edge_list()
         ]
 
-    def in_degree(self, *, unit: Unit):
+    def in_degree(self, *, unit: Unit) -> int:
         return self.graph.in_degree(unit.index)
 
     def has_edge(self, *, parent: Unit, child: Unit) -> bool:
@@ -1438,7 +1446,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         [unit.log_mode() for layer in reversed(self.layers) for unit in layer]
         return self.root.result_of_current_query
 
-    def remove_unreachable_nodes(self, *, root: Unit):
+    def remove_unreachable_nodes(self, *, root: Unit) -> None:
         """
         Remove all nodes that are not reachable from the root.
         """
@@ -2044,7 +2052,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
 
         return result
 
-    def update_variables(self, *, new_variables: VariableMap):
+    def update_variables(self, *, new_variables: VariableMap) -> None:
         """
         Update the variables of this unit and its descendants.
 
@@ -2095,7 +2103,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         """
         [node.normalize() for node in self.graph.nodes() if isinstance(node, SumUnit)]
 
-    def add_edges_and_nodes_from_circuit(self, *, other: Self):
+    def add_edges_and_nodes_from_circuit(self, *, other: Self) -> None:
         """
         Add all edges and nodes from another circuit to this circuit.
 
@@ -2107,7 +2115,13 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             ebunch_to_add=other.log_weighted_edges, weight="log_weight"
         )
 
-    def add_weighted_edges_from(self, *, ebunch_to_add, weight="log_weight", **attr):
+    def add_weighted_edges_from(
+        self,
+        *,
+        ebunch_to_add: Iterable[tuple[Unit, Unit, float]],
+        weight: str = "log_weight",
+        **attr: Any,
+    ) -> None:
         return self.graph.add_weighted_edges_from(ebunch_to_add, weight=weight, **attr)
 
     def subgraph_of(self, *, node: Unit) -> Self:
@@ -2121,7 +2135,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         result.mount(other=node)
         return result
 
-    def fill_node_colors(self, *, node_colors: dict[Unit, str]):
+    def fill_node_colors(
+        self, *, node_colors: dict[Unit, str] | None
+    ) -> dict[Unit, str]:
         """
         Fill the node colors for the structure plot.
 
@@ -2536,7 +2552,7 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
         return result
 
     @classmethod
-    def from_mixture(cls, *, mixture: ProbabilisticCircuit):
+    def from_mixture(cls, *, mixture: ProbabilisticCircuit) -> Self:
         """
         Create a discrete distribution from a univariate mixture.
 
@@ -2578,7 +2594,7 @@ class MultivariateLeaf(LeafUnit):
     event of several boxes becomes a mixture of one truncation per box.
     """
 
-    def log_conditional_in_place(self, *, point: dict[Variable, Any]):
+    def log_conditional_in_place(self, *, point: dict[Variable, Any]) -> None:
         own_point = self.filter_variable_map_by_self(variable_map=point)
         if not own_point:
             self.result_of_current_query = 0.0
@@ -2590,7 +2606,13 @@ class MultivariateLeaf(LeafUnit):
             conditioning=self.distribution.log_conditional(point=own_point)
         )
 
-    def moment(self, *, order, center, variable_to_index_map):
+    def moment(
+        self,
+        *,
+        order: OrderType,
+        center: CenterType,
+        variable_to_index_map: dict[Variable, int],
+    ) -> None:
         result = np.zeros(len(variable_to_index_map))
         requested = [
             variable for variable in self.distribution.variables if variable in order

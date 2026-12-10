@@ -226,7 +226,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     The nodes of the class circuit that the instances are mounted at.
     """
 
-    def ground(self, *, grounding_mode: GroundingMode):
+    def ground(self, *, grounding_mode: GroundingMode) -> None:
         """
         Mount the instances of the part into the class circuit.
 
@@ -268,7 +268,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             log_weights=None,
         )
 
-    def sampled_mixture(self, *, mixture: InstanceMixture):
+    def sampled_mixture(self, *, mixture: InstanceMixture) -> None:
         """
         Mount the part as a mixture of one instance per sampled assignment, each
         carrying its assignment as point masses.
@@ -287,7 +287,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             log_weights=mixture.log_weights,
         )
 
-    def partition_mixture(self, *, mixture: PartitionMixture):
+    def partition_mixture(self, *, mixture: PartitionMixture) -> None:
         """
         Mount the part as a mixture of one instance per branch of the exact partition,
         each carrying its branch.

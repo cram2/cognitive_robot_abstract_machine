@@ -151,7 +151,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         self._append_in_postorder(result=postorder, visited=set())
         return postorder[::-1]
 
-    def _append_in_postorder(self, *, result: list[Layer], visited: set):
+    def _append_in_postorder(self, *, result: list[Layer], visited: set) -> None:
         """
         Append the layers of the circuit rooted here to ``result``, every layer after
         all of its descendants and each exactly once.
@@ -667,7 +667,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def remap_variables(
         self, *, remap: VariableIndices, cache: QueryCache | None = None
-    ):
+    ) -> None:
         """
         Rewrite the variable indices of this layer in-place.
 
@@ -846,7 +846,7 @@ class InnerLayer(Layer, ABC):
     @memoized
     def remap_variables(
         self, *, remap: VariableIndices, cache: QueryCache | None = None
-    ):
+    ) -> None:
         for child_layer in self.child_layers:
             child_layer.remap_variables(remap=remap, cache=cache)
         self.reset_variables()
@@ -904,7 +904,7 @@ class InnerLayer(Layer, ABC):
             and np.array_equal(own.child_nodes, others.child_nodes)
         )
 
-    def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]):
+    def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]) -> None:
         """
         Store the edges of this layer in a matrix of the given type, in place.
 
