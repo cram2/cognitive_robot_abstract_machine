@@ -184,8 +184,8 @@ def test_best_order_score_search_learns_a_relational_structure(
     relational_probabilistic_circuit, scenario, class_diagram
 ):
     structure = RelationalCausalStructureLearner(
-        class_diagram, BestOrderScoreSearchStructureLearner()
-    ).learn(relational_probabilistic_circuit, list(scenario))
+        class_diagram=class_diagram, learner=BestOrderScoreSearchStructureLearner()
+    ).learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
 
     assert isinstance(structure, LearnedCausalStructure)
 
