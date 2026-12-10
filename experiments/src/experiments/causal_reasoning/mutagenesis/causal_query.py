@@ -209,7 +209,7 @@ class BranchingAtomCountCausalQuery:
                 method=JointProbabilityTree(),
             ),
         )
-        model.fit(training_molecules)
+        model.fit(instances=training_molecules)
 
         query = self._build_query(atom_count=atom_count, bond_count=bond_count)
         registry = RelationalCircuitRegistry(relational_probabilistic_circuit=model)

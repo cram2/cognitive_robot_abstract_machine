@@ -548,7 +548,7 @@ class MutagenesisDoQuery:
                 method=JointProbabilityTree(),
             ),
         )
-        model.fit(training_molecules)
+        model.fit(instances=training_molecules)
         registry = RelationalCircuitRegistry(relational_probabilistic_circuit=model)
         np.random.seed(self.random_seed)
         return registry.get_model(

@@ -26,6 +26,8 @@ from krrood.probabilistic_models.causal_structure.graph import (
 )
 from krrood.probabilistic_models.causal_structure.learning import (
     CausalStructureLearner,
+    GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
+    LearnedCausalStructure,
     RelationalCausalStructureLearner,
 )
 from krrood.probabilistic_models.causal_structure.relational_checks import (
@@ -104,7 +106,7 @@ class EveryPairJoinedLearner(CausalStructureLearner):
 def test_training_tables_match_the_fitted_tables(
     relational_probabilistic_circuit, scenario
 ):
-    tables = relational_probabilistic_circuit.training_tables(list(scenario))
+    tables = relational_probabilistic_circuit.training_tables(instances=list(scenario))
     template = relational_probabilistic_circuit.exchangeable_distribution_templates[
         "objects"
     ]
@@ -122,7 +124,7 @@ def test_training_tables_match_the_fitted_tables(
 def test_training_tables_place_each_part_with_its_instance(
     relational_probabilistic_circuit, scenario
 ):
-    tables = relational_probabilistic_circuit.training_tables(list(scenario))
+    tables = relational_probabilistic_circuit.training_tables(instances=list(scenario))
 
     assert tables.part_tables["objects"].example_positions == [
         position for position, room in enumerate(scenario) for _ in room.objects
@@ -164,6 +166,16 @@ def test_learned_graph_variables_match_query_variables(
     assert example_names <= grounded_names | {
         variable.name for variable in circuit.class_probabilistic_circuit.variables
     }
+
+
+def test_greedy_relaxations_learn_a_relational_structure(
+    relational_probabilistic_circuit, scenario, class_diagram
+):
+    structure = RelationalCausalStructureLearner(
+        class_diagram, GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
+    ).learn(relational_probabilistic_circuit, list(scenario))
+
+    assert isinstance(structure, LearnedCausalStructure)
 
 
 def test_statistics_are_aggregation_nodes(
@@ -432,7 +444,7 @@ def robots_whose_skill_sets_the_arm(
 
 def test_the_check_joins_the_skill_to_the_arm_it_sets():
     robots = robots_whose_skill_sets_the_arm()
-    circuit = RelationalProbabilisticCircuit().fit(robots)
+    circuit = RelationalProbabilisticCircuit().fit(instances=robots)
 
     graph = (
         RelationalCausalStructureLearner(

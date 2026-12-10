@@ -14,6 +14,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 from semantic_digital_twin.robots.robot_parts import Arm
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 
+from coraplex.datastructures.enums import GraspOutcome
 from coraplex.datastructures.trajectory import PoseTrajectory
 from coraplex.robot_plans.actions.base import (
     GoalAction,
@@ -30,6 +31,10 @@ from coraplex.robot_plans.mixins import (
     OperatesGripper,
 )
 from cramph.composites import Sequence
+from krrood.class_diagrams.class_diagram import ClassDiagram
+from krrood.entity_query_language.factories import variable
+from krrood.parametrization.causal_relation import CausalRelation
+from krrood.patterns.classproperty import classproperty
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.binding_policy import GoalBindingPolicy
 from giskardpy.motion_statechart.mixins import (
@@ -108,6 +113,20 @@ class MoveFingersToWidthAction(
     How close, in metres, the fingertips have to come to the goal for the action to
     count as done: well under a squeeze, so the squeeze is not lost to the tolerance.
     """
+
+    @classproperty
+    def causal_relations(cls) -> list[CausalRelation]:
+        """
+        :return: That :attr:`squeeze`, how hard the fingers press into the object, decides
+            whether they hold it.
+        """
+        return [
+            CausalRelation.between(
+                class_diagram=ClassDiagram(classes=[cls]),
+                cause=variable(cls, []).squeeze,
+                effect=GraspOutcome.OBJECT_HELD,
+            )
+        ]
 
     def create_goal(self) -> StatechartNode:
         """

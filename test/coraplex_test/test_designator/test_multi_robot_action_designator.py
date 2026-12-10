@@ -2644,7 +2644,8 @@ class CupForEachArm:
         """
         :return: The actions that set each cup down to the side of where it is now, the
             first far away and the second close by, so that one gripper opens while the
-            other arm is still on its way.
+            other arm is still on its way. Far away is as far as Tiago's left arm reaches
+            while the right one moves too.
         """
         return [
             PlaceAction(
@@ -2658,7 +2659,7 @@ class CupForEachArm:
                     target_frame=self.world.root,
                 ),
             )
-            for pick_up, sideways_distance in zip(self.pick_ups, [0.3, -0.02])
+            for pick_up, sideways_distance in zip(self.pick_ups, [0.2, -0.02])
         ]
 
 
@@ -2679,19 +2680,20 @@ def cup_for_each_arm(multiple_robot_apartment_context) -> CupForEachArm:
     )
     world.notify_state_change()
     # The cups are out of reach and at different distances, so the base has to move
-    # and one arm is done before the other.
+    # and one arm is done before the other. They stand low and turned 2.1 rad for
+    # Tiago's grippers, which are long and mounted turned by about that on the wrist.
     near_cup = add_cup(
         world,
         "near_cup",
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x=1.2, y=-1.8, z=0.8, reference_frame=world.root
+            x=1.2, y=-1.8, z=0.7, yaw=2.1, reference_frame=world.root
         ),
     )
     far_cup = add_cup(
         world,
         "far_cup",
         HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x=1.5, y=-2.2, z=0.8, reference_frame=world.root
+            x=1.5, y=-2.2, z=0.7, yaw=2.1, reference_frame=world.root
         ),
     )
     return CupForEachArm(

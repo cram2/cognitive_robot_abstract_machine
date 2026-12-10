@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import base64
 import tempfile
-from typing_extensions import Any
 
 import open3d as o3d
+from typing_extensions import Any
 
 
 def is_open3d_point_cloud(value: Any) -> bool:

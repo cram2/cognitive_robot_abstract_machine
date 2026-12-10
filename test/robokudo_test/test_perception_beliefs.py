@@ -5,17 +5,28 @@ into.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
 from threading import Thread
 
-import logging
-
+import krrood_image.color
 import numpy as np
 import open3d as o3d
 import pytest
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from rclpy.node import Node
+from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
+from robokudo.annotators.exceptions import CameraPoseOutsideWorldError
+from robokudo.cas import CAS
+from robokudo.defs import PACKAGE_NAME
+from robokudo.perception_beliefs import ObjectMatcher, PerceptionBelief
+from robokudo.process import RoboKudo
+from robokudo.types.annotation import BoundingBox3DAnnotation, Cylinder, SemanticColor
+from robokudo.types.scene import HumanHypothesis, ObjectHypothesis
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -23,9 +34,6 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Human,
     Milk,
     UnknownObject,
-)
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description import geometry
@@ -36,22 +44,13 @@ from semantic_digital_twin.world_description.connections import (
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
-from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
-from robokudo.cas import CAS
-from robokudo.defs import PACKAGE_NAME
-from robokudo.annotators.exceptions import CameraPoseOutsideWorldError
-from robokudo.perception_beliefs import ObjectMatcher, PerceptionBelief
-from robokudo.process import RoboKudo
-from robokudo.types.annotation import BoundingBox3DAnnotation, Cylinder, SemanticColor
-from robokudo.types.scene import HumanHypothesis, ObjectHypothesis
-
 from ._object_hypotheses import make_object_hypothesis
-from ._perception_process import (
-    EngineRunningABehaviour,
-    put_pass_into_world,
-    robokudo_of_its_own,
-)
-from ._perception_world import FrameName, camera_pose, cas_seen_from
+from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
+from ._perception_process import put_pass_into_world as put_pass_into_world
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
+from ._perception_world import FrameName
+from ._perception_world import camera_pose as camera_pose
+from ._perception_world import cas_seen_from as cas_seen_from
 
 # %% fixtures and helpers
 
@@ -438,7 +437,7 @@ class TestNewObjects:
         [annotation] = perceivable_objects(world)
         [shape] = annotation.root.visual.shapes
         blue, green, red = ClusterColorAnnotator.color_name_to_bgr_values[Color.BLUE]
-        assert shape.color == geometry.Color.from_rgba(
+        assert shape.color == krrood_image.color.Color.from_red_green_blue(
             red=red / 255, green=green / 255, blue=blue / 255
         )
 

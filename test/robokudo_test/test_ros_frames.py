@@ -6,7 +6,6 @@ from __future__ import annotations
 
 # %% Imports
 import pytest
-
 from robokudo.exceptions import InvalidROSFrameId
 from robokudo.utils.ros_frames import find_bodies_for_ros_frame, normalize_ros_frame_id
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName

@@ -53,7 +53,7 @@ executor = StatechartExecutor(context=context, extensions=[EpisodeSegmentation()
 logger = context.require_extension(extension_type=SegmindContext).logger
 
 # 2. Build and compile the Statechart
-statechart = DetectorStatechartBuilder().build(executor.context)
+statechart = DetectorStatechartBuilder().build(context=executor.context)
 executor.compile(statechart=statechart)
 
 # 3. Simulation Loop

@@ -67,6 +67,9 @@ from semantic_digital_twin.grasping.grasp_strategies import (
 )
 from semantic_digital_twin.grasping.object_relative_grasp import draw_grasps
 from semantic_digital_twin.reasoning.predicates import SupportedBy
+from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
+    ConflictingMassDensities,
+)
 from semantic_digital_twin.semantic_annotations.qualities.mixins import (
     HasMaterialElasticity,
 )
@@ -91,9 +94,9 @@ from semantic_digital_twin.world_description.fill_level_connection import (
 )
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
-    Color,
     Scale,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
@@ -124,6 +127,7 @@ from semantic_digital_twin.world_description.degree_of_freedom import (
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
 
 if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.inertial_properties import Inertial
     from semantic_digital_twin.grasping.object_relative_grasp import GraspResult
     from semantic_digital_twin.world import World
     from semantic_digital_twin.semantic_annotations.semantic_annotations import (
@@ -169,7 +173,7 @@ class HasRootKinematicStructureEntity(
         Handle.get_annotation_specification(
             "handle",
             Handle.get_default_root_kinematic_structure_entity_specification(
-                scale=Scale(0.1, 0.05, 0.05), thickness=0.01
+                scale=Scale(x=0.1, y=0.05, z=0.05), thickness=0.01
             ),
         )
 
@@ -219,8 +223,12 @@ class HasRootKinematicStructureEntity(
         upper = Point3Dimensional.from_iterable(data=self.root.combined_mesh.bounds[1])
         return lower, upper
 
-    def __hash__(self):
-        return hash((self.__class__, self.root))
+    def identifying_entities(self) -> tuple[TKinematicStructureEntity]:
+        """
+        Unlike :meth:`SemanticAnnotation.identifying_entities`, only the root identifies
+        this annotation, so it stays the same annotation while its parts change.
+        """
+        return (self.root,)
 
     @classmethod
     @abstractmethod
@@ -389,6 +397,62 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
         (``semantic_digital_twin/doc/semantic_annotation.md``) before adding or
         changing a semantic annotation.
     """
+
+    @property
+    def mass(self) -> float:
+        """
+        Differs from :attr:`~semantic_digital_twin.world_description.world_entity.SemanticAnnotation.mass`
+        in weighing a body without an inertial by the material of the annotations rooted
+        at it, see :meth:`material_of`.
+        """
+        masses = []
+        for body in self._distinct_bodies():
+            if body.inertial is not None:
+                masses.append(body.inertial.mass)
+            elif (material := self.material_of(body=body)) is not None:
+                masses.append(material.mass_when_filling(shapes=body.collision))
+        return sum(masses)
+
+    @staticmethod
+    def material_inertial(*, body: Body) -> Inertial | None:
+        """
+        :param body: A body.
+        :return: Its own inertial; else that of its collision shapes filled with the
+            material of :meth:`material_of`; ``None`` if it states neither.
+        :raises ConflictingMassDensities: If those annotations state different densities.
+        """
+        if body.inertial is not None:
+            return body.inertial
+        material = HasRootBody.material_of(body=body)
+        if material is None:
+            return None
+        return material.inertial_when_filling(shapes=body.collision)
+
+    @staticmethod
+    def material_of(*, body: Body) -> HasRootBody | None:
+        """
+        :param body: A body.
+        :return: An annotation rooted at it that states the density of its material;
+            ``None`` if none does or it has no collision shapes to fill.
+        :raises ConflictingMassDensities: If those annotations state different densities.
+        """
+        materials = [
+            annotation
+            for annotation in body._world.get_semantic_annotations_by_type(
+                semantic_annotation_type=HasRootBody
+            )
+            if annotation.mass_density is not None and annotation.root == body
+        ]
+        if not materials or not body.has_collision():
+            return None
+        densities = sorted(
+            {material.mass_density.value.center() for material in materials}
+        )
+        if len(densities) > 1:
+            raise ConflictingMassDensities(
+                body_name=str(body.name), densities=densities
+            )
+        return materials[0]
 
     @classmethod
     def create_with_new_body_in_world(
@@ -1183,7 +1247,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if name is None:
             name = PrefixedName(name="region")
         if color is None:
-            color = Color.from_rgba(red=0.5, green=1.0, blue=0.5, opacity=0.5)
+            color = Color.from_red_green_blue(red=0.5, green=1.0, blue=0.5, opacity=0.5)
 
         shapes = boxes.to_shape_collection()
         shapes.dye_shapes(color=color)

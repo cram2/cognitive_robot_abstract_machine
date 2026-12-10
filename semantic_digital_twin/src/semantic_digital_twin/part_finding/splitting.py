@@ -368,7 +368,7 @@ class ColoredShape:
             )
         if visual.kind is None:
             return np.tile(
-                trimesh.visual.color.to_rgba(shape.color.to_rgba()),
+                trimesh.visual.color.to_rgba(shape.color.to_red_green_blue_opacity()),
                 (len(shape.mesh.faces), 1),
             )
         return np.asarray(visual.face_colors)

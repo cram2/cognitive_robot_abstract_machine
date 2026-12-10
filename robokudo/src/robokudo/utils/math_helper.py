@@ -7,9 +7,10 @@ This module provides utilities for 3D geometric calculations.
 RoboKudo Team
 """
 
-from robokudo.utils.transform import get_rotation_matrix_from_q
-from typing_extensions import Iterable
 import numpy as np
+from typing_extensions import Iterable
+
+from robokudo.utils.transform import get_rotation_matrix_from_q
 
 
 def intersection_point(

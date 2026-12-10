@@ -9,10 +9,8 @@ import cv2
 import numpy
 import pytest
 import torch
+from krrood_image.color import Color, NamedColor
 from py_trees.common import Status
-from semantic_digital_twin.world_description.geometry import Color
-
-from robokudo.types.cv import ColorToDepthRatio
 from robokudo.annotators.open_vocabulary_object_detection_annotator import (
     DetectionResultField,
     OpenVocabularyObjectDetectionAnnotator,
@@ -22,6 +20,7 @@ from robokudo.annotators.open_vocabulary_object_detection_annotator import (
 from robokudo.cas import CASViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import Classification
+from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.cv_helper import crop_image_roi
 
@@ -49,8 +48,8 @@ def numpy_image_annotator(
     monkeypatch.setattr(
         Owlv2ForObjectDetection, "from_pretrained", MagicMock(return_value=MagicMock())
     )
-    descriptor = OpenVocabularyObjectDetectionAnnotator.Descriptor()
-    descriptor.parameters = descriptor.Parameters()
+    descriptor = OpenVocabularyObjectDetectionAnnotator.descriptor_type()
+    descriptor.parameters = descriptor.parameters_type()
     descriptor.parameters.global_with_depth = False
     annotator = OpenVocabularyObjectDetectionAnnotator(descriptor=descriptor)
     monkeypatch.setattr(annotator, "get_annotator_output_struct", MagicMock())
@@ -286,12 +285,12 @@ def test_predict_mask_returns_full_color_resolution_byte_mask(
     list(
         enumerate(
             (
-                Color.BLUE(),
-                Color.GREEN(),
-                Color.RED(),
-                Color.MAGENTA(),
-                Color.CYAN(),
-                Color.BLUE(),
+                NamedColor.BLUE.color,
+                NamedColor.GREEN.color,
+                NamedColor.RED.color,
+                NamedColor.MAGENTA.color,
+                NamedColor.CYAN.color,
+                NamedColor.BLUE.color,
             )
         )
     ),
@@ -318,7 +317,9 @@ def test_visualize_objects_draws_roi_mask_without_mutating_source(
     image_region = crop_image_roi(visualization, object_hypothesis.roi)
     numpy.testing.assert_array_equal(
         image_region[foreground] / numpy.iinfo(numpy.uint8).max,
-        numpy.broadcast_to(color.to_rgb()[::-1], image_region[foreground].shape),
+        numpy.broadcast_to(
+            color.to_red_green_blue()[::-1], image_region[foreground].shape
+        ),
     )
     numpy.testing.assert_array_equal(image, original_image)
 
@@ -391,7 +392,7 @@ def test_precision_mode_loads_segmentation_model(
         "robokudo.annotators.open_vocabulary_object_detection_annotator.SegmentAnythingModel",
         constructor,
     )
-    descriptor = OpenVocabularyObjectDetectionAnnotator.Descriptor()
+    descriptor = OpenVocabularyObjectDetectionAnnotator.descriptor_type()
     descriptor.parameters.precision_mode = True
     annotator = OpenVocabularyObjectDetectionAnnotator(
         name=numpy_image_annotator.name, descriptor=descriptor
