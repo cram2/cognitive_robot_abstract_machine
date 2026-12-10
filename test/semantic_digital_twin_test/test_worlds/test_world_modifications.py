@@ -59,7 +59,9 @@ from semantic_digital_twin.world_description.world_modification import (
     RemoveSemanticAnnotationModification,
     RemoveActuatorModification,
     SetDofHasHardwareInterface,
+    MoveBranchModification,
 )
+from semantic_digital_twin.testing import world_setup  # noqa: F401
 
 
 class ConnectionModificationTestCase(unittest.TestCase):
@@ -961,3 +963,39 @@ def test_a_modification_survives_a_json_round_trip(modification):
 
     assert restored == modification
     assert to_json(restored) == payload
+
+
+def _apply_as_json(block: WorldModelModificationBlock, world: World) -> None:
+    """
+    Apply ``block`` to ``world`` the way another process does: from its json.
+    """
+    kwargs = WorldEntityWithIDKwargsTracker.from_world(world=world).create_kwargs()
+    with world.modify_world():
+        from_json(to_json(block), **kwargs).apply(world=world)
+
+
+def test_a_moved_branch_moves_in_a_world_that_follows_the_history_as_json(
+    world_setup,
+):
+    """
+    A world following another one's modifications, as a synchronizer over ROS does,
+    moves the same branch under the same parent.
+    """
+    world, l1, l2, bf, r1, r2 = world_setup
+    follower = World()
+    for block in world.modification_history:
+        _apply_as_json(block, follower)
+
+    with world.modify_world():
+        world.move_branch(branch_root=r2, new_parent=bf)
+    [move] = world.modification_history[-1]
+    _apply_as_json(world.modification_history[-1], follower)
+
+    assert isinstance(move, MoveBranchModification)
+    moved = follower.get_kinematic_structure_entity_by_id(entity_id=r2.id)
+    assert moved.parent_kinematic_structure_entity.id == bf.id
+    assert moved.parent_connection.id == r2.parent_connection.id
+    np.testing.assert_allclose(
+        moved.parent_connection.parent_T_connection_expression.to_np(),
+        r2.parent_connection.parent_T_connection_expression.to_np(),
+    )
