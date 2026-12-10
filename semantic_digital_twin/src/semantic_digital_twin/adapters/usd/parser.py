@@ -395,11 +395,12 @@ class ShaderInputWithDefault(
 
     def read(self, *, shader: UsdShade.Shader) -> InputValue:
         """
-        :return: The value of the input on the shader, or a copy of :attr:`default`.
+        :return: The value of the input on the shader, or :attr:`default` itself, which
+            every read shares.
         """
         usd_value = self.authored_value(shader=shader)
         if usd_value is None:
-            return copy(self.default)
+            return self.default
         return self._convert_usd_value(usd_value=usd_value)
 
     @abstractmethod
