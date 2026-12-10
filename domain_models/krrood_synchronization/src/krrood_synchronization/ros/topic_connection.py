@@ -20,7 +20,6 @@ from rclpy.subscription import Subscription
 from typing_extensions import Callable
 
 from krrood.adapters.json_serializer import JSONData, to_json
-from krrood.exceptions import DataclassException
 from krrood.patterns.called_positionally import called_positionally
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import Message, ReceivedMessage
@@ -196,26 +195,18 @@ class TopicConnection(ABC):
         handle: Callable[..., None],
     ) -> None:
         """
-        Handle a received message `receiver` does not
-        :meth:`~krrood_synchronization.stream_participants.StreamReceiver.contains` yet;
-        log one that cannot be applied, after which `receiver` stops counting its
-        publisher as caught up with.
-
-        .. warning:: A message that fails part-way stays applied as far as it got.
+        Handle a received message, see :meth:`~krrood_synchronization.stream_participant
+        s.StreamReceiver.apply_or_record_divergence`, and log it if it cannot be
+        applied.
 
         :param received: The message to handle.
         :param receiver: Keeps the bookkeeping of the stream of the message.
         :param handle: What to do with the message, called with ``received=``.
         """
-        if receiver.contains(position=received.position):
-            return
-        try:
-            handle(received=received)
-        except DataclassException as error:
-            divergence = DivergedFromPublisherError(
-                position=received.position, raised_from=error
-            )
-            receiver.record_divergence(divergence=divergence)
+        divergence = receiver.apply_or_record_divergence(
+            received=received, apply=handle
+        )
+        if divergence is not None:
             self.log_divergence(divergence=divergence)
 
     def log_divergence(

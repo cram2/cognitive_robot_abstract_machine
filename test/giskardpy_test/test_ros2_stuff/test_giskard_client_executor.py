@@ -5,8 +5,9 @@ Tests of executing statecharts on Giskard through :class:`GiskardClientExecutor`
 from __future__ import annotations
 
 import json
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from threading import Thread
 from time import monotonic, sleep
 
@@ -76,11 +77,10 @@ class ExtensionCountingCompilesAndRuns(ExecutorExtension):
 
 
 @dataclass(kw_only=True)
-class ServerRunningTheGoalOnTheTopic:
+class ServerPublishingOnTheStatechartTopic(ABC):
     """
-    Stands in for Giskard: runs the statechart of the goal it accepts until it ended,
-    publishing its changes on the statechart topic, and answers with the position the
-    stream reached.
+    Stands in for Giskard: accepts the goal and runs a copy of its statechart in a
+    thread of its own, publishing the changes of the copy on the statechart topic.
     """
 
     action_server: ActionServerHandler
@@ -93,15 +93,16 @@ class ServerRunningTheGoalOnTheTopic:
     The client's statechart, whose document the goal hands over.
     """
 
-    outcome: GoalOutcome = GoalOutcome.SUCCEEDED
-    """
-    How the goal ends.
-    """
-
     updates_lost: int = 0
     """
-    How many updates past the last one published the answer names, as if they were lost
-    on the way.
+    How many updates past the last one published the server reports, as if they were
+    lost on the way.
+    """
+
+    adds_a_node_the_client_lacks: bool = False
+    """
+    Whether a node joins the copy before it compiles, which leaves it to the document,
+    so the states published name a node the client's copy does not hold.
     """
 
     patience: timedelta = timedelta(seconds=5)
@@ -114,6 +115,11 @@ class ServerRunningTheGoalOnTheTopic:
     The connection the changes are published through.
     """
 
+    synchronizer: StatechartSynchronizerOnTopic = field(init=False)
+    """
+    Publishes the changes of the copy on :attr:`topic`.
+    """
+
     thread: Thread = field(init=False)
     """
     The thread serving the goal.
@@ -121,44 +127,58 @@ class ServerRunningTheGoalOnTheTopic:
 
     def __post_init__(self) -> None:
         self.topic = StatechartTopic(node=background_node.get_node())
+        self.synchronizer = StatechartSynchronizerOnTopic(
+            sender=Sender(node_name="giskard_on_the_topic", process_id=0),
+            topic=self.topic,
+        )
         self.thread = Thread(target=self._serve, daemon=True)
         self.thread.start()
 
+    @abstractmethod
     def _serve(self) -> None:
         """
-        Accept the goal, run its statechart and answer.
+        Serve the goal, from waiting for it to sending its result.
         """
-        deadline = datetime.now() + self.patience
-        while not self.action_server.has_goal() and datetime.now() < deadline:
-            sleep(0.01)
+
+    def _accept_goal(
+        self,
+        *,
+        context: StatechartContext,
+        poll_interval: timedelta = timedelta(seconds=0.01),
+    ) -> Statechart:
+        """
+        Wait at most :attr:`patience` for the goal and accept it.
+
+        :param context: The context the copy runs in.
+        :param poll_interval: The time between two looks for the goal.
+        :return: A copy of :attr:`statechart` built from its document, not yet compiled.
+        """
+        deadline = monotonic() + self.patience.total_seconds()
+        while not self.action_server.has_goal() and monotonic() < deadline:
+            sleep(poll_interval.total_seconds())
         self.action_server.accept_goal()
         running = Statechart.from_json(
-            data=json.loads(json.dumps(self.statechart.to_json())),
-            context=StatechartContext(world=World()),
+            data=json.loads(json.dumps(self.statechart.to_json())), context=context
         )
-        synchronizer = StatechartSynchronizerOnTopic(
-            sender=Sender(node_name="running_giskard", process_id=0), topic=self.topic
+        if self.adds_a_node_the_client_lacks:
+            running.add_node(node=CountTicks(name="unknown to the client", ticks=1))
+        return running
+
+    def _reported_position(
+        self, *, changes_still_to_publish: int = 0
+    ) -> StreamPosition:
+        """
+        :param changes_still_to_publish: How many changes the server is yet to publish
+            that the position already counts.
+        :return: The position the server reports the stream of the copy to have
+            reached, :attr:`updates_lost` past the last update it published.
+        """
+        return StreamPosition(
+            origin=self.synchronizer.origin,
+            sequence_number=self.synchronizer.published_sequence_number
+            + self.updates_lost
+            + changes_still_to_publish,
         )
-        executor = StatechartExecutor(
-            context=running.context, extensions=[synchronizer]
-        )
-        executor.compile(statechart=running)
-        executor.tick_until_end()
-        final_position = StreamPosition(
-            origin=synchronizer.origin,
-            sequence_number=synchronizer.published_sequence_number + self.updates_lost,
-        )
-        self.action_server.outcome = self.outcome
-        self.action_server.result_message = JsonAction.Result(
-            result=json.dumps(
-                {
-                    MotionStatechartPayloadKey.STATECHART_POSITION: to_json(
-                        final_position
-                    )
-                }
-            )
-        )
-        self.action_server.send_result()
 
     def close(self) -> None:
         """
@@ -166,6 +186,38 @@ class ServerRunningTheGoalOnTheTopic:
         """
         self.thread.join()
         self.topic.close()
+
+
+@dataclass(kw_only=True)
+class ServerRunningTheGoalOnTheTopic(ServerPublishingOnTheStatechartTopic):
+    """
+    Runs the statechart of the goal until it ended and answers with the position the
+    stream reached.
+    """
+
+    outcome: GoalOutcome = GoalOutcome.SUCCEEDED
+    """
+    How the goal ends.
+    """
+
+    def _serve(self) -> None:
+        running = self._accept_goal(context=StatechartContext(world=World()))
+        executor = StatechartExecutor(
+            context=running.context, extensions=[self.synchronizer]
+        )
+        executor.compile(statechart=running)
+        executor.tick_until_end()
+        self.action_server.outcome = self.outcome
+        self.action_server.result_message = JsonAction.Result(
+            result=json.dumps(
+                {
+                    MotionStatechartPayloadKey.STATECHART_POSITION: to_json(
+                        self._reported_position()
+                    )
+                }
+            )
+        )
+        self.action_server.send_result()
 
 
 @dataclass(kw_only=True)
@@ -184,34 +236,11 @@ class ChooserWaitingForTheClient(ChildChooser[CompositeNodeChoosingItsChild]):
 
 
 @dataclass(kw_only=True)
-class ServerAskingForAChild:
+class ServerAskingForAChild(ServerPublishingOnTheStatechartTopic):
     """
     Stands in for Giskard while the choosing node of the goal waits for the client to
-    choose its child: compiles the statechart of the goal, publishing its changes on the
-    statechart topic, repeats a feedback naming the node as waiting and a position of
-    that stream, then aborts the goal.
-    """
-
-    action_server: ActionServerHandler
-    """
-    The action server the goal arrives at.
-    """
-
-    statechart: Statechart
-    """
-    The client's statechart, whose document the goal hands over.
-    """
-
-    updates_lost: int = 0
-    """
-    How many updates past the last one published the feedback names, as if they were
-    lost on the way.
-    """
-
-    adds_a_node_the_client_lacks: bool = False
-    """
-    Whether a node joins the statechart before it compiles, which leaves it to the
-    document, so the states published name a node the client's copy does not hold.
+    choose its child: compiles the statechart of the goal, repeats a feedback naming the
+    node as waiting and a position of the stream, then aborts the goal.
     """
 
     publishes_a_change_after_each_feedback: bool = False
@@ -230,62 +259,25 @@ class ServerAskingForAChild:
     The time between two feedbacks.
     """
 
-    patience: timedelta = timedelta(seconds=5)
-    """
-    How long the server waits for the goal to arrive.
-    """
-
-    topic: StatechartTopic = field(init=False)
-    """
-    The connection the changes are published through.
-    """
-
-    thread: Thread = field(init=False)
-    """
-    The thread serving the goal.
-    """
-
-    def __post_init__(self) -> None:
-        self.topic = StatechartTopic(node=background_node.get_node())
-        self.thread = Thread(target=self._serve, daemon=True)
-        self.thread.start()
-
     def _serve(self) -> None:
-        """
-        Accept the goal, compile its statechart, ask for a child and abort.
-        """
-        deadline = monotonic() + self.patience.total_seconds()
-        while not self.action_server.has_goal() and monotonic() < deadline:
-            sleep(self.feedback_interval.total_seconds())
-        self.action_server.accept_goal()
         context = StatechartContext(world=World())
         context.add_extension(
             extension=ChildChooserAccess(choosers=[ChooserWaitingForTheClient()])
         )
-        running = Statechart.from_json(
-            data=json.loads(json.dumps(self.statechart.to_json())), context=context
-        )
-        if self.adds_a_node_the_client_lacks:
-            running.add_node(node=CountTicks(name="unknown to the client", ticks=1))
-        synchronizer = StatechartSynchronizerOnTopic(
-            sender=Sender(node_name="giskard_asking_for_a_child", process_id=0),
-            topic=self.topic,
-        )
-        StatechartExecutor(context=running.context, extensions=[synchronizer]).compile(
-            statechart=running
-        )
+        running = self._accept_goal(context=context)
+        StatechartExecutor(
+            context=running.context, extensions=[self.synchronizer]
+        ).compile(statechart=running)
         [choosing_node] = running.get_nodes_by_type(
             node_type=CompositeNodeChoosingItsChild
-        )
-        changes_ahead = self.updates_lost + int(
-            self.publishes_a_change_after_each_feedback
         )
         feedback_count = 0
         feedback_deadline = monotonic() + self.feedback_period.total_seconds()
         while monotonic() < feedback_deadline:
-            position = StreamPosition(
-                origin=synchronizer.origin,
-                sequence_number=synchronizer.published_sequence_number + changes_ahead,
+            position = self._reported_position(
+                changes_still_to_publish=int(
+                    self.publishes_a_change_after_each_feedback
+                )
             )
             self.action_server.send_feedback(
                 message=JsonAction.Feedback(
@@ -311,18 +303,11 @@ class ServerAskingForAChild:
                 if feedback_count % 2
                 else ObservationStateValue.FALSE
             )
-            synchronizer.publish_changes(tick_count=feedback_count)
+            self.synchronizer.publish_changes(tick_count=feedback_count)
             sleep(self.feedback_interval.total_seconds())
         self.action_server.outcome = GoalOutcome.ABORTED
         self.action_server.result_message = JsonAction.Result(result=json.dumps({}))
         self.action_server.send_result()
-
-    def close(self) -> None:
-        """
-        Wait until the goal was served, then close the connection.
-        """
-        self.thread.join()
-        self.topic.close()
 
 
 # %% fixtures
@@ -521,6 +506,24 @@ def test_a_client_whose_copy_does_not_catch_up_reports_it(
     )
 
     with pytest.raises(GiskardStatechartUpdateNotReceivedError):
+        executor_with_an_ending_statechart.execute()
+    server.close()
+
+
+def test_a_copy_that_diverged_from_giskard_fails_a_succeeded_goal_with_the_divergence(
+    giskard_command_server: ActionServerHandler,
+    executor_with_an_ending_statechart: GiskardClientExecutor,
+) -> None:
+    """
+    An update that arrived but could not be applied is not one that did not arrive.
+    """
+    server = ServerRunningTheGoalOnTheTopic(
+        action_server=giskard_command_server,
+        statechart=executor_with_an_ending_statechart.statechart,
+        adds_a_node_the_client_lacks=True,
+    )
+
+    with pytest.raises(DivergedFromPublisherError):
         executor_with_an_ending_statechart.execute()
     server.close()
 

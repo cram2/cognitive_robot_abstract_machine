@@ -26,8 +26,6 @@ from cramph.reported_statechart import ReportedNodeStates
 from cramph.statechart import Statechart
 from cramph.statechart_changes import StatechartChangeBlock
 from krrood.adapters.json_serializer import from_json
-from krrood.exceptions import DataclassException
-from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import (
     Message,
     MessageOrigin,
@@ -351,7 +349,7 @@ class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC
 
         An update that cannot be applied, such as one reporting the states of a node the
         copy does not hold, is recorded as a divergence from its publisher, see
-        :meth:`record_divergence`, and the updates behind it are still applied.
+        :meth:`apply_or_record_divergence`, and the updates behind it are still applied.
         """
         with self._application_lock:
             while (
@@ -359,31 +357,24 @@ class StatechartSynchronizer(ReceivingParticipant, TickingExecutorExtension, ABC
             ) is not None:
                 if self.has_caught_up_with(position=received.position):
                     continue
-                self._apply_or_record_divergence(received=received)
-
-    def _apply_or_record_divergence(self, *, received: ReceivedMessage) -> None:
-        """
-        Apply `received` to the copy, or record it as a divergence from its publisher if
-        it cannot be applied.
-
-        .. warning:: An update that fails part-way stays applied as far as it got.
-        """
-        try:
-            update = from_json(
-                received.content,
-                **WorldEntityWithIDKwargsTracker.from_world(
-                    world=self.statechart.context.world
-                ).create_kwargs(),
-                **DeserializedNodeTracker.from_statechart(
-                    statechart=self.statechart
-                ).create_kwargs(),
-            )
-            update.apply(statechart=self.statechart)
-        except DataclassException as error:
-            self.record_divergence(
-                divergence=DivergedFromPublisherError(
-                    position=received.position, raised_from=error
+                self.apply_or_record_divergence(
+                    received=received, apply=self._apply_update
                 )
-            )
-            return
+
+    def _apply_update(self, *, received: ReceivedMessage) -> None:
+        """
+        Apply `received` to the copy and record it as applied.
+
+        :raises DataclassException: If the update cannot be applied to the copy.
+        """
+        update = from_json(
+            received.content,
+            **WorldEntityWithIDKwargsTracker.from_world(
+                world=self.statechart.context.world
+            ).create_kwargs(),
+            **DeserializedNodeTracker.from_statechart(
+                statechart=self.statechart
+            ).create_kwargs(),
+        )
+        update.apply(statechart=self.statechart)
         self.record_applied(position=received.position)

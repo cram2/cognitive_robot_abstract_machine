@@ -11,7 +11,6 @@ from giskardpy.exceptions import (
     GiskardException,
     SetupException,
 )
-from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.world_description.connections import WheeledDrive
 
@@ -358,18 +357,7 @@ class GiskardStatechartUpdateNotReceivedError(InterruptedExecutionException):
     The time that was spent waiting.
     """
 
-    divergence: DivergedFromPublisherError | None = None
-    """
-    The update that could not be applied to the copy, or ``None`` if every update that
-    arrived was applied.
-    """
-
     def error_message(self) -> str:
-        if self.divergence is not None:
-            return (
-                f"The statechart of the client stopped following Giskard before update "
-                f"#{self.awaited_sequence_number}: {self.divergence.error_message()}"
-            )
         return (
             f"Update #{self.awaited_sequence_number} of Giskard's statechart did not "
             f"arrive within {self.timeout.total_seconds()}s."

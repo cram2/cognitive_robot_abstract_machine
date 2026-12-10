@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
 from krrood.adapters.json_serializer import from_json
+from krrood.exceptions import DataclassException
 from krrood_synchronization.messages import (
     Message,
     MessageOrigin,
@@ -46,6 +47,22 @@ class ReadingNoSerializerKnows(Message):
     """
     A value of a type no serializer knows.
     """
+
+
+# %% exceptions
+
+
+@dataclass(kw_only=True)
+class ReadingRefusedError(DataclassException):
+    """
+    Raised by a copy of a counter that cannot show any reading.
+    """
+
+    def error_message(self) -> str:
+        return "This copy of the counter shows no reading."
+
+    def suggest_correction(self) -> str:
+        return "Use a copy that shows the readings it receives."
 
 
 # %% participants
@@ -108,3 +125,13 @@ class CounterCopy(ReceivingParticipant):
         reading = from_json(received.content)
         self.reading = reading.reading
         self.record_applied(position=reading.position)
+
+
+@dataclass(kw_only=True)
+class CounterCopyRefusingEveryReading(CounterCopy):
+    """
+    A copy of a counter that can apply none of the readings it receives.
+    """
+
+    def receive(self, *, received: ReceivedMessage) -> None:
+        raise ReadingRefusedError()

@@ -10,8 +10,9 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 
-from typing_extensions import Iterator
+from typing_extensions import Callable, Iterator
 
+from krrood.exceptions import DataclassException
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import (
     Message,
@@ -246,6 +247,34 @@ class StreamReceiver:
         """
         with self._reception_lock:
             self._divergences.setdefault(divergence.position.origin, divergence)
+
+    def apply_or_record_divergence(
+        self, *, received: ReceivedMessage, apply: Callable[..., None]
+    ) -> DivergedFromPublisherError | None:
+        """
+        Apply `received` unless this copy :meth:`contains` it already, and remember it
+        as a divergence from its publisher if it cannot be applied, see
+        :meth:`record_divergence`.
+
+        .. warning:: A message that fails part-way stays applied as far as it got.
+
+        :param received: A message of another publisher.
+        :param apply: Applies the message, called with ``received=``; raises a
+            :class:`~krrood.exceptions.DataclassException` if it cannot.
+        :return: The divergence the message caused, or ``None`` if it was applied or
+            this copy already contained it.
+        """
+        if self.contains(position=received.position):
+            return None
+        try:
+            apply(received=received)
+        except DataclassException as error:
+            divergence = DivergedFromPublisherError(
+                position=received.position, raised_from=error
+            )
+            self.record_divergence(divergence=divergence)
+            return divergence
+        return None
 
     def divergence_from(
         self, *, publisher: MessageOrigin
