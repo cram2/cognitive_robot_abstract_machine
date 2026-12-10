@@ -5,16 +5,15 @@ world descriptor into the world, keeping the frames already in it.
 
 from __future__ import annotations
 
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from py_trees.common import Status
-
 from robokudo.annotators.world_descriptor_bootstrap import (
     WorldDescriptorBootstrapAnnotator,
 )
 from robokudo.pipeline import Pipeline
 from robokudo.world_descriptor import PredefinedObject
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Region
 

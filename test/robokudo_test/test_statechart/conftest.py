@@ -7,13 +7,11 @@ context holds.
 from __future__ import annotations
 
 # %% Imports
-
 import pytest
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
-from semantic_digital_twin.world import World
-
 from robokudo.statechart.perception_context import PerceptionContext
+from semantic_digital_twin.world import World
 
 from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 

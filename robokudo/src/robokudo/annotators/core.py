@@ -16,35 +16,41 @@ This module provides base classes for implementing annotators in RoboKudo.
     * Action client integration
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 import logging
 import threading
 import time
-from collections import defaultdict  # noqa: B027ons import defaultdict
+from collections import defaultdict
 from concurrent.futures import Future
+from dataclasses import dataclass, field
 
+from krrood.patterns.called_positionally import called_positionally
+from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from py_trees.behaviour import Behaviour
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 from rclpy.time import Time
 from semantic_digital_twin.world import World
 from sensor_msgs.msg import JointState
-from typing_extensions import Any, Callable
+from typing_extensions import Any, Callable, Generic, TypeVar, cast
 
 import robokudo.pipeline  # Work around circular import
+from robokudo.annotators.exceptions import EmptyAnalysisScope
 from robokudo.annotators.outputs import (
-    AnnotatorOutputPerPipelineMap,
     AnnotatorOutputs,
     AnnotatorOutputStruct,
 )
-from robokudo.annotator_parameters import AnnotatorPredefinedParameters
-from robokudo.annotators.exceptions import InvalidAnalysisData, EmptyAnalysisScope
 from robokudo.cas import CAS, CASViews
+from robokudo.datastructures.annotator_descriptor import (
+    AnnotatorDescriptor,
+    BaseAnnotatorDescriptor,
+)
+from robokudo.defs import PACKAGE_NAME
 from robokudo.types.core import Annotation
 from robokudo.utils.tree import find_parent_of_type
-from krrood.patterns.called_positionally import called_positionally
 
 """
 This module contains superclasses for annotators.  the two main superclasses are Base- and ThreadedAnnotator.
@@ -56,7 +62,14 @@ The threaded annotator provides functionality to call long-running annotators wi
 logger = logging.getLogger(__name__)
 
 
-class BaseAnnotator(Behaviour):
+# %% Annotator configuration types
+DescriptorType = TypeVar("DescriptorType", bound=AnnotatorDescriptor)
+"""Concrete descriptor carried by an annotator family member."""
+
+
+# %% Base annotator
+@dataclass(kw_only=True, eq=False)
+class BaseAnnotator(Behaviour, Generic[DescriptorType], SubClassSafeGeneric):
     """
     Base class for all RoboKudo annotators.
 
@@ -70,88 +83,34 @@ class BaseAnnotator(Behaviour):
     context.
     """
 
-    class Descriptor:
-        """
-        Configuration descriptor for annotator parameters and capabilities.
+    name: str = field(default=cast(str, None))
+    """Behaviour-tree label, defaulting to the concrete class's qualified name."""
 
-        This class defines the structure for specifying annotator parameters and
-        capabilities.
-        """
+    descriptor: DescriptorType = field(
+        default=cast(DescriptorType, None), kw_only=True, repr=False
+    )
+    """Effective configuration, populated before initialization completes."""
 
-        class Parameters:
-            """
-            Container for annotator parameters.
+    rk_logger: logging.Logger = field(init=False, repr=False)
+    """Logger for annotator processing and lifecycle messages."""
 
-            Subclasses declare the parameters of their annotation operation.
-            """
+    @classproperty
+    def descriptor_type(cls) -> type[DescriptorType]:
+        """Configuration constructor selected by the annotator's generic binding."""
+        if all(
+            isinstance(parameter, TypeVar)
+            for parameter in cls.get_generic_type_parameters()
+        ):
+            return cast(type[DescriptorType], BaseAnnotatorDescriptor)
+        return cls.get_type_of_generic_parameter(parameter=DescriptorType)
 
-            None
-
-        class Capabilities:
-            """
-            Defines the input and output capabilities of an annotator.
-            """
-
-            def __init__(self) -> None:
-                """
-                Initialize capabilities with empty input/output definitions.
-                """
-                self.inputs = None
-                """
-                Input types accepted by the annotator.
-                """
-                self.outputs = None
-                """
-                Output types produced by the annotator.
-                """
-
-        def __init__(self) -> None:
-            """
-            Initialize the descriptor with parameters and capabilities.
-            """
-            param_class = self.Parameters
-
-            # overwrite __getattr__ in current 'Parameters' class
-            def get_attr_with_predefined_parameters(self, name: str) -> Any:
-                """
-                Custom attribute getter for accessing global parameters.
-
-                :param name: Name of the parameter to access
-                :return: Value of the global parameter
-                :raises AttributeError: If parameter name is unknown
-                """
-                if name.startswith("global_"):
-                    return getattr(
-                        AnnotatorPredefinedParameters,
-                        name,
-                    )
-                else:
-                    raise AttributeError(f"Unknown parameter with name <{name}>.")
-
-            param_class.__getattr__ = get_attr_with_predefined_parameters
-
-            self.parameters = param_class()
-            self.capabilities = self.Capabilities()
-
-    def __init__(
-        self,
-        name: str = "Annotator",
-        descriptor: BaseAnnotator.Descriptor | None = None,
-    ) -> None:
-        """
-        Initialize the BaseAnnotator.
-
-        Performs minimal one-time initialization of the annotator.
-
-        :param name: Name of the annotator instance
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name)
-        if descriptor is None:
-            descriptor = self.Descriptor()
-
-        logger.debug("%s.__init__()" % self.__class__.__name__)
-        self.descriptor = descriptor
+    def __post_init__(self) -> None:
+        """Initialize behaviour-tree identity, effective configuration, and logging."""
+        name = type(self).__qualname__ if self.name is None else self.name
+        Behaviour.__init__(self, name=name)
+        if self.descriptor is None:
+            self.descriptor = self.descriptor_type()
+        self.rk_logger = logging.getLogger(PACKAGE_NAME)
 
     def setup(self, **kwargs: Any) -> bool:
         """
@@ -461,16 +420,16 @@ class Worker(object):
     execute a callback when the function completes.
     """
 
-    def __init__(self, fn: Callable, args: tuple = ()) -> None:
+    def __init__(self, function: Callable, arguments: tuple = ()) -> None:
         """
         Initialize the worker.
 
-        :param fn: The function to execute
-        :param args: Arguments to pass to the function
+        :param function: The function to execute
+        :param arguments: Arguments to pass to the function
         """
         self.future: Future = Future()
-        self._fn: Callable = fn
-        self._args: tuple = args
+        self._function: Callable = function
+        self._arguments: tuple = arguments
 
     def start(self, *, callback: Callable | None = None) -> threading.Thread:
         """
@@ -489,7 +448,7 @@ class Worker(object):
         Execute the function and store its result in the future object.
         """
         try:
-            self.future.set_result(self._fn(*self._args))
+            self.future.set_result(self._function(*self._arguments))
         except BaseException as e:
             self.future.set_exception(e)
 
@@ -497,7 +456,9 @@ class Worker(object):
             self._callback(self.future.result())
 
 
-class ThreadedAnnotator(BaseAnnotator):
+# %% Threaded annotator
+@dataclass(kw_only=True, eq=False)
+class ThreadedAnnotator(BaseAnnotator[DescriptorType]):
     """
     Base class for annotators that perform long-running operations.
 
@@ -506,22 +467,16 @@ class ThreadedAnnotator(BaseAnnotator):
     their results.
     """
 
-    def __init__(
-        self,
-        name: str = "ThreadedAnnotator",
-        descriptor: BaseAnnotator.Descriptor | None = None,
-    ) -> None:
-        """
-        Initialize the ThreadedAnnotator.
+    compute_worker: Worker | None = field(default=None, init=False, repr=False)
+    """Computation scheduled for the current processing iteration."""
 
-        :param name: Name of the annotator instance
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name, descriptor)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
-        self.compute_worker: Worker | None = None
-        self.compute_worker_started: bool = False
-        self.compute_worker_thread: threading.Thread | None = None
+    compute_worker_started: bool = field(default=False, init=False, repr=False)
+    """Whether the current computation has been started."""
+
+    compute_worker_thread: threading.Thread | None = field(
+        default=None, init=False, repr=False
+    )
+    """Thread running the current computation."""
 
     def initialise(self) -> None:
         """

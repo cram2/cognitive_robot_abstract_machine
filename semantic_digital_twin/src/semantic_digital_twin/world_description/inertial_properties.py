@@ -5,7 +5,7 @@ are built from.
 
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing_extensions import Self, TypeVar, Any
+from typing_extensions import Self, TypeVar, Any, TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
@@ -16,7 +16,13 @@ from semantic_digital_twin.world_description.exceptions import (
     ArrayShapeError,
     AsymmetricInertiaTensorError,
     NegativeMomentOfInertiaError,
+    ShapesEncloseNoVolume,
 )
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.shape_collection import (
+        ShapeCollection,
+    )
 
 
 @dataclass(kw_only=True)
@@ -283,6 +289,25 @@ class Inertial:
     The inertia tensor of the body about its center of mass, expressed in the body's
     local coordinate frame.
     """
+
+    @classmethod
+    def from_uniform_density(cls, *, density: float, shapes: ShapeCollection) -> Self:
+        """
+        :param density: The mass density of the material filling the shapes, in kg/m³.
+        :param shapes: The shapes of a body, in its frame.
+        :return: The inertial of the body filled with the material: the shapes' volume
+            times the density, about the center of mass of their meshes.
+        :raises ShapesEncloseNoVolume: If their combined mesh encloses no volume.
+        """
+        mesh = shapes.combined_mesh
+        if mesh.volume <= 0:
+            raise ShapesEncloseNoVolume(mesh_volume=float(mesh.volume))
+        mass = density * sum(shape.volume for shape in shapes)
+        return cls(
+            mass=mass,
+            center_of_mass=Point3Dimensional(*mesh.center_mass),
+            inertia=InertiaTensor(data=mesh.moment_inertia * mass / mesh.volume),
+        )
 
     @classmethod
     def negligible(cls) -> Self:

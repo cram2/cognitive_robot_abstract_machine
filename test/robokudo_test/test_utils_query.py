@@ -8,7 +8,6 @@ import queue
 
 import pytest
 from py_trees.blackboard import Blackboard
-
 from robokudo.identifier import BBIdentifier
 from robokudo.utils.query import QueryHandler
 from robokudo_msgs.action import Query

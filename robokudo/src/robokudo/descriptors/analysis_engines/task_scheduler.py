@@ -40,8 +40,8 @@ class AnalysisEngine(AnalysisEngineInterface):
         # Annotator definition
         collection_reader = CollectionReaderAnnotator(descriptor=kinect_config)
         image_preprocessor = ImagePreprocessorAnnotator()
-        slow1 = SlowAnnotator("Slow1")
-        slow2 = SlowAnnotator("Slow2")
+        slow1 = SlowAnnotator(name="Slow1")
+        slow2 = SlowAnnotator(name="Slow2")
 
         # Subtree construction
         # A subtree is tailored towards solving a specific perception task

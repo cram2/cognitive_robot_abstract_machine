@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import py_trees
 import pytest
-
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 from robokudo.behaviours.clear_annotator_outputs import ClearAnnotatorOutputs
 from robokudo.exceptions import ParentPipelineMissing

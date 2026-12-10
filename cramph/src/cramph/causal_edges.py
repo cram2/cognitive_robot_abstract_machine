@@ -14,7 +14,7 @@ from uuid import UUID
 from typing_extensions import Iterable
 
 from cramph.data_types import TransitionKind
-from cramph.node import StatechartNode
+from cramph.node import NodeStateVariable, StatechartNode
 from cramph.node_runs import StatechartRuns
 from cramph.state_history import NodeRun
 from cramph.world_access import WorldAccess
@@ -118,6 +118,16 @@ class ConditionEdge(CausalEdge):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ObservationEdge(CausalEdge):
+    """
+    The observation of the effect reads the state of the cause.
+    """
+
+    def describe_relation(self) -> str:
+        return "is read by the observation of"
+
+
+@dataclass(frozen=True, kw_only=True)
 class WorldStateEdge(CausalEdge):
     """
     The cause was the last run to change degrees of freedom or frames the effect reads,
@@ -214,6 +224,38 @@ class ConditionEdges(CausalEdgeFinder):
                                     transition_kind=condition.kind,
                                 )
                             )
+        return edges
+
+
+@dataclass(kw_only=True)
+class ObservationEdges(CausalEdgeFinder):
+    """
+    Each run of a node is acted on by the runs of the other nodes whose state its
+    observation reads, any part of it, except the nodes it holds or is held by: those
+    that had started when it ended.
+    """
+
+    def find_edges(
+        self, *, runs: StatechartRuns, access: WorldAccessOfNodes
+    ) -> list[CausalEdge]:
+        edges = []
+        for node, node_runs in runs.runs_by_node.items():
+            if not node_runs or node.artifacts.observation is None:
+                continue
+            read_nodes = {
+                variable.statechart_node
+                for variable in node.artifacts.observation.free_variables()
+                if isinstance(variable, NodeStateVariable)
+            }
+            for read_node in read_nodes:
+                if node.is_ancestor_or_descendant_of(other=read_node):
+                    continue
+                for run in node_runs:
+                    read_run = runs.latest_run_started_at_or_before(
+                        node=read_node, tick=run.last_tick
+                    )
+                    if read_run is not None:
+                        edges.append(ObservationEdge(cause=read_run, effect=run))
         return edges
 
 

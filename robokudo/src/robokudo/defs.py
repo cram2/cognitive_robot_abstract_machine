@@ -3,8 +3,8 @@ Names shared across RoboKudo: the package, its test ROS node and its loggers, an
 :class:`Region3DWithName`.
 """
 
-from enum import Enum
 from dataclasses import dataclass
+from enum import Enum
 
 PACKAGE_NAME: str = "robokudo"
 """The name of the RoboKudo package"""

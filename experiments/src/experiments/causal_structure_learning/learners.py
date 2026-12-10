@@ -8,6 +8,7 @@ from __future__ import annotations
 from enum import StrEnum
 
 from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
     CausalStructureLearner,
     FastCausalInferenceStructureLearner,
     GreedyEquivalenceSearchStructureLearner,
@@ -67,6 +68,12 @@ class BenchmarkLearner(StrEnum):
     """
     Greedy relaxations of the sparsest permutation :cite:p:`lam2022greedy` with the BDeu
     score on discretized columns.
+    """
+
+    BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET = "BOSS (BDeu, with BES)"
+    """
+    Best order score search :cite:p:`andrews2023fast` with the BDeu score on discretized
+    columns, followed by the backward phase of greedy equivalence search.
     """
 
     FAST_CAUSAL_INFERENCE_G_SQUARED = "FCI (G²)"
@@ -135,6 +142,7 @@ class BenchmarkLearner(StrEnum):
             BenchmarkLearner.PETER_CLARK_G_SQUARED,
             BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET,
             BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET,
+            BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET,
         )
 
     def learner(self) -> CausalStructureLearner:
@@ -148,6 +156,8 @@ class BenchmarkLearner(StrEnum):
                 return GreedyEquivalenceSearchStructureLearner()
             case BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET:
                 return GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
+            case BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET:
+                return BestOrderScoreSearchStructureLearner()
             case BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED:
                 return FastCausalInferenceStructureLearner()
             case BenchmarkLearner.TETRAD_FAST_CAUSAL_INFERENCE:

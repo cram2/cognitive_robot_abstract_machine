@@ -8,7 +8,6 @@ pipeline's CAS on the tick thread or in a thread of their own.
 from __future__ import annotations
 
 # %% Imports
-
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
