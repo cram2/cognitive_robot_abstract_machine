@@ -16,7 +16,6 @@ import numpy as np
 from lxml import etree
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
-from krrood.patterns.called_positionally import called_positionally
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
@@ -27,9 +26,6 @@ from semantic_digital_twin.collision_checking.collision_matrix import (
     CollisionRule,
     CollisionMatrix,
     CollisionCheck,
-)
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    SphereSubstitution,
 )
 
 if TYPE_CHECKING:
@@ -1065,57 +1061,3 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
             xml_declaration=True,
             encoding=tree.docinfo.encoding,
         )
-
-
-# %% spheres in place of exact shapes
-
-
-@dataclass(kw_only=True)
-class SubstituteSpheresInExternalChecks(CollisionRule, SubclassJSONSerializer):
-    """
-    Checks the bodies of a robot by their
-    :attr:`~...world_entity.Body.collision_spheres` wherever these are checked against
-    bodies that do not belong to it.
-
-    Each sphere has a contact of its own. The rule neither adds nor removes checks.
-    """
-
-    robot: AbstractRobot
-    """
-    The robot whose bodies are replaced.
-    """
-
-    substitution: SphereSubstitution = field(
-        default_factory=SphereSubstitution, init=False, compare=False
-    )
-    """
-    The substitution computed by the last update of the rule.
-    """
-
-    @called_positionally
-    def _update(self, world: World) -> None:
-        self.substitution = SphereSubstitution(
-            group=set(self.robot.bodies_with_collision)
-        )
-
-    @called_positionally
-    def apply_to_collision_matrix(self, collision_matrix: CollisionMatrix) -> None:
-        collision_matrix.sphere_substitutions.append(self.substitution)
-
-    def to_json(self, **kwargs: Any) -> dict[str, Any]:
-        """
-        Overrides :meth:`SubclassJSONSerializer.to_json` to write the robot as its id.
-        """
-        return {
-            **super().to_json(**kwargs),
-            "robot": to_json(self.robot.id, **kwargs),
-        }
-
-    @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
-        """
-        Overrides :meth:`SubclassJSONSerializer._from_json` to look up the robot by its
-        id.
-        """
-        tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
-        return cls(robot=tracker.get(key=from_json(data["robot"], **kwargs)))

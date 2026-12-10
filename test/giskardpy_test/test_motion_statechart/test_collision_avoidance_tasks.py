@@ -80,7 +80,6 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidAllCollisions,
     AllowAllCollisions,
     AllowCollisionForEndEffector,
-    SubstituteSpheresInExternalChecks,
 )
 from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
@@ -205,10 +204,10 @@ def test_external_collision_avoidance(
 
 
 @pytest.fixture()
-def wide_sphere_rule(cylinder_bot_world: World) -> SubstituteSpheresInExternalChecks:
+def wide_sphere(cylinder_bot_world: World) -> Sphere:
     """
-    :return: A rule checking the bot by its collision sphere, after giving it one that
-        reaches further out than its exact shape.
+    :return: The collision sphere the bot is given, which reaches further out than its
+        exact shape.
     """
     bot = cylinder_bot_world.get_body_by_name(name="bot")
     with cylinder_bot_world.modify_world():
@@ -217,11 +216,7 @@ def wide_sphere_rule(cylinder_bot_world: World) -> SubstituteSpheresInExternalCh
                 shapes=[Sphere(radius=2 * bot.collision.shapes[0].radius)]
             )
         )
-    return SubstituteSpheresInExternalChecks(
-        robot=cylinder_bot_world.get_semantic_annotations_by_type(
-            semantic_annotation_type=AbstractRobot
-        )[0]
-    )
+    return bot.collision_spheres[0]
 
 
 def drive_bot_at_environment(
@@ -259,6 +254,20 @@ def drive_bot_at_environment(
     executor.tick_until_end(timeout=500)
 
 
+def gap_between_exact_shape_and_environment(world: World) -> float:
+    """
+    :return: How far the exact shape of the bot is from the first obstacle, whose
+        surface faces it at x = 0.75.
+    """
+    surface_of_environment = 0.75
+    bot = world.get_body_by_name(name="bot")
+    return (
+        surface_of_environment
+        - bot.global_pose.to_np()[0, 3]
+        - bot.collision.shapes[0].radius
+    )
+
+
 def environment_rule(world: World) -> AvoidCollisionBetweenGroups:
     """
     :return: A rule avoiding only collisions of the bot with the first obstacle.
@@ -272,7 +281,7 @@ def environment_rule(world: World) -> AvoidCollisionBetweenGroups:
 
 
 def test_external_collision_avoidance_keeps_spheres_out_of_the_buffer_zone(
-    cylinder_bot_world: World, wide_sphere_rule: SubstituteSpheresInExternalChecks
+    cylinder_bot_world: World, wide_sphere: Sphere
 ) -> None:
     """
     The sphere standing in for the bot stays outside the buffer zone, so its exact shape
@@ -280,26 +289,19 @@ def test_external_collision_avoidance_keeps_spheres_out_of_the_buffer_zone(
     """
     bot = cylinder_bot_world.get_body_by_name(name="bot")
     avoidance_rule = environment_rule(cylinder_bot_world)
-    (sphere,) = bot.collision_spheres
-    reach = sphere.radius - bot.collision.shapes[0].radius
+    reach = wide_sphere.radius - bot.collision.shapes[0].radius
 
-    drive_bot_at_environment(
-        cylinder_bot_world, start_x=0.0, rules=[avoidance_rule, wide_sphere_rule]
-    )
+    drive_bot_at_environment(cylinder_bot_world, start_x=0.0, rules=[avoidance_rule])
 
-    detector = cylinder_bot_world.collision_manager.collision_detector
-    contact = detector.check_collision_between_bodies(
-        body_a=bot,
-        body_b=cylinder_bot_world.get_body_by_name(name="environment"),
-        distance=1.0,
-    )
     assert np.isclose(
-        contact.distance, avoidance_rule.buffer_zone_distance + reach, atol=5e-3
+        gap_between_exact_shape_and_environment(cylinder_bot_world),
+        avoidance_rule.buffer_zone_distance + reach,
+        atol=5e-3,
     )
 
 
 def test_a_sphere_in_collision_cancels_the_motion(
-    cylinder_bot_world: World, wide_sphere_rule: SubstituteSpheresInExternalChecks
+    cylinder_bot_world: World, wide_sphere: Sphere
 ) -> None:
     """
     The motion is cancelled because the sphere standing in for the bot is in collision,
@@ -307,25 +309,18 @@ def test_a_sphere_in_collision_cancels_the_motion(
     """
     surface_of_environment = 0.75
     bot = cylinder_bot_world.get_body_by_name(name="bot")
-    (sphere,) = bot.collision_spheres
     between_sphere_and_exact_shape = (
-        sphere.radius + bot.collision.shapes[0].radius
+        wide_sphere.radius + bot.collision.shapes[0].radius
     ) / 2
 
     with pytest.raises(CollisionViolatedError):
         drive_bot_at_environment(
             cylinder_bot_world,
             start_x=surface_of_environment - between_sphere_and_exact_shape,
-            rules=[environment_rule(cylinder_bot_world), wide_sphere_rule],
+            rules=[environment_rule(cylinder_bot_world)],
         )
 
-    detector = cylinder_bot_world.collision_manager.collision_detector
-    assert (
-        detector.check_collision_between_bodies(
-            body_a=bot, body_b=cylinder_bot_world.get_body_by_name(name="environment")
-        )
-        is None
-    )
+    assert gap_between_exact_shape_and_environment(cylinder_bot_world) > 0
 
 
 # %% avoidance weights
@@ -2397,9 +2392,11 @@ def test_avoid_self_collision_specific_link(
     JointState.from_str_dict(mapping=default_pr2_pose, world=pr2_world_copy).apply_to(
         world=pr2_world_copy
     )
+    # The right gripper starts 2 cm from the collision spheres of the left forearm,
+    # inside the buffer zone of the rule.
     JointState.from_str_dict(
         mapping={
-            PR2Joint.RIGHT_SHOULDER_PAN: -0.0672581793019,
+            PR2Joint.RIGHT_SHOULDER_PAN: -0.0972581793019,
             PR2Joint.RIGHT_SHOULDER_LIFT: 0.429650469244,
             PR2Joint.RIGHT_UPPER_ARM_ROLL: -0.580889703636,
             PR2Joint.RIGHT_FOREARM_ROLL: -101.948215412,
@@ -2646,6 +2643,27 @@ def test_avoid_collision_box_between_3_boxes(
 # %% spheres compared with exact shapes on the PR2
 
 
+def check_the_pr2_by_its_exact_shapes(world: World) -> None:
+    """
+    Check the PR2 of `world` as before it had collision spheres: remove them, and the
+    rule that lets its links with spheres avoid several collisions at once.
+    """
+    collision_manager = world.collision_manager
+    links_with_spheres = {
+        body for body in world.bodies_with_collision if body.collision_spheres
+    }
+    (links_rule,) = [
+        rule
+        for rule in collision_manager.max_avoided_bodies_rules
+        if isinstance(rule, MaxAvoidedCollisionsOverride)
+        and rule.bodies == links_with_spheres
+    ]
+    collision_manager.max_avoided_bodies_rules.remove(links_rule)
+    with world.modify_world():
+        for body in links_with_spheres:
+            body.update_collision_spheres(collision_spheres=ShapeCollection())
+
+
 @pytest.fixture()
 def pr2_in_front_of_a_low_wall(pr2_world_copy: World) -> World:
     """
@@ -2699,12 +2717,6 @@ def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(
     Driving the PR2 with collision spheres at a low wall that stands between it and its
     goal ends in a local minimum, instead of the base rocking from side to side.
     """
-    robot = pr2_in_front_of_a_low_wall.get_semantic_annotations_by_type(
-        semantic_annotation_type=PR2
-    )[0]
-    with pr2_in_front_of_a_low_wall.modify_world():
-        robot.substitute_spheres_in_external_checks()
-
     drive_the_pr2_base_into_the_wall(pr2_in_front_of_a_low_wall)
 
 
@@ -2715,6 +2727,8 @@ def test_the_pr2_base_keeps_rocking_in_front_of_a_wall_without_spheres(
     Without collision spheres, the PR2's base driven at a low wall rocks from side to
     side and never comes to rest.
     """
+    check_the_pr2_by_its_exact_shapes(pr2_in_front_of_a_low_wall)
+
     with pytest.raises(TickLimitReachedError):
         drive_the_pr2_base_into_the_wall(pr2_in_front_of_a_low_wall)
 
@@ -2842,12 +2856,6 @@ def test_the_pr2_arm_pressed_against_a_window_frame_comes_to_rest(
     With collision spheres, the PR2's arm pressed against a window frame on the way to a
     goal it cannot reach comes to rest in a local minimum.
     """
-    robot = pr2_reaching_through_a_window.get_semantic_annotations_by_type(
-        semantic_annotation_type=PR2
-    )[0]
-    with pr2_reaching_through_a_window.modify_world():
-        robot.substitute_spheres_in_external_checks()
-
     reach_through_the_window(pr2_reaching_through_a_window)
 
 
@@ -2858,6 +2866,8 @@ def test_the_pr2_arm_pressed_against_a_window_frame_keeps_swinging_without_spher
     Without collision spheres, the PR2's arm pressed against a window frame swings back
     and forth and never comes to rest.
     """
+    check_the_pr2_by_its_exact_shapes(pr2_reaching_through_a_window)
+
     with pytest.raises(TickLimitReachedError):
         reach_through_the_window(pr2_reaching_through_a_window)
 

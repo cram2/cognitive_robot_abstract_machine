@@ -20,9 +20,6 @@ from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospect
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    SphereSubstitution,
-)
 from semantic_digital_twin.exceptions import (
     NegativeCollisionCheckingDistanceError,
     InvalidBodiesInCollisionCheckError,
@@ -167,31 +164,8 @@ class CollisionMatrix:
     Set of collision checks that should be performed.
     """
 
-    sphere_substitutions: list[SphereSubstitution] = field(default_factory=list)
-    """
-    The checks in which bodies are checked by their collision spheres.
-
-    .. note:: A detector that cannot check spheres checks the exact shapes instead.
-    """
-
     def __post_init__(self):
         self.sort_bodies()
-
-    def is_checked_by_spheres(
-        self, *, body: Body, collision_check: CollisionCheck
-    ) -> bool:
-        """
-        :param body: One of the two bodies of `collision_check`.
-        :param collision_check: A check of this matrix.
-        :return: Whether the collision spheres of `body` stand in for its exact shape in
-            this check.
-        """
-        return any(
-            substitution.is_checked_by_spheres(
-                body=body, collision_check=collision_check
-            )
-            for substitution in self.sphere_substitutions
-        )
 
     def sort_bodies(self):
         for collision in self.collision_checks:

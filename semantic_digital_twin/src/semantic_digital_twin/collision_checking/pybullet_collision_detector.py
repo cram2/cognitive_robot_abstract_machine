@@ -27,10 +27,7 @@ from semantic_digital_twin.collision_checking.collision_detector import (
     CollisionCheckingResult,
     ClosestPoints,
 )
-from semantic_digital_twin.collision_checking.collision_matrix import (
-    CollisionCheck,
-    CollisionMatrix,
-)
+from semantic_digital_twin.collision_checking.collision_matrix import CollisionMatrix
 from semantic_digital_twin.pipeline.mesh_decomposition.base import MeshDecomposer
 from semantic_digital_twin.pipeline.mesh_decomposition.vhacd import VHACDMeshDecomposer
 from semantic_digital_twin.utils import create_cache_dir, suppress_stdout_stderr
@@ -535,8 +532,10 @@ class BulletCollisionDetector(CollisionDetector):
 
     def _add_collision_spheres(self) -> None:
         """
-        Add the collision spheres of every body to the Bullet world, next to its exact
-        shape.
+        Add the collision spheres of every body to the Bullet world.
+
+        They are checked in place of its exact shape, whose object only keeps the order
+        of the transforms.
         """
         sphere_body_indices = []
         for body_index, body in enumerate(self.body_to_bullet_object):
@@ -575,24 +574,15 @@ class BulletCollisionDetector(CollisionDetector):
             root_T_bodies[self._sphere_body_indices].reshape(-1, 4),
         )
 
-    def _objects_to_check(
-        self,
-        *,
-        body: Body,
-        collision_check: CollisionCheck,
-        collision_matrix: CollisionMatrix,
-    ) -> list[bullet.CollisionObject]:
+    def _objects_to_check(self, *, body: Body) -> list[bullet.CollisionObject]:
         """
-        :param body: One of the two bodies of `collision_check`.
-        :param collision_check: A check of `collision_matrix`.
-        :param collision_matrix: The matrix being checked.
-        :return: The collision objects of the collision spheres of `body`, if they
-            stand in for it in this check, or the one of its exact shape otherwise.
+        :param body: A body with collision shapes.
+        :return: The collision objects of the collision spheres of `body`, or the one of
+            its exact shape if it has none.
         """
-        if collision_matrix.is_checked_by_spheres(
-            body=body, collision_check=collision_check
-        ):
-            return self._sphere_objects[body]
+        sphere_objects = self._sphere_objects.get(body)
+        if sphere_objects is not None:
+            return sphere_objects
         return [self.body_to_bullet_object[body]]
 
     def _body_of_object(self, *, collision_object: bullet.CollisionObject) -> Body:
@@ -628,20 +618,13 @@ class BulletCollisionDetector(CollisionDetector):
         """
         :param collision_matrix: The checks to perform.
         :return: Up to which distance each pair of collision objects is checked, where a
-            body that spheres stand in for has one object per sphere.
+            body with collision spheres has one object per sphere.
         """
         return {
             object_pair: check.distance
             for check in collision_matrix.collision_checks
             for object_pair in product(
-                *(
-                    self._objects_to_check(
-                        body=body,
-                        collision_check=check,
-                        collision_matrix=collision_matrix,
-                    )
-                    for body in check.bodies()
-                )
+                *(self._objects_to_check(body=body) for body in check.bodies())
             )
         }
 

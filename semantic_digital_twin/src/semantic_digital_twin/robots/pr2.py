@@ -907,6 +907,14 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                         )
                     ),
                 ),
+                MaxAvoidedCollisionsOverride(
+                    value=4,
+                    bodies={
+                        body
+                        for body in self.bodies_with_collision
+                        if body.collision_spheres
+                    },
+                ),
             ]
         )
 

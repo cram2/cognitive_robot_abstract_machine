@@ -35,12 +35,6 @@ from krrood.entity_query_language.factories import a, contains, entity, variable
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
-from semantic_digital_twin.collision_checking.collision_matrix import (
-    MaxAvoidedCollisionsOverride,
-)
-from semantic_digital_twin.collision_checking.collision_rules import (
-    SubstituteSpheresInExternalChecks,
-)
 from semantic_digital_twin.collision_checking.collision_spheres import (
     RobotCollisionSpheres,
 )
@@ -77,7 +71,6 @@ from semantic_digital_twin.exceptions import (
 )
 from semantic_digital_twin.input_synchronization import InputSynchronizer
 from semantic_digital_twin.robots.exceptions import (
-    MissingCollisionSpheresError,
     MissingDriveConnectionError,
     RobotDescriptionMissingError,
 )
@@ -1436,35 +1429,6 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
             saved for it.
         """
         return None
-
-    def substitute_spheres_in_external_checks(
-        self, *, max_avoided_collisions: int = 4
-    ) -> None:
-        """
-        Check the links of this robot that have collision spheres by these spheres,
-        wherever they are checked against bodies outside of it.
-
-        :param max_avoided_collisions: How many collisions each of these links avoids at
-            once. This also applies to collisions of the robot with itself.
-        :raises MissingCollisionSpheresError: If no link of this robot has collision
-            spheres.
-        """
-        bodies_with_spheres = {
-            body for body in self.bodies_with_collision if body.collision_spheres
-        }
-        if not bodies_with_spheres:
-            raise MissingCollisionSpheresError(robot=self)
-        collision_manager = self._world.collision_manager
-        collision_manager.add_default_rule(
-            rule=SubstituteSpheresInExternalChecks(robot=self)
-        )
-        collision_manager.extend_max_avoided_bodies_rules(
-            rules=[
-                MaxAvoidedCollisionsOverride(
-                    value=max_avoided_collisions, bodies=bodies_with_spheres
-                )
-            ]
-        )
 
     def _setup_collision_spheres(self) -> None:
         """

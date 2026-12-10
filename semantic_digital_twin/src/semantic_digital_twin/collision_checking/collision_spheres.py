@@ -1,6 +1,5 @@
 """
-Spheres that stand in for the collision shapes of bodies, and the SRDF elements that
-save them.
+The collision spheres of the links of a robot, as its SRDF file saves them.
 """
 
 from __future__ import annotations
@@ -13,15 +12,9 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from lxml import etree
-from typing_extensions import TYPE_CHECKING, Self
+from typing_extensions import Self
 
 from semantic_digital_twin.world_description.geometry import Sphere
-
-if TYPE_CHECKING:
-    from semantic_digital_twin.collision_checking.collision_matrix import (
-        CollisionCheck,
-    )
-    from semantic_digital_twin.world_description.world_entity import Body
 
 # %% names the SRDF format uses for spheres
 
@@ -120,37 +113,6 @@ class CollisionSphere:
                 x=self.x, y=self.y, z=self.z
             ),
             radius=self.radius,
-        )
-
-
-# %% checks in which spheres stand in for bodies
-
-
-@dataclass(kw_only=True)
-class SphereSubstitution:
-    """
-    Checks bodies of a group by their :attr:`~...world_entity.Body.collision_spheres`
-    when these are checked against bodies outside of that group.
-    """
-
-    group: set[Body] = field(default_factory=set)
-    """
-    The bodies that are checked against one another by their exact shapes.
-    """
-
-    def is_checked_by_spheres(
-        self, *, body: Body, collision_check: CollisionCheck
-    ) -> bool:
-        """
-        :param body: One of the two bodies of `collision_check`.
-        :param collision_check: The check `body` is part of.
-        :return: Whether its spheres stand in for `body` in this check, which a body
-            without spheres never does.
-        """
-        return (
-            body in self.group
-            and not self.group.issuperset(collision_check.bodies())
-            and len(body.collision_spheres) > 0
         )
 
 

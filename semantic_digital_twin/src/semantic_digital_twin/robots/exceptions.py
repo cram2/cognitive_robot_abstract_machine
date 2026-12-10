@@ -16,31 +16,6 @@ if TYPE_CHECKING:
     from semantic_digital_twin.robots.robot_part_mixins import RobotPartMixin
     from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
-# %% collision spheres of a robot
-
-
-@dataclass(kw_only=True)
-class MissingCollisionSpheresError(UsageError):
-    """
-    Raised when the collision spheres of a robot are needed, but none of its links has
-    any.
-    """
-
-    robot: AbstractRobot
-    """
-    The robot without collision spheres.
-    """
-
-    def error_message(self) -> str:
-        return f"No link of {type(self.robot).__name__} has collision spheres."
-
-    def suggest_correction(self) -> str:
-        return (
-            "Save spheres for its links in an SRDF file and return its path from "
-            "srdf_file, or give its links spheres with Body.update_collision_spheres."
-        )
-
-
 # %% assumptions a robot part makes about what is attached to it
 
 
