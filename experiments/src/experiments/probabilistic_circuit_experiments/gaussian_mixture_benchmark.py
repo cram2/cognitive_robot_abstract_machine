@@ -310,18 +310,23 @@ def benchmark(
     """
     data = dataset.load()
     return ExperimentsTable(
-        [
+        experiments=[
             measure(dataset, data, setting)
             for setting in tqdm.tqdm(settings or dataset.settings(), desc=str(dataset))
         ]
     )
 
 
-def main(datasets_to_run: Sequence[Dataset] = tuple(Dataset)):
+def main(datasets_to_run: Sequence[Dataset] = tuple(Dataset)) -> None:
+    """
+    Print the benchmark's figure for each dataset.
+
+    :param datasets_to_run: The datasets to benchmark.
+    """
     for dataset in datasets_to_run:
         print(
-            TypstRenderer(benchmark(dataset)).render_figure(
-                f"Gaussian mixtures and joint probability trees fitted and scored on "
+            TypstRenderer(experiments_table=benchmark(dataset)).render_figure(
+                caption=f"Gaussian mixtures and joint probability trees fitted and scored on "
                 f"the whole {dataset} dataset. Higher log-likelihoods are better. Node "
                 f"counts are not comparable across methods."
             )

@@ -46,7 +46,9 @@ def test_synthetic_causal_circuit_is_support_deterministic():
     molecules = synthetic_mutagenesis_molecules(
         np.random.default_rng(0), molecule_count=60, atom_count=3, bond_count=4
     )
-    result = BranchingAtomCountCausalQuery().run(molecules, atom_count=2, bond_count=1)
+    result = BranchingAtomCountCausalQuery().run(
+        training_molecules=molecules, atom_count=2, bond_count=1
+    )
     assert result.support_determinism_verified
 
 
@@ -89,7 +91,7 @@ def test_classify_by_branching_atom_count_and_indicator_1_votes_per_pair():
 
     confusion_matrix = (
         BranchingAtomCountCausalQuery.classify_by_branching_atom_count_and_indicator_1(
-            molecules
+            molecules=molecules
         )
     )
 
@@ -111,7 +113,9 @@ def mutagenesis_molecules():
 
 @pytest.fixture(scope="module")
 def causal_query_result(mutagenesis_molecules):
-    return BranchingAtomCountCausalQuery().run(mutagenesis_molecules, atom_count=2)
+    return BranchingAtomCountCausalQuery().run(
+        training_molecules=mutagenesis_molecules, atom_count=2
+    )
 
 
 @requires_mutagenesis_dataset
@@ -158,7 +162,7 @@ def test_effect_probabilities_are_valid_probabilities(causal_query_result):
 def test_confusion_matrix_covers_every_molecule(mutagenesis_molecules):
     confusion_matrix = (
         BranchingAtomCountCausalQuery.classify_by_branching_atom_count_and_indicator_1(
-            mutagenesis_molecules
+            molecules=mutagenesis_molecules
         )
     )
     assert confusion_matrix.total == len(mutagenesis_molecules)

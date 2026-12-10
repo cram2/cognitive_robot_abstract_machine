@@ -7,12 +7,16 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing_extensions import TYPE_CHECKING
 
 import numpy as np
 from krrood.entity_query_language.factories import a, cause, confounder, variable
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.random_events.product_algebra import SimpleEvent
+
+if TYPE_CHECKING:
+    from krrood.entity_query_language.query.match import Match
 
 from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisAtom,
@@ -149,6 +153,7 @@ class BranchingAtomCountCausalQuery:
 
     def run(
         self,
+        *,
         training_molecules: list[MutagenesisMolecule],
         atom_count: int = 2,
         bond_count: int = 1,
@@ -206,7 +211,7 @@ class BranchingAtomCountCausalQuery:
         )
         model.fit(instances=training_molecules)
 
-        query = self._build_query(atom_count, bond_count)
+        query = self._build_query(atom_count=atom_count, bond_count=bond_count)
         registry = RelationalCircuitRegistry(relational_probabilistic_circuit=model)
 
         np.random.seed(random_seed)
@@ -249,16 +254,16 @@ class BranchingAtomCountCausalQuery:
                 branching_atom_count=value,
                 region_probability=region.probability,
                 naive_probability_mutagenic=self._probability_mutagenic_at(
-                    naive_circuit,
-                    branching_atom_count_variable,
-                    mutagenic_variable,
-                    value,
+                    interventional_circuit=naive_circuit,
+                    branching_atom_count_variable=branching_atom_count_variable,
+                    mutagenic_variable=mutagenic_variable,
+                    branching_atom_count_value=value,
                 ),
                 adjusted_probability_mutagenic=self._probability_mutagenic_at(
-                    adjusted_circuit,
-                    branching_atom_count_variable,
-                    mutagenic_variable,
-                    value,
+                    interventional_circuit=adjusted_circuit,
+                    branching_atom_count_variable=branching_atom_count_variable,
+                    mutagenic_variable=mutagenic_variable,
+                    branching_atom_count_value=value,
                 ),
             )
             for value, region in sorted(regions_by_value.items())
@@ -274,6 +279,7 @@ class BranchingAtomCountCausalQuery:
 
     @staticmethod
     def classify_by_branching_atom_count_and_indicator_1(
+        *,
         molecules: list[MutagenesisMolecule],
     ) -> ConfusionMatrix:
         """
@@ -294,7 +300,7 @@ class BranchingAtomCountCausalQuery:
         labels_by_key = defaultdict(list)
         for molecule in molecules:
             labels_by_key[
-                BranchingAtomCountCausalQuery._classification_key(molecule)
+                BranchingAtomCountCausalQuery._classification_key(molecule=molecule)
             ].append(molecule.mutagenic)
         predicted_mutagenic_by_key = {
             key: labels.count(True) > labels.count(False)
@@ -303,7 +309,7 @@ class BranchingAtomCountCausalQuery:
 
         true_positive = false_positive = true_negative = false_negative = 0
         for molecule in molecules:
-            key = BranchingAtomCountCausalQuery._classification_key(molecule)
+            key = BranchingAtomCountCausalQuery._classification_key(molecule=molecule)
             predicted_mutagenic = predicted_mutagenic_by_key[key]
             if predicted_mutagenic and molecule.mutagenic:
                 true_positive += 1
@@ -321,7 +327,7 @@ class BranchingAtomCountCausalQuery:
         )
 
     @staticmethod
-    def _classification_key(molecule: MutagenesisMolecule) -> tuple[int, bool]:
+    def _classification_key(*, molecule: MutagenesisMolecule) -> tuple[int, bool]:
         """
         :param molecule: The molecule to key.
         :return: The (branching-atom count, ``ind1``) pair
@@ -333,7 +339,7 @@ class BranchingAtomCountCausalQuery:
         )
 
     @staticmethod
-    def _build_query(atom_count: int, bond_count: int):
+    def _build_query(*, atom_count: int, bond_count: int) -> Match[MutagenesisMolecule]:
         """
         Build a molecule query marking branching-atom count as the cause, ``ind1`` as
         a confounder to adjust for, and mutagenicity as the effect. Every atom's
@@ -364,6 +370,7 @@ class BranchingAtomCountCausalQuery:
 
     @staticmethod
     def _probability_mutagenic_at(
+        *,
         interventional_circuit,
         branching_atom_count_variable,
         mutagenic_variable,

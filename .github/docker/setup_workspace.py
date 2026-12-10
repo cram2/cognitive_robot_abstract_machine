@@ -23,7 +23,7 @@ class bcolors:
     UNDERLINE = "\033[4m"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FileEdit:
     """
     A literal replacement applied to a file of a cloned repository.
@@ -47,7 +47,7 @@ class FileEdit:
     The text to put in its place.
     """
 
-    def apply_to(self, repository_path: str):
+    def apply_to(self, *, repository_path: str) -> None:
         """
         Rewrite the file, leaving it untouched if the replacement is already in place.
 
@@ -71,7 +71,7 @@ class FileEdit:
             file.write(content.replace(self.original, self.replacement))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Repository:
     """
     Data representation of a Git repository to be included in the workspace.
@@ -95,7 +95,7 @@ class SystemDependencyManager:
     def __init__(self):
         self.is_root = os.geteuid() == 0
 
-    def install_packages(self, packages: list[str]):
+    def install_packages(self, *, packages: list[str]) -> None:
         """
         Installs a list of packages via apt.
         """
@@ -120,7 +120,7 @@ class GitManager:
     def __init__(self, workspace_src_path: str):
         self.workspace_src_path = workspace_src_path
 
-    def setup_repository(self, repo: Repository):
+    def setup_repository(self, *, repo: Repository) -> None:
         """
         Clones a repository if it doesn't exist, or pulls updates if it does.
         """
@@ -169,7 +169,7 @@ class GitManager:
 
         for edit in repo.edits:
             print(f"{bcolors.WARNING}Patching {repo.name}/{edit.path}{bcolors.ENDC}")
-            edit.apply_to(repo_path)
+            edit.apply_to(repository_path=repo_path)
 
 
 class WorkspaceManager:
@@ -262,36 +262,44 @@ def main():
         "libassimp-dev",
         "libopencv-dev",
     ]
-    manager.dep_manager.install_packages(packages)
+    manager.dep_manager.install_packages(packages=packages)
 
     # 2. Setup Directories
     manager.initialize_directories()
 
     # 3. Repositories
     repos = [
-        Repository("https://github.com/code-iai/iai_maps.git", "ros-jazzy", "iai_maps"),
         Repository(
-            "https://github.com/code-iai/iai_robots.git", "ros-jazzy", "iai_robots"
+            url="https://github.com/code-iai/iai_maps.git",
+            branch="ros-jazzy",
+            name="iai_maps",
         ),
         Repository(
-            "https://github.com/code-iai/iai_pr2.git", "ros-jazzy-main", "iai_pr2"
+            url="https://github.com/code-iai/iai_robots.git",
+            branch="ros-jazzy",
+            name="iai_robots",
         ),
         Repository(
-            "https://github.com/code-iai/hsr_description.git",
-            "ros2-jazzy",
-            "hsr_description",
+            url="https://github.com/code-iai/iai_pr2.git",
+            branch="ros-jazzy-main",
+            name="iai_pr2",
         ),
         Repository(
-            "https://github.com/code-iai/iai_tracy.git",
-            "ros2-jazzy",
-            "iai_tracy",
-            ["iai_tracy_bringup", "iai_tracy_ur"],
+            url="https://github.com/code-iai/hsr_description.git",
+            branch="ros2-jazzy",
+            name="hsr_description",
         ),
         Repository(
-            "https://github.com/code-iai/ros2_robotiq_gripper.git",
-            "iai_dualarm",
-            "ros2_robotiq_gripper",
-            [
+            url="https://github.com/code-iai/iai_tracy.git",
+            branch="ros2-jazzy",
+            name="iai_tracy",
+            cleanup_dirs=["iai_tracy_bringup", "iai_tracy_ur"],
+        ),
+        Repository(
+            url="https://github.com/code-iai/ros2_robotiq_gripper.git",
+            branch="iai_dualarm",
+            name="ros2_robotiq_gripper",
+            cleanup_dirs=[
                 "robotiq_controllers",
                 "robotiq_drivers",
                 "robotiq_hardware_tests",
@@ -299,21 +307,21 @@ def main():
             ],
         ),
         Repository(
-            "https://github.com/UniversalRobots/Universal_Robots_ROS2_Description.git",
-            "jazzy",
-            "Universal_Robots_ROS2_Description",
+            url="https://github.com/UniversalRobots/Universal_Robots_ROS2_Description.git",
+            branch="jazzy",
+            name="Universal_Robots_ROS2_Description",
         ),
         Repository(
-            "https://github.com/code-iai/stretch_ros2.git",
-            "joint_velocity_interface",
-            "stretch_ros2",
-            ["stretch_funmap"],
+            url="https://github.com/code-iai/stretch_ros2.git",
+            branch="joint_velocity_interface",
+            name="stretch_ros2",
+            cleanup_dirs=["stretch_funmap"],
         ),
         Repository(
-            "https://github.com/realsenseai/realsense-ros.git",
-            "ros2-master",
-            "realsense-ros",
-            [
+            url="https://github.com/realsenseai/realsense-ros.git",
+            branch="ros2-master",
+            name="realsense-ros",
+            cleanup_dirs=[
                 "realsense2_camera",
                 "realsense2_camera_msgs",
                 "realsense2_rgbd_plugin",
@@ -321,33 +329,33 @@ def main():
             ],
         ),
         Repository(
-            "https://github.com/code-iai/iai_tiago_description.git",
-            "ros2-main",
-            "iai_tiago_description",
+            url="https://github.com/code-iai/iai_tiago_description.git",
+            branch="ros2-main",
+            name="iai_tiago_description",
         ),
         Repository(
-            "https://github.com/geriatronics/garmi_description.git",
-            "main",
-            "garmi_description",
+            url="https://github.com/geriatronics/garmi_description.git",
+            branch="main",
+            name="garmi_description",
         ),
         # Pinned to a release tag, so the link names the Mobile FR3 Duo's annotation
         # is anchored on stay as they are.
         Repository(
-            "https://github.com/frankarobotics/franka_description.git",
-            "2.9.0",
-            "franka_description",
+            url="https://github.com/frankarobotics/franka_description.git",
+            branch="2.9.0",
+            name="franka_description",
         ),
         Repository(
-            "https://github.com/pal-robotics/pmb2_robot.git",
-            "humble-devel",
-            "pmb2_robot",
-            ["pmb2_bringup", "pmb2_controller_configuration"],
+            url="https://github.com/pal-robotics/pmb2_robot.git",
+            branch="humble-devel",
+            name="pmb2_robot",
+            cleanup_dirs=["pmb2_bringup", "pmb2_controller_configuration"],
         ),
         Repository(
-            "https://github.com/pal-robotics/pal_gripper.git",
-            "humble-devel",
-            "pal_gripper",
-            [
+            url="https://github.com/pal-robotics/pal_gripper.git",
+            branch="humble-devel",
+            name="pal_gripper",
+            cleanup_dirs=[
                 "pal_grippper_controller_configuration",
                 "pal_gripper_gazeboo",
                 "pal_gripper_simulation",
@@ -355,16 +363,16 @@ def main():
             ],
         ),
         Repository(
-            "https://gitlab.informatik.uni-bremen.de/robokudo/robokudo_msgs.git",
-            "ros2_jazzy",
-            "robokudo_msgs",
+            url="https://gitlab.informatik.uni-bremen.de/robokudo/robokudo_msgs.git",
+            branch="ros2_jazzy",
+            name="robokudo_msgs",
         ),
         Repository(
-            "https://github.com/pr2-config-iai/pr2_controllers.git",
-            "ros-jazzy-main",
-            "pr2_controllers",
+            url="https://github.com/pr2-config-iai/pr2_controllers.git",
+            branch="ros-jazzy-main",
+            name="pr2_controllers",
             # exclude everything except pr2_controllers_msgs, the gripper action of the PR2
-            [
+            cleanup_dirs=[
                 "ethercat_trigger_controllers",
                 "joint_trajectory_action",
                 "pr2_calibration_controllers",
@@ -377,35 +385,35 @@ def main():
             ],
         ),
         Repository(
-            "https://github.com/cram2/cram_ros2_packages.git",
-            "main",
-            "cram_ros2_packages",
+            url="https://github.com/cram2/cram_ros2_packages.git",
+            branch="main",
+            name="cram_ros2_packages",
         ),
         Repository(
-            "https://github.com/code-iai/iai_weiss_wpg_300-120-gripper.git",
-            "main",
-            "iai_weiss_wpg_300-120-gripper",
-            ["griplink/griplink"],
+            url="https://github.com/code-iai/iai_weiss_wpg_300-120-gripper.git",
+            branch="main",
+            name="iai_weiss_wpg_300-120-gripper",
+            cleanup_dirs=["griplink/griplink"],
         ),
         Repository(
-            "https://github.com/aws-robotics/aws-robomaker-small-warehouse-world.git",
-            "ros2",
-            "aws_robomaker_small_warehouse_world",
+            url="https://github.com/aws-robotics/aws-robomaker-small-warehouse-world.git",
+            branch="ros2",
+            name="aws_robomaker_small_warehouse_world",
             edits=[
                 # The package installs data files only and never uses gazebo_ros, yet
                 # requires it. Gazebo Classic is end-of-life and has no Jazzy release, so
                 # demanding it would leave the package unbuildable.
                 FileEdit(
-                    "CMakeLists.txt",
-                    "find_package(gazebo_ros REQUIRED)",
-                    "find_package(gazebo_ros)",
+                    path="CMakeLists.txt",
+                    original="find_package(gazebo_ros REQUIRED)",
+                    replacement="find_package(gazebo_ros)",
                 ),
             ],
         ),
     ]
 
     for repo in repos:
-        manager.git_manager.setup_repository(repo)
+        manager.git_manager.setup_repository(repo=repo)
 
     # 4. Build and Source
     manager.build_workspace()

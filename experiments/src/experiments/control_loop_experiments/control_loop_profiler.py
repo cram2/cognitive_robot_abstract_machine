@@ -1,3 +1,7 @@
+"""
+Measuring where the control loop of a motion spends its time, phase by phase.
+"""
+
 from __future__ import annotations
 
 import threading
@@ -36,7 +40,7 @@ Name of the outermost phase; a measurement is only taken inside of it.
 # %% what is measured
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PhaseDefinition:
     """
     One method whose runtime is attributed to a phase of the control cycle.
@@ -59,21 +63,61 @@ class PhaseDefinition:
 
 
 CONTROL_CYCLE_PHASES: tuple[PhaseDefinition, ...] = (
-    PhaseDefinition(ControlLoop, "run_cycle", CONTROL_CYCLE_PHASE),
-    PhaseDefinition(ControlLoop, "apply_world_updates", "apply_world_updates"),
-    PhaseDefinition(WorldStateInputs, "synchronize", "synchronize_inputs"),
-    PhaseDefinition(ControlLoop, "raise_if_canceled", "check_cancel"),
-    PhaseDefinition(StatechartExecutor, "tick", "executor_tick"),
-    PhaseDefinition(CollisionManager, "compute_collisions", "compute_collisions"),
-    PhaseDefinition(Statechart, "tick", "statechart_tick"),
-    PhaseDefinition(CompiledTick, "settle", "settle"),
-    PhaseDefinition(CompiledTick, "_take_over_latest_pass", "settle_pass"),
-    PhaseDefinition(QPController, "compute_command", "qp_solve"),
-    PhaseDefinition(World, "apply_control_commands", "apply_control_commands"),
-    PhaseDefinition(World, "notify_state_change", "notify_state_change"),
-    PhaseDefinition(ForwardKinematicsManager, "recompute", "forward_kinematics"),
-    PhaseDefinition(ControlLoop, "publish_commands", "publish_commands"),
-    PhaseDefinition(ActionFeedbackPublisher, "publish_if_changed", "publish_feedback"),
+    PhaseDefinition(
+        owner=ControlLoop, method_name="run_cycle", phase_name=CONTROL_CYCLE_PHASE
+    ),
+    PhaseDefinition(
+        owner=ControlLoop,
+        method_name="apply_world_updates",
+        phase_name="apply_world_updates",
+    ),
+    PhaseDefinition(
+        owner=WorldStateInputs,
+        method_name="synchronize",
+        phase_name="synchronize_inputs",
+    ),
+    PhaseDefinition(
+        owner=ControlLoop, method_name="raise_if_canceled", phase_name="check_cancel"
+    ),
+    PhaseDefinition(
+        owner=StatechartExecutor, method_name="tick", phase_name="executor_tick"
+    ),
+    PhaseDefinition(
+        owner=CollisionManager,
+        method_name="compute_collisions",
+        phase_name="compute_collisions",
+    ),
+    PhaseDefinition(owner=Statechart, method_name="tick", phase_name="statechart_tick"),
+    PhaseDefinition(owner=CompiledTick, method_name="settle", phase_name="settle"),
+    PhaseDefinition(
+        owner=CompiledTick,
+        method_name="_take_over_latest_pass",
+        phase_name="settle_pass",
+    ),
+    PhaseDefinition(
+        owner=QPController, method_name="compute_command", phase_name="qp_solve"
+    ),
+    PhaseDefinition(
+        owner=World,
+        method_name="apply_control_commands",
+        phase_name="apply_control_commands",
+    ),
+    PhaseDefinition(
+        owner=World, method_name="notify_state_change", phase_name="notify_state_change"
+    ),
+    PhaseDefinition(
+        owner=ForwardKinematicsManager,
+        method_name="recompute",
+        phase_name="forward_kinematics",
+    ),
+    PhaseDefinition(
+        owner=ControlLoop, method_name="publish_commands", phase_name="publish_commands"
+    ),
+    PhaseDefinition(
+        owner=ActionFeedbackPublisher,
+        method_name="publish_if_changed",
+        phase_name="publish_feedback",
+    ),
 )
 """
 The phases of one control cycle, in the order they are entered.
@@ -82,7 +126,7 @@ The phases of one control cycle, in the order they are entered.
 # %% samples
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _OpenPhase:
     """
     A phase that has been entered and not yet left.
@@ -104,7 +148,7 @@ class _OpenPhase:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _ThreadLocalPhaseStack(threading.local):
     """
     Gives every thread its own stack of entered phases.
@@ -116,7 +160,7 @@ class _ThreadLocalPhaseStack(threading.local):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PhaseSamples(SubclassJSONSerializer):
     """
     Every measurement taken for one phase at one position in the call tree.
@@ -182,7 +226,7 @@ class PhaseSamples(SubclassJSONSerializer):
         """
         return float(np.max(self.inclusive_durations))
 
-    def inclusive_percentile(self, percentile: float) -> float:
+    def inclusive_percentile(self, *, percentile: float) -> float:
         """
         Seconds below which the given share of calls stayed.
 
@@ -200,7 +244,7 @@ class PhaseSamples(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         """
         Rebuild the samples, turning the stored path back into the tuple that keys it.
 
@@ -215,7 +259,7 @@ class PhaseSamples(SubclassJSONSerializer):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CallTreeProfile(SubclassJSONSerializer):
     """
     What one profiled motion spent its time on.
@@ -257,7 +301,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         """
         path = (CONTROL_CYCLE_PHASE,)
         if path not in self.phases:
-            raise NoControlCycleMeasuredError(self.scenario_name)
+            raise NoControlCycleMeasuredError(scenario_name=self.scenario_name)
         return self.phases[path]
 
     @property
@@ -288,7 +332,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         """
         return self.control_cycle.inclusive_mean / self.control_dt
 
-    def children_of(self, path: PhasePath) -> list[PhaseSamples]:
+    def children_of(self, *, path: PhasePath) -> list[PhaseSamples]:
         """
         The phases that were called directly by the phase at the given path.
 
@@ -312,7 +356,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         }
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], **kwargs) -> Self:
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
         """
         Rebuild a profile, keying the phases by the path each one carries.
 
@@ -333,7 +377,7 @@ class CallTreeProfile(SubclassJSONSerializer):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoControlCycleMeasuredError(DataclassException):
     """
     Raised when a profile is read that never saw a control cycle.
@@ -351,7 +395,7 @@ class NoControlCycleMeasuredError(DataclassException):
 # %% profiler
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ControlLoopProfiler(AbstractContextManager):
     """
     Measures where the control loop spends its time, without changing it.
@@ -411,8 +455,13 @@ class ControlLoopProfiler(AbstractContextManager):
     """
 
     def __enter__(self) -> ControlLoopProfiler:
+        """
+        Start timing the phases and the motion's compilation.
+
+        :return: This profiler.
+        """
         for definition in self.phase_definitions:
-            self._install_phase(definition)
+            self._install_phase(definition=definition)
         self._install_compile_measurement()
         self._started_at = time.perf_counter()
         return self
@@ -436,7 +485,7 @@ class ControlLoopProfiler(AbstractContextManager):
             phases=self.phases,
         )
 
-    def _install_phase(self, definition: PhaseDefinition) -> None:
+    def _install_phase(self, *, definition: PhaseDefinition) -> None:
         """
         Replace the method of the definition by a wrapper that times it.
 
@@ -446,6 +495,10 @@ class ControlLoopProfiler(AbstractContextManager):
         is_control_cycle = definition.phase_name == CONTROL_CYCLE_PHASE
 
         def timed(instance: Any, *args: Any, **kwargs: Any) -> Any:
+            """
+            Call the original method, recording its duration under the phase when a
+            control cycle of the current thread is open.
+            """
             open_phases = self._open_phases_of_current_thread()
             if not open_phases and not is_control_cycle:
                 return original(instance, *args, **kwargs)
@@ -459,11 +512,20 @@ class ControlLoopProfiler(AbstractContextManager):
             finally:
                 open_phases.pop()
                 duration = time.perf_counter() - phase.started_at
-                self._record(path, duration, duration - phase.time_spent_in_children)
+                self._record(
+                    path=path,
+                    inclusive=duration,
+                    exclusive=duration - phase.time_spent_in_children,
+                )
                 if open_phases:
                     open_phases[-1].time_spent_in_children += duration
 
-        self._replace_method(definition.owner, definition.method_name, original, timed)
+        self._replace_method(
+            owner=definition.owner,
+            method_name=definition.method_name,
+            original=original,
+            replacement=timed,
+        )
 
     def _install_compile_measurement(self) -> None:
         """
@@ -478,10 +540,16 @@ class ControlLoopProfiler(AbstractContextManager):
             finally:
                 self.compile_duration = time.perf_counter() - started_at
 
-        self._replace_method(StatechartExecutor, "compile", original, timed)
+        self._replace_method(
+            owner=StatechartExecutor,
+            method_name="compile",
+            original=original,
+            replacement=timed,
+        )
 
     def _replace_method(
         self,
+        *,
         owner: type[Any],
         method_name: str,
         original: Callable[..., Any],
@@ -513,7 +581,7 @@ class ControlLoopProfiler(AbstractContextManager):
         """
         return self._open_phases.stack
 
-    def _record(self, path: PhasePath, inclusive: float, exclusive: float) -> None:
+    def _record(self, *, path: PhasePath, inclusive: float, exclusive: float) -> None:
         """
         Remember one measurement of the phase at the given path.
 

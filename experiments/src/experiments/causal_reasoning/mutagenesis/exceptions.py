@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from krrood.exceptions import DataclassException
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisDatasetUnavailableError(DataclassException):
     """
     Raised when the CTU relational-dataset repository cannot be reached.

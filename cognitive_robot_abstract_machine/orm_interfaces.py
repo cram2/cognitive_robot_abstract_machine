@@ -135,7 +135,7 @@ class BuildProgress:
             f"{PROGRESS_DESCRIPTION} {self.completed_interfaces}/{self.total_interfaces}"
         )
 
-    def start(self, package_name: str) -> None:
+    def start(self, *, package_name: str) -> None:
         """
         Begin reporting on the interface of a package.
 
@@ -146,7 +146,7 @@ class BuildProgress:
             return
         self.bar.set_postfix_str(package_name)
 
-    def advance(self, report: ClassDiagramProgress) -> None:
+    def advance(self, *, report: ClassDiagramProgress) -> None:
         """
         Count one class of the interface being built as done.
 
@@ -324,7 +324,9 @@ class ObjectRelationalMappingInterface:
         :raises MissingOrmGeneratorError: If the package has no generator.
         """
         if not self.generator.exists():
-            raise MissingORMGeneratorError(self.package_name, self.generator)
+            raise MissingORMGeneratorError(
+                package_name=self.package_name, path=self.generator
+            )
 
 
 # %% reading a run's output back
@@ -351,23 +353,23 @@ class GenerationOutput:
     The lines carrying no report, kept for a failure to quote.
     """
 
-    def read(self, line: str) -> None:
+    def read(self, *, line: str) -> None:
         """
         Take in one line of the run's output.
 
         :param line: The line, as the run wrote it.
         """
-        started = orm_generation.GeneratorStarted.from_line(line)
+        started = orm_generation.GeneratorStarted.from_line(line=line)
         if started is not None:
-            self.start(started.package_name)
+            self.start(package_name=started.package_name)
             return
         report = ClassDiagramProgress.from_line(line=line)
         if report is None:
             self.written.append(line)
             return
-        self.progress.advance(report)
+        self.progress.advance(report=report)
 
-    def start(self, package_name: str) -> None:
+    def start(self, *, package_name: str) -> None:
         """
         Begin reading the output of a package's generator.
 
@@ -376,7 +378,7 @@ class GenerationOutput:
         if self.package_name is not None:
             self.progress.finish()
         self.package_name = package_name
-        self.progress.start(package_name)
+        self.progress.start(package_name=package_name)
 
     def finish(self) -> None:
         """
@@ -422,7 +424,9 @@ class WorkspaceObjectRelationalMappingInterfaces:
             )
             if buildable is None:
                 raise UnorderableOrmInterfacesError(
-                    tuple(interface.package_name for interface in remaining)
+                    package_names=tuple(
+                        interface.package_name for interface in remaining
+                    )
                 )
             ordered.append(buildable)
             placed_package_names.add(buildable.package_name)
@@ -441,7 +445,10 @@ class WorkspaceObjectRelationalMappingInterfaces:
             interface.package_name: interface for interface in self.interfaces
         }
         if package_name not in interfaces_by_package:
-            raise UnknownOrmPackageError(package_name, tuple(interfaces_by_package))
+            raise UnknownOrmPackageError(
+                package_name=package_name,
+                known_package_names=tuple(interfaces_by_package),
+            )
         needed_package_names = set()
         unvisited_package_names = [package_name]
         while unvisited_package_names:
@@ -468,7 +475,7 @@ class WorkspaceObjectRelationalMappingInterfaces:
         """
         return any(interface.is_outdated for interface in self.interfaces)
 
-    def regenerate(self, show_generator_output: bool = False) -> None:
+    def regenerate(self, *, show_generator_output: bool = False) -> None:
         """
         Build every interface anew, from an empty state and in dependency order.
 
@@ -491,7 +498,7 @@ class WorkspaceObjectRelationalMappingInterfaces:
             if show_generator_output:
                 self.run_writing_to_the_terminal()
                 return
-            self.run_reporting_to(progress)
+            self.run_reporting_to(progress=progress)
 
     @property
     def command(self) -> list[str]:
@@ -518,9 +525,11 @@ class WorkspaceObjectRelationalMappingInterfaces:
             interface.
         """
         if subprocess.run(self.command).returncode != 0:
-            raise OrmGenerationFailedError(self.unbuilt_package_name, "")
+            raise OrmGenerationFailedError(
+                package_name=self.unbuilt_package_name, output=""
+            )
 
-    def run_reporting_to(self, progress: BuildProgress) -> None:
+    def run_reporting_to(self, *, progress: BuildProgress) -> None:
         """
         Run the generators, counting the classes they report and keeping the rest of
         what they write for a failure to report.
@@ -544,10 +553,10 @@ class WorkspaceObjectRelationalMappingInterfaces:
         )
         output = GenerationOutput(progress=progress)
         for line in generation.stdout:
-            output.read(line)
+            output.read(line=line)
         if generation.wait() != 0:
             raise OrmGenerationFailedError(
-                self.unbuilt_package_name, "".join(output.written)
+                package_name=self.unbuilt_package_name, output="".join(output.written)
             )
         output.finish()
 

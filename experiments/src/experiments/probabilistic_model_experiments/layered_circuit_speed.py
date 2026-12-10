@@ -201,7 +201,7 @@ class TimedCall:
             durations.append((time.perf_counter() - start) * 1000)
         return cls(
             duration=MeanAndStandardDeviation.from_measurements(
-                durations, Unit.MILLISECONDS
+                measurements=durations, unit=Unit.MILLISECONDS
             ),
             result=result,
         )
@@ -313,8 +313,9 @@ class QueryDurationResult(ExperimentResult):
     """
 
     @classmethod
-    def of(
+    def from_calls(
         cls,
+        *,
         stage: BenchmarkStage,
         query: str,
         rustworkx_call: TimedCall,
@@ -363,32 +364,39 @@ def measure_query_durations(
         query = f"log_likelihood, {amount} events"
         raise_if_answers_disagree(query, rustworkx_call.result, layered_call.result)
         results.append(
-            QueryDurationResult.of(stage, query, rustworkx_call, layered_call)
+            QueryDurationResult.from_calls(
+                stage=stage,
+                query=query,
+                rustworkx_call=rustworkx_call,
+                layered_call=layered_call,
+            )
         )
 
     for amount in (1000, 10000):
         results.append(
-            QueryDurationResult.of(
-                stage,
-                f"sample, {amount}",
-                TimedCall.measure(
+            QueryDurationResult.from_calls(
+                stage=stage,
+                query=f"sample, {amount}",
+                rustworkx_call=TimedCall.measure(
                     function=lambda: rustworkx_circuit.sample(amount=amount)
                 ),
-                TimedCall.measure(function=lambda: layered.sample(amount=amount)),
+                layered_call=TimedCall.measure(
+                    function=lambda: layered.sample(amount=amount)
+                ),
             )
         )
 
     bounding_box = rustworkx_circuit.support.bounding_box()
     results.append(
-        QueryDurationResult.of(
-            stage,
-            "probability_of_simple_event",
-            TimedCall.measure(
+        QueryDurationResult.from_calls(
+            stage=stage,
+            query="probability_of_simple_event",
+            rustworkx_call=TimedCall.measure(
                 function=lambda: rustworkx_circuit.probability_of_simple_event(
                     event=bounding_box
                 )
             ),
-            TimedCall.measure(
+            layered_call=TimedCall.measure(
                 function=lambda: layered.probability_of_simple_event(event=bounding_box)
             ),
         )
@@ -619,21 +627,21 @@ def measure_conditioning(
     return results
 
 
-def main():
+def main() -> None:
     """
-    Print how long queries and truncations take on a circuit and on its layered form.
+    Print the query durations of the layered circuit before and while truncating it.
     """
     rustworkx_circuit = CorrelatedNormalTreeFactory().learn_circuit()
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=rustworkx_circuit)
 
     before_table = ExperimentsTable(
-        measure_query_durations(
+        experiments=measure_query_durations(
             BenchmarkStage.BEFORE_TRUNCATION, rustworkx_circuit, layered
         )
     )
     print(
-        TypstRenderer(before_table).render_figure(
-            f"Query durations on a joint probability tree with "
+        TypstRenderer(experiments_table=before_table).render_figure(
+            caption=f"Query durations on a joint probability tree with "
             f"{layered.number_of_nodes} nodes, rustworkx vs the layered numpy circuit."
         )
     )
@@ -643,8 +651,10 @@ def main():
         rustworkx_circuit, layered, StaircaseTruncation.variants()
     )
     print(
-        TypstRenderer(ExperimentsTable(scaling.results)).render_figure(
-            "Truncating the circuit to a staircase of disjoint boxes with a growing "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=scaling.results)
+        ).render_figure(
+            caption="Truncating the circuit to a staircase of disjoint boxes with a growing "
             "number of simple sets. The layered result stays at a constant number of "
             "layers regardless of how many simple sets it was truncated to."
         )
@@ -652,15 +662,15 @@ def main():
     print()
 
     after_table = ExperimentsTable(
-        measure_query_durations(
+        experiments=measure_query_durations(
             BenchmarkStage.AFTER_TRUNCATION,
             scaling.rustworkx_truncated,
             scaling.layered_truncated,
         )
     )
     print(
-        TypstRenderer(after_table).render_figure(
-            f"Query durations on the circuit truncated to "
+        TypstRenderer(experiments_table=after_table).render_figure(
+            caption=f"Query durations on the circuit truncated to "
             f"{scaling.largest_number_of_simple_sets} simple sets "
             f"({scaling.layered_truncated.number_of_nodes} nodes)."
         )
@@ -669,8 +679,10 @@ def main():
 
     conditioning_results = measure_conditioning(rustworkx_circuit, layered)
     print(
-        TypstRenderer(ExperimentsTable(conditioning_results)).render_figure(
-            f"Conditioning durations on a joint probability tree with "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=conditioning_results)
+        ).render_figure(
+            caption=f"Conditioning durations on a joint probability tree with "
             f"{layered.number_of_nodes} nodes, as the number of conditioned "
             f"variables grows, rustworkx vs the layered numpy circuit."
         )

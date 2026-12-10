@@ -1,5 +1,6 @@
 """
-Aggregation statistics over the classes of the shelf experiment's schema.
+Aggregation statistics over the shelves and shelf layers of the relational circuit
+experiment.
 """
 
 from __future__ import annotations
