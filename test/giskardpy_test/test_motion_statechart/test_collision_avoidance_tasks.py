@@ -12,17 +12,38 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from cramph.composites import Sequence, Parallel
+from cramph.context import StatechartContext
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import TickLimitReachedError
 from cramph.executor import SimulationPacer
-from giskardpy.motion_statechart.weights import (
-    DefaultWeights,
+from cramph.executor import StatechartExecutor
+from cramph.monitors import CountTicks
+from cramph.node import CancelStatechart, StatechartNode
+from cramph.nodes_for_testing import ConstFalseNode
+from cramph.statechart import (
+    Statechart,
 )
-from giskardpy.motion_statechart.exceptions import CollisionViolatedError
+from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.context import MotionControlContext
+from giskardpy.motion_statechart.exceptions import CollisionViolatedError
+from giskardpy.motion_statechart.graph_node import EndMotion, Task
 from giskardpy.motion_statechart.monitors.collision_monitors import (
     ExternalCollisionDistanceMonitor,
     SelfCollisionDistanceMonitor,
+)
+from giskardpy.motion_statechart.monitors.monitors import LocalMinimumReached
+from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
+    SetSeedConfiguration,
+    SetOdometry,
+)
+from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
+from giskardpy.motion_statechart.tasks.cartesian_tasks import (
+    CartesianPose,
+    CartesianPosition,
 )
 from giskardpy.motion_statechart.tasks.collision_avoidance import (
     _CancelBecauseExternalCollisionViolated,
@@ -34,35 +55,22 @@ from giskardpy.motion_statechart.tasks.collision_avoidance import (
     SelfCollisionAvoidance,
     UpdateTemporaryCollisionRules,
 )
-from cramph.composites import Sequence, Parallel
-from cramph.data_types import LifeCycleValue, ObservationStateValue
-from cramph.nodes_for_testing import ConstFalseNode
-from giskardpy.motion_statechart.graph_node import EndMotion, Task
-from cramph.node import CancelStatechart, StatechartNode
-from krrood.ormatic.data_access_objects.helper import to_dao
-from krrood.patterns.called_positionally import called_positionally
-from krrood.ormatic.utils import create_engine
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-from giskardpy.motion_statechart.monitors.monitors import LocalMinimumReached
-from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
-    SetSeedConfiguration,
-    SetOdometry,
-)
-from cramph.monitors import CountTicks
-from cramph.statechart import (
-    Statechart,
-)
-from giskardpy.motion_statechart.tasks.cartesian_tasks import (
-    CartesianPose,
-    CartesianPosition,
-)
-from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
-from giskardpy.qp.qp_controller_config import QPControllerConfig
-from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
-    VizMarkerPublisher,
+from giskardpy.motion_statechart.weights import (
+    DefaultWeights,
 )
+from giskardpy.qp.qp_controller_config import QPControllerConfig
+from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.utils import create_engine
+from krrood.patterns.called_positionally import called_positionally
+from krrood_image.color import Color
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+    Point3Dimensional,
+    RotationMatrix,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.collision_checking.collision_detector import (
     CollisionCheckingResult,
 )
@@ -82,21 +90,14 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
 )
 from semantic_digital_twin.datastructures.definitions import StaticJointState
-from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.robots.minimal_robot import MinimalRobot
+from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
+from semantic_digital_twin.robots.daisy import DAiSy
 from semantic_digital_twin.robots.hsrb import HSRB, HSRBJoint
+from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2, PR2Joint
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.tracy import Tracy
-from semantic_digital_twin.robots.daisy import DAiSy
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-    Vector3Dimensional,
-    Point3Dimensional,
-    RotationMatrix,
-)
-from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
@@ -109,21 +110,17 @@ from semantic_digital_twin.world_description.geometry import (
     Scale,
     Sphere,
 )
-from krrood_image.color import Color
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     KinematicStructureEntity,
 )
-from giskardpy.motion_control import MotionControl
-from cramph.context import StatechartContext
-from cramph.executor import StatechartExecutor
 from ..motion_control_context import (
     BuiltForTheExecutor,
     SentThroughJSON,
     StatechartOrigin,
 )
-from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 
 @pytest.fixture(
@@ -960,14 +957,11 @@ def test_avoid_collision_go_around_corner(pr2_with_box):
     executor.tick_until_end(timeout=500)
 
 
-def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
+def test_avoid_self_collision_with_l_arm(pr2_with_box):
     """
     The PR2's right arm moves past its left arm without the two touching, which would
     cancel the motion.
     """
-    VizMarkerPublisher(
-        _world=pr2_with_box, node=rclpy_node
-    ).with_collision_visualization()
     r_tip = pr2_with_box.get_kinematic_structure_entity_by_name(
         name="r_gripper_tool_frame"
     )
