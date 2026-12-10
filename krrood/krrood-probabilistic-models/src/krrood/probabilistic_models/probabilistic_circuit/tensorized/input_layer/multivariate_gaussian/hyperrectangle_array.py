@@ -43,7 +43,7 @@ class HyperrectangleArray:
     """
 
     @classmethod
-    def of_simple_intervals(cls, *, intervals: Sequence[SimpleInterval]) -> Self:
+    def from_simple_intervals(cls, *, intervals: Sequence[SimpleInterval]) -> Self:
         """
         :param intervals: One simple interval per variable in the scope of a layer.
         :return: The hyperrectangle they span.

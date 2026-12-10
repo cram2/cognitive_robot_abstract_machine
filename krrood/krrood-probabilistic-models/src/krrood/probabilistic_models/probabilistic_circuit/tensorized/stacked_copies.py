@@ -90,7 +90,7 @@ class StackedLayer:
         )
 
     @classmethod
-    def of_inner_layer_copies(
+    def from_inner_layer_copies(
         cls, *, copies: list[InnerLayer], stacked_child_layers: list[StackedLayer]
     ) -> StackedLayer:
         """
@@ -103,7 +103,7 @@ class StackedLayer:
             copy.has_equal_edges(other=first) for copy in copies[1:]
         ):
             return cls.shared(
-                layer=first.with_edges(
+                layer=first.join_copies(
                     child_layers=[child.layer for child in stacked_child_layers],
                     edges=first.inner_layer_edges,
                     copies=[first],
@@ -132,7 +132,7 @@ class StackedLayer:
                 ]
             ),
         )
-        layer = first.with_edges(
+        layer = first.join_copies(
             child_layers=[child.layer for child in stacked_child_layers],
             edges=stacked_edges,
             copies=copies,

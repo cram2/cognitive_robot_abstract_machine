@@ -237,7 +237,7 @@ class ExpectationMaximizationSpeedComparison:
         """
         for _ in range(self.warmup_repetitions):
             fit()
-        return TimedCall.of(fit, repeats=self.repetitions)
+        return TimedCall.measure(function=fit, repeats=self.repetitions)
 
 
 # %% main

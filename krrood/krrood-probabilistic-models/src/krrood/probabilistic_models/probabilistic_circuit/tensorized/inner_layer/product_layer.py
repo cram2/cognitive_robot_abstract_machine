@@ -159,7 +159,7 @@ class ProductLayer(InnerLayer):
             ),
         )
 
-    def with_edges(
+    def join_copies(
         self, *, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
     ) -> Self:
         return self.from_edges(

@@ -117,7 +117,7 @@ def test_structure(minimal_network):
 def test_circuit_of_a_network_multiplies_along_the_edges(
     minimal_network, three_state_variable, two_state_variable
 ):
-    circuit = minimal_network.as_probabilistic_circuit()
+    circuit = minimal_network.to_probabilistic_circuit()
     event = SimpleEvent.from_data(
         {three_state_variable: ThreeStates.ONE, two_state_variable: TwoStates.ONE}
     ).as_composite_set()
@@ -148,7 +148,7 @@ def test_circuit_of_a_tree_shaped_network_is_smaller_than_the_joint_table(
     network.add_edge(parent=root, child=z_given_x)
     network.add_edge(parent=z_given_x, child=a_given_z)
 
-    circuit = network.as_probabilistic_circuit().simplify()
+    circuit = network.to_probabilistic_circuit().simplify()
     assert circuit.variables == SortedSet(
         [three_state_variable, two_state_variable, z, a]
     )
@@ -179,7 +179,7 @@ def test_circuit_of_a_network_with_a_conditional_circuit(y, z):
     network.add_nodes_from(nodes=[root, y_and_z_given_parent])
     network.add_edge(parent=root, child=y_and_z_given_parent)
 
-    circuit = network.as_probabilistic_circuit()
+    circuit = network.to_probabilistic_circuit()
     assert circuit.probability(
         event=circuit.universal_simple_event().as_composite_set()
     ) == pytest.approx(1.0)

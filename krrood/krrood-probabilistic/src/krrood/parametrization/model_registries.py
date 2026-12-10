@@ -151,7 +151,7 @@ class RelationalCircuitRegistry(ModelRegistry):
         grounded = self._ground_and_rename(parameters=parameters)
         if not parameters.search_cause_variables:
             return grounded
-        return self._as_causal_circuit(grounded=grounded, parameters=parameters)
+        return self._to_causal_circuit(grounded=grounded, parameters=parameters)
 
     def _ground_and_rename(
         self, *, parameters: UnderspecifiedParameters
@@ -178,7 +178,7 @@ class RelationalCircuitRegistry(ModelRegistry):
         return grounded
 
     @staticmethod
-    def _as_causal_circuit(
+    def _to_causal_circuit(
         *, grounded: RepresentationType, parameters: UnderspecifiedParameters
     ) -> CausalCircuit[RepresentationType]:
         """

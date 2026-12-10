@@ -187,7 +187,7 @@ class TimedCall:
     """
 
     @classmethod
-    def of(cls, function: Callable[[], Any], repeats: int = 3) -> TimedCall:
+    def measure(cls, *, function: Callable[[], Any], repeats: int = 3) -> TimedCall:
         """
         :param function: The function to time.
         :param repeats: How often to run it.
@@ -354,10 +354,12 @@ def measure_query_durations(
 
     for amount in (100, 1000, 10000):
         samples = rustworkx_circuit.sample(amount=amount)
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.log_likelihood(events=samples)
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_circuit.log_likelihood(events=samples)
         )
-        layered_call = TimedCall.of(lambda: layered.log_likelihood(events=samples))
+        layered_call = TimedCall.measure(
+            function=lambda: layered.log_likelihood(events=samples)
+        )
         query = f"log_likelihood, {amount} events"
         raise_if_answers_disagree(query, rustworkx_call.result, layered_call.result)
         results.append(
@@ -369,8 +371,10 @@ def measure_query_durations(
             QueryDurationResult.of(
                 stage,
                 f"sample, {amount}",
-                TimedCall.of(lambda: rustworkx_circuit.sample(amount=amount)),
-                TimedCall.of(lambda: layered.sample(amount=amount)),
+                TimedCall.measure(
+                    function=lambda: rustworkx_circuit.sample(amount=amount)
+                ),
+                TimedCall.measure(function=lambda: layered.sample(amount=amount)),
             )
         )
 
@@ -379,13 +383,13 @@ def measure_query_durations(
         QueryDurationResult.of(
             stage,
             "probability_of_simple_event",
-            TimedCall.of(
-                lambda: rustworkx_circuit.probability_of_simple_event(
+            TimedCall.measure(
+                function=lambda: rustworkx_circuit.probability_of_simple_event(
                     event=bounding_box
                 )
             ),
-            TimedCall.of(
-                lambda: layered.probability_of_simple_event(event=bounding_box)
+            TimedCall.measure(
+                function=lambda: layered.probability_of_simple_event(event=bounding_box)
             ),
         )
     )
@@ -494,11 +498,11 @@ def measure_truncation_scaling(
             truncation.number_of_simple_sets,
         )
 
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(event=event.__deepcopy__())
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_circuit.truncated(event=event.__deepcopy__())
         )
-        layered_call = TimedCall.of(
-            lambda: layered.truncated(event=event.__deepcopy__())
+        layered_call = TimedCall.measure(
+            function=lambda: layered.truncated(event=event.__deepcopy__())
         )
         rustworkx_truncated = rustworkx_call.result.distribution
         layered_truncated = layered_call.result.distribution
@@ -585,14 +589,16 @@ def measure_conditioning(
         row = np.array([[point[variable] for variable in conditioned_variables]])
         expected_log_probability = float(marginal_check.log_likelihood(events=row)[0])
 
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(
                 point=point
             ),
             repeats=5,
         )
-        layered_call = TimedCall.of(
-            lambda: layered.__deepcopy__().log_conditional_in_place(point=point),
+        layered_call = TimedCall.measure(
+            function=lambda: layered.__deepcopy__().log_conditional_in_place(
+                point=point
+            ),
             repeats=5,
         )
         raise_if_answers_disagree(

@@ -110,7 +110,7 @@ class PartLearningMethods(SubclassJSONSerializer):
             self.methods_by_path[path] = copy.deepcopy(self.default)
         return self.methods_by_path[path]
 
-    def of_part(self, *, part: str) -> PartLearningMethods:
+    def nested_methods(self, *, part: str) -> PartLearningMethods:
         """
         :param part: The field name of an exchangeable part.
         :return: The learning methods of the parts nested in the part, with the same

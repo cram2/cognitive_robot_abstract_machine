@@ -291,10 +291,12 @@ class GaussianMixtureBenchmark:
             (GaussianMixtureQuery.LOG_LIKELIHOOD_OF_MANY, 10000),
         ):
             samples = rustworkx_circuit.sample(amount=amount)
-            rustworkx_call = TimedCall.of(
-                lambda: rustworkx_circuit.log_likelihood(events=samples)
+            rustworkx_call = TimedCall.measure(
+                function=lambda: rustworkx_circuit.log_likelihood(events=samples)
             )
-            layered_call = TimedCall.of(lambda: layered.log_likelihood(events=samples))
+            layered_call = TimedCall.measure(
+                function=lambda: layered.log_likelihood(events=samples)
+            )
             raise_if_answers_disagree(
                 query.value, rustworkx_call.result, layered_call.result
             )
@@ -303,19 +305,21 @@ class GaussianMixtureBenchmark:
         results.append(
             self.result_of(
                 GaussianMixtureQuery.SAMPLE,
-                TimedCall.of(lambda: rustworkx_circuit.sample(amount=1000)),
-                TimedCall.of(lambda: layered.sample(amount=1000)),
+                TimedCall.measure(
+                    function=lambda: rustworkx_circuit.sample(amount=1000)
+                ),
+                TimedCall.measure(function=lambda: layered.sample(amount=1000)),
             )
         )
 
         [box] = self.central_box().simple_sets
         box = box.__deepcopy__()
         box.fill_missing_variables(variables=set(self.variables))
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.probability_of_simple_event(event=box)
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_circuit.probability_of_simple_event(event=box)
         )
-        layered_call = TimedCall.of(
-            lambda: layered.probability_of_simple_event(event=box)
+        layered_call = TimedCall.measure(
+            function=lambda: layered.probability_of_simple_event(event=box)
         )
         raise_if_answers_disagree(
             GaussianMixtureQuery.PROBABILITY_OF_A_BOX.value,
@@ -339,10 +343,12 @@ class GaussianMixtureBenchmark:
         """
         rustworkx_circuit, layered = self.rustworkx_circuit, self.layered
         box = self.central_box()
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(event=box.__deepcopy__())
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_circuit.truncated(event=box.__deepcopy__())
         )
-        layered_call = TimedCall.of(lambda: layered.truncated(event=box.__deepcopy__()))
+        layered_call = TimedCall.measure(
+            function=lambda: layered.truncated(event=box.__deepcopy__())
+        )
         rustworkx_truncated = rustworkx_call.result.distribution
         layered_truncated = layered_call.result.distribution
         raise_if_answers_disagree(
@@ -365,12 +371,15 @@ class GaussianMixtureBenchmark:
             self.window_of(second, 0.0, 1.0).simple_sets[0],
             self.configuration.number_of_boxes,
         )
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_circuit.truncated(event=staircase.__deepcopy__()),
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_circuit.truncated(
+                event=staircase.__deepcopy__()
+            ),
             repeats=1,
         )
-        layered_call = TimedCall.of(
-            lambda: layered.truncated(event=staircase.__deepcopy__()), repeats=1
+        layered_call = TimedCall.measure(
+            function=lambda: layered.truncated(event=staircase.__deepcopy__()),
+            repeats=1,
         )
         raise_if_answers_disagree(
             GaussianMixtureQuery.TRUNCATION_TO_SEVERAL_BOXES.value,
@@ -387,11 +396,11 @@ class GaussianMixtureBenchmark:
         )
 
         samples = rustworkx_truncated.sample(amount=1000)
-        rustworkx_call = TimedCall.of(
-            lambda: rustworkx_truncated.log_likelihood(events=samples)
+        rustworkx_call = TimedCall.measure(
+            function=lambda: rustworkx_truncated.log_likelihood(events=samples)
         )
-        layered_call = TimedCall.of(
-            lambda: layered_truncated.log_likelihood(events=samples)
+        layered_call = TimedCall.measure(
+            function=lambda: layered_truncated.log_likelihood(events=samples)
         )
         raise_if_answers_disagree(
             GaussianMixtureQuery.LOG_LIKELIHOOD_AFTER_TRUNCATION.value,
@@ -409,10 +418,12 @@ class GaussianMixtureBenchmark:
         results.append(
             self.result_of(
                 GaussianMixtureQuery.SAMPLE_AFTER_TRUNCATION,
-                TimedCall.of(
-                    lambda: rustworkx_truncated.sample(amount=1000), repeats=1
+                TimedCall.measure(
+                    function=lambda: rustworkx_truncated.sample(amount=1000), repeats=1
                 ),
-                TimedCall.of(lambda: layered_truncated.sample(amount=1000), repeats=1),
+                TimedCall.measure(
+                    function=lambda: layered_truncated.sample(amount=1000), repeats=1
+                ),
             )
         )
         return results
@@ -438,10 +449,12 @@ class GaussianMixtureBenchmark:
                 variable: sample[index]
                 for index, variable in enumerate(self.variables[:number_of_conditioned])
             }
-            rustworkx_call = TimedCall.of(
-                lambda: rustworkx_circuit.log_conditional(point=point)
+            rustworkx_call = TimedCall.measure(
+                function=lambda: rustworkx_circuit.log_conditional(point=point)
             )
-            layered_call = TimedCall.of(lambda: layered.log_conditional(point=point))
+            layered_call = TimedCall.measure(
+                function=lambda: layered.log_conditional(point=point)
+            )
             raise_if_answers_disagree(
                 query.value,
                 rustworkx_call.result.log_likelihood,

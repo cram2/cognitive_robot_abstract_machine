@@ -60,7 +60,7 @@ def hyperrectangles_of(*intervals) -> HyperrectangleArray:
     """
     :return: The hyperrectangle one interval per variable spans, once per Gaussian.
     """
-    return HyperrectangleArray.of_simple_intervals(
+    return HyperrectangleArray.from_simple_intervals(
         intervals=[interval.simple_sets[0] for interval in intervals]
     ).broadcast_to(number_of_hyperrectangles=2)
 

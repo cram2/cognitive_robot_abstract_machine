@@ -172,7 +172,7 @@ bn.plot()
 ```
 
 ```{code-cell} ipython3
-pc_bn = bn.as_probabilistic_circuit()
+pc_bn = bn.to_probabilistic_circuit()
 pc_bn.plot_structure()
 
 ```

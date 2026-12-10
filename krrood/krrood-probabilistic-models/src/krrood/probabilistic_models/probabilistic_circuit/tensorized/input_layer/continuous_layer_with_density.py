@@ -264,7 +264,7 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
 
         return left & right
 
-    def with_supports(
+    def replace_supports(
         self, *, interval: NodeIntervals, bounds: NodeIntervalBounds
     ) -> Self:
         """
@@ -327,7 +327,7 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         )
 
         return LayerWithLogProbabilities(
-            layer=self.with_supports(
+            layer=self.replace_supports(
                 interval=interval_of_nodes, bounds=bounds_of_nodes
             ),
             log_probabilities=log_probabilities,

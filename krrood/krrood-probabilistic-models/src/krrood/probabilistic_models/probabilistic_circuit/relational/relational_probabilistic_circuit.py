@@ -573,7 +573,7 @@ class RelationalProbabilisticCircuit:
                 learning_method=copy.deepcopy(
                     self.part_learning_methods.method_of_path(path=relation_name)
                 ),
-                part_learning_methods=self.part_learning_methods.of_part(
+                part_learning_methods=self.part_learning_methods.nested_methods(
                     part=relation_name
                 ),
             )

@@ -888,7 +888,7 @@ class InnerLayer(Layer, ABC):
     def stacked(
         cls, *, copies: list[Self], stacked_child_layers: list[StackedLayer]
     ) -> StackedLayer:
-        return StackedLayer.of_inner_layer_copies(
+        return StackedLayer.from_inner_layer_copies(
             copies=copies, stacked_child_layers=stacked_child_layers
         )
 
@@ -918,7 +918,7 @@ class InnerLayer(Layer, ABC):
         self.__dict__.pop(InnerLayer.inner_layer_edges.attrname, None)
 
     @abstractmethod
-    def with_edges(
+    def join_copies(
         self, *, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
     ) -> Self:
         """

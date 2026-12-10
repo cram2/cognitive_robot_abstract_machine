@@ -1506,7 +1506,7 @@ def test_layered_grounding_leaves_out_branches_a_later_relation_rules_out(
 def test_instance_mixture_gives_every_distinct_assignment_one_instance():
     variable = Integer(name="value")
     first, second, third = {variable: 1}, {variable: 2}, {variable: 3}
-    mixture = InstanceMixture.of_node_local_assignments(
+    mixture = InstanceMixture.from_node_local_assignments(
         node_local_assignments=[
             WeightedAssignments(assignments=[first, second], log_weights=[-1.0, -2.0]),
             WeightedAssignments(assignments=[second, third], log_weights=[-3.0, -4.0]),
@@ -1565,7 +1565,9 @@ def test_part_learning_methods_are_keyed_by_the_path_of_an_attribute_access():
     )
     assert methods[variable(SceneBuilding).floors.rooms] is stratified
     assert variable(SceneBuilding).floors.rooms in methods
-    assert methods.of_part(part="floors").method_of_path(path="rooms") is stratified
+    assert (
+        methods.nested_methods(part="floors").method_of_path(path="rooms") is stratified
+    )
     assert methods[variable(SceneBuilding).floors] == JointProbabilityTree()
 
 

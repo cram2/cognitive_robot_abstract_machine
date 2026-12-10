@@ -2480,7 +2480,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         for leaf in old_leafs:
             if isinstance(leaf, UnivariateDiscreteLeaf):
                 leaf: UnivariateDiscreteLeaf
-                sum_leaf = leaf.as_deterministic_sum()
+                sum_leaf = leaf.to_deterministic_sum()
                 old_predecessors = list(self.graph.predecessors(leaf))
                 for predecessor in old_predecessors:
                     weight = self.graph.get_edge_data(predecessor, leaf).get(
@@ -2738,7 +2738,7 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
     distribution: DiscreteDistribution | None
     __hash__ = Unit.__hash__
 
-    def as_deterministic_sum(self) -> SumUnit:
+    def to_deterministic_sum(self) -> SumUnit:
         """
         Convert this distribution to a deterministic sum unit that encodes the same
         distribution in-place. The result has as many children as the probability

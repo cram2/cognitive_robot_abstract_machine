@@ -113,7 +113,7 @@ class ConvertedLayer:
     """
 
     @classmethod
-    def of_units(cls, *, layer: Layer, units: list[Unit]) -> ConvertedLayer:
+    def from_units(cls, *, layer: Layer, units: list[Unit]) -> ConvertedLayer:
         """
         :param layer: The layer created from the units.
         :param units: The units, in the order of the nodes of the layer.
@@ -204,7 +204,7 @@ class SumUnitsToSumLayerConverter(UnitsToLayerConverter[SumUnit, SumLayer]):
             ),
             number_of_nodes=len(data),
         )
-        return ConvertedLayer.of_units(layer=layer, units=data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class ProductUnitsToProductLayerConverter(
@@ -250,7 +250,7 @@ class ProductUnitsToProductLayerConverter(
             edges=edges,
             number_of_nodes=len(data),
         )
-        return ConvertedLayer.of_units(layer=layer, units=data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class LeavesToInputLayerConverter(UnitsToLayerConverter[InputType, OutputType]):
@@ -272,7 +272,7 @@ class LeavesToInputLayerConverter(UnitsToLayerConverter[InputType, OutputType]):
             ),
             distributions=[unit.distribution for unit in data],
         )
-        return ConvertedLayer.of_units(layer=layer, units=data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class DiracDeltaLeavesToDiracDeltaLayerConverter(
@@ -340,7 +340,7 @@ class MultivariateLeavesToLayerConverter(UnitsToLayerConverter[InputType, Output
             variables=data[0].probabilistic_circuit.variables,
             distributions=[unit.distribution for unit in data],
         )
-        return ConvertedLayer.of_units(layer=layer, units=data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class MultivariateGaussianLeavesToMultivariateGaussianLayerConverter(

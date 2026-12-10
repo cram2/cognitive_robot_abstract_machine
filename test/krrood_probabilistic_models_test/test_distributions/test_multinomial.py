@@ -239,7 +239,7 @@ def test_as_probabilistic_circuit_keeps_every_probability(
     random_distribution, symbolic_x, symbolic_y, symbolic_z
 ):
     random_distribution.normalize()
-    circuit = random_distribution.as_probabilistic_circuit().probabilistic_circuit
+    circuit = random_distribution.to_probabilistic_circuit().probabilistic_circuit
     variables = [symbolic_x, symbolic_y, symbolic_z]
     for assignment in itertools.product(
         *(variable.domain.simple_sets for variable in variables)

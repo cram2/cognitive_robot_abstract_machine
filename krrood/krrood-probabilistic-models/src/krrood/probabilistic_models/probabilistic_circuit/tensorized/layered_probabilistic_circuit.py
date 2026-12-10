@@ -139,7 +139,7 @@ class LayerNode:
     The index of the node in the layer.
     """
 
-    def as_circuit(
+    def rooted_circuit(
         self, *, variables: SortedSet[Variable]
     ) -> LayeredProbabilisticCircuit:
         """
@@ -506,7 +506,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         host = self.copy_on_host()
         order = host.root.all_layers()
-        assignment = ForwardSampleAssignment.for_layers(layers=order)
+        assignment = ForwardSampleAssignment.from_layers(layers=order)
 
         # the root is responsible for every row of the output array
         assignment.assign(layer=host.root, node=0, rows=np.arange(amount))
@@ -1188,7 +1188,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         return result
 
     def subcircuit_at(self, *, node: LayerNode) -> Self:
-        return node.as_circuit(variables=self.variables)
+        return node.rooted_circuit(variables=self.variables)
 
     def remove_variables_in_place(
         self, *, variables: SortedSet[Variable], nodes: list[LayerNode]
@@ -1209,7 +1209,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
     def root_mixture_components(self) -> list[Self]:
         return [
-            LayerNode(layer=layer, node=node).as_circuit(variables=self.variables)
+            LayerNode(layer=layer, node=node).rooted_circuit(variables=self.variables)
             for layer, node in self.root.mixture_components()
         ]
 

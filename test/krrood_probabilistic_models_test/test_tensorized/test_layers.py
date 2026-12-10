@@ -1189,7 +1189,7 @@ def test_samples_of_every_node_have_the_mean_of_the_node(continuous_input_layer,
 
 def test_sampling_forward_fills_every_row_from_its_node(continuous_input_layer, x):
     layer = continuous_input_layer
-    assignment = ForwardSampleAssignment.for_layers(layers=[layer])
+    assignment = ForwardSampleAssignment.from_layers(layers=[layer])
     last = layer.number_of_nodes - 1
     assignment.assign(layer=layer, node=last, rows=np.array([0, 2]))
     assignment.assign(layer=layer, node=0, rows=np.array([1]))

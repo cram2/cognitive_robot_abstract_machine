@@ -67,7 +67,7 @@ class ForwardSampleAssignment:
     """
 
     @classmethod
-    def for_layers(cls, *, layers: Iterable[Layer]) -> Self:
+    def from_layers(cls, *, layers: Iterable[Layer]) -> Self:
         """
         :param layers: Every layer that will be visited during the pass.
         :return: An assignment without any rows for every node of every layer.

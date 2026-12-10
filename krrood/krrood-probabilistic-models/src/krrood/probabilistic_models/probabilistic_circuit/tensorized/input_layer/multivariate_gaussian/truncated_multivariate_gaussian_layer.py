@@ -159,7 +159,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         )
         hyperrectangles = HyperrectangleArray.stack(
             hyperrectangles=[
-                HyperrectangleArray.of_simple_intervals(
+                HyperrectangleArray.from_simple_intervals(
                     intervals=[
                         distribution.interval_of(variable=variable)
                         for variable in scope_variables
@@ -180,7 +180,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             moment_integration=distributions[0].moment_integration,
         )
 
-    def with_nodes(self, *, indices: NodeSelection) -> Self:
+    def take_nodes(self, *, indices: NodeSelection) -> Self:
         """
         :param indices: A mask or index array over the nodes.
         :return: A layer of only those nodes.
@@ -195,7 +195,7 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
-        return self.with_nodes(indices=mask)
+        return self.take_nodes(indices=mask)
 
     @classmethod
     def concatenate(cls, *, layers: list[Self]) -> Self:

@@ -242,7 +242,7 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         normalized_probabilities = self.probabilities / np.sum(self.probabilities)
         self.probabilities = normalized_probabilities
 
-    def as_probabilistic_circuit(self) -> SumUnit:
+    def to_probabilistic_circuit(self) -> SumUnit:
         """
         Convert this distribution to a probabilistic circuit.
 

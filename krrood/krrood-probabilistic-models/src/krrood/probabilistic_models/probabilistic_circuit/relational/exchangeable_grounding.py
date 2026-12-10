@@ -129,7 +129,7 @@ class InstanceMixture:
     """
 
     @classmethod
-    def of_node_local_assignments(
+    def from_node_local_assignments(
         cls,
         *,
         node_local_assignments: list[WeightedAssignments],
@@ -364,7 +364,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             for node in self.product_nodes_to_extend
         ]
         self.remove_undetermined_latents()
-        return InstanceMixture.of_node_local_assignments(
+        return InstanceMixture.from_node_local_assignments(
             node_local_assignments=node_local_assignments,
             latents=self.undetermined_latents,
         )

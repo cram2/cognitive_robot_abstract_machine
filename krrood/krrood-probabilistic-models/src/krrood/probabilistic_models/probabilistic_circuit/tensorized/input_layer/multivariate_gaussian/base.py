@@ -174,7 +174,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
             one per combination of their simple intervals.
         """
         return [
-            HyperrectangleArray.of_simple_intervals(intervals=intervals)
+            HyperrectangleArray.from_simple_intervals(intervals=intervals)
             for intervals in itertools.product(
                 *(
                     event[variable].simple_sets

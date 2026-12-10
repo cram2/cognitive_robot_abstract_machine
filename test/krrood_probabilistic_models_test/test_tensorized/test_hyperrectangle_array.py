@@ -17,7 +17,7 @@ def hyperrectangle_of(*intervals: Interval) -> HyperrectangleArray:
     """
     :return: The single hyperrectangle that one simple interval per variable spans.
     """
-    return HyperrectangleArray.of_simple_intervals(
+    return HyperrectangleArray.from_simple_intervals(
         intervals=[interval.simple_sets[0] for interval in intervals]
     )
 

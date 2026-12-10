@@ -146,7 +146,7 @@ def integer_circuit() -> ProbabilisticCircuit:
 
 def test_discrete_leaf_as_deterministic_sum(animal_circuit):
     probabilities = list(animal_circuit.root.distribution.probabilities.values())
-    sum_unit = animal_circuit.root.as_deterministic_sum()
+    sum_unit = animal_circuit.root.to_deterministic_sum()
     assert isinstance(sum_unit, SumUnit)
     assert sum_unit == animal_circuit.root
     assert len(sum_unit.subcircuits) == 3
@@ -154,7 +154,7 @@ def test_discrete_leaf_as_deterministic_sum(animal_circuit):
 
 
 def test_discrete_leaf_from_a_deterministic_sum(integer_circuit):
-    integer_circuit.root.as_deterministic_sum()
+    integer_circuit.root.to_deterministic_sum()
     result = UnivariateDiscreteLeaf.from_mixture(mixture=integer_circuit)
     assert isinstance(result.distribution, IntegerDistribution)
     assert np.allclose(
