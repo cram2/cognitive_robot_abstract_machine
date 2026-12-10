@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, InitVar
 from PySide6.QtWidgets import (
+    QLayout,
     QWidget,
     QHBoxLayout,
     QComboBox,
@@ -374,6 +375,24 @@ class VariableConstraintWidget(QFrame):
 
         self.constraint_widget = None
 
+    def delete_widgets(self, *, layout: QLayout) -> None:
+        """
+        Remove every item of the layout and delete their widgets, those of nested
+        layouts included.
+
+        :param layout: The layout to empty.
+        """
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                # disconnect the signals before hiding, to not react during teardown
+                widget.blockSignals(True)
+                widget.hide()
+                widget.deleteLater()
+            elif item.layout():
+                self.delete_widgets(layout=item.layout())
+
     def on_variable_changed(self):
         """
         Replace the constraint input by one for the selected variable.
@@ -381,26 +400,7 @@ class VariableConstraintWidget(QFrame):
         # Clear previous constraint widgets
         self.constraint_layout.setEnabled(False)
         try:
-            while self.constraint_layout.count():
-                item = self.constraint_layout.takeAt(0)
-                widget = item.widget()
-                if widget:
-                    # Disconnect all signals before hiding/deleting to avoid issues during teardown
-                    widget.blockSignals(True)
-                    widget.hide()
-                    widget.deleteLater()
-                else:
-                    # Could be a layout
-                    sub_layout = item.layout()
-                    if sub_layout:
-                        # Clear sub_layout
-                        while sub_layout.count():
-                            sub_item = sub_layout.takeAt(0)
-                            sub_widget = sub_item.widget()
-                            if sub_widget:
-                                sub_widget.blockSignals(True)
-                                sub_widget.hide()
-                                sub_widget.deleteLater()
+            self.delete_widgets(layout=self.constraint_layout)
             self.constraint_widget = None
 
             variable = self.variable_combo.currentData()
