@@ -164,29 +164,34 @@ class Color:
     @classproperty
     def srgb_linear_segment_end(cls) -> float:
         """
-        The largest linear value the sRGB transfer function encodes along a straight
-        line instead of its curve.
+        The largest linear value IEC 61966-2-1, the sRGB standard, encodes along a
+        straight line instead of its curve.
         """
         return 0.0031308
 
     @classproperty
     def srgb_linear_segment_slope(cls) -> float:
         """
-        The factor sRGB multiplies a linear value on its straight line by.
+        The slope of the straight line of IEC 61966-2-1, the sRGB standard: a linear
+        value up to :attr:`srgb_linear_segment_end` is encoded as this factor times
+        itself.
         """
         return 12.92
 
     @classproperty
     def srgb_curve_exponent(cls) -> float:
         """
-        The exponent of the sRGB curve, whose inverse encodes a linear value.
+        The exponent of the curve of IEC 61966-2-1, the sRGB standard: a linear value
+        above :attr:`srgb_linear_segment_end` is encoded through its power of one over
+        this exponent.
         """
         return 2.4
 
     @classproperty
     def srgb_curve_offset(cls) -> float:
         """
-        The offset of the sRGB curve, which joins it to the straight line.
+        The offset of the curve of IEC 61966-2-1, the sRGB standard, with which the
+        curve meets the straight line at :attr:`srgb_linear_segment_end`.
         """
         return 0.055
 
@@ -228,7 +233,8 @@ class Color:
     ) -> Self:
         """
         Create a color from red, green and blue light stated linearly, as renderers and
-        scene files state it, and an independent opacity.
+        scene files state it, and an independent opacity, encoding each channel with the
+        transfer function of IEC 61966-2-1, the sRGB standard.
 
         Encoded channels outside zero to one are limited to it.
         """
@@ -240,7 +246,8 @@ class Color:
 
     def to_linear_red_green_blue(self) -> tuple[float, float, float]:
         """
-        Return the red, green and blue channels decoded from sRGB to linear light.
+        Return the red, green and blue channels decoded to linear light with the inverse
+        transfer function of IEC 61966-2-1, the sRGB standard.
         """
         red, green, blue = (
             self._decode_srgb_channel(encoded=channel)
