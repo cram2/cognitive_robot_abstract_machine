@@ -1,6 +1,6 @@
 """
-Mixins for the parts of an airplane, such as its wings, its rear wing, its landing gear
-and the under shell of its hull.
+Mixins for the parts of an airplane, such as its wings, its rear wing, its landing gear,
+its wheels and the under shell of its hull.
 """
 
 from __future__ import annotations
@@ -24,8 +24,10 @@ if TYPE_CHECKING:
         CockpitWindow,
         LandingGear,
         MotorGrill,
+        Propeller,
         RearWing,
         UnderBody,
+        Wheel,
         Wing,
     )
 
@@ -125,4 +127,36 @@ class HasCockpitWindows(HasParts, Mixin):
     )
     """
     The cockpit windows attached to the semantic annotation.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasWheels(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations that roll on wheels.
+    """
+
+    wheels: list[Wheel] = field(
+        default_factory=list,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The wheels attached to the semantic annotation, wherever each of them sits.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class HasPropellers(HasParts, Mixin):
+    """
+    A mixin class for semantic annotations that are driven by propellers.
+    """
+
+    propellers: list[Propeller] = field(
+        default_factory=list,
+        hash=False,
+        metadata=IsPartWholeRelationship().as_dict(),
+    )
+    """
+    The propellers attached to the semantic annotation.
     """

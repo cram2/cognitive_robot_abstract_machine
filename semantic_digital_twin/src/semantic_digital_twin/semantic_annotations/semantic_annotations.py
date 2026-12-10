@@ -86,13 +86,11 @@ from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import
     HasCockpitWindows,
     HasLandingGear,
     HasMotorGrills,
+    HasPropellers,
     HasRearWings,
     HasUnderBody,
-    HasWings,
-)
-from semantic_digital_twin.semantic_annotations.part_whole.vehicle_parts import (
-    HasPropellers,
     HasWheels,
+    HasWings,
 )
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
@@ -3245,9 +3243,6 @@ class CockpitWindow(HasDrawnGraspsByDefault):
     """
     The clear dome over the cockpit of an airplane, to look through.
     """
-
-
-# %% Vehicle parts
 
 
 @dataclass(eq=False, kw_only=True)
