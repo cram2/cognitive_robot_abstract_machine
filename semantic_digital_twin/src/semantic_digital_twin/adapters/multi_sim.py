@@ -64,6 +64,7 @@ from krrood_spatial_math.spatial_types import (
     RotationMatrix,
     Vector3Dimensional,
 )
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -535,7 +536,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         :return: A dictionary of body properties, including additional mass and inertia properties.
         """
         body_props = KinematicStructureEntityConverter._convert(self, entity=entity)
-        inertial = entity.inertial
+        inertial = HasRootBody.material_inertial(body=entity)
         if inertial is not None:
             mass = inertial.mass
             inertia_pos = inertial.center_of_mass.to_np()[:3]

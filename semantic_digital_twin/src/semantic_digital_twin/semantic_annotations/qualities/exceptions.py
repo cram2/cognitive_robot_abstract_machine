@@ -6,7 +6,7 @@ from __future__ import annotations
 
 # %% Imports
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from typing_extensions import TYPE_CHECKING
 
@@ -82,4 +82,34 @@ class RipenessInNoSingleStage(DataclassException):
         return (
             "Narrow the ripeness value to lie within one stage, or compare it with the "
             "interval of each stage directly."
+        )
+
+
+@dataclass(kw_only=True)
+class ConflictingMassDensities(DataclassException):
+    """
+    Raised when the annotations rooted at one body state different mass densities, so
+    the material filling the body is unknown.
+    """
+
+    body_name: str
+    """
+    The name of the body.
+    """
+
+    densities: list[float] = field(default_factory=list)
+    """
+    The different densities stated for it, in kg/m³.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The annotations rooted at body '{self.body_name}' state the mass "
+            f"densities {self.densities}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "give the body an inertial of its own, or root the annotations of different "
+            "materials at bodies of their own."
         )
