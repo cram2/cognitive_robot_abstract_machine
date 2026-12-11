@@ -1,8 +1,7 @@
 #!/usr/bin/env python
 """
-A Qt tool to edit the self-collision matrix of a robot: it loads a URDF, computes or
-loads the body pairs whose collisions need no check, shows the reason for each, and
-saves them as an SRDF.
+A graphical tool to compute and edit the self-collision matrix of a robot, and to save
+it as an SRDF file.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ import sys
 import traceback
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
+from pathlib import Path
 from typing_extensions import Callable
 
 import rclpy
@@ -48,6 +48,9 @@ from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
+)
+from semantic_digital_twin.collision_checking.collision_spheres import (
+    SRDFCollisionSpheres,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
@@ -118,8 +121,9 @@ class SelfCollisionMatrixInterface:
 
     def load_urdf(self, *, urdf_path: str) -> None:
         """
-        Replace the robot with the one of the URDF at ``urdf_path``, fixed to ``map``, with
-        an empty self-collision matrix, and publish markers of its collision shapes.
+        Replace the robot, and forget the matrix and the spheres of the previous one.
+
+        :param urdf_path: The URDF file of the robot.
         """
         robot_world = URDFParser.from_file(file_path=urdf_path).create_world()
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
@@ -207,9 +211,14 @@ class SelfCollisionMatrixInterface:
 
     def load_srdf(self, *, srdf_path: str) -> None:
         """
-        Load the self-collision matrix of the SRDF at ``srdf_path``; every pair it allows
-        gets the reason :attr:`DisableCollisionReason.Unknown`.
+        Load the matrix and the spheres of the robot.
+
+        :param srdf_path: The SRDF file that holds them.
         """
+        with self.world.modify_world():
+            SRDFCollisionSpheres(srdf_file=Path(srdf_path)).load_collision_spheres(
+                bodies=self.robot.bodies
+            )
         self.self_collision_matrix_rule = SelfCollisionMatrixRule.from_collision_srdf(
             file_path=srdf_path, world=self.world
         )
@@ -222,12 +231,16 @@ class SelfCollisionMatrixInterface:
 
     def safe_srdf(self, *, file_path: str) -> None:
         """
-        Save the self-collision matrix, as the reasons in the table set it, as an SRDF at
-        ``file_path``.
+        Save the matrix and the spheres of the robot.
+
+        :param file_path: The SRDF file to write, which is replaced if it exists.
         """
         self._sync_reasons_to_collision_pairs()
         self.self_collision_matrix_rule.save_self_collision_matrix(
             robot_name=self.robot.name.name, file_name=file_path
+        )
+        SRDFCollisionSpheres(srdf_file=Path(file_path)).save_collision_spheres(
+            bodies=self.robot.bodies
         )
 
     def _sync_reasons_to_collision_pairs(self):

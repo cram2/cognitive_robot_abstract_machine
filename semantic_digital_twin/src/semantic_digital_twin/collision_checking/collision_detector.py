@@ -263,8 +263,8 @@ class CollisionDetector(WorldEntityWithClassBasedID, abc.ABC):
         :param body_a: The first body to check for collisions.
         :param body_b: The second body to check for collisions.
         :param distance: The distance threshold for collision detection.
-        :return: The closest points of contact if a collision is detected, otherwise
-            None.
+        :return: The closest of the contacts between the two bodies, of which a body
+            with collision spheres has one per sphere, or None if there is none.
         """
         collision = self.check_collisions(
             collision_matrix=CollisionMatrix(
@@ -275,7 +275,9 @@ class CollisionDetector(WorldEntityWithClassBasedID, abc.ABC):
                 }
             )
         )
-        return collision.contacts[0] if collision.any() else None
+        return min(
+            collision.contacts, key=lambda contact: contact.distance, default=None
+        )
 
     @abc.abstractmethod
     def reset_cache(self):

@@ -627,6 +627,17 @@ class Body(KinematicStructureEntity):
     The poses of the shapes are relative to the link.
     """
 
+    collision_spheres: ShapeCollection = field(
+        default_factory=ShapeCollection, repr=False
+    )
+    """
+    Spheres that approximate :attr:`collision`, relative to the link. If there are any,
+    collision checking uses them in place of :attr:`collision`, with a contact per
+    sphere.
+
+    .. note:: They are not updated when :attr:`collision` changes.
+    """
+
     index: int | None = field(default=None, init=False)
     """
     The index of the entity in `_world.kinematic_structure`.
@@ -640,15 +651,15 @@ class Body(KinematicStructureEntity):
     def __post_init__(self) -> None:
         """
         Name the body after its id when it has no name, and make it the reference frame of
-        its visual and collision shapes, each expressed in the body's own frame.
+        its visual and collision shapes and its collision spheres, each expressed in the
+        body's own frame.
         """
         if not self.name:
             self.name = PrefixedName(name=f"body_{self.id}")
 
-        self.visual.reference_frame = self
-        self.collision.reference_frame = self
-        self.collision.transform_all_shapes_to_own_frame()
-        self.visual.transform_all_shapes_to_own_frame()
+        for shapes in (self.visual, self.collision, self.collision_spheres):
+            shapes.reference_frame = self
+            shapes.transform_all_shapes_to_own_frame()
 
     @classmethod
     def from_shape_collection(
@@ -683,6 +694,19 @@ class Body(KinematicStructureEntity):
             shapes.transform_all_shapes_to_own_frame()
         self.visual = visual
         self.collision = collision
+
+    @synchronized_attribute_modification
+    def update_collision_spheres(self, *, collision_spheres: ShapeCollection) -> None:
+        """
+        Replace the :attr:`collision_spheres` of this body, recorded in the world's
+        modification history like :meth:`update_shapes`.
+
+        :param collision_spheres: Spheres only, taken like the shapes of
+            :meth:`update_shapes`.
+        """
+        collision_spheres.reference_frame = self
+        collision_spheres.transform_all_shapes_to_own_frame()
+        self.collision_spheres = collision_spheres
 
     @property
     def combined_mesh(self) -> trimesh.Trimesh | None:

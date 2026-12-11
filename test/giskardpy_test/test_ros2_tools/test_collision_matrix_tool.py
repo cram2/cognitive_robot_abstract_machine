@@ -13,6 +13,7 @@ import pytest
 from typing_extensions import Any, Iterator
 
 from krrood.patterns.called_positionally import called_positionally
+from semantic_digital_twin.robots.pr2 import PR2
 
 # Mock PyQt5
 QtWidgets = MagicMock()
@@ -156,6 +157,48 @@ def test_load_urdf(interface):
     )
     interface.load_urdf(urdf_path=pr2_xacro_path)
     assert len(interface.world.bodies) > 0
+
+
+def spheres_of_robot(
+    interface: SelfCollisionMatrixInterface,
+) -> dict[str, list[list[float]]]:
+    """
+    :return: The center and the radius of each collision sphere of the robot of the
+        tool, in the frame of its link, by the name of the link.
+    """
+    return {
+        body.name.name: [
+            [*sphere.origin.to_np()[:3, 3], sphere.radius]
+            for sphere in body.collision_spheres
+        ]
+        for body in interface.robot.bodies
+        if body.collision_spheres
+    }
+
+
+def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_path):
+    """
+    The tool writes the spheres it loaded, although it does not edit them.
+    """
+    saved_file = tmp_path / "saved.srdf"
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+    loaded_spheres = spheres_of_robot(interface)
+
+    interface.safe_srdf(file_path=str(saved_file))
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(saved_file))
+
+    assert spheres_of_robot(interface) == loaded_spheres
+
+
+def test_loading_another_robot_forgets_the_spheres(interface):
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+
+    assert spheres_of_robot(interface) == {}
 
 
 def test_add_remove_pair(interface):

@@ -5,7 +5,6 @@ The PR2 robot: its topics, joints, sensors, grippers and other robot parts.
 from __future__ import annotations
 
 # %% Imports
-import os
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
@@ -874,6 +873,22 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         simulated joints to follow their commanded positions.
     """
 
+    @classproperty
+    def srdf_file(cls) -> Path | None:
+        """
+        Overrides :meth:`AbstractRobot.srdf_file` with a file that also holds the self-
+        collision matrix.
+
+        Its spheres cover the links of both arms that it does not exclude from all
+        collision checks, and the two front casters.
+        """
+        return (
+            Path(files("semantic_digital_twin")).parent.parent
+            / "resources"
+            / "collision_configs"
+            / "pr2.srdf"
+        )
+
     @classmethod
     def get_ros_file_path(cls) -> str:
         return "package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro"
@@ -912,18 +927,13 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         """
         Loads the SRDF file for the PR2 robot, if it exists.
         """
-        srdf_path = os.path.join(
-            Path(files("semantic_digital_twin")).parent.parent,
-            "resources",
-            "collision_configs",
-            "pr2.srdf",
-        )
         self._world.collision_manager.add_ignore_collision_rule(
             rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+                file_path=str(self.srdf_file), world=self._world
             )
         )
 
+        base_buffer_zone_distance = 0.15
         self._world.collision_manager.extend_default_rules(
             rules=[
                 AvoidExternalCollisions(
@@ -947,13 +957,29 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                     ),
                 ),
                 AvoidExternalCollisions(
-                    buffer_zone_distance=0.15,
+                    buffer_zone_distance=base_buffer_zone_distance,
                     violated_distance=0.05,
                     robot=self,
                     body_subset={
                         self._world.get_body_in_branch_by_name(
                             branch_root=self.root, name="base_link"
                         )
+                    },
+                ),
+                # The front casters reach as far forward as the base, but sit closer to
+                # the floor than the base's violated distance.
+                AvoidExternalCollisions(
+                    buffer_zone_distance=base_buffer_zone_distance,
+                    violated_distance=0.0,
+                    robot=self,
+                    body_subset={
+                        self._world.get_body_in_branch_by_name(
+                            branch_root=self.root, name=caster_name
+                        )
+                        for caster_name in [
+                            "fl_caster_rotation_link",
+                            "fr_caster_rotation_link",
+                        ]
                     },
                 ),
                 AvoidSelfCollisions(
@@ -988,6 +1014,14 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                             )
                         )
                     ),
+                ),
+                MaxAvoidedCollisionsOverride(
+                    value=4,
+                    bodies={
+                        body
+                        for body in self.bodies_with_collision
+                        if body.collision_spheres
+                    },
                 ),
             ]
         )

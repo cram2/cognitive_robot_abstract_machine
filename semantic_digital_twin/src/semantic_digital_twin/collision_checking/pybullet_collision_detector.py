@@ -12,12 +12,14 @@ import tempfile
 from dataclasses import dataclass, field
 from enum import StrEnum
 from importlib.resources import files
+from itertools import product
 from pathlib import Path
 from typing_extensions import Any, Callable
-from uuid import UUID
+from uuid import UUID, uuid5
 
 import giskardpy_bullet_bindings as bullet
 import numpy as np
+import numpy.typing as npt
 import trimesh
 from krrood.patterns.caching import memoize, clear_memoization_cache
 from semantic_digital_twin.collision_checking.collision_detector import (
@@ -423,6 +425,31 @@ def create_object(
     return out
 
 
+def create_objects_from_collision_spheres(
+    *, body: Body
+) -> list[bullet.CollisionObject]:
+    """
+    :param body: A body with collision spheres.
+    :return: A bullet collision object per collision sphere of `body`, each with the
+        transform of `body`. Their names are unique, because bullet takes objects of the
+        same name for the same object.
+    """
+    return [
+        create_object(
+            uuid5(body.id, str(sphere_index)),
+            create_compound_shape(
+                shapes_poses=[
+                    (
+                        bullet.Transform.from_np(sphere.origin.to_np()),
+                        create_shape_from_geometry(geometry=sphere),
+                    )
+                ]
+            ),
+        )
+        for sphere_index, sphere in enumerate(body.collision_spheres)
+    ]
+
+
 @dataclass(eq=False, kw_only=True)
 class BulletCollisionDetector(CollisionDetector):
     """
@@ -436,20 +463,34 @@ class BulletCollisionDetector(CollisionDetector):
     Reference to the bullet world.
     """
 
-    body_to_bullet_object: dict[Body, bullet.CollisionObject] = field(
+    body_to_bullet_objects: dict[Body, list[bullet.CollisionObject]] = field(
         default_factory=dict, init=False
     )
     """
-    Maps semdt world bodies to their bullet collision objects.
+    Maps semdt world bodies to the bullet collision objects they are checked by: one per
+    collision sphere of a body that has any, otherwise one for its exact shape.
     """
 
     _ordered_bullet_objects: list[bullet.CollisionObject] = field(
         default_factory=list, init=False
     )
     """
-    The bullet collision objects in the order they are added to the world.
+    The objects of :attr:`body_to_bullet_objects`, one after the other.
 
     This is only a cache for performance reasons.
+    """
+
+    _body_indices: npt.NDArray[np.int_] = field(
+        default_factory=lambda: np.empty(0, dtype=int), init=False
+    )
+    """
+    The index of the body of every object in :attr:`_ordered_bullet_objects` among the
+    bodies with collision, in the same order.
+    """
+
+    _body_of_object: dict[UUID, Body] = field(default_factory=dict, init=False)
+    """
+    Maps the name of every bullet collision object to the body it is checked for.
     """
 
     mesh_decomposer: MeshDecomposer | None = field(default_factory=VHACDMeshDecomposer)
@@ -463,31 +504,49 @@ class BulletCollisionDetector(CollisionDetector):
     def sync_world_model(self) -> None:
         self.reset_cache()
         self.clear()
-        self.body_to_bullet_object = {}
+        self.body_to_bullet_objects = {}
+        self._ordered_bullet_objects = []
+        self._body_indices = np.empty(0, dtype=int)
+        self._body_of_object = {}
         if self._world.is_empty():
             return
         for body in self._world.bodies_with_collision:
             self.add_body(body=body)
-        self._ordered_bullet_objects = list(self.body_to_bullet_object.values())
+        self._ordered_bullet_objects = [
+            collision_object
+            for collision_objects in self.body_to_bullet_objects.values()
+            for collision_object in collision_objects
+        ]
+        self._body_indices = np.repeat(
+            np.arange(len(self.body_to_bullet_objects)),
+            [len(objects) for objects in self.body_to_bullet_objects.values()],
+        )
 
     def clear(self):
         for o in self.kineverse_world.collision_objects:
             self.kineverse_world.remove_collision_object(o)
 
     def sync_world_state(self) -> None:
-        if len(self._ordered_bullet_objects) > 0:
-            bullet.batch_set_transforms(
-                self._ordered_bullet_objects,
-                self.get_all_collision_fks(),
-            )
+        if not self._ordered_bullet_objects:
+            return
+        root_T_bodies = self.get_all_collision_fks().reshape(-1, 4, 4)
+        bullet.batch_set_transforms(
+            self._ordered_bullet_objects,
+            root_T_bodies[self._body_indices].reshape(-1, 4),
+        )
 
     def add_body(self, *, body: Body) -> None:
         """
-        Add the collision shapes of the body to the Bullet world.
+        Add the bullet collision objects of the body to the Bullet world: one per
+        collision sphere if it has any, otherwise one for its exact shape.
         """
-        o = create_shape_from_body(body=body, mesh_decomposer=self.mesh_decomposer)
-        self.kineverse_world.add_collision_object(o)
-        self.body_to_bullet_object[body] = o
+        collision_objects = create_objects_from_collision_spheres(body=body) or [
+            create_shape_from_body(body=body, mesh_decomposer=self.mesh_decomposer)
+        ]
+        for collision_object in collision_objects:
+            self.kineverse_world.add_collision_object(collision_object)
+            self._body_of_object[collision_object.name] = body
+        self.body_to_bullet_objects[body] = collision_objects
 
     def reset_cache(self):
         clear_memoization_cache(self)
@@ -498,17 +557,18 @@ class BulletCollisionDetector(CollisionDetector):
     @memoize
     def collision_matrix_to_bullet_query(
         self, *, collision_matrix: CollisionMatrix
-    ) -> dict[tuple[bullet.CollisionObject, bullet.CollisionObject], float] | None:
+    ) -> dict[tuple[bullet.CollisionObject, bullet.CollisionObject], float]:
         """
-        :return: The distance threshold of every check in ``collision_matrix``, keyed by
-            the Bullet objects of its two bodies.
+        :param collision_matrix: The checks to perform.
+        :return: Up to which distance each pair of collision objects is checked, where a
+            body with collision spheres has one object per sphere.
         """
         return {
-            (
-                self.body_to_bullet_object[check.body_a],
-                self.body_to_bullet_object[check.body_b],
-            ): check.distance
+            object_pair: check.distance
             for check in collision_matrix.collision_checks
+            for object_pair in product(
+                *(self.body_to_bullet_objects[body] for body in check.bodies())
+            )
         }
 
     def check_collisions(
@@ -522,12 +582,8 @@ class BulletCollisionDetector(CollisionDetector):
         return CollisionCheckingResult(
             contacts=[
                 ClosestPoints(
-                    body_a=self._world.get_kinematic_structure_entity_by_id(
-                        entity_id=collision.obj_a.name
-                    ),
-                    body_b=self._world.get_kinematic_structure_entity_by_id(
-                        entity_id=collision.obj_b.name
-                    ),
+                    body_a=self._body_of_object[collision.obj_a.name],
+                    body_b=self._body_of_object[collision.obj_b.name],
                     distance=collision.contact_distance,
                     root_P_point_on_body_a=collision.map_P_pa,
                     root_P_point_on_body_b=collision.map_P_pb,
