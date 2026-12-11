@@ -434,8 +434,9 @@ def test_jax_training_under_dropout_repeats_with_its_seed(
     random_sum_product_network, two_clusters
 ):
     """
-    Two trainings under dropout with the same seed learn the same parameters, and one
-    with another seed learns others, because every step draws its masks from the seed.
+    Two trainings under dropout with the same seed learn the same parameters, up to the
+    rounding of reductions on a graphics processor, and one with another seed learns
+    others, because every step draws its masks from the seed.
     """
 
     def trained_parameters(seed_sequence: ComparableSeedSequence) -> list[np.ndarray]:
@@ -459,5 +460,11 @@ def test_jax_training_under_dropout_repeats_with_its_seed(
     repeated = trained_parameters(ComparableSeedSequence(entropy=(1,)))
     other = trained_parameters(ComparableSeedSequence(entropy=(2,)))
 
-    assert all(np.array_equal(a, b) for a, b in zip(first, repeated, strict=True))
-    assert not all(np.array_equal(a, b) for a, b in zip(first, other, strict=True))
+    assert all(
+        np.allclose(a, b, rtol=1e-9, atol=1e-9)
+        for a, b in zip(first, repeated, strict=True)
+    )
+    assert not all(
+        np.allclose(a, b, rtol=1e-9, atol=1e-9)
+        for a, b in zip(first, other, strict=True)
+    )
