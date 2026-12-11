@@ -32,7 +32,7 @@ class Room(EuclideanSpace):
 # %% frames told apart by name
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class NamedFrame(CartesianFrame3Dimensional[str]):
     """
     A Cartesian frame that only has a name, so it knows no change to any other frame and
@@ -78,7 +78,7 @@ class NamedFrame(CartesianFrame3Dimensional[str]):
 # %% finding frames while deserializing
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KnownFrames(
     DeserializedObjectTracker[UUID, NamedFrame], CartesianFrame3DimensionalResolver
 ):

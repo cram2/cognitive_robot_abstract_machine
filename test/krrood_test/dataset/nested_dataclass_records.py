@@ -20,7 +20,7 @@ class Species(Enum):
     DOG = "dog"
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class Owner:
     """
     Inner dataclass of a nested dataclass, used to exercise recursive serialization.
@@ -32,7 +32,7 @@ class Owner:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Animal:
     """
     A dataclass with scalar, enum and nested-dataclass fields.
@@ -59,7 +59,7 @@ class Animal:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnserializableRecord:
     """
     A dataclass whose field holds a value no constructor-source serializer supports.
@@ -78,4 +78,4 @@ def rex() -> Animal:
     """
     :return: A fresh :class:`Animal` with every kind of field filled in.
     """
-    return Animal("Rex", Species.DOG, 3, Owner("Alice"))
+    return Animal(name="Rex", species=Species.DOG, age=3, owner=Owner(name="Alice"))

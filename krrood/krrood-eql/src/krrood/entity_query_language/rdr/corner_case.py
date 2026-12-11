@@ -22,7 +22,7 @@ from krrood.entity_query_language.core.base_expressions import SymbolicExpressio
 # %% CornerCaseStore
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CornerCaseStore:
     """
     Maps each rule's condition-node id to the case instance that triggered it.
@@ -42,7 +42,7 @@ class CornerCaseStore:
     Default: :class:`~krrood.code_generation.dataclass_source.DataclassConstructorSerializer`.
     """
 
-    def record_corner_case(self, node: SymbolicExpression, case: Any) -> None:
+    def record_corner_case(self, *, node: SymbolicExpression, case: Any) -> None:
         """
         Record ``case`` as the corner case for the rule whose condition is ``node``.
 
@@ -51,7 +51,7 @@ class CornerCaseStore:
         """
         self.cases[node._id_] = case
 
-    def get_corner_case_for_node(self, node_id: UUID | None) -> Any | None:
+    def get_corner_case_for_node(self, *, node_id: UUID | None) -> Any | None:
         """
         Return the corner case recorded for ``node_id``, or ``None`` if absent.
 
@@ -64,6 +64,7 @@ class CornerCaseStore:
 
     def to_ordered_sources(
         self,
+        *,
         ordered_nodes: list[SymbolicExpression],
     ) -> dict[int, ObjectSource]:
         """
@@ -80,12 +81,13 @@ class CornerCaseStore:
         for index, node in enumerate(ordered_nodes):
             case = self.cases.get(node._id_)
             if case is not None:
-                result[index] = self.serializer.to_source(case)
+                result[index] = self.serializer.to_source(instance=case)
         return result
 
     @classmethod
     def from_ordered_cases(
         cls,
+        *,
         ordered_nodes: list[SymbolicExpression],
         cases_by_index: dict[int, Any],
     ) -> CornerCaseStore:

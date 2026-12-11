@@ -6,7 +6,7 @@ directory.
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TypeFoundThroughAnExtendedPath:
     """
     A type importable only through the path its package adds to itself.

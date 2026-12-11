@@ -33,7 +33,7 @@ def scale_all(*values: float) -> list[float]:
     return [value * 2.0 for value in values]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Scaler:
     """
     A mutable dataclass, so neither it nor its bound methods can be hashed.

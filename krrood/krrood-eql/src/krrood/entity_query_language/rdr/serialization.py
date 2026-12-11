@@ -267,7 +267,7 @@ class RippleDownRulesSerializer:
             corner cases.
         """
         corner_case_sources = self.rdr.corner_cases.to_ordered_sources(
-            rule_tree.rule_conditions()
+            ordered_nodes=rule_tree.rule_conditions()
         )
         for case_source in corner_case_sources.values():
             referenced_types.update(case_source.referenced_types)

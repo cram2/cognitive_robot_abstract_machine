@@ -18,6 +18,7 @@ from rclpy.node import Node
 from typing_extensions import Any, Callable, Iterator
 
 from krrood.adapters.json_serializer import to_json
+from krrood.patterns.called_positionally import called_positionally
 from krrood_synchronization.messages import (
     MessageOrigin,
     ReceivedMessage,
@@ -96,9 +97,11 @@ class RecordingLogger:
     Every error given, in order.
     """
 
+    @called_positionally
     def warning(self, message: str, **kwargs: Any) -> None:
         self.warnings.append(message)
 
+    @called_positionally
     def error(self, message: str, **kwargs: Any) -> None:
         self.errors.append(message)
 

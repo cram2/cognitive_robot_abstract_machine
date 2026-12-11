@@ -39,7 +39,7 @@ class Species(Enum):
     BIRD = "bird"
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class Animal:
     """
     Minimal RDR classification target used only by this test module.
@@ -67,7 +67,7 @@ module.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class _SerializableRuleTree:
     """
     Minimal stand-in for the :class:`EQLSingleClassRDR` attributes
@@ -89,7 +89,12 @@ def _flat_tree_rdr():
         with refinement(animal.can_fly == True):
             add(animal.species, Species.BIRD)
     query.build()
-    return _SerializableRuleTree(query, Animal, animal, "species")
+    return _SerializableRuleTree(
+        query=query,
+        case_type=Animal,
+        case_variable=animal,
+        conclusion_attribute_name="species",
+    )
 
 
 def _alternative_chain_rdr():
@@ -100,7 +105,12 @@ def _alternative_chain_rdr():
         with alternative(animal.can_fly == True):
             add(animal.species, Species.BIRD)
     query.build()
-    return _SerializableRuleTree(query, Animal, animal, "species")
+    return _SerializableRuleTree(
+        query=query,
+        case_type=Animal,
+        case_variable=animal,
+        conclusion_attribute_name="species",
+    )
 
 
 def _factory_named_case_type_rdr():
@@ -113,7 +123,12 @@ def _factory_named_case_type_rdr():
     with query:
         add(case.species, Species.MAMMAL)
     query.build()
-    return _SerializableRuleTree(query, CaseTypeNamedLikeAFactory, case, "species")
+    return _SerializableRuleTree(
+        query=query,
+        case_type=CaseTypeNamedLikeAFactory,
+        case_variable=case,
+        conclusion_attribute_name="species",
+    )
 
 
 def _exec_generated_module(source: str, local_names: dict | None = None) -> dict:
@@ -180,7 +195,7 @@ def test_generated_tree_evaluates_a_bird_case_the_same_as_the_original():
     rebuilt_variable = namespace[RippleDownRulesModuleAttribute.CASE_VARIABLE]
     rebuilt_root = namespace[RippleDownRulesModuleAttribute.QUERY]._conditions_root_
 
-    bat = Animal("bat", has_fur=True, can_fly=True)
+    bat = Animal(name="bat", has_fur=True, can_fly=True)
     knowledge = get_conclusion_sufficient_conditions_from_a_rule_tree(
         rebuilt_root, Species.BIRD
     )
@@ -217,7 +232,7 @@ def test_generated_tree_concludes_the_same_as_the_original_for_every_case(
     namespace = _exec_generated_module(
         RippleDownRulesSerializer(rdr=original).to_source()
     )
-    case = Animal("subject", has_fur=has_fur, can_fly=can_fly)
+    case = Animal(name="subject", has_fur=has_fur, can_fly=can_fly)
 
     original_conclusions = _species_concluded_for(
         original.query._conditions_root_, original.case_variable, case
@@ -256,7 +271,10 @@ def test_raises_when_the_rdr_has_no_rules():
     An RDR without rules has nothing to write.
     """
     empty_rdr = _SerializableRuleTree(
-        None, Animal, variable(Animal, domain=[]), "species"
+        query=None,
+        case_type=Animal,
+        case_variable=variable(Animal, domain=[]),
+        conclusion_attribute_name="species",
     )
 
     with pytest.raises(EmptyRuleTreeError):
@@ -344,8 +362,8 @@ def test_recorded_corner_case_is_embedded_in_the_generated_source():
     rule_node = DecomposedRuleTree.from_condition(
         condition=rdr.query._conditions_root_
     ).rule_conditions()[0]
-    corner_case = Animal("cat", has_fur=True, can_fly=False)
-    rdr.corner_cases.record_corner_case(rule_node, corner_case)
+    corner_case = Animal(name="cat", has_fur=True, can_fly=False)
+    rdr.corner_cases.record_corner_case(node=rule_node, case=corner_case)
 
     source = RippleDownRulesSerializer(rdr=rdr).to_source()
     namespace = _exec_generated_module(source)
@@ -363,8 +381,10 @@ def test_recorded_corner_case_with_an_enum_field_round_trips_through_the_generat
     rule_node = DecomposedRuleTree.from_condition(
         condition=rdr.query._conditions_root_
     ).rule_conditions()[0]
-    corner_case = Animal("cat", has_fur=True, can_fly=False, habitat=Species.MAMMAL)
-    rdr.corner_cases.record_corner_case(rule_node, corner_case)
+    corner_case = Animal(
+        name="cat", has_fur=True, can_fly=False, habitat=Species.MAMMAL
+    )
+    rdr.corner_cases.record_corner_case(node=rule_node, case=corner_case)
 
     source = RippleDownRulesSerializer(rdr=rdr).to_source()
     namespace = _exec_generated_module(source)
