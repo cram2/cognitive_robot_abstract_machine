@@ -109,10 +109,15 @@ def test_linear_factory_keeps_the_opacity() -> None:
     assert color.opacity == 0.3
 
 
-def test_linear_channels_survive_encoding_and_decoding() -> None:
-    color = Color.from_linear_red_green_blue(red=0.2, green=0.5, blue=0.9)
+@pytest.mark.parametrize(
+    "red, green, blue", [(0.2, 0.5, 0.9), (0.001, 0.002, 0.003)]
+)
+def test_linear_channels_survive_encoding_and_decoding(
+    red: float, green: float, blue: float
+) -> None:
+    color = Color.from_linear_red_green_blue(red=red, green=green, blue=blue)
 
-    assert color.to_linear_red_green_blue() == pytest.approx((0.2, 0.5, 0.9))
+    assert color.to_linear_red_green_blue() == pytest.approx((red, green, blue))
 
 
 def test_linear_factory_limits_channels_to_the_range_a_color_holds() -> None:
