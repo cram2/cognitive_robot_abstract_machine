@@ -7,7 +7,9 @@ same structure and states.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, replace
+from datetime import timedelta
 
 import pytest
 
@@ -28,6 +30,7 @@ from semantic_digital_twin.world import World
 
 from ..dataset.statechart_stream_mimics import (
     ParticipantOfAnotherStream,
+    StatechartIdReplacingTheStatechart,
     SynchronizerPublishingIntoList,
 )
 from .test_composite_node_choosing_its_child import ChooserAnsweringInTurn
@@ -196,6 +199,30 @@ def test_a_block_applied_from_another_statechart_was_received() -> None:
     assert [
         block.was_received for block in receiver.structure_change_recorder.change_blocks
     ] == [True] * len(receiver.structure_change_recorder.change_blocks)
+
+
+def test_a_block_marked_received_while_it_is_open_was_received() -> None:
+    """
+    Such as the block in which a statechart takes over a child another copy chose.
+    """
+    statechart = empty_statechart()
+
+    with statechart.modify():
+        statechart.add_node(node=node_arriving_at_once(name="chosen elsewhere"))
+        statechart.structure_change_recorder.mark_open_block_received()
+
+    assert statechart.structure_change_recorder.change_blocks[-1].was_received
+
+
+def test_the_block_after_one_marked_received_was_made_again() -> None:
+    statechart = empty_statechart()
+    with statechart.modify():
+        statechart.add_node(node=node_arriving_at_once(name="chosen elsewhere"))
+        statechart.structure_change_recorder.mark_open_block_received()
+
+    statechart.add_node(node=node_arriving_at_once(name="made here"))
+
+    assert not statechart.structure_change_recorder.change_blocks[-1].was_received
 
 
 # %% the statechart of an executor
@@ -451,6 +478,103 @@ def test_a_copy_holds_an_update_back_until_its_process_caught_up(
     assert structure(statechart=client.statechart) == structure(statechart=statechart)
 
 
+# %% an update that cannot be applied
+
+
+@dataclass(kw_only=True)
+class UpdateFailingBeforeAnother:
+    """
+    A client that held back an update of the server it cannot apply and, behind it, an
+    update of a third copy it can apply, until its world caught up.
+    """
+
+    client: SynchronizerPublishingIntoList
+    """
+    Keeps the copy of the client in step.
+    """
+
+    server: SynchronizerPublishingIntoList
+    """
+    Published the states of a node the copy of the client does not hold.
+    """
+
+    third: SynchronizerPublishingIntoList
+    """
+    Published a node it added to its copy.
+    """
+
+
+@pytest.fixture
+def update_failing_before_another(
+    statechart_context: StatechartContext,
+) -> UpdateFailingBeforeAnother:
+    """
+    Both updates are held back, and the world of the client caught up meanwhile.
+    """
+    server_world = ParticipantOfAnotherStream(node_name="server_world")
+    client_world = ParticipantOfAnotherStream(node_name="client_world")
+    statechart = Statechart(context=statechart_context)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart),
+        node_name="client",
+        required_participants=[client_world],
+    )
+    third = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart), node_name="third"
+    )
+    statechart.add_node(node=node_arriving_at_once(name="never published"))
+    server = synchronizer_of(
+        statechart=statechart, required_participants=[server_world]
+    )
+    world_change = server_world.publish_change()
+    server.publish_changes(tick_count=0)
+    third.statechart.add_node(node=node_arriving_at_once(name="added by the third"))
+    third.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    deliver(publisher=third, receiver=client)
+    client_world.record_applied(position=world_change)
+    return UpdateFailingBeforeAnother(client=client, server=server, third=third)
+
+
+def test_the_updates_behind_one_that_cannot_be_applied_are_applied(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    client = update_failing_before_another.client
+
+    client.apply_ready_messages()
+
+    assert structure(statechart=client.statechart) == structure(
+        statechart=update_failing_before_another.third.statechart
+    )
+
+
+def test_an_update_that_cannot_be_applied_is_a_divergence_from_its_publisher(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    client = update_failing_before_another.client
+    server = update_failing_before_another.server
+
+    client.apply_ready_messages()
+
+    assert (
+        client.divergence_from(publisher=server.origin).position
+        == server.latest_published_position
+    )
+    assert (
+        client.divergence_from(publisher=update_failing_before_another.third.origin)
+        is None
+    )
+
+
+def test_a_copy_that_cannot_apply_an_update_does_not_catch_up_with_it(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    assert not update_failing_before_another.client.wait_for_update(
+        position=update_failing_before_another.server.latest_published_position,
+        timeout=timedelta(seconds=0),
+    )
+
+
 # %% two copies changing the statechart
 
 
@@ -517,6 +641,40 @@ def test_a_copy_caught_up_with_what_it_published_itself(
     assert client.has_caught_up_with(position=server.latest_published_position)
 
 
+# %% following one statechart after another
+
+
+def test_the_next_statechart_drops_the_updates_held_back_for_the_one_before(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    An update held back for a statechart that is no longer followed would keep every
+    later update waiting behind it.
+    """
+    world_never_catching_up = ParticipantOfAnotherStream(node_name="world")
+    unreachable = ParticipantOfAnotherStream(node_name="unreachable")
+    first = Statechart(context=statechart_context)
+    server = synchronizer_of(statechart=first, required_participants=[unreachable])
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=first),
+        node_name="client",
+        required_participants=[world_never_catching_up],
+    )
+    unreachable.publish_change()
+    first.add_node(node=node_arriving_at_once(name="held back"))
+    server.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    second = Statechart(context=statechart_context)
+    second_server = synchronizer_of(statechart=second)
+    client.start_synchronizing(statechart=copy_from_document(statechart=second))
+    second.add_node(node=node_arriving_at_once(name="added"))
+    second_server.publish_changes(tick_count=0)
+
+    deliver(publisher=second_server, receiver=client)
+
+    assert structure(statechart=client.statechart) == structure(statechart=second)
+
+
 def test_a_copy_that_published_follows_the_next_statechart(
     client_change_applied_on_the_server: ClientChangeAppliedOnTheServer,
     statechart_context: StatechartContext,
@@ -539,4 +697,145 @@ def test_a_copy_that_published_follows_the_next_statechart(
 
     assert structure(statechart=client.statechart) == structure(
         statechart=next_statechart
+    )
+
+
+def test_a_copy_handed_over_again_forgets_the_updates_it_could_not_apply(
+    update_failing_before_another: UpdateFailingBeforeAnother,
+) -> None:
+    """
+    A statechart compiled again is handed over to every copy as a whole, which makes the
+    copies equal again.
+    """
+    client = update_failing_before_another.client
+    server = update_failing_before_another.server
+    client.apply_ready_messages()
+
+    client.start_synchronizing(
+        statechart=copy_from_document(statechart=server.statechart)
+    )
+
+    assert client.divergence_from(publisher=server.origin) is None
+
+
+def test_an_update_arriving_while_the_next_statechart_is_followed_is_not_applied_to_it(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    The update names the statechart followed before, so it must not reach the next one,
+    however the two threads interleave.
+    """
+    first = Statechart(context=statechart_context)
+    server = synchronizer_of(statechart=first)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=first), node_name="client"
+    )
+    first.add_node(node=node_arriving_at_once(name="added to the first"))
+    server.publish_changes(tick_count=0)
+    [content] = server.take_published()
+    received = ReceivedMessage.from_json(content=content)
+    second = Statechart(context=statechart_context)
+    next_statechart = copy_from_document(statechart=second)
+    statechart_id = StatechartIdReplacingTheStatechart(
+        statechart_id=first.statechart_id,
+        synchronizer=client,
+        next_statechart=next_statechart,
+    )
+    origin = replace(received.position.origin, model_id=statechart_id)
+
+    client.receive(
+        received=replace(received, position=replace(received.position, origin=origin))
+    )
+    statechart_id.replacing.join()
+
+    assert client.statechart is next_statechart
+    assert structure(statechart=next_statechart) == structure(statechart=second)
+
+
+# %% waiting for the updates of another copy
+
+
+def test_no_update_is_applied_while_the_updates_are_held_back(
+    followed_run: FollowedRun,
+) -> None:
+    """
+    The copy may be changed meanwhile, such as by a child the client chooses on it.
+    """
+    for _ in range(4):
+        followed_run.executor.tick()
+    published = followed_run.publisher.take_published()
+    structure_before = structure(statechart=followed_run.follower.statechart)
+    receiving = threading.Thread(
+        target=lambda: [
+            followed_run.follower.receive(
+                received=ReceivedMessage.from_json(content=content)
+            )
+            for content in published
+        ]
+    )
+
+    with followed_run.follower.holding_updates_back():
+        receiving.start()
+        receiving.join(timeout=0.2)
+        structure_while_held_back = structure(
+            statechart=followed_run.follower.statechart
+        )
+    receiving.join()
+
+    assert structure_while_held_back == structure_before
+    assert structure(statechart=followed_run.follower.statechart) == structure(
+        statechart=followed_run.statechart
+    )
+
+
+def test_a_copy_that_caught_up_with_a_position_says_so(
+    followed_run: FollowedRun,
+) -> None:
+    for _ in range(4):
+        followed_run.executor.tick()
+    deliver(publisher=followed_run.publisher, receiver=followed_run.follower)
+
+    assert followed_run.follower.wait_for_update(
+        position=followed_run.publisher.latest_published_position,
+        timeout=timedelta(seconds=0),
+    )
+
+
+def test_a_copy_applies_what_it_held_back_while_it_waits_for_a_position(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    The world of the process may catch up without an update of the statechart arriving
+    that would release the ones held back.
+    """
+    server_world = ParticipantOfAnotherStream(node_name="server_world")
+    client_world = ParticipantOfAnotherStream(node_name="client_world")
+    statechart = Statechart(context=statechart_context)
+    client = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart),
+        node_name="client",
+        required_participants=[client_world],
+    )
+    server = synchronizer_of(
+        statechart=statechart, required_participants=[server_world]
+    )
+    world_change = server_world.publish_change()
+    statechart.add_node(node=node_arriving_at_once(name="added"))
+    server.publish_changes(tick_count=0)
+    deliver(publisher=server, receiver=client)
+    client_world.record_applied(position=world_change)
+
+    assert client.wait_for_update(
+        position=server.latest_published_position, timeout=timedelta(seconds=0)
+    )
+
+
+def test_a_copy_that_does_not_catch_up_in_time_says_so(
+    followed_run: FollowedRun,
+) -> None:
+    followed_run.executor.tick()
+
+    assert not followed_run.follower.wait_for_update(
+        position=followed_run.publisher.latest_published_position,
+        timeout=timedelta(seconds=0),
     )
