@@ -22,6 +22,8 @@ from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learn
     JaxTrainingState,
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization import (
+    LogLikelihoodStatistics,
+    StatisticsAverage,
     TensorizedExpectationMaximization,
     TensorizedExpectationMaximizationTraining,
 )
@@ -37,6 +39,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 
 # %% training state
 
+jax.tree_util.register_dataclass(
+    StatisticsAverage, data_fields=["statistics", "updates"], meta_fields=[]
+)
+
 
 @jax.tree_util.register_dataclass
 @dataclass(kw_only=True)
@@ -49,6 +55,17 @@ class ExpectationMaximizationState(JaxTrainingState):
     statistics: list[SufficientStatistics]
     """
     The sufficient statistics of every learned layer since the last update.
+    """
+
+    rows_since_update: jax.Array
+    """
+    The number of rows the statistics were counted on, a scalar array.
+    """
+
+    statistics_average: StatisticsAverage | None
+    """
+    The running average of the statistics of the updates so far, ``None`` without
+    momentum.
     """
 
 
@@ -97,28 +114,43 @@ class JaxExpectationMaximization(
             for layer in self.learned_layers(root=self.layer)
         ]
 
+    def statistics_of_log_likelihood(
+        self,
+        *,
+        parameters: list[jax.Array],
+        log_likelihood: Callable[..., jax.Array],
+    ) -> LogLikelihoodStatistics:
+        total, (parameter_gradients, node_counts) = jax.value_and_grad(
+            lambda differentiated, node_offsets: log_likelihood(
+                parameters=differentiated, node_offsets=node_offsets
+            ),
+            argnums=(0, 1),
+        )(parameters, self.zero_node_counts())
+        return LogLikelihoodStatistics(
+            total_log_likelihood=total,
+            statistics=self.statistics_from_gradients(
+                parameters=parameters,
+                parameter_gradients=parameter_gradients,
+                node_counts=node_counts,
+            ),
+        )
+
     def step(
         self, *, state: ExpectationMaximizationState, batch: tuple[jax.Array, ...]
     ) -> ExpectationMaximizationState:
         [data] = batch
-        total, (parameter_gradients, node_counts) = jax.value_and_grad(
-            lambda parameters, node_offsets: self.total_log_likelihood(
-                parameters=parameters, node_offsets=node_offsets, data=data
-            ),
-            argnums=(0, 1),
-        )(state.parameters, self.zero_node_counts())
-        batch_statistics = self.statistics_from_gradients(
-            parameters=state.parameters,
-            parameter_gradients=parameter_gradients,
-            node_counts=node_counts,
-        )
+        batch_statistics = self.batch_statistics(parameters=state.parameters, data=data)
         return ExpectationMaximizationState(
             parameters=state.parameters,
             statistics=[
                 accumulated.added(other=added)
-                for accumulated, added in zip(state.statistics, batch_statistics)
+                for accumulated, added in zip(
+                    state.statistics, batch_statistics.statistics
+                )
             ],
-            loss=-total / data.shape[0],
+            rows_since_update=state.rows_since_update + data.shape[0],
+            statistics_average=state.statistics_average,
+            loss=-batch_statistics.total_log_likelihood / data.shape[0],
         )
 
     def update(
@@ -128,11 +160,17 @@ class JaxExpectationMaximization(
         :param state: The state after the last step.
         :return: The state with the maximized parameters and no statistics.
         """
+        update = self.parameter_update(
+            parameters=state.parameters,
+            statistics=state.statistics,
+            rows=state.rows_since_update,
+            statistics_average=state.statistics_average,
+        )
         return ExpectationMaximizationState(
-            parameters=self.maximized_circuit_parameters(
-                parameters=state.parameters, statistics=state.statistics
-            ),
+            parameters=update.parameters,
             statistics=jax.tree.map(jnp.zeros_like, state.statistics),
+            rows_since_update=jnp.zeros_like(state.rows_since_update),
+            statistics_average=update.statistics_average,
             loss=state.loss,
         )
 
@@ -154,6 +192,12 @@ class JaxExpectationMaximization(
         return ExpectationMaximizationState(
             parameters=self.initial_parameters,
             statistics=self.zero_statistics(parameters=self.initial_parameters),
+            rows_since_update=jnp.zeros(
+                (), dtype=jnp.result_type(*self.initial_parameters)
+            ),
+            statistics_average=self.zero_statistics_average(
+                parameters=self.initial_parameters
+            ),
             loss=self.loss_before_any_step(),
         )
 

@@ -82,6 +82,14 @@ class SufficientStatistics(ABC):
             arrays=[own + others for own, others in zip(self.arrays, other.arrays)]
         )
 
+    def scaled(self, *, factor: float | BackendArray) -> Self:
+        """
+        :param factor: A scalar, such as one over the number of rows.
+        :return: The statistics with every array multiplied by the factor, as if every
+            row counted that many times.
+        """
+        return self.from_arrays(arrays=[array * factor for array in self.arrays])
+
 
 @dataclass(kw_only=True)
 class EdgeCounts(SufficientStatistics):
@@ -211,6 +219,17 @@ class LayerMaximization(LayerRule[RuledLayerType], ABC):
         """
         raise NotImplementedError
 
+    def recentered_statistics(
+        self, *, statistics: SufficientStatistics, updated_layer: RuledLayerType
+    ) -> SufficientStatistics:
+        """
+        :param statistics: Statistics computed with the layer's parameters.
+        :param updated_layer: The layer with the parameters of an update.
+        :return: The same rows' statistics as the updated layer would state them; the
+            statistics themselves for a layer whose statistics no parameter enters.
+        """
+        return statistics
+
 
 @dataclass(kw_only=True)
 class SumLayerMaximization(LayerMaximization[SumLayer]):
@@ -272,6 +291,22 @@ class GaussianLayerMaximization(LayerMaximization[GaussianLayer]):
             counts=node_counts,
             centered_sums=variance * location_gradient,
             centered_squared_sums=variance * (log_scale_gradient + node_counts),
+        )
+
+    def recentered_statistics(
+        self, *, statistics: GaussianStatistics, updated_layer: GaussianLayer
+    ) -> GaussianStatistics:
+        """
+        The moments about the updated location, see
+        :meth:`LayerMaximization.recentered_statistics`.
+        """
+        shift = updated_layer.location - self.layer.location
+        return GaussianStatistics(
+            counts=statistics.counts,
+            centered_sums=statistics.centered_sums - statistics.counts * shift,
+            centered_squared_sums=statistics.centered_squared_sums
+            - 2.0 * shift * statistics.centered_sums
+            + statistics.counts * shift**2,
         )
 
     def maximized_parameters(
