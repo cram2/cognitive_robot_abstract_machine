@@ -11,7 +11,7 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from cramph.data_types import LifeCycleValue
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from typing_extensions import TYPE_CHECKING, Callable
 
 from open3d.geometry import PointCloud, TriangleMesh
@@ -44,7 +44,7 @@ from robokudo.vis.statechart_viewers import (
 from semantic_digital_twin.world import World
 
 from ..dataset.camera_mimics import CameraName
-from ._annotator_mimics import SwitchSetByTheTest
+from ._annotator_mimics import AnnotatorRecordingItsCAS, SwitchSetByTheTest
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -475,6 +475,140 @@ def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
     assert open_image_window.call_count == open_geometry_window.call_count == 1
     assert publish_image.call_count == 1 + len(
         runner.visualization.snapshots[0].visualizations
+    )
+
+
+@dataclass(kw_only=True)
+class DisplayCalls:
+    """Capture desktop drawing without a display server."""
+
+    image: Mock = field(default_factory=Mock)
+    """Last images submitted to OpenCV."""
+
+    text: Mock = field(default_factory=Mock)
+    """Labels drawn onto images before display."""
+
+    geometry: Mock = field(default_factory=Mock)
+    """Geometry submitted to the Open3D viewer."""
+
+
+@pytest.fixture
+def display_calls(
+    *, desktop_viewers: StatechartViewers, monkeypatch: pytest.MonkeyPatch
+) -> DisplayCalls:
+    """Record the rendering calls from the real viewer service."""
+    calls = DisplayCalls()
+    monkeypatch.setattr(statechart_viewers.cv2, "imshow", calls.image)
+    monkeypatch.setattr(statechart_viewers.cv2, "putText", calls.text)
+    monkeypatch.setattr(
+        statechart_viewers,
+        "Viewer3D",
+        Mock(return_value=Mock(update_cloud=calls.geometry)),
+    )
+    monkeypatch.setattr(statechart_viewers, "Application", Mock())
+    desktop_viewers.enable_open3d = True
+    return calls
+
+
+def tick_to_pipeline_outcome(
+    *, runner: StatechartRunner, outcome: LifeCycleValue
+) -> None:
+    """Advance the runner until its pipeline reaches the expected outcome."""
+    for _ in range(20):
+        runner.tick()
+        if runner.engine.pipeline.life_cycle_state == outcome:
+            return
+    assert runner.engine.pipeline.life_cycle_state == outcome
+
+
+def test_a_first_pass_failure_redraws_an_already_blank_view(
+    *,
+    runner: StatechartRunner,
+    desktop_viewers: StatechartViewers,
+    display_calls: DisplayCalls,
+) -> None:
+    """The first failure replaces the waiting image even without earlier output."""
+    runner.continuous = False
+    pipeline = runner.engine.pipeline
+    pipeline.nodes.append(AnnotatorRecordingItsCAS(annotation_succeeds=False))
+    runner.start()
+    desktop_viewers.pump()
+    assert [call.args[1] for call in display_calls.text.call_args_list] == [
+        "Waiting for perception output"
+    ]
+    display_calls.text.reset_mock()
+    display_calls.image.reset_mock()
+
+    tick_to_pipeline_outcome(runner=runner, outcome=LifeCycleValue.FAILED)
+    desktop_viewers.pump()
+
+    assert [call.args[1] for call in display_calls.text.call_args_list] == [
+        "Waiting for perception output",
+        "Last pipeline run failed.",
+    ]
+    assert display_calls.image.call_count == 1
+    display_calls.geometry.assert_not_called()
+
+
+def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
+    *,
+    runner: StatechartRunner,
+    desktop_viewers: StatechartViewers,
+    display_calls: DisplayCalls,
+) -> None:
+    """Clear the last result on failure and hold the message through a retry preview."""
+    runner.continuous = False
+    pipeline = runner.engine.pipeline
+    result = AnnotatorRecordingItsCAS()
+    gate = SwitchSetByTheTest(observation=ObservationStateValue.TRUE)
+    preview = RequestRedraw()
+    pipeline.nodes.extend((result, preview, gate))
+    runner.start()
+    tick_to_pipeline_outcome(runner=runner, outcome=LifeCycleValue.SUCCEEDED)
+    (first_publication,) = runner.visualization.snapshots
+    desktop_viewers.pump()
+    first_image = display_calls.image.call_args.args[1].copy()
+    first_label = display_calls.text.call_args.args[1]
+    (first_geometry,) = display_calls.geometry.call_args.kwargs["geometries"]
+
+    result.annotation_succeeds = False
+    runner.visualization.request_trigger(
+        pipeline_view_name=first_publication.pipeline_view_name
+    )
+    tick_to_pipeline_outcome(runner=runner, outcome=LifeCycleValue.FAILED)
+    desktop_viewers.pump()
+    display_calls.geometry.assert_called_with(geometries=[])
+    assert display_calls.text.call_args.args[1] == "Last pipeline run failed."
+    failure_image = display_calls.image.call_args.args[1]
+    assert not failure_image.any()
+
+    display_calls.image.reset_mock()
+    display_calls.geometry.reset_mock()
+    display_calls.text.reset_mock()
+    result.annotation_succeeds = True
+    gate.observation = ObservationStateValue.FALSE
+    runner.visualization.request_trigger(
+        pipeline_view_name=first_publication.pipeline_view_name
+    )
+    for _ in range(20):
+        runner.tick()
+        if preview.life_cycle_state == LifeCycleValue.SUCCEEDED:
+            break
+    assert preview.life_cycle_state == LifeCycleValue.SUCCEEDED
+    assert pipeline.life_cycle_state == LifeCycleValue.RUNNING
+    desktop_viewers.pump()
+    display_calls.image.assert_not_called()
+    display_calls.geometry.assert_not_called()
+
+    gate.observation = ObservationStateValue.TRUE
+    tick_to_publication(runner=runner, run_number=3)
+    assert pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
+    desktop_viewers.pump()
+    np.testing.assert_array_equal(display_calls.image.call_args.args[1], first_image)
+    assert [call.args[1] for call in display_calls.text.call_args_list] == [first_label]
+    (recovered_geometry,) = display_calls.geometry.call_args.kwargs["geometries"]
+    np.testing.assert_array_equal(
+        np.asarray(recovered_geometry.points), np.asarray(first_geometry.points)
     )
 
 
