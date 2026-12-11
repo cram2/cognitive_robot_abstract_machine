@@ -51,6 +51,9 @@ from semantic_digital_twin.semantic_annotations.mixins import (
     IsGraspable,
     HasDrawnGraspsByDefault,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.container_parts import (
+    HasBottleCap,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import (
     HasCounterTop,
     HasCabinets,
@@ -138,6 +141,9 @@ if TYPE_CHECKING:
     from semantic_digital_twin.world import World
     from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import (
         PlanarGraphOfBoundingBoxes,
+    )
+    from semantic_digital_twin.world_description.world_entity import (
+        KinematicStructureEntity,
     )
 
 
@@ -454,15 +460,44 @@ class Door(HasHandle, HasMovableJoint):
         relationship: IsPartWholeRelationship,
     ) -> None:
         """
-        Extends :meth:`HasRootBody._mount_strategy`: an :attr:`entry_way` that still
-        hangs from the door's previous parent moves with the door, while one already
-        mounted elsewhere, such as in a :class:`Wall`, stays.
+        Extends :meth:`HasRootBody._mount_strategy`. An :attr:`entry_way` that hangs
+        from the door's previous parent moves to the door's new parent. An entry way
+        mounted elsewhere, such as in a :class:`Wall`, stays where it is.
         """
         previous_parent = self.root.parent_kinematic_structure_entity
         super()._mount_strategy(
             main_has_root_body_annotation=main_has_root_body_annotation,
             relationship=relationship,
         )
+        self._move_entry_way_with_door(previous_parent=previous_parent)
+
+    def _unmount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Extends :meth:`HasRootBody._unmount_strategy`. An :attr:`entry_way` that hangs
+        from the door's previous parent moves to the door's new parent. An entry way
+        mounted elsewhere, such as in a :class:`Wall`, stays where it is.
+        """
+        previous_parent = self.root.parent_kinematic_structure_entity
+        super()._unmount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
+        self._move_entry_way_with_door(previous_parent=previous_parent)
+
+    def _move_entry_way_with_door(
+        self, *, previous_parent: KinematicStructureEntity
+    ) -> None:
+        """
+        Move the :attr:`entry_way` to the door's parent and keep its pose. Leave it
+        where it is when it does not hang from ``previous_parent``.
+
+        :param previous_parent: The door's parent before the door moved.
+        """
         if self.entry_way is None:
             return
         if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
@@ -1136,7 +1171,7 @@ class Tableware(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class Bottle(Container):
+class Bottle(Container, HasBottleCap):
     """
     Abstract class for bottles.
     """
