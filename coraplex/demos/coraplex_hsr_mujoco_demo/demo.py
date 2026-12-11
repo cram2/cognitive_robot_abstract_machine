@@ -28,10 +28,14 @@ from cramph.context import ContextExtension, StatechartContext
 from cramph.statechart import Statechart
 from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.datastructures.definitions import TorsoState
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Milk,
+    MilkCarton,
+)
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
@@ -76,6 +80,14 @@ class SceneBody(StrEnum):
     COUNTER = "counter"
     TABLE = "table"
     MILK = "milk"
+
+
+class SceneAnnotation(StrEnum):
+    """
+    The names of the scene's annotations that are not named after their body.
+    """
+
+    MILK_CARTON = "milk_carton"
 
 
 # %% the demonstration
@@ -179,7 +191,7 @@ class MilkTransportDemonstration(RobotDemonstration):
 
     def populate_scene(self, *, world: World) -> None:
         """
-        Stand the milk on the counter, free to be picked up.
+        Stand the milk, in its carton, on the counter, free to be picked up.
         """
         milk = SemanticAnnotationWithRootSpecification(
             name=SceneBody.MILK,
@@ -190,6 +202,11 @@ class MilkTransportDemonstration(RobotDemonstration):
                 connection_specification=Connection6DoFSpecification(),
             ),
         ).spawn(world=world)
+        with world.modify_world():
+            milk.carton = MilkCarton(
+                name=PrefixedName(name=SceneAnnotation.MILK_CARTON), root=milk.root
+            )
+            world.add_semantic_annotation(semantic_annotation=milk.carton)
         ContactParameters.create_for_grasped_object().apply_to(bodies=[milk.root])
         milk.root.parent_connection.origin = self._milk_pose_on(
             surface=world.get_body_by_name(name=SceneBody.COUNTER), milk=milk

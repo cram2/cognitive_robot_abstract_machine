@@ -88,7 +88,7 @@ def workspace(checkout: Path) -> WorkspaceObjectRelationalMappingInterfaces:
     The ORM interfaces of the checkout under test.
     """
     return WorkspaceObjectRelationalMappingInterfaces(
-        tuple(
+        interfaces=tuple(
             ObjectRelationalMappingInterface(
                 package_name=package_name, repository_root=checkout
             )
@@ -295,7 +295,7 @@ def branching_interfaces(
     """
     workspace_root = Path(dataset.__file__).parent / "branching_workspace"
     return WorkspaceObjectRelationalMappingInterfaces(
-        tuple(
+        interfaces=tuple(
             ObjectRelationalMappingInterface(
                 package_name=package_name, repository_root=workspace_root
             )
@@ -441,7 +441,7 @@ def failing_workspace(checkout: Path) -> WorkspaceObjectRelationalMappingInterfa
         checkout / PACKAGE_NAMES[0] / "scripts" / "generate_orm.py",
     )
     return WorkspaceObjectRelationalMappingInterfaces(
-        tuple(
+        interfaces=tuple(
             ObjectRelationalMappingInterface(
                 package_name=package_name, repository_root=checkout
             )
@@ -488,7 +488,7 @@ def test_a_failing_generator_is_named_when_it_had_the_terminal(checkout: Path):
         checkout / PACKAGE_NAMES[-1] / "scripts" / "generate_orm.py",
     )
     workspace = WorkspaceObjectRelationalMappingInterfaces(
-        tuple(
+        interfaces=tuple(
             ObjectRelationalMappingInterface(
                 package_name=package_name, repository_root=checkout
             )
@@ -520,9 +520,11 @@ def test_the_bar_counts_every_class_of_every_interface(
 def test_the_bar_learns_how_many_classes_an_interface_holds(
     workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
-    progress = orm_interfaces.BuildProgress(len(PACKAGE_NAMES), False)
+    progress = orm_interfaces.BuildProgress(
+        total_interfaces=len(PACKAGE_NAMES), show_generator_output=False
+    )
     with progress:
-        workspace.run_reporting_to(progress)
+        workspace.run_reporting_to(progress=progress)
 
         assert progress.bar.total == len(generate_orm.MAPPED_CLASS_NAMES)
         assert progress.bar.n == len(generate_orm.MAPPED_CLASS_NAMES)
@@ -531,9 +533,11 @@ def test_the_bar_learns_how_many_classes_an_interface_holds(
 def test_the_interfaces_done_are_counted_as_the_build_goes(
     workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
-    progress = orm_interfaces.BuildProgress(len(PACKAGE_NAMES), False)
+    progress = orm_interfaces.BuildProgress(
+        total_interfaces=len(PACKAGE_NAMES), show_generator_output=False
+    )
     with progress:
-        workspace.run_reporting_to(progress)
+        workspace.run_reporting_to(progress=progress)
 
     assert progress.completed_interfaces == len(PACKAGE_NAMES)
 
@@ -541,7 +545,9 @@ def test_the_interfaces_done_are_counted_as_the_build_goes(
 def test_a_build_showing_generator_output_keeps_no_bar(
     workspace: WorkspaceObjectRelationalMappingInterfaces,
 ):
-    progress = orm_interfaces.BuildProgress(len(PACKAGE_NAMES), True)
+    progress = orm_interfaces.BuildProgress(
+        total_interfaces=len(PACKAGE_NAMES), show_generator_output=True
+    )
     with progress:
         assert progress.bar is None
 
@@ -619,7 +625,7 @@ def test_a_changed_module_of_a_further_source_folder_outdates_the_interface(
         repository_root=checkout,
         further_source_folders=(further_source_folder,),
     )
-    WorkspaceObjectRelationalMappingInterfaces((interface,)).regenerate()
+    WorkspaceObjectRelationalMappingInterfaces(interfaces=(interface,)).regenerate()
 
     change_after_the_build(module, interface)
 

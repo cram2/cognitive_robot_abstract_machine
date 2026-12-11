@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class CauseRegion:
     """
     One region of the cause, with how likely the effect is on it.
@@ -46,7 +46,7 @@ class CauseRegion:
         return self.adjusted_probability - self.conditioned_probability
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class DoQueryAnswer:
     """
     What one question yielded on one fitted circuit.

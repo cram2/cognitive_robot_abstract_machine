@@ -1,31 +1,51 @@
 """
 Learning a causal graph from the rows a model is fitted on, with the Peter-Clark
-algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation or
-fast causal inference of causal-learn :cite:p:`zheng2024causal`, from a flat table or
-from the tables a relational circuit is fitted on.
+algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation,
+best order score search, exact search or fast causal inference of causal-learn
+:cite:p:`zheng2024causal`, from a flat table or from the tables a relational circuit is
+fitted on.
 """
 
 from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from enum import IntEnum, StrEnum
 
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from causallearn.graph.Dag import Dag
 from causallearn.graph.GeneralGraph import GeneralGraph
 from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
+from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
 from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
+from causallearn.search.ScoreBased.ExactSearch import bic_exact_search
 from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
+from causallearn.score.LocalScoreFunction import (
+    local_score_BDeu,
+    local_score_BIC_from_cov,
+)
+from causallearn.score.LocalScoreFunctionClass import LocalScoreClass
+from causallearn.utils.DAG2CPDAG import dag2cpdag
+from causallearn.utils.GESUtils import (
+    Combinatorial,
+    check_clique_fast,
+    delete,
+    delete_changed_score_fast,
+    precompute_graph_info,
+)
+from causallearn.utils.PDAG2DAG import pdag2dag
 from causallearn.utils.PCUtils.BackgroundKnowledge import (
     BackgroundKnowledge as CausalLearnKnowledge,
 )
@@ -33,7 +53,7 @@ from causallearn.utils.PCUtils.BackgroundKnowledgeOrientUtils import (
     orient_by_background_knowledge,
 )
 from causallearn.utils.PCUtils.Meek import meek
-from typing_extensions import Any, Generic
+from typing_extensions import Any, Callable, Generic
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
@@ -46,6 +66,7 @@ from krrood.parametrization.causal_relation import (
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.mixin import Mixin
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.parametrization.feature_extraction.exchangeable_relation import (
     ExchangeableRelation,
@@ -57,15 +78,22 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
+    KnownEdge,
 )
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EdgeConstraintViolation,
     EdgeConstraintViolationKind,
     LearnedGraphViolatesEdgeConstraints,
+    NonNumericColumns,
     QuerySpansSeveralParts,
+    RequiredEdgesFormACycle,
     TooFewVariablesToScore,
+    TooManyVariablesToSearchExactly,
     UnsupportedKnowledgeUnderLatentConfounding,
+)
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
@@ -94,31 +122,96 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 
 class ConditionalIndependenceTest(StrEnum):
     """
-    The conditional independence tests the Peter-Clark algorithm can run on discretized
-    columns, by the name causal-learn gives them.
+    The conditional independence tests the constraint-based learners can run, by the
+    name causal-learn gives them.
     """
 
     G_SQUARED = "gsq"
     """
-    The likelihood-ratio G² test.
+    The likelihood-ratio G² test on discretized columns.
     """
 
     CHI_SQUARED = "chisq"
     """
-    Pearson's χ² test.
+    Pearson's χ² test on discretized columns.
     """
+
+    FISHER_Z = "fisherz"
+    """
+    Fisher's z test of the partial correlation, as the Peter-Clark algorithm uses it
+    :cite:p:`kalisch2007estimating`; it assumes linear Gaussian columns.
+    """
+
+    KERNEL = "kci"
+    """
+    The kernel-based conditional independence test :cite:p:`zhang2011kernel`, which
+    assumes no form of the dependence; its cost grows cubically with the rows.
+    """
+
+    RANDOMIZED_KERNEL = "rcit"
+    """
+    The randomized conditional independence test :cite:p:`strobl2019approximate`, which
+    approximates :attr:`KERNEL` with random Fourier features at a cost linear in the
+    rows.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: Whether the test runs on discretized columns rather than numbers.
+        """
+        return self in (
+            ConditionalIndependenceTest.G_SQUARED,
+            ConditionalIndependenceTest.CHI_SQUARED,
+        )
 
 
 class GraphScore(StrEnum):
     """
-    The scores greedy equivalence search can rate a graph of discretized columns by, by
-    the name causal-learn gives them.
+    The scores a score-based search rates a graph by, by the name causal-learn gives
+    them.
     """
 
     BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM = "local_score_BDeu"
     """
     The Bayesian Dirichlet equivalent uniform score :cite:p:`heckerman1995learning`.
     """
+
+    BAYESIAN_INFORMATION_CRITERION = "local_score_BIC"
+    """
+    The Bayesian information criterion :cite:p:`schwarz1978estimating` of a linear
+    Gaussian model, consistent for such columns :cite:p:`chickering2002optimal`.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: Whether the score rates a graph of discretized columns rather than
+            numbers.
+        """
+        return self is GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM
+
+    @property
+    def local_score_function(self) -> Callable[..., float]:
+        """
+        :return: causal-learn's function scoring one node given its parents.
+        """
+        match self:
+            case GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM:
+                return local_score_BDeu
+            case GraphScore.BAYESIAN_INFORMATION_CRITERION:
+                return local_score_BIC_from_cov
+
+    def parameters(self, *, penalty_coefficient: float) -> dict[str, float] | None:
+        """
+        :param penalty_coefficient: How much each parameter of the model costs, in units
+            of the logarithm of the rows; 0.5 is Schwarz's criterion.
+        :return: The parameters causal-learn's score takes; ``None`` for one without a
+            penalty to set.
+        """
+        if self is GraphScore.BAYESIAN_INFORMATION_CRITERION:
+            return {"lambda_value": penalty_coefficient}
+        return None
 
 
 class AdjacencyMatrixMark(IntEnum):
@@ -221,7 +314,8 @@ class DiscretizedTableStructureLearner(
     CausalStructureLearner, Generic[MarkedGraphType], SubClassSafeGeneric, ABC
 ):
     """
-    Learns a causal graph from the table's columns discretized into a few levels each.
+    Learns a causal graph from the table's columns, discretized into a few levels each
+    or, for a test or score on numbers, scaled to unit variance.
 
     A subclass binds the kind of graph it learns.
     """
@@ -258,11 +352,10 @@ class DiscretizedTableStructureLearner(
             if node.name not in copies and rows[node.name].nunique() > 1
         ]
         tested_names = [node.name for node in tested]
-        levels = self.discretizer.fit_transform(rows[tested_names])
         return self.graph_class.from_edges(
             nodes=nodes,
             edges=self.learn_edges(
-                levels=levels.to_numpy(dtype=np.int64),
+                levels=self.encode(columns=rows[tested_names]),
                 nodes=tested,
                 domain_knowledge=self.to_causal_learn_knowledge(
                     domain_knowledge=domain_knowledge.restricted_to(tested_names)
@@ -274,16 +367,43 @@ class DiscretizedTableStructureLearner(
             ],
         )
 
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: Whether the learner runs on discretized columns rather than numbers.
+        """
+        return True
+
+    def encode(self, *, columns: pd.DataFrame) -> npt.NDArray:
+        """
+        :param columns: The columns to learn from.
+        :return: The columns discretized by :attr:`discretizer` if :attr:`needs_levels`,
+            else scaled to zero mean and unit variance.
+        :raises NonNumericColumns: If numbers are needed and a column holds none.
+        """
+        if self.needs_levels:
+            return self.discretizer.fit_transform(columns).to_numpy(dtype=np.int64)
+        non_numeric = [
+            name
+            for name in columns.columns
+            if not pd.api.types.is_numeric_dtype(columns[name])
+        ]
+        if non_numeric:
+            raise NonNumericColumns(column_names=non_numeric)
+        numbers = columns.to_numpy(dtype=np.float64)
+        return (numbers - numbers.mean(axis=0)) / numbers.std(axis=0)
+
     @abstractmethod
     def learn_edges(
         self,
         *,
-        levels: npt.NDArray[np.integer],
+        levels: npt.NDArray,
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:
         """
-        :param levels: The discretized columns, one per node, in the order of the nodes.
+        :param levels: The columns as :meth:`encode` gives them, one per node, in the
+            order of the nodes.
         :param nodes: The nodes to learn the edges between.
         :param domain_knowledge: What is known about them in advance.
         :return: The learned edges between them.
@@ -420,10 +540,11 @@ class DiscretizedTableStructureLearner(
         ]
 
 
-@dataclass
-class PeterClarkStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
+@dataclass(kw_only=True)
+class HasIndependenceTest(Mixin):
     """
-    The Peter-Clark algorithm in its order-independent form.
+    A learner that decides which variables are adjacent by testing conditional
+    independence.
     """
 
     significance_level: float = 0.05
@@ -438,10 +559,26 @@ class PeterClarkStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
     The conditional independence test.
     """
 
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: Whether :attr:`independence_test` runs on discretized columns.
+        """
+        return self.independence_test.needs_levels
+
+
+@dataclass(kw_only=True)
+class PeterClarkStructureLearner(
+    HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
+):
+    """
+    The Peter-Clark algorithm in its order-independent form.
+    """
+
     def learn_edges(
         self,
         *,
-        levels: npt.NDArray[np.integer],
+        levels: npt.NDArray,
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:
@@ -474,6 +611,27 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
     The score of a graph.
     """
 
+    penalty_coefficient: float = 0.5
+    """
+    How much each parameter of a model costs under the Bayesian information criterion,
+    in units of the logarithm of the rows: Schwarz's 0.5 by default; unused by the BDeu
+    score.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: Whether :attr:`score` rates a graph of discretized columns.
+        """
+        return self.score.needs_levels
+
+    @property
+    def score_parameters(self) -> dict[str, float] | None:
+        """
+        :return: The parameters causal-learn's score takes.
+        """
+        return self.score.parameters(penalty_coefficient=self.penalty_coefficient)
+
     @classproperty
     def minimum_variable_count(cls) -> int:
         """
@@ -484,7 +642,7 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
     def learn_edges(
         self,
         *,
-        levels: npt.NDArray[np.integer],
+        levels: npt.NDArray,
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:
@@ -505,11 +663,10 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
         )
 
     @abstractmethod
-    def search(
-        self, *, levels: npt.NDArray[np.integer], names: list[str]
-    ) -> GeneralGraph:
+    def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
         """
-        :param levels: The discretized columns, one per name.
+        :param levels: The columns as :meth:`DiscretizedTableStructureLearner.encode`
+            gives them, one per name.
         :param names: The names of the columns.
         :return: The completed partially directed graph of the best score found.
         """
@@ -522,15 +679,44 @@ class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
     equivalence classes while that raises their score.
     """
 
-    def search(
-        self, *, levels: npt.NDArray[np.integer], names: list[str]
-    ) -> GeneralGraph:
-        return greedy_equivalence_search(levels, self.score, node_names=names)["G"]
+    def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
+        return greedy_equivalence_search(
+            levels, self.score, node_names=names, parameters=self.score_parameters
+        )["G"]
+
+
+@dataclass(kw_only=True)
+class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
+    """
+    Searches over orders of the variables for the one whose graph scores best.
+
+    .. note::
+        causal-learn shuffles the orders with Python's global :mod:`random`, which the
+        learner seeds before each search, so that one seed always learns one graph.
+    """
+
+    seed: int = 0
+    """
+    The seed Python's :mod:`random` is set to before each search.
+    """
+
+    def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
+        random.seed(self.seed)
+        return self.search_orders(levels=levels, names=names)
+
+    @abstractmethod
+    def search_orders(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
+        """
+        :param levels: The columns as :meth:`DiscretizedTableStructureLearner.encode`
+            gives them, one per name.
+        :param names: The names of the columns.
+        :return: The completed partially directed graph of the best order found.
+        """
 
 
 @dataclass(kw_only=True)
 class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
-    ScoreBasedStructureLearner
+    PermutationBasedStructureLearner
 ):
     """
     Greedy relaxations of the sparsest permutation (GRaSP) :cite:p:`lam2022greedy`,
@@ -541,8 +727,7 @@ class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
         It assumes no hidden common cause, an acyclic graph, independent rows and a
         consistent score, and is pointwise consistent under assumptions weaker than
         faithfulness. causal-learn tucks any edge at the first level of its depth-first
-        search and only covered edges deeper, and shuffles with Python's global
-        :mod:`random`, which the learner seeds.
+        search and only covered edges deeper.
     """
 
     maximum_tuck_depth: int = 3
@@ -550,27 +735,264 @@ class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
     How deep the depth-first search over tucks goes.
     """
 
-    seed: int = 0
-    """
-    The seed Python's :mod:`random` is set to before each search.
-    """
-
-    def search(
-        self, *, levels: npt.NDArray[np.integer], names: list[str]
-    ) -> GeneralGraph:
-        random.seed(self.seed)
+    def search_orders(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
         return greedy_relaxations_of_the_sparsest_permutation(
             levels,
             score_func=self.score,
             depth=self.maximum_tuck_depth,
+            parameters=self.score_parameters,
             verbose=False,
             node_names=names,
         )
 
 
 @dataclass(kw_only=True)
+class BackwardEquivalenceSearch:
+    """
+    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`:
+
+    removes from an equivalence class, one edge at a time, the edge whose removal raises
+    the score most, while one does.
+    """
+
+    levels: npt.NDArray
+    """
+    The columns the score is computed on, as
+    :meth:`DiscretizedTableStructureLearner.encode` gives them, one per node.
+    """
+
+    score: GraphScore
+    """
+    The score of a graph.
+    """
+
+    score_parameters: dict[str, float] | None = None
+    """
+    The parameters causal-learn's score takes, see :meth:`GraphScore.parameters`.
+    """
+
+    cached_local_scores: dict[Any, float] = field(default_factory=dict, init=False)
+    """
+    The score of each node given each set of parents computed so far, keyed as
+    causal-learn keys them.
+    """
+
+    @cached_property
+    def local_score(self) -> LocalScoreClass:
+        """
+        :return: causal-learn's score of one node given its parents on :attr:`levels`.
+        """
+        return LocalScoreClass(
+            data=self.levels,
+            local_score_fun=self.score.local_score_function,
+            parameters=self.score_parameters,
+        )
+
+    def improve(self, *, equivalence_class: GeneralGraph) -> GeneralGraph:
+        """
+        :param equivalence_class: A completed partially directed graph over the
+            columns, as causal-learn holds it.
+        :return: The completed partially directed graph the backward phase ends at,
+            which has no edge the given one lacks and scores at least as well.
+        """
+        graph = equivalence_class
+        while (deletion := self.best_deletion(graph=graph)) is not None:
+            graph = dag2cpdag(pdag2dag(delete(graph, *deletion)))
+        return graph
+
+    def best_deletion(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
+        :param graph: A completed partially directed graph over the columns.
+        :return: The deletion of an edge, with the neighbours it leaves pointing into
+            its second node, that raises the score most, as causal-learn's ``delete``
+            takes it; ``None`` if no deletion raises the score.
+        """
+        node_count = self.levels.shape[1]
+        neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
+        best_change, best_deletion = 0.0, None
+        for first, second in itertools.permutations(range(node_count), 2):
+            if second not in neighbours[first] and first not in parents[second]:
+                continue
+            common = neighbours[second] & adjacent[first]
+            for kept in Combinatorial(sorted(common)):
+                if not check_clique_fast(graph, common - set(kept)):
+                    continue
+                change, deletion, self.cached_local_scores = delete_changed_score_fast(
+                    Data=self.levels,
+                    i=first,
+                    j=second,
+                    H=kept,
+                    NA_set=common,
+                    Paj_set=parents[second],
+                    record_local_score=self.cached_local_scores,
+                    score_func=self.local_score,
+                    parameters=self.score_parameters,
+                )
+                if change > best_change:
+                    best_change, best_deletion = change, deletion
+        return best_deletion
+
+
+@dataclass(kw_only=True)
+class BestOrderScoreSearchStructureLearner(PermutationBasedStructureLearner):
+    """
+    Best order score search (BOSS) :cite:p:`andrews2023fast`, which moves one variable
+    at a time to the place in the order that raises the score most, followed by the
+    backward phase of greedy equivalence search, :class:`BackwardEquivalenceSearch`.
+
+    .. note::
+        It assumes no hidden common cause, an acyclic graph, independent rows and a
+        consistent score; with the backward phase it returns the true equivalence class
+        in the large sample limit under faithfulness.
+    """
+
+    def search_orders(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
+        return BackwardEquivalenceSearch(
+            levels=levels, score=self.score, score_parameters=self.score_parameters
+        ).improve(
+            equivalence_class=best_order_score_search(
+                levels,
+                score_func=self.score,
+                parameters=self.score_parameters,
+                verbose=False,
+                node_names=names,
+            )
+        )
+
+
+class ExactSearchMethod(StrEnum):
+    """
+    How an exact search finds the graph of the best score, by the name causal-learn
+    gives it.
+    """
+
+    A_STAR = "astar"
+    """
+    The A* search for a shortest path through the orders of the variables
+    :cite:p:`yuan2013learning`.
+    """
+
+    DYNAMIC_PROGRAMMING = "dp"
+    """
+    Dynamic programming over the subsets of the variables :cite:p:`silander2006simple`.
+    """
+
+
+@dataclass(kw_only=True)
+class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
+    """
+    Exact search for the directed acyclic graph of the best Bayesian information
+    criterion among those obeying the tiers and the required and forbidden edges, and
+    its equivalence class oriented by them :cite:p:`yuan2013learning,silander2006simple`.
+
+    .. note::
+        The search finds the score's global optimum; the criterion, whose penalty is
+        always Schwarz's, is consistent for linear Gaussian columns without hidden
+        common causes. Time and memory grow exponentially with the variables.
+    """
+
+    search_method: ExactSearchMethod = ExactSearchMethod.A_STAR
+    """
+    How the best graph is found.
+    """
+
+    maximum_parent_count: int | None = None
+    """
+    The most parents a variable may have; with a cap the graph is the best only among
+    the graphs that obey it.
+    """
+
+    maximum_variable_count: int = 15
+    """
+    The most variables a search is attempted over.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the criterion rates linear models of numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises TooManyVariablesToSearchExactly: If there are more nodes than
+            :attr:`maximum_variable_count`.
+        :raises RequiredEdgesFormACycle: If the required edges contain a directed cycle.
+        """
+        if len(nodes) > self.maximum_variable_count:
+            raise TooManyVariablesToSearchExactly(
+                variable_count=len(nodes),
+                maximum_variable_count=self.maximum_variable_count,
+            )
+        index_of = {node.name: index for index, node in enumerate(nodes)}
+        required = np.zeros((len(nodes), len(nodes)))
+        for parent, child in domain_knowledge.required_rules_specs:
+            required[index_of[parent.get_name()], index_of[child.get_name()]] = 1
+        if not Dag.is_dag(required):
+            raise RequiredEdgesFormACycle(
+                required_edges=[
+                    KnownEdge(parent=parent.get_name(), child=child.get_name())
+                    for parent, child in domain_knowledge.required_rules_specs
+                ]
+            )
+        dag, _ = bic_exact_search(
+            levels,
+            super_graph=self.allowed_edges(
+                domain_knowledge=domain_knowledge, index_of=index_of
+            ),
+            include_graph=required,
+            search_method=self.search_method,
+            max_parents=self.maximum_parent_count,
+        )
+        return self.edges_oriented_by_knowledge(
+            equivalence_class=dag2cpdag(
+                DirectedGraphWithHiddenNodes(
+                    directed=[
+                        (nodes[parent].name, nodes[child].name)
+                        for parent, child in np.argwhere(dag != 0)
+                    ],
+                    isolated=[node.name for node in nodes],
+                ).causal_learn_graph()
+            ),
+            nodes=nodes,
+            domain_knowledge=domain_knowledge,
+        )
+
+    @staticmethod
+    def allowed_edges(
+        *, domain_knowledge: CausalLearnKnowledge, index_of: dict[str, int]
+    ) -> npt.NDArray:
+        """
+        :param domain_knowledge: What is known about the nodes in advance.
+        :param index_of: Each node's position, by its name.
+        :return: Entry ``[i, j]`` is one where node ``i`` may be a parent of node ``j``:
+            never itself, a node of a later tier or the parent of a forbidden edge.
+        """
+        allowed = np.ones((len(index_of), len(index_of)))
+        np.fill_diagonal(allowed, 0)
+        for parent, child in domain_knowledge.forbidden_rules_specs:
+            allowed[index_of[parent.get_name()], index_of[child.get_name()]] = 0
+        tier_of = {
+            node.get_name(): tier
+            for node, tier in domain_knowledge.tier_value_map.items()
+        }
+        for parent, parent_tier in tier_of.items():
+            for child, child_tier in tier_of.items():
+                if parent_tier > child_tier:
+                    allowed[index_of[parent], index_of[child]] = 0
+        return allowed
+
+
+@dataclass(kw_only=True)
 class FastCausalInferenceStructureLearner(
-    DiscretizedTableStructureLearner[AncestralGraph]
+    HasIndependenceTest, DiscretizedTableStructureLearner[AncestralGraph]
 ):
     """
     Fast causal inference :cite:p:`spirtes2000causation`, which learns a partial
@@ -581,18 +1003,6 @@ class FastCausalInferenceStructureLearner(
         Tiers and forbidden edges are rejected: causal-learn turns each into a tail as
         well as an arrow, which claims a cause the data does not show once a hidden
         variable may cause both ends. Required edges are kept.
-    """
-
-    significance_level: float = 0.05
-    """
-    The level below which a test's p-value rejects independence.
-    """
-
-    independence_test: ConditionalIndependenceTest = (
-        ConditionalIndependenceTest.G_SQUARED
-    )
-    """
-    The conditional independence test.
     """
 
     maximum_conditioning_set_size: int | None = None
@@ -615,7 +1025,7 @@ class FastCausalInferenceStructureLearner(
     def learn_edges(
         self,
         *,
-        levels: npt.NDArray[np.integer],
+        levels: npt.NDArray,
         nodes: list[GraphNode],
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:

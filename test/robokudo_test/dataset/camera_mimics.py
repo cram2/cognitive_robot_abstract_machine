@@ -5,15 +5,13 @@ Cameras whose frames the test delivers, and the names the tests give them.
 from __future__ import annotations
 
 # %% Imports
-
 from dataclasses import dataclass, field
 from enum import StrEnum
-
-from semantic_digital_twin.world import World
 
 from robokudo.cas import CAS
 from robokudo.descriptors.camera_configs.base_camera_config import BaseCameraConfig
 from robokudo.io.camera_interface import CameraInterface
+from semantic_digital_twin.world import World
 
 # %% camera names
 
@@ -70,7 +68,7 @@ class CameraDeliveringFramesOfTheTest(CameraInterface):
     """
 
     def __post_init__(self) -> None:
-        super().__init__(camera_config=BaseCameraConfig(interface_type="test"))
+        super().__init__(camera_configuration=BaseCameraConfig(interface_type="test"))
 
     def has_new_data(self) -> bool:
         """

@@ -20,7 +20,7 @@ from copy import deepcopy
 import cv2
 import numpy as np
 import open3d
-from typing_extensions import Callable, TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Callable
 
 from robokudo.cas import CASViews
 from robokudo.exceptions import ColorToDepthRatioMissing
@@ -29,13 +29,14 @@ from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.cv_helper import get_scaled_color_image_for_depth_image
 from robokudo.utils.transform import (
+    get_quaternion_from_transform_matrix,
     get_transform_matrix_from_q,
     get_translation_from_transform_matrix,
-    get_quaternion_from_transform_matrix,
 )
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+
     from robokudo.annotators.core import BaseAnnotator
     from robokudo.cas import CAS
 

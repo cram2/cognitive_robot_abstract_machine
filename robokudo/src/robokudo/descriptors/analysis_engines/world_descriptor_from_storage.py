@@ -88,10 +88,10 @@ class AnalysisEngine(AnalysisEngineInterface):
         cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="mongo"
         )
-        bootstrap = WorldDescriptorBootstrapAnnotator.Descriptor()
+        bootstrap = WorldDescriptorBootstrapAnnotator.descriptor_type()
         bootstrap.parameters.world_descriptor_name = "world_iai_kitchen20"
 
-        sod = StaticObjectDetectorAnnotator.Descriptor()
+        sod = StaticObjectDetectorAnnotator.descriptor_type()
         sod.parameters.bounding_box_x = 397
         sod.parameters.bounding_box_y = 126
         sod.parameters.bounding_box_width = 49
@@ -113,7 +113,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=cr_storage_config),
                 WorldDescriptorBootstrapAnnotator(descriptor=bootstrap),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 StaticObjectDetectorAnnotator(descriptor=sod),
                 ObjectHypothesisVisualizer(),
                 WorldVisualizer(),

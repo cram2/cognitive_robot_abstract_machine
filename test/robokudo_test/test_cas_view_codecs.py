@@ -10,12 +10,9 @@ import pytest
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
-from std_msgs.msg import String
-
-from robokudo.types.camera import CameraObservation
-
 from robokudo.cas import CASViews
 from robokudo.io.cas_view_codecs import CASViewCodecRegistry, KrroodCodec
+from robokudo.types.camera import CameraObservation
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.tf import StampedTransform
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
@@ -31,6 +28,7 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
+from std_msgs.msg import String
 
 # %% Camera behavior
 

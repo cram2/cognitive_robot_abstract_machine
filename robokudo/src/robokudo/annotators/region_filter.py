@@ -10,17 +10,21 @@ This module provides an annotator for:
    Regions are defined in a shared semantic_digital_twin World.
 """
 
+# %% Imports
 from __future__ import annotations
 
-import logging
+from dataclasses import dataclass, field
 from timeit import default_timer
 
 import open3d as o3d
+
 from py_trees.common import Status
 from semantic_digital_twin.world_description.world_entity import Region
 
-from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
+from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.cas import CASViews
+from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
+from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.types.scene import RegionHypothesis
 from robokudo.utils.annotator_helper import get_world_to_camera_transform_matrix
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -29,49 +33,43 @@ from robokudo.utils.region import (
     region_pose_annotation,
 )
 
-logger = logging.getLogger(__name__)
+# %% RegionFilter parameters
 
 
-class RegionFilter(ThreadedAnnotator):
+@dataclass(kw_only=True)
+class RegionFilterParameters(AnnotatorParameters):
+    """Parameters for configuring region filtering."""
+
+    world_frame_name: str = "map"
+    """Name of the world coordinate frame"""
+
+    active_region: str = ""
+    """Name of active region to filter. Does not define a specific region but can be used to check the active regions."""
+
+
+# %% RegionFilter descriptor
+
+
+@dataclass(kw_only=True)
+class RegionFilterDescriptor(AnnotatorDescriptor[RegionFilterParameters]):
+    """Declarative configuration of :class:`RegionFilter`."""
+
+    parameters: RegionFilterParameters = field(
+        default_factory=RegionFilterParameters.from_defaults
+    )
+    """Effective settings initialized from application and annotator defaults."""
+
+
+# %% RegionFilter annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class RegionFilter(ThreadedAnnotator[RegionFilterDescriptor]):
     """Point cloud filtering using world regions.
 
     The RegionFilter can be used to filter point clouds based on an environment model
     that provides semantic_digital_twin Regions via a shared World.
     """
-
-    class Descriptor(BaseAnnotator.Descriptor):
-        """Configuration descriptor for region filtering."""
-
-        class Parameters:
-            """Parameters for configuring region filtering."""
-
-            def __init__(self) -> None:
-                self.world_frame_name: str = "map"
-                """Name of the world coordinate frame"""
-
-                self.active_region: str = ""
-                """Name of active region to filter. Does not define a specific region but can be used to check the active regions."""
-
-        # Overwrite the parameters explicitly to enable auto-completion
-        parameters = Parameters()
-
-    def __init__(
-        self,
-        name: str = "RegionFilter",
-        descriptor: RegionFilter.Descriptor | None = None,
-    ) -> None:
-        """Initialize the region filter.
-
-        :param name: Name of this annotator instance
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name=name, descriptor=descriptor)
-
-        self.world_frame_name: str = self.descriptor.parameters.world_frame_name
-        """Name of the world coordinate frame read from parameters"""
-
-        self.active_region = self.descriptor.parameters.active_region
-        """Name of the active region to filter read from parameters"""
 
     @catch_and_raise_to_blackboard
     def compute(self) -> Status:
@@ -105,8 +103,11 @@ class RegionFilter(ThreadedAnnotator):
         # Overwrite active_regions, if location is explicitly mentioned
         if query is not None:
             queried_location = query.obj.location
-            if queried_location != "" and queried_location != self.active_region:
-                logger.info(
+            if (
+                queried_location != ""
+                and queried_location != self.descriptor.parameters.active_region
+            ):
+                self.rk_logger.info(
                     f"Setting region filter to check for location '{queried_location}'"
                 )
                 active_regions = dict()
@@ -120,14 +121,14 @@ class RegionFilter(ThreadedAnnotator):
         visualized_geometries = []
         filtered_indices = set()
 
-        logger.debug(f"Analyzing {len(active_regions.keys())}")
+        self.rk_logger.debug(f"Analyzing {len(active_regions.keys())}")
 
         try:
             world_to_camera_transform = get_world_to_camera_transform_matrix(
                 self.get_cas()
             )
         except KeyError as err:
-            logger.warning(
+            self.rk_logger.warning(
                 f"Couldn't find viewpoint in the common analysis structure: {err}"
             )
             return Status.FAILURE

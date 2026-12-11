@@ -10,13 +10,15 @@ from dataclasses import dataclass
 
 from array_api_compat import array_namespace
 
-from krrood.patterns.called_positionally import called_positionally
 
 from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning import (
     LayerType,
 )
 from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent import (
     AverageNegativeLogLikelihood,
+)
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    DroppedNodes,
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.data_softening import (
     DataSoftening,
@@ -60,18 +62,25 @@ class RegularizedNegativeLogLikelihood(AverageNegativeLogLikelihood[LayerType]):
         if self.entropy_strength < 0:
             raise NegativeEntropyStrengthError(strength=self.entropy_strength)
 
-    @called_positionally
-    def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
+    def evaluate(
+        self,
+        *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
         """
         :meth:`AverageNegativeLogLikelihood.evaluate` of the softened data, minus the
-        weighted average entropy of the nodes of ``layer``.
+        weighted average entropy of the nodes of ``layer``, which drops no nodes.
         """
         softened = (
             layer
             if self.data_softening is None
             else self.data_softening.softened_root(root=layer)
         )
-        loss = super().evaluate(softened, data)
+        loss = super().evaluate(
+            layer=softened, arguments=arguments, dropped_nodes=dropped_nodes
+        )
         if self.entropy_strength == 0:
             return loss
         root_entropies = NodeEntropies.from_root(root=layer).by_layer[layer]

@@ -263,11 +263,11 @@ class SpatialMathBenchmark:
         """
         operands = SpatialOperands.from_driven_base()
         return ExperimentsTable(
-            [
+            experiments=[
                 SpatialOperationResult(
                     operation=operation,
                     duration=MeanAndStandardDeviation.from_measurements(
-                        [
+                        measurements=[
                             total
                             / self.calls_per_repetition
                             / Unit.MICROSECONDS.seconds
@@ -308,8 +308,8 @@ def main() -> None:
         calls_per_repetition=arguments.calls_per_repetition,
     ).measure()
     print(
-        TypstRenderer(table).render_figure(
-            "Time to build the expression of each spatial operation, as mean and "
+        TypstRenderer(experiments_table=table).render_figure(
+            caption="Time to build the expression of each spatial operation, as mean and "
             f"standard deviation over {arguments.repetitions} repetitions."
         )
     )

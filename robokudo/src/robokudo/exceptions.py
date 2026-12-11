@@ -7,9 +7,9 @@ from __future__ import annotations
 from abc import ABC
 from dataclasses import dataclass
 from enum import StrEnum
-from typing_extensions import Any
 
 from krrood.exceptions import DataclassException
+from typing_extensions import Any
 
 
 @dataclass(kw_only=True)

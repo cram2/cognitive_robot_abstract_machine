@@ -155,7 +155,7 @@ def test_requirement_the_task_passes_a_threshold_to_is_continuous():
     continuous condition.
     """
     assert (
-        RLBenchPredicateVocabulary().classify("JointCondition")
+        RLBenchPredicateVocabulary().classify(name="JointCondition")
         is PredicateKind.CONTINUOUS
     )
 
@@ -167,8 +167,8 @@ def test_requirement_testing_a_relation_states_a_finite_domain():
     """
     vocabulary = RLBenchPredicateVocabulary()
 
-    assert vocabulary.classify("DetectedCondition") is PredicateKind.DISCRETE
-    assert vocabulary.classify("NothingGrasped") is PredicateKind.DISCRETE
+    assert vocabulary.classify(name="DetectedCondition") is PredicateKind.DISCRETE
+    assert vocabulary.classify(name="NothingGrasped") is PredicateKind.DISCRETE
 
 
 def test_condition_combining_a_bound_and_a_relation_is_hybrid(tmp_path: pathlib.Path):
