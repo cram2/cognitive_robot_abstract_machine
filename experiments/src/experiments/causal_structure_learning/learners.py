@@ -9,6 +9,7 @@ from enum import StrEnum
 
 from krrood.patterns.classproperty import classproperty
 from krrood.probabilistic_models.causal_structure.learning import (
+    ExactScoreSearchStructureLearner,
     ConditionalIndependenceTest,
     GraphScore,
     BestOrderScoreSearchStructureLearner,
@@ -122,6 +123,12 @@ class BenchmarkLearner(StrEnum):
     Fast causal inference with the randomized kernel test on numbers.
     """
 
+    EXACT_SEARCH_INFORMATION_CRITERION = "Exact search (BIC, A*)"
+    """
+    The exact search :cite:p:`yuan2013learning` for the graph of the best Bayesian
+    information criterion on numbers.
+    """
+
     FAST_CAUSAL_INFERENCE_G_SQUARED = "FCI (G²)"
     """
     Fast causal inference :cite:p:`spirtes2000causation` with the G² test on
@@ -195,6 +202,7 @@ class BenchmarkLearner(StrEnum):
             BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION,
             BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION,
             BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION,
+            BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION,
         )
 
     @property
@@ -211,6 +219,7 @@ class BenchmarkLearner(StrEnum):
                 | BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION
                 | BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION
                 | BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION
+                | BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION
             ):
                 return {Mechanism.LINEAR_GAUSSIAN}
             case (
@@ -244,6 +253,8 @@ class BenchmarkLearner(StrEnum):
                 return GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
             case BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET:
                 return BestOrderScoreSearchStructureLearner()
+            case BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION:
+                return ExactScoreSearchStructureLearner()
             case BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED:
                 return FastCausalInferenceStructureLearner()
             case BenchmarkLearner.TETRAD_FAST_CAUSAL_INFERENCE:
