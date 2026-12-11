@@ -90,7 +90,15 @@ def test_a_named_color_survives_json(named_color: NamedColor) -> None:
 # %% Linear light
 @pytest.mark.parametrize(
     "linear, encoded",
-    [(0.0, 0.0), (0.0031308, 0.0031308 * 12.92), (0.2, 0.4845292), (1.0, 1.0)],
+    [
+        (0.0, 0.0),
+        (
+            Color.srgb_straight_segment_end,
+            Color.srgb_straight_segment_end * Color.srgb_straight_segment_slope,
+        ),
+        (0.2, 0.4845292),
+        (1.0, 1.0),
+    ],
 )
 def test_linear_factory_encodes_each_channel_as_srgb(
     linear: float, encoded: float
