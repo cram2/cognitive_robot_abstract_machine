@@ -85,6 +85,82 @@ def test_fast_causal_inference_runs_only_without_tiers():
     ]
 
 
+# %% learners on numbers
+
+
+def dataset_of(
+    *, mechanism: Mechanism, sample_count: int = 250
+) -> DatasetSpecification:
+    """
+    :return: A dataset of six nodes, none hidden, drawn by the mechanism.
+    """
+    return DatasetSpecification(
+        mechanism=mechanism,
+        node_count=6,
+        hidden_count=0,
+        sample_count=sample_count,
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+    )
+
+
+@pytest.mark.parametrize(
+    "learner, mechanism, holds",
+    [
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z, Mechanism.LINEAR_GAUSSIAN, True),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z, Mechanism.NONLINEAR_ADDITIVE, False),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z, Mechanism.NOISY_OR, False),
+        (
+            BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION,
+            Mechanism.LINEAR_NON_GAUSSIAN,
+            False,
+        ),
+        (BenchmarkLearner.PETER_CLARK_KERNEL, Mechanism.NONLINEAR_ADDITIVE, True),
+        (
+            BenchmarkLearner.PETER_CLARK_RANDOMIZED_KERNEL,
+            Mechanism.LINEAR_NON_GAUSSIAN,
+            True,
+        ),
+        (BenchmarkLearner.PETER_CLARK_KERNEL, Mechanism.CATEGORICAL, False),
+    ],
+)
+def test_learners_on_numbers_assume_the_mechanisms_their_test_or_score_covers(
+    learner: BenchmarkLearner, mechanism: Mechanism, holds: bool
+):
+    assert (
+        learner.assumptions_hold(specification=dataset_of(mechanism=mechanism)) is holds
+    )
+
+
+@pytest.mark.parametrize(
+    "mechanism, runs", [(Mechanism.NOISY_OR, False), (Mechanism.LINEAR_GAUSSIAN, True)]
+)
+@pytest.mark.parametrize(
+    "learner",
+    [
+        BenchmarkLearner.PETER_CLARK_FISHER_Z,
+        BenchmarkLearner.FAST_CAUSAL_INFERENCE_RANDOMIZED_KERNEL,
+        BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION,
+    ],
+)
+def test_learners_on_numbers_run_only_on_continuous_columns(
+    learner: BenchmarkLearner, mechanism: Mechanism, runs: bool
+):
+    assert learner.supports(specification=dataset_of(mechanism=mechanism)) is runs
+
+
+@pytest.mark.parametrize("extra_rows, runs", [(0, True), (1, False)])
+def test_the_kernel_test_runs_on_at_most_its_maximum_rows(extra_rows: int, runs: bool):
+    specification = dataset_of(
+        mechanism=Mechanism.NONLINEAR_ADDITIVE,
+        sample_count=BenchmarkLearner.kernel_test_maximum_rows + extra_rows,
+    )
+
+    assert (
+        BenchmarkLearner.PETER_CLARK_KERNEL.supports(specification=specification)
+        is runs
+    )
+
+
 # %% paired tests
 
 

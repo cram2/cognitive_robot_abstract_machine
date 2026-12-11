@@ -115,3 +115,55 @@ def hidden_cause_and_effect_confounder(
             "Y": noisy_copy(cause | hidden, 0.1, random_state),
         }
     )
+
+
+# %% continuous columns
+
+
+def linear_gaussian_collider(row_count: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → C ← B, C the sum of A and B plus Gaussian noise.
+    """
+    random_state = np.random.default_rng(seed)
+    first = random_state.standard_normal(row_count)
+    second = random_state.standard_normal(row_count)
+    return pd.DataFrame(
+        {
+            "A": first,
+            "B": second,
+            "C": first + second + 0.5 * random_state.standard_normal(row_count),
+        }
+    )
+
+
+def linear_gaussian_fork(row_count: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of X ← S → Y, each child its parent, or its negation, plus noise.
+    """
+    random_state = np.random.default_rng(seed)
+    source = random_state.standard_normal(row_count)
+    return pd.DataFrame(
+        {
+            "S": source,
+            "X": source + 0.5 * random_state.standard_normal(row_count),
+            "Y": -source + 0.5 * random_state.standard_normal(row_count),
+        }
+    )
+
+
+def nonlinear_collider(row_count: int = 300, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → C ← B, C the sum of a sine of A and a square of B plus noise.
+    """
+    random_state = np.random.default_rng(seed)
+    first = random_state.uniform(-3, 3, row_count)
+    second = random_state.uniform(-2, 2, row_count)
+    return pd.DataFrame(
+        {
+            "A": first,
+            "B": second,
+            "C": np.sin(first)
+            + second**2
+            + 0.3 * random_state.standard_normal(row_count),
+        }
+    )

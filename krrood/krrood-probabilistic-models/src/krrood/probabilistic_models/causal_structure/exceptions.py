@@ -187,6 +187,28 @@ class TooFewVariablesToScore(ProbabilisticModelException):
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
 
 
+@dataclass(kw_only=True)
+class NonNumericColumns(ProbabilisticModelException):
+    """
+    Raised when a learner whose test or score needs numbers is given columns that hold
+    none.
+    """
+
+    column_names: list[str]
+    """
+    The names of the columns that hold no numbers.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The test or score needs numeric columns, but "
+            f"{', '.join(self.column_names)} hold none."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Encode those columns as numbers, or choose a test or score on levels."
+
+
 class EdgeConstraintViolationKind(StrEnum):
     """
     How a graph learned without the required and forbidden edges can break them, the
