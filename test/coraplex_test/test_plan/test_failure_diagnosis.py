@@ -36,12 +36,14 @@ from coraplex.plans.plan_transformation import (
     SequentialInsertion,
 )
 from coraplex.robot_plans.actions.base import Action, SequentialAction
+from coraplex.robot_plans.actions.composite.tool_based import PouringAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import PickUpAction
 from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.mixins import HasVariablePoses
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveManipulatorAction,
+    MoveTorsoAction,
     ParkArmsAction,
     SetGripperAction,
 )
@@ -64,11 +66,15 @@ from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList
 from krrood.entity_query_language.factories import a, variable_from
 from krrood_spatial_math.spatial_types import Pose3Dimensional, Vector3Dimensional
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
-from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.datastructures.definitions import GripperState, TorsoState
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.robots.tracy import Tracy, TracyJoint
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
+from semantic_digital_twin.robots.pr2 import PR2
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Milk,
+    PouringCup,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import PositionLimitSide
@@ -77,6 +83,7 @@ from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 from .test_failure_recovery import GraspFailingItsFirstRuns
+from ..test_tool_based_actions import _add_box_body, _attach_box_to_gripper
 from coraplex.plans.executors import (
     KinematicallySimulatedPlanExecutor,
     PhysicallySimulatedPlanExecutor,
@@ -90,6 +97,7 @@ from ...plan_running import (
     statechart_of,
     world_of,
 )
+from ...dataset.pouring_out_of_reach import PouringBodySize, PouringOutOfReach
 from ...dataset.wound_up_wrist import ShortWrist, WristWinding
 from ...pytest_environment import runs_in_continuous_integration
 
@@ -1017,6 +1025,95 @@ def test_only_a_revolute_joint_whose_range_spans_a_full_turn_is_unwound(
         )
         == []
     )
+
+
+# %% a pour stalls out of reach of where its run found the robot
+
+
+def pouring_out_of_reach(
+    world: World, robot: PR2
+) -> tuple[Sequence, MoveTorsoAction, ParkArmsAction]:
+    """
+    :return: A plan that parks the arms, raises the torso, drives the base too far back
+        from a bowl and pours into it from a cup held in the right gripper, with its
+        torso and park steps.
+    """
+    bowl = _add_box_body(
+        world,
+        "bowl",
+        (
+            PouringBodySize.BOWL_WIDTH.value,
+            PouringBodySize.BOWL_WIDTH.value,
+            PouringBodySize.BOWL_DEPTH.value,
+        ),
+        (
+            PouringOutOfReach.BOWL_X.value,
+            PouringOutOfReach.BOWL_Y.value,
+            PouringOutOfReach.BOWL_HEIGHT.value,
+        ),
+    )
+    cup = _attach_box_to_gripper(
+        world,
+        robot,
+        "cup",
+        (
+            PouringBodySize.CUP_WIDTH.value,
+            PouringBodySize.CUP_WIDTH.value,
+            PouringBodySize.CUP_HEIGHT.value,
+        ),
+        PouringBodySize.CUP_BELOW_TOOL_FRAME.value,
+    )
+    park = ParkArmsAction(arms=robot.all_arms)
+    torso = MoveTorsoAction(torso_state=TorsoState.HIGH)
+    plan = Sequence(
+        nodes=[
+            park,
+            torso,
+            NavigateAction(
+                planar_goal_pose=Pose2Dimensional.from_xy_yaw(
+                    x=PouringOutOfReach.BASE_X.value,
+                    y=PouringOutOfReach.BOWL_Y.value,
+                    reference_frame=world.root,
+                )
+            ),
+            PouringAction(
+                target_container=bowl,
+                source_container=PouringCup(root=cup),
+                arm=robot.right_arm,
+            ),
+        ]
+    )
+    return plan, torso, park
+
+
+def test_a_pour_stalled_out_of_reach_is_not_blamed_on_the_steps_that_moved_its_joints(
+    pr2_apartment_context,
+) -> None:
+    """
+    The pour stalls with the torso and the elbow at their upper limits, which the torso
+    and park steps moved them towards. The pour holds the base where it was left, too
+    far back, so retried with those joints where they were before, and the base still
+    held, it stalls again and neither step is blamed.
+    """
+    world, robot, extensions = pr2_apartment_context
+    plan, torso, park = pouring_out_of_reach(world=world, robot=robot)
+
+    statechart, failure = run_until_it_fails(plan, extensions, MotionMadeNoProgress)
+    diagnoses = FailureDiagnoser.from_statechart(
+        statechart=statechart
+    ).diagnose_failure(failure=failure)
+    report("pour out of reach of where its run found the robot", diagnoses)
+
+    assert [
+        (type(diagnosis), diagnosis.counterfactual, causing_actions(diagnosis))
+        for diagnosis in diagnoses
+    ] == [
+        (
+            TaskStalled,
+            StallCounterfactual.STILL_STALLED_FROM_EARLIER_POSITIONS,
+            [],
+        )
+    ]
 
 
 # %% a task retried without its action keeps the goal the action set

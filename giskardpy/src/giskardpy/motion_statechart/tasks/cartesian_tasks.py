@@ -10,12 +10,13 @@ from dataclasses import field, dataclass
 from functools import cached_property
 
 import numpy as np
+from typing_extensions import Self
 
 import krrood.symbolic_math.symbolic_math as sm
 from cramph.composites import Parallel
 from cramph.data_types import ObservationStateValue
 from giskardpy.ticked_node import GiskardTickedNode
-from cramph.node import StatechartNode
+from cramph.node import NodeRebuild, StatechartNode
 from cramph.world_access import WorldAccess
 from giskardpy.motion_statechart.forward_kinematics_binding import (
     ForwardKinematicsBinding,
@@ -732,13 +733,34 @@ class CartesianPose(
     The position and the orientation task, followed by the nodes this goal was handed.
     """
 
+    handed_nodes: list[StatechartNode] = field(
+        default_factory=list, init=False, repr=False
+    )
+    """
+    The nodes this goal was handed before it joined a statechart, which run beside its
+    position and orientation task.
+    """
+
     def expand(self) -> None:
         """
         Create the position and the orientation task, before the nodes this goal was
         handed.
         """
+        self.handed_nodes = list(self.nodes)
         for position, task in enumerate(self.create_tasks()):
             self._insert_at(position=position, node=task)
+
+    def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
+        """
+        Differs from :meth:`~cramph.composites.Parallel.rebuilt_by` in also handing the
+        goal built anew the nodes this goal was handed, built anew.
+        """
+        rebuilt = super().rebuilt_by(rebuild=rebuild)
+        if rebuilt is None:
+            return None
+        for node in rebuild.rebuilt_children(owner=self, children=self.handed_nodes):
+            rebuilt.add_node(node=node)
+        return rebuilt
 
     def create_tasks(self) -> list[MotionStatechartNode]:
         """
