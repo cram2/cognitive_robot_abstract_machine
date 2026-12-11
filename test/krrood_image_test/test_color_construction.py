@@ -120,15 +120,13 @@ def test_linear_factory_keeps_the_opacity() -> None:
     assert color.opacity == 0.3
 
 
-@pytest.mark.parametrize(
-    "red, green, blue", [(0.2, 0.5, 0.9), (0.001, 0.002, 0.003)]
-)
+@pytest.mark.parametrize("red, green, blue", [(0.2, 0.5, 0.9), (0.001, 0.002, 0.003)])
 def test_linear_channels_survive_encoding_and_decoding(
     red: float, green: float, blue: float
 ) -> None:
     """
-    Decoding a color made from linear light gives that light back, on the straight
-    line of the standard for dark channels as well as on its curve.
+    Decoding a color made from linear light gives that light back, on the straight line
+    of the standard for dark channels as well as on its curve.
     """
     color = Color.from_linear_red_green_blue(red=red, green=green, blue=blue)
 
