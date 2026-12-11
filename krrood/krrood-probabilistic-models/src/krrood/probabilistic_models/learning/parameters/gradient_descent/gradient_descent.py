@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 import tqdm
 import array_api_compat
 from array_api_compat import array_namespace
-from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
@@ -45,18 +44,18 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
 # %% losses
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
     """
     A scalar loss of the circuit rooted at a layer, computed on any array backend.
     """
 
     @abstractmethod
-    @called_positionally
     def evaluate(
         self,
+        *,
         layer: LayerType,
-        *arguments: BackendArray,
+        arguments: tuple[BackendArray, ...],
         dropped_nodes: DroppedNodes | None = None,
     ) -> BackendArray:
         """
@@ -90,20 +89,20 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
         return dropped_nodes.new_query_cache(root=root)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AverageNegativeLogLikelihood(Loss[LayerType]):
     """
     The negative average log-likelihood of the data under the nodes of the root.
     """
 
-    @called_positionally
     def evaluate(
         self,
-        layer: LayerType,
-        data: BackendArray,
         *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
         dropped_nodes: DroppedNodes | None = None,
     ) -> BackendArray:
+        [data] = arguments
         log_likelihoods = layer.log_likelihood_of_nodes(
             events=data,
             cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
@@ -153,14 +152,14 @@ class CrossEntropy(Loss[LayerType]):
         """
         return (self.predicted_column,)
 
-    @called_positionally
     def evaluate(
         self,
-        layer: LayerType,
-        data: BackendArray,
         *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
         dropped_nodes: DroppedNodes | None = None,
     ) -> BackendArray:
+        [data] = arguments
         log_likelihoods = layer.log_likelihood_of_nodes(
             events=data,
             cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
@@ -275,7 +274,9 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
                 observed_columns=self.loss.observed_columns,
             )
         )
-        return self.loss.evaluate(root, *arguments, dropped_nodes=dropped_nodes)
+        return self.loss.evaluate(
+            layer=root, arguments=arguments, dropped_nodes=dropped_nodes
+        )
 
     def copied_learning_rate_plateau(self) -> LearningRatePlateau | None:
         """

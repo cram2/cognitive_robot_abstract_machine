@@ -206,8 +206,10 @@ def test_the_loss_of_softened_rows_is_their_likelihood_under_the_softened_table(
     keep = softening.keep_probability
     softened = keep * probabilities + (1 - keep) * (1 - probabilities) / 2
     loss = RegularizedNegativeLogLikelihood(data_softening=softening).evaluate(
-        letter_layer(namespace=differentiable_backend, probabilities=probabilities),
-        differentiable_backend.asarray(rows),
+        layer=letter_layer(
+            namespace=differentiable_backend, probabilities=probabilities
+        ),
+        arguments=(differentiable_backend.asarray(rows),),
     )
     np.testing.assert_allclose(
         float(loss), -np.mean(np.log(softened[0, rows[:, 0].astype(int)])), rtol=1e-12

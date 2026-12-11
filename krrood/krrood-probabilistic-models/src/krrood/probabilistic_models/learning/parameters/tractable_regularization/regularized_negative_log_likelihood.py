@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 from array_api_compat import array_namespace
 
-from krrood.patterns.called_positionally import called_positionally
 
 from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning import (
     LayerType,
@@ -63,12 +62,11 @@ class RegularizedNegativeLogLikelihood(AverageNegativeLogLikelihood[LayerType]):
         if self.entropy_strength < 0:
             raise NegativeEntropyStrengthError(strength=self.entropy_strength)
 
-    @called_positionally
     def evaluate(
         self,
-        layer: LayerType,
-        data: BackendArray,
         *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
         dropped_nodes: DroppedNodes | None = None,
     ) -> BackendArray:
         """
@@ -80,7 +78,9 @@ class RegularizedNegativeLogLikelihood(AverageNegativeLogLikelihood[LayerType]):
             if self.data_softening is None
             else self.data_softening.softened_root(root=layer)
         )
-        loss = super().evaluate(softened, data, dropped_nodes=dropped_nodes)
+        loss = super().evaluate(
+            layer=softened, arguments=arguments, dropped_nodes=dropped_nodes
+        )
         if self.entropy_strength == 0:
             return loss
         root_entropies = NodeEntropies.from_root(root=layer).by_layer[layer]
