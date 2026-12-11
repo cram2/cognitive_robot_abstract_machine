@@ -75,14 +75,16 @@ class JaxRandomNumberStream(RandomNumberStream):
     The key every draw is derived from.
     """
 
-    draws: int = 0
+    number_of_draws: int = 0
     """
     The number of draws so far, which tells every draw's key apart.
     """
 
     def draw_uniform(self, *, shape: tuple[int, ...]) -> jax.Array:
-        self.draws += 1
-        return jax.random.uniform(jax.random.fold_in(self.key, self.draws), shape)
+        self.number_of_draws += 1
+        return jax.random.uniform(
+            jax.random.fold_in(self.key, self.number_of_draws), shape
+        )
 
 
 # %% gradient descent
