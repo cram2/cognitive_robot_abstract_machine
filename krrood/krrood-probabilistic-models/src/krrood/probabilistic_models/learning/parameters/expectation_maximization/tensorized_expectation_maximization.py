@@ -499,23 +499,51 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
         :param statistics_average: The running average before the update, ``None``
             without :attr:`statistics_momentum`.
         :return: The updated parameter arrays, the weights regularized if
-            :attr:`entropy_regularization` is set, and the running average.
+            :attr:`entropy_regularization` is set, and the running average, stated
+            with the updated parameters.
         """
-        if self.statistics_momentum is not None:
-            statistics_average = self.statistics_momentum.averaged(
-                average=statistics_average, statistics=statistics, rows=rows
+        if self.statistics_momentum is None:
+            return ParameterUpdate(
+                parameters=self.maximized_circuit_parameters(
+                    parameters=parameters, statistics=statistics, rows=rows
+                ),
+                statistics_average=None,
             )
-            statistics = [
+        statistics_average = self.statistics_momentum.averaged(
+            average=statistics_average, statistics=statistics, rows=rows
+        )
+        updated_parameters = self.maximized_circuit_parameters(
+            parameters=parameters,
+            statistics=[
                 per_row.scaled(factor=rows)
                 for per_row in self.statistics_momentum.bias_corrected(
                     average=statistics_average
                 )
-            ]
+            ],
+            rows=rows,
+        )
+        updated_root = self.layer.copy_with_circuit_parameters(
+            parameters=updated_parameters
+        )
         return ParameterUpdate(
-            parameters=self.maximized_circuit_parameters(
-                parameters=parameters, statistics=statistics, rows=rows
+            parameters=updated_parameters,
+            statistics_average=StatisticsAverage(
+                statistics=[
+                    layer_maximization.recentered_statistics(
+                        statistics=layer_statistics, updated_layer=updated_layer
+                    )
+                    for layer_maximization, layer_statistics, updated_layer in zip(
+                        self.layer_maximizations(
+                            root=self.layer.copy_with_circuit_parameters(
+                                parameters=parameters
+                            )
+                        ),
+                        statistics_average.statistics,
+                        self.learned_layers(root=updated_root),
+                    )
+                ],
+                updates=statistics_average.updates,
             ),
-            statistics_average=statistics_average,
         )
 
     def maximized_circuit_parameters(

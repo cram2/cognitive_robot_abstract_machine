@@ -60,10 +60,6 @@ class TorchExpectationMaximization(
         parameters: list[torch.Tensor],
         log_likelihood: Callable[..., torch.Tensor],
     ) -> LogLikelihoodStatistics:
-        """
-        One autograd pass, also inside :func:`torch.no_grad`, see
-        :meth:`TensorizedExpectationMaximization.statistics_of_log_likelihood`.
-        """
         with torch.enable_grad():
             differentiated = [
                 parameter.detach().requires_grad_() for parameter in parameters

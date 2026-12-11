@@ -49,6 +49,7 @@ from krrood.probabilistic_models.learning.structure.region_graph.region_graph im
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization import (
     EdgeCounts,
+    GaussianStatistics,
     StateCounts,
     SufficientStatistics,
 )
@@ -618,11 +619,10 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
     random_sum_product_network, differentiable_backend
 ):
     """
-    One update scaled by the relative flow gives every sum and table the normalized
-    blend of one minus the step size times its top-down statistics and the step size
-    times its flows per row (:cite:`liu2025rethinking`, equation 10), and moves the mean
-    and second moment of every Gaussian ``a f / (a f + (1 - a) t)`` of the way to those
-    of a full update, for flow ``f`` per row, top-down probability ``t``, step size ``a``.
+    One update by relative flow gives every sum and table the normalized blend of
+    ``1 - a`` times its top-down statistics and ``a`` times its flows per row (equation
+    10 of :cite:`liu2025rethinking`), and moves every Gaussian ``a f / (a f + (1 - a) t)``
+    of the way to a full update, for flow ``f``, top-down probability ``t``, step ``a``.
     """
     case = random_sum_product_network
     step_size = 0.4
@@ -712,7 +712,7 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
 # %% momentum
 
 
-def edge_counts_of(*values: float) -> EdgeCounts:
+def edge_counts(*values: float) -> EdgeCounts:
     """
     :param values: Counts of edges.
     :return: Edge counts with these values.
@@ -727,10 +727,10 @@ def test_the_momentum_of_the_statistics_is_a_bias_corrected_average_per_row():
     one update, it is the statistics per row of that update alone.
     """
     momentum = StatisticsMomentum(momentum=0.8)
-    first, second = edge_counts_of(2.0, 6.0), edge_counts_of(9.0, 3.0)
+    first, second = edge_counts(2.0, 6.0), edge_counts(9.0, 3.0)
     first_rows, second_rows = 8.0, 12.0
     average = StatisticsAverage(
-        statistics=[edge_counts_of(0.0, 0.0)], updates=np.zeros(())
+        statistics=[edge_counts(0.0, 0.0)], updates=np.zeros(())
     )
 
     after_first = momentum.averaged(
@@ -745,8 +745,11 @@ def test_the_momentum_of_the_statistics_is_a_bias_corrected_average_per_row():
     np.testing.assert_allclose(first_estimate.counts, first.counts / first_rows)
     np.testing.assert_allclose(
         second_estimate.counts,
-        (0.8 * 0.2 * first.counts / first_rows + 0.2 * second.counts / second_rows)
-        / (1 - 0.8**2),
+        (
+            momentum.momentum * (1 - momentum.momentum) * first.counts / first_rows
+            + (1 - momentum.momentum) * second.counts / second_rows
+        )
+        / (1 - momentum.momentum**2),
     )
     assert float(after_second.updates) == 2.0
 
@@ -761,7 +764,7 @@ def test_a_momentum_outside_of_zero_to_one_raises(momentum):
         StatisticsMomentum(momentum=momentum)
 
 
-def statistics_average_of(training: Any) -> StatisticsAverage:
+def kept_statistics_average(training: Any) -> StatisticsAverage:
     """
     :param training: A training by tensorized expectation maximization with momentum.
     :return: Its running average of the statistics.
@@ -771,6 +774,48 @@ def statistics_average_of(training: Any) -> StatisticsAverage:
     return training.statistics_average
 
 
+def moments_about_zero(
+    *, statistics: SufficientStatistics, layer: Layer
+) -> list[np.ndarray]:
+    """
+    :param statistics: The statistics of a learned layer.
+    :param layer: The layer at the parameters the statistics are centered on.
+    :return: The arrays of the statistics, those of a Gaussian layer as the node counts
+        and the weighted sums of the values and of their squares, which no location
+        changes.
+    """
+    arrays = [HasParameterArrays.host_copy(array) for array in statistics.arrays]
+    if not isinstance(statistics, GaussianStatistics):
+        return arrays
+    counts, centered_sums, centered_squared_sums = arrays
+    location = HasParameterArrays.host_copy(layer.location)
+    return [
+        counts,
+        centered_sums + counts * location,
+        centered_squared_sums + 2 * location * centered_sums + counts * location**2,
+    ]
+
+
+def moments_about_zero_of_every_layer(
+    *, statistics: list[SufficientStatistics], training: Any
+) -> list[list[np.ndarray]]:
+    """
+    :param statistics: The statistics of every learned layer.
+    :param training: The training at the parameters they are centered on.
+    :return: :func:`moments_about_zero` of every learned layer.
+    """
+    return [
+        moments_about_zero(statistics=layer_statistics, layer=layer)
+        for layer_statistics, layer in zip(
+            statistics,
+            TensorizedExpectationMaximization.learned_layers(
+                root=training.trained_root()
+            ),
+            strict=True,
+        )
+    ]
+
+
 @pytest.mark.parametrize(
     "random_sum_product_network", [VariableKinds.MIXED], indirect=True
 )
@@ -778,8 +823,9 @@ def test_every_update_adds_its_statistics_per_row_to_the_running_average(
     random_sum_product_network, differentiable_backend
 ):
     """
-    Over two updates on batches of different sizes, the training keeps the running
-    average that the momentum computes from the statistics and rows of each update.
+    Over two updates on batches of different sizes, the training keeps the exponential
+    moving average of the statistics per row of each update, the moments of every
+    Gaussian about zero, so that no move of its location shifts them.
     """
     case = random_sum_product_network
     momentum = StatisticsMomentum(momentum=0.7)
@@ -794,39 +840,42 @@ def test_every_update_adds_its_statistics_per_row_to_the_running_average(
         namespace=differentiable_backend,
         statistics_momentum=momentum,
     ).start_training(arguments=(data,), mini_batches=MiniBatches())
-    expected = StatisticsAverage(
-        statistics=[
-            statistics.scaled(factor=0.0)
-            for statistics in training.accumulated_statistics
-        ],
-        updates=np.zeros(()),
-    )
+    expected = [
+        [np.zeros_like(array) for array in layer_arrays]
+        for layer_arrays in moments_about_zero_of_every_layer(
+            statistics=training.accumulated_statistics, training=training
+        )
+    ]
 
     for batch in (data[:16], data[16:]):
         training.accumulate_statistics(batch=(batch,))
-        expected = momentum.averaged(
-            average=expected,
-            statistics=[
-                statistics.scaled(factor=1.0)
-                for statistics in training.accumulated_statistics
-            ],
-            rows=batch.shape[0],
+        counted = moments_about_zero_of_every_layer(
+            statistics=training.accumulated_statistics, training=training
         )
+        expected = [
+            [
+                momentum.momentum * averaged
+                + (1 - momentum.momentum) * added / batch.shape[0]
+                for averaged, added in zip(averaged_arrays, added_arrays)
+            ]
+            for averaged_arrays, added_arrays in zip(expected, counted)
+        ]
         training.update_parameters()
 
-    kept = statistics_average_of(training)
+    kept = kept_statistics_average(training)
     assert float(kept.updates) == 2.0
-    for kept_statistics, expected_statistics in zip(
-        kept.statistics, expected.statistics, strict=True
+    for kept_arrays, expected_arrays in zip(
+        moments_about_zero_of_every_layer(
+            statistics=kept.statistics, training=training
+        ),
+        expected,
+        strict=True,
     ):
         for kept_array, expected_array in zip(
-            kept_statistics.arrays, expected_statistics.arrays, strict=True
+            kept_arrays, expected_arrays, strict=True
         ):
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(kept_array),
-                HasParameterArrays.host_copy(expected_array),
-                rtol=1e-10,
-                atol=1e-13,
+                kept_array, expected_array, rtol=1e-10, atol=1e-12
             )
 
 
