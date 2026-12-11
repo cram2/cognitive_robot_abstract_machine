@@ -74,10 +74,35 @@ def fitted_circuit(
     circuit = StructuredDeterministicCircuit.from_chow_liu_tree(
         tree=chow_liu_tree(bits=bits), variables=bits.variables
     )
-    strudel.fitted_flows(
-        circuit=circuit, states=strudel.states_of_rows(data=bits.rows())
+    fit(
+        circuit=circuit,
+        strudel=strudel,
+        states=strudel.states_of_rows(data=bits.rows()),
     )
     return circuit
+
+
+def fit(
+    *,
+    circuit: StructuredDeterministicCircuit,
+    strudel: Strudel,
+    states: np.ndarray,
+) -> None:
+    """
+    Estimate the parameters of the circuit from rows with the learner's pseudocount.
+    """
+    circuit.estimate_parameters(
+        flows=circuit.flows(states=states), pseudocount=strudel.pseudocount
+    )
+
+
+def mean_log_likelihood(
+    *, circuit: StructuredDeterministicCircuit, states: np.ndarray
+) -> float:
+    """
+    :return: The mean log-likelihood of the rows under the circuit.
+    """
+    return circuit.flows(states=states).log_likelihood() / len(states)
 
 
 def layered(*, circuit: StructuredDeterministicCircuit) -> LayeredProbabilisticCircuit:
@@ -176,7 +201,7 @@ def test_circuit_of_the_chow_liu_tree_has_its_maximum_likelihood(bits):
         conditional = joint / joint.sum(axis=1, keepdims=True)
         expected += np.log(conditional[states[:, parent], states[:, column]])
 
-    assert Strudel.mean_log_likelihood(circuit=circuit, states=states) == pytest.approx(
+    assert mean_log_likelihood(circuit=circuit, states=states) == pytest.approx(
         expected.mean()
     )
 
@@ -238,7 +263,7 @@ def test_split_keeps_the_circuit_valid_and_deterministic(strudel, bits):
     circuit.split(
         edge=edge, column=circuit.split_variables(edge=edge)[-1], copy_depth=1
     )
-    strudel.fitted_flows(circuit=circuit, states=states)
+    fit(circuit=circuit, strudel=strudel, states=states)
 
     assert_valid_deterministic_circuit(circuit=layered(circuit=circuit), bits=bits)
 
@@ -270,7 +295,7 @@ def test_split_does_not_lower_the_maximum_likelihood(bits):
     strudel = Strudel(variables=bits.variables, pseudocount=0.0)
     states = strudel.states_of_rows(data=bits.rows())
     circuit = fitted_circuit(strudel=strudel, bits=bits)
-    before = Strudel.mean_log_likelihood(circuit=circuit, states=states)
+    before = mean_log_likelihood(circuit=circuit, states=states)
     edge = Strudel.edge_with_most_flow(
         circuit=circuit, flows=circuit.flows(states=states)
     )
@@ -278,9 +303,9 @@ def test_split_does_not_lower_the_maximum_likelihood(bits):
     circuit.split(
         edge=edge, column=circuit.split_variables(edge=edge)[-1], copy_depth=1
     )
-    strudel.fitted_flows(circuit=circuit, states=states)
+    fit(circuit=circuit, strudel=strudel, states=states)
 
-    assert Strudel.mean_log_likelihood(circuit=circuit, states=states) >= before - 1e-9
+    assert mean_log_likelihood(circuit=circuit, states=states) >= before - 1e-9
 
 
 def test_variables_fixed_by_the_child_are_not_split_on(strudel, bits):

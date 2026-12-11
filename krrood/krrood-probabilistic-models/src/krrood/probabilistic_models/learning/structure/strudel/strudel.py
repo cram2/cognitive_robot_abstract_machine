@@ -108,14 +108,18 @@ class CubeSupport:
             },
         )
 
-    def contains(self, *, states: npt.NDArray[np.int64]) -> npt.NDArray[np.bool_]:
+    def contains(
+        self, *, states_by_column: npt.NDArray[np.int64], rows: npt.NDArray[np.int64]
+    ) -> npt.NDArray[np.bool_]:
         """
-        :param states: The state of every variable in every row, by column.
-        :return: Whether each row lies in the support.
+        :param states_by_column: The state of every variable in every row, one row of
+            the array per column of the data.
+        :param rows: The rows to test.
+        :return: Whether each of the rows lies in the support.
         """
-        result = np.ones(len(states), dtype=bool)
+        result = np.ones(len(rows), dtype=bool)
         for column, allowed in self.allowed_states.items():
-            result &= allowed[states[:, column]]
+            result &= allowed.take(states_by_column[column].take(rows))
         return result
 
     def allows(self, *, column: int, state: int) -> bool:
@@ -170,6 +174,19 @@ class Flows:
     """
     The rows that flow through every edge of a sum unit.
     """
+
+    def restricted_to_rows(self, *, start: int, stop: int) -> Flows:
+        """
+        :param start: The first row to keep.
+        :param stop: The row after the last row to keep.
+        :return: The flows of the rows from start to stop, numbered from zero.
+        """
+        return Flows(
+            rows_of_edges={
+                edge: rows[(rows >= start) & (rows < stop)] - start
+                for edge, rows in self.rows_of_edges.items()
+            }
+        )
 
     def log_likelihood(self) -> float:
         """
@@ -329,25 +346,56 @@ class StructuredDeterministicCircuit:
             entering at the root.
         """
         graph = self.circuit.graph
+        states_by_column = np.ascontiguousarray(states.T)
         rows_entering: dict[int, list[npt.NDArray[np.int64]]] = {
             self.circuit.root.index: [np.arange(len(states))]
         }
         rows_of_edges = {}
         for index in rx.topological_sort(graph):
             unit = graph[index]
-            rows = np.concatenate(rows_entering.pop(index))
             if unit.is_leaf:
                 continue
-            for child in unit.subcircuits:
+            parts = rows_entering.pop(index)
+            rows = parts[0] if len(parts) == 1 else np.concatenate(parts)
+            children = unit.subcircuits
+            rows_of_children = (
+                self.rows_of_children(
+                    children=children, states_by_column=states_by_column, rows=rows
+                )
+                if isinstance(unit, SumUnit)
+                else [rows] * len(children)
+            )
+            for child, child_rows in zip(children, rows_of_children):
                 if isinstance(unit, SumUnit):
-                    child_rows = rows[
-                        self.supports[child.index].contains(states=states[rows])
-                    ]
                     rows_of_edges[SumEdge(sum_unit=unit, child=child)] = child_rows
-                else:
-                    child_rows = rows
-                rows_entering.setdefault(child.index, []).append(child_rows)
+                if not child.is_leaf:
+                    rows_entering.setdefault(child.index, []).append(child_rows)
         return Flows(rows_of_edges=rows_of_edges)
+
+    def rows_of_children(
+        self,
+        *,
+        children: list[Unit],
+        states_by_column: npt.NDArray[np.int64],
+        rows: npt.NDArray[np.int64],
+    ) -> list[npt.NDArray[np.int64]]:
+        """
+        :param children: The children of a sum unit.
+        :param states_by_column: The state of every variable in every row, one row of
+            the array per column of the data.
+        :param rows: Rows in the support of the sum unit.
+        :return: The rows in the support of every child; the children partition the
+            support of the sum unit, so the last child holds every row left.
+        """
+        result = []
+        remaining = rows
+        for child in children[:-1]:
+            inside = self.supports[child.index].contains(
+                states_by_column=states_by_column, rows=remaining
+            )
+            result.append(remaining[inside])
+            remaining = remaining[~inside]
+        return result + [remaining]
 
     def estimate_parameters(self, *, flows: Flows, pseudocount: float) -> None:
         """
@@ -681,9 +729,9 @@ class Strudel:
         result = StructuredDeterministicCircuit.from_chow_liu_tree(
             tree=tree, variables=self.variables
         )
-        flows = self.fitted_flows(circuit=result, states=states)
-        scores.append(
-            self.mean_log_likelihood(circuit=result, states=validation_states)
+        every_state = np.concatenate([states, validation_states])
+        flows = self.fitted_flows(
+            circuit=result, states=every_state, training_rows=len(states), scores=scores
         )
         for _ in range(maximum_splits):
             if (
@@ -702,36 +750,43 @@ class Strudel:
                 ),
                 copy_depth=self.copy_depth,
             )
-            flows = self.fitted_flows(circuit=result, states=states)
-            scores.append(
-                self.mean_log_likelihood(circuit=result, states=validation_states)
+            flows = self.fitted_flows(
+                circuit=result,
+                states=every_state,
+                training_rows=len(states),
+                scores=scores,
             )
         return result
 
     def fitted_flows(
-        self, *, circuit: StructuredDeterministicCircuit, states: npt.NDArray[np.int64]
+        self,
+        *,
+        circuit: StructuredDeterministicCircuit,
+        states: npt.NDArray[np.int64],
+        training_rows: int,
+        scores: list[float],
     ) -> Flows:
         """
-        Estimate the parameters of the circuit from the training rows.
+        Estimate the parameters of the circuit from the training rows and score it on
+        the validation rows.
 
         :param circuit: The circuit.
-        :param states: The states of the training rows.
+        :param states: The states of the training rows followed by the validation rows.
+        :param training_rows: The number of training rows.
+        :param scores: Extended by the mean log-likelihood of the validation rows.
         :return: The flows of the training rows the parameters were estimated from.
         """
         flows = circuit.flows(states=states)
-        circuit.estimate_parameters(flows=flows, pseudocount=self.pseudocount)
-        return flows
-
-    @staticmethod
-    def mean_log_likelihood(
-        *, circuit: StructuredDeterministicCircuit, states: npt.NDArray[np.int64]
-    ) -> float:
-        """
-        :param circuit: The circuit.
-        :param states: The states of rows.
-        :return: The mean log-likelihood of the rows under the circuit.
-        """
-        return circuit.flows(states=states).log_likelihood() / len(states)
+        training = flows.restricted_to_rows(start=0, stop=training_rows)
+        circuit.estimate_parameters(flows=training, pseudocount=self.pseudocount)
+        validation_rows = len(states) - training_rows
+        scores.append(
+            flows.restricted_to_rows(
+                start=training_rows, stop=len(states)
+            ).log_likelihood()
+            / validation_rows
+        )
+        return training
 
     @staticmethod
     def edge_with_most_flow(
@@ -744,14 +799,13 @@ class Strudel:
             has a variable to split on, the first in topological order among several;
             ``None`` if no edge has one.
         """
-        candidates = [
-            (len(rows), edge)
-            for edge, rows in flows.rows_of_edges.items()
-            if circuit.split_variables(edge=edge)
-        ]
-        if not candidates:
-            return None
-        return max(candidates, key=lambda candidate: candidate[0])[1]
+        by_descending_flow = sorted(
+            flows.rows_of_edges, key=lambda edge: -len(flows.rows_of_edges[edge])
+        )
+        return next(
+            (edge for edge in by_descending_flow if circuit.split_variables(edge=edge)),
+            None,
+        )
 
     @staticmethod
     def most_dependent_variable(
