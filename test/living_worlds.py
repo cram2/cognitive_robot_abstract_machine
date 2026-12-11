@@ -8,6 +8,8 @@ that was running when it was created turns that total into the list of tests to 
 
 from __future__ import annotations
 
+from krrood.patterns.called_positionally import called_positionally
+
 import gc
 import weakref
 from collections import Counter
@@ -194,6 +196,7 @@ class LivingWorlds:
         self.creation_of_the_type = creation
         self.world_type.__new__ = self.create_and_record
 
+    @called_positionally
     def create_and_record(
         self, world_type: type, *arguments: Any, **keyword_arguments: Any
     ) -> Any:

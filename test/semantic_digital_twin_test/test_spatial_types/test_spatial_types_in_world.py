@@ -63,7 +63,7 @@ def tilted_world() -> World:
 
 
 class TestPoint2DimensionalFromPoint3InWorld:
-    def test_transforms_into_another_plane_frame(self, rotated_mini_world: World):
+    def test_transforms_into_another_plane_frame(self, *, rotated_mini_world: World):
         root, tip = rotated_mini_world.root, rotated_mini_world.bodies[1]
         point = Point3Dimensional(1.0, 0.0, 2.0, reference_frame=tip)
 
@@ -80,7 +80,7 @@ class TestPoint2DimensionalFromPoint3InWorld:
 
 
 class TestPoint2DimensionalFromPoseInWorld:
-    def test_transforms_into_another_plane_frame(self, rotated_mini_world: World):
+    def test_transforms_into_another_plane_frame(self, *, rotated_mini_world: World):
         root, tip = rotated_mini_world.root, rotated_mini_world.bodies[1]
         pose = Pose3Dimensional.from_xyz_rpy(x=1.0, z=2.0, yaw=0.3, reference_frame=tip)
 
@@ -97,7 +97,7 @@ class TestPoint2DimensionalFromPoseInWorld:
 
 
 class TestPose2DimensionalFromPoseInWorld:
-    def test_from_pose_transforms_into_another_frame(self, mini_world: World):
+    def test_from_pose_transforms_into_another_frame(self, *, mini_world: World):
         """
         Asking for another frame expresses the pose in that frame instead of attaching
         the frame to the pose's own coordinates.
