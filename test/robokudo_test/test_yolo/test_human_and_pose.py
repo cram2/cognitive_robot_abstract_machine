@@ -105,7 +105,7 @@ class PersonScene(BlackWallScene):
             for keypoint in PoseKeypoint
         ]
 
-    def person_detection(self, box: NormalizedBox) -> MockDetection:
+    def person_detection(self, *, box: NormalizedBox) -> MockDetection:
         """
         :return: A detection of the person, with its keypoints, at the given box.
         """
@@ -116,20 +116,20 @@ class PersonScene(BlackWallScene):
             keypoints=self.person_keypoints(),
         )
 
-    def person_box_in(self, image: np.ndarray) -> Rect:
+    def person_box_in(self, *, image: np.ndarray) -> Rect:
         """
         :return: The box of the person in pixels of the given image.
         """
         x1, y1, x2, y2 = self.person_box.corners_in(image=image)
         return Rect.from_corner_points(x1=x1, y1=y1, x2=x2, y2=y2)
 
-    def person_box_shrunk_by(self, fraction: float) -> Rect:
+    def person_box_shrunk_by(self, *, fraction: float) -> Rect:
         """
         :param fraction: Fraction of its width and height the box is shrunk by around
             its center.
         :return: The shrunk box of the person in color image pixels.
         """
-        box = self.person_box_in(self.color_image())
+        box = self.person_box_in(image=self.color_image())
         horizontal_margin = box.width * fraction / 2
         vertical_margin = box.height * fraction / 2
         return Rect.from_corner_points(
@@ -160,6 +160,7 @@ class PersonScene(BlackWallScene):
 
     def annotator_in_pipeline(
         self,
+        *,
         descriptor: HumanAndPoseDescriptor,
         color_to_depth_ratio: float = 1.0,
     ) -> HumanAndPoseAnnotator:
@@ -193,7 +194,7 @@ def model_loader(
     model_loader = MockModelLoader(
         model=MockDetectionModel(
             names={scene.person_class_id: scene.person_class_name},
-            detections=[scene.person_detection(scene.person_box)],
+            detections=[scene.person_detection(box=scene.person_box)],
         )
     )
     monkeypatch.setattr(
@@ -304,7 +305,7 @@ def test_construction_loads_no_model(model_loader: MockModelLoader, scene: Perso
 def test_person_becomes_human_hypothesis_classified_as_person(
     model_loader: MockModelLoader, scene: PersonScene
 ):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     status = annotator.compute()
 
@@ -347,12 +348,12 @@ def test_renamed_annotator_hypothesis_and_annotations_name_its_class(
 def test_hypothesis_region_is_person_bounding_box(
     model_loader: MockModelLoader, scene: PersonScene
 ):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 
     assert _only_hypothesis(annotator).roi.roi == (
-        scene.person_box_in(scene.color_image())
+        scene.person_box_in(image=scene.color_image())
     )
 
 
@@ -363,8 +364,8 @@ def test_each_person_is_identified_by_its_detection_index(
     Each detected person's hypothesis takes the index of its detection as its id.
     """
     second_person_box = NormalizedBox(left=0.0, top=0.0, right=0.2, bottom=0.5)
-    model_loader.model.detections.append(scene.person_detection(second_person_box))
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    model_loader.model.detections.append(scene.person_detection(box=second_person_box))
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 
@@ -381,7 +382,7 @@ def test_hypothesis_carries_two_dimensional_keypoints_in_pixels(
     The image keypoints of a hypothesis are the model's keypoints scaled to image
     pixels.
     """
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 
@@ -403,7 +404,7 @@ def test_model_predicts_with_configured_threshold(
 ):
     descriptor = scene.descriptor()
     descriptor.parameters.confidence_threshold = 0.42
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -418,7 +419,7 @@ def test_model_merges_detections_overlapping_more_than_configured(
 ):
     descriptor = scene.descriptor()
     descriptor.parameters.non_maximum_suppression_overlap = 0.3
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -438,7 +439,7 @@ def test_model_without_keypoints_raises(
             box=scene.person_box,
         )
     ]
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     with pytest.raises(NotAPoseModelException):
         annotator.compute()
@@ -449,12 +450,12 @@ def test_shrinking_narrows_hypothesis_region_around_its_center(
 ):
     descriptor = scene.descriptor()
     descriptor.parameters.shrink_bounding_box = 0.5
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
     assert _only_hypothesis(annotator).roi.roi == (
-        scene.person_box_shrunk_by(descriptor.parameters.shrink_bounding_box)
+        scene.person_box_shrunk_by(fraction=descriptor.parameters.shrink_bounding_box)
     )
 
 
@@ -464,12 +465,12 @@ def test_shrink_as_annotation_without_depth_shrinks_region(
     descriptor = scene.descriptor()
     descriptor.parameters.shrink_bounding_box = 0.5
     descriptor.parameters.shrink_as_annotation = True
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
     assert _only_hypothesis(annotator).roi.roi == (
-        scene.person_box_shrunk_by(descriptor.parameters.shrink_bounding_box)
+        scene.person_box_shrunk_by(fraction=descriptor.parameters.shrink_bounding_box)
     )
 
 
@@ -479,12 +480,12 @@ def test_shrink_as_annotation_without_depth_shrinks_region(
 def test_point_cloud_holds_depth_measured_inside_bounding_box(
     model_loader: MockModelLoader, scene: PersonScene
 ):
-    annotator = scene.annotator_in_pipeline(scene.depth_descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.depth_descriptor())
 
     annotator.compute()
 
     points = np.asarray(_only_hypothesis(annotator).points.points)
-    assert len(points) == _area(scene.person_box_in(scene.color_image()))
+    assert len(points) == _area(scene.person_box_in(image=scene.color_image()))
     np.testing.assert_allclose(points[:, 2], scene.wall_distance)
 
 
@@ -496,14 +497,14 @@ def test_point_cloud_is_built_on_smaller_depth_resolution(
     point per depth pixel of the person's box.
     """
     annotator = scene.annotator_in_pipeline(
-        scene.depth_descriptor(), color_to_depth_ratio=0.5
+        descriptor=scene.depth_descriptor(), color_to_depth_ratio=0.5
     )
 
     annotator.compute()
 
     depth_image = annotator.get_cas().get(view_name=CASViews.DEPTH_IMAGE)
     points = np.asarray(_only_hypothesis(annotator).points.points)
-    assert len(points) == _area(scene.person_box_in(depth_image))
+    assert len(points) == _area(scene.person_box_in(image=depth_image))
 
 
 def test_shrunk_cloud_is_added_as_annotation_when_requested(
@@ -512,15 +513,15 @@ def test_shrunk_cloud_is_added_as_annotation_when_requested(
     descriptor = scene.depth_descriptor()
     descriptor.parameters.shrink_bounding_box = 0.5
     descriptor.parameters.shrink_as_annotation = True
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
     hypothesis = _only_hypothesis(annotator)
     (shrunk_cloud,) = _annotations_of_type(hypothesis, CloudAnnotation)
-    assert hypothesis.roi.roi == (scene.person_box_in(scene.color_image()))
+    assert hypothesis.roi.roi == (scene.person_box_in(image=scene.color_image()))
     assert len(shrunk_cloud.points.points) == _area(
-        scene.person_box_shrunk_by(descriptor.parameters.shrink_bounding_box)
+        scene.person_box_shrunk_by(fraction=descriptor.parameters.shrink_bounding_box)
     )
 
 
@@ -529,12 +530,12 @@ def test_shrink_as_annotation_without_shrinking_keeps_box_and_adds_no_cloud(
 ):
     descriptor = scene.depth_descriptor()
     descriptor.parameters.shrink_as_annotation = True
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
     hypothesis = _only_hypothesis(annotator)
-    assert hypothesis.roi.roi == (scene.person_box_in(scene.color_image()))
+    assert hypothesis.roi.roi == (scene.person_box_in(image=scene.color_image()))
     assert _annotations_of_type(hypothesis, CloudAnnotation) == []
 
 
@@ -547,7 +548,7 @@ def test_keypoint_clouds_cover_disc_around_confident_keypoints_only(
     """
     descriptor = scene.depth_descriptor()
     descriptor.parameters.generate_clouds_for_keypoints = True
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -579,7 +580,7 @@ def test_keypoint_clouds_are_built_around_the_two_dimensional_keypoints(
 ):
     descriptor = scene.depth_descriptor()
     descriptor.parameters.generate_clouds_for_keypoints = True
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -598,7 +599,7 @@ def test_visualization_shows_detections_drawn_by_model(
     model_loader: MockModelLoader, scene: PersonScene
 ):
     descriptor = scene.descriptor()
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -613,19 +614,19 @@ def test_visualization_shows_detections_drawn_by_model(
 def test_visualization_shows_point_clouds_of_hypotheses(
     model_loader: MockModelLoader, scene: PersonScene
 ):
-    annotator = scene.annotator_in_pipeline(scene.depth_descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.depth_descriptor())
 
     annotator.compute()
 
     assert len(annotator.get_annotator_output_struct().geometries.points) == _area(
-        scene.person_box_in(scene.color_image())
+        scene.person_box_in(image=scene.color_image())
     )
 
 
 def test_visualization_without_depth_shows_no_point_clouds(
     model_loader: MockModelLoader, scene: PersonScene
 ):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 

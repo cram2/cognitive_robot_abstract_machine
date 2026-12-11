@@ -93,7 +93,7 @@ class CupScene(BlackWallScene):
         return descriptor
 
     def annotator_in_pipeline(
-        self, descriptor: YoloDescriptor, color_to_depth_ratio: float = 1.0
+        self, *, descriptor: YoloDescriptor, color_to_depth_ratio: float = 1.0
     ) -> YoloAnnotator:
         """
         :param color_to_depth_ratio: Size of the depth image relative to the color
@@ -280,7 +280,7 @@ def test_custom_weights_and_class_names_are_read_from_ros_package(
 
 
 def test_detection_becomes_hypothesis_classified_as_detected_class(model_loader, scene):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     status = annotator.compute()
 
@@ -314,7 +314,7 @@ def test_renamed_annotator_detection_names_its_class(
 
 
 def test_hypothesis_region_is_detection_bounding_box(model_loader, scene):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 
@@ -331,7 +331,7 @@ def test_person_detection_becomes_human_hypothesis(model_loader, scene):
         if name == descriptor.parameters.person_class_name
     )
     model_loader.model.detections[0].class_id = person_class_id
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -343,7 +343,7 @@ def test_detection_of_configured_person_class_becomes_human_hypothesis(
 ):
     descriptor = scene.descriptor()
     descriptor.parameters.person_class_name = scene.class_names[scene.cup_class_id]
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -355,7 +355,7 @@ def test_detection_of_ignored_class_is_not_annotated(model_loader, scene):
     descriptor.parameters.ignored_class_names = [
         f" {scene.class_names[scene.cup_class_id]} "
     ]
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -365,7 +365,7 @@ def test_detection_of_ignored_class_is_not_annotated(model_loader, scene):
 def test_model_predicts_with_configured_threshold(model_loader, scene):
     descriptor = scene.descriptor()
     descriptor.parameters.threshold = 0.42
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -376,7 +376,7 @@ def test_model_predicts_with_configured_threshold(model_loader, scene):
 
 
 def test_mask_fills_bounding_box_without_precision_mode(model_loader, scene):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 
@@ -409,7 +409,7 @@ def _segmented_cup_mask(model_loader: MockModelLoader, scene: CupScene) -> np.nd
 
 
 def test_precision_mode_mask_is_segmentation_of_detection(model_loader, scene):
-    annotator = scene.annotator_in_pipeline(_precision_descriptor(scene))
+    annotator = scene.annotator_in_pipeline(descriptor=_precision_descriptor(scene))
 
     annotator.compute()
 
@@ -422,7 +422,7 @@ def test_precision_mode_erosion_shrinks_segmentation(model_loader, scene):
     descriptor = _precision_descriptor(scene)
     descriptor.parameters.precision_mode_apply_erosion = True
     descriptor.parameters.precision_mode_erosion_kernel_size = 3
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
 
     annotator.compute()
 
@@ -440,7 +440,7 @@ def test_precision_mode_erosion_shrinks_segmentation(model_loader, scene):
 def test_visualization_draws_labelled_bounding_box_of_each_detection(
     model_loader, scene
 ):
-    annotator = scene.annotator_in_pipeline(scene.descriptor())
+    annotator = scene.annotator_in_pipeline(descriptor=scene.descriptor())
 
     annotator.compute()
 
@@ -458,7 +458,7 @@ def test_visualization_draws_labelled_bounding_box_of_each_detection(
 
 
 def test_precision_mode_visualization_paints_mask_in_palette_color(model_loader, scene):
-    annotator = scene.annotator_in_pipeline(_precision_descriptor(scene))
+    annotator = scene.annotator_in_pipeline(descriptor=_precision_descriptor(scene))
 
     annotator.compute()
 
@@ -475,7 +475,7 @@ def test_precision_mode_visualization_paints_mask_in_palette_color(model_loader,
 
 
 def test_point_cloud_holds_depth_measured_inside_bounding_box(model_loader, scene):
-    annotator = scene.annotator_in_pipeline(_depth_descriptor(scene))
+    annotator = scene.annotator_in_pipeline(descriptor=_depth_descriptor(scene))
 
     annotator.compute()
 
@@ -489,7 +489,7 @@ def test_region_detected_on_smaller_depth_resolution_is_in_color_pixels(
     model_loader, scene
 ):
     annotator = scene.annotator_in_pipeline(
-        _depth_descriptor(scene), color_to_depth_ratio=0.5
+        descriptor=_depth_descriptor(scene), color_to_depth_ratio=0.5
     )
 
     annotator.compute()
@@ -518,7 +518,7 @@ def _annotator_with_existing_hypothesis(
     """
     Construct a scene annotator whose CAS contains the supplied hypothesis.
     """
-    annotator = scene.annotator_in_pipeline(descriptor)
+    annotator = scene.annotator_in_pipeline(descriptor=descriptor)
     annotator.get_cas().annotations.append(existing)
     return annotator
 

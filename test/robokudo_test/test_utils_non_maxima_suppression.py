@@ -36,7 +36,7 @@ class TestUtilsNonMaximaSuppression(object):
         ["confidence_threshold", "filtered_count"], [(0.5, 1), (0.3, 2)]
     )
     def test_non_max_suppression_confidence_threshold(
-        self, confidence_threshold: float, filtered_count: int
+        self, *, confidence_threshold: float, filtered_count: int
     ):
         predictions = [
             ((10, 10, 20, 20), 0.4, "person"),
@@ -55,7 +55,7 @@ class TestUtilsNonMaximaSuppression(object):
         ],
     )
     def test_non_max_suppression_iou_threshold(
-        self, iou_threshold: float, filtered_count: int
+        self, *, iou_threshold: float, filtered_count: int
     ):
         predictions = [
             ((10, 10, 20, 20), 0.9, "person"),
@@ -98,7 +98,7 @@ class TestUtilsNonMaximaSuppression(object):
         ["confidence_threshold", "filtered_count"], [(0.5, 1), (0.3, 2)]
     )
     def test_class_based_nms_confidence_threshold(
-        self, confidence_threshold: float, filtered_count: int
+        self, *, confidence_threshold: float, filtered_count: int
     ):
         predictions = [
             ((10, 10, 20, 20), 0.4, "person"),
@@ -117,7 +117,7 @@ class TestUtilsNonMaximaSuppression(object):
         ],
     )
     def test_class_based_nms_iou_threshold(
-        self, iou_threshold: float, filtered_count: int
+        self, *, iou_threshold: float, filtered_count: int
     ):
         predictions = [
             ((10, 10, 20, 20), 0.9, "person"),

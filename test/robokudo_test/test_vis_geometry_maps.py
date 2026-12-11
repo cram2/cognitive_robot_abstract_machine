@@ -136,7 +136,7 @@ class TestVisGeometryMaps(object):
         """
         return np.random.default_rng(seed=RANDOM_SEED)
 
-    def test_point_cloud_maps(self, rng: np.random.Generator) -> None:
+    def test_point_cloud_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading point clouds with the shared memory manager.
         """
@@ -184,7 +184,7 @@ class TestVisGeometryMaps(object):
                 np.asarray(output_pcd.covariances) == np.asarray(input_pcd.covariances)
             )
 
-    def test_mesh_base_maps(self, rng: np.random.Generator) -> None:
+    def test_mesh_base_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading base meshes with the shared memory manager.
         """
@@ -218,7 +218,7 @@ class TestVisGeometryMaps(object):
 
             assert_mesh_equal(output_mesh, input_mesh)
 
-    def test_triangle_mesh_maps(self, rng: np.random.Generator) -> None:
+    def test_triangle_mesh_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading triangle meshes with the shared memory manager.
         """
@@ -256,7 +256,7 @@ class TestVisGeometryMaps(object):
 
             assert_mesh_equal(output_mesh, input_mesh)
 
-    def test_tetra_mesh_maps(self, rng: np.random.Generator) -> None:
+    def test_tetra_mesh_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading base meshes with the shared memory manager.
         """
@@ -343,7 +343,7 @@ class TestVisGeometryMaps(object):
 
             assert_mesh_equal(output_mesh, input_mesh)
 
-    def test_oriented_bounding_box_maps(self, rng: np.random.Generator) -> None:
+    def test_oriented_bounding_box_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading oriented bounding boxes with the shared memory manager.
         """
@@ -381,7 +381,7 @@ class TestVisGeometryMaps(object):
             assert np.all(np.asarray(output_obb.extent) == np.asarray(input_obb.extent))
             assert np.all(np.asarray(output_obb.R) == np.asarray(input_obb.R))
 
-    def test_axis_aligned_bounding_box_maps(self, rng: np.random.Generator) -> None:
+    def test_axis_aligned_bounding_box_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading axis aligned bounding boxes with the shared memory
         manager.
@@ -422,7 +422,7 @@ class TestVisGeometryMaps(object):
                 np.asarray(output_obb.min_bound) == np.asarray(input_obb.min_bound)
             )
 
-    def test_line_set_maps(self, rng: np.random.Generator) -> None:
+    def test_line_set_maps(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading line sets with the shared memory manager.
         """
@@ -470,7 +470,7 @@ class TestVisGeometryMaps(object):
                 np.asarray(output_lineset.lines) == np.asarray(input_lineset.lines)
             )
 
-    def test_maps_from_geometry_dict(self, rng: np.random.Generator) -> None:
+    def test_maps_from_geometry_dict(self, *, rng: np.random.Generator) -> None:
         """
         Test writing and reading full geometry dictionaries with the shared memory
         manager.
