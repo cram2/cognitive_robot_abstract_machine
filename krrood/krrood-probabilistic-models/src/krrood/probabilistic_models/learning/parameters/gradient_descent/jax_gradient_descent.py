@@ -23,6 +23,9 @@ from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_d
     GradientDescent,
     GradientDescentTraining,
 )
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    RandomNumberStream,
+)
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompiledStep,
     JaxCircuitParameterLearning,
@@ -50,6 +53,38 @@ class TrainingState(JaxTrainingState):
     """
     The state of the optimizer after the last step.
     """
+
+    random_key: jax.Array | None = None
+    """
+    The key the random numbers of the next step are split from, ``None`` for a training
+    that draws none.
+    """
+
+
+# %% random numbers
+
+
+@dataclass(kw_only=True)
+class JaxRandomNumberStream(RandomNumberStream):
+    """
+    Random numbers of jax, derived from one key, which a compiled function may draw.
+    """
+
+    key: jax.Array
+    """
+    The key every draw is derived from.
+    """
+
+    number_of_draws: int = 0
+    """
+    The number of draws so far, which tells every draw's key apart.
+    """
+
+    def draw_uniform(self, *, shape: tuple[int, ...]) -> jax.Array:
+        self.number_of_draws += 1
+        return jax.random.uniform(
+            jax.random.fold_in(self.key, self.number_of_draws), shape
+        )
 
 
 # %% gradient descent
@@ -80,23 +115,38 @@ class JaxGradientDescent(
             self.optimizer = optax.adam(1e-3)
 
     def loss_of_parameters(
-        self, *, parameters: list[jax.Array], arguments: tuple[jax.Array, ...]
+        self,
+        *,
+        parameters: list[jax.Array],
+        arguments: tuple[jax.Array, ...],
+        random_key: jax.Array | None,
     ) -> jax.Array:
         """
         :param parameters: Arrays in the order of :attr:`initial_parameters`.
         :param arguments: The arrays the :attr:`loss` takes after the circuit.
+        :param random_key: The key of the random numbers of the dropout of the step,
+            ``None`` without dropout.
         :return: The :attr:`loss` of the circuit with these parameter arrays.
         """
-        return self.loss.evaluate(
-            self.layer.copy_with_circuit_parameters(parameters=parameters), *arguments
+        return self.loss_of_root(
+            root=self.layer.copy_with_circuit_parameters(parameters=parameters),
+            arguments=arguments,
+            random_numbers=(
+                None if random_key is None else JaxRandomNumberStream(key=random_key)
+            ),
         )
 
     def step(
         self, *, state: TrainingState, batch: tuple[jax.Array, ...]
     ) -> TrainingState:
+        random_key, step_key = (
+            (None, None)
+            if state.random_key is None
+            else jax.random.split(state.random_key)
+        )
         loss, gradients = jax.value_and_grad(
             lambda parameters: self.loss_of_parameters(
-                parameters=parameters, arguments=batch
+                parameters=parameters, arguments=batch, random_key=step_key
             )
         )(state.parameters)
         updates, optimizer_state = self.optimizer.update(
@@ -111,7 +161,10 @@ class JaxGradientDescent(
         ]
         parameters = self.layer.projected_circuit_parameters(parameters=updated)
         return TrainingState(
-            parameters=parameters, optimizer_state=optimizer_state, loss=loss
+            parameters=parameters,
+            optimizer_state=optimizer_state,
+            loss=loss,
+            random_key=random_key,
         )
 
     def start_training(
@@ -129,13 +182,18 @@ class JaxGradientDescent(
 
     def initial_state(self) -> TrainingState:
         """
-        :return: The state before the first step: the parameters before training and a
-            fresh optimizer state.
+        :return: The state before the first step: the parameters before training, a
+            fresh optimizer state and the key of the seed of the :attr:`dropout`.
         """
         return TrainingState(
             parameters=self.initial_parameters,
             optimizer_state=self.optimizer.init(self.initial_parameters),
             loss=self.loss_before_any_step(),
+            random_key=(
+                None
+                if self.dropout is None
+                else jax.random.PRNGKey(self.dropout.seed_sequence.integer_seed())
+            ),
         )
 
 
