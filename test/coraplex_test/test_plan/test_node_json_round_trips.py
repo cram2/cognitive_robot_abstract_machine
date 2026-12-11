@@ -517,7 +517,7 @@ def _manipulation_cases() -> list[ActionRoundTripCase]:
         ActionRoundTripCase(
             node_type=ScrewJointAction,
             build_nodes=lambda world: [
-                ScrewJointAction(
+                ScrewJointAction.from_turns(
                     arm=_arm(world),
                     screw_body=_screw_body(world).root,
                     turns=0.5,

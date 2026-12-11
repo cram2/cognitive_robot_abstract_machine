@@ -13,12 +13,13 @@ import math
 from abc import ABC
 from dataclasses import dataclass
 
+from typing_extensions import Self
+
 from coraplex.robot_plans.actions.base import (
     GoalAction,
     SequentialAction,
 )
 from coraplex.robot_plans.actions.core.exceptions import (
-    MissingScrewDisplacement,
     MissingSingleDegreeOfFreedomConnection,
     NegativeScrewTurns,
     NonToolGraspForScrewing,
@@ -53,6 +54,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 )
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
+from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Tool
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
@@ -76,18 +78,43 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
     The threaded body whose parent :class:`ScrewAxisConnection` is driven.
     """
 
-    turns: float | None = 1.0
-    """
-    Revolutions to screw inwards.
-
-    Ignored when :attr:`travel_distance` is set.
-    """
-
-    travel_distance: float | None = None
+    travel_distance: float
     """
     Signed translation along the joint axis in metres, positive moving out of the
     thread.
     """
+
+    @staticmethod
+    def _find_screw_connection(*, screw_body: Body) -> ScrewAxisConnection:
+        """
+        :param screw_body: Threaded body whose ancestor connection is checked.
+        :return: The helical :class:`ScrewAxisConnection` ancestor of ``screw_body``.
+        :raises MissingSingleDegreeOfFreedomConnection: If ``screw_body`` has no
+            single-degree-of-freedom parent connection.
+        :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
+            connection is not a helical :class:`ScrewAxisConnection`.
+        """
+        world = screw_body._world
+        if world is None:
+            raise MissingSingleDegreeOfFreedomConnection(body=screw_body)
+        connection = next(
+            (
+                ancestor
+                for ancestor in reversed(
+                    world.compute_chain_of_connections(root=world.root, tip=screw_body)
+                )
+                if isinstance(ancestor, ActiveConnection1DOF)
+            ),
+            None,
+        )
+        if connection is None:
+            raise MissingSingleDegreeOfFreedomConnection(body=screw_body)
+        if (
+            not isinstance(connection, ScrewAxisConnection)
+            or not connection.behaves_like_a_helical_connection
+        ):
+            raise UnsupportedScrewConnection(connection=connection)
+        return connection
 
     @property
     def screw_connection(self) -> ScrewAxisConnection:
@@ -98,29 +125,44 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
             connection is not a helical :class:`ScrewAxisConnection`.
         """
-        world = self.screw_body._world
-        if world is None:
-            raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
-        connection = next(
-            (
-                ancestor
-                for ancestor in reversed(
-                    world.compute_chain_of_connections(
-                        root=world.root, tip=self.screw_body
-                    )
-                )
-                if isinstance(ancestor, ActiveConnection1DOF)
-            ),
-            None,
+        return self._find_screw_connection(screw_body=self.screw_body)
+
+    @classmethod
+    def from_turns(
+        cls,
+        *,
+        screw_body: Body,
+        arm: Arm,
+        turns: float,
+        allow_gripper_collision: bool = False,
+    ) -> Self:
+        """
+        Create a :class:`ScrewJointAction` from a non-negative number of revolutions to
+        screw inwards.
+
+        :param screw_body: The threaded body whose parent :class:`ScrewAxisConnection`
+            is driven.
+        :param arm: The arm driving the screw.
+        :param turns: Revolutions to screw inwards.
+        :param allow_gripper_collision: Whether the arm's end effector and held bodies
+            may touch surroundings.
+        :return: Action whose :attr:`travel_distance` corresponds to ``turns``.
+        :raises MissingSingleDegreeOfFreedomConnection: If ``screw_body`` has no single-
+            degree-of-freedom parent connection.
+        :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
+            connection is not a helical :class:`ScrewAxisConnection`.
+        :raises NegativeScrewTurns: If ``turns`` is negative.
+        """
+        if turns < 0.0:
+            raise NegativeScrewTurns(turns=turns)
+        connection = cls._find_screw_connection(screw_body=screw_body)
+        pitch = abs(float(connection.screw_axis.translation_per_radian)) * 2.0 * math.pi
+        return cls(
+            screw_body=screw_body,
+            arm=arm,
+            travel_distance=-turns * pitch,
+            allow_gripper_collision=allow_gripper_collision,
         )
-        if connection is None:
-            raise MissingSingleDegreeOfFreedomConnection(body=self.screw_body)
-        if (
-            not isinstance(connection, ScrewAxisConnection)
-            or not connection.behaves_like_a_helical_connection
-        ):
-            raise UnsupportedScrewConnection(connection=connection)
-        return connection
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
@@ -136,30 +178,22 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
     @property
     def goal_position(self) -> float:
         """
-        :return: The joint angle in radians reaching the requested insertion.
+        :return: The joint angle in radians reaching :attr:`travel_distance`, clamped to
+            the joint limits.
         :raises MissingSingleDegreeOfFreedomConnection: If :attr:`screw_body` has no
             single-degree-of-freedom parent connection.
         :raises UnsupportedScrewConnection: If :attr:`screw_connection` is not helical.
-        :raises MissingScrewDisplacement: If both :attr:`turns` and
-            :attr:`travel_distance` are ``None``.
-        :raises NegativeScrewTurns: If :attr:`turns` is negative.
         """
         connection = self.screw_connection
-        travel_distance = self.travel_distance
-        if travel_distance is None:
-            if self.turns is None:
-                raise MissingScrewDisplacement(connection=connection)
-            if self.turns < 0.0:
-                raise NegativeScrewTurns(turns=self.turns)
-            pitch = (
-                abs(float(connection.screw_axis.translation_per_radian)) * 2.0 * math.pi
-            )
-            travel_distance = -self.turns * pitch
-
-        angle = float(connection.position_for_translation(distance=travel_distance))
+        angle = float(
+            connection.position_for_translation(distance=self.travel_distance)
+        )
         lower_limit = connection.dof.limits.lower.position
         if lower_limit is not None:
-            return max(float(lower_limit), angle)
+            angle = max(float(lower_limit), angle)
+        upper_limit = connection.dof.limits.upper.position
+        if upper_limit is not None:
+            angle = min(float(upper_limit), angle)
         return angle
 
     def create_goal(self) -> StatechartNode:
@@ -230,11 +264,6 @@ class ScrewByHandAction(ScrewThreadAction, OperatesGripper):
     joint.
     """
 
-    release: bool = True
-    """
-    Whether to open the gripper before retracting.
-    """
-
     def create_steps(self) -> list[StatechartNode]:
         end_effector = self.arm.end_effector
         screw_body = self.grasp_candidate.graspable.root
@@ -243,7 +272,7 @@ class ScrewByHandAction(ScrewThreadAction, OperatesGripper):
             end_effector=end_effector,
             distance=self._clearance_distance(clearance=self.release_clearance),
         )
-        steps: list[StatechartNode] = [
+        return [
             GraspingAction(
                 grasp_candidate=self.grasp_candidate,
                 arm=self.arm,
@@ -251,29 +280,23 @@ class ScrewByHandAction(ScrewThreadAction, OperatesGripper):
                 pre_approach_cruise_linear_velocity=self.cruise_linear_velocity,
                 final_approach_cruise_linear_velocity=self.cruise_linear_velocity,
             ),
-            ScrewJointAction(
+            ScrewJointAction.from_turns(
                 screw_body=screw_body,
                 arm=self.arm,
                 turns=self.turns,
                 allow_gripper_collision=self.allow_gripper_collision,
             ),
-        ]
-        if self.release:
-            steps.append(
-                self.gripper_goal_type.create_gripper_goal(
-                    configuration=end_effector.default_configuration(
-                        state_type=GripperState.OPEN
-                    )
+            self.gripper_goal_type.create_gripper_goal(
+                configuration=end_effector.default_configuration(
+                    state_type=GripperState.OPEN
                 )
-            )
-        steps.append(
+            ),
             self.tool_center_point_goal(
                 target=back_off_pose,
                 arm=self.arm,
                 cruise_linear_velocity=self.cruise_linear_velocity,
-            )
-        )
-        return steps
+            ),
+        ]
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -353,7 +376,7 @@ class ScrewWithToolAction(ScrewThreadAction):
                 arm=self.arm,
                 cruise_linear_velocity=self.cruise_linear_velocity,
             ),
-            ScrewJointAction(
+            ScrewJointAction.from_turns(
                 screw_body=screw_body,
                 arm=self.arm,
                 turns=self.turns,
@@ -433,7 +456,7 @@ class InsertScrewAction(PlaceAction):
         ]
         if self.turn_by_hand:
             steps.append(
-                ScrewJointAction(
+                ScrewJointAction.from_turns(
                     screw_body=screw,
                     arm=self.arm,
                     turns=self.hand_turns,

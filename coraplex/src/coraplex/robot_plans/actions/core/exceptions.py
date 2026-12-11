@@ -16,10 +16,7 @@ if TYPE_CHECKING:
     from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
     from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
     from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
-    from semantic_digital_twin.world_description.connections import (
-        ActiveConnection1DOF,
-        ScrewAxisConnection,
-    )
+    from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
     from semantic_digital_twin.world_description.world_entity import Body
 
 # %% detecting
@@ -165,24 +162,6 @@ class UnsupportedScrewConnection(DataclassException):
             "use a helical ScrewAxisConnection between the screw body and its "
             "counterpart."
         )
-
-
-@dataclass(kw_only=True)
-class MissingScrewDisplacement(DataclassException):
-    """
-    Raised when a screw joint goal is requested without either turns or travel distance.
-    """
-
-    connection: ScrewAxisConnection
-    """
-    The screw connection whose goal displacement was omitted.
-    """
-
-    def error_message(self) -> str:
-        return f"No turns or travel_distance was given for screw connection {self.connection.name}."
-
-    def suggest_correction(self) -> str:
-        return "specify either turns or travel_distance."
 
 
 @dataclass(kw_only=True)

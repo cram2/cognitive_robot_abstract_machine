@@ -14,7 +14,6 @@ import pytest
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from coraplex.robot_plans.actions.core.exceptions import (
-    MissingScrewDisplacement,
     MissingSingleDegreeOfFreedomConnection,
     NegativeScrewTurns,
     NonToolGraspForScrewing,
@@ -155,9 +154,15 @@ def _add_threaded_bolt(
     thread_axis = Vector3Dimensional.X() if axis is None else axis
     shapes = ShapeCollection(shapes=[Box(scale=Scale(x=0.05, y=0.015, z=0.015))])
     body = Body(name=PrefixedName(name=name), collision=shapes, visual=shapes)
+    if screw_pitch < 0.0:
+        lower_position = 0.0
+        upper_position = 2.0 * math.pi * turns
+    else:
+        lower_position = -2.0 * math.pi * turns
+        upper_position = 0.0
     degree_of_freedom_limits = DegreeOfFreedomLimits.from_position_range_and_speed(
-        lower_position=-2.0 * math.pi * turns,
-        upper_position=0.0,
+        lower_position=lower_position,
+        upper_position=upper_position,
         maximum_speed=1.0,
     )
     with world.modify_world():
@@ -276,7 +281,7 @@ def _add_screwdriver(
 def test_screw_joint_action_goal_position_handles_turns_travel_and_clamping() -> None:
     """
     Verify :attr:`ScrewJointAction.goal_position` computes angles from turns or travel
-    distance and clamps against the lower joint limit.
+    distance and clamps against both joint limits.
     """
     world, robot = _build_tracy_world()
     arm = robot.right_arm
@@ -290,21 +295,51 @@ def test_screw_joint_action_goal_position_handles_turns_travel_and_clamping() ->
         world=world, parent=plate, screw_pitch=0.002, turns=1.0
     )
 
-    assert ScrewJointAction(arm=arm, screw_body=bolt, turns=0.5).goal_position == (
-        pytest.approx(-math.pi)
-    )
+    assert ScrewJointAction.from_turns(
+        arm=arm, screw_body=bolt, turns=0.5
+    ).goal_position == pytest.approx(-math.pi)
     assert ScrewJointAction(
-        arm=arm, screw_body=bolt, turns=0.5, travel_distance=-0.0005
+        arm=arm, screw_body=bolt, travel_distance=-0.0005
     ).goal_position == pytest.approx(-math.pi / 2.0)
-    assert ScrewJointAction(arm=arm, screw_body=bolt, turns=5.0).goal_position == (
-        pytest.approx(-2.0 * math.pi)
+    assert ScrewJointAction.from_turns(
+        arm=arm, screw_body=bolt, turns=5.0
+    ).goal_position == pytest.approx(-2.0 * math.pi)
+    assert ScrewJointAction(
+        arm=arm, screw_body=bolt, travel_distance=0.005
+    ).goal_position == pytest.approx(0.0)
+
+
+def test_screw_joint_action_goal_position_clamps_left_handed_thread() -> None:
+    """
+    Verify :attr:`ScrewJointAction.goal_position` handles a negative thread pitch and
+    clamps against both positive and zero limits.
+    """
+    world, robot = _build_tracy_world()
+    arm = robot.right_arm
+    plate = _add_fixed_box(
+        world=world,
+        name="plate",
+        position=(0.5, 0.0, 1.0),
+        scale=Scale(x=0.05, y=0.05, z=0.05),
     )
+    bolt, _ = _add_threaded_bolt(
+        world=world, parent=plate, screw_pitch=-0.002, turns=1.0
+    )
+
+    assert ScrewJointAction.from_turns(
+        arm=arm, screw_body=bolt, turns=0.5
+    ).goal_position == pytest.approx(math.pi)
+    assert ScrewJointAction.from_turns(
+        arm=arm, screw_body=bolt, turns=5.0
+    ).goal_position == pytest.approx(2.0 * math.pi)
+    assert ScrewJointAction(
+        arm=arm, screw_body=bolt, travel_distance=0.005
+    ).goal_position == pytest.approx(0.0)
 
 
 def test_screw_joint_action_goal_position_error_cases() -> None:
     """
-    Verify :attr:`ScrewJointAction.goal_position` raises custom exceptions for invalid
-    inputs.
+    Verify :class:`ScrewJointAction` raises custom exceptions for invalid inputs.
     """
     world, robot = _build_tracy_world()
     arm = robot.right_arm
@@ -326,16 +361,20 @@ def test_screw_joint_action_goal_position_error_cases() -> None:
         ).connect(world=world, child=hinged, parent=plate)
 
     with pytest.raises(UnsupportedScrewConnection):
-        _ = ScrewJointAction(arm=arm, screw_body=hinged, turns=1.0).screw_connection
+        _ = ScrewJointAction(
+            arm=arm, screw_body=hinged, travel_distance=-0.002
+        ).screw_connection
 
     with pytest.raises(UnsupportedScrewConnection):
-        _ = ScrewJointAction(arm=arm, screw_body=hinged, turns=1.0).goal_position
+        _ = ScrewJointAction(
+            arm=arm, screw_body=hinged, travel_distance=-0.002
+        ).goal_position
 
-    with pytest.raises(MissingScrewDisplacement):
-        _ = ScrewJointAction(arm=arm, screw_body=bolt, turns=None).goal_position
+    with pytest.raises(UnsupportedScrewConnection):
+        _ = ScrewJointAction.from_turns(arm=arm, screw_body=hinged, turns=1.0)
 
     with pytest.raises(NegativeScrewTurns):
-        _ = ScrewJointAction(arm=arm, screw_body=bolt, turns=-0.25).goal_position
+        _ = ScrewJointAction.from_turns(arm=arm, screw_body=bolt, turns=-0.25)
 
 
 def test_screw_joint_action_error_collision_rules_and_goal() -> None:
@@ -356,16 +395,19 @@ def test_screw_joint_action_error_collision_rules_and_goal() -> None:
     assert "allow_gripper_collision" not in ScrewThreadAction.__annotations__
     assert "approach_clearance" not in ScrewThreadAction.__annotations__
 
-    missing = ScrewJointAction(arm=arm, screw_body=fixed_plate)
+    missing = ScrewJointAction(arm=arm, screw_body=fixed_plate, travel_distance=-0.002)
     with pytest.raises(MissingSingleDegreeOfFreedomConnection):
         _ = missing.screw_connection
 
+    with pytest.raises(MissingSingleDegreeOfFreedomConnection):
+        _ = ScrewJointAction.from_turns(arm=arm, screw_body=fixed_plate, turns=1.0)
+
     bolt, _ = _add_threaded_bolt(world=world, parent=fixed_plate)
-    default_action = ScrewJointAction(arm=arm, screw_body=bolt)
+    default_action = ScrewJointAction.from_turns(arm=arm, screw_body=bolt, turns=1.0)
     assert default_action.allow_gripper_collision is False
     assert default_action.create_temporary_collision_rules() == []
 
-    action = ScrewJointAction(
+    action = ScrewJointAction.from_turns(
         arm=arm, screw_body=bolt, turns=0.5, allow_gripper_collision=True
     )
     [rule] = action.create_temporary_collision_rules()
