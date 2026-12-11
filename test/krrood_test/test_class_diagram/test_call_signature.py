@@ -110,7 +110,7 @@ def test_the_arguments_passed_by_name_make_the_same_call():
 
 def test_a_class_is_called_without_self():
     passed_by_name = CallSignature.from_callable(callee=Scaler).bind_by_name(
-        arguments=CallArguments(positional=(3.0,))
+        arguments=CallArguments(keyword={"factor": 3.0})
     )
 
     assert passed_by_name == {"factor": 3.0}
