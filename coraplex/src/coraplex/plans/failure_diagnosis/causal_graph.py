@@ -11,7 +11,7 @@ from functools import cached_property
 
 from typing_extensions import Iterable, Self
 
-from coraplex.robot_plans.actions.base import Action
+from coraplex.robot_plans.actions.base import Action, GoalWithBaseHeld
 from cramph.causal_edges import (
     CausalEdgeFinder,
     WorldChanges,
@@ -44,8 +44,11 @@ class PlanConflictEdges(ConflictEdges):
     def belongs_to_a_goal(self, *, node: StatechartNode) -> bool:
         """
         Differs from :meth:`ConflictEdges.belongs_to_a_goal` in that an action is never
-        part of a goal, even one that takes a goal pose.
+        part of a goal, even one that takes a goal pose, and a goal with the base held
+        is, so the hold on the base belongs to the goal beside it.
         """
+        if isinstance(node, GoalWithBaseHeld):
+            return True
         return not isinstance(node, Action) and super().belongs_to_a_goal(node=node)
 
 
