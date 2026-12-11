@@ -1,0 +1,771 @@
+"""
+Strudel :cite:`dang2020strudel`: greedy learning of smooth, deterministic and
+structured-decomposable circuits over symbolic variables, starting from the circuit of a
+Chow-Liu tree :cite:`chow1968approximating` and splitting it where most rows flow.
+"""
+
+from __future__ import annotations
+
+# %% imports
+from dataclasses import dataclass, field
+
+import numpy as np
+import numpy.typing as npt
+import rustworkx as rx
+from krrood.random_events.variable import Symbolic, Variable
+from sortedcontainers import SortedSet
+
+from krrood.probabilistic_models.adapters.circuit_representations import (
+    CircuitRepresentations,
+)
+from krrood.probabilistic_models.distributions.distributions import (
+    SymbolicDistribution,
+)
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    UnsupportedStructureVariableError,
+)
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+    ChowLiuTree,
+)
+from krrood.probabilistic_models.learning.structure.mutual_information import (
+    BinnedMutualInformation,
+    MutualInformationEstimator,
+)
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+    ProductUnit,
+    SumUnit,
+    Unit,
+    leaf,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
+    SymbolicEncoding,
+)
+from krrood.probabilistic_models.utils import MissingDict
+
+
+# %% supports
+
+
+@dataclass(kw_only=True)
+class CubeSupport:
+    """
+    The support of a unit of a deterministic circuit over symbolic variables: the
+    assignments of its scope in which every variable takes one of its allowed states.
+    """
+
+    scope: frozenset[int]
+    """
+    The columns of the variables the unit is defined over.
+    """
+
+    allowed_states: dict[int, npt.NDArray[np.bool_]] = field(default_factory=dict)
+    """
+    The states a variable of the scope may take, by column, for the variables that may
+    not take every state of their domain.
+    """
+
+    @classmethod
+    def product_of(cls, *, supports: list[CubeSupport]) -> CubeSupport:
+        """
+        :param supports: The supports of factors over disjoint scopes.
+        :return: The support of their product.
+        """
+        return cls(
+            scope=frozenset().union(*(support.scope for support in supports)),
+            allowed_states={
+                column: allowed
+                for support in supports
+                for column, allowed in support.allowed_states.items()
+            },
+        )
+
+    @classmethod
+    def union_of(cls, *, supports: list[CubeSupport]) -> CubeSupport:
+        """
+        :param supports: The supports of the children of a sum unit, over one scope,
+            whose union is a cube.
+        :return: The support of the sum unit.
+        """
+        restricted_in_every_child = set.intersection(
+            *(set(support.allowed_states) for support in supports)
+        )
+        allowed_states = {
+            column: np.logical_or.reduce(
+                [support.allowed_states[column] for support in supports]
+            )
+            for column in restricted_in_every_child
+        }
+        return cls(
+            scope=supports[0].scope,
+            allowed_states={
+                column: allowed
+                for column, allowed in allowed_states.items()
+                if not allowed.all()
+            },
+        )
+
+    def contains(self, *, states: npt.NDArray[np.int64]) -> npt.NDArray[np.bool_]:
+        """
+        :param states: The state of every variable in every row, by column.
+        :return: Whether each row lies in the support.
+        """
+        result = np.ones(len(states), dtype=bool)
+        for column, allowed in self.allowed_states.items():
+            result &= allowed[states[:, column]]
+        return result
+
+    def allows(self, *, column: int, state: int) -> bool:
+        """
+        :param column: The column of a variable of the scope.
+        :param state: A state of that variable.
+        :return: Whether the support holds an assignment with that state.
+        """
+        return column not in self.allowed_states or bool(
+            self.allowed_states[column][state]
+        )
+
+    def states_of(self, *, column: int, number_of_states: int) -> list[int]:
+        """
+        :param column: The column of a variable of the scope.
+        :param number_of_states: The number of states of that variable.
+        :return: The states the variable may take in the support.
+        """
+        if column not in self.allowed_states:
+            return list(range(number_of_states))
+        return np.flatnonzero(self.allowed_states[column]).tolist()
+
+
+# %% flows
+
+
+@dataclass(kw_only=True, frozen=True)
+class SumEdge:
+    """
+    An edge from a sum unit to one of its children.
+    """
+
+    sum_unit: SumUnit
+    """
+    The sum unit.
+    """
+
+    child: Unit
+    """
+    The child.
+    """
+
+
+@dataclass(kw_only=True)
+class Flows:
+    """
+    The rows that flow through every edge of a sum unit of a deterministic circuit, each
+    row through the one child whose support holds it.
+    """
+
+    rows_of_edges: dict[SumEdge, npt.NDArray[np.int64]]
+    """
+    The rows that flow through every edge of a sum unit.
+    """
+
+    def log_likelihood(self) -> float:
+        """
+        :return: The summed log-likelihood of the rows, the logarithm of the weight of
+            every edge times the number of rows flowing through it.
+        """
+        return float(
+            sum(
+                len(rows)
+                * edge.sum_unit.probabilistic_circuit.graph.get_edge_data(
+                    edge.sum_unit.index, edge.child.index
+                )
+                for edge, rows in self.rows_of_edges.items()
+                if len(rows)
+            )
+        )
+
+
+# %% deterministic circuit under construction
+
+
+@dataclass(kw_only=True)
+class StructuredDeterministicCircuit:
+    """
+    A smooth, deterministic and structured-decomposable circuit over symbolic variables
+    whose leaves are indicators of one state, with the support of every unit.
+    """
+
+    variables: SortedSet
+    """
+    The variables, one per column of the rows.
+    """
+
+    circuit: ProbabilisticCircuit = field(default_factory=ProbabilisticCircuit)
+    """
+    The circuit.
+    """
+
+    supports: dict[int, CubeSupport] = field(default_factory=dict)
+    """
+    The support of every unit, by the index of the unit.
+    """
+
+    indicators: dict[tuple[int, int], Unit] = field(default_factory=dict)
+    """
+    The indicator leaf of every state of every variable, by column and state.
+    """
+
+    @classmethod
+    def from_chow_liu_tree(
+        cls, *, tree: ChowLiuTree, variables: SortedSet
+    ) -> StructuredDeterministicCircuit:
+        """
+        :param tree: A Chow-Liu tree over the variables.
+        :param variables: The symbolic variables, one per column.
+        :return: The circuit of the tree: per variable and state of its parent, a sum
+            over the variable's states, each the product of the state's indicator and
+            the sums of the variable's children given that state.
+        :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+        """
+        result = cls(variables=variables)
+        sums_given_parent_state: dict[int, list[SumUnit]] = {}
+        for column in tree.order[::-1].tolist():
+            children_sums = [
+                sums_given_parent_state.pop(child)
+                for child in np.flatnonzero(tree.parents == column).tolist()
+            ]
+            products = [
+                result.product_of(
+                    children=[result.indicator(column=column, state=state)]
+                    + [sums[state] for sums in children_sums]
+                )
+                for state in range(result.number_of_states(column=column))
+            ]
+            parent = int(tree.parents[column])
+            parent_states = 1 if parent < 0 else result.number_of_states(column=parent)
+            sums_given_parent_state[column] = [
+                result.sum_of(
+                    log_weighted_children=[(0.0, child) for child in products]
+                )
+                for _ in range(parent_states)
+            ]
+        return result
+
+    def number_of_states(self, *, column: int) -> int:
+        """
+        :param column: The column of a variable.
+        :return: The number of states of the variable.
+        :raises UnsupportedStructureVariableError: If the variable is not symbolic.
+        """
+        variable: Variable = self.variables[column]
+        if not isinstance(variable, Symbolic):
+            raise UnsupportedStructureVariableError(variable=variable)
+        return len(variable.domain.simple_sets)
+
+    # %% units
+
+    def indicator(self, *, column: int, state: int) -> Unit:
+        """
+        :param column: The column of a variable.
+        :param state: A state of that variable.
+        :return: The leaf that is one in that state and zero elsewhere.
+        """
+        key = (column, state)
+        if key in self.indicators:
+            return self.indicators[key]
+        variable = self.variables[column]
+        element = SymbolicEncoding(variable=variable).elements[state]
+        unit = leaf(
+            SymbolicDistribution(
+                variable=variable,
+                probabilities=MissingDict(float, {hash(element): 1.0}),
+            ),
+            self.circuit,
+        )
+        allowed = np.zeros(self.number_of_states(column=column), dtype=bool)
+        allowed[state] = True
+        self.supports[unit.index] = CubeSupport(
+            scope=frozenset([column]), allowed_states={column: allowed}
+        )
+        self.indicators[key] = unit
+        return unit
+
+    def product_of(self, *, children: list[Unit]) -> ProductUnit:
+        """
+        :param children: Units over disjoint scopes.
+        :return: A new product unit of them.
+        """
+        unit = ProductUnit(probabilistic_circuit=self.circuit)
+        for child in children:
+            unit.add_subcircuit(child)
+        self.supports[unit.index] = CubeSupport.product_of(
+            supports=[self.supports[child.index] for child in children]
+        )
+        return unit
+
+    def sum_of(self, *, log_weighted_children: list[tuple[float, Unit]]) -> SumUnit:
+        """
+        :param log_weighted_children: Units over one scope with disjoint supports whose
+            union is a cube, each with the logarithm of its weight.
+        :return: A new sum unit of them.
+        """
+        unit = SumUnit(probabilistic_circuit=self.circuit)
+        for log_weight, child in log_weighted_children:
+            unit.add_subcircuit(child, log_weight)
+        self.supports[unit.index] = CubeSupport.union_of(
+            supports=[self.supports[child.index] for _, child in log_weighted_children]
+        )
+        return unit
+
+    # %% flows and parameters
+
+    def flows(self, *, states: npt.NDArray[np.int64]) -> Flows:
+        """
+        :param states: The state of every variable in every row, by column.
+        :return: The rows flowing through every edge of a sum unit, all of them
+            entering at the root.
+        """
+        graph = self.circuit.graph
+        rows_entering: dict[int, list[npt.NDArray[np.int64]]] = {
+            self.circuit.root.index: [np.arange(len(states))]
+        }
+        rows_of_edges = {}
+        for index in rx.topological_sort(graph):
+            unit = graph[index]
+            rows = np.concatenate(rows_entering.pop(index))
+            if unit.is_leaf:
+                continue
+            for child in unit.subcircuits:
+                if isinstance(unit, SumUnit):
+                    child_rows = rows[
+                        self.supports[child.index].contains(states=states[rows])
+                    ]
+                    rows_of_edges[SumEdge(sum_unit=unit, child=child)] = child_rows
+                else:
+                    child_rows = rows
+                rows_entering.setdefault(child.index, []).append(child_rows)
+        return Flows(rows_of_edges=rows_of_edges)
+
+    def estimate_parameters(self, *, flows: Flows, pseudocount: float) -> None:
+        """
+        Set the weights of every sum unit to the maximum likelihood estimate from the
+        rows flowing through its edges, every edge counted with the pseudocount added.
+
+        :param flows: The flows of the rows.
+        :param pseudocount: The count added to every edge.
+        """
+        counts_of_sum_units: dict[SumUnit, dict[Unit, float]] = {}
+        for edge, rows in flows.rows_of_edges.items():
+            counts_of_sum_units.setdefault(edge.sum_unit, {})[edge.child] = (
+                len(rows) + pseudocount
+            )
+        for sum_unit, counts in counts_of_sum_units.items():
+            log_total = np.log(sum(counts.values()))
+            for child, count in counts.items():
+                self.circuit.graph.update_edge(
+                    sum_unit.index, child.index, float(np.log(count) - log_total)
+                )
+
+    # %% splitting
+
+    def split_variables(self, *, edge: SumEdge) -> list[int]:
+        """
+        :param edge: An edge of a sum unit.
+        :return: The columns of the variables that may still take more than one state
+            in the support of the edge's child, in ascending order.
+        """
+        support = self.supports[edge.child.index]
+        return [
+            column
+            for column in sorted(support.scope)
+            if len(
+                support.states_of(
+                    column=column,
+                    number_of_states=self.number_of_states(column=column),
+                )
+            )
+            > 1
+        ]
+
+    def split(self, *, edge: SumEdge, column: int, copy_depth: int) -> None:
+        """
+        Replace the child of an edge by one product per state the variable may take in
+        its support, each the child's factors conditioned on that state.
+
+        :param edge: An edge from a sum unit to a product unit.
+        :param column: The column of a variable from :meth:`split_variables`.
+        :param copy_depth: The levels of units below every new product that are copied
+            instead of shared; leaves are never copied.
+        """
+        root = self.circuit.root
+        product = edge.child
+        conditioned: dict[tuple[int, int], Unit | None] = {}
+        for state in self.supports[product.index].states_of(
+            column=column, number_of_states=self.number_of_states(column=column)
+        ):
+            factors = [
+                self.copy(
+                    unit=self.conditioned(
+                        unit=child, column=column, state=state, cache=conditioned
+                    ),
+                    depth=copy_depth - 1,
+                )
+                for child in product.subcircuits
+            ]
+            edge.sum_unit.add_subcircuit(self.product_of(children=factors), 0.0)
+        self.circuit.remove_edge(edge.sum_unit, product)
+        self.remove_units_unreachable_from(root=root)
+
+    def conditioned(
+        self,
+        *,
+        unit: Unit,
+        column: int,
+        state: int,
+        cache: dict[tuple[int, int], Unit | None],
+    ) -> Unit | None:
+        """
+        :param unit: A unit of the circuit.
+        :param column: The column of a variable.
+        :param state: A state of that variable.
+        :param cache: The units already conditioned on that state, by index and state.
+        :return: The unit restricted to the assignments in which the variable takes the
+            state, the unit itself if that changes nothing, ``None`` if none is left.
+        """
+        support = self.supports[unit.index]
+        if column not in support.scope:
+            return unit
+        if not support.allows(column=column, state=state):
+            return None
+        if unit.is_leaf:
+            return unit
+        key = (unit.index, state)
+        if key in cache:
+            return cache[key]
+        if isinstance(unit, SumUnit):
+            log_weighted_children = [
+                (log_weight, conditioned_child)
+                for log_weight, child in unit.log_weighted_subcircuits
+                if (
+                    conditioned_child := self.conditioned(
+                        unit=child, column=column, state=state, cache=cache
+                    )
+                )
+                is not None
+            ]
+            unchanged = self.are_the_same_units(
+                units=[child for _, child in log_weighted_children],
+                others=unit.subcircuits,
+            )
+            cache[key] = (
+                unit
+                if unchanged
+                else self.sum_of(log_weighted_children=log_weighted_children)
+            )
+            return cache[key]
+        factors = [
+            self.conditioned(unit=child, column=column, state=state, cache=cache)
+            for child in unit.subcircuits
+        ]
+        cache[key] = (
+            unit
+            if self.are_the_same_units(units=factors, others=unit.subcircuits)
+            else self.product_of(children=factors)
+        )
+        return cache[key]
+
+    @staticmethod
+    def are_the_same_units(*, units: list[Unit | None], others: list[Unit]) -> bool:
+        """
+        :param units: Units, or ``None`` for a unit conditioned away.
+        :param others: Other units.
+        :return: Whether both lists hold the identical units in the same order.
+        """
+        return len(units) == len(others) and all(
+            unit is other for unit, other in zip(units, others)
+        )
+
+    def copy(self, *, unit: Unit, depth: int) -> Unit:
+        """
+        :param unit: A unit of the circuit.
+        :param depth: The levels of inner units to copy.
+        :return: A copy of the unit and the inner units up to that depth below it, with
+            the same weights and sharing every unit below; the unit itself at depth
+            zero or for a leaf.
+        """
+        if depth <= 0 or unit.is_leaf:
+            return unit
+        if isinstance(unit, SumUnit):
+            return self.sum_of(
+                log_weighted_children=[
+                    (log_weight, self.copy(unit=child, depth=depth - 1))
+                    for log_weight, child in unit.log_weighted_subcircuits
+                ]
+            )
+        return self.product_of(
+            children=[
+                self.copy(unit=child, depth=depth - 1) for child in unit.subcircuits
+            ]
+        )
+
+    def remove_units_unreachable_from(self, *, root: Unit) -> None:
+        """
+        Remove the units the root does not reach, and forget their supports.
+
+        :param root: The root of the circuit.
+        """
+        reachable = set(rx.descendants(self.circuit.graph, root.index)) | {root.index}
+        self.indicators = {
+            key: unit
+            for key, unit in self.indicators.items()
+            if unit.index in reachable
+        }
+        for index in list(self.circuit.graph.node_indices()):
+            if index not in reachable:
+                del self.supports[index]
+                self.circuit.remove_node(self.circuit.graph[index])
+
+
+# %% Strudel
+
+
+@dataclass(kw_only=True)
+class StrudelRun:
+    """
+    The circuit Strudel learned and the validation log-likelihoods of its search.
+    """
+
+    circuit: LayeredProbabilisticCircuit
+    """
+    The circuit after the split with the highest validation log-likelihood, numpy
+    parameters.
+    """
+
+    mean_validation_log_likelihoods: list[float]
+    """
+    The mean log-likelihood of the validation rows before the first split and after
+    every split of the search.
+    """
+
+
+@dataclass(kw_only=True)
+class Strudel:
+    """
+    Learns a smooth, deterministic and structured-decomposable circuit from symbolic
+    rows :cite:`dang2020strudel`: the circuit of a Chow-Liu tree rooted at its centre,
+    split greedily on the edge most rows flow through (eFlow), on the variable that
+    shares the most mutual information with the others on those rows (vMI).
+    """
+
+    variables: SortedSet
+    """
+    The symbolic variables, one per column of the rows.
+    """
+
+    mutual_information: MutualInformationEstimator = field(
+        default_factory=BinnedMutualInformation
+    )
+    """
+    The estimator of the mutual information the Chow-Liu tree is spanned over.
+    """
+
+    pseudocount: float = 1.0
+    """
+    The count added to every edge of a sum unit when its weights are estimated.
+    """
+
+    copy_depth: int = 1
+    """
+    The levels of units a split copies below every new product, the product included.
+    """
+
+    maximum_splits: int = 5000
+    """
+    The most splits the search makes.
+    """
+
+    patience: int = 100
+    """
+    The number of splits after the best validation log-likelihood so far that the search
+    makes before it stops.
+    """
+
+    maximum_units: int = 150_000
+    """
+    The size of the circuit at which the search stops splitting.
+    """
+
+    def learn(
+        self,
+        *,
+        data: npt.NDArray[np.float64],
+        validation_data: npt.NDArray[np.float64],
+    ) -> StrudelRun:
+        """
+        :param data: The training rows, encoded as the circuits read them.
+        :param validation_data: The validation rows, encoded the same way.
+        :return: The circuit with the best validation log-likelihood of the search.
+        :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+        """
+        states = self.states_of_rows(data=data)
+        validation_states = self.states_of_rows(data=validation_data)
+        tree = ChowLiuTree.from_mutual_information(
+            mutual_information=self.mutual_information.estimate(
+                variables=self.variables, data=data
+            )
+        ).rooted_at_centre()
+        scores = []
+        searched = self.split_greedily(
+            tree=tree,
+            states=states,
+            validation_states=validation_states,
+            scores=scores,
+            maximum_splits=self.maximum_splits,
+        )
+        best_splits = int(np.argmax(scores))
+        if best_splits != len(scores) - 1:
+            searched = self.split_greedily(
+                tree=tree,
+                states=states,
+                validation_states=validation_states,
+                scores=[],
+                maximum_splits=best_splits,
+            )
+        return StrudelRun(
+            circuit=CircuitRepresentations().convert(
+                searched.circuit, LayeredProbabilisticCircuit
+            ),
+            mean_validation_log_likelihoods=scores,
+        )
+
+    def states_of_rows(self, *, data: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:
+        """
+        :param data: Rows encoded as the circuits read them.
+        :return: The position of every value in the domain of its variable.
+        :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+        """
+        for variable in self.variables:
+            if not isinstance(variable, Symbolic):
+                raise UnsupportedStructureVariableError(variable=variable)
+        return np.stack(
+            [
+                SymbolicEncoding(variable=variable).indices_of_hashes(data[:, column])
+                for column, variable in enumerate(self.variables)
+            ],
+            axis=1,
+        )
+
+    def split_greedily(
+        self,
+        *,
+        tree: ChowLiuTree,
+        states: npt.NDArray[np.int64],
+        validation_states: npt.NDArray[np.int64],
+        scores: list[float],
+        maximum_splits: int,
+    ) -> StructuredDeterministicCircuit:
+        """
+        :param tree: The Chow-Liu tree the search starts from.
+        :param states: The states of the training rows.
+        :param validation_states: The states of the validation rows.
+        :param scores: Extended by the mean validation log-likelihood before the first
+            split and after every split.
+        :param maximum_splits: The most splits to make.
+        :return: The circuit after the last split, when :attr:`patience` splits passed
+            without improvement, no edge is left to split, the circuit reached
+            :attr:`maximum_units` or the splits reached the maximum.
+        """
+        result = StructuredDeterministicCircuit.from_chow_liu_tree(
+            tree=tree, variables=self.variables
+        )
+        flows = self.fitted_flows(circuit=result, states=states)
+        scores.append(
+            self.mean_log_likelihood(circuit=result, states=validation_states)
+        )
+        for _ in range(maximum_splits):
+            if (
+                len(scores) - 1 - int(np.argmax(scores)) >= self.patience
+                or len(result.circuit.graph) >= self.maximum_units
+            ):
+                break
+            edge = self.edge_with_most_flow(circuit=result, flows=flows)
+            if edge is None:
+                break
+            result.split(
+                edge=edge,
+                column=self.most_dependent_variable(
+                    columns=result.split_variables(edge=edge),
+                    states=states[flows.rows_of_edges[edge]],
+                ),
+                copy_depth=self.copy_depth,
+            )
+            flows = self.fitted_flows(circuit=result, states=states)
+            scores.append(
+                self.mean_log_likelihood(circuit=result, states=validation_states)
+            )
+        return result
+
+    def fitted_flows(
+        self, *, circuit: StructuredDeterministicCircuit, states: npt.NDArray[np.int64]
+    ) -> Flows:
+        """
+        Estimate the parameters of the circuit from the training rows.
+
+        :param circuit: The circuit.
+        :param states: The states of the training rows.
+        :return: The flows of the training rows the parameters were estimated from.
+        """
+        flows = circuit.flows(states=states)
+        circuit.estimate_parameters(flows=flows, pseudocount=self.pseudocount)
+        return flows
+
+    @staticmethod
+    def mean_log_likelihood(
+        *, circuit: StructuredDeterministicCircuit, states: npt.NDArray[np.int64]
+    ) -> float:
+        """
+        :param circuit: The circuit.
+        :param states: The states of rows.
+        :return: The mean log-likelihood of the rows under the circuit.
+        """
+        return circuit.flows(states=states).log_likelihood() / len(states)
+
+    @staticmethod
+    def edge_with_most_flow(
+        *, circuit: StructuredDeterministicCircuit, flows: Flows
+    ) -> SumEdge | None:
+        """
+        :param circuit: The circuit.
+        :param flows: The flows of the training rows.
+        :return: The edge with the most rows flowing through it among those whose child
+            has a variable to split on, the first in topological order among several;
+            ``None`` if no edge has one.
+        """
+        candidates = [
+            (len(rows), edge)
+            for edge, rows in flows.rows_of_edges.items()
+            if circuit.split_variables(edge=edge)
+        ]
+        if not candidates:
+            return None
+        return max(candidates, key=lambda candidate: candidate[0])[1]
+
+    @staticmethod
+    def most_dependent_variable(
+        *, columns: list[int], states: npt.NDArray[np.int64]
+    ) -> int:
+        """
+        :param columns: The columns of the variables to choose from.
+        :param states: The states of the rows flowing through the edge to split.
+        :return: The column whose summed mutual information with the other columns is
+            largest on the rows, the first among several.
+        """
+        if len(states) == 0:
+            return columns[0]
+        mutual_information = BinnedMutualInformation().estimate_from_levels(
+            levels=states[:, columns]
+        )
+        return columns[int(np.argmax(mutual_information.sum(axis=1)))]
