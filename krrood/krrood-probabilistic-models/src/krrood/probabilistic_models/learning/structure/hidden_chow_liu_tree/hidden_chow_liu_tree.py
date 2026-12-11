@@ -14,7 +14,12 @@ from dataclasses import dataclass, field
 import numpy as np
 import numpy.typing as npt
 from krrood.random_events.variable import Continuous, Symbolic, Variable
-from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
+from scipy.sparse import csr_array, sparray
+from scipy.sparse.csgraph import (
+    breadth_first_order,
+    minimum_spanning_tree,
+    shortest_path,
+)
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.seed_sequence import (
@@ -94,12 +99,44 @@ class ChowLiuTree:
         # shift the weights to be positive, since the spanning tree reads zero as no edge
         costs = mutual_information.max() + 1.0 - mutual_information
         np.fill_diagonal(costs, 0.0)
-        tree = minimum_spanning_tree(costs)
+        return cls.from_spanning_tree(
+            spanning_tree=minimum_spanning_tree(costs), root=0
+        )
+
+    @classmethod
+    def from_spanning_tree(cls, *, spanning_tree: sparray, root: int) -> ChowLiuTree:
+        """
+        :param spanning_tree: A spanning tree over the variables, read as undirected.
+        :param root: The index of the variable to root the tree at.
+        :return: The tree rooted at that variable.
+        """
         order, predecessors = breadth_first_order(
-            tree, i_start=0, directed=False, return_predecessors=True
+            spanning_tree, i_start=root, directed=False, return_predecessors=True
         )
         parents = np.where(predecessors < 0, -1, predecessors)
         return cls(parents=parents.astype(np.int64), order=order.astype(np.int64))
+
+    @property
+    def edges(self) -> csr_array:
+        """
+        :return: The edges of the tree as an adjacency matrix, an entry from every
+            child to its parent.
+        """
+        children = np.flatnonzero(self.parents >= 0)
+        return csr_array(
+            (np.ones(len(children)), (children, self.parents[children])),
+            shape=(len(self.parents), len(self.parents)),
+        )
+
+    def rooted_at_centre(self) -> ChowLiuTree:
+        """
+        :return: The same tree rooted at its centre, the variable whose longest path to
+            another variable is shortest; the lowest index among several.
+        """
+        distances = shortest_path(self.edges, directed=False, unweighted=True)
+        return self.from_spanning_tree(
+            spanning_tree=self.edges, root=int(np.argmin(distances.max(axis=1)))
+        )
 
 
 # %% initial parameters

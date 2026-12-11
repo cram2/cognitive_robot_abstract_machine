@@ -58,6 +58,33 @@ class UnsupportedStructureVariableError(ProbabilisticModelException, TypeError):
 
 
 @dataclass(kw_only=True)
+class ValueOutsideDomainError(ProbabilisticModelException, ValueError):
+    """
+    Exception raised when a structure learner meets a symbolic value that is not in the
+    domain of its variable.
+    """
+
+    variable: Variable
+    """
+    The variable.
+    """
+
+    row: int
+    """
+    The first row holding a value outside the domain.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Row {self.row} holds a value of {self.variable.name} that is not in its "
+            f"domain."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Include every value of every split in the domain of its variable."
+
+
+@dataclass(kw_only=True)
 class UnsupportedMutualInformationVariableError(ProbabilisticModelException, TypeError):
     """
     Exception raised when an estimator of the mutual information meets a variable it

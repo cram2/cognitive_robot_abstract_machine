@@ -87,6 +87,7 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
+from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -146,6 +147,7 @@ class LearningMethod(StrEnum):
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
+    STRUDEL = "Strudel"
 
 
 # %% learners
@@ -1319,6 +1321,60 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         )
 
 
+# %% Strudel
+
+
+@dataclass(kw_only=True)
+class StrudelByValidation(BenchmarkMethod):
+    """
+    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
+    after the split with the best validation log-likelihood.
+    """
+
+    maximum_splits: int = 5000
+    """
+    The most splits the search makes, see :attr:`Strudel.maximum_splits`.
+    """
+
+    patience: int = 100
+    """
+    The splits without improvement after which the search stops, see
+    :attr:`Strudel.patience`.
+    """
+
+    number_of_intervals: int = 20
+    """
+    The most intervals a continuous variable is split into, see
+    :attr:`Strudel.number_of_intervals`.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STRUDEL
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        run = Strudel(
+            variables=dataset.variables,
+            maximum_splits=self.maximum_splits,
+            patience=self.patience,
+            number_of_intervals=self.number_of_intervals,
+            maximum_duration=context.convergence.maximum_duration,
+        ).learn(
+            data=dataset.encoded(frame=dataset.train),
+            validation_data=dataset.encoded(frame=dataset.validation),
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
 # %% all methods
 
 
@@ -1341,6 +1397,7 @@ class BenchmarkMethods:
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
+            StrudelByValidation(),
         ]
     )
     """
