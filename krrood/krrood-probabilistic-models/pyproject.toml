@@ -119,6 +119,7 @@ core = [
     "krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization",
     "krrood.probabilistic_models.learning.parameters.gradient_descent.exceptions",
     "krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent",
+    "krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout",
     "krrood.probabilistic_models.learning.parameters.layer_rule",
     "krrood.probabilistic_models.learning.parameters.step_memory",
     "krrood.probabilistic_models.learning.parameters.training_schedule",

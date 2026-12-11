@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import tqdm
 import array_api_compat
 from array_api_compat import array_namespace
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
@@ -24,6 +25,11 @@ from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning 
     CircuitParameterTraining,
     LayerType,
 )
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    DroppedNodes,
+    ProbabilisticDropout,
+    RandomNumberStream,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     LearningRatePlateau,
     MiniBatches,
@@ -31,6 +37,9 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
+    QueryCache,
 )
 
 # %% losses
@@ -43,13 +52,34 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
     """
 
     @abstractmethod
-    def evaluate(self, layer: LayerType, *arguments: BackendArray) -> BackendArray:
+    @called_positionally
+    def evaluate(
+        self,
+        layer: LayerType,
+        *arguments: BackendArray,
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
         """
         :param layer: The root of the circuit to evaluate.
         :param arguments: The arrays the loss is computed on, such as data and labels.
+        :param dropped_nodes: The nodes every likelihood of the loss drops, none if
+            ``None``.
         :return: The scalar loss of the circuit on the arguments.
         """
         raise NotImplementedError
+
+    @staticmethod
+    def new_query_cache(
+        *, root: LayerType, dropped_nodes: DroppedNodes | None
+    ) -> QueryCache:
+        """
+        :param root: The root of the circuit a pass goes over.
+        :param dropped_nodes: The nodes the pass drops, none if ``None``.
+        :return: A fresh cache of the pass.
+        """
+        if dropped_nodes is None:
+            return QueryCache()
+        return dropped_nodes.new_query_cache(root=root)
 
 
 @dataclass
@@ -58,8 +88,18 @@ class AverageNegativeLogLikelihood(Loss[LayerType]):
     The negative average log-likelihood of the data under the nodes of the root.
     """
 
-    def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
-        log_likelihoods = layer.log_likelihood_of_nodes(events=data)
+    @called_positionally
+    def evaluate(
+        self,
+        layer: LayerType,
+        data: BackendArray,
+        *,
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
+        log_likelihoods = layer.log_likelihood_of_nodes(
+            events=data,
+            cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
+        )
         return -array_namespace(log_likelihoods).mean(log_likelihoods)
 
 
@@ -97,8 +137,18 @@ class CrossEntropy(Loss[LayerType]):
             number_of_categories=len(predicted_variable.domain.simple_sets),
         )
 
-    def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
-        log_likelihoods = layer.log_likelihood_of_nodes(events=data)[:, 0]
+    @called_positionally
+    def evaluate(
+        self,
+        layer: LayerType,
+        data: BackendArray,
+        *,
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
+        log_likelihoods = layer.log_likelihood_of_nodes(
+            events=data,
+            cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
+        )[:, 0]
         namespace = array_namespace(log_likelihoods)
         data = namespace.asarray(data, device=array_api_compat.device(log_likelihoods))
         is_predicted_column = (
@@ -109,7 +159,8 @@ class CrossEntropy(Loss[LayerType]):
             layer.log_likelihood_of_nodes(
                 events=namespace.where(
                     is_predicted_column, namespace.full_like(data, category), data
-                )
+                ),
+                cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
             )[:, 0]
             for category in range(self.number_of_categories)
         ]
@@ -148,6 +199,11 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
     rate if ``None``.
     """
 
+    dropout: ProbabilisticDropout | None = None
+    """
+    The dropout of every step, none if ``None``.
+    """
+
     zero_probability_entries: list[BackendArray] = field(init=False)
     """
     Where every parameter array is ``-inf`` before training, a log-probability or log-
@@ -176,6 +232,30 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
         :attr:`loss` takes after the circuit as ``arguments``.
         """
         raise NotImplementedError
+
+    def loss_of_root(
+        self,
+        *,
+        root: LayerType,
+        arguments: tuple[BackendArray, ...],
+        random_numbers: RandomNumberStream | None,
+    ) -> BackendArray:
+        """
+        :param root: The root of the circuit, with the parameters of the step.
+        :param arguments: The arrays the :attr:`loss` takes after the circuit, the rows
+            of the circuit's variables first.
+        :param random_numbers: The random numbers the :attr:`dropout` of the step is
+            drawn from, ``None`` without dropout.
+        :return: The :attr:`loss` of the circuit under the dropout of the step.
+        """
+        dropped_nodes = (
+            None
+            if self.dropout is None
+            else self.dropout.dropped_nodes(
+                root=root, events=arguments[0], random_numbers=random_numbers
+            )
+        )
+        return self.loss.evaluate(root, *arguments, dropped_nodes=dropped_nodes)
 
     def copied_learning_rate_plateau(self) -> LearningRatePlateau | None:
         """

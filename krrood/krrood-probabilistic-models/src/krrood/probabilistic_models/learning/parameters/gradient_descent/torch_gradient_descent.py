@@ -6,7 +6,7 @@ leaf tensors of a torch optimizer and the loss is differentiated by autograd.
 from __future__ import annotations
 
 # %% imports
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import torch
 
@@ -17,6 +17,9 @@ from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_d
     GradientDescent,
     GradientDescentTraining,
 )
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    RandomNumberStream,
+)
 from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
     TorchCircuitParameterLearning,
     TorchCircuitParameterTraining,
@@ -24,6 +27,24 @@ from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_lea
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     MiniBatches,
 )
+
+
+# %% random numbers
+
+
+@dataclass(kw_only=True)
+class TorchRandomNumberStream(RandomNumberStream):
+    """
+    Random numbers of torch, on the device of their generator.
+    """
+
+    generator: torch.Generator
+    """
+    The generator every draw advances.
+    """
+
+    def draw_uniform(self, *, shape: tuple[int, ...]) -> torch.Tensor:
+        return torch.rand(shape, generator=self.generator, device=self.generator.device)
 
 
 # %% gradient descent
@@ -50,6 +71,33 @@ class TorchGradientDescent(
     """
     The torch optimizer to use.
     """
+
+    random_numbers: TorchRandomNumberStream | None = field(init=False, default=None)
+    """
+    The random numbers of the :attr:`dropout`, on the device of the parameters, seeded
+    from its seed sequence; ``None`` without dropout.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Seed the random numbers of the dropout.
+        """
+        super().__post_init__()
+        if self.dropout is None:
+            return
+        self.random_numbers = TorchRandomNumberStream(
+            generator=torch.Generator(device=self.parameters[0].device).manual_seed(
+                self.dropout.seed_sequence.integer_seed()
+            )
+        )
+
+    @property
+    def replays_recorded_steps(self) -> bool:
+        """
+        Never under :attr:`dropout`, whose steps are taken operation by operation, see
+        :attr:`TorchCircuitParameterLearning.replays_recorded_steps`.
+        """
+        return self.dropout is None and super().replays_recorded_steps
 
     def start_training(
         self,
@@ -84,8 +132,10 @@ class TorchGradientDescent(
         :meth:`TorchCircuitParameterLearning.compute_step_without_update`; the gradient
         is discarded afterwards.
         """
-        self.loss.evaluate(
-            self.layer.copy_with_circuit_parameters(parameters=self.parameters), *batch
+        self.loss_of_root(
+            root=self.layer.copy_with_circuit_parameters(parameters=self.parameters),
+            arguments=batch,
+            random_numbers=self.random_numbers,
         ).backward()
         for parameter in self.parameters:
             parameter.grad = None
@@ -103,9 +153,10 @@ class TorchGradientDescent(
             gradient on the device of the parameters.
         """
         optimizer.zero_grad()
-        loss = self.loss.evaluate(
-            self.layer.copy_with_circuit_parameters(parameters=self.parameters),
-            *arguments,
+        loss = self.loss_of_root(
+            root=self.layer.copy_with_circuit_parameters(parameters=self.parameters),
+            arguments=arguments,
+            random_numbers=self.random_numbers,
         )
         loss.backward()
         optimizer.step()
