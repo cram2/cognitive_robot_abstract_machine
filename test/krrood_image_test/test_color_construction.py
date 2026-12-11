@@ -10,7 +10,11 @@ import pytest
 import webcolors
 
 from krrood.adapters.json_serializer import from_json, to_json
-from krrood_image.color import Color, NamedColor
+from krrood_image.color import (
+    Color,
+    NamedColor,
+    StandardRedGreenBlueTransferFunction,
+)
 
 
 # %% Native color construction
@@ -93,14 +97,15 @@ def test_a_named_color_survives_json(named_color: NamedColor) -> None:
     [
         (0.0, 0.0),
         (
-            Color.srgb_straight_segment_end,
-            Color.srgb_straight_segment_end * Color.srgb_straight_segment_slope,
+            StandardRedGreenBlueTransferFunction.STRAIGHT_SEGMENT_END,
+            StandardRedGreenBlueTransferFunction.STRAIGHT_SEGMENT_END
+            * StandardRedGreenBlueTransferFunction.STRAIGHT_SEGMENT_SLOPE,
         ),
         (0.2, 0.4845292),
         (1.0, 1.0),
     ],
 )
-def test_linear_factory_encodes_each_channel_as_srgb(
+def test_linear_factory_encodes_each_channel_as_standard_red_green_blue(
     linear: float, encoded: float
 ) -> None:
     """
