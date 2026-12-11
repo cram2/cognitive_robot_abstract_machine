@@ -104,6 +104,9 @@ def test_linear_factory_encodes_each_channel_as_srgb(
 
 
 def test_linear_factory_keeps_the_opacity() -> None:
+    """
+    The opacity is not light, so it is kept as given instead of encoded.
+    """
     color = Color.from_linear_red_green_blue(red=0.2, green=0.5, blue=0.9, opacity=0.3)
 
     assert color.opacity == 0.3
@@ -115,6 +118,10 @@ def test_linear_factory_keeps_the_opacity() -> None:
 def test_linear_channels_survive_encoding_and_decoding(
     red: float, green: float, blue: float
 ) -> None:
+    """
+    Decoding a color made from linear light gives that light back, on the straight
+    line of the standard for dark channels as well as on its curve.
+    """
     color = Color.from_linear_red_green_blue(red=red, green=green, blue=blue)
 
     assert color.to_linear_red_green_blue() == pytest.approx((red, green, blue))
