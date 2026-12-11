@@ -33,7 +33,7 @@ from .test_hidden_chow_liu_tree_by_expectation_maximization import (
 # %% registration
 
 
-def test_the_benchmark_lists_the_dropout_method():
+def test_the_benchmark_lists_the_dropout_method() -> None:
     """
     The benchmark finds the method by its name.
     """
@@ -44,7 +44,7 @@ def test_the_benchmark_lists_the_dropout_method():
     assert isinstance(method, RandomTensorizedSumProductNetworkByProbabilisticDropout)
 
 
-def test_plain_gradient_descent_drops_nothing():
+def test_plain_gradient_descent_drops_nothing() -> None:
     """
     The RAT-SPN of plain gradient descent trains without dropout.
     """
@@ -55,8 +55,9 @@ def test_plain_gradient_descent_drops_nothing():
     "array_library", [ArrayLibrary.JAX, ArrayLibrary.TORCH], ids=lambda library: library
 )
 def test_the_learner_drops_with_the_keep_probabilities_of_the_method(
-    array_library: ArrayLibrary, dataset: BenchmarkDataset
-):
+    array_library: ArrayLibrary,
+    dataset: BenchmarkDataset,
+) -> None:
     """
     The learner of every array library drops inputs and children of sums with the keep
     probabilities of the method, from a seed independent of the structure and the row
@@ -91,7 +92,7 @@ def test_learning_under_dropout_gives_a_circuit_of_finite_likelihood(
     array_library: ArrayLibrary,
     dataset: BenchmarkDataset,
     short_training: TrainingContext,
-):
+) -> None:
     """
     The circuit learned under dropout gives every training row a finite likelihood.
     """

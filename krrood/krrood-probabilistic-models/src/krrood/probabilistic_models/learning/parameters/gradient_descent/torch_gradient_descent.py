@@ -6,7 +6,7 @@ leaf tensors of a torch optimizer and the loss is differentiated by autograd.
 from __future__ import annotations
 
 # %% imports
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import torch
 
@@ -72,20 +72,14 @@ class TorchGradientDescent(
     The torch optimizer to use.
     """
 
-    random_numbers: TorchRandomNumberStream | None = field(init=False, default=None)
-    """
-    The random numbers of the :attr:`dropout`, on the device of the parameters, seeded
-    from its seed sequence; ``None`` without dropout.
-    """
-
-    def __post_init__(self) -> None:
+    def new_random_numbers(self) -> TorchRandomNumberStream | None:
         """
-        Seed the random numbers of the dropout.
+        :return: The random numbers of the :attr:`dropout` on the device of the
+            parameters, started from its seed sequence; ``None`` without dropout.
         """
-        super().__post_init__()
         if self.dropout is None:
-            return
-        self.random_numbers = TorchRandomNumberStream(
+            return None
+        return TorchRandomNumberStream(
             generator=torch.Generator(device=self.parameters[0].device).manual_seed(
                 self.dropout.seed_sequence.integer_seed()
             )
@@ -124,6 +118,7 @@ class TorchGradientDescent(
                 else self.optimizer_type(self.parameters, lr=self.learning_rate)
             ),
             learning_rate_plateau=self.copied_learning_rate_plateau(),
+            random_numbers=self.new_random_numbers(),
         )
 
     def compute_step_without_update(self, *, batch: tuple[torch.Tensor, ...]) -> None:
@@ -135,13 +130,17 @@ class TorchGradientDescent(
         self.loss_of_root(
             root=self.layer.copy_with_circuit_parameters(parameters=self.parameters),
             arguments=batch,
-            random_numbers=self.random_numbers,
+            random_numbers=self.new_random_numbers(),
         ).backward()
         for parameter in self.parameters:
             parameter.grad = None
 
     def step(
-        self, *, optimizer: torch.optim.Optimizer, arguments: tuple[torch.Tensor, ...]
+        self,
+        *,
+        optimizer: torch.optim.Optimizer,
+        arguments: tuple[torch.Tensor, ...],
+        random_numbers: TorchRandomNumberStream | None,
     ) -> torch.Tensor:
         """
         Update the parameters by one optimizer step and project them onto valid
@@ -149,6 +148,8 @@ class TorchGradientDescent(
 
         :param optimizer: The optimizer of :attr:`parameters`.
         :param arguments: The tensors the :attr:`loss` takes after the circuit.
+        :param random_numbers: The random numbers of the :attr:`dropout` of the step,
+            ``None`` without dropout.
         :return: The loss of the parameters before the step, a scalar tensor without a
             gradient on the device of the parameters.
         """
@@ -156,7 +157,7 @@ class TorchGradientDescent(
         loss = self.loss_of_root(
             root=self.layer.copy_with_circuit_parameters(parameters=self.parameters),
             arguments=arguments,
-            random_numbers=self.random_numbers,
+            random_numbers=random_numbers,
         )
         loss.backward()
         optimizer.step()
@@ -194,12 +195,21 @@ class TorchGradientDescentTraining(
     The optimizer of the parameters of :attr:`learning`.
     """
 
+    random_numbers: TorchRandomNumberStream | None = None
+    """
+    The random numbers of the dropout of every step, ``None`` without dropout.
+    """
+
     def take_step(self, *, batch: tuple[torch.Tensor, ...]) -> torch.Tensor:
         """
         :param batch: The same rows of every training array.
         :return: The loss of the batch before one optimizer step on it.
         """
-        return self.learning.step(optimizer=self.optimizer, arguments=batch)
+        return self.learning.step(
+            optimizer=self.optimizer,
+            arguments=batch,
+            random_numbers=self.random_numbers,
+        )
 
     def step_on_batch(self, *, batch: tuple[torch.Tensor, ...]) -> torch.Tensor:
         return self.take_step_or_replay(step=self.take_step, batch=batch)

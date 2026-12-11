@@ -56,3 +56,24 @@ class MultivariateInputDropoutError(ProbabilisticModelException, TypeError):
             "Keep every input with an input keep probability of one, or use univariate "
             "input layers."
         )
+
+
+@dataclass(kw_only=True)
+class KeepProbabilityError(ProbabilisticModelException, ValueError):
+    """
+    Exception raised when a keep probability of dropout is not in the interval (0, 1].
+    """
+
+    keep_probability: float
+    """
+    The keep probability that is out of range.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"A keep probability of dropout must be in (0, 1], got "
+            f"{self.keep_probability}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give every keep probability a value above zero and at most one."

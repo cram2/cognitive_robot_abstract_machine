@@ -10,10 +10,11 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
-from array_api_compat import array_namespace
+from array_api_compat import array_namespace, device
 from typing_extensions import Any
 
 from krrood.probabilistic_models.learning.parameters.gradient_descent.exceptions import (
+    KeepProbabilityError,
     MultivariateInputDropoutError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
@@ -162,17 +163,30 @@ class ProbabilisticDropout(DependsOnSeedSequence):
     The probability that a child node of a sum layer stays in the mixtures of a row.
     """
 
+    def __post_init__(self) -> None:
+        """
+        :raises KeepProbabilityError: If a keep probability is not in (0, 1].
+        """
+        for keep_probability in (
+            self.input_keep_probability,
+            self.sum_keep_probability,
+        ):
+            if not 0.0 < keep_probability <= 1.0:
+                raise KeepProbabilityError(keep_probability=keep_probability)
+
     def dropped_nodes(
         self,
         *,
         root: Layer,
         events: SampleArray,
         random_numbers: RandomNumberStream,
+        observed_columns: tuple[int, ...] = (),
     ) -> DroppedNodes:
         """
         :param root: The root of the circuit.
         :param events: The rows of the step, one column per variable of the circuit.
         :param random_numbers: The random numbers the masks are drawn from.
+        :param observed_columns: The columns of the variables that are never dropped.
         :return: The nodes dropped in every row, drawn anew.
         :raises MultivariateInputDropoutError: If inputs are dropped and an input layer
             has nodes over several variables at once.
@@ -180,7 +194,10 @@ class ProbabilisticDropout(DependsOnSeedSequence):
         layers = root.all_layers()
         return DroppedNodes(
             input_nodes_kept=self.input_nodes_kept(
-                layers=layers, events=events, random_numbers=random_numbers
+                layers=layers,
+                events=events,
+                random_numbers=random_numbers,
+                observed_columns=observed_columns,
             ),
             sum_children_kept=self.sum_children_kept(
                 layers=layers,
@@ -195,11 +212,13 @@ class ProbabilisticDropout(DependsOnSeedSequence):
         layers: list[Layer],
         events: SampleArray,
         random_numbers: RandomNumberStream,
+        observed_columns: tuple[int, ...],
     ) -> dict[int, BackendArray]:
         """
         :param layers: The layers of the circuit, in the order of ``all_layers``.
         :param events: The rows of the step.
         :param random_numbers: The random numbers the variables are dropped by.
+        :param observed_columns: The columns of the variables that are never dropped.
         :return: :attr:`DroppedNodes.input_nodes_kept`, every node of a variable kept or
             marginalized together.
         :raises MultivariateInputDropoutError: If an input layer has nodes over several
@@ -211,6 +230,11 @@ class ProbabilisticDropout(DependsOnSeedSequence):
             random_numbers.draw_uniform(shape=tuple(events.shape))
             < self.input_keep_probability
         )
+        is_observed = array_namespace(variables_kept).asarray(
+            [column in observed_columns for column in range(events.shape[1])],
+            device=device(variables_kept),
+        )
+        variables_kept = variables_kept | is_observed
         kept_by_position = {}
         for position, layer in enumerate(layers):
             if not isinstance(layer, LeafLayer):

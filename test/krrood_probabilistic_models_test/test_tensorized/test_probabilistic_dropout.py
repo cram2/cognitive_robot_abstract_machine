@@ -8,6 +8,7 @@ from __future__ import annotations
 
 # %% imports
 from dataclasses import dataclass, field
+from types import ModuleType
 
 import jax
 import jax.numpy as jnp
@@ -26,10 +27,12 @@ from krrood.probabilistic_models.distributions.multivariate_gaussian import (
     MultivariateGaussianDistribution,
 )
 from krrood.probabilistic_models.learning.parameters.gradient_descent.exceptions import (
+    KeepProbabilityError,
     MultivariateInputDropoutError,
 )
 from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_descent import (
     AverageNegativeLogLikelihood,
+    CrossEntropy,
 )
 from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
     JaxGradientDescent,
@@ -67,7 +70,9 @@ from .test_circuit_parameters_and_training import minimum_improvement
 
 
 @pytest.fixture
-def overlapping_leaves_circuit(x, y) -> LayeredProbabilisticCircuit:
+def overlapping_leaves_circuit(
+    x: Continuous, y: Continuous
+) -> LayeredProbabilisticCircuit:
     """
     An equal mixture of two products of a mixture over x and a mixture over y, whose
     uniform leaves over x overlap, so that every leaf over x is positive at ``x = 0.5``.
@@ -131,7 +136,10 @@ def position_of_layer(
 
 
 def dropout_log_likelihood(
-    *, circuit: LayeredProbabilisticCircuit, events: BackendArray, dropped_nodes
+    *,
+    circuit: LayeredProbabilisticCircuit,
+    events: BackendArray,
+    dropped_nodes: DroppedNodes,
 ) -> float:
     """
     :return: The log-likelihood of the first row of the events under the dropout.
@@ -147,7 +155,9 @@ def dropout_log_likelihood(
 # %% what dropout does to the likelihood
 
 
-def test_dropping_nothing_keeps_the_likelihood(overlapping_leaves_circuit, point):
+def test_dropping_nothing_keeps_the_likelihood(
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit, point: np.ndarray
+) -> None:
     """
     Dropout whose masks keep every node is the likelihood of the circuit.
     """
@@ -168,7 +178,9 @@ def test_dropping_nothing_keeps_the_likelihood(overlapping_leaves_circuit, point
     )
 
 
-def test_a_dropped_input_is_marginalized(overlapping_leaves_circuit, point):
+def test_a_dropped_input_is_marginalized(
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit, point: np.ndarray
+) -> None:
     """
     Dropping the input y of a row marks it as missing: the likelihood of the row is that
     of x alone, 0.5 * 0.9 + 0.5 * 0.65.
@@ -185,8 +197,9 @@ def test_a_dropped_input_is_marginalized(overlapping_leaves_circuit, point):
 
 
 def test_a_dropped_child_of_a_sum_is_excluded_without_renormalizing(
-    overlapping_leaves_circuit, point
-):
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit,
+    point: np.ndarray,
+) -> None:
     """
     Excluding the leaf over x on [0, 1] from the mixtures over x leaves each mixture
     the weighted likelihood of its other leaf: 0.2 * 0.5 and 0.7 * 0.5.
@@ -207,8 +220,9 @@ def test_a_dropped_child_of_a_sum_is_excluded_without_renormalizing(
 
 
 def test_masks_found_by_position_apply_to_a_copy_of_the_circuit(
-    overlapping_leaves_circuit, point
-):
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit,
+    point: np.ndarray,
+) -> None:
     """
     Masks drawn for a circuit drop the same nodes of a copy of it with other parameters.
     """
@@ -230,7 +244,9 @@ def test_masks_found_by_position_apply_to_a_copy_of_the_circuit(
 # %% which nodes are drawn
 
 
-def test_children_of_the_root_are_never_dropped(overlapping_leaves_circuit, point):
+def test_children_of_the_root_are_never_dropped(
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit, point: np.ndarray
+) -> None:
     """
     Sum dropout draws masks for the children of every sum layer but the root: here the
     leaves below the two mixtures, not the products below the root.
@@ -249,7 +265,9 @@ def test_children_of_the_root_are_never_dropped(overlapping_leaves_circuit, poin
     assert random_numbers.shapes == [(1, 2), (1, 2)]
 
 
-def test_keeping_everything_draws_no_numbers(overlapping_leaves_circuit, point):
+def test_keeping_everything_draws_no_numbers(
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit, point: np.ndarray
+) -> None:
     """
     Dropout with keep probabilities of one draws no masks.
     """
@@ -268,7 +286,39 @@ def test_keeping_everything_draws_no_numbers(overlapping_leaves_circuit, point):
     ) == ({}, {}, [])
 
 
-def test_input_dropout_rejects_a_multivariate_input_layer(x, y, point):
+def test_an_observed_column_is_never_dropped(
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit, point: np.ndarray
+) -> None:
+    """
+    Numbers that drop every input keep the inputs of an observed column, such as the
+    predicted column of a cross entropy.
+    """
+    root = overlapping_leaves_circuit.root
+    dropped_nodes = ProbabilisticDropout(input_keep_probability=0.5).dropped_nodes(
+        root=root,
+        events=point,
+        random_numbers=ScriptedUniformNumbers(script=[np.ones((1, 2))]),
+        observed_columns=(1,),
+    )
+
+    assert {
+        root.all_layers()[position].variable: bool(np.all(kept))
+        for position, kept in dropped_nodes.input_nodes_kept.items()
+    } == {0: False, 1: True}
+
+
+def test_cross_entropy_observes_its_predicted_column() -> None:
+    """
+    Dropout under a cross entropy never marks the predicted variable as missing.
+    """
+    assert CrossEntropy(
+        predicted_column=2, number_of_categories=3
+    ).observed_columns == (2,)
+
+
+def test_input_dropout_rejects_a_multivariate_input_layer(
+    x: Continuous, y: Continuous, point: np.ndarray
+) -> None:
     """
     Input dropout marginalizes univariate input distributions only.
     """
@@ -292,7 +342,7 @@ def test_input_dropout_rejects_a_multivariate_input_layer(x, y, point):
 
 
 @pytest.fixture
-def random_number_stream(differentiable_backend) -> RandomNumberStream:
+def random_number_stream(differentiable_backend: ModuleType) -> RandomNumberStream:
     """
     A seeded stream of random numbers of the backend.
     """
@@ -308,8 +358,10 @@ def random_number_stream(differentiable_backend) -> RandomNumberStream:
 
 
 def test_dropout_keeps_nodes_with_the_keep_probability(
-    overlapping_leaves_circuit, differentiable_backend, random_number_stream
-):
+    overlapping_leaves_circuit: LayeredProbabilisticCircuit,
+    differentiable_backend: ModuleType,
+    random_number_stream: RandomNumberStream,
+) -> None:
     """
     On many rows, the share of kept inputs and kept children of sums is about their keep
     probabilities.
@@ -347,7 +399,6 @@ def random_sum_product_network() -> LayeredProbabilisticCircuit:
     A RAT-SPN over four continuous variables whose inner sums mix a hundred products
     each, so that dropout practically never excludes every child of a sum node.
     """
-    np.random.seed(0)
     return (
         RegionGraph(
             variables=SortedSet([Continuous(name=f"x_{index}") for index in range(4)]),
@@ -384,8 +435,11 @@ def dropout() -> ProbabilisticDropout:
 
 
 def test_jax_training_under_dropout_raises_the_likelihood_of_its_data(
-    random_sum_product_network, two_clusters, minimum_improvement, dropout
-):
+    random_sum_product_network: LayeredProbabilisticCircuit,
+    two_clusters: np.ndarray,
+    minimum_improvement: float,
+    dropout: ProbabilisticDropout,
+) -> None:
     """
     Gradient descent under dropout raises the average log-likelihood of the data.
     """
@@ -406,8 +460,11 @@ def test_jax_training_under_dropout_raises_the_likelihood_of_its_data(
 
 
 def test_torch_training_under_dropout_raises_the_likelihood_of_its_data(
-    random_sum_product_network, two_clusters, minimum_improvement, dropout
-):
+    random_sum_product_network: LayeredProbabilisticCircuit,
+    two_clusters: np.ndarray,
+    minimum_improvement: float,
+    dropout: ProbabilisticDropout,
+) -> None:
     """
     Gradient descent under dropout with torch raises the average log-likelihood of the
     data.
@@ -431,8 +488,9 @@ def test_torch_training_under_dropout_raises_the_likelihood_of_its_data(
 
 
 def test_jax_training_under_dropout_repeats_with_its_seed(
-    random_sum_product_network, two_clusters
-):
+    random_sum_product_network: LayeredProbabilisticCircuit,
+    two_clusters: np.ndarray,
+) -> None:
     """
     Two trainings under dropout with the same seed learn the same parameters, up to the
     rounding of reductions on a graphics processor, and one with another seed learns
@@ -468,3 +526,57 @@ def test_jax_training_under_dropout_repeats_with_its_seed(
         np.allclose(a, b, rtol=1e-9, atol=1e-9)
         for a, b in zip(first, other, strict=True)
     )
+
+
+def test_torch_training_under_dropout_starts_from_its_seed_after_a_measured_step(
+    random_sum_product_network: LayeredProbabilisticCircuit,
+    two_clusters: np.ndarray,
+    dropout: ProbabilisticDropout,
+) -> None:
+    """
+    A torch training under dropout draws the masks of its seed even after a step was
+    computed to measure its memory, as a fresh learner of the same seed does.
+    """
+    torch = pytest.importorskip("torch")
+    torch_gradient_descent = pytest.importorskip(
+        "krrood.probabilistic_models.learning.parameters.gradient_descent.torch_gradient_descent"
+    )
+    namespace = array_namespace(torch.zeros(0, dtype=torch.float64))
+    events = namespace.asarray(two_clusters)
+
+    def learner() -> torch_gradient_descent.TorchGradientDescent:
+        """
+        :return: A fresh learner of the circuit under the dropout.
+        """
+        return torch_gradient_descent.TorchGradientDescent(
+            layer=random_sum_product_network.to_namespace(namespace).root,
+            loss=AverageNegativeLogLikelihood(),
+            learning_rate=5e-2,
+            dropout=dropout,
+        )
+
+    measured = learner()
+    measured.compute_step_without_update(batch=(events,))
+    after_measuring = measured.minimize(events, epochs=3)
+    fresh = learner().minimize(events, epochs=3)
+
+    assert all(
+        torch.equal(a, b)
+        for a, b in zip(
+            after_measuring.circuit_parameters, fresh.circuit_parameters, strict=True
+        )
+    )
+
+
+# %% keep probabilities
+
+
+@pytest.mark.parametrize("keep_probability", [0.0, -0.5, 1.5])
+def test_a_keep_probability_out_of_range_is_rejected(keep_probability: float) -> None:
+    """
+    Keep probabilities outside (0, 1] are rejected, for inputs and for sums alike.
+    """
+    with pytest.raises(KeepProbabilityError):
+        ProbabilisticDropout(input_keep_probability=keep_probability)
+    with pytest.raises(KeepProbabilityError):
+        ProbabilisticDropout(sum_keep_probability=keep_probability)

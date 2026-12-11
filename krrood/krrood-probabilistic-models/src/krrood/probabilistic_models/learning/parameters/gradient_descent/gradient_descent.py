@@ -68,6 +68,14 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
         """
         raise NotImplementedError
 
+    @property
+    def observed_columns(self) -> tuple[int, ...]:
+        """
+        :return: The columns of the data whose variables dropout never marks as missing,
+            none by default.
+        """
+        return ()
+
     @staticmethod
     def new_query_cache(
         *, root: LayerType, dropped_nodes: DroppedNodes | None
@@ -137,6 +145,14 @@ class CrossEntropy(Loss[LayerType]):
             number_of_categories=len(predicted_variable.domain.simple_sets),
         )
 
+    @property
+    def observed_columns(self) -> tuple[int, ...]:
+        """
+        The :attr:`predicted_column`, whose category the loss scores, see
+        :attr:`Loss.observed_columns`.
+        """
+        return (self.predicted_column,)
+
     @called_positionally
     def evaluate(
         self,
@@ -201,7 +217,8 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
 
     dropout: ProbabilisticDropout | None = None
     """
-    The dropout of every step, none if ``None``.
+    The dropout of every step, none if ``None``; the loss a step reports is the loss
+    under its dropout.
     """
 
     zero_probability_entries: list[BackendArray] = field(init=False)
@@ -252,7 +269,10 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
             None
             if self.dropout is None
             else self.dropout.dropped_nodes(
-                root=root, events=arguments[0], random_numbers=random_numbers
+                root=root,
+                events=arguments[0],
+                random_numbers=random_numbers,
+                observed_columns=self.loss.observed_columns,
             )
         )
         return self.loss.evaluate(root, *arguments, dropped_nodes=dropped_nodes)
