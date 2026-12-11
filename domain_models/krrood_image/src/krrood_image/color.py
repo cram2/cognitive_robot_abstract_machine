@@ -162,7 +162,7 @@ class Color:
         return color
 
     @classproperty
-    def srgb_linear_segment_end(cls) -> float:
+    def srgb_straight_segment_end(cls) -> float:
         """
         The largest linear value IEC 61966-2-1, the sRGB standard, encodes along a
         straight line instead of its curve.
@@ -170,10 +170,10 @@ class Color:
         return 0.0031308
 
     @classproperty
-    def srgb_linear_segment_slope(cls) -> float:
+    def srgb_straight_segment_slope(cls) -> float:
         """
         The slope of the straight line of IEC 61966-2-1, the sRGB standard: a linear
-        value up to :attr:`srgb_linear_segment_end` is encoded as this factor times
+        value up to :attr:`srgb_straight_segment_end` is encoded as this factor times
         itself.
         """
         return 12.92
@@ -182,7 +182,7 @@ class Color:
     def srgb_curve_exponent(cls) -> float:
         """
         The exponent of the curve of IEC 61966-2-1, the sRGB standard: a linear value
-        above :attr:`srgb_linear_segment_end` is encoded through its power of one over
+        above :attr:`srgb_straight_segment_end` is encoded through its power of one over
         this exponent.
         """
         return 2.4
@@ -191,7 +191,7 @@ class Color:
     def srgb_curve_offset(cls) -> float:
         """
         The offset of the curve of IEC 61966-2-1, the sRGB standard, with which the
-        curve meets the straight line at :attr:`srgb_linear_segment_end`.
+        curve meets the straight line at :attr:`srgb_straight_segment_end`.
         """
         return 0.055
 
@@ -201,8 +201,8 @@ class Color:
         :param linear: A channel of linear light.
         :return: The channel encoded as sRGB.
         """
-        if linear <= cls.srgb_linear_segment_end:
-            return cls.srgb_linear_segment_slope * linear
+        if linear <= cls.srgb_straight_segment_end:
+            return cls.srgb_straight_segment_slope * linear
         return (1 + cls.srgb_curve_offset) * float(
             np.power(linear, 1 / cls.srgb_curve_exponent)
         ) - cls.srgb_curve_offset
@@ -213,8 +213,8 @@ class Color:
         :param encoded: A channel encoded as sRGB.
         :return: The channel as linear light.
         """
-        if encoded <= cls.srgb_linear_segment_end * cls.srgb_linear_segment_slope:
-            return encoded / cls.srgb_linear_segment_slope
+        if encoded <= cls.srgb_straight_segment_end * cls.srgb_straight_segment_slope:
+            return encoded / cls.srgb_straight_segment_slope
         return float(
             np.power(
                 (encoded + cls.srgb_curve_offset) / (1 + cls.srgb_curve_offset),
