@@ -7,8 +7,10 @@ structured-decomposable circuits, starting from the circuit of a Chow-Liu tree
 from __future__ import annotations
 
 # %% imports
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 import numpy as np
 import numpy.typing as npt
@@ -302,6 +304,29 @@ class SumEdge:
     child: Unit
     """
     The child.
+    """
+
+
+@dataclass(kw_only=True, frozen=True)
+class RecordedSplit:
+    """
+    A split of a search, by the indices of the units of its edge, which repeating the
+    search's splits in order gives the same units.
+    """
+
+    sum_unit_index: int
+    """
+    The index of the sum unit of the split edge.
+    """
+
+    child_index: int
+    """
+    The index of the child of the split edge.
+    """
+
+    column: int
+    """
+    The column of the variable split on.
     """
 
 
@@ -786,6 +811,11 @@ class Strudel:
     intervals reach past them.
     """
 
+    maximum_duration: timedelta | None = None
+    """
+    The time after which the search makes no further split, no limit if ``None``.
+    """
+
     def learn(
         self,
         *,
@@ -813,23 +843,22 @@ class Strudel:
             )
         ).rooted_at_centre()
         scores = []
+        splits = []
         searched = self.split_greedily(
             tree=tree,
             variable_states=variable_states,
             states=states,
             validation_states=validation_states,
             scores=scores,
-            maximum_splits=self.maximum_splits,
+            splits=splits,
         )
         best_splits = int(np.argmax(scores))
         if best_splits != len(scores) - 1:
-            searched = self.split_greedily(
+            searched = self.replayed_search(
                 tree=tree,
                 variable_states=variable_states,
                 states=states,
-                validation_states=validation_states,
-                scores=[],
-                maximum_splits=best_splits,
+                splits=splits[:best_splits],
             )
         return StrudelRun(
             circuit=CircuitRepresentations().convert(
@@ -900,7 +929,7 @@ class Strudel:
         states: npt.NDArray[np.int64],
         validation_states: npt.NDArray[np.int64],
         scores: list[float],
-        maximum_splits: int,
+        splits: list[RecordedSplit],
     ) -> StructuredDeterministicCircuit:
         """
         :param tree: The Chow-Liu tree the search starts from.
@@ -909,11 +938,13 @@ class Strudel:
         :param validation_states: The states of the validation rows.
         :param scores: Extended by the mean validation log-likelihood before the first
             split and after every split.
-        :param maximum_splits: The most splits to make.
+        :param splits: Extended by every split.
         :return: The circuit after the last split, when :attr:`patience` splits passed
             without improvement, no edge is left to split, the circuit reached
-            :attr:`maximum_units` or the splits reached the maximum.
+            :attr:`maximum_units`, :attr:`maximum_duration` passed or the splits reached
+            :attr:`maximum_splits`.
         """
+        start = time.perf_counter()
         result = StructuredDeterministicCircuit.from_chow_liu_tree(
             tree=tree, variable_states=variable_states
         )
@@ -921,29 +952,74 @@ class Strudel:
         flows = self.fitted_flows(
             circuit=result, states=every_state, training_rows=len(states), scores=scores
         )
-        for _ in range(maximum_splits):
+        for _ in range(self.maximum_splits):
             if (
                 len(scores) - 1 - int(np.argmax(scores)) >= self.patience
                 or len(result.circuit.graph) >= self.maximum_units
+                or self.is_out_of_time(
+                    elapsed=timedelta(seconds=time.perf_counter() - start)
+                )
             ):
                 break
             edge = self.edge_with_most_flow(circuit=result, flows=flows)
             if edge is None:
                 break
-            result.split(
-                edge=edge,
+            split = RecordedSplit(
+                sum_unit_index=edge.sum_unit.index,
+                child_index=edge.child.index,
                 column=self.most_dependent_variable(
                     columns=result.split_variables(edge=edge),
                     states=states[flows.rows_of_edges[edge]],
                 ),
-                copy_depth=self.copy_depth,
             )
+            result.split(edge=edge, column=split.column, copy_depth=self.copy_depth)
+            splits.append(split)
             flows = self.fitted_flows(
                 circuit=result,
                 states=every_state,
                 training_rows=len(states),
                 scores=scores,
             )
+        return result
+
+    def is_out_of_time(self, *, elapsed: timedelta) -> bool:
+        """
+        :param elapsed: The time the search has taken so far.
+        :return: Whether :attr:`maximum_duration` has passed.
+        """
+        return self.maximum_duration is not None and elapsed >= self.maximum_duration
+
+    def replayed_search(
+        self,
+        *,
+        tree: ChowLiuTree,
+        variable_states: list[VariableStates],
+        states: npt.NDArray[np.int64],
+        splits: list[RecordedSplit],
+    ) -> StructuredDeterministicCircuit:
+        """
+        :param tree: The Chow-Liu tree the search started from.
+        :param variable_states: The states of every variable, one per column.
+        :param states: The states of the training rows.
+        :param splits: The first splits of the search, in order.
+        :return: The circuit of the search after those splits, its parameters estimated
+            from the training rows.
+        """
+        result = StructuredDeterministicCircuit.from_chow_liu_tree(
+            tree=tree, variable_states=variable_states
+        )
+        graph = result.circuit.graph
+        for split in splits:
+            result.split(
+                edge=SumEdge(
+                    sum_unit=graph[split.sum_unit_index], child=graph[split.child_index]
+                ),
+                column=split.column,
+                copy_depth=self.copy_depth,
+            )
+        result.estimate_parameters(
+            flows=result.flows(states=states), pseudocount=self.pseudocount
+        )
         return result
 
     def fitted_flows(

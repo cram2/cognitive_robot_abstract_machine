@@ -1367,6 +1367,7 @@ class StrudelByValidation(BenchmarkMethod):
             maximum_splits=self.maximum_splits,
             patience=self.patience,
             number_of_intervals=self.number_of_intervals,
+            maximum_duration=context.convergence.maximum_duration,
         ).learn(
             data=dataset.encoded(frame=dataset.train),
             validation_data=dataset.encoded(frame=dataset.validation),

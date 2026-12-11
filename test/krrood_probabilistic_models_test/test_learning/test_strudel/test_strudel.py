@@ -5,6 +5,8 @@ Tests of Strudel, the greedy learning of deterministic circuits from a Chow-Liu 
 from __future__ import annotations
 
 # %% imports
+from datetime import timedelta
+
 import numpy as np
 import pytest
 from krrood.random_events.set import Set
@@ -579,3 +581,20 @@ def test_learned_circuit_over_mixed_variables_has_the_best_validation_log_likeli
         max(run.mean_validation_log_likelihoods)
         - np.log(widths[validation_states]).mean()
     )
+
+
+# %% time limit
+
+
+def test_search_makes_no_split_once_its_time_has_passed(bits):
+    """
+    With no time to search, the learned circuit is that of the Chow-Liu tree.
+    """
+    validation = DependentBits(seed=1, number_of_rows=200)
+    strudel = Strudel(variables=bits.variables, maximum_duration=timedelta())
+
+    scores = strudel.learn(
+        data=bits.rows(), validation_data=validation.rows()
+    ).mean_validation_log_likelihoods
+
+    assert len(scores) == 1
