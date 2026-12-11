@@ -8,14 +8,13 @@ import logging
 import math
 from abc import ABC, abstractmethod
 from copy import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, StrEnum
 from pathlib import Path
 from types import NoneType
 
 import numpy as np
 import trimesh
-from trimesh.visual.color import linear_to_srgb
 from numpy.typing import NDArray
 from typing_extensions import Any, Generic, Self, Sequence, TypeVar
 
@@ -316,70 +315,6 @@ class USDRenderContext(StrEnum):
 
 
 @dataclass(frozen=True, kw_only=True)
-class LinearColor:
-    """
-    A colour as the red, green and blue light a shader states: linear, where
-    :class:`~krrood_image.color.Color` holds channels encoded as sRGB.
-    """
-
-    red: float
-    """
-    The red light.
-    """
-
-    green: float
-    """
-    The green light.
-    """
-
-    blue: float
-    """
-    The blue light.
-    """
-
-    @classmethod
-    def from_usd_value(cls, *, usd_value: Sequence[float]) -> Self:
-        """
-        :param usd_value: A ``color3f`` value as USD stores it.
-        """
-        red, green, blue = usd_value
-        return cls(red=float(red), green=float(green), blue=float(blue))
-
-    @classproperty
-    def range_shown_on_screen(cls) -> SimpleInterval:
-        """
-        The values a colour channel or an opacity takes on a screen.
-        """
-        return SimpleInterval.from_data(
-            lower=0.0, upper=1.0, left=Bound.CLOSED, right=Bound.CLOSED
-        )
-
-    @property
-    def mean_channel_value(self) -> float:
-        """
-        The mean of the red, green and blue light.
-        """
-        return (self.red + self.green + self.blue) / 3
-
-    def to_color(self, *, opacity: float) -> Color:
-        """
-        :param opacity: The opacity the colour is shown with.
-        :return: This colour encoded as sRGB, shown with the opacity; channels and
-            opacity are limited to :attr:`range_shown_on_screen`.
-        """
-        red, green, blue = (
-            self.range_shown_on_screen.nearest_contained_value(value=float(channel))
-            for channel in linear_to_srgb([self.red, self.green, self.blue])
-        )
-        return Color.from_red_green_blue(
-            red=red,
-            green=green,
-            blue=blue,
-            opacity=self.range_shown_on_screen.nearest_contained_value(value=opacity),
-        )
-
-
-@dataclass(frozen=True, kw_only=True)
 class TextureAxisValues:
     """
     One value per axis of a texture image: u runs along its width, v along its height.
@@ -439,6 +374,11 @@ class ShaderInput:
         )
 
 
+UsdValue = TypeVar("UsdValue")
+"""
+The kind of value USD stores for a shader input.
+"""
+
 InputValue = TypeVar("InputValue")
 """
 The kind of value a shader input holds.
@@ -447,7 +387,7 @@ The kind of value a shader input holds.
 
 @dataclass(kw_only=True)
 class ShaderInputWithDefault(
-    ShaderInput, Generic[InputValue], SubClassSafeGeneric, ABC
+    ShaderInput, Generic[UsdValue, InputValue], SubClassSafeGeneric, ABC
 ):
     """
     A shader input the shader gives a value where the file leaves it unauthored.
@@ -460,7 +400,8 @@ class ShaderInputWithDefault(
 
     def read(self, *, shader: UsdShade.Shader) -> InputValue:
         """
-        :return: The value of the input on the shader, or :attr:`default`.
+        :return: The value of the input on the shader, or :attr:`default` itself, which
+            every read shares.
         """
         usd_value = self.authored_value(shader=shader)
         if usd_value is None:
@@ -468,7 +409,7 @@ class ShaderInputWithDefault(
         return self._convert_usd_value(usd_value=usd_value)
 
     @abstractmethod
-    def _convert_usd_value(self, *, usd_value: Any) -> InputValue:
+    def _convert_usd_value(self, *, usd_value: UsdValue) -> InputValue:
         """
         :param usd_value: The value as USD stores it.
         :return: The value as the parser reads it.
@@ -476,42 +417,47 @@ class ShaderInputWithDefault(
 
 
 @dataclass(kw_only=True)
-class ColorInput(ShaderInputWithDefault[LinearColor]):
+class ColorInput(ShaderInputWithDefault[Sequence[float], Color]):
     """
-    A ``color3f`` input.
+    A ``color3f`` input, whose red, green and blue light USD states linearly.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> LinearColor:
-        return LinearColor.from_usd_value(usd_value=usd_value)
+    def _convert_usd_value(self, *, usd_value: Sequence[float]) -> Color:
+        red, green, blue = usd_value
+        return Color.from_linear_red_green_blue(
+            red=float(red), green=float(green), blue=float(blue)
+        )
 
 
 @dataclass(kw_only=True)
-class TextureAxisValuesInput(ShaderInputWithDefault[TextureAxisValues]):
+class TextureAxisValuesInput(
+    ShaderInputWithDefault[Sequence[float], TextureAxisValues]
+):
     """
     A ``float2`` input holding one value per texture axis.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> TextureAxisValues:
+    def _convert_usd_value(self, *, usd_value: Sequence[float]) -> TextureAxisValues:
         return TextureAxisValues.from_usd_value(usd_value=usd_value)
 
 
 @dataclass(kw_only=True)
-class NumberInput(ShaderInputWithDefault[float]):
+class NumberInput(ShaderInputWithDefault[float, float]):
     """
     A ``float`` input.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> float:
+    def _convert_usd_value(self, *, usd_value: float) -> float:
         return float(usd_value)
 
 
 @dataclass(kw_only=True)
-class SwitchInput(ShaderInputWithDefault[bool]):
+class SwitchInput(ShaderInputWithDefault[bool, bool]):
     """
     A ``bool`` input that turns a feature of the shader on or off.
     """
 
-    def _convert_usd_value(self, *, usd_value: Any) -> bool:
+    def _convert_usd_value(self, *, usd_value: bool) -> bool:
         return bool(usd_value)
 
 
@@ -569,7 +515,7 @@ class PreviewSurfaceInput(SurfaceShaderInput):
 
     DIFFUSE_COLOR = ColorInput(
         base_name="diffuseColor",
-        default=LinearColor(red=0.18, green=0.18, blue=0.18),
+        default=Color.from_linear_red_green_blue(red=0.18, green=0.18, blue=0.18),
     )
     """
     The diffuse colour, flat or connected to a UsdUVTexture.
@@ -612,7 +558,7 @@ class OmniPBRInput(SurfaceShaderInput):
 
     DIFFUSE_COLOR_CONSTANT = ColorInput(
         base_name="diffuse_color_constant",
-        default=LinearColor(red=0.2, green=0.2, blue=0.2),
+        default=Color.from_linear_red_green_blue(red=0.2, green=0.2, blue=0.2),
     )
     """
     The flat diffuse colour, shown where the material has no diffuse texture.
@@ -675,7 +621,8 @@ class OmniGlassInput(SurfaceShaderInput):
         return "OmniGlass"
 
     GLASS_COLOR = ColorInput(
-        base_name="glass_color", default=LinearColor(red=1.0, green=1.0, blue=1.0)
+        base_name="glass_color",
+        default=Color.from_linear_red_green_blue(red=1.0, green=1.0, blue=1.0),
     )
     """
     The colour of the light the glass lets through.
@@ -852,16 +799,25 @@ class SurfaceShaderReader(Generic[ShaderInputs], SubClassSafeGeneric, ABC):
             the shader leaves it unauthored.
         """
 
-    @staticmethod
-    def _shown_opacity(*, opacity: float, threshold: float) -> float:
+    @classproperty
+    def opacity_range(cls) -> SimpleInterval:
+        """
+        The opacities a surface can be shown with, from invisible to fully opaque.
+        """
+        return SimpleInterval.from_data(
+            lower=0.0, upper=1.0, left=Bound.CLOSED, right=Bound.CLOSED
+        )
+
+    @classmethod
+    def _shown_opacity(cls, *, opacity: float, threshold: float = 0.0) -> float:
         """
         :param opacity: The opacity the shader states.
         :param threshold: ``0`` to show ``opacity`` as it is; otherwise the surface is
             fully opaque where ``opacity`` reaches it and fully transparent elsewhere.
-        :return: The opacity the surface is shown with.
+        :return: The opacity the surface is shown with, within :attr:`opacity_range`.
         """
         if threshold == 0.0:
-            return opacity
+            return cls.opacity_range.nearest_contained_value(value=opacity)
         return 1.0 if opacity >= threshold else 0.0
 
 
@@ -886,7 +842,8 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
                 shader=self.shader
             )
             return FlatDiffuseColor(
-                color=diffuse_color.to_color(
+                color=replace(
+                    diffuse_color,
                     opacity=self._shown_opacity(
                         opacity=self.shader_inputs.OPACITY.value.read(
                             shader=self.shader
@@ -894,7 +851,7 @@ class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
                         threshold=self.shader_inputs.OPACITY_THRESHOLD.value.read(
                             shader=self.shader
                         ),
-                    )
+                    ),
                 )
             )
         texture_file_path = UVTextureInput.FILE.value.read_resolved_path(
@@ -921,7 +878,7 @@ class OmniPBRShaderReader(SurfaceShaderReader[OmniPBRInput]):
                 shader=self.shader
             )
             return FlatDiffuseColor(
-                color=diffuse_color.to_color(opacity=self._read_opacity())
+                color=replace(diffuse_color, opacity=self._read_opacity())
             )
         return TexturedDiffuseColor(
             texture_file_path=texture_file_path,
@@ -981,8 +938,14 @@ class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
         surface_reflectance = (
             (index_of_refraction - 1) / (index_of_refraction + 1)
         ) ** 2
-        transmittance = (1 - surface_reflectance) ** 2 * glass_color.mean_channel_value
-        return FlatDiffuseColor(color=glass_color.to_color(opacity=1 - transmittance))
+        transmittance = (1 - surface_reflectance) ** 2 * float(
+            np.mean(glass_color.to_linear_red_green_blue())
+        )
+        return FlatDiffuseColor(
+            color=replace(
+                glass_color, opacity=self._shown_opacity(opacity=1 - transmittance)
+            )
+        )
 
 
 # %% shapes
