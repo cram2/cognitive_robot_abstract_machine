@@ -25,6 +25,11 @@ from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning 
     CircuitParameterTraining,
     LayerType,
 )
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    DroppedNodes,
+    ProbabilisticDropout,
+    RandomNumberStream,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     LearningRatePlateau,
     MiniBatches,
@@ -32,6 +37,9 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
+    QueryCache,
 )
 
 # %% losses
@@ -45,13 +53,42 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
 
     @called_positionally
     @abstractmethod
-    def evaluate(self, layer: LayerType, *arguments: BackendArray) -> BackendArray:
+    def evaluate(
+        self,
+        *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
         """
         :param layer: The root of the circuit to evaluate.
         :param arguments: The arrays the loss is computed on, such as data and labels.
+        :param dropped_nodes: The nodes every likelihood of the loss drops, none if
+            ``None``.
         :return: The scalar loss of the circuit on the arguments.
         """
         raise NotImplementedError
+
+    @property
+    def observed_columns(self) -> tuple[int, ...]:
+        """
+        :return: The columns of the data whose variables dropout never marks as missing,
+            none by default.
+        """
+        return ()
+
+    @staticmethod
+    def new_query_cache(
+        *, root: LayerType, dropped_nodes: DroppedNodes | None
+    ) -> QueryCache:
+        """
+        :param root: The root of the circuit a pass goes over.
+        :param dropped_nodes: The nodes the pass drops, none if ``None``.
+        :return: A fresh cache of the pass.
+        """
+        if dropped_nodes is None:
+            return QueryCache()
+        return dropped_nodes.new_query_cache(root=root)
 
 
 @dataclass(kw_only=True)
@@ -60,9 +97,18 @@ class AverageNegativeLogLikelihood(Loss[LayerType]):
     The negative average log-likelihood of the data under the nodes of the root.
     """
 
-    @called_positionally
-    def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
-        log_likelihoods = layer.log_likelihood_of_nodes(events=data)
+    def evaluate(
+        self,
+        *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
+        [data] = arguments
+        log_likelihoods = layer.log_likelihood_of_nodes(
+            events=data,
+            cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
+        )
         return -array_namespace(log_likelihoods).mean(log_likelihoods)
 
 
@@ -100,9 +146,26 @@ class CrossEntropy(Loss[LayerType]):
             number_of_categories=len(predicted_variable.domain.simple_sets),
         )
 
-    @called_positionally
-    def evaluate(self, layer: LayerType, data: BackendArray) -> BackendArray:
-        log_likelihoods = layer.log_likelihood_of_nodes(events=data)[:, 0]
+    @property
+    def observed_columns(self) -> tuple[int, ...]:
+        """
+        The :attr:`predicted_column`, whose category the loss scores, see
+        :attr:`Loss.observed_columns`.
+        """
+        return (self.predicted_column,)
+
+    def evaluate(
+        self,
+        *,
+        layer: LayerType,
+        arguments: tuple[BackendArray, ...],
+        dropped_nodes: DroppedNodes | None = None,
+    ) -> BackendArray:
+        [data] = arguments
+        log_likelihoods = layer.log_likelihood_of_nodes(
+            events=data,
+            cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
+        )[:, 0]
         namespace = array_namespace(log_likelihoods)
         data = namespace.asarray(data, device=array_api_compat.device(log_likelihoods))
         is_predicted_column = (
@@ -113,7 +176,8 @@ class CrossEntropy(Loss[LayerType]):
             layer.log_likelihood_of_nodes(
                 events=namespace.where(
                     is_predicted_column, namespace.full_like(data, category), data
-                )
+                ),
+                cache=self.new_query_cache(root=layer, dropped_nodes=dropped_nodes),
             )[:, 0]
             for category in range(self.number_of_categories)
         ]
@@ -152,6 +216,12 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
     rate if ``None``.
     """
 
+    dropout: ProbabilisticDropout | None = None
+    """
+    The dropout of every step, none if ``None``; the loss a step reports is the loss
+    under its dropout.
+    """
+
     zero_probability_entries: list[BackendArray] = field(init=False)
     """
     Where every parameter array is ``-inf`` before training, a log-probability or log-
@@ -180,6 +250,35 @@ class GradientDescent(CircuitParameterLearning[LayerType], ABC):
         :attr:`loss` takes after the circuit as ``arguments``.
         """
         raise NotImplementedError
+
+    def loss_of_root(
+        self,
+        *,
+        root: LayerType,
+        arguments: tuple[BackendArray, ...],
+        random_numbers: RandomNumberStream | None,
+    ) -> BackendArray:
+        """
+        :param root: The root of the circuit, with the parameters of the step.
+        :param arguments: The arrays the :attr:`loss` takes after the circuit, the rows
+            of the circuit's variables first.
+        :param random_numbers: The random numbers the :attr:`dropout` of the step is
+            drawn from, ``None`` without dropout.
+        :return: The :attr:`loss` of the circuit under the dropout of the step.
+        """
+        dropped_nodes = (
+            None
+            if self.dropout is None
+            else self.dropout.dropped_nodes(
+                root=root,
+                events=arguments[0],
+                random_numbers=random_numbers,
+                observed_columns=self.loss.observed_columns,
+            )
+        )
+        return self.loss.evaluate(
+            layer=root, arguments=arguments, dropped_nodes=dropped_nodes
+        )
 
     def copied_learning_rate_plateau(self) -> LearningRatePlateau | None:
         """

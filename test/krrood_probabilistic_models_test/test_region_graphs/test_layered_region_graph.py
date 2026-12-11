@@ -283,7 +283,8 @@ def test_cross_entropy_is_the_negative_log_probability_of_the_category_given_the
     )
     assert float(
         loss.evaluate(
-            layer=circuit.root, data=circuit.encoded(events=separated_categories.data)
+            layer=circuit.root,
+            arguments=(circuit.encoded(events=separated_categories.data),),
         )
     ) == pytest.approx(float(expected), rel=1e-5)
 
@@ -303,8 +304,10 @@ def test_the_cross_entropy_of_a_torch_circuit_is_the_one_of_its_jax_circuit(
     encoded = circuit.encoded(events=separated_categories.data)
     torch_circuit = circuit.to_namespace(namespace=array_namespace(torch.zeros(0)))
     assert float(
-        loss.evaluate(layer=torch_circuit.root, data=torch.asarray(encoded))
-    ) == pytest.approx(float(loss.evaluate(layer=circuit.root, data=encoded)), rel=1e-5)
+        loss.evaluate(layer=torch_circuit.root, arguments=(torch.asarray(encoded),))
+    ) == pytest.approx(
+        float(loss.evaluate(layer=circuit.root, arguments=(encoded,))), rel=1e-5
+    )
 
 
 @pytest.mark.parametrize("trained_discriminatively", [False, True])

@@ -58,6 +58,9 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.te
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
     JaxExpectationMaximization,
 )
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    ProbabilisticDropout,
+)
 from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
     JaxGradientDescent,
 )
@@ -137,6 +140,9 @@ class LearningMethod(StrEnum):
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
+    RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
+        "RAT-SPN, gradient descent with probabilistic dropout"
+    )
 
 
 # %% learners
@@ -523,6 +529,13 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
     def name(self) -> LearningMethod:
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_GRADIENT_DESCENT
 
+    @property
+    def dropout(self) -> ProbabilisticDropout | None:
+        """
+        :return: The dropout of every step, none if ``None``.
+        """
+        return None
+
     def settings(self) -> list[ComputationSetting]:
         return ComputationSetting.grid(
             array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
@@ -538,6 +551,7 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
                 learning_rate=self.learning_rate,
                 learning_rate_plateau=self.learning_rate_plateau,
                 records_cuda_graphs=True,
+                dropout=self.dropout,
             )
         return JaxGradientDescent(
             layer=root,
@@ -546,6 +560,61 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
                 learning_rate=self.learning_rate
             ),
             learning_rate_plateau=self.learning_rate_plateau,
+            dropout=self.dropout,
+        )
+
+
+@dataclass(kw_only=True)
+class RandomTensorizedSumProductNetworkByProbabilisticDropout(
+    RandomTensorizedSumProductNetworkByGradientDescent
+):
+    """
+    A RAT-SPN trained as :class:`RandomTensorizedSumProductNetworkByGradientDescent`
+    trains one, under the probabilistic dropout at inputs and sums of
+    :cite:`peharz2020random`.
+    """
+
+    input_keep_probability: float = 0.75
+    """
+    The probability that an input variable of a row is observed in a step.
+    """
+
+    sum_keep_probability: float = 0.75
+    """
+    The probability that a child node of a sum layer stays in the mixtures of a row in a
+    step.
+    """
+
+    @property
+    def dropout_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the dropout is drawn from,
+            independent of :attr:`structure_seed_sequence` and
+            :attr:`row_order_seed_sequence`.
+        """
+        [_, _, dropout_seed_sequence] = self.seed_sequence.children(number=3)
+        return dropout_seed_sequence
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :return: The name of gradient descent under dropout, see
+            :meth:`RandomTensorizedSumProductNetworkByGradientDescent.name`.
+        """
+        return (
+            LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT
+        )
+
+    @property
+    def dropout(self) -> ProbabilisticDropout:
+        """
+        Dropout with :attr:`input_keep_probability` and :attr:`sum_keep_probability`,
+        see :attr:`RandomTensorizedSumProductNetworkByGradientDescent.dropout`.
+        """
+        return ProbabilisticDropout(
+            input_keep_probability=self.input_keep_probability,
+            sum_keep_probability=self.sum_keep_probability,
+            seed_sequence=self.dropout_seed_sequence,
         )
 
 
@@ -1202,6 +1271,7 @@ class BenchmarkMethods:
             LearnSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
+            RandomTensorizedSumProductNetworkByProbabilisticDropout(),
         ]
     )
     """
