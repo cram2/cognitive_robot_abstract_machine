@@ -70,16 +70,6 @@ def test_the_benchmark_lists_strudel():
     assert isinstance(method, StrudelByValidation)
 
 
-def test_strudel_supports_symbolic_datasets_only(dataset, symbolic_dataset):
-    """
-    Strudel learns from datasets whose every variable is symbolic.
-    """
-    method = StrudelByValidation()
-
-    assert method.supports(dataset=symbolic_dataset)
-    assert not method.supports(dataset=dataset)
-
-
 # %% learning
 
 
@@ -118,3 +108,26 @@ def test_learned_circuit_is_deterministic_with_the_best_validation_likelihood(
     assert np.asarray(
         learned.circuit.log_likelihood(events=setting.asarray(rows=validation_rows))
     ).mean() == pytest.approx(max(scores))
+
+
+def test_learns_a_deterministic_circuit_from_mixed_variables(dataset, short_search):
+    """
+    Over continuous and symbolic variables the learned circuit is deterministic and
+    gives every test row a positive likelihood.
+    """
+    setting = ComputationSetting.host()
+
+    learned = short_search.learn(
+        dataset=dataset,
+        setting=setting,
+        context=TrainingContext(
+            convergence=Convergence(maximum_epochs=1), memory_budget_bytes=2**30
+        ),
+    )
+
+    log_likelihoods = learned.circuit.log_likelihood(
+        events=setting.asarray(rows=dataset.encoded(frame=dataset.test))
+    )
+    assert short_search.supports(dataset=dataset)
+    assert learned.circuit.is_deterministic()
+    assert np.isfinite(np.asarray(log_likelihoods)).all()

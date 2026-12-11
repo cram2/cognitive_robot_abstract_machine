@@ -1342,19 +1342,18 @@ class StrudelByValidation(BenchmarkMethod):
     :attr:`Strudel.patience`.
     """
 
+    number_of_intervals: int = 20
+    """
+    The most intervals a continuous variable is split into, see
+    :attr:`Strudel.number_of_intervals`.
+    """
+
     @property
     def name(self) -> LearningMethod:
         return LearningMethod.STRUDEL
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
-
-    def supports(self, *, dataset: BenchmarkDataset) -> bool:
-        """
-        :return: Whether every variable of the dataset is symbolic, the only kind
-            Strudel learns from, see :meth:`BenchmarkMethod.supports`.
-        """
-        return dataset.is_symbolic
 
     def learn(
         self,
@@ -1367,6 +1366,7 @@ class StrudelByValidation(BenchmarkMethod):
             variables=dataset.variables,
             maximum_splits=self.maximum_splits,
             patience=self.patience,
+            number_of_intervals=self.number_of_intervals,
         ).learn(
             data=dataset.encoded(frame=dataset.train),
             validation_data=dataset.encoded(frame=dataset.validation),

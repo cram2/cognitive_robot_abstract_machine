@@ -1,18 +1,20 @@
 """
 Strudel :cite:`dang2020strudel`: greedy learning of smooth, deterministic and
-structured-decomposable circuits over symbolic variables, starting from the circuit of a
-Chow-Liu tree :cite:`chow1968approximating` and splitting it where most rows flow.
+structured-decomposable circuits, starting from the circuit of a Chow-Liu tree
+:cite:`chow1968approximating` and splitting it where most rows flow.
 """
 
 from __future__ import annotations
 
 # %% imports
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
 import rustworkx as rx
-from krrood.random_events.variable import Symbolic, Variable
+from krrood.random_events.interval import closed, closed_open
+from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.adapters.circuit_representations import (
@@ -20,7 +22,9 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
 )
 from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
+    UnivariateDistribution,
 )
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.learning.structure.exceptions import (
     NoRowsToFitError,
     UnsupportedStructureVariableError,
@@ -49,14 +53,150 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encod
 from krrood.probabilistic_models.utils import MissingDict
 
 
+# %% states of the variables
+
+
+@dataclass(kw_only=True)
+class VariableStates(ABC):
+    """
+    The finitely many states a variable is split on, each the support of a leaf of its
+    own, which together cover every value the variable takes.
+    """
+
+    variable: Variable
+    """
+    The variable.
+    """
+
+    @property
+    @abstractmethod
+    def number_of_states(self) -> int:
+        """
+        :return: The number of states.
+        """
+
+    @abstractmethod
+    def states_of_values(
+        self, *, values: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param values: Values of the variable, encoded as the circuits read them.
+        :return: The state of every value, minus one for a value no state holds.
+        """
+
+    @abstractmethod
+    def leaf_distribution(self, *, state: int) -> UnivariateDistribution:
+        """
+        :param state: A state.
+        :return: The distribution of the variable given the state, zero outside it.
+        """
+
+
+@dataclass(kw_only=True)
+class SymbolicStates(VariableStates):
+    """
+    The elements of the domain of a symbolic variable, each a state of its own.
+    """
+
+    variable: Symbolic
+    """
+    The variable.
+    """
+
+    @property
+    def number_of_states(self) -> int:
+        return len(self.variable.domain.simple_sets)
+
+    def states_of_values(
+        self, *, values: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.int64]:
+        return SymbolicEncoding(variable=self.variable).indices_of_hashes(values)
+
+    def leaf_distribution(self, *, state: int) -> SymbolicDistribution:
+        element = SymbolicEncoding(variable=self.variable).elements[state]
+        return SymbolicDistribution(
+            variable=self.variable,
+            probabilities=MissingDict(float, {hash(element): 1.0}),
+        )
+
+
+@dataclass(kw_only=True)
+class IntervalStates(VariableStates):
+    """
+    Consecutive intervals of a continuous variable, each a state with a uniform
+    distribution over it.
+    """
+
+    variable: Continuous
+    """
+    The variable.
+    """
+
+    bounds: npt.NDArray[np.float64]
+    """
+    The increasing bounds of the intervals; every interval but the last excludes its
+    upper bound.
+    """
+
+    @classmethod
+    def from_training_values(
+        cls,
+        *,
+        variable: Continuous,
+        values: npt.NDArray[np.float64],
+        number_of_intervals: int,
+        support_margin: float,
+    ) -> IntervalStates:
+        """
+        :param variable: The variable.
+        :param values: The training values of the variable.
+        :param number_of_intervals: The most intervals, fewer where quantiles coincide.
+        :param support_margin: The share of the range of the values by which the outer
+            intervals reach past them, the width itself for a single value.
+        :return: The intervals between the quantiles of the values.
+        """
+        bounds = np.unique(
+            np.quantile(values, np.linspace(0.0, 1.0, number_of_intervals + 1))
+        )
+        margin = support_margin * (bounds[-1] - bounds[0] if len(bounds) > 1 else 1.0)
+        bounds = np.concatenate(
+            [[bounds[0] - margin], bounds[1:-1], [bounds[-1] + margin]]
+        )
+        return cls(variable=variable, bounds=bounds)
+
+    @property
+    def number_of_states(self) -> int:
+        return len(self.bounds) - 1
+
+    def states_of_values(
+        self, *, values: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.int64]:
+        """
+        :return: The interval of every value, a value outside all of them in the
+            nearest one, see :meth:`VariableStates.states_of_values`.
+        """
+        return np.searchsorted(self.bounds[1:-1], values, side="right").astype(np.int64)
+
+    def leaf_distribution(self, *, state: int) -> UniformDistribution:
+        lower, upper = float(self.bounds[state]), float(self.bounds[state + 1])
+        interval = (
+            closed(lower, upper)
+            if state == self.number_of_states - 1
+            else closed_open(lower, upper)
+        )
+        return UniformDistribution(
+            variable=self.variable, interval=interval.simple_sets[0]
+        )
+
+
 # %% supports
 
 
 @dataclass(kw_only=True)
 class CubeSupport:
     """
-    The support of a unit of a deterministic circuit over symbolic variables: the
-    assignments of its scope in which every variable takes one of its allowed states.
+    The support of a unit of a deterministic circuit: the assignments of its scope in
+    which every variable takes one of its allowed states.
     """
 
     scope: frozenset[int]
@@ -213,13 +353,13 @@ class Flows:
 @dataclass(kw_only=True)
 class StructuredDeterministicCircuit:
     """
-    A smooth, deterministic and structured-decomposable circuit over symbolic variables
-    whose leaves are indicators of one state, with the support of every unit.
+    A smooth, deterministic and structured-decomposable circuit whose leaves are zero
+    outside one state of their variable, with the support of every unit.
     """
 
-    variables: SortedSet
+    variable_states: list[VariableStates]
     """
-    The variables, one per column of the rows.
+    The states of every variable, one per column of the rows.
     """
 
     circuit: ProbabilisticCircuit = field(default_factory=ProbabilisticCircuit)
@@ -232,24 +372,23 @@ class StructuredDeterministicCircuit:
     The support of every unit, by the index of the unit.
     """
 
-    indicators: dict[tuple[int, int], Unit] = field(default_factory=dict)
+    leaves: dict[tuple[int, int], Unit] = field(default_factory=dict)
     """
-    The indicator leaf of every state of every variable, by column and state.
+    The leaf of every state of every variable, by column and state.
     """
 
     @classmethod
     def from_chow_liu_tree(
-        cls, *, tree: ChowLiuTree, variables: SortedSet
+        cls, *, tree: ChowLiuTree, variable_states: list[VariableStates]
     ) -> StructuredDeterministicCircuit:
         """
         :param tree: A Chow-Liu tree over the variables.
-        :param variables: The symbolic variables, one per column.
+        :param variable_states: The states of every variable, one per column.
         :return: The circuit of the tree: per variable and state of its parent, a sum
-            over the variable's states, each the product of the state's indicator and
-            the sums of the variable's children given that state.
-        :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+            over the variable's states, each the product of the state's leaf and the
+            sums of the variable's children given that state.
         """
-        result = cls(variables=variables)
+        result = cls(variable_states=variable_states)
         sums_given_parent_state: dict[int, list[SumUnit]] = {}
         for column in tree.order[::-1].tolist():
             children_sums = [
@@ -258,13 +397,15 @@ class StructuredDeterministicCircuit:
             ]
             products = [
                 result.new_product(
-                    children=[result.indicator(column=column, state=state)]
+                    children=[result.leaf(column=column, state=state)]
                     + [sums[state] for sums in children_sums]
                 )
-                for state in range(result.number_of_states(column=column))
+                for state in range(variable_states[column].number_of_states)
             ]
             parent = int(tree.parents[column])
-            parent_states = 1 if parent < 0 else result.number_of_states(column=parent)
+            parent_states = (
+                1 if parent < 0 else variable_states[parent].number_of_states
+            )
             sums_given_parent_state[column] = [
                 result.new_sum(
                     log_weighted_children=[(0.0, child) for child in products]
@@ -273,43 +414,25 @@ class StructuredDeterministicCircuit:
             ]
         return result
 
-    def number_of_states(self, *, column: int) -> int:
-        """
-        :param column: The column of a variable.
-        :return: The number of states of the variable.
-        :raises UnsupportedStructureVariableError: If the variable is not symbolic.
-        """
-        variable: Variable = self.variables[column]
-        if not isinstance(variable, Symbolic):
-            raise UnsupportedStructureVariableError(variable=variable)
-        return len(variable.domain.simple_sets)
-
     # %% units
 
-    def indicator(self, *, column: int, state: int) -> Unit:
+    def leaf(self, *, column: int, state: int) -> Unit:
         """
         :param column: The column of a variable.
         :param state: A state of that variable.
-        :return: The leaf that is one in that state and zero elsewhere.
+        :return: The leaf of the state, zero outside it.
         """
         key = (column, state)
-        if key in self.indicators:
-            return self.indicators[key]
-        variable = self.variables[column]
-        element = SymbolicEncoding(variable=variable).elements[state]
-        unit = leaf(
-            SymbolicDistribution(
-                variable=variable,
-                probabilities=MissingDict(float, {hash(element): 1.0}),
-            ),
-            self.circuit,
-        )
-        allowed = np.zeros(self.number_of_states(column=column), dtype=bool)
+        if key in self.leaves:
+            return self.leaves[key]
+        states = self.variable_states[column]
+        unit = leaf(states.leaf_distribution(state=state), self.circuit)
+        allowed = np.zeros(states.number_of_states, dtype=bool)
         allowed[state] = True
         self.supports[unit.index] = CubeSupport(
             scope=frozenset([column]), allowed_states={column: allowed}
         )
-        self.indicators[key] = unit
+        self.leaves[key] = unit
         return unit
 
     def new_product(self, *, children: list[Unit]) -> ProductUnit:
@@ -438,7 +561,7 @@ class StructuredDeterministicCircuit:
             if len(
                 support.possible_states(
                     column=column,
-                    number_of_states=self.number_of_states(column=column),
+                    number_of_states=self.variable_states[column].number_of_states,
                 )
             )
             > 1
@@ -458,7 +581,8 @@ class StructuredDeterministicCircuit:
         product = edge.child
         conditioned: dict[tuple[int, int], Unit | None] = {}
         for state in self.supports[product.index].possible_states(
-            column=column, number_of_states=self.number_of_states(column=column)
+            column=column,
+            number_of_states=self.variable_states[column].number_of_states,
         ):
             factors = [
                 self.copy(
@@ -572,10 +696,8 @@ class StructuredDeterministicCircuit:
         :param root: The root of the circuit.
         """
         reachable = set(rx.descendants(self.circuit.graph, root.index)) | {root.index}
-        self.indicators = {
-            key: unit
-            for key, unit in self.indicators.items()
-            if unit.index in reachable
+        self.leaves = {
+            key: unit for key, unit in self.leaves.items() if unit.index in reachable
         }
         for index in list(self.circuit.graph.node_indices()):
             if index not in reachable:
@@ -608,15 +730,15 @@ class StrudelRun:
 @dataclass(kw_only=True)
 class Strudel:
     """
-    Learns a smooth, deterministic and structured-decomposable circuit from symbolic
-    rows :cite:`dang2020strudel`: the circuit of a Chow-Liu tree rooted at its centre,
-    split greedily on the edge most rows flow through (eFlow), on the variable that
-    shares the most mutual information with the others on those rows (vMI).
+    Learns a smooth, deterministic and structured-decomposable circuit
+    :cite:`dang2020strudel`: the circuit of a Chow-Liu tree rooted at its centre, split
+    greedily on the edge most rows flow through (eFlow), on the variable that shares the
+    most mutual information with the others on those rows (vMI).
     """
 
     variables: SortedSet
     """
-    The symbolic variables, one per column of the rows.
+    The symbolic and continuous variables, one per column of the rows.
     """
 
     mutual_information: MutualInformationEstimator = field(
@@ -652,6 +774,18 @@ class Strudel:
     The size of the circuit at which the search stops splitting.
     """
 
+    number_of_intervals: int = 20
+    """
+    The most intervals between quantiles of its training values that a continuous
+    variable is split into, each with a uniform leaf.
+    """
+
+    support_margin: float = 0.1
+    """
+    The share of the range of a continuous variable's training values by which its outer
+    intervals reach past them.
+    """
+
     def learn(
         self,
         *,
@@ -662,13 +796,17 @@ class Strudel:
         :param data: The training rows, encoded as the circuits read them.
         :param validation_data: The validation rows, encoded the same way.
         :return: The circuit with the best validation log-likelihood of the search.
-        :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+        :raises UnsupportedStructureVariableError: If a variable is neither symbolic nor
+            continuous.
         :raises NoRowsToFitError: If the training or validation rows are empty.
         """
         if len(data) == 0 or len(validation_data) == 0:
             raise NoRowsToFitError()
-        states = self.states_of_rows(data=data)
-        validation_states = self.states_of_rows(data=validation_data)
+        variable_states = self.variable_states_of_training_rows(data=data)
+        states = self.states_of_rows(variable_states=variable_states, data=data)
+        validation_states = self.states_of_rows(
+            variable_states=variable_states, data=validation_data
+        )
         tree = ChowLiuTree.from_mutual_information(
             mutual_information=self.mutual_information.estimate(
                 variables=self.variables, data=data
@@ -677,6 +815,7 @@ class Strudel:
         scores = []
         searched = self.split_greedily(
             tree=tree,
+            variable_states=variable_states,
             states=states,
             validation_states=validation_states,
             scores=scores,
@@ -686,6 +825,7 @@ class Strudel:
         if best_splits != len(scores) - 1:
             searched = self.split_greedily(
                 tree=tree,
+                variable_states=variable_states,
                 states=states,
                 validation_states=validation_states,
                 scores=[],
@@ -698,20 +838,49 @@ class Strudel:
             mean_validation_log_likelihoods=scores,
         )
 
-    def states_of_rows(self, *, data: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:
+    def variable_states_of_training_rows(
+        self, *, data: npt.NDArray[np.float64]
+    ) -> list[VariableStates]:
         """
-        :param data: Rows encoded as the circuits read them.
-        :return: The position of every value in the domain of its variable.
-        :raises UnsupportedStructureVariableError: If a variable is not symbolic.
-        :raises ValueOutsideDomainError: If a value is not in its variable's domain.
+        :param data: The training rows, encoded as the circuits read them.
+        :return: The states of every variable: the domain of a symbolic one, intervals
+            of a continuous one.
+        :raises UnsupportedStructureVariableError: If a variable is neither symbolic nor
+            continuous.
         """
-        for variable in self.variables:
-            if not isinstance(variable, Symbolic):
+        result = []
+        for column, variable in enumerate(self.variables):
+            if isinstance(variable, Symbolic):
+                result.append(SymbolicStates(variable=variable))
+                continue
+            if not isinstance(variable, Continuous):
                 raise UnsupportedStructureVariableError(variable=variable)
+            result.append(
+                IntervalStates.from_training_values(
+                    variable=variable,
+                    values=data[:, column],
+                    number_of_intervals=self.number_of_intervals,
+                    support_margin=self.support_margin,
+                )
+            )
+        return result
+
+    def states_of_rows(
+        self,
+        *,
+        variable_states: list[VariableStates],
+        data: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param variable_states: The states of every variable, one per column.
+        :param data: Rows encoded as the circuits read them.
+        :return: The state of every value.
+        :raises ValueOutsideDomainError: If no state holds a value.
+        """
         result = np.stack(
             [
-                SymbolicEncoding(variable=variable).indices_of_hashes(data[:, column])
-                for column, variable in enumerate(self.variables)
+                states.states_of_values(values=data[:, column])
+                for column, states in enumerate(variable_states)
             ],
             axis=1,
         )
@@ -727,6 +896,7 @@ class Strudel:
         self,
         *,
         tree: ChowLiuTree,
+        variable_states: list[VariableStates],
         states: npt.NDArray[np.int64],
         validation_states: npt.NDArray[np.int64],
         scores: list[float],
@@ -734,6 +904,7 @@ class Strudel:
     ) -> StructuredDeterministicCircuit:
         """
         :param tree: The Chow-Liu tree the search starts from.
+        :param variable_states: The states of every variable, one per column.
         :param states: The states of the training rows.
         :param validation_states: The states of the validation rows.
         :param scores: Extended by the mean validation log-likelihood before the first
@@ -744,7 +915,7 @@ class Strudel:
             :attr:`maximum_units` or the splits reached the maximum.
         """
         result = StructuredDeterministicCircuit.from_chow_liu_tree(
-            tree=tree, variables=self.variables
+            tree=tree, variable_states=variable_states
         )
         every_state = np.concatenate([states, validation_states])
         flows = self.fitted_flows(

@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from krrood.random_events.set import Set
-from krrood.random_events.variable import Continuous, Symbolic
+from krrood.random_events.variable import Continuous, Integer, Symbolic
 from scipy.special import logsumexp
 from sortedcontainers import SortedSet
 
@@ -27,9 +27,11 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
 from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+    IntervalStates,
     Strudel,
     StructuredDeterministicCircuit,
     SumEdge,
+    SymbolicStates,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
@@ -74,14 +76,28 @@ def fitted_circuit(
     :return: The circuit of the Chow-Liu tree with parameters fitted to the rows.
     """
     circuit = StructuredDeterministicCircuit.from_chow_liu_tree(
-        tree=chow_liu_tree(bits=bits), variables=bits.variables
+        tree=chow_liu_tree(bits=bits),
+        variable_states=[
+            SymbolicStates(variable=variable) for variable in bits.variables
+        ],
     )
     fit(
         circuit=circuit,
         strudel=strudel,
-        states=strudel.states_of_rows(data=bits.rows()),
+        states=states_of_rows(strudel=strudel, rows=bits.rows()),
     )
     return circuit
+
+
+def states_of_rows(*, strudel: Strudel, rows: np.ndarray) -> np.ndarray:
+    """
+    :param strudel: The learner.
+    :param rows: Rows over its variables.
+    :return: The state of every value, the states taken from the rows themselves.
+    """
+    return strudel.states_of_rows(
+        variable_states=strudel.variable_states_of_training_rows(data=rows), data=rows
+    )
 
 
 def fit(
@@ -193,7 +209,7 @@ def test_circuit_of_the_chow_liu_tree_has_its_maximum_likelihood(bits):
     strudel = Strudel(variables=bits.variables, pseudocount=0.0)
     tree = chow_liu_tree(bits=bits)
     circuit = fitted_circuit(strudel=strudel, bits=bits)
-    states = strudel.states_of_rows(data=bits.rows())
+    states = states_of_rows(strudel=strudel, rows=bits.rows())
 
     expected = np.zeros(len(states))
     for column, parent in enumerate(tree.parents.tolist()):
@@ -220,7 +236,7 @@ def test_weights_are_the_smoothed_frequencies_of_the_flows(bits):
     strudel = Strudel(variables=bits.variables, pseudocount=pseudocount)
     circuit = fitted_circuit(strudel=strudel, bits=bits)
 
-    flows = circuit.flows(states=strudel.states_of_rows(data=bits.rows()))
+    flows = circuit.flows(states=states_of_rows(strudel=strudel, rows=bits.rows()))
 
     for edge, rows in flows.rows_of_edges.items():
         siblings = [
@@ -236,19 +252,16 @@ def test_weights_are_the_smoothed_frequencies_of_the_flows(bits):
         )
 
 
-def test_continuous_variables_are_not_supported():
+def test_integer_variables_are_not_supported():
     """
-    Strudel learns from symbolic variables only.
+    Strudel learns from symbolic and continuous variables only.
     """
-    variables = SortedSet(
-        [
-            Continuous(name="x"),
-            Symbolic(name="y", domain=Set.from_iterable(iterable=["0", "1"])),
-        ]
-    )
+    variables = SortedSet([Integer(name="x")])
 
     with pytest.raises(UnsupportedStructureVariableError):
-        Strudel(variables=variables).states_of_rows(data=np.zeros((3, 2)))
+        Strudel(variables=variables).variable_states_of_training_rows(
+            data=np.zeros((3, 1))
+        )
 
 
 def test_values_outside_the_domain_are_rejected(strudel, bits):
@@ -259,7 +272,7 @@ def test_values_outside_the_domain_are_rejected(strudel, bits):
     rows[0, 0] = np.nan
 
     with pytest.raises(ValueOutsideDomainError):
-        strudel.states_of_rows(data=rows)
+        states_of_rows(strudel=strudel, rows=rows)
 
 
 def test_sum_units_without_rows_get_uniform_weights(bits):
@@ -269,7 +282,7 @@ def test_sum_units_without_rows_get_uniform_weights(bits):
     """
     strudel = Strudel(variables=bits.variables, pseudocount=0.0)
     circuit = fitted_circuit(strudel=strudel, bits=bits)
-    states = strudel.states_of_rows(data=bits.rows()[:1])
+    states = states_of_rows(strudel=strudel, rows=bits.rows()[:1])
 
     fit(circuit=circuit, strudel=strudel, states=states)
 
@@ -294,7 +307,7 @@ def test_split_keeps_the_circuit_valid_and_deterministic(strudel, bits):
     Splitting the edge with the most flow on any of its variables keeps the circuit
     decomposable, deterministic and normalized.
     """
-    states = strudel.states_of_rows(data=bits.rows())
+    states = states_of_rows(strudel=strudel, rows=bits.rows())
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     edge = Strudel.edge_with_most_flow(
         circuit=circuit, flows=circuit.flows(states=states)
@@ -312,7 +325,7 @@ def test_split_adds_one_product_per_state_of_the_variable(strudel, bits):
     """
     A split replaces the child of the edge by one product per state of the variable.
     """
-    states = strudel.states_of_rows(data=bits.rows())
+    states = states_of_rows(strudel=strudel, rows=bits.rows())
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     edge = Strudel.edge_with_most_flow(
         circuit=circuit, flows=circuit.flows(states=states)
@@ -333,7 +346,7 @@ def test_split_does_not_lower_the_maximum_likelihood(bits):
     parameters fit the training rows at least as well as before.
     """
     strudel = Strudel(variables=bits.variables, pseudocount=0.0)
-    states = strudel.states_of_rows(data=bits.rows())
+    states = states_of_rows(strudel=strudel, rows=bits.rows())
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     before = mean_log_likelihood(circuit=circuit, states=states)
     edge = Strudel.edge_with_most_flow(
@@ -369,7 +382,7 @@ def test_edge_with_most_flow_has_the_most_rows(strudel, bits):
     EFlow chooses an edge no other splittable edge carries more rows through.
     """
     circuit = fitted_circuit(strudel=strudel, bits=bits)
-    flows = circuit.flows(states=strudel.states_of_rows(data=bits.rows()))
+    flows = circuit.flows(states=states_of_rows(strudel=strudel, rows=bits.rows()))
 
     edge = Strudel.edge_with_most_flow(circuit=circuit, flows=flows)
 
@@ -444,3 +457,125 @@ def test_learning_without_validation_rows_is_refused(strudel, bits):
     """
     with pytest.raises(NoRowsToFitError):
         strudel.learn(data=bits.rows(), validation_data=bits.rows()[:0])
+
+
+# %% continuous variables
+
+
+@pytest.fixture
+def mixed_rows() -> np.ndarray:
+    """
+    Rows of a continuous variable whose half depends on a bit, and of the bit.
+    """
+    generator = np.random.default_rng(0)
+    bit = generator.integers(0, 2, 1000)
+    flipped = np.where(generator.random(1000) < 0.1, 1 - bit, bit)
+    continuous = generator.random(1000) + flipped
+    return np.stack([continuous, [hash(str(value)) for value in bit]], axis=1)
+
+
+@pytest.fixture
+def mixed_variables() -> SortedSet:
+    """
+    A continuous variable and a bit, in that order.
+    """
+    return SortedSet(
+        [
+            Continuous(name="a"),
+            Symbolic(name="b", domain=Set.from_iterable(iterable=["0", "1"])),
+        ]
+    )
+
+
+def test_intervals_lie_between_the_quantiles_of_the_training_values():
+    """
+    The inner bounds are the quantiles of the training values, and the outer intervals
+    reach past them by the margin.
+    """
+    values = np.arange(101.0)
+
+    states = IntervalStates.from_training_values(
+        variable=Continuous(name="x"),
+        values=values,
+        number_of_intervals=4,
+        support_margin=0.1,
+    )
+
+    assert states.bounds.tolist() == [-10.0, 25.0, 50.0, 75.0, 110.0]
+
+
+def test_a_single_training_value_gets_one_interval_around_it():
+    """
+    A variable with a single training value gets one interval reaching the margin past
+    it on both sides.
+    """
+    states = IntervalStates.from_training_values(
+        variable=Continuous(name="x"),
+        values=np.full(5, 3.0),
+        number_of_intervals=4,
+        support_margin=0.5,
+    )
+
+    assert states.bounds.tolist() == [2.5, 3.5]
+
+
+def test_values_take_the_interval_that_holds_them_or_the_nearest_one():
+    """
+    A value takes the interval it lies in; one outside all of them the nearest one.
+    """
+    states = IntervalStates(
+        variable=Continuous(name="x"), bounds=np.array([0.0, 1.0, 2.0, 3.0])
+    )
+
+    assert states.states_of_values(
+        values=np.array([-5.0, 0.0, 0.5, 1.0, 2.5, 3.0, 9.0])
+    ).tolist() == [0, 0, 0, 1, 2, 2, 2]
+
+
+def test_learned_circuit_over_mixed_variables_is_a_deterministic_density(
+    mixed_rows, mixed_variables
+):
+    """
+    Over a continuous variable and a bit, the learned circuit is decomposable,
+    deterministic and integrates to one, being constant within every interval.
+    """
+    strudel = Strudel(
+        variables=mixed_variables, number_of_intervals=8, maximum_splits=10, patience=3
+    )
+
+    run = strudel.learn(data=mixed_rows[:800], validation_data=mixed_rows[800:])
+
+    [intervals, _] = strudel.variable_states_of_training_rows(data=mixed_rows[:800])
+    midpoints = (intervals.bounds[1:] + intervals.bounds[:-1]) / 2
+    widths = np.diff(intervals.bounds)
+    total = 0.0
+    for value in ["0", "1"]:
+        rows = np.stack([midpoints, np.full(len(midpoints), hash(value))], axis=1)
+        total += float((np.exp(run.circuit.log_likelihood(events=rows)) * widths).sum())
+    assert run.circuit.is_decomposable()
+    assert run.circuit.is_deterministic()
+    assert total == pytest.approx(1.0)
+
+
+def test_learned_circuit_over_mixed_variables_has_the_best_validation_log_likelihood(
+    mixed_rows, mixed_variables
+):
+    """
+    The validation log-likelihood of the search scores the states, so the density of the
+    learned circuit on the validation rows is that score plus the log-densities of the
+    uniform leaves the rows fall in.
+    """
+    strudel = Strudel(
+        variables=mixed_variables, number_of_intervals=8, maximum_splits=10, patience=3
+    )
+
+    run = strudel.learn(data=mixed_rows[:800], validation_data=mixed_rows[800:])
+
+    [intervals, _] = strudel.variable_states_of_training_rows(data=mixed_rows[:800])
+    widths = np.diff(intervals.bounds)
+    validation_states = intervals.states_of_values(values=mixed_rows[800:, 0])
+    log_likelihood = run.circuit.log_likelihood(events=mixed_rows[800:]).mean()
+    assert log_likelihood == pytest.approx(
+        max(run.mean_validation_log_likelihoods)
+        - np.log(widths[validation_states]).mean()
+    )
