@@ -22,7 +22,9 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
 )
 from krrood.probabilistic_models.learning.structure.exceptions import (
+    NoRowsToFitError,
     UnsupportedStructureVariableError,
+    ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
@@ -69,7 +71,7 @@ class CubeSupport:
     """
 
     @classmethod
-    def product_of(cls, *, supports: list[CubeSupport]) -> CubeSupport:
+    def product_support(cls, *, supports: list[CubeSupport]) -> CubeSupport:
         """
         :param supports: The supports of factors over disjoint scopes.
         :return: The support of their product.
@@ -84,7 +86,7 @@ class CubeSupport:
         )
 
     @classmethod
-    def union_of(cls, *, supports: list[CubeSupport]) -> CubeSupport:
+    def union_support(cls, *, supports: list[CubeSupport]) -> CubeSupport:
         """
         :param supports: The supports of the children of a sum unit, over one scope,
             whose union is a cube.
@@ -132,7 +134,7 @@ class CubeSupport:
             self.allowed_states[column][state]
         )
 
-    def states_of(self, *, column: int, number_of_states: int) -> list[int]:
+    def possible_states(self, *, column: int, number_of_states: int) -> list[int]:
         """
         :param column: The column of a variable of the scope.
         :param number_of_states: The number of states of that variable.
@@ -255,7 +257,7 @@ class StructuredDeterministicCircuit:
                 for child in np.flatnonzero(tree.parents == column).tolist()
             ]
             products = [
-                result.product_of(
+                result.new_product(
                     children=[result.indicator(column=column, state=state)]
                     + [sums[state] for sums in children_sums]
                 )
@@ -264,7 +266,7 @@ class StructuredDeterministicCircuit:
             parent = int(tree.parents[column])
             parent_states = 1 if parent < 0 else result.number_of_states(column=parent)
             sums_given_parent_state[column] = [
-                result.sum_of(
+                result.new_sum(
                     log_weighted_children=[(0.0, child) for child in products]
                 )
                 for _ in range(parent_states)
@@ -310,7 +312,7 @@ class StructuredDeterministicCircuit:
         self.indicators[key] = unit
         return unit
 
-    def product_of(self, *, children: list[Unit]) -> ProductUnit:
+    def new_product(self, *, children: list[Unit]) -> ProductUnit:
         """
         :param children: Units over disjoint scopes.
         :return: A new product unit of them.
@@ -318,12 +320,12 @@ class StructuredDeterministicCircuit:
         unit = ProductUnit(probabilistic_circuit=self.circuit)
         for child in children:
             unit.add_subcircuit(child)
-        self.supports[unit.index] = CubeSupport.product_of(
+        self.supports[unit.index] = CubeSupport.product_support(
             supports=[self.supports[child.index] for child in children]
         )
         return unit
 
-    def sum_of(self, *, log_weighted_children: list[tuple[float, Unit]]) -> SumUnit:
+    def new_sum(self, *, log_weighted_children: list[tuple[float, Unit]]) -> SumUnit:
         """
         :param log_weighted_children: Units over one scope with disjoint supports whose
             union is a cube, each with the logarithm of its weight.
@@ -332,7 +334,7 @@ class StructuredDeterministicCircuit:
         unit = SumUnit(probabilistic_circuit=self.circuit)
         for log_weight, child in log_weighted_children:
             unit.add_subcircuit(child, log_weight)
-        self.supports[unit.index] = CubeSupport.union_of(
+        self.supports[unit.index] = CubeSupport.union_support(
             supports=[self.supports[child.index] for _, child in log_weighted_children]
         )
         return unit
@@ -400,7 +402,8 @@ class StructuredDeterministicCircuit:
     def estimate_parameters(self, *, flows: Flows, pseudocount: float) -> None:
         """
         Set the weights of every sum unit to the maximum likelihood estimate from the
-        rows flowing through its edges, every edge counted with the pseudocount added.
+        rows flowing through its edges, every edge counted with the pseudocount added;
+        uniform weights for a sum unit whose edges count nothing.
 
         :param flows: The flows of the rows.
         :param pseudocount: The count added to every edge.
@@ -411,10 +414,13 @@ class StructuredDeterministicCircuit:
                 len(rows) + pseudocount
             )
         for sum_unit, counts in counts_of_sum_units.items():
-            log_total = np.log(sum(counts.values()))
+            total = sum(counts.values())
             for child, count in counts.items():
+                log_weight = (
+                    np.log(count) - np.log(total) if total > 0 else -np.log(len(counts))
+                )
                 self.circuit.graph.update_edge(
-                    sum_unit.index, child.index, float(np.log(count) - log_total)
+                    sum_unit.index, child.index, float(log_weight)
                 )
 
     # %% splitting
@@ -430,7 +436,7 @@ class StructuredDeterministicCircuit:
             column
             for column in sorted(support.scope)
             if len(
-                support.states_of(
+                support.possible_states(
                     column=column,
                     number_of_states=self.number_of_states(column=column),
                 )
@@ -445,13 +451,13 @@ class StructuredDeterministicCircuit:
 
         :param edge: An edge from a sum unit to a product unit.
         :param column: The column of a variable from :meth:`split_variables`.
-        :param copy_depth: The levels of units below every new product that are copied
-            instead of shared; leaves are never copied.
+        :param copy_depth: The levels of units copied instead of shared, every new
+            product included; leaves are never copied.
         """
         root = self.circuit.root
         product = edge.child
         conditioned: dict[tuple[int, int], Unit | None] = {}
-        for state in self.supports[product.index].states_of(
+        for state in self.supports[product.index].possible_states(
             column=column, number_of_states=self.number_of_states(column=column)
         ):
             factors = [
@@ -463,9 +469,9 @@ class StructuredDeterministicCircuit:
                 )
                 for child in product.subcircuits
             ]
-            edge.sum_unit.add_subcircuit(self.product_of(children=factors), 0.0)
+            edge.sum_unit.add_subcircuit(self.new_product(children=factors), 0.0)
         self.circuit.remove_edge(edge.sum_unit, product)
-        self.remove_units_unreachable_from(root=root)
+        self.remove_unreachable_units(root=root)
 
     def conditioned(
         self,
@@ -511,7 +517,7 @@ class StructuredDeterministicCircuit:
             cache[key] = (
                 unit
                 if unchanged
-                else self.sum_of(log_weighted_children=log_weighted_children)
+                else self.new_sum(log_weighted_children=log_weighted_children)
             )
             return cache[key]
         factors = [
@@ -521,7 +527,7 @@ class StructuredDeterministicCircuit:
         cache[key] = (
             unit
             if self.are_the_same_units(units=factors, others=unit.subcircuits)
-            else self.product_of(children=factors)
+            else self.new_product(children=factors)
         )
         return cache[key]
 
@@ -547,19 +553,19 @@ class StructuredDeterministicCircuit:
         if depth <= 0 or unit.is_leaf:
             return unit
         if isinstance(unit, SumUnit):
-            return self.sum_of(
+            return self.new_sum(
                 log_weighted_children=[
                     (log_weight, self.copy(unit=child, depth=depth - 1))
                     for log_weight, child in unit.log_weighted_subcircuits
                 ]
             )
-        return self.product_of(
+        return self.new_product(
             children=[
                 self.copy(unit=child, depth=depth - 1) for child in unit.subcircuits
             ]
         )
 
-    def remove_units_unreachable_from(self, *, root: Unit) -> None:
+    def remove_unreachable_units(self, *, root: Unit) -> None:
         """
         Remove the units the root does not reach, and forget their supports.
 
@@ -657,7 +663,10 @@ class Strudel:
         :param validation_data: The validation rows, encoded the same way.
         :return: The circuit with the best validation log-likelihood of the search.
         :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+        :raises NoRowsToFitError: If the training or validation rows are empty.
         """
+        if len(data) == 0 or len(validation_data) == 0:
+            raise NoRowsToFitError()
         states = self.states_of_rows(data=data)
         validation_states = self.states_of_rows(data=validation_data)
         tree = ChowLiuTree.from_mutual_information(
@@ -694,17 +703,25 @@ class Strudel:
         :param data: Rows encoded as the circuits read them.
         :return: The position of every value in the domain of its variable.
         :raises UnsupportedStructureVariableError: If a variable is not symbolic.
+        :raises ValueOutsideDomainError: If a value is not in its variable's domain.
         """
         for variable in self.variables:
             if not isinstance(variable, Symbolic):
                 raise UnsupportedStructureVariableError(variable=variable)
-        return np.stack(
+        result = np.stack(
             [
                 SymbolicEncoding(variable=variable).indices_of_hashes(data[:, column])
                 for column, variable in enumerate(self.variables)
             ],
             axis=1,
         )
+        outside_rows, outside_columns = np.nonzero(result < 0)
+        if len(outside_rows):
+            raise ValueOutsideDomainError(
+                variable=self.variables[int(outside_columns[0])],
+                row=int(outside_rows[0]),
+            )
+        return result
 
     def split_greedily(
         self,

@@ -16,7 +16,9 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
 from krrood.probabilistic_models.learning.structure.exceptions import (
+    NoRowsToFitError,
     UnsupportedStructureVariableError,
+    ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
@@ -158,6 +160,9 @@ def test_rerooting_keeps_the_edges_of_the_tree(bits):
     rerooted = tree.rooted_at_centre()
 
     def undirected(*, of: ChowLiuTree) -> set[frozenset[int]]:
+        """
+        :return: The pairs of variables the tree connects, regardless of direction.
+        """
         return {
             frozenset((child, int(parent)))
             for child, parent in enumerate(of.parents)
@@ -244,6 +249,41 @@ def test_continuous_variables_are_not_supported():
 
     with pytest.raises(UnsupportedStructureVariableError):
         Strudel(variables=variables).states_of_rows(data=np.zeros((3, 2)))
+
+
+def test_values_outside_the_domain_are_rejected(strudel, bits):
+    """
+    A value that is not in the domain of its variable is no state of it.
+    """
+    rows = bits.rows()
+    rows[0, 0] = np.nan
+
+    with pytest.raises(ValueOutsideDomainError):
+        strudel.states_of_rows(data=rows)
+
+
+def test_sum_units_without_rows_get_uniform_weights(bits):
+    """
+    Without a pseudocount, a sum unit no row flows through gets uniform weights instead
+    of undefined ones.
+    """
+    strudel = Strudel(variables=bits.variables, pseudocount=0.0)
+    circuit = fitted_circuit(strudel=strudel, bits=bits)
+    states = strudel.states_of_rows(data=bits.rows()[:1])
+
+    fit(circuit=circuit, strudel=strudel, states=states)
+
+    flows = circuit.flows(states=states)
+    for edge, rows in flows.rows_of_edges.items():
+        siblings = [
+            other for other in flows.rows_of_edges if other.sum_unit is edge.sum_unit
+        ]
+        if any(len(flows.rows_of_edges[other]) for other in siblings):
+            continue
+        log_weight = circuit.circuit.graph.get_edge_data(
+            edge.sum_unit.index, edge.child.index
+        )
+        assert np.exp(log_weight) == pytest.approx(1.0 / len(siblings))
 
 
 # %% splitting
@@ -396,3 +436,11 @@ def test_search_stops_after_patience_splits_without_improvement(bits):
     ).mean_validation_log_likelihoods
 
     assert len(scores) - 1 - int(np.argmax(scores)) == patience
+
+
+def test_learning_without_validation_rows_is_refused(strudel, bits):
+    """
+    The search needs validation rows to stop.
+    """
+    with pytest.raises(NoRowsToFitError):
+        strudel.learn(data=bits.rows(), validation_data=bits.rows()[:0])
