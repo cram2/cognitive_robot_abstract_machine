@@ -82,6 +82,14 @@ class SufficientStatistics(ABC):
             arrays=[own + others for own, others in zip(self.arrays, other.arrays)]
         )
 
+    def scaled(self, *, factor: float | BackendArray) -> Self:
+        """
+        :param factor: A scalar, such as one over the number of rows.
+        :return: The statistics with every array multiplied by the factor, as if every
+            row counted that many times.
+        """
+        return self.from_arrays(arrays=[array * factor for array in self.arrays])
+
 
 @dataclass(kw_only=True)
 class EdgeCounts(SufficientStatistics):
