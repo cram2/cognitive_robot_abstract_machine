@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from coraplex.robot_plans.actions.core.misc import DetectAction
     from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
     from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
+    from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
+    from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
+    from semantic_digital_twin.world_description.world_entity import Body
 
 # %% detecting
 
@@ -107,3 +110,96 @@ class NavigationGoalOutsideFreeSpace(PlanFailure):
             "choose a goal farther from furniture and walls, or a smaller obstacle "
             "clearance."
         )
+
+
+# %% screwing
+
+
+@dataclass(kw_only=True)
+class MissingSingleDegreeOfFreedomConnection(DataclassException):
+    """
+    Raised when a screw body has no single-degree-of-freedom parent connection to drive.
+    """
+
+    body: Body
+    """
+    The body expected to hang from a single-degree-of-freedom parent connection.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.body.name} has no single-degree-of-freedom parent connection to "
+            "drive."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "connect the screw body to its counterpart with a helical "
+            "ScrewAxisConnection."
+        )
+
+
+@dataclass(kw_only=True)
+class UnsupportedScrewConnection(DataclassException):
+    """
+    Raised when joint-driven screwing is given a connection that couples no translation
+    to its rotation.
+    """
+
+    connection: ActiveConnection1DOF
+    """
+    The parent connection found on the screw body.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{type(self.connection).__name__} couples no translation to its rotation; "
+            "joint-driven screwing needs a helical ScrewAxisConnection."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "use a helical ScrewAxisConnection between the screw body and its "
+            "counterpart."
+        )
+
+
+@dataclass(kw_only=True)
+class NegativeScrewTurns(DataclassException):
+    """
+    Raised when a non-negative revolution count for screwing inwards is given as
+    negative.
+    """
+
+    turns: float
+    """
+    The negative revolution count that was given.
+    """
+
+    def error_message(self) -> str:
+        return f"turns must not be negative, got {self.turns}."
+
+    def suggest_correction(self) -> str:
+        return "pass non-negative turns, or pass a signed travel_distance."
+
+
+@dataclass(kw_only=True)
+class NonToolGraspForScrewing(DataclassException):
+    """
+    Raised when a screwing action receives a tool grasp whose graspable is not a
+    :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Tool`.
+    """
+
+    graspable: IsGraspable
+    """
+    The graspable passed as the held tool.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Expected tool_grasp.graspable to be a Tool, got "
+            f"{type(self.graspable).__name__}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "pass a GraspCandidate on a Tool such as a Screwdriver."
