@@ -7,7 +7,7 @@ their drivers serve.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from control_msgs.action import ParallelGripperCommand
 
@@ -29,24 +29,12 @@ from semantic_digital_twin.robots.robotiq_85_gripper import (
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class RobotiqGripperActionServerTask(
-    ActionServerTask[
-        ParallelGripperCommand,
-        ParallelGripperCommand.Goal,
-        ParallelGripperCommand.Result,
-        ParallelGripperCommand.Feedback,
-    ],
+    ActionServerTask[ParallelGripperCommand],
     MovesGripperToConfiguration,
 ):
     """
     Node for calling a Robotiq ROS2 action server using the
     control_msgs/ParallelGripperCommand interface.
-    """
-
-    message_type: type[ParallelGripperCommand] = field(
-        default=ParallelGripperCommand, kw_only=True
-    )
-    """
-    The ROS2 action interface type.
     """
 
     target_position: float

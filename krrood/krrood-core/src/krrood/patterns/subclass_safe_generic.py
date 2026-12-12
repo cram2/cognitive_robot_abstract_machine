@@ -10,6 +10,7 @@ from dataclasses import dataclass, Field
 from functools import lru_cache
 from inspect import isclass
 from typing_extensions import (
+    Callable,
     TypeVar,
     Any,
     get_origin,
@@ -82,6 +83,52 @@ class DerivedGenericParameter:
     """
     The type parameter whose bound type binds :attr:`parameter`.
     """
+
+    def type_fixed_by(self, *, source_type: ResolvableType) -> ResolvableType | None:
+        """
+        :param source_type: The type :attr:`source` is bound to.
+        :return: The concrete type ``source_type`` fixes :attr:`parameter` to, by its
+            own binding or, for a generic class given type arguments, by those
+            arguments; ``None`` if it fixes none.
+        """
+        source_class = get_origin(source_type) or source_type
+        if not (
+            isclass(source_class) and issubclass(source_class, SubClassSafeGeneric)
+        ):
+            return None
+        fixed_type = source_class._get_generic_type_substitutions().get(
+            self.parameter, self.parameter
+        )
+        if source_class is not source_type:
+            type_arguments = dict(
+                zip(source_class.__parameters__, get_args(source_type))
+            )
+            fixed_type = type_arguments.get(fixed_type, fixed_type)
+        if fixed_type is None or isinstance(fixed_type, (TypeVar, TypeVarTuple)):
+            return None
+        return fixed_type
+
+
+@dataclass(kw_only=True, frozen=True)
+class MemberTypeDerivedGenericParameter(DerivedGenericParameter):
+    """
+    A type parameter read from a member of the type bound to :attr:`source`, which need
+    not be generic, such as the goal message class of a ROS action.
+    """
+
+    member_type: Callable[[type], ResolvableType]
+    """
+    Reads the type :attr:`parameter` is bound to from the type bound to :attr:`source`.
+    """
+
+    def type_fixed_by(self, *, source_type: ResolvableType) -> ResolvableType | None:
+        """
+        Differs from :meth:`DerivedGenericParameter.type_fixed_by` in reading
+        :attr:`member_type` of any class ``source_type`` is.
+        """
+        if not isclass(source_type):
+            return None
+        return self.member_type(source_type)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -210,9 +257,8 @@ class SubClassSafeGeneric(ABC):
         """
         derived = {}
         for derived_parameter in cls._inherited_derived_generic_parameters():
-            derived_type = cls._type_a_source_fixes(
-                source_type=substitutions.get(derived_parameter.source),
-                parameter=derived_parameter.parameter,
+            derived_type = derived_parameter.type_fixed_by(
+                source_type=substitutions.get(derived_parameter.source)
             )
             if derived_type is None:
                 continue
@@ -232,34 +278,6 @@ class SubClassSafeGeneric(ABC):
                 )
             derived[derived_parameter.parameter] = derived_type
         return derived
-
-    @staticmethod
-    def _type_a_source_fixes(
-        *, source_type: ResolvableType, parameter: TypeVar
-    ) -> ResolvableType | None:
-        """
-        :param source_type: The type a derived parameter's source is bound to.
-        :param parameter: The derived parameter.
-        :return: The concrete type ``source_type`` fixes ``parameter`` to, by its own
-            binding or, for a generic class given type arguments, by those arguments;
-            ``None`` if it fixes none.
-        """
-        source_class = get_origin(source_type) or source_type
-        if not (
-            isclass(source_class) and issubclass(source_class, SubClassSafeGeneric)
-        ):
-            return None
-        fixed_type = source_class._get_generic_type_substitutions().get(
-            parameter, parameter
-        )
-        if source_class is not source_type:
-            type_arguments = dict(
-                zip(source_class.__parameters__, get_args(source_type))
-            )
-            fixed_type = type_arguments.get(fixed_type, fixed_type)
-        if fixed_type is None or isinstance(fixed_type, (TypeVar, TypeVarTuple)):
-            return None
-        return fixed_type
 
     @classmethod
     def _ensure_derived_type_fits(

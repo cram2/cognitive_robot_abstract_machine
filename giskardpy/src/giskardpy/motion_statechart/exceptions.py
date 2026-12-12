@@ -313,25 +313,6 @@ class InvalidConstraintExpressionShapeError(MotionStatechartError):
 
 
 @dataclass(kw_only=True)
-class UnknownGriplinkActionError(MotionStatechartError):
-    """
-    Raised when a griplink action server task is built for a griplink action it does not
-    build goals for.
-    """
-
-    message_type: type
-    """
-    The griplink action the task was built with.
-    """
-
-    def error_message(self) -> str:
-        return f'Cannot build a goal for the griplink action "{self.message_type.__name__}".'
-
-    def suggest_correction(self) -> str:
-        return "Build the task with Grip, Release, Flexgrip or Flexrelease."
-
-
-@dataclass(kw_only=True)
 class NoGriplinkEndpoint(MotionStatechartError):
     """
     Raised when a gripper state has no griplink action server endpoint to command it on.

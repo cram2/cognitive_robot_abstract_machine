@@ -6,7 +6,7 @@ result.
 from __future__ import annotations
 
 import logging
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass, field
 from functools import partial
 from threading import Lock
@@ -30,6 +30,11 @@ from typing_extensions import Callable, TypeVar, Generic
 
 import krrood.symbolic_math.symbolic_math as sm
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import (
+    DerivedGenericParameter,
+    MemberTypeDerivedGenericParameter,
+    SubClassSafeGeneric,
+)
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -44,10 +49,25 @@ logger = logging.getLogger(__name__)
 
 
 Action = TypeVar("Action")
-ActionGoal = TypeVar("ActionGoal")
-ActionResult = TypeVar("ActionResult")
-ActionFeedback = TypeVar("ActionFeedback")
+"""
+The ROS action a task calls.
+"""
 
+ActionGoal = TypeVar("ActionGoal")
+"""
+The goal message of :data:`Action`.
+"""
+
+ActionResult = TypeVar("ActionResult")
+"""
+The result message of :data:`Action`.
+"""
+
+ActionResultResponse = TypeVar("ActionResultResponse")
+"""
+The response an action client receives for a goal of :data:`Action`, wrapping the goal's
+status and its :data:`ActionResult`.
+"""
 
 # %% goals sent to an action server
 
@@ -136,21 +156,19 @@ class SentGoal:
 class ActionServerTask(
     MotionStatechartNode,
     EndedByOwner,
-    ABC,
-    Generic[Action, ActionGoal, ActionResult, ActionFeedback],
+    Generic[Action],
+    SubClassSafeGeneric,
 ):
     """
     Abstract base class for tasks that call a ROS2 action server.
+
+    A subclass binds :data:`Action` to the ROS action it calls, which fixes the goal,
+    result and feedback messages as its ``Goal``, ``Result`` and ``Feedback``.
     """
 
     action_topic: str = field(kw_only=True)
     """
     Topic name for the action server.
-    """
-
-    message_type: type[Action] = field(kw_only=True)
-    """
-    Fully specified goal message that can be send out.
     """
 
     _action_client: ActionClient = field(init=False)
@@ -163,9 +181,9 @@ class ActionServerTask(
     Goal to send to the action server.
     """
 
-    _result: ActionResult | None = field(init=False, default=None)
+    _result: ActionResultResponse | None = field(init=False, default=None)
     """
-    The result of the goal last sent, None until it arrived.
+    The response the server sent for the goal last sent, None until it arrived.
     """
 
     _sent_goal: SentGoal | None = field(init=False, default=None)
@@ -176,6 +194,38 @@ class ActionServerTask(
     @classproperty
     def required_context_extensions(cls) -> tuple[type[ContextExtension], ...]:
         return super().required_context_extensions + (RosContextExtension,)
+
+    @classproperty
+    def derived_generic_parameters(cls) -> tuple[DerivedGenericParameter, ...]:
+        """
+        The goal, result and result response messages, read from the action.
+        """
+        return (
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionGoal,
+                source=Action,
+                member_type=lambda action: action.Goal,
+            ),
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionResult,
+                source=Action,
+                member_type=lambda action: action.Result,
+            ),
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionResultResponse,
+                source=Action,
+                member_type=lambda action: action.Impl.GetResultService.Response,
+            ),
+        )
+
+    @classproperty
+    def message_type(cls) -> type[Action]:
+        """
+        The ROS action this task calls.
+
+        :raises UnboundGenericParameter: If the class binds no action.
+        """
+        return cls.get_type_of_generic_parameter(parameter=Action)
 
     @abstractmethod
     def build_action_goal(self) -> None:
@@ -346,14 +396,7 @@ class ActionServerTask(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NavigateActionServerTask(
-    ActionServerTask[
-        NavigateToPose,
-        NavigateToPose.Goal,
-        NavigateToPose.Result,
-        NavigateToPose.Feedback,
-    ]
-):
+class NavigateActionServerTask(ActionServerTask[NavigateToPose]):
     """
     Node for calling a Navigation2 ROS2 action server to navigate to a given pose.
     """

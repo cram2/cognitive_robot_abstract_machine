@@ -7,7 +7,7 @@ their drivers serve.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from pr2_controllers_msgs.action import Pr2GripperCommand
 
@@ -27,24 +27,12 @@ from semantic_digital_twin.robots.pr2 import PR2Gripper
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class PR2GripperActionServerTask(
-    ActionServerTask[
-        Pr2GripperCommand,
-        Pr2GripperCommand.Goal,
-        Pr2GripperCommand.Result,
-        Pr2GripperCommand.Feedback,
-    ],
+    ActionServerTask[Pr2GripperCommand],
     MovesGripperToConfiguration,
 ):
     """
     Moves a PR2 gripper to a gap between its fingertips through the action its driver
     serves, ending once the driver reports the gap reached or the fingers stalled.
-    """
-
-    message_type: type[Pr2GripperCommand] = field(
-        default=Pr2GripperCommand, kw_only=True
-    )
-    """
-    The ROS2 action interface type.
     """
 
     target_gap: float
